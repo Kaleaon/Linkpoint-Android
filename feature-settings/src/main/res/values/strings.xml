@@ -1668,6 +1668,8 @@ Region: %4$s · Theme: %5$s/%6$s · Materials: %7$d</string>
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Sign in with Remember checked to add accounts here for quick switching.</string>
     <string name="social_presence_and_logs_switch">Switch</string>
     <string name="social_presence_status_section">Presence Status</string>
+    <string name="social_voice_status_connected">Connected</string>
+    <string name="social_voice_status_idle">Idle</string>
     <string name="sound_notif_channel_app_updates_desc">Downloaded app updates ready to install</string>
     <string name="sound_notif_channel_group_chat_desc">Group chat and notices</string>
     <string name="sound_notif_channel_inventory_offers_desc">Item and landmark offers</string>

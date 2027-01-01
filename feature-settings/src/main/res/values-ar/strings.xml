@@ -1657,6 +1657,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">وقّعْ مع تَذْكرُ لإضافة حسابات هنا للتَبديل السريعِ.</string>
     <string name="social_presence_and_logs_switch">تبديل</string>
     <string name="social_presence_status_section">حالة الحضور</string>
+    <string name="social_voice_status_connected">متصل</string>
+    <string name="social_voice_status_idle">خامل</string>
     <string name="sound_notif_channel_app_updates_desc">تحديثات التطبيق التي تم تنزيلها والجاهزة للتثبيت</string>
     <string name="sound_notif_channel_group_chat_desc">دردشة وإشعارات المجموعات</string>
     <string name="sound_notif_channel_inventory_offers_desc">عروض العناصر والمعالم</string>

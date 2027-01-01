@@ -1657,6 +1657,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">与 Remember 一起签名, 以在此添加账户以快速切换 。</string>
     <string name="social_presence_and_logs_switch">切换</string>
     <string name="social_presence_status_section">在线状态</string>
+    <string name="social_voice_status_connected">已连接</string>
+    <string name="social_voice_status_idle">空闲</string>
     <string name="sound_notif_channel_app_updates_desc">已下载并准备安装的应用更新</string>
     <string name="sound_notif_channel_group_chat_desc">群组聊天与群组公告</string>
     <string name="sound_notif_channel_inventory_offers_desc">物品与地标赠送</string>

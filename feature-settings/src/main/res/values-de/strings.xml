@@ -1657,6 +1657,8 @@ Region: %4$s · Design: %5$s/%6$s · Materialien: %7$d</string>
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Melden sie sich mit remember an, um hier konten für einen schnellen wechsel hinzuzufügen.</string>
     <string name="social_presence_and_logs_switch">Schalter</string>
     <string name="social_presence_status_section">Präsenzstatus</string>
+    <string name="social_voice_status_connected">Verbunden</string>
+    <string name="social_voice_status_idle">Inaktiv</string>
     <string name="sound_notif_channel_app_updates_desc">Heruntergeladene App-Updates bereit zur Installation</string>
     <string name="sound_notif_channel_group_chat_desc">Gruppenchat und Mitteilungen</string>
     <string name="sound_notif_channel_inventory_offers_desc">Objekt- und Landmarken-Angebote</string>

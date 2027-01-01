@@ -1657,6 +1657,8 @@ Regione: %4$s · Tema: %5$s/%6$s · Materiali: %7$d</string>
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Accedi con Ricorda selezionato per aggiungere account qui e cambiare rapidamente.</string>
     <string name="social_presence_and_logs_switch">Cambia</string>
     <string name="social_presence_status_section">Stato presenza</string>
+    <string name="social_voice_status_connected">Connesso</string>
+    <string name="social_voice_status_idle">Inattivo</string>
     <string name="sound_notif_channel_app_updates_desc">Aggiornamenti dell\'app scaricati e pronti per l\'installazione</string>
     <string name="sound_notif_channel_group_chat_desc">Chat di gruppo e avvisi</string>
     <string name="sound_notif_channel_inventory_offers_desc">Offerte di elementi e segnaposto</string>

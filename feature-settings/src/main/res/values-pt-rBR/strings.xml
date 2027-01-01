@@ -1657,6 +1657,8 @@ Região: %4$s · Tema: %5$s/%6$s · Materiais: %7$d</string>
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Assine com \"Lembre-se\" verificado para adicionar contas aqui para troca rápida.</string>
     <string name="social_presence_and_logs_switch">Troque.</string>
     <string name="social_presence_status_section">Status de presença</string>
+    <string name="social_voice_status_connected">Conectado</string>
+    <string name="social_voice_status_idle">Inativo</string>
     <string name="sound_notif_channel_app_updates_desc">Atualizações do aplicativo baixadas e prontas para instalar</string>
     <string name="sound_notif_channel_group_chat_desc">Chat e avisos de grupo</string>
     <string name="sound_notif_channel_inventory_offers_desc">Ofertas de itens e marcos</string>
