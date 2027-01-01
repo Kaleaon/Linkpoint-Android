@@ -124,8 +124,14 @@ fun PlacesDrawer(
     val recentLocations by host.recentTeleportLocations.collectAsStateWithLifecycle()
     val teleportHistory by host.session.teleportHistory.collectAsStateWithLifecycle()
     val showFavoritesBar by host.showFavoritesBar.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val hideLocation = remember(rlvaEnabled, rlvaRestrictions, privacyShield) {
+        privacyShield.effectiveHideLocation(
+            rlvaHidesLocation = rlvaEnabled && !host.session.rlva.canShowLocation(),
+        )
+    }
     val landmarkTeleportAllowed = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canTeleportLandmark()
     }
@@ -179,8 +185,15 @@ fun PlacesDrawer(
     val resolvedLandmarks by host.session.resolvedLandmarks.collectAsStateWithLifecycle()
     val mapBlocks by host.session.mapBlocks.collectAsStateWithLifecycle()
     val mapBlocksFetchedAtMs by host.session.mapBlocksFetchedAtMs.collectAsStateWithLifecycle()
-    val canSaveHere = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name)
+    val canSaveHere = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name, hideLocation = hideLocation)
+    val canSetHome = PlacesUiLogic.canSaveLandmarkHere(isConnected, currentRegion?.name)
     val canTeleportHome = isConnected && canLocationTeleport && landmarkTeleportAllowed
+    LaunchedEffect(hideLocation) {
+        if (hideLocation) {
+            landmarkDialogs.dismissCreate()
+            landmarkDialogs.qrLocationToShare = null
+        }
+    }
     val hasTrashFolder = placesSnapshot.hasTrashFolder
     val landmarkTree = placesSnapshot.landmarkTree
 
@@ -197,6 +210,7 @@ fun PlacesDrawer(
     val activeGridScope = remember(activeGrid) { host.prefs.resolveGridScope(host.activeGridCacheKey.value) }
 
     fun addHistoryToTour(entry: TeleportHistoryEntry) {
+        if (hideLocation) return
         val sx = entry.x.toInt()
         val sy = entry.y.toInt()
         val sz = entry.z.toInt()
@@ -224,6 +238,7 @@ fun PlacesDrawer(
         prefillName: String? = null,
         prefillDescription: String? = null,
     ) {
+        if (hideLocation) return
         val name: String
         val description: String
         if (prefillName != null) {
@@ -264,6 +279,7 @@ fun PlacesDrawer(
     }
 
     fun copyHistorySlurl(entry: TeleportHistoryEntry) {
+        if (hideLocation) return
         val sx = entry.x.toInt()
         val sy = entry.y.toInt()
         val sz = entry.z.toInt()
@@ -546,10 +562,12 @@ fun PlacesDrawer(
                     isConnected = isConnected,
                     showCollapseToggle = showCollapseToggle,
                     collapsed = collapsed,
+                    hideLocation = hideLocation,
                     onCreateLandmarkHere = {
                         openCreateLandmarkDialog(pinDefault = selectedTab == PlacesTab.FAVORITES)
                     },
                     onShareCurrentQr = { regionName ->
+                        if (hideLocation) return@PlacesPanelHeaderActions
                         val currentPos = host.session.agentPosition.value
                         val sx = currentPos?.x?.toInt() ?: 128
                         val sy = currentPos?.y?.toInt() ?: 128
@@ -590,8 +608,9 @@ fun PlacesDrawer(
                     statusMessage = statusMessage,
                     statusIsError = statusIsError,
                     currentRegion = currentRegion,
+                    hideLocation = hideLocation,
                     canTeleportHome = canTeleportHome,
-                    canSaveHere = canSaveHere,
+                    canSetHome = canSetHome,
                     canLocationTeleport = canLocationTeleport,
                     teleportHistory = teleportHistory,
                     slurlInput = slurlInput,
@@ -726,9 +745,11 @@ fun PlacesDrawer(
                         historySections = historySections,
                         canLocationTeleport = canLocationTeleport,
                         canSaveHere = canSaveHere,
+                        hideLocation = hideLocation,
                         onDismiss = onDismiss,
                         onCopyHistorySlurl = ::copyHistorySlurl,
                         onSaveHistoryAsLandmark = { entry ->
+                            if (hideLocation) return@PlacesHistoryTabContent
                             val sx = entry.x.toInt()
                             val sy = entry.y.toInt()
                             val sz = entry.z.toInt()
@@ -740,6 +761,7 @@ fun PlacesDrawer(
                             )
                         },
                         onShareHistoryQr = { label, slurl ->
+                            if (hideLocation) return@PlacesHistoryTabContent
                             landmarkDialogs.qrLocationToShare = label to slurl
                         },
                         headerContent = placesQuickHeaderContent,
@@ -936,8 +958,9 @@ private fun PlacesQuickHeaderContent(
     statusMessage: String?,
     statusIsError: Boolean,
     currentRegion: app.linkpoint.core.model.RegionInfo?,
+    hideLocation: Boolean,
     canTeleportHome: Boolean,
-    canSaveHere: Boolean,
+    canSetHome: Boolean,
     canLocationTeleport: Boolean,
     teleportHistory: app.linkpoint.core.model.TeleportHistoryState,
     slurlInput: String,
@@ -984,8 +1007,9 @@ private fun PlacesQuickHeaderContent(
         PlacesHomeActionsBar(
             currentRegion = currentRegion,
             agentPosition = host.session.agentPosition,
+            hideLocation = hideLocation,
             canTeleportHome = canTeleportHome,
-            canSetHome = canSaveHere,
+            canSetHome = canSetHome,
             onTeleportHome = {
                 if (canTeleportHome && runConnectedSessionAction(
                         host.session,
