@@ -4,6 +4,8 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 
+private val HUD_CHAT_BAR_BOOK_CENTERED_MIN_WIDTH: Dp = 120.dp
+
 /**
  * Computes the maximum width of the Bottom Chat Bar given viewport width, optional viewport height,
  * [scale], active horizontal edge insets, and optional foldable [safePaneWidthDp], ensuring it
@@ -51,7 +53,13 @@ fun computeChatBarMaxWidthDp(
         val startEdge = maxOf(baseDesktopReserve, sideToolbarStartClearanceDp)
         val endEdge = maxOf(baseDesktopReserve, sideToolbarEndClearanceDp)
         val taskbarClearance = taskbarToggleReserveDp + HUD_SLOT_HORIZONTAL_GUTTER
-        (effectiveWidthDp - startEdge - endEdge - taskbarClearance * 2).coerceAtLeast(0.dp)
+        val centeredAvailable = (effectiveWidthDp - startEdge - endEdge - taskbarClearance * 2).coerceAtLeast(0.dp)
+        val isSafePaneConstrained = safePaneWidthDp != Dp.Unspecified && safePaneWidthDp > 0.dp
+        if (isSafePaneConstrained && centeredAvailable < HUD_CHAT_BAR_BOOK_CENTERED_MIN_WIDTH) {
+            (effectiveWidthDp - startEdge - endEdge - taskbarClearance).coerceAtLeast(0.dp)
+        } else {
+            centeredAvailable
+        }
     } else {
         val baseEdge = 8.dp + extraHorizontalInsetDp
         val startReserve = maxOf(baseEdge, sideToolbarStartClearanceDp)

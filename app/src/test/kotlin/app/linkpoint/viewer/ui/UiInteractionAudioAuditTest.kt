@@ -608,7 +608,7 @@ class UiInteractionAudioAuditTest {
                 "components/AccessiblePrecisionSliders.kt",
                 "components/ThemedControls.kt",
                 "components/ThemedSelectionControls.kt",
-                "components/ThemedSurfacesAndCards.kt",
+                "components/ThemedCardsAndClickableSurfaces.kt",
                 "components/ThemedDialogsAndMenus.kt",
                 "components/ThemedDialog.kt",
                 "components/ThemedBottomSheet.kt",

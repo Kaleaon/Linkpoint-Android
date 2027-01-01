@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.world.gles
 
+import app.linkpoint.core.env.Env
+import app.linkpoint.core.env.WaterGlint
 import app.linkpoint.core.env.WaterPrimEffectsPolicy
 import app.linkpoint.core.scene.DisplacerCut
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.MeshFace
 import app.linkpoint.core.scene.Quat
@@ -31,6 +34,7 @@ class GlesWaterPrimRenderer(
         GlesGeometryBuilder.uploadStatic(face, isEs3 = isEs3, scratchPool = pool)
     },
     private val destroyBuffer: (GlesMeshBuffer) -> Unit = { it.destroy() },
+    private val onTouchReleasedTexture: (UUID) -> Unit = {},
 ) {
     /** One planned water prim ready for GLES reconciliation. */
     data class Entry(
@@ -71,6 +75,15 @@ class GlesWaterPrimRenderer(
         var underwater: Boolean = false,
         var volumetricLighting: Boolean = false,
         var displacerCuts: List<WaterPrimRender.DisplacerCutGeometry> = emptyList(),
+        var normalMapId: UUID? = null,
+        val waveletNormalScale: FloatArray = floatArrayOf(
+            Env.DEFAULT_WATER.normalScale[0].toFloat(),
+            Env.DEFAULT_WATER.normalScale[1].toFloat(),
+            Env.DEFAULT_WATER.normalScale[2].toFloat(),
+        ),
+        var turbulence: Float = 0f,
+        var blurMultiplier: Float = Env.DEFAULT_WATER.blurMultiplier.toFloat(),
+        var roughness: Float = WaterGlint.glintRoughness(Env.DEFAULT_WATER.blurMultiplier).toFloat(),
     )
 
     private val prims = HashMap<UUID, GlesPrimWater>()
@@ -207,6 +220,19 @@ class GlesWaterPrimRenderer(
             } else {
                 WaterPrimRender.cutsForLevel(displacers, entry.plan.waterLevel, DisplacerCut.PRIMS)
             }
+        val nextNormalMapId = p.normalMapId.takeUnless { it == FaceAppearance.NULL_ID }
+        val prevNormalMapId = pw.normalMapId
+        if (prevNormalMapId != null && prevNormalMapId != nextNormalMapId) {
+            onTouchReleasedTexture(prevNormalMapId)
+        }
+        pw.normalMapId = nextNormalMapId
+        val ns = p.waveletNormalScale
+        pw.waveletNormalScale[0] = ns.getOrElse(0) { 1f }
+        pw.waveletNormalScale[1] = ns.getOrElse(1) { 1f }
+        pw.waveletNormalScale[2] = ns.getOrElse(2) { 1f }
+        pw.turbulence = (p.turbulence ?: 0f).coerceAtLeast(0f)
+        pw.blurMultiplier = p.blurMultiplier
+        pw.roughness = WaterGlint.glintRoughness(p.blurMultiplier.toDouble()).toFloat()
     }
 
     private fun syncWall(pw: GlesPrimWater, walls: WaterPrimRender.WallGeometry, isEs3: Boolean) {
@@ -303,6 +329,13 @@ class GlesWaterPrimRenderer(
         }
     }
 
+    /** Record all non-null normal-map texture UUIDs referenced by active water prims. */
+    fun collectActiveTextures(out: MutableSet<UUID>) {
+        for (pw in prims.values) {
+            pw.normalMapId?.let { out += it }
+        }
+    }
+
     /**
      * Drop all cached handles after `EGL_CONTEXT_LOST` without issuing `glDeleteBuffers` or
      * `glDeleteVertexArrays` against an invalidated GL context.
@@ -332,6 +365,10 @@ class GlesWaterPrimRenderer(
     }
 
     private fun destroyPrim(pw: GlesPrimWater) {
+        pw.normalMapId?.let {
+            onTouchReleasedTexture(it)
+            pw.normalMapId = null
+        }
         pw.wall?.let {
             estimatedGeometryBytes = (estimatedGeometryBytes - it.buffer.estimatedGpuBytes()).coerceAtLeast(0L)
             destroyBuffer(it.buffer)

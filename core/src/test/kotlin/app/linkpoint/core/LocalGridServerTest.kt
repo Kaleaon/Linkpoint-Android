@@ -9148,4 +9148,282 @@ class LocalGridServerTest {
             val _ = dir.deleteRecursively()
         }
     }
+
+    @Test
+    fun importPfsServesBundledMeshTextureSculptAndLlsdPbrMaterialOverHttp() = runBlocking {
+        val dir = Files.createTempDirectory("linkpoint-local-pfs-http").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+        try {
+            val meshId = UUID.fromString("10000000-0000-4000-8000-000000000001")
+            val texId = UUID.fromString("10000000-0000-4000-8000-000000000002")
+            val sculptId = UUID.fromString("10000000-0000-4000-8000-000000000003")
+            val matId = UUID.fromString("10000000-0000-4000-8000-000000000004")
+            val specTexId = UUID.fromString("10000000-0000-4000-8000-000000000005")
+
+            val meshBytes = byteArrayOf(0x4D, 0x45, 0x53, 0x48, 0x01, 0x02)
+            val texBytes = byteArrayOf(0x54, 0x45, 0x58, 0x01, 0x02, 0x03)
+            val sculptBytes = byteArrayOf(0x53, 0x43, 0x55, 0x4C, 0x50, 0x54)
+            val specTexBytes = byteArrayOf(0x53, 0x50, 0x45, 0x43, 0x09)
+            val material = app.linkpoint.core.scene.GltfMaterial(
+                metallicFactor = 0.65f,
+                roughnessFactor = 0.35f,
+                textures = mapOf(app.linkpoint.core.scene.TextureSlot.BASE_COLOR to texId),
+                specularFactor = 0.9f,
+                specularTextureId = specTexId,
+            )
+
+            val meshPrim = LocalScenePrim(
+                localId = 101L,
+                name = "PFS Mesh",
+                x = 128f,
+                y = 130f,
+                z = 25f,
+                sx = 1f,
+                sy = 1f,
+                sz = 1f,
+                sculpt = app.linkpoint.core.scene.SculptInfo(meshId, 5),
+                materialIds = listOf(matId),
+            )
+            val sculptPrim = LocalScenePrim(
+                localId = 102L,
+                name = "PFS Sculpt",
+                x = 130f,
+                y = 130f,
+                z = 25f,
+                sx = 1f,
+                sy = 1f,
+                sz = 1f,
+                sculpt = app.linkpoint.core.scene.SculptInfo(sculptId, 1),
+            )
+
+            val pfsOut = ByteArrayOutputStream()
+            val _ = PrimforgeProjectCodec.write(
+                project = PrimforgeProject(
+                    manifest = PfsManifest(projectName = "HTTP Asset Test"),
+                    regionName = LocalGridServer.REGION_NAME,
+                    prims = listOf(meshPrim, sculptPrim),
+                    pbrMaterials = mapOf(matId to material),
+                    assets = mapOf(
+                        meshId to app.linkpoint.core.sim.PfsBundledAsset(meshId, "llmesh", meshBytes, app.linkpoint.core.sim.PfsAssetKind.MESH),
+                        texId to app.linkpoint.core.sim.PfsBundledAsset(texId, "j2k", texBytes, app.linkpoint.core.sim.PfsAssetKind.TEXTURE),
+                        sculptId to app.linkpoint.core.sim.PfsBundledAsset(sculptId, "j2k", sculptBytes, app.linkpoint.core.sim.PfsAssetKind.SCULPT),
+                        specTexId to app.linkpoint.core.sim.PfsBundledAsset(specTexId, "j2k", specTexBytes, app.linkpoint.core.sim.PfsAssetKind.TEXTURE),
+                    ),
+                ),
+                output = pfsOut,
+            )
+
+            val _ = server.importPfs(ByteArrayInputStream(pfsOut.toByteArray()))
+
+            val grid = Grid("local", "Local Region", server.endpoint.loginUrl)
+            val login = LoginClient.login(http, LoginRequest(grid, "Ada Resident", "local", deviceId = "pfs-http"))
+            val seedResp = http.post(login.seedCapability, "<llsd><array/></llsd>".toByteArray(), "application/llsd+xml")
+            assertEquals(200, seedResp.status)
+            val caps = app.linkpoint.core.llsd.Llsd.parseXml(seedResp.body) as Map<*, *>
+            val viewerAssetUrl = caps["ViewerAsset"] as String
+
+            val meshResp = http.get("$viewerAssetUrl?mesh_id=$meshId")
+            assertEquals(200, meshResp.status)
+            org.junit.Assert.assertArrayEquals(meshBytes, meshResp.body)
+
+            val texResp = http.get("$viewerAssetUrl?texture_id=$texId")
+            assertEquals(200, texResp.status)
+            org.junit.Assert.assertArrayEquals(texBytes, texResp.body)
+
+            val sculptResp = http.get("$viewerAssetUrl?texture_id=$sculptId")
+            assertEquals(200, sculptResp.status)
+            org.junit.Assert.assertArrayEquals(sculptBytes, sculptResp.body)
+
+            val specTexResp = http.get("$viewerAssetUrl?texture_id=$specTexId")
+            assertEquals(200, specTexResp.status)
+            org.junit.Assert.assertArrayEquals(specTexBytes, specTexResp.body)
+
+            val matResp = http.get("$viewerAssetUrl?material_id=$matId")
+            assertEquals(200, matResp.status)
+            val parsedMat = app.linkpoint.core.scene.GltfMaterial.parseAsset(matResp.body)
+            assertEquals(0.65f, parsedMat.metallicFactor, 1e-4f)
+            assertEquals(0.35f, parsedMat.roughnessFactor, 1e-4f)
+            assertEquals(texId, parsedMat.textures[app.linkpoint.core.scene.TextureSlot.BASE_COLOR])
+            assertEquals(specTexId, parsedMat.specularTextureId)
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun importPfsEnforcesAssetBudgetsAndPreservesActiveIarInventoryAssets() {
+        val dir = Files.createTempDirectory("linkpoint-local-pfs-budget").toFile()
+        val config = app.linkpoint.core.sim.LocalGridServerConfig(
+            maxImportedAssetBytes = 100L,
+            maxImportedAssetCount = 3,
+        )
+        val server = LocalGridServer(
+            storageFile = dir.resolve("residents.properties"),
+            advertisedHost = "127.0.0.1",
+            httpPort = 0,
+            udpPort = 0,
+            config = config,
+        ).start()
+        try {
+            // First import an IAR inventory asset (10 bytes, count = 1).
+            val iarFolderId = UUID.randomUUID()
+            val iarAssetId = UUID.randomUUID()
+            val iarPayload = ByteArray(10) { 0x2A }
+            val iarOut = ByteArrayOutputStream()
+            val _ = app.linkpoint.core.sim.LocalGridIarCodec.writeIar(
+                folders = listOf(app.linkpoint.core.sim.IarArchiveFolder(iarFolderId, null, "Wardrobe", "inventory/Wardrobe")),
+                items = listOf(
+                    app.linkpoint.core.sim.IarArchiveItem(
+                        id = UUID.randomUUID(),
+                        parentFolderId = iarFolderId,
+                        name = "Jacket",
+                        assetType = 5,
+                        assetId = iarAssetId,
+                    ),
+                ),
+                assets = listOf(
+                    app.linkpoint.core.sim.IarArchiveAsset(
+                        assetId = iarAssetId,
+                        assetType = 5,
+                        path = "assets/${iarAssetId}_clothing.txt",
+                        data = iarPayload,
+                    ),
+                ),
+                output = iarOut,
+            )
+            val _ = server.importIar(ByteArrayInputStream(iarOut.toByteArray()))
+            assertEquals(1, server.importedAssetCount)
+            assertEquals(10L, server.importedAssetBytesTotal)
+
+            // Now import a PFS with 4 assets: two small (30B each), one oversized (200B), and one that exceeds count cap.
+            val smallA = UUID.fromString("20000000-0000-4000-8000-000000000001")
+            val smallB = UUID.fromString("20000000-0000-4000-8000-000000000002")
+            val oversized = UUID.fromString("20000000-0000-4000-8000-000000000003")
+            val overCount = UUID.fromString("20000000-0000-4000-8000-000000000004")
+
+            val pfsOut = ByteArrayOutputStream()
+            val _ = PrimforgeProjectCodec.write(
+                project = PrimforgeProject(
+                    manifest = PfsManifest(projectName = "Budget Test"),
+                    regionName = LocalGridServer.REGION_NAME,
+                    prims = listOf(LocalScenePrim(201L, "Box", 128f, 128f, 25f, 1f, 1f, 1f)),
+                    assets = linkedMapOf(
+                        smallA to app.linkpoint.core.sim.PfsBundledAsset(smallA, "j2k", ByteArray(30) { 1 }, app.linkpoint.core.sim.PfsAssetKind.TEXTURE),
+                        oversized to app.linkpoint.core.sim.PfsBundledAsset(oversized, "llmesh", ByteArray(200) { 2 }, app.linkpoint.core.sim.PfsAssetKind.MESH),
+                        smallB to app.linkpoint.core.sim.PfsBundledAsset(smallB, "j2k", ByteArray(30) { 3 }, app.linkpoint.core.sim.PfsAssetKind.TEXTURE),
+                        overCount to app.linkpoint.core.sim.PfsBundledAsset(overCount, "j2k", ByteArray(10) { 4 }, app.linkpoint.core.sim.PfsAssetKind.TEXTURE),
+                    ),
+                ),
+                output = pfsOut,
+            )
+
+            val _ = server.importPfs(ByteArrayInputStream(pfsOut.toByteArray()))
+
+            assertTrue(
+                "importedAssetBytesTotal (${server.importedAssetBytesTotal}) must stay within ${config.maxImportedAssetBytes}",
+                server.importedAssetBytesTotal <= config.maxImportedAssetBytes,
+            )
+            assertTrue(
+                "importedAssetCount (${server.importedAssetCount}) must stay within ${config.maxImportedAssetCount}",
+                server.importedAssetCount <= config.maxImportedAssetCount,
+            )
+            org.junit.Assert.assertArrayEquals(
+                "Active IAR inventory asset must be preserved when importing a PFS scene",
+                iarPayload,
+                server.importedAssetBytes(iarAssetId),
+            )
+            org.junit.Assert.assertNotNull(server.importedAssetBytes(smallA))
+            org.junit.Assert.assertNotNull(server.importedAssetBytes(smallB))
+            org.junit.Assert.assertNull(server.importedAssetBytes(oversized))
+            org.junit.Assert.assertNull(server.importedAssetBytes(overCount))
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun importOarExportsToPfsAndBackToOarDirectlyFromUnifiedServerStore() {
+        val dir = Files.createTempDirectory("linkpoint-local-oar-pfs-oar").toFile()
+        val server = LocalGridServer(dir.resolve("residents.properties"), "127.0.0.1", httpPort = 0, udpPort = 0).start()
+        try {
+            val meshId = UUID.fromString("30000000-0000-4000-8000-000000000001")
+            val texId = UUID.fromString("30000000-0000-4000-8000-000000000002")
+            val matId = UUID.fromString("30000000-0000-4000-8000-000000000003")
+            val pbrTexId = UUID.fromString("30000000-0000-4000-8000-000000000004")
+
+            val meshBytes = byteArrayOf(0x11, 0x22, 0x33, 0x44)
+            val texBytes = byteArrayOf(0x55, 0x66, 0x77)
+            val pbrTexBytes = byteArrayOf(0x7A, 0x7B, 0x7C)
+            val material = app.linkpoint.core.scene.GltfMaterial(
+                metallicFactor = 0.5f,
+                roughnessFactor = 0.4f,
+                textures = mapOf(app.linkpoint.core.scene.TextureSlot.BASE_COLOR to pbrTexId),
+            )
+            val matLlsdBytes = material.encodeAsset()
+
+            val prim = LocalScenePrim(
+                localId = 301L,
+                name = "OAR Artifact",
+                x = 128f,
+                y = 128f,
+                z = 25f,
+                sx = 2f,
+                sy = 2f,
+                sz = 2f,
+                textures = app.linkpoint.core.scene.TextureEntry(
+                    default = app.linkpoint.core.scene.FaceAppearance(
+                        textureId = texId,
+                        color = floatArrayOf(1f, 1f, 1f, 1f),
+                        repeatU = 1f,
+                        repeatV = 1f,
+                        glow = 0f,
+                    ),
+                    faces = emptyMap(),
+                ),
+                sculpt = app.linkpoint.core.scene.SculptInfo(meshId, 5),
+                materialIds = listOf(matId),
+            )
+
+            val oarIn = ByteArrayOutputStream()
+            val _ = LocalGridOarCodec.exportOar(
+                regionName = "Source OAR",
+                prims = listOf(prim),
+                output = oarIn,
+                assets = mapOf(
+                    meshId to app.linkpoint.core.sim.OarArchiveAsset(meshId, LocalGridOarCodec.ASSET_TYPE_MESH, "mesh.llmesh", "assets/${meshId}_mesh.llmesh", meshBytes),
+                    texId to app.linkpoint.core.sim.OarArchiveAsset(texId, LocalGridOarCodec.ASSET_TYPE_TEXTURE, "texture.jp2", "assets/${texId}_texture.jp2", texBytes),
+                    matId to app.linkpoint.core.sim.OarArchiveAsset(matId, LocalGridOarCodec.ASSET_TYPE_MATERIAL, "prmat.dat", "assets/${matId}_prmat.dat", matLlsdBytes),
+                    pbrTexId to app.linkpoint.core.sim.OarArchiveAsset(pbrTexId, LocalGridOarCodec.ASSET_TYPE_TEXTURE, "texture.jp2", "assets/${pbrTexId}_texture.jp2", pbrTexBytes),
+                ),
+            )
+
+            val imported = server.importOar(ByteArrayInputStream(oarIn.toByteArray()))
+            assertEquals(4, imported.loadedAssetCount)
+
+            // Export directly from LocalGridServer to PFS.
+            val pfsOut = ByteArrayOutputStream()
+            val _ = server.exportPfs(pfsOut, projectName = "From OAR")
+            val parsedPfs = PrimforgeProjectCodec.read(ByteArrayInputStream(pfsOut.toByteArray())).project
+            org.junit.Assert.assertArrayEquals(meshBytes, parsedPfs.assets[meshId]?.bytes)
+            org.junit.Assert.assertArrayEquals(texBytes, parsedPfs.assets[texId]?.bytes)
+            org.junit.Assert.assertArrayEquals(pbrTexBytes, parsedPfs.assets[pbrTexId]?.bytes)
+            assertEquals(pbrTexId, parsedPfs.pbrMaterials[matId]?.textures?.get(app.linkpoint.core.scene.TextureSlot.BASE_COLOR))
+
+            // Export directly from LocalGridServer back to OAR.
+            val oarOut = ByteArrayOutputStream()
+            val _ = server.exportOar(oarOut)
+            val parsedOar = LocalGridOarCodec.importOar(ByteArrayInputStream(oarOut.toByteArray()))
+            org.junit.Assert.assertArrayEquals(meshBytes, parsedOar.assets[meshId]?.data)
+            org.junit.Assert.assertArrayEquals(texBytes, parsedOar.assets[texId]?.data)
+            org.junit.Assert.assertArrayEquals(pbrTexBytes, parsedOar.assets[pbrTexId]?.data)
+            val parsedOarMat = app.linkpoint.core.scene.GltfMaterial.parseAsset(parsedOar.assets[matId]!!.data)
+            assertEquals(pbrTexId, parsedOarMat.textures[app.linkpoint.core.scene.TextureSlot.BASE_COLOR])
+        } finally {
+            server.close()
+            val _ = dir.deleteRecursively()
+        }
+    }
 }

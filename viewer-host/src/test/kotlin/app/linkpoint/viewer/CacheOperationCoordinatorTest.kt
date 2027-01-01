@@ -110,7 +110,7 @@ class CacheOperationCoordinatorTest {
             }
 
             assertEquals(
-                CacheOperationState.Failed("Permission denied deleting cache file"),
+                CacheOperationState.Failed("Could not clear Local Sounds cache."),
                 coordinator.state.value,
             )
 

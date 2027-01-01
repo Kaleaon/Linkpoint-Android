@@ -28,6 +28,7 @@ import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.MediaEntry
 import app.linkpoint.core.scene.ObjectPhysicsData
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.ParticleParams
 import app.linkpoint.core.scene.PhysicalMaterial
 import app.linkpoint.core.scene.PlanarAlignResult
 import app.linkpoint.core.scene.PlanarTextureAlignSolver
@@ -926,6 +927,22 @@ class OfflineSceneBuildBackend(
         }
     }
 
+    override fun updateObjectParticles(
+        localId: Long,
+        particles: ParticleParams?,
+        onError: (String) -> Unit,
+    ): Boolean {
+        if (scene.get(localId) == null) return false
+        if (rejectIfLocked(localId, onError)) return false
+        return state.commitMutation(
+            kind = OfflineSceneEditKind.FEATURES,
+            affectedLocalIds = listOf(localId),
+            label = "Particles",
+        ) {
+            scene.updateObjectLocal(localId) { it.copy(particles = particles) }
+        }
+    }
+
     override fun updateObjectLightImage(
         localId: Long,
         lightImage: LightImageParams?,
@@ -1194,6 +1211,50 @@ class OfflineSceneBuildBackend(
         ) {
             state.setTaskInventoryInternal(localId, existing + item)
             state.setTaskAssetTextInternal(assetId, DEFAULT_OFFLINE_LSL_SOURCE)
+        }
+    }
+
+    override suspend fun deployTaskScript(
+        localId: Long,
+        objectId: UUID?,
+        name: String,
+        source: String,
+        onError: (String) -> Unit,
+    ): ParticleScriptDeployResult {
+        val obj = scene.get(localId)
+        if (obj == null) {
+            val msg = "Selected prim is no longer available."
+            onError(msg)
+            return ParticleScriptDeployResult(success = false, errorMessage = msg)
+        }
+        var capturedError: String? = null
+        val beforeIds = state.taskInventoryFor(localId).map { it.itemId }.toSet()
+        val created = createTaskScript(localId = localId, name = name) { err ->
+            capturedError = err
+            onError(err)
+        }
+        if (!created) {
+            return ParticleScriptDeployResult(success = false, errorMessage = capturedError)
+        }
+        val newScript = state.taskInventoryFor(localId)
+            .lastOrNull { it.isScript && it.itemId !in beforeIds }
+            ?: return ParticleScriptDeployResult(
+                success = false,
+                errorMessage = "Could not locate staged script.",
+            )
+        val saved = updateTaskScriptSource(
+            localId = localId,
+            itemId = newScript.itemId,
+            source = source,
+            onError = { err ->
+                capturedError = err
+                onError(err)
+            },
+        )
+        return if (saved) {
+            ParticleScriptDeployResult(success = true)
+        } else {
+            ParticleScriptDeployResult(success = false, errorMessage = capturedError)
         }
     }
 

@@ -72,7 +72,14 @@ class ExportSyncBranchesTest(unittest.TestCase):
             # import-build allowlisted exact files
             "settings.gradle.kts": ('rootProject.name = "demo"\n', False),
             "build.gradle.kts": ("// root build\n", False),
-            "compose_stability.conf": ("app.linkpoint.core.model.ParcelInfo\n", False),
+            "config/compose-stability/core.conf": ("app.linkpoint.core.model.ParcelInfo\n", False),
+            "config/compose-stability/world.conf": ("app.linkpoint.viewer.world.SavedVideoClip\n", False),
+            "config/compose-stability/viewer-contracts.conf": ("app.linkpoint.viewer.LoginUi\n", False),
+            "config/compose-stability/viewer-data.conf": ("app.linkpoint.viewer.data.LslChannelMacro\n", False),
+            "config/compose-stability/media-audio.conf": ("app.linkpoint.viewer.audio.AudioProfile\n", False),
+            "config/compose-stability/viewer-host.conf": ("app.linkpoint.viewer.HostState\n", False),
+            "config/compose-stability/viewer-theme.conf": ("app.linkpoint.viewer.theme.ThemePack\n", False),
+            "config/compose-stability/viewer-ui-state.conf": ("app.linkpoint.viewer.ui.UiState\n", False),
             "gradle.properties": ("org.gradle.jvmargs=-Xmx2g\n", False),
             "gradlew": ("#!/usr/bin/env sh\necho gradlew\n", True),
             "gradlew.bat": ("@echo off\n", False),
@@ -208,12 +215,13 @@ class ExportSyncBranchesTest(unittest.TestCase):
         import_files = sorted(
             p.relative_to(import_dir).as_posix() for p in import_dir.rglob("*") if p.is_file()
         )
-        self.assertEqual(len(import_files), 51)
+        self.assertEqual(len(import_files), 58)
         self.assertIn("app/google-services.json", import_files)
         self.assertEqual((import_dir / "app/google-services.json").read_bytes(), (work / "app/google-services.json").read_bytes())
         self.assertNotIn("app/service-account.json", import_files)
         self.assertNotIn(".env", import_files)
-        self.assertIn("compose_stability.conf", import_files)
+        self.assertIn("config/compose-stability/core.conf", import_files)
+        self.assertIn("config/compose-stability/world.conf", import_files)
         self.assertIn("app/src/main/kotlin/App.kt", import_files)
         self.assertIn("app/src/debug/AndroidManifest.xml", import_files)
         self.assertIn("wear-contract/build.gradle.kts", import_files)
@@ -325,7 +333,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         manifest = json.loads((tests_dir / "SYNC_MANIFEST.json").read_text(encoding="utf-8"))
         self.assertEqual(manifest["source_sha"], sha)
         self.assertEqual(manifest["branch"], "tests-only")
-        self.assertEqual(manifest["import_build_file_count"], 51)
+        self.assertEqual(manifest["import_build_file_count"], 58)
         self.assertEqual(manifest["tests_only_file_count"], 31)
         self.assertEqual(manifest["tests_only_total_files"], 32)
         self.assertIn("wear-contract/src/test/", manifest["included_prefixes"])
@@ -366,8 +374,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
 
         # Verify remote branches exist and contain expected trees.
         remote_import_files = self._git(remote, "ls-tree", "-r", "--name-only", "import-build").splitlines()
-        self.assertEqual(len(remote_import_files), 51)
-        self.assertIn("compose_stability.conf", remote_import_files)
+        self.assertEqual(len(remote_import_files), 58)
+        self.assertIn("config/compose-stability/core.conf", remote_import_files)
+        self.assertIn("config/compose-stability/world.conf", remote_import_files)
         self.assertIn("core/src/mcpSchema/kotlin/McpSchema.kt", remote_import_files)
         self.assertIn("gradlew", remote_import_files)
         self.assertIn("materials/prim.mat", remote_import_files)
@@ -944,7 +953,8 @@ class ExportSyncBranchesTest(unittest.TestCase):
         for req_file in (
             "app/build.gradle.kts",
             "app/google-services.json",
-            "compose_stability.conf",
+            "config/compose-stability/core.conf",
+            "config/compose-stability/world.conf",
             "tools/compile_materials.sh",
             "tools/ci/filament_matc.sha256",
             "tools/ci/setup_filament_matc.sh",
@@ -2228,7 +2238,7 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertNotIn("tools/ci/filament_matc.sha256", result.tests_only_files)
 
         # Ensure import-build file set stays untouched by CI tests and baselines.
-        self.assertEqual(result.import_build_count, 51)
+        self.assertEqual(result.import_build_count, 58)
         self.assertNotIn("tools/ci/test_sample_guardrail.py", result.import_build_files)
         self.assertNotIn("tools/ci/app_test_shard_timings.json", result.import_build_files)
         self.assertNotIn("tools/ci/baseline_common.py", result.import_build_files)
@@ -2242,7 +2252,6 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertNotIn("tools/ci/ui_token_exemption_manifest.json", result.import_build_files)
 
         manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
-        self.assertNotIn("tools/ci/raw_material_icons_allowlist/", manifest["included_prefixes"])
         self.assertIn("app/src/main/design-tokens/", manifest["included_prefixes"])
         self.assertNotIn("tools/ci/test_", manifest["included_prefixes"])
         self.assertEqual(

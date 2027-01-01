@@ -978,4 +978,96 @@ class LiquidGlassDisabledFallbackRobolectricTest {
             reDisabledBitmap.recycle()
         }
     }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun liquidGlassSurface_disabledFallbackKeepsEffectiveOverlayTintAndMatchesBaseTintWithoutOverlay() {
+        val baseTint = Color(0xC2223344)
+        val overlayColor = Color(0xFF00D4FF)
+        val overlayOpacity = 0.35f
+        val overlayBlendMode = "screen"
+        val expectedOverlayOpaque = applyLiquidGlassOverlayTint(
+            tint = baseTint,
+            overlayColor = overlayColor,
+            overlayOpacity = overlayOpacity,
+            overlayBlendMode = overlayBlendMode,
+        ).copy(alpha = 1f)
+        val expectedBaseOpaque = baseTint.copy(alpha = 1f)
+        assertNotEquals(
+            "Test setup must produce a distinct overlay-tinted fill",
+            expectedBaseOpaque.toArgb(),
+            expectedOverlayOpaque.toArgb(),
+        )
+
+        val contrastingBackdrop = Color(0xFFFF00FF)
+        var capturedView: View? = null
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            Box(
+                modifier = Modifier
+                    .size(width = 240.dp, height = 160.dp)
+                    .background(contrastingBackdrop),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 120.dp, height = 56.dp)
+                            .liquidGlassSurface(
+                                tint = baseTint,
+                                accent = Color(0xFF3399FF),
+                                highlight = Color.White,
+                                cornerRadius = 12.dp,
+                                glassEnabled = false,
+                                borderColor = Color(0xFF8899AA),
+                                overlayColor = overlayColor,
+                                overlayOpacity = overlayOpacity,
+                                overlayBlendMode = overlayBlendMode,
+                            )
+                            .testTag("disabled_glass_with_overlay"),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(width = 120.dp, height = 56.dp)
+                            .liquidGlassSurface(
+                                tint = baseTint,
+                                accent = Color(0xFF3399FF),
+                                highlight = Color.White,
+                                cornerRadius = 12.dp,
+                                glassEnabled = false,
+                                borderColor = Color(0xFF8899AA),
+                                overlayColor = Color.Unspecified,
+                                overlayOpacity = 0f,
+                                overlayBlendMode = null,
+                            )
+                            .testTag("disabled_glass_without_overlay"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val rootView = requireNotNull(capturedView)
+
+        val overlayBitmap = renderNodeToBitmap(rootView, "disabled_glass_with_overlay")
+        try {
+            val topInterior = overlayBitmap.getPixel(overlayBitmap.width / 2, overlayBitmap.height / 4)
+            val centerInterior = overlayBitmap.getPixel(overlayBitmap.width / 2, overlayBitmap.height / 2)
+            assertEquals("Disabled overlay surface top interior must match effectiveTint.copy(alpha = 1f)", expectedOverlayOpaque.toArgb(), topInterior)
+            assertEquals("Disabled overlay surface center must match effectiveTint.copy(alpha = 1f)", expectedOverlayOpaque.toArgb(), centerInterior)
+        } finally {
+            overlayBitmap.recycle()
+        }
+
+        val plainBitmap = renderNodeToBitmap(rootView, "disabled_glass_without_overlay")
+        try {
+            val topInterior = plainBitmap.getPixel(plainBitmap.width / 2, plainBitmap.height / 4)
+            val centerInterior = plainBitmap.getPixel(plainBitmap.width / 2, plainBitmap.height / 2)
+            assertEquals("Disabled non-overlay surface top interior must match tint.copy(alpha = 1f)", expectedBaseOpaque.toArgb(), topInterior)
+            assertEquals("Disabled non-overlay surface center must match tint.copy(alpha = 1f)", expectedBaseOpaque.toArgb(), centerInterior)
+        } finally {
+            plainBitmap.recycle()
+        }
+    }
 }

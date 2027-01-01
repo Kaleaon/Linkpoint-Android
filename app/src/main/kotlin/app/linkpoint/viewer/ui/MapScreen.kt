@@ -820,6 +820,7 @@ internal fun MapScreen(
                 }
             }
         }
+        val worldMapDoubleTapTeleport by host.worldMapDoubleTapTeleport.collectAsStateWithLifecycle()
         val onSelectTile: (MapTapResult) -> Unit = remember(host, scope, snack) {
             { hit ->
                 when (hit) {
@@ -841,6 +842,41 @@ internal fun MapScreen(
                         scope.launch {
                             snack.showSnackbar(context.getString(R.string.world_map_offline_water_unavailable, hit.gridX, hit.gridY))
                         }
+                    }
+                }
+            }
+        }
+        val onDoubleTapTile: (MapTapResult) -> Unit = remember(host, scope, snack, disconnectedMsg, onSelectTile) {
+            { hit ->
+                onSelectTile(hit)
+                if (hit is MapTapResult.OnlineRegion) {
+                    val curRegion = latestRegion
+                    val hitBlock = latestMapBlocks[hit.gridX to hit.gridY]
+                    val landingZ = MapScreenAccessibility.resolveLandingAltitude(
+                        isSameRegion = hit.gridX == curRegion.gridX && hit.gridY == curRegion.gridY,
+                        agentZ = host.session.agentPosition.value?.z,
+                        targetWaterHeight = hitBlock?.waterHeight,
+                    )
+                    val dest = SlurlDestination(
+                        region = hit.regionName,
+                        x = hit.localX.toInt(),
+                        y = hit.localY.toInt(),
+                        z = landingZ.toInt(),
+                    )
+                    scope.launch {
+                        handleMapTeleportRequest(
+                            session = host.session,
+                            dest = dest,
+                            disconnectedMessage = disconnectedMsg,
+                            fallbackErrorMessage = context.getString(R.string.world_map_teleport_failed),
+                            onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
+                            errorMapper = { err ->
+                                err.toUserFacingError(
+                                    context = context,
+                                    fallbackResId = R.string.world_map_teleport_failed,
+                                )
+                            },
+                        )
                     }
                 }
             }
@@ -962,6 +998,8 @@ internal fun MapScreen(
                     tierDefaults = tierDefaults,
                     onDestinationChange = { destination = it },
                     onSelectTile = onSelectTile,
+                    doubleTapTeleportEnabled = worldMapDoubleTapTeleport,
+                    onDoubleTapTile = onDoubleTapTile,
                     snack = snack,
                     isCompactPortrait = compactPortrait,
                     showFloatingSearch = showFloatingSearch,
@@ -1239,11 +1277,12 @@ internal fun MapScreen(
                                             Modifier
                                         },
                                     )
-                                    // guardrail-allow-literal-padding: portrait bottom chrome snackbar clearance
                                     .padding(
                                         horizontal = LocalLinkpointDensity.current.screenPadding,
                                         vertical = if (!isMiniMap && showPortraitBottomChrome) {
-                                            72.dp
+                                            LocalLinkpointDensity.current.minTouchTarget +
+                                                LocalLinkpointDensity.current.sectionSpacing +
+                                                LocalLinkpointDensity.current.menuItemVerticalPadding
                                         } else {
                                             LocalLinkpointDensity.current.menuItemVerticalPadding
                                         },

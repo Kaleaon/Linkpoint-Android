@@ -24,7 +24,7 @@ import app.linkpoint.viewer.host.ViewerHostMipmapResourceProvider
 import app.linkpoint.viewer.host.ViewerHostPluralResourceProvider
 import app.linkpoint.viewer.host.ViewerHostStringResourceProvider
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -298,7 +298,7 @@ class ViewerHostSnapshotLookbookGuardRobolectricTest {
         val lockAcquired = CompletableDeferred<Unit>()
         val releaseLock = CompletableDeferred<Unit>()
         var revisionAfterClear = -1L
-        val holderJob = launch(Dispatchers.IO) {
+        val holderJob = launch {
             host.withGridCacheLock {
                 val _ = lockAcquired.complete(Unit)
                 releaseLock.await()
@@ -347,7 +347,7 @@ class ViewerHostSnapshotLookbookGuardRobolectricTest {
         // Single-grid clear on inactive grid while writes are queued behind gridCacheMutex.
         val singleLockAcquired = CompletableDeferred<Unit>()
         val singleRelease = CompletableDeferred<Unit>()
-        val singleHolder = launch(Dispatchers.IO) {
+        val singleHolder = launch {
             host.withGridCacheLock {
                 val _ = singleLockAcquired.complete(Unit)
                 singleRelease.await()
@@ -377,7 +377,7 @@ class ViewerHostSnapshotLookbookGuardRobolectricTest {
         // All-grid clear while writes are queued behind gridCacheMutex.
         val allLockAcquired = CompletableDeferred<Unit>()
         val allRelease = CompletableDeferred<Unit>()
-        val allHolder = launch(Dispatchers.IO) {
+        val allHolder = launch {
             host.withGridCacheLock {
                 val _ = allLockAcquired.complete(Unit)
                 allRelease.await()
@@ -484,7 +484,7 @@ class ViewerHostSnapshotLookbookGuardRobolectricTest {
         val epochBefore = host.currentCacheTopologyEpoch()
         val lockAcquired = CompletableDeferred<Unit>()
         val releaseLock = CompletableDeferred<Unit>()
-        val holderJob = launch(Dispatchers.IO) {
+        val holderJob = launch {
             host.withGridCacheLock {
                 val _ = lockAcquired.complete(Unit)
                 releaseLock.await()
@@ -502,7 +502,7 @@ class ViewerHostSnapshotLookbookGuardRobolectricTest {
         )
         host.removeSavedAccount(profile)
 
-        val idleWaiter = async(Dispatchers.IO) { host.awaitGridCacheIdle() }
+        val idleWaiter = async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) { host.awaitGridCacheIdle() }
         assertFalse(
             "awaitGridCacheIdle must wait while removeSavedAccount and write jobs are pending",
             idleWaiter.isCompleted,

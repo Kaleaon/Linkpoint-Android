@@ -4,7 +4,6 @@
     <string name="alt_monitor_status_online">Online</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">Alt Monitor</string>
-    <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Open Alt Monitor</string>
     <string name="camera_permission_recovery_ar_inspector_body">Camera permission is turned off. Open Android Settings to allow camera access so you can place and inspect objects in AR.</string>
     <string name="camera_permission_recovery_ar_inspector_title">Camera access for AR Spatial Inspector</string>
@@ -619,11 +618,13 @@
     <string name="social_group_notice_meta_from">From %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · From %2$s</string>
     <string name="social_group_tab_bans">Bans</string>
+    <string name="social_group_tab_experiences">Experiences</string>
     <string name="social_group_tab_land_and_money">Land &amp; Money</string>
     <string name="social_group_tab_members">Members</string>
     <string name="social_group_tab_notices">Notices</string>
     <string name="social_group_tab_overview">Overview</string>
     <string name="social_group_tab_roles">Roles</string>
+    <string name="social_group_tab_titles">Titles</string>
     <string name="social_groups_grid_sent_no_groups">The grid has not sent your groups (yet).</string>
     <string name="social_info_attached_badge">Attached</string>
     <string name="social_info_by_sender">By %1$s</string>

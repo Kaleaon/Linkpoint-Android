@@ -289,7 +289,7 @@ internal fun WorldMapLandmarksPanel(
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(vertical = 6.dp)
+                                    .padding(vertical = LocalLinkpointDensity.current.compactSpacing)
                                     .testTag("world_map_landmark_row_${lm.itemId}"),
                                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                             ) {
@@ -360,7 +360,7 @@ internal fun WorldMapLandmarksPanel(
                                             .testTag("world_map_landmark_locate_${lm.itemId}"),
                                     ) {
                                         Icon(LinkpointIcons.World.LandmarkPin, contentDescription = null, modifier = Modifier.size(15.dp))
-                                        Spacer(Modifier.width(4.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                         Text(stringResource(R.string.world_map_landmarks_locate))
                                     }
                                     ThemedButton(
@@ -371,7 +371,7 @@ internal fun WorldMapLandmarksPanel(
                                             .testTag("world_map_landmark_tp_${lm.itemId}"),
                                     ) {
                                         Icon(LinkpointIcons.World.TeleportZap, contentDescription = null, modifier = Modifier.size(15.dp))
-                                        Spacer(Modifier.width(4.dp))
+                                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                         Text(stringResource(R.string.world_map_landmarks_teleport))
                                     }
                                     if (onShareSlurl != null || onEditLandmark != null || onDeleteLandmark != null) {

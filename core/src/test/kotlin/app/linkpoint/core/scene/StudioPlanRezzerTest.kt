@@ -3497,6 +3497,89 @@ class StudioPlanRezzerTest {
     }
 
     @Test
+    fun deleteRemoteUntracksPreDeletedPrimWhenRecycledLocalIdHoldsUnrelatedFullId() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = InMemoryStudioBuildSyncManifestStore(),
+            accountScope = "agni_recycled_predeleted",
+        )
+        val root = testLocalPrim(1L, "Root")
+        val removed = testLocalPrim(2L, "Removed", parentId = 1L)
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-recycled-predeleted", projectName = "Recycled"),
+            prims = listOf(root, removed),
+        )
+        assertTrue(coordinator.rezOrReconcileTrustedProject(project) is StudioPlanRezOutcome.Completed)
+
+        // Prim 2 is deleted in-world before sync, and the simulator recycles localId 1002 for an unrelated object.
+        val killPayload = java.nio.ByteBuffer.allocate(5).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            .put(1.toByte()).putInt(1002).array()
+        val _ = session.scene.process(Received(Msg.KillObject, killPayload))
+        val unrelatedFullId = UUID.randomUUID()
+        session.emitSimObject(localId = 1002L, fullId = unrelatedFullId, parent = 0L)
+
+        session.sentDelinkCalls.clear()
+        session.sentDeleteCalls.clear()
+        val shrunk = project.copy(prims = listOf(root))
+        val result = coordinator.rezOrReconcileTrustedProject(shrunk, deletionPolicy = StudioBuildDeletionPolicy.DELETE_REMOTE)
+        assertTrue("Expected Completed, got $result", result is StudioPlanRezOutcome.Completed)
+        val completed = result as StudioPlanRezOutcome.Completed
+        assertEquals(0, completed.deletedCount)
+        assertEquals(1, completed.untrackedCount)
+        assertTrue("Must NOT delink unrelated occupant at recycled localId", session.sentDelinkCalls.none { 1002L in it })
+        assertTrue("Must NOT delete unrelated occupant at recycled localId", session.sentDeleteCalls.isEmpty())
+        assertEquals(unrelatedFullId, session.scene.get(1002L)?.fullId)
+
+        val persisted = coordinator.loadTrustedManifest(shrunk)
+        assertNotNull(persisted)
+        assertEquals(setOf(1L), persisted!!.prims.keys)
+
+        val followUpPlan = coordinator.planTrustedReconciliation(shrunk)!!
+        assertTrue("Follow-up reconcile must not re-emit untracked prim", followUpPlan.removedItems.isEmpty())
+    }
+
+    @Test
+    fun deleteRemoteKeepsManifestEntryWhenRecycledLocalIdOccupantHasNullFullId() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val coordinator = StudioPlanRezCoordinator(
+            session = session,
+            manifestStore = InMemoryStudioBuildSyncManifestStore(),
+            accountScope = "agni_recycled_null_fullid",
+        )
+        val root = testLocalPrim(1L, "Root")
+        val removed = testLocalPrim(2L, "Removed", parentId = 1L)
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-recycled-null-fullid", projectName = "Unhydrated"),
+            prims = listOf(root, removed),
+        )
+        assertTrue(coordinator.rezOrReconcileTrustedProject(project) is StudioPlanRezOutcome.Completed)
+
+        // Prim 2 is deleted in-world before sync, and an unhydrated occupant holds localId 1002 with fullId == null.
+        val killPayload = java.nio.ByteBuffer.allocate(5).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+            .put(1.toByte()).putInt(1002).array()
+        val _ = session.scene.process(Received(Msg.KillObject, killPayload))
+        session.scene.putObject(SimObject(localId = 1002L, fullId = null))
+        assertNotNull(session.scene.get(1002L))
+        assertNull(session.scene.get(1002L)?.fullId)
+
+        session.sentDelinkCalls.clear()
+        session.sentDeleteCalls.clear()
+        val shrunk = project.copy(prims = listOf(root))
+        val result = coordinator.rezOrReconcileTrustedProject(shrunk, deletionPolicy = StudioBuildDeletionPolicy.DELETE_REMOTE)
+        assertTrue("Expected Completed, got $result", result is StudioPlanRezOutcome.Completed)
+        val completed = result as StudioPlanRezOutcome.Completed
+        assertEquals(0, completed.deletedCount)
+        assertEquals(0, completed.untrackedCount)
+        assertTrue("Must NOT delink unhydrated occupant at localId 1002", session.sentDelinkCalls.none { 1002L in it })
+        assertTrue("Must NOT delete unhydrated occupant at localId 1002", session.sentDeleteCalls.isEmpty())
+
+        val persisted = coordinator.loadTrustedManifest(shrunk)
+        assertNotNull(persisted)
+        assertTrue("Manifest entry must remain tracked while occupant fullId is null", persisted!!.prims.containsKey(2L))
+    }
+
+    @Test
     fun deleteRemoteDoesNotDeleteReusedLocalIdAfterDelink() = runTest {
         val session = FakeStudioPlanRezSession()
         val coordinator = StudioPlanRezCoordinator(
@@ -11570,6 +11653,103 @@ class StudioPlanRezzerTest {
             untrackPreflight.deltaAdvisoryLandImpact - 1,
             deleteRemotePreflight.deltaAdvisoryLandImpact,
         )
+    }
+
+    @Test
+    fun planPredictedReconciliationPredictsInPlaceUpdatesForUnpromotedTextureAndMaterialWithoutSideEffects() = runTest {
+        val session = FakeStudioPlanRezSession()
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val coordinator = StudioPlanRezCoordinator(session, manifestStore = manifestStore, accountScope = "acct")
+        val bundledTexId = UUID.fromString("65000000-0000-4000-8000-000000000001")
+        val bundledMatId = UUID.fromString("65000000-0000-4000-8000-000000000002")
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-predicted-reconcile", projectName = "Predicted Reconcile"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Textured Wall",
+                    x = 128f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 3f,
+                    textures = TextureEntry(
+                        default = FaceAppearance(bundledTexId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = emptyMap(),
+                    ),
+                ),
+                LocalScenePrim(
+                    localId = 2L,
+                    name = "PBR Pillar",
+                    x = 130f,
+                    y = 128f,
+                    z = 25f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 3f,
+                    materialIds = listOf(bundledMatId),
+                ),
+            ),
+            pbrMaterials = mapOf(bundledMatId to GltfMaterial()),
+            assets = mapOf(
+                bundledTexId to PfsBundledAsset(bundledTexId, "png", validTestPng(1), PfsAssetKind.TEXTURE),
+            ),
+        )
+
+        val initialOutcome = coordinator.rezOrReconcileProject(
+            project = project,
+            uploadBundledAssets = false,
+        )
+        assertTrue("Expected Completed, got $initialOutcome", initialOutcome is StudioPlanRezOutcome.Completed)
+        val manifest = requireNotNull(coordinator.findMatchingManifest(project))
+        val verifiedProvenance = StudioBuildManifestProvenance.VerifiedToken(manifest.provenanceToken)
+
+        var quoteCalls = 0
+        var uploadCalls = 0
+        session.onQuoteTexture = { quoteCalls += 1 }
+        session.onQuoteMaterial = { quoteCalls += 1 }
+        session.onUploadTexture = { _, _ -> uploadCalls += 1 }
+        session.onUploadMaterial = { _, _ -> uploadCalls += 1 }
+
+        // With uploadBundledAssets = false, geometry is unchanged so updateCount is 0.
+        val withoutUploads = requireNotNull(
+            coordinator.planPredictedReconciliation(
+                project = project,
+                manifest = manifest,
+                provenance = verifiedProvenance,
+                uploadBundledAssets = false,
+            ),
+        )
+        assertEquals(0, withoutUploads.updateCount)
+
+        // With uploadBundledAssets = true and full capabilities, both texture and PBR prims predict UPDATE_IN_PLACE.
+        val withUploads = requireNotNull(
+            coordinator.planPredictedReconciliation(
+                project = project,
+                manifest = manifest,
+                provenance = verifiedProvenance,
+                uploadBundledAssets = true,
+            ),
+        )
+        assertEquals(2, withUploads.updateCount)
+
+        // Removing CAP_MODIFY_MATERIAL_PARAMS excludes the PBR material from predicted promotion.
+        session.capabilities.value = session.capabilities.value - StudioPlanRezSession.CAP_MODIFY_MATERIAL_PARAMS
+        val withoutPbrCap = requireNotNull(
+            coordinator.planPredictedReconciliation(
+                project = project,
+                manifest = manifest,
+                provenance = verifiedProvenance,
+                uploadBundledAssets = true,
+            ),
+        )
+        assertEquals(1, withoutPbrCap.updateCount)
+
+        // Pure and deterministic: zero network calls and manifest unchanged.
+        assertEquals(0, quoteCalls)
+        assertEquals(0, uploadCalls)
+        assertEquals(manifest, coordinator.findMatchingManifest(project))
     }
 
     companion object {

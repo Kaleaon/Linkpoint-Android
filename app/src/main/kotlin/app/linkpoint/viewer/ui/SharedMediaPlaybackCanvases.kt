@@ -59,12 +59,14 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.data.GridWebViewStorageManager
+import app.linkpoint.viewer.input.TextInputFocusController
 import app.linkpoint.viewer.locale.WebViewLocaleGuard
 import app.linkpoint.viewer.media.MediaPlayerRole
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocalWorldInputController
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -72,7 +74,9 @@ import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.WorldTextInputFocusViewBinding
 import app.linkpoint.viewer.ui.components.applyThemedWebViewSurface
+import app.linkpoint.viewer.ui.components.attachWorldTextInputFocusLease
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import okhttp3.Dns
@@ -369,7 +373,14 @@ internal fun SharedMediaWebViewCanvas(
     onDomainPromptRequired: ((String) -> Unit)? = null,
     onPausedByLifecycleOrFocus: () -> Unit = {},
 ) {
+    val worldInput = LocalWorldInputController.current
     var createdWebView by remember(gridCacheKey, generation, appLanguageTag) { mutableStateOf<WebView?>(null) }
+    var focusLeaseBinding by remember(gridCacheKey, generation, appLanguageTag) {
+        mutableStateOf<WorldTextInputFocusViewBinding?>(null)
+    }
+    var boundWorldInput by remember(gridCacheKey, generation, appLanguageTag) {
+        mutableStateOf<TextInputFocusController?>(null)
+    }
     val effectiveMuted = bindWebViewOverlayAudio(
         webView = createdWebView,
         isPlaybackActive = isPlaybackActive,
@@ -389,6 +400,9 @@ internal fun SharedMediaWebViewCanvas(
 
     DisposableEffect(gridCacheKey, generation, appLanguageTag) {
         onDispose {
+            focusLeaseBinding?.release()
+            focusLeaseBinding = null
+            boundWorldInput = null
             createdWebView?.let { wv ->
                 wv.stopLoading()
                 wv.onPause()
@@ -415,6 +429,9 @@ internal fun SharedMediaWebViewCanvas(
                     val _ = webViewStorage?.attachWebView(this, gridCacheKey)
                     configureSharedMediaWebView(this)
                     applyThemedWebViewSurface(this, surfaceColor, isDark)
+                    focusLeaseBinding?.release()
+                    boundWorldInput = worldInput
+                    focusLeaseBinding = worldInput?.let { attachWorldTextInputFocusLease(it) }
                     webChromeClient = object : WebChromeClient() {
                         override fun onReceivedTitle(view: WebView?, title: String?) {
                             onPageTitleChanged(title)
@@ -429,6 +446,11 @@ internal fun SharedMediaWebViewCanvas(
                         onInterceptNavigation = { candidate -> latestOnInterceptNavigation(candidate) },
                         onError = onError,
                         onRenderProcessGoneCallback = { view ->
+                            if (view == null || createdWebView === view) {
+                                focusLeaseBinding?.release()
+                                focusLeaseBinding = null
+                                boundWorldInput = null
+                            }
                             if (view != null) {
                                 (view.parent as? ViewGroup)?.removeView(view)
                                 val _ = runCatching { view.destroy() }
@@ -458,6 +480,16 @@ internal fun SharedMediaWebViewCanvas(
                     view.contentDescription = webViewCd
                 }
                 applyThemedWebViewSurface(view, surfaceColor, isDark)
+                if (boundWorldInput !== worldInput) {
+                    focusLeaseBinding?.release()
+                    boundWorldInput = worldInput
+                    focusLeaseBinding = worldInput?.let { view.attachWorldTextInputFocusLease(it) }
+                }
+            },
+            onRelease = {
+                focusLeaseBinding?.release()
+                focusLeaseBinding = null
+                boundWorldInput = null
             },
             modifier = Modifier
                 .fillMaxSize()

@@ -148,6 +148,20 @@ class PruneActionsCachesTest(unittest.TestCase):
         self.assertEqual(reasons[5], "superseded-gradle-build-cache:wear-test")
         self.assertEqual(reasons[7], "legacy-gradle-build-cache-scope")
 
+    def test_app_build_bench_and_publish_caches_share_canonical_app_build_scope(self) -> None:
+        caches = [
+            _cache(101, "gradle-build-cache-v2-Linux-app-build-aaa1111-1", created_at="2026-12-21T01:00:00Z"),
+            _cache(102, "gradle-build-cache-v2-Linux-app-build-bench-bbb2222-1", created_at="2026-12-22T01:00:00Z"),
+            _cache(103, "gradle-build-cache-v2-Linux-app-build-publish-ccc3333-1", created_at="2026-12-22T02:00:00Z"),
+        ]
+
+        candidates = select_caches_to_delete(caches)
+        deleted_ids = {c.cache_id for c in candidates}
+        self.assertEqual(deleted_ids, {101, 102})
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[101], "superseded-gradle-build-cache:app-build")
+        self.assertEqual(reasons[102], "superseded-gradle-build-cache:app-build")
+
     def test_prunes_legacy_zombie_and_superseded_gradle_home_and_subcaches(self) -> None:
         self.assertEqual(CANONICAL_SETUP_GRADLE_JOBS, ("app-checks",))
         self.assertEqual(CANONICAL_SETUP_GRADLE_JOB, "app-checks")
@@ -992,6 +1006,38 @@ class PruneActionsCachesTest(unittest.TestCase):
         self.assertEqual(reasons[371], "superseded-firestore-emulator")
         self.assertEqual(reasons[373], "non-main-firestore-emulator")
         self.assertEqual(reasons[374], "non-main-firestore-emulator")
+
+    def test_prunes_legacy_filament_matc_cache_when_v2_main_baseline_exists(self) -> None:
+        caches = [
+            _cache(
+                461,
+                "filament-matc-linux-1.82.0-3812b82e-glibc-2.39",
+                ref=MAIN_REF,
+                created_at="2026-12-20T00:00:00Z",
+            ),
+            _cache(
+                462,
+                "filament-matc-linux-v2-1.82.0-3812b82e-glibc-2.39",
+                ref=MAIN_REF,
+                created_at="2026-12-22T00:00:00Z",
+            ),
+            _cache(
+                463,
+                "filament-matc-linux-v2-1.82.0-3812b82e-glibc-2.39",
+                ref="refs/pull/5177/merge",
+                created_at="2026-12-23T00:00:00Z",
+            ),
+        ]
+
+        candidates = select_caches_to_delete(caches)
+        reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(
+            reasons,
+            {
+                461: "superseded-filament-matc",
+                463: "non-main-filament-matc",
+            },
+        )
 
     def test_prunes_all_35_pr_tool_caches_when_main_baselines_are_absent(self) -> None:
         # Simulate the 2026-12-27 eviction incident: zero refs/heads/main tool baselines

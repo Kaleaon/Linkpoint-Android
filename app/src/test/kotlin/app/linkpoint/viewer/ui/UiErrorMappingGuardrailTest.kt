@@ -29,13 +29,46 @@ class UiErrorMappingGuardrailTest {
         val controllerFiles = UiErrorMappingScanner.resolveViewerControllerFiles()
         assertTrue(
             "Expected OfflineBuildStudioController.kt to be included in viewer controller scan",
-            controllerFiles.any { (name, _) -> name == "OfflineBuildStudioController.kt" },
+            controllerFiles.any { (path, _) -> path.endsWith("OfflineBuildStudioController.kt") },
         )
         assertFalse(
             "OfflineBuildStudioController.kt must not be in LEGACY_CONTROLLER_RAW_MESSAGE_ALLOWLIST",
-            "OfflineBuildStudioController.kt" in UiErrorMappingScanner.LEGACY_CONTROLLER_RAW_MESSAGE_ALLOWLIST,
+            UiErrorMappingScanner.LEGACY_CONTROLLER_RAW_MESSAGE_ALLOWLIST.keys.any {
+                it.endsWith("OfflineBuildStudioController.kt")
+            },
         )
         val report = UiErrorMappingScanner.scanViewerControllers(controllerFiles)
+        assertTrue(report.formatFailures(), report.isClean)
+    }
+
+    @Test
+    fun viewerHostAndWearHaveNoClassSimpleNameOrRawThrowableMessageLeaks() {
+        val files = UiErrorMappingScanner.resolveViewerHostAndWearFiles()
+        val paths = files.map { it.first }.toSet()
+        val expectedScanned = setOf(
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/ViewerHostLoginLifecycleExtensions.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/chat/ChatTranslationController.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/update/UpdateController.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/LocalGridService.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/LocalGridForegroundService.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/CompanionSessionManager.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/NfcPairingHelper.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/security/LoginCredentialGateway.kt",
+            "viewer-host/src/main/kotlin/app/linkpoint/viewer/host/ViewerHostBridge.kt",
+            "wear/src/main/kotlin/app/linkpoint/wear/data/WearCommandSender.kt",
+            "wear/src/main/kotlin/app/linkpoint/wear/ui/WearCompanionScreen.kt",
+        )
+        val missing = expectedScanned - paths
+        assertTrue(
+            "Expected recursive host and Wear scan to include: $missing",
+            missing.isEmpty(),
+        )
+        val leakedExclusions = UiErrorMappingScanner.NON_UI_HOST_EXCLUDED_FILES.intersect(paths)
+        assertTrue(
+            "Non-UI excluded host files must not be scanned: $leakedExclusions",
+            leakedExclusions.isEmpty(),
+        )
+        val report = UiErrorMappingScanner.scanViewerHostAndWear(files)
         assertTrue(report.formatFailures(), report.isClean)
     }
 

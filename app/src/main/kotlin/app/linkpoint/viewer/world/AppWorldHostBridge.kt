@@ -2,6 +2,7 @@ package app.linkpoint.viewer.world
 
 import android.content.Context
 import app.linkpoint.viewer.AppVersion
+import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -57,6 +58,7 @@ object AppWorldHostBridge {
                     val info = AppVersion.read(context)
                     RenderBackendProbe.formatAppVersionToken(info.versionName, info.versionCode)
                 },
+                wrapLocalizedContext = LocalizedContextProvider::wrap,
             )
             installed = true
         }

@@ -519,6 +519,7 @@ class CreativeStudioOverlayClassificationComposeRobolectricTest {
             LinkpointTheme(palette = Palettes.ALL.first()) {
                 MovableTwoPaneContainer(
                     useTwoPane = useTwoPane,
+                    layoutKey = useTwoPane,
                     primaryContent = {
                         val counter = remember { mutableIntStateOf(42) }
                         observedLeadingCounter = counter.intValue

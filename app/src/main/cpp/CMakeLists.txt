@@ -57,6 +57,7 @@ add_library(
     third_party/openjpeg/openjp2_amalgam_04.c
     third_party/openjpeg/openjp2_amalgam_05.c
     third_party/openjpeg/openjp2_amalgam_06.c
+    third_party/openjpeg/openjp2_amalgam_07.c
 )
 
 target_include_directories(openjp2_static PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/third_party/openjpeg)

@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -433,7 +434,7 @@ fun BomLayerManagerTab(
                         modifier = buttonModifier.defaultMinSize(minHeight = 48.dp).testTag("bom_open_wardrobe_button"),
                     ) {
                         Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(6.dp))
+                        Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(FeatureInventoryR.string.bom_layer_add_layer), maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                     ThemedButton(
@@ -453,7 +454,7 @@ fun BomLayerManagerTab(
                     ) {
                         if (isSyncActive) {
                             CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-                            Spacer(Modifier.size(6.dp))
+                            Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                             Text(
                                 stringResource(ViewerResourceBridge.stringResByName("settings_outfit_bom_dialogs_rebaking")),
                                 maxLines = 2,
@@ -461,7 +462,7 @@ fun BomLayerManagerTab(
                             )
                         } else {
                             Icon(LinkpointIcons.Action.AutoFix, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.size(6.dp))
+                            Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(FeatureInventoryR.string.bom_layer_rebake_bom), maxLines = 2, overflow = TextOverflow.Ellipsis)
                         }
                     }
@@ -850,42 +851,51 @@ fun BomLayerManagerTab(
             windowHeightDp = maxHeight,
         )
         CompositionLocalProvider(LocalAdaptiveSheetSpec provides adaptiveSheetSpec) {
-            if (adaptiveSheetSpec.twoColumn) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("bom_layer_manager_two_column"),
-                    horizontalArrangement = Arrangement.spacedBy(bomListSpacing),
-                ) {
+            MovableTwoPaneLayout(
+                primaryContent = { controlsModifier ->
                     LazyColumn(
-                        modifier = Modifier
-                            .weight(0.44f)
-                            .fillMaxHeight()
-                            .testTag("bom_layer_manager_controls_column"),
+                        modifier = controlsModifier.testTag("bom_layer_manager_controls_column"),
                         contentPadding = bomContentPadding,
                         verticalArrangement = Arrangement.spacedBy(bomListSpacing),
                     ) {
                         controlsItems()
                     }
+                },
+                secondaryContent = { stacksModifier ->
                     LazyColumn(
-                        modifier = Modifier
-                            .weight(0.56f)
-                            .fillMaxHeight()
-                            .testTag("bom_layer_manager_stacks_column"),
+                        modifier = stacksModifier,
                         contentPadding = bomContentPadding,
                         verticalArrangement = Arrangement.spacedBy(bomListSpacing),
                     ) {
+                        if (!adaptiveSheetSpec.twoColumn) {
+                            controlsItems()
+                        }
                         stackAndAttachmentItems()
                     }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = bomContentPadding,
-                    verticalArrangement = Arrangement.spacedBy(bomListSpacing),
-                ) {
-                    controlsItems()
-                    stackAndAttachmentItems()
+                },
+                layoutKey = adaptiveSheetSpec.twoColumn,
+            ) { controlsPane, stacksPane ->
+                if (adaptiveSheetSpec.twoColumn) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("bom_layer_manager_two_column"),
+                        horizontalArrangement = Arrangement.spacedBy(bomListSpacing),
+                    ) {
+                        controlsPane(
+                            Modifier
+                                .weight(0.44f)
+                                .fillMaxHeight(),
+                        )
+                        stacksPane(
+                            Modifier
+                                .weight(0.56f)
+                                .fillMaxHeight()
+                                .testTag("bom_layer_manager_stacks_column"),
+                        )
+                    }
+                } else {
+                    stacksPane(Modifier.fillMaxSize())
                 }
             }
         }
