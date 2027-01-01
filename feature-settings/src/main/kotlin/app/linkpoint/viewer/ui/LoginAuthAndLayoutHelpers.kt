@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,7 +16,6 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
@@ -69,8 +67,8 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
@@ -223,6 +221,8 @@ fun launchSavedAccountUnlock(
     )
     when (decision) {
         is GateDecision.FallbackUnavailable -> onOutcome(BiometricUnlockOutcome.UNAVAILABLE, null)
+
+        GateDecision.BlockedByGuestHandoff -> onOutcome(BiometricUnlockOutcome.CANCELLED, null)
 
         GateDecision.AllowDirectly -> {
             val stored = prefs.savedPassword(targetGridKey, targetName)
@@ -528,8 +528,19 @@ fun LoginResponsiveLayout(
                                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
                                 verticalAlignment = Alignment.Top,
                             ) {
-                                movableLoginFormCard(Modifier.weight(0.95f))
-                                movableGridSplashPanel(Modifier.weight(1.05f))
+                                // Weight must sit on a direct Row child: passing RowScope.weight
+                                // through movableContentOf<Modifier> buries the parent-data
+                                // modifier inside the movable placeholder, so the splash panel
+                                // is measured unweighted, consumes the full row width, and
+                                // collapses the form pane to 0dp at tablet widths (CI36839:
+                                // 47 collapsed nodes x5 1024dp configs, login_name_input
+                                // zero-width, form below the 1024x768 viewport).
+                                Box(modifier = Modifier.weight(0.95f)) {
+                                    movableLoginFormCard(Modifier.fillMaxWidth())
+                                }
+                                Box(modifier = Modifier.weight(1.05f)) {
+                                    movableGridSplashPanel(Modifier.fillMaxWidth())
+                                }
                             }
                         } else {
                             movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
@@ -538,69 +549,28 @@ fun LoginResponsiveLayout(
                         movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
                     } else {
                         // Compact phones: clean switch between Sign In and live Grid Splash / Destinations
-                        BoxWithConstraints(
+                        ThemedSegmentedSelector(
+                            options = listOf(
+                                ThemedSegmentedOption(
+                                    value = CompactLoginPane.SIGN_IN,
+                                    label = viewerStringResource("shell_login_tab_sign_in", "Sign In"),
+                                    icon = LinkpointIcons.System.Login,
+                                    testTag = "login_pane_signin",
+                                ),
+                                ThemedSegmentedOption(
+                                    value = CompactLoginPane.SPLASH,
+                                    label = stringResource(FeatureSettingsR.string.shell_login_tab_splash_destinations),
+                                    icon = LinkpointIcons.World.Compass,
+                                    testTag = "login_pane_splash",
+                                ),
+                            ),
+                            selectedValue = compactPane,
+                            onSelect = onCompactPaneChange,
+                            compact = true,
                             modifier = Modifier
                                 .widthIn(max = compactContentMaxWidth)
-                                .fillMaxWidth()
-                                .selectableGroup(),
-                        ) {
-                            val wrapLoginTabs = shouldUseSingleColumnLayout(
-                                containerWidth = maxWidth,
-                                effectiveFontScale = currentEffectiveFontScale(),
-                            )
-                            val signInIcon = LinkpointIcons.System.Login
-                            val splashIcon = LinkpointIcons.World.Compass
-                            if (wrapLoginTabs) {
-                                ThemedFlowActionRow(
-                                    horizontalSpacing = 8.dp,
-                                    verticalSpacing = 8.dp,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    ThemedChip(
-                                        label = viewerStringResource("shell_login_tab_sign_in", "Sign In"),
-                                        icon = signInIcon,
-                                        selected = compactPane == CompactLoginPane.SIGN_IN,
-                                        role = Role.Tab,
-                                        onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
-                                        modifier = Modifier.testTag("login_pane_signin"),
-                                    )
-                                    ThemedChip(
-                                        label = stringResource(FeatureSettingsR.string.shell_login_tab_splash_destinations),
-                                        labelMaxLines = 2,
-                                        icon = splashIcon,
-                                        selected = compactPane == CompactLoginPane.SPLASH,
-                                        role = Role.Tab,
-                                        accent = cs.secondary,
-                                        onClick = { onCompactPaneChange(CompactLoginPane.SPLASH) },
-                                        modifier = Modifier.testTag("login_pane_splash"),
-                                    )
-                                }
-                            } else {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                                ) {
-                                    ThemedChip(
-                                        label = viewerStringResource("shell_login_tab_sign_in", "Sign In"),
-                                        icon = signInIcon,
-                                        selected = compactPane == CompactLoginPane.SIGN_IN,
-                                        role = Role.Tab,
-                                        onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
-                                        modifier = Modifier.weight(0.68f).testTag("login_pane_signin"),
-                                    )
-                                    ThemedChip(
-                                        label = stringResource(FeatureSettingsR.string.shell_login_tab_splash_destinations),
-                                        labelMaxLines = 2,
-                                        icon = splashIcon,
-                                        selected = compactPane == CompactLoginPane.SPLASH,
-                                        role = Role.Tab,
-                                        accent = cs.secondary,
-                                        onClick = { onCompactPaneChange(CompactLoginPane.SPLASH) },
-                                        modifier = Modifier.weight(1.32f).testTag("login_pane_splash"),
-                                    )
-                                }
-                            }
-                        }
+                                .fillMaxWidth(),
+                        )
                         Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
 
                         if (compactPane == CompactLoginPane.SIGN_IN) {

@@ -325,6 +325,7 @@ fun AssetUploadScreen(
                 onClose = onClose,
                 applyReadingMeasure = !useWideSplit,
                 compactHeightScrollAdaptive = true,
+                fillHeight = true,
                 headerActions = {
                     UploadStudioHeaderBalancePill(
                         connected = connState == ConnectionState.CONNECTED,

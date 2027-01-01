@@ -26,6 +26,7 @@ data class ResolvedSurfaceAndBorderTokens(
     val glossHighlight: Color,
     val glossCardSurface: Color,
     val frostedCardEnvelope: List<Color>,
+    val aquaPorcelainCardEnvelope: List<Color>,
     val cardContentColor: Color,
     val rawBorderColor: Color,
     val cardBorder: BorderStroke?,
@@ -413,6 +414,16 @@ fun resolveSurfaceAndBorderTokens(
         isLightBackdrop = aquaPorcelainCardIsLight,
         specularHighlight = extra.specularHighlight,
     )
+    val aquaPorcelainCardEnvelope = if (isAquaPorcelain) {
+        ColorContrast.aquaPorcelainCompositeEnvelope(
+            base = cardContrastSurface,
+            highlight = aquaPorcelainCardHighlight,
+            shadow = colorScheme.scrim,
+            isLightBackdrop = aquaPorcelainCardIsLight,
+        )
+    } else {
+        emptyList()
+    }
     val aquaPorcelainBorderEnvelope = if (isAquaPorcelain) {
         val cardBases = buildList {
             add(cardContrastSurface.copy(alpha = 1f))
@@ -627,6 +638,7 @@ fun resolveSurfaceAndBorderTokens(
         glossHighlight = glossHighlight,
         glossCardSurface = glossCardSurface,
         frostedCardEnvelope = frostedCardEnvelope,
+        aquaPorcelainCardEnvelope = aquaPorcelainCardEnvelope,
         cardContentColor = cardContentColor,
         rawBorderColor = rawBorderColor,
         cardBorder = cardBorder,
@@ -1379,4 +1391,62 @@ fun resolveCardShadowElevation(
         CardStyle.BOX -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED && !layout.uppercaseHeaders) 2.dp else 0.dp
         else -> 0.dp
     }
+}
+
+/**
+ * Resolves the Orbital HUD outer shell chrome (canopy, dock capsule, wide rail, desktop bars,
+ * and desktop floaters) and beacon dot accent border color so [ColorScheme.primary] meets
+ * [ColorContrast.chromeFloor] (`3.0:1` AA, or `4.5:1` when [highContrast] is true) against opaque
+ * [ColorScheme.surfaceContainerHigh], [ColorScheme.surfaceContainer], and [ColorScheme.background]
+ * as well as the frosted composite envelopes over `#000000` and `#FFFFFF` scenes.
+ */
+fun resolveOrbitalCapsuleBorderColor(
+    colorScheme: ColorScheme,
+    highContrast: Boolean = false,
+): Color {
+    val minRatio = ColorContrast.chromeFloor(highContrast)
+    val isLight = ColorContrast.relativeLuminance(colorScheme.surfaceContainerHigh) >= 0.35
+    val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
+    val capsuleFrostedTint = ColorContrast.resolveLiquidGlassTintForContrast(
+        baseTint = colorScheme.surfaceContainerHigh,
+        alpha = 0.82f,
+        highlight = highlight,
+        isLight = isLight,
+        highContrast = highContrast,
+        refractionStrength = 0.95f,
+    )
+    val railFrostedTint = ColorContrast.resolveLiquidGlassTintForContrast(
+        baseTint = colorScheme.surfaceContainer,
+        alpha = 0.82f,
+        highlight = highlight,
+        isLight = isLight,
+        highContrast = highContrast,
+        refractionStrength = 0.95f,
+    )
+    val backgrounds = buildList {
+        add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
+        add(colorScheme.surfaceContainer.copy(alpha = 1f))
+        add(colorScheme.background.copy(alpha = 1f))
+        addAll(
+            ColorContrast.liquidGlassCompositeEnvelope(
+                tint = capsuleFrostedTint,
+                highlight = highlight,
+                isLight = isLight,
+                refractionStrength = 0.95f,
+            ),
+        )
+        addAll(
+            ColorContrast.liquidGlassCompositeEnvelope(
+                tint = railFrostedTint,
+                highlight = highlight,
+                isLight = isLight,
+                refractionStrength = 0.95f,
+            ),
+        )
+    }
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.primary,
+        backgrounds = backgrounds,
+        minRatio = minRatio,
+    )
 }

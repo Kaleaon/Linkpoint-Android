@@ -1148,7 +1148,6 @@ fun buildLinkpointExtraColors(
     val surf2 = surfaces.surf2
     val rawInk = surfaces.rawInk
     val rawInk2 = surfaces.rawInk2
-    val panelSurfaces = surfaces.panelSurfaces
     val textSurfaces = surfaces.textSurfaces
     val textFloor = ColorContrast.textFloor(highContrast)
     val chromeFloor = ColorContrast.chromeFloor(highContrast)
@@ -1192,7 +1191,7 @@ fun buildLinkpointExtraColors(
         info = ColorContrast.ensureMinContrastAgainstAll(rawInfo, textSurfaces, textFloor)
     }
     val badgeFloor = if (highContrast) textFloor else chromeFloor
-    val badge = ColorContrast.ensureMinContrastAgainstAll(palette.color("bdg"), panelSurfaces, badgeFloor)
+    val badge = ColorContrast.ensureMinContrastAgainstAll(palette.color("bdg"), textSurfaces, badgeFloor)
     val onBadge = ColorContrast.bestOnColor(badge, palette.color("onbdg"), ink, textFloor)
     val onOk = ColorContrast.bestOnColor(
         ok,
@@ -1258,9 +1257,9 @@ fun buildLinkpointExtraColors(
         minRatio = textFloor,
     )
 
-    val mutedTabOnBackground = ColorContrast.ensureMinContrast(
+    val mutedTabOnBackground = ColorContrast.ensureMinContrastAgainstAll(
         fg = ColorContrast.blend(ink, bg, 0.60f),
-        bg = bg,
+        backgrounds = listOf(bg, resolvedScheme.surfaceContainerLow),
         minRatio = textFloor,
     )
     val subtleTintedSurfaces = ContainerTone.entries.flatMap { tone ->
@@ -1759,7 +1758,6 @@ fun buildLinkpointExtraColors(
     val surf2 = surfaces.surf2
     val rawInk = surfaces.rawInk
     val rawInk2 = surfaces.rawInk2
-    val panelSurfaces = surfaces.panelSurfaces
     val textSurfaces = surfaces.textSurfaces
     val textFloor = ColorContrast.textFloor(highContrast)
     val chromeFloor = ColorContrast.chromeFloor(highContrast)
@@ -1839,7 +1837,7 @@ fun buildLinkpointExtraColors(
     val badgeFloor = if (highContrast) textFloor else chromeFloor
     val badge = ColorContrast.ensureMinContrastAgainstAll(
         dynamicScheme.secondary.copy(alpha = 1f),
-        panelSurfaces,
+        textSurfaces,
         badgeFloor,
     )
     val onBadge = ColorContrast.bestOnColor(
@@ -1907,9 +1905,9 @@ fun buildLinkpointExtraColors(
         minRatio = textFloor,
     )
 
-    val mutedTabOnBackground = ColorContrast.ensureMinContrast(
+    val mutedTabOnBackground = ColorContrast.ensureMinContrastAgainstAll(
         fg = ColorContrast.blend(ink, bg, 0.60f),
-        bg = bg,
+        backgrounds = listOf(bg, resolvedScheme.surfaceContainerLow),
         minRatio = textFloor,
     )
     val subtleTintedSurfaces = ContainerTone.entries.flatMap { tone ->

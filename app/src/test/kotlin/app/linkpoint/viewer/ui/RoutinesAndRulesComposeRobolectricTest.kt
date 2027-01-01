@@ -1177,4 +1177,59 @@ class RoutinesAndRulesComposeRobolectricTest {
             .assertIsDisplayed()
         composeRule.onAllNodesWithText("Moderate", substring = true).assertCountEquals(0)
     }
+
+    @Test
+    fun crowdTriggerDescriptionsUseSingularAndPluralAvatarCounts() {
+        var singularHigh = ""
+        var pluralHigh = ""
+        var singularLow = ""
+        var pluralLow = ""
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                singularHigh = formatTriggerDescription(
+                    AutomationRule(
+                        id = "rule_crowd_high_1",
+                        name = "Crowd High 1",
+                        routineId = BuiltInRoutines.BATTERY_SAVER.id,
+                        triggerType = AutomationTriggerType.CROWD_COUNT_HIGH,
+                        matchValue = "1",
+                    ),
+                )
+                pluralHigh = formatTriggerDescription(
+                    AutomationRule(
+                        id = "rule_crowd_high_15",
+                        name = "Crowd High 15",
+                        routineId = BuiltInRoutines.BATTERY_SAVER.id,
+                        triggerType = AutomationTriggerType.CROWD_COUNT_HIGH,
+                        matchValue = "15",
+                    ),
+                )
+                singularLow = formatTriggerDescription(
+                    AutomationRule(
+                        id = "rule_crowd_low_1",
+                        name = "Crowd Low 1",
+                        routineId = BuiltInRoutines.BATTERY_SAVER.id,
+                        triggerType = AutomationTriggerType.CROWD_COUNT_LOW,
+                        matchValue = "1",
+                    ),
+                )
+                pluralLow = formatTriggerDescription(
+                    AutomationRule(
+                        id = "rule_crowd_low_3",
+                        name = "Crowd Low 3",
+                        routineId = BuiltInRoutines.BATTERY_SAVER.id,
+                        triggerType = AutomationTriggerType.CROWD_COUNT_LOW,
+                        matchValue = "3",
+                    ),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertEquals("Trigger: Crowd reaches 1+ avatar", singularHigh)
+        assertEquals("Trigger: Crowd reaches 15+ avatars", pluralHigh)
+        assertEquals("Trigger: Crowd drops to 1 or fewer avatar", singularLow)
+        assertEquals("Trigger: Crowd drops to 3 or fewer avatars", pluralLow)
+    }
 }

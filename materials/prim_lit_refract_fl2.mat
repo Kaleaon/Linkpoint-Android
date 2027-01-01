@@ -1,0 +1,31 @@
+// Second Life prim, mesh, and GPU-skinned avatar faces, FEATURE LEVEL 2 LIT REFRACTIVE
+// (Filament metallic-roughness with screen-space refraction for glTF 2.0
+// KHR_materials_transmission + KHR_materials_volume plus oriented local reflection probe
+// parallax within FL2's 11-user-sampler / 16-total-sampler budget: 10 user samplers =
+// 9 refractive samplers + uLocalProbeMap). Default vertexDomain : object; variantFilter
+// strips only unused stereo and built-in fog variants so GPU skinning, VSM/PCSS, and
+// screen-space refraction remain enabled.
+material {
+    name : prim_lit_refract_fl2,
+    featureLevel : 2,
+    shadingModel : lit,
+    blending : opaque,
+    refractionMode : screenspace,
+    refractionType : solid,
+    transparentShadow : true,
+    doubleSided : false,
+    postLightingBlending : transparent,
+    specularAntiAliasing : true,
+    variantFilter : [ stereo, fog ],
+    parameters : [
+//!include pbr_water_fog_params.glsl
+//!include pbr_aerial_fog_params.glsl
+//!include pbr_lit_refract_params.glsl
+//!include pbr_lit_params.glsl
+    ],
+    requires : [ uv0, tangents ]
+}
+
+fragment {
+//!include pbr_lit_refract_fragment.glsl
+}

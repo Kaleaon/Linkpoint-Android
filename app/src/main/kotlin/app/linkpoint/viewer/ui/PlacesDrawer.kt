@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Icon
@@ -45,7 +44,6 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
-import app.linkpoint.core.model.InventoryItemPropertiesUpdate
 import app.linkpoint.core.model.TeleportHistoryEntry
 import app.linkpoint.core.tools.HopItineraryStop
 import app.linkpoint.core.tools.HopTourShareCodec
@@ -58,9 +56,6 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
-import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleModalOverlayHost
@@ -68,12 +63,10 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionBarDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveComposerInputBar
 import app.linkpoint.viewer.ui.components.COMPACT_CHROME_MIN_BODY_HEIGHT_DP
-import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
-import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -87,9 +80,6 @@ import app.linkpoint.viewer.ui.components.rememberMovableFocusController
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
-import app.linkpoint.viewer.ui.qr.QrPairingSheet
-import app.linkpoint.viewer.ui.qr.QrSummaryRow
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -101,22 +91,6 @@ internal fun shouldUseCompactQuickTeleportIconButton(
     largeTypeEnabled: Boolean = false,
 ): Boolean = isCompactBar &&
     effectiveFontScale(fontScale, largeTypeEnabled) >= AdaptiveActionBarDefaults.COMPACT_FONT_SCALE_THRESHOLD
-
-@Composable
-private fun PlacesDrawerStargateAccent(effectiveTab: PlacesTab) {
-    if (LocalLinkpointLayout.current.navChrome != NavChrome.STARGATE_COMMAND) return
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    StargateChevronTelemetryAccent(
-        activeIndex = effectiveTab.ordinal % 7,
-        accentColor = cs.primary,
-        surfaceBackground = look.panelSurface,
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(4.dp)
-            .testTag("places_drawer_stargate_chevron_accent"),
-    )
-}
 
 /**
  * Unified Places drawer providing one-tap access to Favorites (`typeDefault == 23`),
@@ -191,20 +165,12 @@ fun PlacesDrawer(
     var otherFoldersExpanded by remember { mutableStateOf(false) }
     var statusMessage by remember { mutableStateOf<String?>(null) }
     var statusIsError by remember { mutableStateOf(true) }
-    var qrLocationToShare by remember { mutableStateOf<Pair<String, String>?>(null) }
     val slurlFocusRequester = remember { FocusRequester() }
-    var showCreateLandmarkDialog by remember { mutableStateOf(false) }
-    var createNameInput by remember { mutableStateOf("") }
-    var createDescInput by remember { mutableStateOf("") }
-    var createPinToFavorites by remember { mutableStateOf(false) }
-    var createTargetFolderId by remember { mutableStateOf<UUID?>(null) }
+    val landmarkDialogs = rememberLandmarkDialogsState()
     var showCreateFolderDialog by remember { mutableStateOf(false) }
     var newFolderNameInput by remember { mutableStateOf("") }
     var newFolderParentId by remember { mutableStateOf<UUID?>(null) }
     var landmarkToMove by remember { mutableStateOf<Pair<InventoryItem, InventoryItem>?>(null) }
-    var landmarkToEdit by remember { mutableStateOf<Pair<InventoryItem, InventoryItem>?>(null) }
-    var landmarkToDelete by remember { mutableStateOf<Pair<InventoryItem, InventoryItem>?>(null) }
-    var isMutatingLandmark by remember { mutableStateOf(false) }
     val clipboard = LocalClipboard.current
     val scope = rememberCoroutineScope()
     LocalRecompositionObserver.current?.invoke("PlacesDrawer")
@@ -220,14 +186,6 @@ fun PlacesDrawer(
 
     val homeSetSuccessMsg = stringResource(R.string.world_map_home_set_success)
     val homeSetFailedMsg = stringResource(R.string.world_map_home_set_failed)
-    val createdMsg = stringResource(R.string.world_places_landmark_created)
-    val createdPinnedMsg = stringResource(R.string.world_places_landmark_created_pinned)
-    val createFailedMsg = stringResource(R.string.world_places_landmark_create_failed)
-    val updatedMsg = stringResource(R.string.world_places_landmark_updated)
-    val updateFailedMsg = stringResource(R.string.world_places_landmark_update_failed)
-    val deletedMsg = stringResource(R.string.world_places_landmark_deleted)
-    val deletedPermanentlyMsg = stringResource(R.string.world_places_landmark_deleted_permanently)
-    val deleteFailedMsg = stringResource(R.string.world_places_landmark_delete_failed)
     val slurlCopiedMsg = stringResource(R.string.world_places_slurl_copied)
     val invalidSlurlMsg = stringResource(R.string.world_places_invalid_slurl)
     val pendingMsg = stringResource(R.string.world_places_landmark_pending)
@@ -266,27 +224,32 @@ fun PlacesDrawer(
         prefillName: String? = null,
         prefillDescription: String? = null,
     ) {
+        val name: String
+        val description: String
         if (prefillName != null) {
-            createNameInput = prefillName.take(PlacesUiLogic.MAX_LANDMARK_NAME_LENGTH)
-            createDescInput = prefillDescription.orEmpty().take(PlacesUiLogic.MAX_LANDMARK_DESCRIPTION_LENGTH)
+            name = prefillName
+            description = prefillDescription.orEmpty()
         } else {
             val regionName = currentRegion?.name?.takeIf { it.isNotBlank() } ?: return
             val currentPos = host.session.agentPosition.value
             val sx = currentPos?.x?.toInt() ?: 128
             val sy = currentPos?.y?.toInt() ?: 128
             val sz = currentPos?.z?.toInt() ?: 30
-            createNameInput = PlacesUiLogic.defaultLandmarkName(
+            name = PlacesUiLogic.defaultLandmarkName(
                 regionName = regionName,
                 parcelName = currentParcel?.name,
                 x = sx,
                 y = sy,
                 z = sz,
             )
-            createDescInput = ""
+            description = ""
         }
-        createPinToFavorites = pinDefault
-        createTargetFolderId = landmarkTree.rootFolderId ?: landmarkTree.destinationFolders.firstOrNull()?.folderId
-        showCreateLandmarkDialog = true
+        landmarkDialogs.openCreate(
+            name = name,
+            description = description,
+            pinToFavorites = pinDefault,
+            targetFolderId = landmarkTree.rootFolderId ?: landmarkTree.destinationFolders.firstOrNull()?.folderId,
+        )
     }
 
     fun requestMoveLandmark(item: InventoryItem) {
@@ -425,14 +388,14 @@ fun PlacesDrawer(
         val immediate = PlacesUiLogic.formatLandmarkSlurl(cached, fallbackItem = null)
         if (immediate != null) {
             statusMessage = null
-            qrLocationToShare = immediate
+            landmarkDialogs.qrLocationToShare = immediate
             return
         }
         scope.launch {
             val resolved = resolveLandmarkLocation(item)
             if (resolved != null) {
                 statusMessage = null
-                qrLocationToShare = resolved.destination.toDisplayLabel() to resolved.slurl
+                landmarkDialogs.qrLocationToShare = resolved.destination.toDisplayLabel() to resolved.slurl
             } else {
                 statusIsError = true
                 statusMessage = if (PlacesUiLogic.isPendingResolution(cached)) pendingMsg else unresolvedMsg
@@ -470,7 +433,7 @@ fun PlacesDrawer(
             return
         }
         val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
-        landmarkToEdit = item to target
+        landmarkDialogs.landmarkToEdit = item to target
     }
 
     fun requestDeleteLandmark(item: InventoryItem) {
@@ -481,7 +444,7 @@ fun PlacesDrawer(
             return
         }
         val target = PlacesUiLogic.resolveEditableLandmarkTarget(item, inv)
-        landmarkToDelete = item to target
+        landmarkDialogs.landmarkToDelete = item to target
     }
 
     val effectiveTab = PlacesUiLogic.resolveSelectedTab(selectedTab, destinationsUrl)
@@ -593,7 +556,7 @@ fun PlacesDrawer(
                         val sz = currentPos?.z?.toInt() ?: 30
                         val slurl = PairingPayloadCodec.encodeSlurl(regionName, sx, sy, sz)
                         if (slurl != null) {
-                            qrLocationToShare = "$regionName ($sx, $sy, $sz)" to slurl
+                            landmarkDialogs.qrLocationToShare = "$regionName ($sx, $sy, $sz)" to slurl
                         }
                     },
                     onToggleCollapsed = toggleCollapsed,
@@ -615,9 +578,10 @@ fun PlacesDrawer(
                 null
             },
             bodySpacingOverride = if (isCompactHeight) density.microSpacing else null,
+            stargateChevronIndex = effectiveTab.ordinal,
+            stargateChevronTestTag = "places_drawer_stargate_chevron_accent",
             modifier = panelModifier.movableFocusPreserving(placesPanelFocusController),
         ) {
-            PlacesDrawerStargateAccent(effectiveTab)
             val placesQuickHeaderContent: @Composable () -> Unit = {
                 PlacesQuickHeaderContent(
                     host = host,
@@ -682,7 +646,7 @@ fun PlacesDrawer(
                         onToggleTileView = onTogglePlacesTileView,
                         isConnected = isConnected,
                         landmarkTeleportAllowed = landmarkTeleportAllowed,
-                        isMutatingLandmark = isMutatingLandmark,
+                        isMutatingLandmark = landmarkDialogs.isMutatingLandmark,
                         hasDestinationFolders = landmarkTree.destinationFolders.isNotEmpty(),
                         disconnectedMsg = disconnectedMsg,
                         onStatusError = { msg ->
@@ -723,7 +687,7 @@ fun PlacesDrawer(
                         onToggleTileView = onTogglePlacesTileView,
                         isConnected = isConnected,
                         landmarkTeleportAllowed = landmarkTeleportAllowed,
-                        isMutatingLandmark = isMutatingLandmark,
+                        isMutatingLandmark = landmarkDialogs.isMutatingLandmark,
                         disconnectedMsg = disconnectedMsg,
                         onStatusError = { msg ->
                             statusIsError = true
@@ -776,7 +740,7 @@ fun PlacesDrawer(
                             )
                         },
                         onShareHistoryQr = { label, slurl ->
-                            qrLocationToShare = label to slurl
+                            landmarkDialogs.qrLocationToShare = label to slurl
                         },
                         headerContent = placesQuickHeaderContent,
                         onAddHistoryToTour = ::addHistoryToTour,
@@ -944,41 +908,16 @@ fun PlacesDrawer(
         landmarkTree = landmarkTree,
         isConnected = isConnected,
         hasTrashFolder = hasTrashFolder,
-        isMutatingLandmark = isMutatingLandmark,
-        showCreateLandmarkDialog = showCreateLandmarkDialog,
-        createNameInput = createNameInput,
-        createDescInput = createDescInput,
-        createPinToFavorites = createPinToFavorites,
-        createTargetFolderId = createTargetFolderId,
+        landmarkDialogs = landmarkDialogs,
         showCreateFolderDialog = showCreateFolderDialog,
         newFolderNameInput = newFolderNameInput,
         newFolderParentId = newFolderParentId,
         landmarkToMove = landmarkToMove,
-        landmarkToEdit = landmarkToEdit,
-        landmarkToDelete = landmarkToDelete,
-        qrLocationToShare = qrLocationToShare,
         disconnectedMsg = disconnectedMsg,
-        createdMsg = createdMsg,
-        createdPinnedMsg = createdPinnedMsg,
-        createFailedMsg = createFailedMsg,
-        updatedMsg = updatedMsg,
-        updateFailedMsg = updateFailedMsg,
-        deletedMsg = deletedMsg,
-        deletedPermanentlyMsg = deletedPermanentlyMsg,
-        deleteFailedMsg = deleteFailedMsg,
-        onCreateNameChange = { createNameInput = it },
-        onCreateDescChange = { createDescInput = it },
-        onCreatePinChange = { createPinToFavorites = it },
-        onCreateTargetFolderChange = { createTargetFolderId = it },
-        onDismissCreateLandmark = { showCreateLandmarkDialog = false },
         onNewFolderNameChange = { newFolderNameInput = it },
         onNewFolderParentChange = { newFolderParentId = it },
         onDismissCreateFolder = { showCreateFolderDialog = false },
         onDismissMoveLandmark = { landmarkToMove = null },
-        onDismissEditLandmark = { landmarkToEdit = null },
-        onDismissDeleteLandmark = { landmarkToDelete = null },
-        onDismissQrShare = { qrLocationToShare = null },
-        onMutatingLandmarkChange = { isMutatingLandmark = it },
         onFolderExpanded = { folderId ->
             expandedLandmarkFolderIds = expandedLandmarkFolderIds + folderId
         },
@@ -1284,69 +1223,30 @@ private fun PlacesDrawerDialogsHost(
     landmarkTree: app.linkpoint.core.model.LandmarkFolderTree,
     isConnected: Boolean,
     hasTrashFolder: Boolean,
-    isMutatingLandmark: Boolean,
-    showCreateLandmarkDialog: Boolean,
-    createNameInput: String,
-    createDescInput: String,
-    createPinToFavorites: Boolean,
-    createTargetFolderId: UUID?,
+    landmarkDialogs: LandmarkDialogsState,
     showCreateFolderDialog: Boolean,
     newFolderNameInput: String,
     newFolderParentId: UUID?,
     landmarkToMove: Pair<InventoryItem, InventoryItem>?,
-    landmarkToEdit: Pair<InventoryItem, InventoryItem>?,
-    landmarkToDelete: Pair<InventoryItem, InventoryItem>?,
-    qrLocationToShare: Pair<String, String>?,
     disconnectedMsg: String,
-    createdMsg: String,
-    createdPinnedMsg: String,
-    createFailedMsg: String,
-    updatedMsg: String,
-    updateFailedMsg: String,
-    deletedMsg: String,
-    deletedPermanentlyMsg: String,
-    deleteFailedMsg: String,
-    onCreateNameChange: (String) -> Unit,
-    onCreateDescChange: (String) -> Unit,
-    onCreatePinChange: (Boolean) -> Unit,
-    onCreateTargetFolderChange: (UUID?) -> Unit,
-    onDismissCreateLandmark: () -> Unit,
     onNewFolderNameChange: (String) -> Unit,
     onNewFolderParentChange: (UUID?) -> Unit,
     onDismissCreateFolder: () -> Unit,
     onDismissMoveLandmark: () -> Unit,
-    onDismissEditLandmark: () -> Unit,
-    onDismissDeleteLandmark: () -> Unit,
-    onDismissQrShare: () -> Unit,
-    onMutatingLandmarkChange: (Boolean) -> Unit,
     onFolderExpanded: (UUID) -> Unit,
     onStatus: (isError: Boolean, msg: String) -> Unit,
 ) {
-    val clipboard = LocalClipboard.current
-    val scope = rememberCoroutineScope()
-
-    if (showCreateLandmarkDialog) {
-        PlacesCreateLandmarkDialog(
-            host = host,
-            landmarkTree = landmarkTree,
-            isConnected = isConnected,
-            createNameInput = createNameInput,
-            onCreateNameChange = onCreateNameChange,
-            createDescInput = createDescInput,
-            onCreateDescChange = onCreateDescChange,
-            createPinToFavorites = createPinToFavorites,
-            onCreatePinChange = onCreatePinChange,
-            createTargetFolderId = createTargetFolderId,
-            onCreateTargetFolderChange = onCreateTargetFolderChange,
-            disconnectedMsg = disconnectedMsg,
-            createdMsg = createdMsg,
-            createdPinnedMsg = createdPinnedMsg,
-            createFailedMsg = createFailedMsg,
-            onDismiss = onDismissCreateLandmark,
-            onFolderExpanded = onFolderExpanded,
-            onStatus = onStatus,
-        )
-    }
+    LandmarkDialogsHost(
+        host = host,
+        state = landmarkDialogs,
+        isConnected = isConnected,
+        hasTrashFolder = hasTrashFolder,
+        disconnectedMsg = disconnectedMsg,
+        testTags = LandmarkDialogTestTags.Places,
+        onStatus = onStatus,
+        landmarkTree = landmarkTree,
+        onFolderExpanded = onFolderExpanded,
+    )
 
     if (showCreateFolderDialog) {
         PlacesCreateFolderDialog(
@@ -1374,133 +1274,6 @@ private fun PlacesDrawerDialogsHost(
             onDismiss = onDismissMoveLandmark,
             onFolderExpanded = onFolderExpanded,
             onStatus = onStatus,
-        )
-    }
-
-    landmarkToEdit?.let { (displayItem, targetItem) ->
-        EditLandmarkDialog(
-            initialName = targetItem.name,
-            initialDescription = targetItem.description,
-            enabled = isConnected && !isMutatingLandmark,
-            nameInputModifier = Modifier.worldTextInputFocus(host.worldInput),
-            descriptionInputModifier = Modifier.worldTextInputFocus(host.worldInput),
-            onDismiss = onDismissEditLandmark,
-            onSave = { newName, newDescription ->
-                val cleanName = PlacesUiLogic.sanitizeLandmarkName(newName)
-                val cleanDesc = PlacesUiLogic.sanitizeLandmarkDescription(newDescription)
-                if (cleanName.isEmpty()) return@EditLandmarkDialog
-                val _ = runConnectedSessionAction(
-                    session = host.session,
-                    disconnectedMessage = disconnectedMsg,
-                    onDisconnected = { msg -> onStatus(true, msg) },
-                ) {
-                    onMutatingLandmarkChange(true)
-                    onDismissEditLandmark()
-                    scope.launch {
-                        try {
-                            if (cleanDesc == targetItem.description) {
-                                host.session.renameInventoryItemAsync(targetItem.id, cleanName)
-                            } else {
-                                val _ = host.session.updateInventoryItemPropertiesAsync(
-                                    itemId = targetItem.id,
-                                    update = InventoryItemPropertiesUpdate(
-                                        name = cleanName,
-                                        description = cleanDesc,
-                                    ),
-                                )
-                            }
-                            if (displayItem.id != targetItem.id && cleanName != displayItem.name) {
-                                try {
-                                    host.session.renameInventoryItemAsync(displayItem.id, cleanName)
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                    // Link rename is best-effort after target update succeeds.
-                                }
-                            }
-                            onStatus(false, updatedMsg)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            onStatus(true, e.message?.takeIf { it.isNotBlank() } ?: updateFailedMsg)
-                        } finally {
-                            onMutatingLandmarkChange(false)
-                        }
-                    }
-                }
-            },
-        )
-    }
-
-    landmarkToDelete?.let { (displayItem, targetItem) ->
-        ConfirmDestructiveDialog(
-            title = stringResource(R.string.world_places_delete_landmark_title),
-            message = if (hasTrashFolder) {
-                stringResource(R.string.world_places_delete_landmark_message, targetItem.name)
-            } else {
-                stringResource(R.string.world_places_delete_landmark_permanent_message, targetItem.name)
-            },
-            confirmLabel = stringResource(R.string.world_places_action_delete),
-            confirmTestTag = "places_delete_landmark_confirm",
-            dismissTestTag = "places_delete_landmark_dismiss",
-            onDismiss = onDismissDeleteLandmark,
-            onConfirm = {
-                val _ = runConnectedSessionAction(
-                    session = host.session,
-                    disconnectedMessage = disconnectedMsg,
-                    onDisconnected = { msg -> onStatus(true, msg) },
-                ) {
-                    onMutatingLandmarkChange(true)
-                    onDismissDeleteLandmark()
-                    scope.launch {
-                        try {
-                            val useTrash = host.session.trashFolderId() != null
-                            if (useTrash) {
-                                host.session.trashInventoryItemAsync(targetItem.id)
-                            } else {
-                                host.session.removeInventoryItemAsync(targetItem.id)
-                            }
-                            if (displayItem.id != targetItem.id) {
-                                try {
-                                    host.session.unpinLandmarkFromFavorites(displayItem.id)
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (_: Exception) {
-                                    // Best-effort cleanup of the Favorites link after deleting target.
-                                }
-                            }
-                            onStatus(false, if (useTrash) deletedMsg else deletedPermanentlyMsg)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            onStatus(true, e.message?.takeIf { it.isNotBlank() } ?: deleteFailedMsg)
-                        } finally {
-                            onMutatingLandmarkChange(false)
-                        }
-                    }
-                }
-            },
-        )
-    }
-
-    qrLocationToShare?.let { (displayLabel, slurl) ->
-        QrPairingSheet(
-            title = stringResource(R.string.qr_sheet_title_slurl),
-            qrPayload = slurl,
-            summaryRows = listOf(
-                QrSummaryRow(stringResource(R.string.qr_summary_destination), displayLabel),
-                QrSummaryRow(stringResource(R.string.qr_summary_slurl), slurl),
-            ),
-            isSensitive = false,
-            copyActionLabel = stringResource(R.string.qr_copy_slurl),
-            onCopyClick = {
-                scope.launch {
-                    clipboard.setClipEntry(
-                        ClipData.newPlainText("SLurl", slurl).toClipEntry(),
-                    )
-                }
-            },
-            onDismiss = onDismissQrShare,
         )
     }
 }

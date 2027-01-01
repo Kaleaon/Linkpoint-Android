@@ -1059,6 +1059,7 @@ internal fun SettingsAdvancedRlvaPanel(
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("settings_rlva_trusted_owner_suggestion_${suggestion.agentId}"),
                             ) {
+                                val contentCs = MaterialTheme.colorScheme
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
@@ -1068,14 +1069,14 @@ internal fun SettingsAdvancedRlvaPanel(
                                         Text(
                                             text = suggestion.name,
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = cs.onSurface,
+                                            color = contentCs.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
                                         Text(
                                             text = suggestion.source,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = cs.onSurfaceVariant,
+                                            color = contentCs.onSurfaceVariant,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                         )
@@ -1083,7 +1084,7 @@ internal fun SettingsAdvancedRlvaPanel(
                                     Icon(
                                         imageVector = LinkpointIcons.Action.Add,
                                         contentDescription = null,
-                                        tint = cs.primary,
+                                        tint = contentCs.primary,
                                         modifier = Modifier.size(20.dp),
                                     )
                                 }

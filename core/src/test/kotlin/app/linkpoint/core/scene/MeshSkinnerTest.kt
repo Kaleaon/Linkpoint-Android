@@ -589,4 +589,45 @@ class MeshSkinnerTest {
             assertSame(orig.skinWeights, out.skinWeights)
         }
     }
+
+    @Test
+    fun cpuSkinScratchClearReleasesHighWaterMarkArraysAndReallocatesCleanly() {
+        val scratch = MeshSkinner.CpuSkinScratch()
+        scratch.ensureVertexCapacity(1024)
+        scratch.ensureJointCapacity(64)
+        assertEquals(1024 * 3, scratch.positions.size)
+        assertEquals(1024 * 3, scratch.normals.size)
+        assertEquals(64 * 9, scratch.normalMatrices.size)
+
+        scratch.clear()
+        assertEquals(0, scratch.positions.size)
+        assertEquals(0, scratch.normals.size)
+        assertEquals(0, scratch.normalMatrices.size)
+
+        // Subsequent ensure* calls reallocate cleanly at the requested capacity.
+        scratch.ensureVertexCapacity(32)
+        scratch.ensureJointCapacity(8)
+        assertEquals(32 * 3, scratch.positions.size)
+        assertEquals(32 * 3, scratch.normals.size)
+        assertEquals(8 * 9, scratch.normalMatrices.size)
+
+        // Full CPU skinning via skinFaceInto succeeds immediately after clear() without stale state.
+        scratch.clear()
+        val compacted = AvatarBodyMesh.COMPACTED_MESH
+        val pose = AvatarRig.computePose(avatarScaleZ = 1.85f, motion = AvatarMotionPose.WALK, phaseSeconds = 0.25f)
+        val flatPal = MeshSkinner.paletteCompactedInto(AvatarBodyMesh.SKIN, pose, compacted.activeJointIndices)
+        val face = compacted.faces.first()
+        val written = MeshSkinner.skinFaceInto(
+            face = face,
+            skin = AvatarBodyMesh.SKIN,
+            pose = pose,
+            flatPalette = flatPal,
+            scratch = scratch,
+            paletteJointCount = compacted.boneCount,
+        )
+        assertEquals(face.vertexCount, written)
+        assertTrue(scratch.positions.size >= face.positions.size)
+        assertTrue(scratch.normals.size >= face.normals.size)
+        assertTrue(scratch.normalMatrices.size >= compacted.boneCount * 9)
+    }
 }

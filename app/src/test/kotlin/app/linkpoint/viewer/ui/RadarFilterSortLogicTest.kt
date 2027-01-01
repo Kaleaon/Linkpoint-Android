@@ -373,4 +373,90 @@ class RadarFilterSortLogicTest {
         // idA is 7m away, idB is 27m away -> idA first.
         assertEquals(listOf(idA, idB), tied.map { it.id })
     }
+
+    @Test
+    fun avatarFilterSameParcelMatchesParcelFlagAndFallsBackWhenHideLocation() {
+        val avatars = listOf(
+            NearbyAvatar(idA, "OnParcel", x = 135, y = 128, z = 25, distance = 7.0, isOnSameParcel = true),
+            NearbyAvatar(idB, "Neighbor", x = 155, y = 128, z = 25, distance = 27.0, isOnSameParcel = false),
+            NearbyAvatar(idC, "AlsoOnParcel", x = 148, y = 128, z = 25, distance = 20.0, isOnSameParcel = true),
+        )
+        val filtered = RadarFilterSortLogic.filterAndSortAvatars(
+            avatars = avatars,
+            query = "",
+            filter = RadarAvatarFilter.SAME_PARCEL,
+            sort = RadarAvatarSort.DISTANCE,
+            friendIds = emptySet(),
+            selfX = 128f,
+            selfY = 128f,
+            selfZ = 25f,
+            hideNames = false,
+            hideLocation = false,
+        )
+        assertEquals(listOf(idA, idC), filtered.map { it.id })
+        assertEquals(
+            RadarAvatarFilter.ALL,
+            RadarFilterSortLogic.effectiveAvatarFilter(RadarAvatarFilter.SAME_PARCEL, hideLocation = true),
+        )
+    }
+
+    @Test
+    fun avatarSortAgeOrdersYoungestFirstWithUnknownLastAndFallsBackWhenHideNames() {
+        val avatars = listOf(
+            NearbyAvatar(idA, "Veteran", x = 135, y = 128, z = 25, distance = 7.0, ageDays = 1420),
+            NearbyAvatar(idB, "Newbie", x = 155, y = 128, z = 25, distance = 27.0, ageDays = 3),
+            NearbyAvatar(idC, "UnknownAge", x = 148, y = 128, z = 25, distance = 20.0, ageDays = null),
+            NearbyAvatar(idD, "WeekOld", x = 128, y = 140, z = 25, distance = 12.0, ageDays = 7),
+        )
+        val sorted = RadarFilterSortLogic.filterAndSortAvatars(
+            avatars = avatars,
+            query = "",
+            filter = RadarAvatarFilter.ALL,
+            sort = RadarAvatarSort.AGE,
+            friendIds = emptySet(),
+            selfX = 128f,
+            selfY = 128f,
+            selfZ = 25f,
+            hideNames = false,
+            hideLocation = false,
+        )
+        assertEquals(listOf(idB, idD, idA, idC), sorted.map { it.id })
+        assertEquals(
+            RadarAvatarSort.DISTANCE,
+            RadarFilterSortLogic.effectiveAvatarSort(RadarAvatarSort.AGE, hideNames = true, hideLocation = false),
+        )
+    }
+
+    @Test
+    fun avatarSortTimeInRegionOrdersLongestDwellFirstWithUnknownLast() {
+        val avatars = listOf(
+            NearbyAvatar(idA, "Recent", x = 135, y = 128, z = 25, distance = 7.0, firstSeenMs = 9_000L),
+            NearbyAvatar(idB, "Earliest", x = 155, y = 128, z = 25, distance = 27.0, firstSeenMs = 1_000L),
+            NearbyAvatar(idC, "UnknownTime", x = 148, y = 128, z = 25, distance = 20.0, firstSeenMs = null),
+            NearbyAvatar(idD, "Middle", x = 128, y = 140, z = 25, distance = 12.0, firstSeenMs = 4_000L),
+        )
+        val sorted = RadarFilterSortLogic.filterAndSortAvatars(
+            avatars = avatars,
+            query = "",
+            filter = RadarAvatarFilter.ALL,
+            sort = RadarAvatarSort.TIME_IN_REGION,
+            friendIds = emptySet(),
+            selfX = 128f,
+            selfY = 128f,
+            selfZ = 25f,
+            hideNames = false,
+            hideLocation = false,
+        )
+        assertEquals(listOf(idB, idD, idA, idC), sorted.map { it.id })
+    }
+
+    @Test
+    fun formatRadarDwellTimeAndAgeDaysProduceStableReadouts() {
+        assertEquals("00:00:00", RadarFilterSortLogic.formatRadarDwellTime(-500L))
+        assertEquals("00:00:00", RadarFilterSortLogic.formatRadarDwellTime(0L))
+        assertEquals("00:02:14", RadarFilterSortLogic.formatRadarDwellTime(134_000L))
+        assertEquals("01:05:09", RadarFilterSortLogic.formatRadarDwellTime(3_909_000L))
+        assertEquals("1,420", RadarFilterSortLogic.formatRadarAgeDays(1420, java.util.Locale.US))
+        assertEquals("0", RadarFilterSortLogic.formatRadarAgeDays(-4, java.util.Locale.US))
+    }
 }

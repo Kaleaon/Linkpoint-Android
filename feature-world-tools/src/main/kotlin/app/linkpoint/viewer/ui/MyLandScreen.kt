@@ -53,7 +53,11 @@ import app.linkpoint.core.model.LandRequestError
 import app.linkpoint.core.model.LandTierSummary
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.calendar.EventCalendarIntents
+import app.linkpoint.viewer.data.TenantLeaseRecord
+import app.linkpoint.viewer.data.TenantLeaseStatus
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.land.LandWatchdogController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -68,6 +72,7 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -90,6 +95,8 @@ fun MyLandScreen(
 ) {
     val holdingsState by host.session.landHoldings.collectAsStateWithLifecycle()
     val connectionState by host.session.state.collectAsStateWithLifecycle()
+    val tenantLeases by host.landWatchdog.tenantLeases.collectAsStateWithLifecycle()
+    val activeGridCacheKey by host.activeGridCacheKey.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val uiScope = rememberCoroutineScope()
     val hostSnack = LocalSnackbarHostState.current
@@ -97,6 +104,11 @@ fun MyLandScreen(
     val disconnectedMsg = stringResource(ViewerResourceBridge.stringResByName("shell_reconnecting_action_unavailable", "Reconnecting to simulator. Please wait until connected."))
     val teleportFailedMsg = stringResource(FeatureWorldToolsR.string.my_land_teleport_failed)
     var actionError by remember { mutableStateOf<String?>(null) }
+    var managingTenantTarget by remember { mutableStateOf<Pair<GroupParcelInfo, TenantLeaseRecord?>?>(null) }
+
+    LaunchedEffect(host.landWatchdog) {
+        host.landWatchdog.ensureHydrated()
+    }
 
     val showSnackbar: (String) -> Unit = { message ->
         val _ = uiScope.launch {
@@ -171,8 +183,43 @@ fun MyLandScreen(
         onOpenGroupContribution = { group ->
             host.openGroupLandAndMoney(group.id)
         },
+        tenantLeases = tenantLeases,
+        onManageTenant = { parcel, existingLease ->
+            managingTenantTarget = parcel to existingLease
+        },
         modifier = modifier,
     )
+
+    managingTenantTarget?.let { (parcel, existingLease) ->
+        val region = parcel.simName.trim()
+        val defaultSlurl = existingLease?.slurl?.takeIf { it.isNotBlank() }
+            ?: if (region.isNotBlank()) {
+                EventCalendarIntents.formatAppSlurl(
+                    regionName = region,
+                    localX = parcel.localX.toInt(),
+                    localY = parcel.localY.toInt(),
+                    localZ = parcel.localZ.toInt(),
+                    gridHost = activeGridCacheKey,
+                )
+            } else {
+                ""
+            }
+        TenantLeaseEditorDialog(
+            initial = existingLease,
+            defaultParcelId = parcel.parcelId.takeUnless { it == java.util.UUID(0L, 0L) },
+            defaultParcelName = parcel.name,
+            defaultRegionName = region,
+            defaultLocalX = parcel.localX.toInt(),
+            defaultLocalY = parcel.localY.toInt(),
+            defaultLocalZ = parcel.localZ.toInt(),
+            defaultSlurl = defaultSlurl,
+            onSave = { updated ->
+                val _ = host.landWatchdog.saveTenantLease(updated)
+                managingTenantTarget = null
+            },
+            onDismiss = { managingTenantTarget = null },
+        )
+    }
 }
 
 @Composable
@@ -184,6 +231,9 @@ fun MyLandScreenContent(
     onOpenGroupContribution: (GroupInfo) -> Unit,
     modifier: Modifier = Modifier,
     actionError: String? = null,
+    tenantLeases: List<TenantLeaseRecord> = emptyList(),
+    nowMs: Long = System.currentTimeMillis(),
+    onManageTenant: (GroupParcelInfo, TenantLeaseRecord?) -> Unit = { _, _ -> },
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
@@ -388,11 +438,22 @@ fun MyLandScreenContent(
                             "${parcel.ownerId}_${parcel.simName}_${parcel.name}_${parcel.globalX}_${parcel.globalY}_$index"
                         },
                     ) { index, parcel ->
+                        val assignedTenant = remember(tenantLeases, parcel) {
+                            LandWatchdogController.findTenantLeaseForParcel(
+                                leases = tenantLeases,
+                                parcelId = parcel.parcelId,
+                                parcelName = parcel.name,
+                                regionName = parcel.simName,
+                            )
+                        }
                         OwnedParcelCard(
                             parcel = parcel,
                             index = index,
+                            assignedTenant = assignedTenant,
+                            nowMs = nowMs,
                             onTeleport = { onTeleportToParcel(parcel) },
                             onShowOnMap = { onShowParcelOnMap(parcel) },
+                            onManageTenant = { onManageTenant(parcel, assignedTenant) },
                         )
                     }
                 }
@@ -615,8 +676,11 @@ private fun TierSummaryRow(
 private fun OwnedParcelCard(
     parcel: GroupParcelInfo,
     index: Int,
+    assignedTenant: TenantLeaseRecord?,
+    nowMs: Long,
     onTeleport: () -> Unit,
     onShowOnMap: () -> Unit,
+    onManageTenant: () -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -695,6 +759,25 @@ private fun OwnedParcelCard(
                 }
             }
 
+            assignedTenant?.let { tenant ->
+                val tenantStatus = tenant.statusAt(nowMs)
+                ThemedStatusBadge(
+                    label = stringResource(
+                        FeatureWorldToolsR.string.my_land_tenant_badge_format,
+                        tenant.displayTenantName(),
+                        tenantLeaseStatusLabel(tenantStatus),
+                    ),
+                    icon = if (tenantStatus == TenantLeaseStatus.OVERDUE || tenantStatus == TenantLeaseStatus.GRACE_PERIOD) {
+                        LinkpointIcons.Status.Warning
+                    } else {
+                        LinkpointIcons.Avatar.People
+                    },
+                    tone = tenantLeaseStatusTone(tenantStatus),
+                    surface = contentCs.surfaceContainerLow,
+                    modifier = Modifier.testTag("my_land_parcel_tenant_badge_$index"),
+                )
+            }
+
             AdaptiveActionButtonGroup(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalSpacing = density.listSpacing,
@@ -728,6 +811,21 @@ private fun OwnedParcelCard(
                     )
                     Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                     Text(stringResource(FeatureWorldToolsR.string.my_land_action_map))
+                }
+                ThemedButton(
+                    onClick = onManageTenant,
+                    variant = ThemedButtonVariant.TONAL,
+                    modifier = itemModifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("my_land_parcel_manage_tenant_$index"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Avatar.ManageAccounts,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                    Text(stringResource(FeatureWorldToolsR.string.my_land_action_manage_tenant))
                 }
             }
         }
