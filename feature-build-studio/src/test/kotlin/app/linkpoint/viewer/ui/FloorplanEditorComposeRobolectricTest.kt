@@ -9,12 +9,17 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.ParcelFileDescriptor
 import android.provider.DocumentsContract
+import android.view.View
 import androidx.activity.compose.LocalActivityResultRegistryOwner
 import androidx.activity.result.ActivityResultRegistry
 import androidx.activity.result.ActivityResultRegistryOwner
 import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -65,6 +70,8 @@ import org.robolectric.RobolectricTestRunner
 import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
+import kotlin.math.abs
+import kotlin.math.min
 
 @RunWith(RobolectricTestRunner::class)
 class FloorplanEditorComposeRobolectricTest {
@@ -484,6 +491,72 @@ class FloorplanEditorComposeRobolectricTest {
             .assertWidthIsAtLeast(1.dp)
             .assertHeightIsAtLeast(1.dp)
         val _ = composeRule.onNodeWithText("Grid 0.5m").assertIsDisplayed()
+    }
+
+    @Test
+    fun floorplanCanvasRegistersCapSafeSystemGestureExclusionAndClearsOnDismiss() {
+        var hostView: View? = null
+        var showCanvas by mutableStateOf(true)
+
+        composeRule.setContent {
+            hostView = LocalView.current
+            CompositionLocalProvider(
+                LocalWindowLayoutClass provides WindowLayoutClass(
+                    widthDp = 412f,
+                    heightDp = 915f,
+                ),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                    if (showCanvas) {
+                        FloorplanCanvas(
+                            document = FloorplanDocument(name = "Gesture Exclusion Plan"),
+                            activeTool = FloorplanEditorTool.PAN,
+                            gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                            chainAnchor = null,
+                            onCanvasTapMeters = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = requireNotNull(hostView)
+        val density = composeRule.density.density
+        val canvasNode = composeRule.onNodeWithTag("floorplan_canvas")
+        val _ = canvasNode.assertIsDisplayed()
+        val canvasBounds = canvasNode.getUnclippedBoundsInRoot()
+
+        val activeRects = view.systemGestureExclusionRects
+        assertEquals(
+            "Expected one systemGestureExclusion rect for floorplan_canvas",
+            1,
+            activeRects.size,
+        )
+        val activeRect = activeRects.single()
+        val canvasHeightPx = (canvasBounds.bottom.value - canvasBounds.top.value) * density
+        val expectedHeightPx = min(canvasHeightPx, 200f * density)
+        val expectedCenterYPx = ((canvasBounds.top.value + canvasBounds.bottom.value) * 0.5f) * density
+        val actualCenterYPx = (activeRect.top + activeRect.bottom) * 0.5f
+        assertTrue(
+            "Floorplan canvas exclusion height (${activeRect.height() / density}dp) must stay within 200dp cap",
+            activeRect.height() / density <= 200.5f,
+        )
+        assertTrue(
+            "Floorplan canvas exclusion height (${activeRect.height()}) should match capped height ($expectedHeightPx)",
+            abs(activeRect.height() - expectedHeightPx) <= 2f,
+        )
+        assertTrue(
+            "Floorplan canvas exclusion rect must stay vertically centered (actual=$actualCenterYPx, expected=$expectedCenterYPx)",
+            abs(actualCenterYPx - expectedCenterYPx) <= 2f,
+        )
+
+        composeRule.runOnUiThread { showCanvas = false }
+        composeRule.waitForIdle()
+        assertTrue(
+            "Dismissed floorplan canvas must clear systemGestureExclusion rects, found ${view.systemGestureExclusionRects}",
+            view.systemGestureExclusionRects.isEmpty(),
+        )
     }
 
     private class FakeFloorplanSafProvider : ContentProvider() {
