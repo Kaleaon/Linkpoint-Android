@@ -173,4 +173,105 @@ class CreativeStudioOverlayArchetypeContractTest {
         assertEquals(AdaptiveSheetPresentation.TRAILING_SIDE_SHEET, zeroSafeHeight.presentation)
         assertEquals(480.dp, zeroSafeHeight.maxWidth)
     }
+
+    @Test
+    fun adaptiveDialogSafePaneHeightClampsTabletopToSingleColumnAndPreservesFallbacks() {
+        // TABLETOP: safePaneHeightDp < 480.dp disables twoColumn and keeps 460.dp standard max width
+        // even on wide unfolded tablet/desktop viewports.
+        for ((windowWidth, windowHeight) in listOf(600.dp to 800.dp, 840.dp to 800.dp, 1280.dp to 800.dp)) {
+            for (safePaneHeight in listOf(340.dp, 388.dp, 479.dp)) {
+                val tabletop = resolveAdaptiveDialogSpec(
+                    windowWidthDp = windowWidth,
+                    archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+                    windowHeightDp = windowHeight,
+                    safePaneWidthDp = windowWidth,
+                    safePaneHeightDp = safePaneHeight,
+                )
+                assertEquals(
+                    "Expected standard maxWidth at ${windowWidth}x$windowHeight with safePaneHeight=$safePaneHeight",
+                    ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP,
+                    tabletop.maxWidth,
+                )
+                assertFalse(
+                    "Expected twoColumn=false at ${windowWidth}x$windowHeight with safePaneHeight=$safePaneHeight",
+                    tabletop.twoColumn,
+                )
+                assertFalse(tabletop.applyReadingMeasure)
+            }
+        }
+
+        // Narrow safePaneWidthDp still clamps maxWidth below 460.dp when safePaneHeightDp is also compact.
+        val narrowCompact = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 360.dp,
+            safePaneHeightDp = 340.dp,
+        )
+        assertEquals(360.dp, narrowCompact.maxWidth)
+        assertFalse(narrowCompact.twoColumn)
+
+        // safePaneHeightDp == 480.dp and > 480.dp preserve tablet/desktop twoColumn studio layout.
+        val atThresholdTablet = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 840.dp,
+            safePaneHeightDp = 480.dp,
+        )
+        assertEquals(ADAPTIVE_DIALOG_STUDIO_TABLET_MAX_WIDTH_DP, atThresholdTablet.maxWidth)
+        assertTrue(atThresholdTablet.twoColumn)
+
+        val aboveThresholdDesktop = resolveAdaptiveDialogSpec(
+            windowWidthDp = 1280.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 1280.dp,
+            safePaneHeightDp = 600.dp,
+        )
+        assertEquals(ADAPTIVE_DIALOG_STUDIO_DESKTOP_MAX_WIDTH_DP, aboveThresholdDesktop.maxWidth)
+        assertTrue(aboveThresholdDesktop.twoColumn)
+
+        // BOOK posture (tall safePaneHeightDp >= 480.dp, narrow safePaneWidthDp < 600.dp) preserves width clamping.
+        val bookPosture = resolveAdaptiveDialogSpec(
+            windowWidthDp = 840.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 800.dp,
+            safePaneWidthDp = 410.dp,
+            safePaneHeightDp = 800.dp,
+        )
+        assertEquals(410.dp, bookPosture.maxWidth)
+        assertFalse(bookPosture.twoColumn)
+
+        // Non-positive and Unspecified safePaneHeightDp fall back to windowHeightDp.
+        for (fallbackHeight in listOf(Dp.Unspecified, 0.dp, (-16).dp)) {
+            val tallWindow = resolveAdaptiveDialogSpec(
+                windowWidthDp = 840.dp,
+                archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+                windowHeightDp = 800.dp,
+                safePaneHeightDp = fallbackHeight,
+            )
+            assertEquals(ADAPTIVE_DIALOG_STUDIO_TABLET_MAX_WIDTH_DP, tallWindow.maxWidth)
+            assertTrue(tallWindow.twoColumn)
+
+            val shortWindow = resolveAdaptiveDialogSpec(
+                windowWidthDp = 840.dp,
+                archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+                windowHeightDp = 400.dp,
+                safePaneHeightDp = fallbackHeight,
+            )
+            assertEquals(ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP, shortWindow.maxWidth)
+            assertFalse(shortWindow.twoColumn)
+        }
+
+        // Phone viewport remains single-column 460.dp regardless of tall safePaneHeightDp.
+        val phone = resolveAdaptiveDialogSpec(
+            windowWidthDp = 390.dp,
+            archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+            windowHeightDp = 844.dp,
+            safePaneHeightDp = 844.dp,
+        )
+        assertEquals(ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP, phone.maxWidth)
+        assertFalse(phone.twoColumn)
+    }
 }
