@@ -129,7 +129,7 @@ internal object OverlayRegistryEmbeddedEntries {
             clearActiveSelection = {},
             clearSearchAndFilters = {},
             applyFindOriginalResolution = {},
-            runMutation = { _, _ -> },
+            runMutation = { _, _ -> null },
             onPasteClipboard = {},
             onPasteClipboardAsLink = {},
             runBulkOperation = { _, _, _, _, _ -> },

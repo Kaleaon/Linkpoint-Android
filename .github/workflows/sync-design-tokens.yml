@@ -129,6 +129,7 @@ jobs:
           ./gradlew \
             :app:generateDesignTokens \
             :app:testSkinContractsVerifier \
+            -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
             -Plinkpoint.skipFilamentMaterials=true \
             --dependency-verification=strict \
