@@ -1834,6 +1834,8 @@ object LookResolver {
             aquaPorcelainCardEnvelope = aquaPorcelainCardEnvelope,
             macAquaPinstripeForeground = macAquaPinstripeForeground,
             macAquaPinstripeSecondaryForeground = macAquaPinstripeSecondaryForeground,
+            neutralOutlineColor = colorScheme.outline,
+            neutralOutlineVariantColor = colorScheme.outlineVariant,
         )
     }
 

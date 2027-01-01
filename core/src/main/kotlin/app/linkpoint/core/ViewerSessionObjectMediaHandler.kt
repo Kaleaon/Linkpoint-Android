@@ -419,7 +419,7 @@ private suspend fun ViewerSession.postMediaNavigate(capUrl: String, objectId: UU
         val root = Llsd.parseXml(r.body).asLlsdMap() ?: return
         val (entries, version) = ObjectMedia.parseResponse(root)
         val obj = scene.findByFullId(objectId) ?: return
-        val versionRaw = obj.mediaVersion ?: return
+        val versionRaw = (root["media_version"] as? String)?.takeIf { it.isNotBlank() } ?: obj.mediaVersion ?: return
         val fetched = version ?: ObjectMedia.parseMediaVersion(versionRaw) ?: return
         var accepted = false
         lastFetchedMediaVersion.compute(objectId) { _, last ->
@@ -431,8 +431,15 @@ private suspend fun ViewerSession.postMediaNavigate(capUrl: String, objectId: UU
             }
         }
         if (!accepted) return
-        scene.applyObjectMedia(objectId, entries, versionRaw)
-        startObjectMedia(objectId, entries)
+        if (entries.isNotEmpty()) {
+            scene.applyObjectMedia(objectId, entries, versionRaw)
+            startObjectMedia(objectId, entries)
+        } else {
+            val preservedEntries = obj.mediaEntries.mapIndexed { idx, entry ->
+                if (idx == faceIndex && entry != null) entry.copy(currentUrl = newUrl) else entry
+            }
+            scene.applyObjectMedia(objectId, preservedEntries, versionRaw)
+        }
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) { /* a failed navigate keeps the current entry */ }

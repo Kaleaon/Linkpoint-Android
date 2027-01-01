@@ -962,7 +962,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 }
                 localOneShotAnimationCoordinator.onLocalAnimationsUpdated(
                     sequencedAnims,
-                    sourcesUnambiguous = m.animationSourcesComplete && m.animationSources.isEmpty() &&
+                    packetValid = m.animationSourcesComplete &&
                         (m.animationSequences.isNotEmpty() || m.animations.isEmpty()),
                     packetCurrent = { sourceCircuit != null && circuit === sourceCircuit },
                 )

@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ScreenHeaderDividerStyle
 import app.linkpoint.viewer.theme.ScreenHeaderStyle
+import app.linkpoint.viewer.theme.ScreenHeaderSubtitlePresentation
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.safeTopBarPadding
 
@@ -65,6 +66,9 @@ val SCREEN_HEADER_COMPACT_MIN_HEIGHT: Dp = 48.dp
 
 /** Maximum height ceiling of a collapsed single-line [ThemedScreenHeader] when single-line text fits. */
 val SCREEN_HEADER_COMPACT_MAX_HEIGHT: Dp = 52.dp
+
+private val SCREEN_HEADER_LED_WELL_HORIZONTAL_PADDING: Dp = 6.dp
+private val SCREEN_HEADER_LED_WELL_VERTICAL_PADDING: Dp = 3.dp
 
 /** Resolved height bounds for a collapsed single-line [ThemedScreenHeader]. */
 data class ScreenHeaderCompactHeightBounds(
@@ -330,9 +334,11 @@ fun ThemedScreenHeader(
                     Spacer(Modifier.width(densityTokens.microSpacing))
                 }
 
-                val showSubtitleInline = !isCompact &&
-                    !subtitle.isNullOrBlank() &&
-                    !(showHeadDecorators && (resolvedStyle.headStyle == HeadStyle.TITLEBAR || resolvedStyle.headStyle == HeadStyle.RULE))
+                val usesDecoratedSubtitleSlot = showHeadDecorators && (
+                    resolvedStyle.headStyle == HeadStyle.RULE ||
+                        resolvedStyle.subtitlePresentation != ScreenHeaderSubtitlePresentation.INLINE
+                    )
+                val showSubtitleInline = !isCompact && !subtitle.isNullOrBlank() && !usesDecoratedSubtitleSlot
 
                 Column(
                     modifier = Modifier
@@ -461,29 +467,89 @@ fun ThemedScreenHeader(
                     }
                 }
 
-                // Retro TITLEBAR renders subtitle as a recessed strip below the accent titlebar.
-                if (!isCompact && !subtitle.isNullOrBlank() && showHeadDecorators && resolvedStyle.headStyle == HeadStyle.TITLEBAR) {
-                    val stripBg = cs.surfaceContainerHigh
-                    val stripFg = ColorContrast.ensureMinContrast(
-                        cs.onSurfaceVariant,
-                        stripBg,
-                        ColorContrast.textFloor(look.highContrast),
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(stripBg)
-                            .padding(horizontal = densityTokens.listSpacing, vertical = densityTokens.microSpacing)
-                            .testTag("themed_screen_header_titlebar_subtitle_strip"),
-                    ) {
-                        Text(
-                            text = subtitle,
-                            style = effectiveSubtitleStyle,
-                            color = stripFg,
-                            maxLines = subtitleMaxLines.coerceAtLeast(1),
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier,
-                        )
+                // Dispatch decorated below-row subtitle slots on ScreenHeaderSubtitlePresentation.
+                if (!isCompact && !subtitle.isNullOrBlank() && showHeadDecorators && resolvedStyle.headStyle != HeadStyle.RULE) {
+                    val resolvedSubtitleMaxLines = subtitleMaxLines.coerceAtLeast(1)
+                    when (resolvedStyle.subtitlePresentation) {
+                        ScreenHeaderSubtitlePresentation.INLINE -> Unit
+
+                        ScreenHeaderSubtitlePresentation.RECESSED_STRIP -> {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(resolvedStyle.subtitleContainerColor)
+                                    .padding(horizontal = densityTokens.listSpacing, vertical = densityTokens.microSpacing)
+                                    .testTag("themed_screen_header_titlebar_subtitle_strip"),
+                            ) {
+                                Text(
+                                    text = subtitle,
+                                    style = effectiveSubtitleStyle,
+                                    color = effectiveSubtitleColor,
+                                    fontWeight = subtitleFontWeightOverride,
+                                    maxLines = resolvedSubtitleMaxLines,
+                                    overflow = if (resolvedSubtitleMaxLines == 1) {
+                                        TextOverflow.Ellipsis
+                                    } else {
+                                        TextOverflow.Clip
+                                    },
+                                    modifier = Modifier
+                                        .then(
+                                            if (subtitleMaxWidth != Dp.Unspecified) {
+                                                Modifier.widthIn(max = subtitleMaxWidth)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .then(if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier),
+                                )
+                            }
+                        }
+
+                        ScreenHeaderSubtitlePresentation.SUNKEN_LED_WELL -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        start = densityTokens.listSpacing,
+                                        end = densityTokens.listSpacing,
+                                        bottom = densityTokens.compactSpacing,
+                                    ),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(resolvedStyle.subtitleContainerColor)
+                                        .retroBevelChrome(look = look, polarity = RetroBevelPolarity.SUNKEN)
+                                        .padding(
+                                            horizontal = SCREEN_HEADER_LED_WELL_HORIZONTAL_PADDING,
+                                            vertical = SCREEN_HEADER_LED_WELL_VERTICAL_PADDING,
+                                        )
+                                        .testTag("themed_screen_header_led_subtitle_well"),
+                                ) {
+                                    Text(
+                                        text = subtitle,
+                                        style = effectiveSubtitleStyle,
+                                        color = effectiveSubtitleColor,
+                                        fontWeight = subtitleFontWeightOverride,
+                                        maxLines = resolvedSubtitleMaxLines,
+                                        overflow = if (resolvedSubtitleMaxLines == 1) {
+                                            TextOverflow.Ellipsis
+                                        } else {
+                                            TextOverflow.Clip
+                                        },
+                                        modifier = Modifier
+                                            .then(
+                                                if (subtitleMaxWidth != Dp.Unspecified) {
+                                                    Modifier.widthIn(max = subtitleMaxWidth)
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
+                                            .then(if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 

@@ -263,6 +263,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
             staticInstancePool.destroyAll()
             for (d in drawn.values) destroyDrawn(d)
             drawn.clear()
+            destroyAllNeighborObjects()
             ownedDrawnGeometryTracker.clear()
             animatedDrawnIds.clear()
             flexDrawnIds.clear()

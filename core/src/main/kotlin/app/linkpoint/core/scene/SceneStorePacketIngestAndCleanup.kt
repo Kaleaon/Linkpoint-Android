@@ -205,7 +205,11 @@ internal fun SceneStore.processPacketHelper(
                     }
                     recordMotionStateHelper(prevObj, updatedObj, now)
                     val movedIds = ArrayList<Long>(4)
-                    updateSpatialSubtree(updatedObj, movedIds)
+                    if (attachPointChanged) {
+                        reindexSingleAndDescendants(updatedObj, movedIds)
+                    } else {
+                        updateSpatialSubtree(updatedObj, movedIds)
+                    }
                     for (q in motionQueues) q.addAll(movedIds)
                     if (
                         !lightChanged &&
