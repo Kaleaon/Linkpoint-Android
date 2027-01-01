@@ -213,6 +213,7 @@
     "components/ThemedDialog.kt"
   ],
   "circle_shape_exempt_files": [
+    "GamepadActionWheelOverlay.kt",
     "VirtualTouchJoystick.kt",
     "WorldChatBarSupport.kt",
     "WorldRadialPieMenu.kt",
