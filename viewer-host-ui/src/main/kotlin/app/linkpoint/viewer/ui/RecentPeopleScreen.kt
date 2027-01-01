@@ -52,6 +52,8 @@ import app.linkpoint.core.model.DirPeopleResult
 import app.linkpoint.core.tools.Contact
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
+import app.linkpoint.viewer.RlvaPrivacyPolicy
+import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
@@ -118,6 +120,9 @@ object RecentPeopleFilterSortLogic {
         contactSetState: ContactSetState = ContactSetState.EMPTY,
         mutedIds: Set<UUID> = emptySet(),
         locale: Locale = Locale.getDefault(),
+        hideNames: Boolean = false,
+        hideLocation: Boolean = false,
+        redactedNameFallback: String = RlvaPrivacyRedactor.REDACTED_RESIDENT_NAME,
     ): List<RecentPerson> {
         val needle = query.trim().lowercase(locale)
         val filtered = people.filter { person ->
@@ -134,23 +139,31 @@ object RecentPeopleFilterSortLogic {
             }
             if (!matchesSource) return@filter false
             if (needle.isEmpty()) return@filter true
-            val baseName = resolveRawName(person, knownNames)
-            val resolved = ContactSets.resolve(
-                state = contactSetState,
-                residentId = person.id,
-                isBlocked = person.id in mutedIds,
-            )
-            val resolvedAlias = resolved.displayName(baseName)
-            resolvedAlias.lowercase(locale).contains(needle) ||
-                (baseName?.lowercase(locale)?.contains(needle) == true) ||
-                (person.lastRegionName?.lowercase(locale)?.contains(needle) == true) ||
-                (person.lastParcelName?.lowercase(locale)?.contains(needle) == true) ||
-                (resolved.privateNote?.lowercase(locale)?.contains(needle) == true) ||
-                (resolved.altGroup?.label?.lowercase(locale)?.contains(needle) == true) ||
-                resolved.linkedAlts.any { altId ->
-                    val altLabel = resolveIdentityResidentLabel(altId, contactSetState, knownNames)
-                    altLabel.lowercase(locale).contains(needle)
-                }
+            val matchesLocation = !hideLocation &&
+                (
+                    (person.lastRegionName?.lowercase(locale)?.contains(needle) == true) ||
+                        (person.lastParcelName?.lowercase(locale)?.contains(needle) == true)
+                    )
+            if (hideNames) {
+                redactedNameFallback.lowercase(locale).contains(needle) || matchesLocation
+            } else {
+                val baseName = resolveRawName(person, knownNames)
+                val resolved = ContactSets.resolve(
+                    state = contactSetState,
+                    residentId = person.id,
+                    isBlocked = person.id in mutedIds,
+                )
+                val resolvedAlias = resolved.displayName(baseName)
+                resolvedAlias.lowercase(locale).contains(needle) ||
+                    (baseName?.lowercase(locale)?.contains(needle) == true) ||
+                    matchesLocation ||
+                    (resolved.privateNote?.lowercase(locale)?.contains(needle) == true) ||
+                    (resolved.altGroup?.label?.lowercase(locale)?.contains(needle) == true) ||
+                    resolved.linkedAlts.any { altId ->
+                        val altLabel = resolveIdentityResidentLabel(altId, contactSetState, knownNames)
+                        altLabel.lowercase(locale).contains(needle)
+                    }
+            }
         }
         return when (sort) {
             RecentPeopleSort.MOST_RECENT -> filtered.sortedWith(
@@ -162,12 +175,16 @@ object RecentPeopleFilterSortLogic {
                 val cmp = LocaleFormatters.stringComparator(locale = locale)
                 filtered.sortedWith(
                     compareBy<RecentPerson, String>(cmp) { person ->
-                        val baseName = resolveRawName(person, knownNames)
-                        ContactSets.resolve(
-                            state = contactSetState,
-                            residentId = person.id,
-                            isBlocked = person.id in mutedIds,
-                        ).displayName(baseName)
+                        if (hideNames) {
+                            redactedNameFallback
+                        } else {
+                            val baseName = resolveRawName(person, knownNames)
+                            ContactSets.resolve(
+                                state = contactSetState,
+                                residentId = person.id,
+                                isBlocked = person.id in mutedIds,
+                            ).displayName(baseName)
+                        }
                     }.thenByDescending { it.lastSeenAtMs }
                         .thenBy { it.id.toString() },
                 )
@@ -217,13 +234,27 @@ fun RecentPeopleScreen(host: ViewerHost) {
     }
     val sessionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
-    val recentPeople by host.session.recentPeople.collectAsStateWithLifecycle()
+    val recentPeople by host.visibleRecentPeople.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val nearby by host.visibleNearby.collectAsStateWithLifecycle()
     val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
     val mutedIds by host.session.mutedIds.collectAsStateWithLifecycle()
     val contacts by host.contacts.collectAsStateWithLifecycle()
     val contactSetState by host.contactSetState.collectAsStateWithLifecycle()
+    val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+    val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+    val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+    val rlvaPolicy = remember(rlvaEnabled, rlvaRestrictions) {
+        RlvaPrivacyRedactor.resolve(rlvaEnabled = rlvaEnabled, rlva = host.session.rlva)
+    }
+    val hideNames = rlvaPolicy.hideNames || privacyShield.isActive
+    val hideLocation = rlvaPolicy.hideLocation || privacyShield.isActive
+    val effectivePrivacyPolicy = remember(rlvaPolicy, hideNames, hideLocation) {
+        rlvaPolicy.copy(
+            canShowNames = !hideNames,
+            canShowLocation = !hideLocation,
+        )
+    }
 
     var searchQuery by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableStateOf(RecentPeopleFilter.ALL) }
@@ -281,6 +312,8 @@ fun RecentPeopleScreen(host: ViewerHost) {
         knownNames,
         contactSetState,
         mutedIds,
+        hideNames,
+        hideLocation,
         activeLocaleTags,
         defaultLocale,
     ) {
@@ -289,10 +322,12 @@ fun RecentPeopleScreen(host: ViewerHost) {
             query = searchQuery,
             filter = filter,
             sort = sortOrder,
-            knownNames = knownNames,
+            knownNames = if (hideNames) emptyMap() else knownNames,
             contactSetState = contactSetState,
             mutedIds = mutedIds,
             locale = defaultLocale,
+            hideNames = hideNames,
+            hideLocation = hideLocation,
         )
     }
 
@@ -390,7 +425,13 @@ fun RecentPeopleScreen(host: ViewerHost) {
                     }
                 } else {
                     items(visibleRecent, key = { it.id }) { person ->
-                        val rawName = RecentPeopleFilterSortLogic.resolveRawName(person, knownNames)
+                        val isSelf = host.session.selfId != null && person.id == host.session.selfId
+                        val personHideNames = hideNames && !isSelf
+                        val rawName = if (personHideNames) {
+                            null
+                        } else {
+                            RecentPeopleFilterSortLogic.resolveRawName(person, knownNames)
+                        }
                         val isFriend = person.id in friendIds
                         val isBlocked = person.id in mutedIds
                         val resolvedSet = ContactSets.resolve(
@@ -398,10 +439,14 @@ fun RecentPeopleScreen(host: ViewerHost) {
                             residentId = person.id,
                             isBlocked = isBlocked,
                         )
-                        val displayName = resolvedSet.displayName(rawName)
+                        val displayName = if (personHideNames) {
+                            RlvaPrivacyRedactor.redactResidentName(rawName, effectivePrivacyPolicy)
+                        } else {
+                            resolvedSet.displayName(rawName)
+                        }
                         val sourceText = stringResource(RecentPeopleFilterSortLogic.sourceLabelRes(person.source))
                         val relativeText = formatRecentRelativeTime(person.lastSeenAtMs, nowMs)
-                        val encounterSubtitle = formatEncounterContextSubtitle(person)
+                        val encounterSubtitle = if (hideLocation) null else formatEncounterContextSubtitle(person)
                         RecentPersonRow(
                             person = person,
                             displayName = displayName,
@@ -409,13 +454,22 @@ fun RecentPeopleScreen(host: ViewerHost) {
                             encounterSubtitle = encounterSubtitle,
                             resolvedSet = resolvedSet,
                             contactSetState = contactSetState,
-                            knownNames = knownNames,
+                            knownNames = if (personHideNames) emptyMap() else knownNames,
+                            hideNames = personHideNames,
                             isFriend = isFriend,
                             isBlocked = isBlocked,
                             isSelected = selectedPersonId == person.id,
                             onSelect = { selectedPersonId = person.id },
-                            onMessage = { host.imTarget.value = person.id to (rawName ?: "") },
-                            onOpenProfile = { host.openProfile(person.id, rawName ?: "") },
+                            onMessage = {
+                                if (!personHideNames) {
+                                    host.imTarget.value = person.id to (rawName ?: "")
+                                }
+                            },
+                            onOpenProfile = {
+                                if (!personHideNames) {
+                                    host.openProfile(person.id, rawName ?: "")
+                                }
+                            },
                         )
                         ThemedHorizontalDivider()
                     }
@@ -425,12 +479,17 @@ fun RecentPeopleScreen(host: ViewerHost) {
 
         val activePerson = selectedPerson
         val detailSheetTitle = activePerson?.let { person ->
-            val rawName = RecentPeopleFilterSortLogic.resolveRawName(person, knownNames)
-            ContactSets.resolve(
-                state = contactSetState,
-                residentId = person.id,
-                isBlocked = person.id in mutedIds,
-            ).displayName(rawName)
+            val isSelf = host.session.selfId != null && person.id == host.session.selfId
+            if (hideNames && !isSelf) {
+                RlvaPrivacyRedactor.redactResidentName(null, effectivePrivacyPolicy)
+            } else {
+                val rawName = RecentPeopleFilterSortLogic.resolveRawName(person, knownNames)
+                ContactSets.resolve(
+                    state = contactSetState,
+                    residentId = person.id,
+                    isBlocked = person.id in mutedIds,
+                ).displayName(rawName)
+            }
         }.orEmpty()
         val density = LocalLinkpointDensity.current
         MovableListDetailContainer(
@@ -455,11 +514,16 @@ fun RecentPeopleScreen(host: ViewerHost) {
             primaryContent = listContent,
             detailContent = { detailMod ->
                 selectedPerson?.let { person ->
+                    val isSelf = host.session.selfId != null && person.id == host.session.selfId
+                    val personHideNames = hideNames && !isSelf
                     RecentPersonDetailPanel(
                         host = host,
                         person = person,
-                        rawName = RecentPeopleFilterSortLogic.resolveRawName(person, knownNames),
+                        rawName = if (personHideNames) null else RecentPeopleFilterSortLogic.resolveRawName(person, knownNames),
                         contactSetState = contactSetState,
+                        canShowNearby = effectivePrivacyPolicy.canShowNearby,
+                        hideNames = personHideNames,
+                        hideLocation = hideLocation,
                         isFriend = person.id in friendIds,
                         isNearby = person.id in nearbyIds,
                         isBlocked = person.id in mutedIds,
@@ -467,7 +531,11 @@ fun RecentPeopleScreen(host: ViewerHost) {
                         isConnected = isConnected,
                         nowMs = nowMs,
                         onClose = { selectedPersonId = null },
-                        onOpenProfile = { id, name -> host.openProfile(id, name) },
+                        onOpenProfile = { id, name ->
+                            if (!personHideNames) {
+                                host.openProfile(id, name)
+                            }
+                        },
                         modifier = detailMod,
                     )
                 }
@@ -617,6 +685,7 @@ private fun RecentPersonRow(
     resolvedSet: app.linkpoint.core.tools.ResolvedContactSetInfo,
     contactSetState: ContactSetState,
     knownNames: Map<UUID, String>,
+    hideNames: Boolean,
     isFriend: Boolean,
     isBlocked: Boolean,
     isSelected: Boolean,
@@ -751,7 +820,7 @@ private fun RecentPersonRow(
                         modifier = Modifier.testTagForPersonId("recent_person_encounter", person.id),
                     )
                 }
-                if (resolvedSet.hasLinkedAlts) {
+                if (!hideNames && resolvedSet.hasLinkedAlts) {
                     LinkedAltBadge(
                         residentId = person.id,
                         resolved = resolvedSet,
@@ -759,7 +828,7 @@ private fun RecentPersonRow(
                         knownNames = knownNames,
                     )
                 }
-                if (resolvedSet.hasPrivateNote) {
+                if (!hideNames && resolvedSet.hasPrivateNote) {
                     PrivateNotePreview(
                         residentId = person.id,
                         note = resolvedSet.privateNote,
@@ -769,6 +838,7 @@ private fun RecentPersonRow(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ThemedIconButton(
                     onClick = onMessage,
+                    enabled = !hideNames,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTagForPersonId("recent_person_im", person.id),
@@ -780,6 +850,7 @@ private fun RecentPersonRow(
                 }
                 ThemedIconButton(
                     onClick = onOpenProfile,
+                    enabled = !hideNames,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTagForPersonId("recent_person_profile", person.id),
@@ -800,6 +871,9 @@ private fun RecentPersonDetailPanel(
     person: RecentPerson,
     rawName: String?,
     contactSetState: ContactSetState,
+    canShowNearby: Boolean,
+    hideNames: Boolean,
+    hideLocation: Boolean,
     isFriend: Boolean,
     isNearby: Boolean,
     isBlocked: Boolean,
@@ -811,11 +885,23 @@ private fun RecentPersonDetailPanel(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
-    val displayName = ContactSets.resolve(
-        state = contactSetState,
-        residentId = person.id,
-        isBlocked = isBlocked,
-    ).displayName(rawName)
+    val effectiveRawName = if (hideNames) null else rawName
+    val displayName = if (hideNames) {
+        RlvaPrivacyRedactor.redactResidentName(
+            rawName = rawName,
+            policy = RlvaPrivacyPolicy(
+                canShowLocation = !hideLocation,
+                canShowNames = false,
+                canShowNearby = canShowNearby,
+            ),
+        )
+    } else {
+        ContactSets.resolve(
+            state = contactSetState,
+            residentId = person.id,
+            isBlocked = isBlocked,
+        ).displayName(effectiveRawName)
+    }
     val sourceText = stringResource(RecentPeopleFilterSortLogic.sourceLabelRes(person.source))
     val relativeText = formatRecentRelativeTime(person.lastSeenAtMs, nowMs)
     val leftRegionLabel = stringResource(UiComponentsR.string.social_recent_source_left_region)
@@ -823,7 +909,7 @@ private fun RecentPersonDetailPanel(
     val detailSubtitle = buildList {
         add(sourceText)
         add(relativeText)
-        if (!isNearby && person.source != RecentInteractionSource.LEFT_REGION) {
+        if (canShowNearby && !isNearby && person.source != RecentInteractionSource.LEFT_REGION) {
             add(leftRegionLabel)
         }
         if (isBlocked) {
@@ -868,15 +954,17 @@ private fun RecentPersonDetailPanel(
                     label = messageLabel,
                     icon = LinkpointIcons.Comms.ChatThread,
                     active = true,
-                    enabled = person.id != host.session.selfId,
+                    enabled = !hideNames && person.id != host.session.selfId,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         messageLabel,
                         displayName,
                         "resident",
                     ),
                     onClick = {
-                        onClose()
-                        host.imTarget.value = person.id to (rawName ?: "")
+                        if (!hideNames) {
+                            onClose()
+                            host.imTarget.value = person.id to (effectiveRawName ?: "")
+                        }
                     },
                     modifier = Modifier.testTagForPersonId("recent_detail_im", person.id),
                 )
@@ -884,12 +972,17 @@ private fun RecentPersonDetailPanel(
                 ThemedChip(
                     label = profileLabel,
                     icon = LinkpointIcons.Avatar.Profile,
+                    enabled = !hideNames,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         profileLabel,
                         displayName,
                         "resident",
                     ),
-                    onClick = { onOpenProfile(person.id, rawName ?: "") },
+                    onClick = {
+                        if (!hideNames) {
+                            onOpenProfile(person.id, effectiveRawName ?: "")
+                        }
+                    },
                     modifier = Modifier.testTagForPersonId("recent_detail_profile", person.id),
                 )
                 if (!isFriend && person.id != host.session.selfId) {
@@ -897,15 +990,17 @@ private fun RecentPersonDetailPanel(
                     ThemedChip(
                         label = addFriendLabel,
                         icon = LinkpointIcons.Avatar.AddFriend,
-                        enabled = isConnected,
+                        enabled = isConnected && !hideNames,
                         accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                             addFriendLabel,
                             displayName,
                             "resident",
                         ),
                         onClick = {
-                            val _ = runConnectedSessionAction(host.session) {
-                                host.session.sendFriendRequest(person.id)
+                            if (!hideNames) {
+                                val _ = runConnectedSessionAction(host.session) {
+                                    host.session.sendFriendRequest(person.id)
+                                }
                             }
                         },
                         modifier = Modifier.testTagForPersonId("recent_detail_add_friend", person.id),
@@ -915,19 +1010,21 @@ private fun RecentPersonDetailPanel(
                 ThemedChip(
                     label = offerTpLabel,
                     icon = LinkpointIcons.World.LocationPlace,
-                    enabled = isConnected && person.id != host.session.selfId,
+                    enabled = isConnected && !hideNames && person.id != host.session.selfId,
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         offerTpLabel,
                         displayName,
                         "resident",
                     ),
                     onClick = {
-                        pendingTeleportPrompt = PendingTeleportPrompt(
-                            targetId = person.id,
-                            recipientName = displayName,
-                            mode = TeleportMessageMode.OFFER,
-                            isFriend = isFriend,
-                        )
+                        if (!hideNames) {
+                            pendingTeleportPrompt = PendingTeleportPrompt(
+                                targetId = person.id,
+                                recipientName = displayName,
+                                mode = TeleportMessageMode.OFFER,
+                                isFriend = isFriend,
+                            )
+                        }
                     },
                     modifier = Modifier.testTagForPersonId("recent_detail_offer_tp", person.id),
                 )
@@ -937,14 +1034,15 @@ private fun RecentPersonDetailPanel(
                 ThemedChip(
                     label = saveContactLabel,
                     icon = LinkpointIcons.World.BookmarkAdd,
-                    enabled = !isSavedContact && !rawName.isNullOrBlank(),
+                    enabled = !isSavedContact && !hideNames && !effectiveRawName.isNullOrBlank(),
                     accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
                         saveContactLabel,
                         displayName,
                         "resident",
                     ),
                     onClick = {
-                        val name = rawName ?: return@ThemedChip
+                        if (hideNames) return@ThemedChip
+                        val name = effectiveRawName ?: return@ThemedChip
                         val now = System.currentTimeMillis()
                         host.saveContact(Contact(person.id.toString(), name, savedAt = now, updatedAt = now))
                     },
@@ -965,7 +1063,7 @@ private fun RecentPersonDetailPanel(
                         "resident",
                     ),
                     onClick = {
-                        val label = rawName.orEmpty()
+                        val label = effectiveRawName.orEmpty()
                         val _ = runConnectedSessionAction(host.session) {
                             if (isBlocked) {
                                 host.session.unmuteEntity(person.id, label)
@@ -991,14 +1089,14 @@ private fun RecentPersonDetailPanel(
                         host.openAbuseReport(
                             ViewerHost.AbuseReportTarget(
                                 abuserId = person.id,
-                                abuserName = rawName,
+                                abuserName = effectiveRawName,
                             ),
                         )
                     },
                     modifier = Modifier.testTagForPersonId("recent_detail_report_abuse", person.id),
                 )
             }
-            val encounterSummary = formatEncounterContextSubtitle(person)
+            val encounterSummary = if (hideLocation) null else formatEncounterContextSubtitle(person)
             if (encounterSummary != null) {
                 ThemedSurface(
                     containerColor = cs.surfaceContainerLow,
@@ -1015,7 +1113,7 @@ private fun RecentPersonDetailPanel(
                     )
                 }
             }
-            if (person.id != host.session.selfId) {
+            if (!hideNames && person.id != host.session.selfId) {
                 ResidentIdentityLinksAndNotesSection(
                     host = host,
                     residentId = person.id,

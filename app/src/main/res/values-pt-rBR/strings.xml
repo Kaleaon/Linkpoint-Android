@@ -1518,7 +1518,11 @@
     <string name="snapshot_preview_name_label">Nome do Instantâneo</string>
     <string name="snapshot_preview_outfit_credits_empty">Nenhuma roupa ou anexo detectado para esta captura.</string>
     <string name="snapshot_preview_outfit_credits_hide_huds">Ocultar HUDs (%1$d)</string>
-    <string name="snapshot_preview_outfit_credits_selected_count">%1$d de %2$d itens selecionados</string>
+    <plurals name="snapshot_preview_outfit_credits_selected_count">
+        <item quantity="one">%1$d de %2$d item selecionado</item>
+        <item quantity="many">%1$d de %2$d itens selecionados</item>
+        <item quantity="other">%1$d de %2$d itens selecionados</item>
+    </plurals>
     <string name="snapshot_preview_outfit_credits_show_huds">Mostrar HUDs (%1$d)</string>
     <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
     <string name="snapshot_preview_outfit_credits_unknown_creator">Criador desconhecido</string>

@@ -1035,22 +1035,46 @@
     <string name="world_build_studio_viewport_loupe_title">Pipette couleur de la vue</string>
     <string name="world_build_undo_kind_applied">Modification (%1$s) annulée</string>
     <string name="world_collada_export_button">Exporter .dae</string>
-    <string name="world_collada_export_cancelled_summary">Exportation COLLADA annulée (%1$d sur %2$d textures téléchargées).</string>
+    <plurals name="world_collada_export_cancelled_summary">
+        <item quantity="one">Exportation COLLADA annulée (%1$d sur %2$d texture téléchargée).</item>
+        <item quantity="many">Exportation COLLADA annulée (%1$d sur %2$d textures téléchargées).</item>
+        <item quantity="other">Exportation COLLADA annulée (%1$d sur %2$d textures téléchargées).</item>
+    </plurals>
     <string name="world_collada_export_center_at_root_title">Centrer sur la racine</string>
-    <string name="world_collada_export_completed_dae_summary">%1$d prims (%2$d triangles) enregistrés dans COLLADA .dae.</string>
-    <string name="world_collada_export_completed_with_skips">%1$d prims restreints et %2$d textures restreintes exclus.</string>
-    <string name="world_collada_export_completed_zip_summary">%1$d prims (%2$d triangles) et %3$d textures enregistrés dans COLLADA .zip.</string>
+    <plurals name="world_collada_export_completed_dae_summary">
+        <item quantity="one">%1$d prim (%2$d triangles) enregistré dans COLLADA .dae.</item>
+        <item quantity="many">%1$d prims (%2$d triangles) enregistrés dans COLLADA .dae.</item>
+        <item quantity="other">%1$d prims (%2$d triangles) enregistrés dans COLLADA .dae.</item>
+    </plurals>
+    <plurals name="world_collada_export_completed_with_skips">
+        <item quantity="one">%1$d prim restreint et %2$d textures restreintes exclus.</item>
+        <item quantity="many">%1$d prims restreints et %2$d textures restreintes exclus.</item>
+        <item quantity="other">%1$d prims restreints et %2$d textures restreintes exclus.</item>
+    </plurals>
+    <plurals name="world_collada_export_completed_zip_summary">
+        <item quantity="one">%1$d prim (%2$d triangles) et %3$d textures enregistré dans COLLADA .zip.</item>
+        <item quantity="many">%1$d prims (%2$d triangles) et %3$d textures enregistrés dans COLLADA .zip.</item>
+        <item quantity="other">%1$d prims (%2$d triangles) et %3$d textures enregistrés dans COLLADA .zip.</item>
+    </plurals>
     <string name="world_collada_export_face_policy_label">Politique limite 8 faces</string>
     <string name="world_collada_export_failed_summary">Échec de l\'exportation COLLADA : %1$s</string>
     <string name="world_collada_export_include_textures_summary">Regrouper les textures PNG autorisées dans un .zip</string>
     <string name="world_collada_export_include_textures_title">Inclure les textures autorisées</string>
-    <string name="world_collada_export_interrupted_summary">Déconnecté pendant l\'exportation COLLADA (%1$d sur %2$d textures téléchargées).</string>
+    <plurals name="world_collada_export_interrupted_summary">
+        <item quantity="one">Déconnecté pendant l\'exportation COLLADA (%1$d sur %2$d texture téléchargée).</item>
+        <item quantity="many">Déconnecté pendant l\'exportation COLLADA (%1$d sur %2$d textures téléchargées).</item>
+        <item quantity="other">Déconnecté pendant l\'exportation COLLADA (%1$d sur %2$d textures téléchargées).</item>
+    </plurals>
     <string name="world_collada_export_options_title">Options Collada</string>
     <string name="world_collada_export_output_format_label">Format de sortie</string>
     <string name="world_collada_export_phase_downloading">Téléchargement de la texture %1$d/%2$d : %3$s</string>
     <string name="world_collada_export_phase_generating">Génération de la géométrie COLLADA : %1$s</string>
     <string name="world_collada_export_phase_packaging">Empaquetage de l\'archive COLLADA .zip…</string>
-    <string name="world_collada_export_summary_counts">%1$d/%2$d prims · %3$d/%4$d textures autorisées</string>
+    <plurals name="world_collada_export_summary_counts">
+        <item quantity="one">%1$d/%2$d prim · %3$d/%4$d textures autorisées</item>
+        <item quantity="many">%1$d/%2$d prims · %3$d/%4$d textures autorisées</item>
+        <item quantity="other">%1$d/%2$d prims · %3$d/%4$d textures autorisées</item>
+    </plurals>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" est verrouillé pour éviter toute modification accidentelle. Voulez-vous vraiment le supprimer de la région ?</string>
     <string name="world_confirm_delete_locked_object_title">Supprimer l\'objet verrouillé ?</string>
     <string name="world_local_mesh_active_badge">Actif</string>

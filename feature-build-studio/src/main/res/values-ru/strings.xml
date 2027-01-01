@@ -1041,22 +1041,52 @@
     <string name="world_build_studio_viewport_loupe_title">Пипетка сцены</string>
     <string name="world_build_undo_kind_applied">Отменено изменение: %1$s</string>
     <string name="world_collada_export_button">Экспорт .dae</string>
-    <string name="world_collada_export_cancelled_summary">Экспорт COLLADA отменён (загружено %1$d из %2$d текстур).</string>
+    <plurals name="world_collada_export_cancelled_summary">
+        <item quantity="one">Экспорт COLLADA отменён (загружено %1$d из %2$d текстуры).</item>
+        <item quantity="few">Экспорт COLLADA отменён (загружено %1$d из %2$d текстур).</item>
+        <item quantity="many">Экспорт COLLADA отменён (загружено %1$d из %2$d текстур).</item>
+        <item quantity="other">Экспорт COLLADA отменён (загружено %1$d из %2$d текстур).</item>
+    </plurals>
     <string name="world_collada_export_center_at_root_title">Центрировать по корню</string>
-    <string name="world_collada_export_completed_dae_summary">Сохранено %1$d примов (%2$d треугольников) в COLLADA .dae.</string>
-    <string name="world_collada_export_completed_with_skips">Исключено %1$d ограниченных примов и %2$d ограниченных текстур.</string>
-    <string name="world_collada_export_completed_zip_summary">Сохранено %1$d примов (%2$d треугольников) и %3$d текстур в COLLADA .zip.</string>
+    <plurals name="world_collada_export_completed_dae_summary">
+        <item quantity="one">Сохранён %1$d прим (%2$d треугольников) в COLLADA .dae.</item>
+        <item quantity="few">Сохранено %1$d прима (%2$d треугольников) в COLLADA .dae.</item>
+        <item quantity="many">Сохранено %1$d примов (%2$d треугольников) в COLLADA .dae.</item>
+        <item quantity="other">Сохранено %1$d примов (%2$d треугольников) в COLLADA .dae.</item>
+    </plurals>
+    <plurals name="world_collada_export_completed_with_skips">
+        <item quantity="one">Исключён %1$d ограниченный прим и %2$d ограниченных текстур.</item>
+        <item quantity="few">Исключено %1$d ограниченных прима и %2$d ограниченных текстур.</item>
+        <item quantity="many">Исключено %1$d ограниченных примов и %2$d ограниченных текстур.</item>
+        <item quantity="other">Исключено %1$d ограниченных примов и %2$d ограниченных текстур.</item>
+    </plurals>
+    <plurals name="world_collada_export_completed_zip_summary">
+        <item quantity="one">Сохранён %1$d прим (%2$d треугольников) и %3$d текстур в COLLADA .zip.</item>
+        <item quantity="few">Сохранено %1$d прима (%2$d треугольников) и %3$d текстур в COLLADA .zip.</item>
+        <item quantity="many">Сохранено %1$d примов (%2$d треугольников) и %3$d текстур в COLLADA .zip.</item>
+        <item quantity="other">Сохранено %1$d примов (%2$d треугольников) и %3$d текстур в COLLADA .zip.</item>
+    </plurals>
     <string name="world_collada_export_face_policy_label">Политика лимита 8 граней</string>
     <string name="world_collada_export_failed_summary">Ошибка экспорта COLLADA: %1$s</string>
     <string name="world_collada_export_include_textures_summary">Упаковать разрешённые PNG-текстуры в .zip</string>
     <string name="world_collada_export_include_textures_title">Включить разрешённые текстуры</string>
-    <string name="world_collada_export_interrupted_summary">Соединение прервано при экспорте COLLADA (загружено %1$d из %2$d текстур).</string>
+    <plurals name="world_collada_export_interrupted_summary">
+        <item quantity="one">Соединение прервано при экспорте COLLADA (загружено %1$d из %2$d текстуры).</item>
+        <item quantity="few">Соединение прервано при экспорте COLLADA (загружено %1$d из %2$d текстур).</item>
+        <item quantity="many">Соединение прервано при экспорте COLLADA (загружено %1$d из %2$d текстур).</item>
+        <item quantity="other">Соединение прервано при экспорте COLLADA (загружено %1$d из %2$d текстур).</item>
+    </plurals>
     <string name="world_collada_export_options_title">Параметры Collada</string>
     <string name="world_collada_export_output_format_label">Формат вывода</string>
     <string name="world_collada_export_phase_downloading">Загрузка текстуры %1$d/%2$d: %3$s</string>
     <string name="world_collada_export_phase_generating">Создание геометрии COLLADA: %1$s</string>
     <string name="world_collada_export_phase_packaging">Упаковка архива COLLADA .zip…</string>
-    <string name="world_collada_export_summary_counts">%1$d/%2$d примов · %3$d/%4$d текстур разрешено</string>
+    <plurals name="world_collada_export_summary_counts">
+        <item quantity="one">%1$d/%2$d прим · %3$d/%4$d текстур разрешено</item>
+        <item quantity="few">%1$d/%2$d прима · %3$d/%4$d текстур разрешено</item>
+        <item quantity="many">%1$d/%2$d примов · %3$d/%4$d текстур разрешено</item>
+        <item quantity="other">%1$d/%2$d примов · %3$d/%4$d текстур разрешено</item>
+    </plurals>
     <string name="world_confirm_delete_locked_object_message">Объект «%1$s» заблокирован для защиты от случайных изменений. Вы уверены, что хотите удалить его из региона?</string>
     <string name="world_confirm_delete_locked_object_title">Удалить заблокированный объект?</string>
     <string name="world_local_mesh_active_badge">Активен</string>

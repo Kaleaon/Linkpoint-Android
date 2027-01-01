@@ -1023,22 +1023,34 @@
     <string name="world_build_studio_viewport_loupe_title">视口取色吸管</string>
     <string name="world_build_undo_kind_applied">已撤销%1$s编辑</string>
     <string name="world_collada_export_button">导出 .dae</string>
-    <string name="world_collada_export_cancelled_summary">COLLADA 导出已取消（已下载 %1$d/%2$d 个纹理）。</string>
+    <plurals name="world_collada_export_cancelled_summary">
+        <item quantity="other">COLLADA 导出已取消（已下载 %1$d/%2$d 个纹理）。</item>
+    </plurals>
     <string name="world_collada_export_center_at_root_title">以根节点居中</string>
-    <string name="world_collada_export_completed_dae_summary">已将 %1$d 个图元（%2$d 个三角形）保存到 COLLADA .dae。</string>
-    <string name="world_collada_export_completed_with_skips">已排除 %1$d 个受限图元和 %2$d 个受限纹理。</string>
-    <string name="world_collada_export_completed_zip_summary">已将 %1$d 个图元（%2$d 个三角形）和 %3$d 个纹理保存到 COLLADA .zip。</string>
+    <plurals name="world_collada_export_completed_dae_summary">
+        <item quantity="other">已将 %1$d 个图元（%2$d 个三角形）保存到 COLLADA .dae。</item>
+    </plurals>
+    <plurals name="world_collada_export_completed_with_skips">
+        <item quantity="other">已排除 %1$d 个受限图元和 %2$d 个受限纹理。</item>
+    </plurals>
+    <plurals name="world_collada_export_completed_zip_summary">
+        <item quantity="other">已将 %1$d 个图元（%2$d 个三角形）和 %3$d 个纹理保存到 COLLADA .zip。</item>
+    </plurals>
     <string name="world_collada_export_face_policy_label">8 面限制策略</string>
     <string name="world_collada_export_failed_summary">COLLADA 导出失败：%1$s</string>
     <string name="world_collada_export_include_textures_summary">将允许的 PNG 纹理打包到 .zip 中</string>
     <string name="world_collada_export_include_textures_title">包含允许的纹理</string>
-    <string name="world_collada_export_interrupted_summary">COLLADA 导出期间断开连接（已下载 %1$d/%2$d 个纹理）。</string>
+    <plurals name="world_collada_export_interrupted_summary">
+        <item quantity="other">COLLADA 导出期间断开连接（已下载 %1$d/%2$d 个纹理）。</item>
+    </plurals>
     <string name="world_collada_export_options_title">Collada 选项</string>
     <string name="world_collada_export_output_format_label">输出格式</string>
     <string name="world_collada_export_phase_downloading">正在下载纹理 %1$d/%2$d：%3$s</string>
     <string name="world_collada_export_phase_generating">正在生成 COLLADA 几何体：%1$s</string>
     <string name="world_collada_export_phase_packaging">正在打包 COLLADA .zip…</string>
-    <string name="world_collada_export_summary_counts">%1$d/%2$d 图元 · %3$d/%4$d 纹理已允许</string>
+    <plurals name="world_collada_export_summary_counts">
+        <item quantity="other">%1$d/%2$d 图元 · %3$d/%4$d 纹理已允许</item>
+    </plurals>
     <string name="world_confirm_delete_locked_object_message">“%1$s”已锁定以防误操作。确定要将其从区域中删除吗？</string>
     <string name="world_confirm_delete_locked_object_title">删除已锁定的对象？</string>
     <string name="world_local_mesh_active_badge">已应用</string>
