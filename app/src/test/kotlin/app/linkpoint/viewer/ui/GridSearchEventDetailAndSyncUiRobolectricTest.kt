@@ -106,6 +106,11 @@ class GridSearchEventDetailAndSyncUiRobolectricTest {
             .assertIsDisplayed()
             .assertTextContains("Landmarks", substring = true)
 
+        composeRule.onNodeWithTag("grid_search_event_create_landmark").assertDoesNotExist()
+        val moreButton = composeRule.onNodeWithTag("grid_search_event_more_actions")
+        val _ = moreButton.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitForIdle()
+
         val landmarkButton = composeRule.onNodeWithTag("grid_search_event_create_landmark")
         val _ = landmarkButton.assertIsDisplayed()
         val _ = landmarkButton.assertIsEnabled()
@@ -139,6 +144,12 @@ class GridSearchEventDetailAndSyncUiRobolectricTest {
 
         composeRule.onNodeWithTag("grid_search_event_sync_status").assertDoesNotExist()
         val _ = composeRule.onNodeWithTag("grid_search_event_landmark_offline_hint").assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("grid_search_event_more_actions")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
 
         val landmarkButton = composeRule.onNodeWithTag("grid_search_event_create_landmark")
         val _ = landmarkButton.assertIsDisplayed()
