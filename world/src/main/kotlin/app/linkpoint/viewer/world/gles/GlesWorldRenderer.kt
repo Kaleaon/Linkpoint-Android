@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.world.gles
 
 import android.content.Context
-import android.os.Build
 import android.os.Process
 import android.view.Choreographer
 import android.view.Surface
@@ -71,7 +70,6 @@ import app.linkpoint.viewer.world.GlesRiggedMeshCacheKey
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.LocalBoxProbeBindingLogic
 import app.linkpoint.viewer.world.MultiHudState
-import app.linkpoint.viewer.world.RenderBackendProbe
 import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderPerformanceHintController
 import app.linkpoint.viewer.world.RenderSettingBounds
@@ -199,6 +197,8 @@ class GlesWorldRenderer(
     internal var softwareRendererCaps: GlesSoftwareRendererCapabilities = GlesSoftwareRendererCapabilities.HARDWARE_DEFAULT
     internal val useEs3Pipeline: Boolean
         get() = glContext.isEs3 && softwareRendererCaps.allowEs3ShaderPipeline
+    internal val _gpuSkinningSupportedState = MutableStateFlow<Boolean?>(null)
+    override val gpuSkinningSupportedState: StateFlow<Boolean?> = _gpuSkinningSupportedState.asStateFlow()
     internal var shaders: GlesShaderLibrary? = null
     internal val uniformBuffers = GlesUniformBuffers()
     internal val drawShadowState = GlesDrawShadowState()
@@ -363,9 +363,6 @@ class GlesWorldRenderer(
     internal val _studioLightThermalCapActive = MutableStateFlow(false)
     override val studioLightThermalCapActive: StateFlow<Boolean> =
         _studioLightThermalCapActive.asStateFlow()
-    internal val _gpuSkinningSupported = MutableStateFlow(true)
-    override val gpuSkinningSupportedState: StateFlow<Boolean> =
-        _gpuSkinningSupported.asStateFlow()
     internal val _liveDofFocusDistanceMeters = MutableStateFlow(CinematicLookSettings.DEFAULT.dofFocusDistanceMeters)
     override val liveDofFocusDistanceMeters: StateFlow<Float> =
         _liveDofFocusDistanceMeters.asStateFlow()
@@ -1664,7 +1661,7 @@ class GlesWorldRenderer(
                         maxTextureSize = glContext.maxTextureSize,
                         deviceTier = tier,
                     )
-                    _gpuSkinningSupported.value = useEs3Pipeline && glContext.supportsHardwareSkinning
+                    _gpuSkinningSupportedState.value = useEs3Pipeline && glContext.supportsHardwareSkinning
                 }
                 val tierResult = framePacing.updateDeviceTier(tier)
                 SharedFramePacingCoordinator.applyWorkerConcurrencyUpdate(
@@ -1809,24 +1806,6 @@ class GlesWorldRenderer(
     override fun evictLocalMeshes() {
         if (destroyed) return
         pendingLocalMeshEviction.set(true)
-    }
-
-    internal fun refreshInitialSoftwareRendererCapabilities(): GlesSoftwareRendererCapabilities {
-        val isSoftwareRenderer = RenderBackendProbe.isFxaaUnsupportedSoftwareGlRenderer(
-            gpuRenderer = glContext.glRenderer,
-            buildFingerprint = Build.FINGERPRINT.orEmpty(),
-            deviceModel = Build.MODEL.orEmpty(),
-            hardware = Build.HARDWARE.orEmpty(),
-            product = Build.PRODUCT.orEmpty(),
-        )
-        val caps = resolveGlesSoftwareRendererCapabilities(
-            isSoftwareRenderer = isSoftwareRenderer,
-            maxTextureSize = glContext.maxTextureSize,
-            deviceTier = deviceTier,
-        )
-        softwareRendererCaps = caps
-        _gpuSkinningSupported.value = useEs3Pipeline && glContext.supportsHardwareSkinning
-        return caps
     }
 
     override fun destroy() = destroyImpl()

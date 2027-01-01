@@ -2928,9 +2928,10 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">فئة الجهاز أو الحماية الحرارية أو موفر البطارية تعطل حالياً خرائط PBR الثانوية على الأفاتارات.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">يتطلب تحجيم الدقة الديناميكي OpenGL ES 3.0+ (غير متوفر على OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">تتطلب إضاءة السماء الديناميكية القائمة على الصور (IBL) OpenGL ES 3.0+ (غير متوفر على OpenGL ES 2.0)</string>
-    <string name="settings_graphics_backend_gpu_skinning_summary_gles">تتم معالجة الصور الرمزية المزودة بهيكل وAnimesh على وحدة معالجة الرسومات عبر لوحة عظام OpenGL ES 3.0+</string>
-    <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">غير متاح على برنامج تشغيل الرسومات هذا أو المعالج البرمجي (يُستخدم بديل تكسية المعالج المركزي)</string>
-    <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">يتطلب تكسية العظام بالعتاد OpenGL ES 3.0+ (يُستخدم بديل المعالج المركزي على OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_filament">تحريك الأفاتار وAnimesh على معالج الرسوميات عبر مواد Filament الأساسية</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_gles">تحريك الأفاتار وAnimesh على معالج الرسوميات عبر مظللات رؤوس OpenGL ES 3.0+</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">غير متوفر على برنامج تشغيل الرسوميات أو المعالج البرمجي الحالي — يتم استخدام بديل المعالج CPU</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">يتطلب التحريك عبر معالج الرسوميات OpenGL ES 3.0+ (يتم استخدام تحريك المعالج CPU على OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 نشط · تتطلب الدقة الديناميكية وأجهزة الإسقاط النقطية وSky IBL وFXAA والمؤثرات اللاحقة إصدار ES 3.0+؛ ويبقى 4x MSAA متاحًا</string>
     <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES نشط · يتوفر FXAA و4x MSAA؛ ويتطلب TAA محرك Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM اتجاهي + ظلال التلامس + كشافات البقع</string>

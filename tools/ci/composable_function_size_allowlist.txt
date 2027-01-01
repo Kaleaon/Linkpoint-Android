@@ -56,7 +56,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt::OrbitalHudShell
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt::SharedMediaSheet 879
 app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewFlickrSection.kt::SnapshotPreviewFlickrSection 800
 app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewSheet.kt::SnapshotPreviewSheet 941
-app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt::SoundScreen 770
+app/src/main/kotlin/app/linkpoint/viewer/ui/SoundScreen.kt::SoundScreen 742
 app/src/main/kotlin/app/linkpoint/viewer/ui/TeleportScreen.kt::TeleportScreen 543
 app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceControlsSheet.kt::VoiceControlsSheet 623
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldDockedToolHost.kt::WorldDockedToolContent 516
@@ -129,11 +129,11 @@ feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt::W
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/AvatarHealthSheet.kt::AvatarHealthSheet 780
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/DofTapFocusReticleOverlay.kt::DofTapFocusReticleOverlay 584
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt::EepEditorDialog 817
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstateAdminTabs.kt::EstateAdminTabs 935
+feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstateAdminTabs.kt::EstateAdminTabs 887
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstatePathfindingTab.kt::EstatePathfindingTabContent 570
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt::EstateToolsSection 610
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchFiltersSection.kt::FilterControlsSection 582
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchResultsSection.kt::ResultsAndPaginationSection 652
+feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt::EstateToolsSection 519
+feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchFiltersSection.kt::FilterControlsSection 550
+feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchResultsSection.kt::ResultsAndPaginationSection 588
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/Hud2dClusterSlotBox.kt::Hud2dClusterSlotBox 531
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MaterialEditorDialog.kt::MaterialEditorContent 550
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MicSoundRecorderDialog.kt::MicSoundRecorderDialog 565
@@ -143,7 +143,7 @@ feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/PerformanceDeckScree
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/RegionDebugConsoleSheet.kt::RegionDebugConsoleSheet 516
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/ScriptDebugConsoleSheet.kt::ScriptDebugConsoleSheet 960
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/VirtualTouchJoystick.kt::VirtualTouchJoystick 660
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDrawer.kt::WorldAoDrawer 807
+feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDrawer.kt::WorldAoDrawer 706
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldCamFlyActionCluster.kt::WorldCamFlyActionCluster 778
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldMovementPadOverlay.kt::WorldMovementPadOverlay 586
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldPerformanceOverlay.kt::WorldPerformanceMonitorOverlay 584
@@ -152,8 +152,7 @@ viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/AlphaBodyMapSheet.kt::Alp
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventoryHygieneSheet.kt::InventoryHygieneSheetContent 835
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventorySharePickerSheet.kt::InventoryPickerBrowserContent 705
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/NotecardReaderSheet.kt::NotecardReaderBottomSheet 571
-viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutineBuilderUi.kt::RoutineBuilderSheet 757
-viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt::AutomationRuleEditorSheet 590
+viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutineBuilderUi.kt::RoutineBuilderSheet 647
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt::RoutinesAndRulesContent 554
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/WornHudPanel.kt::WornHudPanel 708
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/components/ParcelAudioBar.kt::ParcelAudioBarContent 519

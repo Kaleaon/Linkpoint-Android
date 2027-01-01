@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -176,7 +177,6 @@ fun SkinMacAquaLinearProgressIndicator(
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val highContrast = LocalHighContrastEnabled.current
-    val motionCollapsed = rememberEffectiveLinkpointMotion().isMotionCollapsed
 
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
@@ -199,7 +199,13 @@ fun SkinMacAquaLinearProgressIndicator(
         glassEnabled = policy.allowGelSpecular,
     )
 
-    val stripePhase = if (clampedProgress == null && !motionCollapsed) {
+    val motionCollapsed = rememberEffectiveLinkpointMotion().isMotionCollapsed
+    val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+        requested = clampedProgress == null,
+        reducedMotion = motionCollapsed,
+        decorativeMotionAllowed = LocalDecorativeMotionAllowed.current,
+    )
+    val stripePhase = if (shouldAnimate) {
         val transition = rememberInfiniteTransition(label = "mac_aqua_linear_progress")
         val animated by transition.animateFloat(
             initialValue = 0f,
@@ -435,7 +441,6 @@ fun SkinMacAquaCircularProgressIndicator(
     val lp = LocalLinkpoint.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val highContrast = LocalHighContrastEnabled.current
-    val motionCollapsed = rememberEffectiveLinkpointMotion().isMotionCollapsed
 
     val clampedProgress = progress?.invoke()?.let { value ->
         if (value.isNaN()) 0f else value.coerceIn(0f, 1f)
@@ -458,7 +463,13 @@ fun SkinMacAquaCircularProgressIndicator(
         glassEnabled = policy.allowGelSpecular,
     )
 
-    val chaseRotation = if (clampedProgress == null && !motionCollapsed) {
+    val motionCollapsed = rememberEffectiveLinkpointMotion().isMotionCollapsed
+    val shouldAnimate = AccessibleControlsDefaults.shouldRunDecorativeAnimation(
+        requested = clampedProgress == null,
+        reducedMotion = motionCollapsed,
+        decorativeMotionAllowed = LocalDecorativeMotionAllowed.current,
+    )
+    val chaseRotation = if (shouldAnimate) {
         val transition = rememberInfiniteTransition(label = "mac_aqua_circular_progress")
         val animated by transition.animateFloat(
             initialValue = 0f,

@@ -2550,9 +2550,10 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Device tier, thermal protection, or Battery Saver is currently disabling secondary PBR maps on avatars.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Dynamic resolution scaling requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamic sky image-based lighting (IBL) requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
-    <string name="settings_graphics_backend_gpu_skinning_summary_gles">Rigged avatars &amp; Animesh skin on GPU via OpenGL ES 3.0+ bone palette</string>
-    <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">Unavailable on this GPU driver or software renderer (using CPU vertex skinning fallback)</string>
-    <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">Hardware bone skinning requires OpenGL ES 3.0+ (using CPU fallback on OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_filament">Rigged avatars &amp; Animesh skin on GPU via Filament\'s core prim materials</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_gles">Rigged avatars &amp; Animesh skin on GPU via OpenGL ES 3.0+ vertex shaders</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">Unavailable on this graphics driver or software renderer — using CPU vertex skinning fallback</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">Hardware GPU skinning requires OpenGL ES 3.0+ (using CPU skinning on OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 active · Dynamic resolution, spot projectors, Sky IBL, FXAA, and post-FX require ES 3.0+; 4x MSAA remains available</string>
     <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES active · FXAA and 4x MSAA available; TAA requires Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">Directional CSM + contact shadows + spot projectors</string>
