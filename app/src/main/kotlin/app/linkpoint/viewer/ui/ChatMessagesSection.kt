@@ -1316,6 +1316,7 @@ private fun ImThreadHeaderAndBanners(
                 modifier = Modifier.testTag("im_thread_header"),
                 contentPadding = PaddingValues(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                 horizontalSpacing = 2.dp,
+                applyHeaderChrome = true,
                 leadingAction = {
                     ThemedIconButton(
                         onClick = onBack,

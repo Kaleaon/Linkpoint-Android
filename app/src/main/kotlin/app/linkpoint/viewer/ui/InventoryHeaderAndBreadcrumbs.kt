@@ -36,8 +36,11 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
@@ -55,6 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedUndoRedoHeaderActions
 import app.linkpoint.viewer.ui.components.autoWorldTextInputFocus
 import app.linkpoint.viewer.ui.components.linkpointFieldLabel
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
+import app.linkpoint.viewer.ui.components.linkpointHeaderTitleSemantics
 import app.linkpoint.viewer.ui.components.retroInputWell
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
@@ -1055,6 +1059,7 @@ private fun InventoryMultiSelectToolbar(
                 end = LocalLinkpointDensity.current.microSpacing,
                 top = 2.dp,
             ),
+            applyHeaderChrome = true,
             leadingAction = {
                 ThemedIconButton(
                     onClick = { selectionState = selectionState.exitMultiSelect() },
@@ -1070,18 +1075,30 @@ private fun InventoryMultiSelectToolbar(
                 }
             },
             title = {
+                val cs = MaterialTheme.colorScheme
+                val headerStyle = LookResolver.resolveScreenHeaderStyle(
+                    layout = LocalLinkpointLayout.current,
+                    colorScheme = cs,
+                    typography = MaterialTheme.typography,
+                    accentColor = cs.primary,
+                    extra = LocalLinkpoint.current,
+                    highContrast = LocalLinkpointLook.current.highContrast,
+                )
+                val rawCountText = pluralStringResource(
+                    R.plurals.inventory_multi_select_count,
+                    selectionState.selectedCount,
+                    selectionState.selectedCount,
+                )
+                val formattedCountText = headerStyle.formatTitle(rawCountText)
                 Text(
-                    text = pluralStringResource(
-                        R.plurals.inventory_multi_select_count,
-                        selectionState.selectedCount,
-                        selectionState.selectedCount,
-                    ),
-                    style = MaterialTheme.typography.titleMedium,
+                    text = formattedCountText,
+                    style = headerStyle.titleStyle,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
                         .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
-                        .testTag("inventory_multi_select_count"),
+                        .testTag("inventory_multi_select_count")
+                        .linkpointHeaderTitleSemantics(rawTitle = rawCountText, formattedTitle = formattedCountText),
                 )
             },
             primaryAction = AdaptiveActionItem(

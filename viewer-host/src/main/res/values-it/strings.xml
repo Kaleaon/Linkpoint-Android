@@ -368,7 +368,7 @@
     <string name="shell_subview_build_contents_short">CONT</string>
     <string name="shell_subview_build_create_short">NUOV</string>
     <string name="shell_subview_build_features_short">FUNZ</string>
-    <string name="shell_subview_build_particles_short">PRT</string>
+    <string name="shell_subview_build_particles_short">PART</string>
     <string name="shell_subview_build_perms_short">PERM</string>
     <string name="shell_subview_build_shape_short">FORM</string>
     <string name="shell_subview_build_texture_short">TEXT</string>
