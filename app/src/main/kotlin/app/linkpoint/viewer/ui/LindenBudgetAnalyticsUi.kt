@@ -217,6 +217,7 @@ internal fun BudgetEnvelopeTile(
         role = ThemedSurfaceRole.TILE,
         containerColor = contentCs.surfaceContainerLow,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         contentPadding = compactCardPadding,
         modifier = modifier
             .fillMaxWidth()
@@ -296,6 +297,7 @@ internal fun SpendByCategoryCard(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainerLow,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         contentPadding = compactCardPadding,
         modifier = modifier
             .fillMaxWidth()

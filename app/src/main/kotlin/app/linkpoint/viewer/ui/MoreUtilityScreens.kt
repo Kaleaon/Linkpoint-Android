@@ -55,6 +55,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalAeroGlossHost
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -302,6 +303,16 @@ internal fun MoreProfileCard(
                 )
             }
 
+            PreviewCardChrome.CRT_TERMINAL -> {
+                Modifier.moreHubCornerFrame(
+                    look = look,
+                    role = MoreHubCornerFrameRole.PROFILE,
+                    accentColor = cs.primary,
+                    surfaceBackground = hubChrome.profileSurfaceColor,
+                    fallbackBackground = cs.background,
+                )
+            }
+
             PreviewCardChrome.METRO_FLAT -> {
                 if (metroAccentBarWidth > 0.dp) {
                     Modifier.drawStartAccentBar(
@@ -317,7 +328,6 @@ internal fun MoreProfileCard(
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
             PreviewCardChrome.BRUTALIST_FRAME,
             PreviewCardChrome.LCARS_CAP,
-            PreviewCardChrome.CRT_TERMINAL,
             -> Modifier
 
             PreviewCardChrome.STANDARD -> {
@@ -341,7 +351,9 @@ internal fun MoreProfileCard(
 
             else -> 0.dp
         }
+    val inFrostedBackdropHost = LocalFrostedBackdropHost.current
     val isFrostedProfile = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+    val useFrostedProfileHost = isFrostedProfile && !inFrostedBackdropHost
     val isAeroGlossHost = look.previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS &&
         hubChrome.useAeroProfileGloss &&
         look.surfaceTreatment == SurfaceTreatment.GLOSS
@@ -364,7 +376,7 @@ internal fun MoreProfileCard(
     val profileCardBorder = hubChrome.profileAndTileBorder
     val clipBackdropInsideSurface = previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome)
     ThemedFrostedGlassHost(
-        active = isFrostedProfile,
+        active = useFrostedProfileHost,
         cornerRadius = layout.cornerMedium,
         glassAlpha = profileFrostedAlpha,
         refractionStrength = profileFrostedRefraction,

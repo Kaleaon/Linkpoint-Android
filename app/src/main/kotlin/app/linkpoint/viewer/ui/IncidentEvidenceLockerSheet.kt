@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import android.graphics.BitmapFactory
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -41,6 +40,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,6 +63,8 @@ import app.linkpoint.viewer.submitEvidenceDossier
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.themedSurfaceTint
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -76,6 +79,7 @@ import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -300,6 +304,7 @@ internal fun IncidentEvidenceLockerContent(
         containerColor = cs.surface,
         contentColor = cs.onSurface,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         modifier = modifier.testTag("incident_evidence_locker_sheet"),
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -418,6 +423,7 @@ private fun IncidentEvidenceLockerTopBar(
         containerColor = cs.surfaceContainerLow,
         contentColor = cs.onSurface,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Row(
@@ -542,10 +548,8 @@ private fun IncidentEvidenceDossierSwitcherStrip(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .horizontalScroll(rememberScrollState()),
+    LinkpointHorizontalScrollStrip(
+        modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
     ) {
         dossiers.forEachIndexed { index, dossier ->
@@ -559,6 +563,7 @@ private fun IncidentEvidenceDossierSwitcherStrip(
                 borderColor = if (selected) cs.primary else null,
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
+                    .linkpointBringIntoViewOnFocus()
                     .testTag("evidence_locker_dossier_tab_${dossier.id}"),
             ) {
                 Row(
@@ -738,10 +743,8 @@ private fun IncidentEvidenceTargetsSection(
             fontWeight = FontWeight.SemiBold,
             color = cs.onSurface,
         )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .horizontalScroll(rememberScrollState()),
+        LinkpointHorizontalScrollStrip(
+            modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
             activeDossier.targets.forEach { target ->
@@ -757,6 +760,7 @@ private fun IncidentEvidenceTargetsSection(
                     borderColor = if (isSelected) cs.error else null,
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
+                        .linkpointBringIntoViewOnFocus()
                         .testTag("evidence_locker_target_chip_${target.id}"),
                 ) {
                     Box(
@@ -788,6 +792,7 @@ private fun IncidentEvidenceChatClipsSection(
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
+    val chatClipLabel = stringResource(R.string.evidence_locker_source_chat)
     Column(verticalArrangement = Arrangement.spacedBy(density.compactSpacing)) {
         Text(
             text = stringResource(
@@ -799,6 +804,11 @@ private fun IncidentEvidenceChatClipsSection(
             color = cs.onSurface,
         )
         activeDossier.chatClips.forEach { clip ->
+            val checkboxContentDescription = AccessibleControlsDefaults.formatEntityActionLabel(
+                action = chatClipLabel,
+                entity = clip.senderName,
+                fallbackEntity = clip.bodyText,
+            )
             ThemedSurface(
                 onClick = {
                     if (!activeDossier.isSubmitted && !isSubmitting) {
@@ -828,7 +838,9 @@ private fun IncidentEvidenceChatClipsSection(
                             onCheckedChange = { checked ->
                                 onToggleChatClip(activeDossier.id, clip.id, checked)
                             },
-                            modifier = Modifier.testTag("evidence_locker_chat_checkbox_${clip.id}"),
+                            modifier = Modifier
+                                .semantics { contentDescription = checkboxContentDescription }
+                                .testTag("evidence_locker_chat_checkbox_${clip.id}"),
                         )
                     }
                     Column(
@@ -1035,6 +1047,7 @@ private fun IncidentEvidenceBottomBar(
         containerColor = cs.surface,
         contentColor = cs.onSurface,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = true,
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {

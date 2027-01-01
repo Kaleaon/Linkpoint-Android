@@ -1,6 +1,1 @@
-world|foldable_tabletop_600dp_font_scale_1.5x|collapsed_node|tag='chat_transcript_list'
-world|foldable_tabletop_600dp_light|collapsed_node|tag='chat_transcript_list'
-world|foldable_tabletop_600dp_rtl|collapsed_node|tag='chat_transcript_list'
-world|foldable_tabletop_600dp|collapsed_node|tag='chat_transcript_list'
-world|layout_pack_tablet_1024dp_world_lcars|text_visual_overflow|text='3D WORLD'
 world|layout_pack_tablet_1024dp_world_liquid_glass|sibling_overlap|tag='world_zen_toggle' <-> text='Network disconnected. Reconnecting autom'

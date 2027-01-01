@@ -2,6 +2,10 @@
 <resources>
     <string name="a11y_state_collapsed">Recolhido</string>
     <string name="a11y_state_expanded">Expandido</string>
+    <string name="a11y_state_not_selected">Não selecionado</string>
+    <string name="a11y_state_off">Desativado</string>
+    <string name="a11y_state_on">Ativado</string>
+    <string name="a11y_state_selected">Selecionado</string>
     <string name="action_cancel">Cancelar</string>
     <string name="action_close">Fechar</string>
     <string name="action_retry">Tentar novamente</string>
@@ -60,6 +64,8 @@
     <string name="chat_composer_hint_shout">Gritar para a região (ou /tp, /home…)</string>
     <string name="chat_composer_hint_whisper">Sussurrar por perto (ou /tp, /home…)</string>
     <string name="chat_composer_send_cd">Enviar</string>
+    <string name="chat_composer_sending_as">Enviando como %1$s</string>
+    <string name="chat_composer_sending_as_with_role">Enviando como %1$s (%2$s)</string>
     <string name="chat_im_switcher_more_cd">Mais conversas (%1$d)</string>
     <string name="chat_keyword_alert_state_a11y">Palavra-chave correspondente</string>
     <string name="chat_link_clipboard_link_label">Link</string>
@@ -71,6 +77,7 @@
     <string name="chat_link_open_link">Abrir link</string>
     <string name="chat_link_open_specific_link">Abrir link: %1$s</string>
     <string name="combat_settings_validation_error">Insira valores numéricos válidos dentro das faixas permitidas antes de aplicar.</string>
+    <string name="commerce_linden_payment_paying_from">Pagando com</string>
     <string name="contact_sheet_action_confirm_upload_sl">Confirmar envio (L$%1$d)</string>
     <plurals name="contact_sheet_action_save_all_frames">
         <item quantity="one">Salvar %1$d quadro</item>
@@ -854,7 +861,14 @@
     <string name="inventory_quick_recents_collapse_cd">Recolher itens recentes</string>
     <string name="inventory_quick_recents_expand_cd">Expandir itens recentes</string>
     <string name="inventory_redo_target_missing">Não é possível refazer: o item ou a pasta não existe mais.</string>
+    <string name="inventory_search_match_creator">Criador: %1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">Pesquise todo o inventário…</string>
+    <string name="inventory_search_scope_all">Tudo</string>
+    <string name="inventory_search_scope_creator">Criador</string>
+    <string name="inventory_search_scope_description">Descrição</string>
+    <string name="inventory_search_scope_name">Nome</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">Outro painel</string>
     <string name="inventory_section_library">Biblioteca</string>
     <string name="inventory_section_marketplace">Anúncios do Marketplace</string>
@@ -1792,6 +1806,7 @@
     <string name="thumbnail_upload_confirm_btn_fee">Enviar por L$%1$d</string>
     <string name="thumbnail_upload_confirm_btn_free">Enviar (Grátis)</string>
     <string name="thumbnail_upload_confirm_insufficient">Saldo de L$ insuficiente (faltam L$%1$d).</string>
+    <string name="topbar_account_identity_cd">Conta ativa: %1$s (%2$s)</string>
     <string name="transactions_buy_linden">Comprar L$</string>
     <string name="transactions_no_matches">Nenhuma transferência corresponde ao filtro atual.</string>
     <string name="transactions_receipt_amount">Valor: %1$s</string>

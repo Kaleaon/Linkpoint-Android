@@ -89,12 +89,20 @@ class BuildStudioLegacyMaterialComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("build_paste_face").assertIsDisplayed()
 
         // Diffuse: Mask Cutoff slider is hidden until Alpha Masking is selected
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.TEXTURE_GLOW_OPACITY))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
         assertEquals(0, composeRule.onAllNodesWithTag("build_legacy_alpha_mask_cutoff").fetchSemanticsNodes().size)
         val _ = composeRule.onNodeWithTag("build_legacy_alpha_mode_mask").performScrollTo().performClick()
         val _ = composeRule.onNodeWithTag("build_legacy_alpha_mask_cutoff").performScrollTo().assertIsDisplayed()
 
         // Bumpiness: Copy/Paste stay visible; procedural Bumpiness dropdown is shown when no normal map is set
         val _ = composeRule.onNodeWithTag("build_legacy_channel_bumpiness").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.TEXTURE_LEGACY_MATERIAL))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("build_copy_face").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("build_legacy_normal_map_card").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("build_legacy_normal_uv_card").performScrollTo().assertIsDisplayed()
@@ -154,6 +162,10 @@ class BuildStudioLegacyMaterialComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
         val _ = composeRule.onNodeWithTag("build_legacy_channel_bumpiness").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.TEXTURE_LEGACY_MATERIAL))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("build_legacy_normal_map_uuid_toggle").performScrollTo().performClick()
         composeRule.onNodeWithTag("build_legacy_normal_map_uuid").performScrollTo().performTextInput(syntheticUuid.toString())
         val _ = composeRule.onNodeWithTag("build_apply_texture").performScrollTo().performClick()
@@ -232,6 +244,10 @@ class BuildStudioLegacyMaterialComposeRobolectricTest {
         // Capability banner is displayed when RenderMaterials is absent in a live session
         val _ = composeRule.onNodeWithTag("build_legacy_material_cap_banner").performScrollTo().assertIsDisplayed()
         // Alpha Mode chips are disabled
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.TEXTURE_GLOW_OPACITY))
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("build_legacy_alpha_mode_mask").performScrollTo().assertIsNotEnabled()
         // Diffuse Apply button remains enabled and updates TextureEntry without calling commitLegacyMaterialEdit
         val applyBtn = composeRule.onNodeWithTag("build_apply_texture")
@@ -269,6 +285,9 @@ class BuildStudioLegacyMaterialComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("offline_build_tab_texture").performScrollTo().performClick()
         val _ = composeRule.onNodeWithTag("build_legacy_channel_bumpiness").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.TEXTURE_LEGACY_MATERIAL))
+            .performScrollTo()
+            .performClick()
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("build_legacy_normal_map_uuid_toggle").performScrollTo()

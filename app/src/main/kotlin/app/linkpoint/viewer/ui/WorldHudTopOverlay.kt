@@ -1028,7 +1028,6 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         }
                     }
                 }
-
                 // Decoupled Performance & Lag overlays cluster (defaults directly below Top Essentials bar)
                 if (perfLagActive || hud2dEditLayoutMode) {
                     val startPad = perfLagLayout.startPaddingDp
@@ -1147,7 +1146,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     showRenderStats = showRenderStats,
                                     latestWorldStatsFlow = host.latestWorldStats,
                                     preloadTelemetryFlow = host.predictivePreloadTelemetry,
-                                    vramBudgetMb = vramBudgetMb,
+                                    vramBudgetMb = effectiveVramBudgetMb,
                                     developerMode = developerMode,
                                     onDisablePerfMonitor = { host.setPerformanceMonitorEnabled(false) },
                                     maxOverlayWidth = effectiveAvailableWidth,
@@ -1353,6 +1352,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                             containerColor = cs.tertiary,
                                             contentColor = cs.onTertiary,
                                             useDefaultBorder = false,
+                                            allowBorderlessInBrutalist = false,
                                             modifier = Modifier
                                                 .align(Alignment.TopEnd)
                                                 .size(8.dp)
@@ -1735,21 +1735,17 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 }
             }
             if (activeTopBanner != null) {
-                val topBannerBoundsDp = if (
-                    activeTopBanner == TopCenterBannerKind.HUD_2D_LAYOUT_EDIT &&
-                    !isOneHandedActive
-                ) {
-                    WorldHudSlotLayout.computeTopBannerBounds(
-                        viewportWidthDp = maxWidth.value,
-                        viewportHeightDp = maxHeight.value,
-                        hudTopClearanceDp = bannerTopClearance.value,
-                        topBannerLayout = topBannerLayout,
-                        measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
-                        edgeMarginDp = topBannerStartPadding.value,
-                    )
-                } else {
-                    null
-                }
+                val topBannerBoundsDp = resolveEditTopBannerBoundsDp(
+                    activeTopBanner = activeTopBanner,
+                    isOneHandedActive = isOneHandedActive,
+                    viewportWidthDp = maxWidth.value,
+                    viewportHeightDp = maxHeight.value,
+                    hudTopClearanceDp = bannerTopClearance.value,
+                    topBannerLayout = topBannerLayout,
+                    measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
+                    edgeMarginDp = topBannerStartPadding.value,
+                    isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl,
+                )
                 WorldTopCenterBannerSlot(
                     activeTopBanner = activeTopBanner,
                     zenMode = zenMode,
@@ -1951,4 +1947,28 @@ internal fun formatActiveBeaconChipDisplay(
         distanceMeters = resolvedDistance,
         isFallbackLabel = useFallback,
     )
+}
+
+private fun resolveEditTopBannerBoundsDp(
+    activeTopBanner: TopCenterBannerKind,
+    isOneHandedActive: Boolean,
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    hudTopClearanceDp: Float,
+    topBannerLayout: TopBannerSlotLayout,
+    measuredBannerHeightDp: Float,
+    edgeMarginDp: Float,
+    isRtl: Boolean,
+): HudRect? = if (activeTopBanner == TopCenterBannerKind.HUD_2D_LAYOUT_EDIT && !isOneHandedActive) {
+    WorldHudSlotLayout.computeTopBannerBounds(
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+        hudTopClearanceDp = hudTopClearanceDp,
+        topBannerLayout = topBannerLayout,
+        measuredBannerHeightDp = measuredBannerHeightDp,
+        edgeMarginDp = edgeMarginDp,
+        isRtl = isRtl,
+    )
+} else {
+    null
 }

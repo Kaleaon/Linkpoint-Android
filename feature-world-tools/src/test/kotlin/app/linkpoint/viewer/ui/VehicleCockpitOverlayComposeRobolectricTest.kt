@@ -4,18 +4,22 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.RegionBorderDirection
 import app.linkpoint.core.RegionBorderGuardState
@@ -315,5 +319,67 @@ class VehicleCockpitOverlayComposeRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(listOf(1, -1), trimEvents)
         assertEquals(1, centerTrimCount)
+    }
+
+    @Test
+    fun vehicleCockpitThrottleAndTrimRowsWrapCleanlyAtCompactWidthAndLargeFontScale() {
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 1.5f),
+            ) {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    Box(modifier = Modifier.width(216.dp)) {
+                        VehicleCockpitOverlay(
+                            controlState = VehicleCockpitControlState(),
+                            telemetry = VehicleTelemetrySnapshot(),
+                            borderGuard = RegionBorderGuardState.SAFE,
+                            inputEnabled = true,
+                            recessed = false,
+                            onToggleThrottleLatch = {},
+                            onPulseGearStep = {},
+                            onStopThrottle = {},
+                            onToggleThrottleMode = {},
+                            onNudgeSteeringTrim = {},
+                            onCenterSteeringTrim = {},
+                            onToggleAutoSlow = {},
+                            onSwitchToStandardPad = {},
+                            onReleaseScriptControls = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val overlayBounds = composeRule.onNodeWithTag("world_vehicle_cockpit_overlay").getUnclippedBoundsInRoot()
+        val throttleRowBounds = composeRule.onNodeWithTag("vehicle_cockpit_throttle_row").getUnclippedBoundsInRoot()
+        val trimRowBounds = composeRule.onNodeWithTag("vehicle_cockpit_trim_row").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Throttle row must wrap vertically when 3 chips at 1.5x font scale exceed 216dp width",
+            (throttleRowBounds.bottom - throttleRowBounds.top) > 60.dp,
+        )
+        assertTrue(
+            "Trim row must wrap vertically when 3 chips at 1.5x font scale exceed 216dp width",
+            (trimRowBounds.bottom - trimRowBounds.top) > 60.dp,
+        )
+
+        listOf(
+            "vehicle_cockpit_throttle_forward",
+            "vehicle_cockpit_throttle_stop",
+            "vehicle_cockpit_throttle_reverse",
+            "vehicle_cockpit_trim_left",
+            "vehicle_cockpit_trim_center",
+            "vehicle_cockpit_trim_right",
+        ).forEach { tag ->
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertWidthIsAtLeast(48.dp)
+            val _ = node.assertHeightIsAtLeast(48.dp)
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue(
+                "$tag right edge (${bounds.right}) must stay within overlay right edge (${overlayBounds.right})",
+                bounds.right <= overlayBounds.right + 1.dp,
+            )
+        }
     }
 }
