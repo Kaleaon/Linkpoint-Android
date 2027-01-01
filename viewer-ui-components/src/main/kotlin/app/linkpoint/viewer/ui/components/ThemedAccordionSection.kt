@@ -237,6 +237,9 @@ fun ThemedAccordionBodyContainer(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
     boxedContentPadding: PaddingValues = PaddingValues(LocalLinkpointDensity.current.cardPadding),
+    shape: Shape? = null,
+    borderColor: Color? = null,
+    enabled: Boolean = true,
     content: @Composable (contentPadding: PaddingValues) -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -255,6 +258,9 @@ fun ThemedAccordionBodyContainer(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = containerColor,
+            shape = shape,
+            borderColor = borderColor,
+            enabled = enabled,
             modifier = modifier.fillMaxWidth(),
         ) {
             content(resolvedPadding)

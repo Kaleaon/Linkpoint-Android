@@ -2619,6 +2619,56 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn(expected_msg, result.stderr)
 
+    def test_fails_when_scheduled_ci_or_publish_deferral_or_warm_caches_regresses(self) -> None:
+        cases = (
+            (
+                "ci_drops_schedule",
+                ".github/workflows/ci.yml",
+                "  schedule:\n    # Coalesce post-merge main verification every 2 hours (offset from publish.yml at 0 */6 * * *).\n    - cron: '30 */2 * * *'\n",
+                "",
+                "ci.yml: must declare a schedule trigger with a non-empty cron expression",
+            ),
+            (
+                "ci_requests_actions_write",
+                ".github/workflows/ci.yml",
+                "      contents: read\n      actions: read\n",
+                "      contents: read\n      actions: write\n",
+                "ci.yml (job scheduled-main-check): must not request write permissions",
+            ),
+            (
+                "publish_drops_active_ci_deferral",
+                ".github/workflows/publish.yml",
+                'write_summary "Deferred (ci.yml active)"',
+                'write_summary "Proceeding (duplicate)"',
+                "publish.yml (job check-changes): must defer cleanly when a non-cancelled ci.yml run for HEAD_SHA is queued or in_progress",
+            ),
+            (
+                "warm_caches_reverts_to_3_day_cron",
+                ".github/workflows/warm-lint-caches.yml",
+                "    - cron: '45 1-23/4 * * *'",
+                "    - cron: '0 3 */3 * *'",
+                "warm-lint-caches.yml: must declare a 4-hour schedule cron and workflow_dispatch",
+            ),
+            (
+                "warm_caches_drops_writable_setup_gradle",
+                ".github/workflows/warm-lint-caches.yml",
+                "cache-read-only: ${{ github.event_name == 'pull_request' || github.ref != 'refs/heads/main' }}",
+                "cache-read-only: true",
+                "warm-lint-caches.yml (job warm-app-debug): setup-gradle must be writable on main non-PR runs",
+            ),
+        )
+        for case_name, rel_path, target, replacement, expected_msg in cases:
+            with self.subTest(case=case_name):
+                fixture = self._create_repo_fixture(writable_dirs=(".github",))
+                wf_path = fixture / rel_path
+                content = wf_path.read_text(encoding="utf-8")
+                self.assertIn(target, content, msg=f"Missing expected snippet for {case_name}")
+                wf_path.write_text(content.replace(target, replacement, 1), encoding="utf-8")
+
+                result = self._run_guardrails(fixture, "--docs-only")
+                self.assertNotEqual(result.returncode, 0, msg=f"Expected guardrail failure for {case_name}")
+                self.assertIn(expected_msg, result.stderr)
+
     def test_fails_when_actions_cache_pins_diverge(self) -> None:
         fixture = self._create_repo_fixture(writable_dirs=(".github",))
         action_path = fixture / ".github/actions/setup-android-sdk/action.yml"

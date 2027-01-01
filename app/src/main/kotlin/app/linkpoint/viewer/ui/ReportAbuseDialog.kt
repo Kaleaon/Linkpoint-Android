@@ -14,10 +14,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,8 +64,11 @@ import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+
+private const val REPORT_ABUSE_DRAFT_PERSIST_DEBOUNCE_MS = 300L
 
 /** Pure validation and formatting helpers for [ReportAbuseDialog]. */
 object ReportAbuseValidation {
@@ -122,10 +128,12 @@ fun ReportAbuseDialog(
     var errorMessage by remember(targetKey) { mutableStateOf<String?>(null) }
     val submitFailedMsg = stringResource(R.string.report_abuse_error_submit_failed)
     var showDiscardConfirm by remember(targetKey) { mutableStateOf(false) }
+    var hasPendingDossierDraft by remember(targetKey) { mutableStateOf(false) }
 
     val persistDossierDraft: (AbuseReportCategory?, String, String, Boolean) -> Unit = { cat, sum, det, attach ->
         val dId = target.dossierId
         if (!dId.isNullOrBlank()) {
+            hasPendingDossierDraft = false
             val _ = host.incidentEvidenceLockerStore.updateDraft(host.activeEvidenceAccountScope(), dId) { existing ->
                 existing.copy(
                     categoryId = cat?.id,
@@ -134,6 +142,25 @@ fun ReportAbuseDialog(
                     attachScreenshot = attach,
                 )
             }
+        }
+    }
+    val flushDossierDraft: () -> Unit = {
+        if (hasPendingDossierDraft && isDossierBacked) {
+            persistDossierDraft(selectedCategory, summary, details, attachScreenshot)
+        }
+    }
+    val latestFlushDossierDraft by rememberUpdatedState(flushDossierDraft)
+
+    LaunchedEffect(targetKey, summary, details, hasPendingDossierDraft) {
+        if (hasPendingDossierDraft && isDossierBacked) {
+            delay(REPORT_ABUSE_DRAFT_PERSIST_DEBOUNCE_MS)
+            flushDossierDraft()
+        }
+    }
+
+    DisposableEffect(targetKey) {
+        onDispose {
+            latestFlushDossierDraft()
         }
     }
 
@@ -148,6 +175,7 @@ fun ReportAbuseDialog(
             if (hasUnsavedDraft) {
                 showDiscardConfirm = true
             } else {
+                flushDossierDraft()
                 onDismiss()
             }
         }
@@ -184,7 +212,10 @@ fun ReportAbuseDialog(
     ThemedDialog(
         title = stringResource(R.string.report_abuse_title),
         subtitle = stringResource(R.string.report_abuse_subtitle),
-        onDismissRequest = onDismiss,
+        onDismissRequest = {
+            flushDossierDraft()
+            onDismiss()
+        },
         canDismiss = !isSubmitting && !hasUnsavedDraft,
         onDismissBlocked = {
             if (!isSubmitting && hasUnsavedDraft) {
@@ -232,6 +263,7 @@ fun ReportAbuseDialog(
                 ThemedButton(
                     onClick = {
                         val cat = selectedCategory ?: return@ThemedButton
+                        flushDossierDraft()
                         isSubmitting = true
                         errorMessage = null
                         scope.launch {
@@ -419,7 +451,9 @@ fun ReportAbuseDialog(
                     val bounded = it.take(254)
                     summary = bounded
                     errorMessage = null
-                    persistDossierDraft(selectedCategory, bounded, details, attachScreenshot)
+                    if (isDossierBacked) {
+                        hasPendingDossierDraft = true
+                    }
                 },
                 label = { Text(stringResource(R.string.report_abuse_summary_label)) },
                 placeholder = { Text(stringResource(R.string.report_abuse_summary_placeholder)) },
@@ -437,7 +471,9 @@ fun ReportAbuseDialog(
                     val bounded = it.take(4096)
                     details = bounded
                     errorMessage = null
-                    persistDossierDraft(selectedCategory, summary, bounded, attachScreenshot)
+                    if (isDossierBacked) {
+                        hasPendingDossierDraft = true
+                    }
                 },
                 label = { Text(stringResource(R.string.report_abuse_details_label)) },
                 placeholder = { Text(stringResource(R.string.report_abuse_details_placeholder)) },
