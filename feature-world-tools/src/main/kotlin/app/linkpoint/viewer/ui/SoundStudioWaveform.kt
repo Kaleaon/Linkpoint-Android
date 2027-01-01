@@ -56,6 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
@@ -370,10 +371,11 @@ internal fun SoundStudioDspChipsRow(
     modifier: Modifier = Modifier,
 ) {
     val density = LocalLinkpointDensity.current
-    Row(
-        modifier = modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-        verticalAlignment = Alignment.CenterVertically,
+    ThemedFlowActionRow(
+        modifier = modifier,
+        horizontalSpacing = density.compactSpacing,
+        verticalSpacing = density.compactSpacing,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         ThemedChip(
             onClick = onToggleFadeIn,
@@ -391,9 +393,7 @@ internal fun SoundStudioDspChipsRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             },
-            modifier = Modifier
-                .weight(1f)
-                .testTag("mic_studio_fade_in_chip"),
+            modifier = Modifier.testTag("mic_studio_fade_in_chip"),
         )
         ThemedChip(
             onClick = onToggleFadeOut,
@@ -411,9 +411,7 @@ internal fun SoundStudioDspChipsRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             },
-            modifier = Modifier
-                .weight(1f)
-                .testTag("mic_studio_fade_out_chip"),
+            modifier = Modifier.testTag("mic_studio_fade_out_chip"),
         )
         ThemedChip(
             onClick = onToggleNormalize,
@@ -431,9 +429,7 @@ internal fun SoundStudioDspChipsRow(
                     overflow = TextOverflow.Ellipsis,
                 )
             },
-            modifier = Modifier
-                .weight(1f)
-                .testTag("mic_studio_normalize_chip"),
+            modifier = Modifier.testTag("mic_studio_normalize_chip"),
         )
     }
 }

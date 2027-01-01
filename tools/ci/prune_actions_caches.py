@@ -134,7 +134,7 @@ CANONICAL_BUILD_CACHE_PREFIXES: dict[str, str] = {
     "gradle-build-cache-v2-Linux-wear-test-": "wear-test",
 }
 
-CANONICAL_SETUP_GRADLE_JOBS: tuple[str, ...] = ("app-checks",)
+CANONICAL_SETUP_GRADLE_JOBS: tuple[str, ...] = ("app-checks", "warm-app-debug")
 CANONICAL_SETUP_GRADLE_JOB = "app-checks"
 
 SETUP_GRADLE_SUBCACHE_PREFIXES: tuple[str, ...] = (

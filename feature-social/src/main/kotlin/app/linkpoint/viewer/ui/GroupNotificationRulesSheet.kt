@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -50,6 +51,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -724,16 +726,17 @@ private fun GroupQuietHoursCard(
 ) {
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedAccordionBodyContainer(
+        containerColor = look.cardSurface,
         shape = look.cardShape,
+        boxedContentPadding = PaddingValues(density.cardPadding),
         modifier = Modifier.fillMaxWidth(),
-    ) {
+    ) { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(density.cardPadding),
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
             val quietToggleCd = stringResource(FeatureSocialR.string.group_notif_quiet_hours_toggle_cd, quietRangeLabel)

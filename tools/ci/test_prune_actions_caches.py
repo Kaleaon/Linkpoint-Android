@@ -163,10 +163,11 @@ class PruneActionsCachesTest(unittest.TestCase):
         self.assertEqual(reasons[102], "superseded-gradle-build-cache:app-build")
 
     def test_prunes_legacy_zombie_and_superseded_gradle_home_and_subcaches(self) -> None:
-        self.assertEqual(CANONICAL_SETUP_GRADLE_JOBS, ("app-checks",))
+        self.assertEqual(CANONICAL_SETUP_GRADLE_JOBS, ("app-checks", "warm-app-debug"))
         self.assertEqual(CANONICAL_SETUP_GRADLE_JOB, "app-checks")
         caches = [
-            # Canonical app-checks gradle-home-v2: keep newest (12), delete older (11).
+            # Canonical app-checks & warm-app-debug gradle-home-v2: keep newest (12), delete older (11, 10).
+            _cache(10, "gradle-home-v2|Linux-X64|warm-app-debug-00001111", created_at="2026-12-21T08:00:00Z"),
             _cache(11, "gradle-home-v2|Linux-X64|app-checks-aaaa1111", created_at="2026-12-21T12:00:00Z"),
             _cache(12, "gradle-home-v2|Linux-X64|app-checks-bbbb2222", created_at="2026-12-22T02:00:00Z"),
             # Legacy pre-PR #2513 zombies and retired non-canonical writers (including app-compile-debug & app-build).
@@ -192,8 +193,9 @@ class PruneActionsCachesTest(unittest.TestCase):
 
         candidates = select_caches_to_delete(caches, save_window_minutes=60)
         deleted_ids = {c.cache_id for c in candidates}
-        self.assertEqual(deleted_ids, {11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 28})
+        self.assertEqual(deleted_ids, {10, 11, 13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 28})
         reasons = {c.cache_id: c.reason for c in candidates}
+        self.assertEqual(reasons[10], "superseded-gradle-home-v2:warm-app-debug")
         self.assertEqual(reasons[11], "superseded-gradle-home-v2:app-checks")
         self.assertEqual(reasons[19], "non-canonical-gradle-home-v2")
         self.assertEqual(reasons[20], "non-canonical-gradle-home-v2")

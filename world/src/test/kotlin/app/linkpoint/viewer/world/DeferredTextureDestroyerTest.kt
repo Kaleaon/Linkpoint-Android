@@ -601,4 +601,33 @@ class DeferredTextureDestroyerTest {
         assertEquals(1, relDest.destroyCount)
         assertEquals(0, queue.flushAll())
     }
+
+    @Test
+    fun `clearCpuOnly drops pending textures without calling destroy`() {
+        val destroyed = mutableListOf<FakeTexture>()
+        val queue = newQueue(frameDelay = 3, destroyedOrder = destroyed)
+        val t1 = FakeTexture(6001)
+        val t2 = FakeTexture(6002)
+
+        assertTrue(queue.enqueue(t1))
+        assertTrue(queue.enqueue(t2))
+        assertEquals(2, queue.pendingCount)
+        assertTrue(queue.isPendingDestroy(t1))
+        assertTrue(queue.isPendingDestroy(t2))
+
+        assertEquals(2, queue.clearCpuOnly())
+        assertEquals(0, queue.pendingCount)
+        assertFalse(queue.isPendingDestroy(t1))
+        assertFalse(queue.isPendingDestroy(t2))
+        assertEquals(0, t1.destroyCount)
+        assertEquals(0, t2.destroyCount)
+        assertTrue(destroyed.isEmpty())
+
+        // Subsequent frame completions and flushes must not touch abandoned handles.
+        repeat(5) { assertEquals(0, queue.onFrameCompleted()) }
+        assertEquals(0, queue.flushAll())
+        assertEquals(0, t1.destroyCount)
+        assertEquals(0, t2.destroyCount)
+        assertTrue(destroyed.isEmpty())
+    }
 }

@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -42,6 +43,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -86,9 +88,9 @@ fun BodyShapeHeightCalibrationCard(
     )
     val calibrationStateDesc = "$metricText, $imperialText, $headsText"
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        contentPadding = PaddingValues(
+    ThemedAccordionBodyContainer(
+        containerColor = look.cardSurface,
+        boxedContentPadding = PaddingValues(
             horizontal = density.menuItemHorizontalPadding,
             vertical = density.listSpacing,
         ),
@@ -96,9 +98,11 @@ fun BodyShapeHeightCalibrationCard(
             .fillMaxWidth()
             .semantics(mergeDescendants = true) { stateDescription = calibrationStateDesc }
             .testTag("shape_height_calibration_card"),
-    ) {
+    ) { contentPadding ->
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
