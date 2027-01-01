@@ -3136,6 +3136,7 @@
     <string name="shell_cyberpunk_telemetry_status_sim_warn">Предупреждение симулятора</string>
     <string name="shell_cyberpunk_telemetry_status_sync">Подключение</string>
     <string name="shell_cyberpunk_telemetry_summary_cd">Частота кадров: %1$s, Состояние: %2$s, Регион: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_summary_paused_cd">На паузе. Частота кадров: %1$s, Статус: %2$s, Регион: %3$s</string>
     <string name="shell_cyberpunk_telemetry_unavailable">Недоступно</string>
     <string name="shell_desktop_nearby_chat_label">Сообщение в ближайший чат</string>
     <string name="shell_desktop_say_button">СКАЗАТЬ</string>
@@ -3648,6 +3649,11 @@
     <string name="technical_details_hide">Скрыть технические подробности</string>
     <string name="technical_details_missing_capability">Отсутствует возможность: %1$s</string>
     <string name="technical_details_show">Технические подробности</string>
+    <string name="telemetry_pause_live_cd">Приостановить живую телеметрию</string>
+    <string name="telemetry_paused_badge">ПАУЗА</string>
+    <string name="telemetry_resume_live_cd">Возобновить живую телеметрию</string>
+    <string name="telemetry_state_live">В эфире</string>
+    <string name="telemetry_state_paused">На паузе</string>
     <string name="teleport_keypad_backspace_cd">Стереть символ</string>
     <string name="teleport_keypad_bounds_error">Координата должна быть %1$d–%2$d</string>
     <string name="teleport_keypad_clear_cd">Очистить координату</string>
@@ -3831,6 +3837,8 @@
     <string name="world_chat_status_landmark_created">Метка создана</string>
     <string name="world_chat_status_landmark_created_named">Метка \"%1$s\" создана</string>
     <string name="world_chat_status_looking_at">Взгляд на %1$s</string>
+    <string name="world_chat_status_no_recent_chatter">Нет недавнего собеседника в локальном чате</string>
+    <string name="world_chat_status_speaker_not_nearby">%1$s больше не рядом</string>
     <string name="world_chat_status_teleport_altitude">Телепорт на высоту %1$d м</string>
     <string name="world_chat_status_teleport_camera">Телепорт к камере (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_camera_redacted">Телепорт к камере</string>

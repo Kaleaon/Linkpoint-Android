@@ -19,12 +19,17 @@
     <string name="avatar_render_settings_updated_today">تم التحديث اليوم</string>
     <string name="avatar_render_settings_updated_yesterday">تم التحديث أمس</string>
     <string name="custom_grid_edit_subtitle">حدّث تفاصيل الاتصال أو أعد تحميل &#x2066;/get_grid_info&#x2069; دون فقدان الحسابات المحفوظة.</string>
+    <string name="custom_grid_fetch_info">جلب معلومات الشبكة</string>
+    <string name="custom_grid_info_economy_label">الاقتصاد:</string>
     <string name="custom_grid_info_help_label">المساعدة:</string>
+    <string name="custom_grid_info_nick_label">الاسم المختصر:</string>
     <string name="custom_grid_info_password_label">كلمة المرور:</string>
     <string name="custom_grid_info_register_label">التسجيل:</string>
     <string name="custom_grid_info_splash_label">شاشة البداية:</string>
+    <string name="custom_grid_label_helper">يُملأ تلقائيًا من /get_grid_info، أو اتركه فارغًا لاستخدام اسم المضيف.</string>
     <string name="custom_grid_nearby_heading">الشبكات القريبة</string>
     <string name="custom_grid_nearby_item_cd">تحديد الشبكة القريبة %1$s على %2$s</string>
+    <string name="custom_grid_probe_success">تم التحقق من معلومات الشبكة من /get_grid_info.</string>
     <string name="custom_grid_refresh_failed_error">تعذّر الوصول إلى &#x2066;/get_grid_info&#x2069; لهذه الشبكة.</string>
     <string name="custom_grid_refresh_info">تحديث معلومات الشبكة</string>
     <string name="custom_grid_refresh_success">تم تحديث معلومات الشبكة.</string>
@@ -100,6 +105,7 @@
     <string name="diagnostics_packet_loss_label">فقدان الحزم</string>
     <string name="diagnostics_packet_loss_meter_cd">فقدان الحزم: %1$s، الهدف %2$s%% أو أقل</string>
     <string name="diagnostics_packet_loss_target">الهدف: ≤ %1$s%%</string>
+    <string name="diagnostics_pause_telemetry">إيقاف القياس مؤقتًا</string>
     <string name="diagnostics_physics_fps_label">إطارات الفيزياء</string>
     <string name="diagnostics_physics_panel_subtitle">فيزياء المنطقة والبرامج النصية والسعة</string>
     <string name="diagnostics_physics_panel_title">المحاكي ومحرك الفيزياء</string>
@@ -108,6 +114,7 @@
     <string name="diagnostics_prim_meter_cd">استخدام كائنات المنطقة: %1$s</string>
     <string name="diagnostics_region_prims_label">كائنات المنطقة</string>
     <string name="diagnostics_region_product_label">منتج المنطقة</string>
+    <string name="diagnostics_resume_telemetry">استئناف القياس</string>
     <string name="diagnostics_script_frame_time_label">زمن إطار البرامج النصية</string>
     <string name="diagnostics_sim_fps_meter_cd">إطارات المحاكي: %1$s من %2$s</string>
     <string name="diagnostics_sim_fps_target">الهدف: %1$s إطار/ث</string>
@@ -126,6 +133,8 @@
     <string name="diagnostics_telemetry_stale_title">توقفت القياسات مؤقتًا</string>
     <string name="diagnostics_telemetry_subtitle_live">مباشر · تم التحديث %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_no_sample">بانتظار قياسات المحاكي</string>
+    <string name="diagnostics_telemetry_subtitle_paused">متوقف مؤقتًا · %1$s</string>
+    <string name="diagnostics_telemetry_subtitle_paused_reduced_motion">متوقف مؤقتًا · تقليل الحركة نشط · %1$s</string>
     <string name="diagnostics_telemetry_subtitle_stale">قديم (آخر قراءة معروفة) · تم التحديث %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_stale_unknown_age">قديم (آخر قراءة معروفة) · %1$s · %2$s</string>
     <string name="diagnostics_time_dilation_label">تمدد الزمن</string>
@@ -1010,6 +1019,7 @@
     <string name="settings_local_region_status_hosting_lan">قيد التشغيل · يمكن لزوار شبكة Wi-Fi والشبكة المحلية الانضمام</string>
     <string name="settings_local_region_status_idle">استضف بيئة التجربة المحلية ذات المنطقة الواحدة من Linkpoint</string>
     <string name="settings_local_region_status_starting">جارٍ تشغيل محاكي المنطقة الواحدة</string>
+    <string name="settings_lookat_last_chatter_button">النظر إلى آخر متحدث</string>
     <string name="settings_lovense_connected_no_toys">متصل — لم يتم الإبلاغ عن ألعاب مقترنة</string>
     <string name="settings_lovense_discover_toys">ألعاب سرية</string>
     <string name="settings_lovense_discovered_toys_header">ألعاب مكتشفة (%1$d)</string>
@@ -1140,6 +1150,10 @@
     <string name="settings_panel_category_graphics_controls">الرسوميات والتحكم</string>
     <string name="settings_panel_category_system_data">النظام والبيانات</string>
     <string name="settings_panel_state_minimized">مصغّر</string>
+    <string name="settings_pause_live_telemetry_summary_off">التحديثات المباشرة نشطة — فعّل لإيقاف شرائط التشخيص والقياس عن بُعد مؤقتًا.</string>
+    <string name="settings_pause_live_telemetry_summary_on">متزامن مع التشخيص وشرائط الواجهة.</string>
+    <string name="settings_pause_live_telemetry_summary_reduced_motion">متوقف مؤقتًا أثناء تفعيل تقليل الحركة — متزامن مع التشخيص وشرائط الواجهة.</string>
+    <string name="settings_pause_live_telemetry_title">إيقاف القياس المباشر مؤقتًا</string>
     <string name="settings_privacy_lookat_section_title">خصوصية نقطة النظر والمؤشرات</string>
     <string name="settings_privacy_system_search_summary_off">متوقف. يتم مسح جميع المعالم والأصدقاء والأزياء المفهرسة من بحث نظام Android.</string>
     <string name="settings_privacy_system_search_summary_on">فهرسة المعالم المحفوظة والأصدقاء والأزياء لبحث نظام Android. لا تتم فهرسة رسائل الدردشة وبيانات الاعتماد أبداً.</string>

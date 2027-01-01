@@ -3030,6 +3030,7 @@
     <string name="shell_cyberpunk_telemetry_status_sim_warn">Avviso del simulatore</string>
     <string name="shell_cyberpunk_telemetry_status_sync">Connessione in corso</string>
     <string name="shell_cyberpunk_telemetry_summary_cd">Frequenza fotogrammi: %1$s, Stato: %2$s, Regione: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_summary_paused_cd">In pausa. Frequenza fotogrammi: %1$s, Stato: %2$s, Regione: %3$s</string>
     <string name="shell_cyberpunk_telemetry_unavailable">Non disponibile</string>
     <string name="shell_desktop_nearby_chat_label">Messaggio chat locale</string>
     <string name="shell_desktop_say_button">PARLA</string>
@@ -3522,6 +3523,11 @@
     <string name="technical_details_hide">Nascondi dettagli tecnici</string>
     <string name="technical_details_missing_capability">Capacità mancante: %1$s</string>
     <string name="technical_details_show">Dettagli tecnici</string>
+    <string name="telemetry_pause_live_cd">Metti in pausa la telemetria live</string>
+    <string name="telemetry_paused_badge">IN PAUSA</string>
+    <string name="telemetry_resume_live_cd">Riprendi la telemetria live</string>
+    <string name="telemetry_state_live">Attivo</string>
+    <string name="telemetry_state_paused">In pausa</string>
     <string name="teleport_keypad_backspace_cd">Cancella</string>
     <string name="teleport_keypad_bounds_error">La coordinata deve essere %1$d–%2$d</string>
     <string name="teleport_keypad_clear_cd">Cancella coordinata</string>
@@ -3695,6 +3701,8 @@
     <string name="world_chat_status_landmark_created">Segnalibro creato</string>
     <string name="world_chat_status_landmark_created_named">Segnalibro \"%1$s\" creato</string>
     <string name="world_chat_status_looking_at">Guardando %1$s</string>
+    <string name="world_chat_status_no_recent_chatter">Nessun parlante locale recente da guardare</string>
+    <string name="world_chat_status_speaker_not_nearby">%1$s non è più nelle vicinanze</string>
     <string name="world_chat_status_teleport_altitude">Teletrasporto alla quota %1$d m</string>
     <string name="world_chat_status_teleport_camera">Teletrasporto alla telecamera (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_camera_redacted">Teletrasporto alla telecamera</string>

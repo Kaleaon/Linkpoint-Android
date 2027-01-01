@@ -264,9 +264,25 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             allowlist_path = root / "tools/ci/source_scraping_test_allowlist.txt"
             allowlist_path.write_text(STUB_ALLOWLIST_HEADER, encoding="utf-8")
 
+            stranded_allowlist_path = root / "tools/ci/stranded_app_test_allowlist.txt"
+            stranded_allowlist_path.write_text(
+                "# Stub stranded app test allowlist for fixture tests.\n"
+                "app/src/test/kotlin/app/linkpoint/viewer/NoWallClockPollingGuardrailTest.kt\n"
+                "app/src/test/kotlin/app/linkpoint/viewer/ui/CatalogOverlayVisualSnapshotTest.kt\n",
+                encoding="utf-8",
+            )
+
             ime_branch_swaps_allowlist_path = root / "tools/ci/ime_branch_swaps_allowlist.txt"
             ime_branch_swaps_allowlist_path.write_text(
                 "# Stub IME branch swaps allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
+            composable_size_allowlist_path = (
+                root / "tools/ci/composable_function_size_allowlist.txt"
+            )
+            composable_size_allowlist_path.write_text(
+                "# Stub composable function size allowlist for fixture tests.\n",
                 encoding="utf-8",
             )
 

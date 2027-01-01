@@ -125,7 +125,7 @@ class ForegroundServiceTimeoutCoordinationTest {
 
     @Test
     fun backgroundRegionAndAutoReconnectSyncsDoNotStartServiceAfterTimeoutAndForegroundReturnRestartsIt() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
         val sessionStateField = host.session.javaClass.getDeclaredField("_state")
         sessionStateField.isAccessible = true
@@ -211,7 +211,7 @@ class ForegroundServiceTimeoutCoordinationTest {
 
     @Test
     fun partialMediaTimeoutCancelsMediaNotificationWithoutMarkingFullServiceTimedOut() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
         try {
             val nm = app.getSystemService(NotificationManager::class.java)
@@ -246,7 +246,7 @@ class ForegroundServiceTimeoutCoordinationTest {
 
     @Test
     fun rapidStopViewerServiceFollowedByForegroundLoginBeforeOnDestroyCallsStartForegroundService() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
         val shadowApp = shadowOf(app)
         var activityStarted = false
@@ -306,7 +306,7 @@ class ForegroundServiceTimeoutCoordinationTest {
 
     @Test
     fun backgroundSyncWhileStopPendingStillBlocksStartForegroundService() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
         val shadowApp = shadowOf(app)
         while (shadowApp.nextStartedService != null) {

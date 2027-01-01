@@ -122,12 +122,13 @@ fun ColumnScope.LoginGridSelectorField(
                     color = cs.primary,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false),
                 )
                 ThemedIconButton(
                     onClick = onRefreshGridHealth,
                     enabled = !working && !gridHealthRefreshing,
                     modifier = Modifier
-                        .requiredSize(48.dp)
+                        .size(48.dp)
                         .testTag("login_grid_health_refresh"),
                 ) {
                     Icon(

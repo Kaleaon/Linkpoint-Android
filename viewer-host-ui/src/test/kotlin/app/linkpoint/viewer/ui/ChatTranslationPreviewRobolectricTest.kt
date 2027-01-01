@@ -5,7 +5,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.chat.ChatTranslationEngine
 import app.linkpoint.core.chat.TranslationResult
-import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.BaseTestViewerHostApp
 import app.linkpoint.viewer.chat.ChatTranslationController
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -74,7 +74,7 @@ class ChatTranslationPreviewRobolectricTest {
 
     @Test
     fun resetSessionStateRestartsOutgoingPreviewForUnchangedDraft() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
         val firstStarted = CompletableDeferred<Unit>()
         val firstRelease = CompletableDeferred<Unit>()
@@ -131,7 +131,7 @@ class ChatTranslationPreviewRobolectricTest {
 
     @Test
     fun resetSessionStateWithDisabledOrBlankDraftClearsPreviewWithoutTranslating() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
         val engine = ControllablePreviewEngine { _, text, target ->
             TranslationResult.Translated("[$target] $text", "en", target)

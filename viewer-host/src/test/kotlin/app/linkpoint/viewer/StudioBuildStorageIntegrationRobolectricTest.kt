@@ -26,7 +26,7 @@ class StudioBuildStorageIntegrationRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
-    private lateinit var app: TestLinkpointApp
+    private lateinit var app: BaseTestViewerHostApp
     private lateinit var host: ViewerHost
 
     @Before

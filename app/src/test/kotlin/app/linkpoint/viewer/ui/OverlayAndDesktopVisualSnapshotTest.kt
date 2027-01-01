@@ -46,6 +46,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -265,6 +266,7 @@ class OverlayAndDesktopVisualSnapshotTest {
         viewportWidthDp: Float,
         viewportHeightDp: Float,
         settleTimeMs: Long = 0L,
+        roborazziOptions: RoborazziOptions? = null,
     ) {
         advanceDeterministicFrames(settleTimeMs = settleTimeMs)
         val configName = OverlayAndDesktopVisualSnapshotSpec.invariantConfigName(fileName)
@@ -276,6 +278,7 @@ class OverlayAndDesktopVisualSnapshotTest {
             viewportHeightDp = viewportHeightDp,
             filePath = snapshotOutputPath(fileName),
             useDialogRootIfPresent = false,
+            roborazziOptions = roborazziOptions,
         )
     }
 
@@ -481,6 +484,7 @@ class OverlayAndDesktopVisualSnapshotTest {
             fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_DARK,
             viewportWidthDp = 1024f,
             viewportHeightDp = 768f,
+            roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
         )
     }
 
@@ -496,6 +500,7 @@ class OverlayAndDesktopVisualSnapshotTest {
             fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_LIGHT,
             viewportWidthDp = 1024f,
             viewportHeightDp = 768f,
+            roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
         )
     }
 
@@ -989,6 +994,7 @@ class OverlayAndDesktopVisualSnapshotTest {
             fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_MAC_AQUA_LIGHT,
             viewportWidthDp = 1024f,
             viewportHeightDp = 768f,
+            roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
         )
     }
 
@@ -1075,6 +1081,7 @@ class OverlayAndDesktopVisualSnapshotTest {
             fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_MAC_AQUA_DARK,
             viewportWidthDp = 1024f,
             viewportHeightDp = 768f,
+            roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
         )
     }
 
@@ -1162,6 +1169,7 @@ class OverlayAndDesktopVisualSnapshotTest {
             fileName = OverlayAndDesktopVisualSnapshotSpec.SNAPSHOT_DESKTOP_STARGATE,
             viewportWidthDp = 1024f,
             viewportHeightDp = 768f,
+            roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
         )
     }
 
