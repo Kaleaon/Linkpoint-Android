@@ -20,10 +20,11 @@ import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -250,23 +251,19 @@ class EnvironmentResetAndOverrideTest {
             assertTrue(deleteUrls.isEmpty())
 
             // 2. RLVa @setenv=n blocks reset cleanly and emits RlvaEnvironmentRestricted notice.
-            val notices = CopyOnWriteArrayList<ViewerNotice>()
-            val noticeJob = scope.launch { session.notices.collect { notices.add(it) } }
+            val rlvaNotice = async(start = CoroutineStart.UNDISPATCHED) {
+                session.notices.awaitFirst(
+                    timeoutMs = 2_000L,
+                    what = "RlvaEnvironmentRestricted notice",
+                ) { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaEnvironmentRestricted }
+            }
             session.rlva.enabled = true
             val _ = session.rlva.processCommand(UUID.randomUUID(), "Relay", "@setenv=n")
             val blocked = session.resetEnvironmentOnGrid(parcelLocalId = null)
             assertFalse(blocked)
             assertTrue(deleteUrls.isEmpty())
-            val deadline = System.currentTimeMillis() + 2_000L
-            while (notices.none { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaEnvironmentRestricted } &&
-                System.currentTimeMillis() < deadline
-            ) {
-                kotlinx.coroutines.delay(20L)
-            }
-            assertTrue(
-                notices.any { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaEnvironmentRestricted },
-            )
-            noticeJob.cancel()
+            val emitted = rlvaNotice.await()
+            assertEquals(SessionNoticeReason.RlvaEnvironmentRestricted, (emitted as ViewerNotice.Error).typedReason)
 
             session.logout()
         } finally {
