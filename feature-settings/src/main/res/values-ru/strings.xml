@@ -939,7 +939,15 @@
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">Тени прожекторов приостановлены в режиме экономии заряда</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">Тени прожекторов отключены на устройствах с ограниченными ресурсами для сохранения частоты кадров</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Тени прожекторов приостановлены при активной тепловой защите</string>
+    <string name="settings_graphics_shadow_scale_cap_badge">Лимит %1$dpx</string>
     <string name="settings_graphics_shadow_scale_label">Масштаб разрешения карты теней</string>
+    <string name="settings_graphics_shadow_scale_summary_active">Активная карта теней %1$dpx (предел до %2$dpx)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_battery_saver">Активная карта теней %1$dpx (ограничено %2$dpx в режиме экономии заряда)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_constrained">Активная карта теней %1$dpx (ограничено %2$dpx на устройствах с ограниченными ресурсами)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_detail">Активная карта теней %1$dpx (ограничено %2$dpx для этого уровня детализации теней)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_thermal">Активная карта теней %1$dpx (ограничено %2$dpx из-за нагрева или нагрузки GPU)</string>
+    <string name="settings_graphics_shadow_scale_summary_ceiling">Предел карты теней: %1$dpx</string>
+    <string name="settings_graphics_shadow_scale_value_max">%1$s (макс. %2$dpx)</string>
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Тени от Солнца/Луны приостановлены при активном режиме энергосбережения</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">Тени Солнца и Луны OpenGL ES отключены на устройствах с ограниченными ресурсами для сохранения частоты кадров</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Тени от Солнца/Луны ограничены 1 каскадом на слабых устройствах для сохранения частоты кадров</string>

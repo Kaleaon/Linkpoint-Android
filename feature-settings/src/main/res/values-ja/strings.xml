@@ -939,7 +939,15 @@
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">バッテリーセーバー有効中はスポットプロジェクターの影を一時停止しています</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">フレームレートを保護するため、制約のあるデバイスではスポットプロジェクターの影は無効です</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">熱保護が有効な間はスポットプロジェクターの影を一時停止しています</string>
+    <string name="settings_graphics_shadow_scale_cap_badge">%1$dpx上限</string>
     <string name="settings_graphics_shadow_scale_label">シャドウマップ解像度倍率</string>
+    <string name="settings_graphics_shadow_scale_summary_active">有効なシャドウマップ: %1$dpx（上限 %2$dpx）</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_battery_saver">有効なシャドウマップ: %1$dpx（バッテリーセーバーにより %2$dpx に制限）</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_constrained">有効なシャドウマップ: %1$dpx（制限デバイスにより %2$dpx に制限）</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_detail">有効なシャドウマップ: %1$dpx（この影の詳細レベルにより %2$dpx に制限）</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_thermal">有効なシャドウマップ: %1$dpx（温度またはGPU制限により %2$dpx に制限）</string>
+    <string name="settings_graphics_shadow_scale_summary_ceiling">シャドウマップ上限: %1$dpx</string>
+    <string name="settings_graphics_shadow_scale_value_max">%1$s（最大 %2$dpx）</string>
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">バッテリーセーバー有効中は太陽・月の影が一時停止されます</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">フレームレートを保護するため、制約のあるデバイスでは OpenGL ES の太陽/月の影は無効です</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">フレームレート保護のため、制約デバイスでは太陽・月の影が 1 カスケードに制限されます</string>

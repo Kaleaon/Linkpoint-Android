@@ -939,7 +939,15 @@
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">Sombras de projetores spot ficam pausadas durante a Economia de bateria</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">Sombras de projetores spot ficam desativadas em dispositivos limitados para proteger a taxa de quadros</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Sombras de projetores spot ficam pausadas enquanto a proteção térmica estiver ativa</string>
+    <string name="settings_graphics_shadow_scale_cap_badge">Limite %1$dpx</string>
     <string name="settings_graphics_shadow_scale_label">Escala de resolução do mapa de sombras</string>
+    <string name="settings_graphics_shadow_scale_summary_active">Mapa de sombras ativo de %1$dpx (limite de até %2$dpx)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_battery_saver">Mapa de sombras ativo de %1$dpx (limitado a %2$dpx pela Economia de bateria)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_constrained">Mapa de sombras ativo de %1$dpx (limitado a %2$dpx em dispositivos limitados)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_detail">Mapa de sombras ativo de %1$dpx (limitado a %2$dpx para este nível de detalhe)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_thermal">Mapa de sombras ativo de %1$dpx (limitado a %2$dpx por limite térmico ou de GPU)</string>
+    <string name="settings_graphics_shadow_scale_summary_ceiling">Limite do mapa de sombras: %1$dpx</string>
+    <string name="settings_graphics_shadow_scale_value_max">%1$s (máx. %2$dpx)</string>
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">As sombras de Sol/Lua ficam pausadas enquanto a Economia de bateria está ativa</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">Sombras de Sol/Lua no OpenGL ES ficam desativadas em dispositivos limitados para proteger a taxa de quadros</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">As sombras de Sol/Lua são limitadas a 1 cascata em dispositivos restritos para proteger a taxa de quadros</string>

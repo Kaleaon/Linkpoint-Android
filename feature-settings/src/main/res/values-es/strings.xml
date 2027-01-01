@@ -939,7 +939,15 @@
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">Las sombras de proyectores focales están en pausa mientras el ahorro de batería está activo</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">Las sombras de proyectores focales están desactivadas en dispositivos con recursos limitados para proteger los FPS</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">Las sombras de proyectores focales están en pausa mientras la protección térmica está activa</string>
+    <string name="settings_graphics_shadow_scale_cap_badge">Límite %1$dpx</string>
     <string name="settings_graphics_shadow_scale_label">Escala de resolución del mapa de sombras</string>
+    <string name="settings_graphics_shadow_scale_summary_active">Mapa de sombras activo de %1$dpx (hasta %2$dpx de límite)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_battery_saver">Mapa de sombras activo de %1$dpx (limitado a %2$dpx por el Ahorro de batería)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_constrained">Mapa de sombras activo de %1$dpx (limitado a %2$dpx en dispositivos con recursos limitados)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_detail">Mapa de sombras activo de %1$dpx (limitado a %2$dpx para este nivel de detalle)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_thermal">Mapa de sombras activo de %1$dpx (limitado a %2$dpx por límite térmico o de GPU)</string>
+    <string name="settings_graphics_shadow_scale_summary_ceiling">Límite del mapa de sombras: %1$dpx</string>
+    <string name="settings_graphics_shadow_scale_value_max">%1$s (máx. %2$dpx)</string>
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">Las sombras de Sol/Luna se pausan mientras el Ahorro de batería está activo</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">Las sombras de Sol/Luna en OpenGL ES están desactivadas en dispositivos con recursos limitados para proteger los FPS</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">Las sombras de Sol/Luna se limitan a 1 cascada en dispositivos limitados para proteger los FPS</string>
