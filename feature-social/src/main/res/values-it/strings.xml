@@ -97,7 +97,7 @@
         <item quantity="many">Rimuovi ban per %1$d residenti</item>
         <item quantity="other">Rimuovi ban per %1$d residenti</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">Questa regione non annuncia la capacità GroupBanList, quindi i controlli ban sono disabilitati qui.</string>
+    <string name="group_bans_cap_unavailable_body">Questa regione non supporta gli elenchi di blocco del gruppo, quindi i relativi controlli sono disattivati qui.</string>
     <string name="group_bans_cap_unavailable_title">Lista ban del gruppo non disponibile</string>
     <string name="group_bans_empty">Nessun residente è attualmente bandito da questo gruppo.</string>
     <string name="group_bans_loading">Caricamento lista ban…</string>
@@ -398,7 +398,15 @@
     <string name="pocket_mode_voice_route_hearing_aid">Apparecchio acustico</string>
     <string name="pocket_mode_voice_route_speaker">Altoparlante</string>
     <string name="pocket_mode_voice_standby">Voce in standby</string>
+    <string name="radar_alert_young_avatar_custom_days">Età massima account</string>
+    <string name="radar_alert_young_avatar_days_short">%1$d g</string>
+    <string name="radar_alert_young_avatar_decrease_cd">Riduci età massima account</string>
+    <string name="radar_alert_young_avatar_desc">Avvisa quando un account appena creato entra nella regione</string>
+    <string name="radar_alert_young_avatar_increase_cd">Aumenta età massima account</string>
+    <string name="radar_alert_young_avatar_threshold_label">Soglia avviso</string>
+    <string name="radar_alert_young_avatar_title">Avviso avatar giovane</string>
     <string name="radar_alerts_section_delivery">Recapito</string>
+    <string name="radar_alerts_section_young_avatar">Avviso avatar giovane</string>
     <string name="radar_alerts_section_zones">Zone di avviso</string>
     <string name="radar_elevation_level">STESSO LIVELLO</string>
     <string name="roleplay_dice_expression_hint">es. 2d6+3 o 1d20</string>

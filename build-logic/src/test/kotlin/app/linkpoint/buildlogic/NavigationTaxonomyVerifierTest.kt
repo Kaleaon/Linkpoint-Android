@@ -359,4 +359,89 @@ class NavigationTaxonomyVerifierTest {
             val _ = tempDir.deleteRecursively()
         }
     }
+
+    @Test
+    fun requireDesignHeadToleratesUnrelatedCommitsAndRejectsUnmergedOrStaleContracts() {
+        val tempDir = Files.createTempDirectory("nav-taxonomy-freshness-").toFile()
+        try {
+            val mockRepo = File(tempDir, "mock-linkpoint-design").apply { val _ = mkdirs() }
+            val _ = runGit(mockRepo, "init")
+            val _ = runGit(mockRepo, "config", "user.email", "test@linkpoint.app")
+            val _ = runGit(mockRepo, "config", "user.name", "Linkpoint Test")
+
+            val upstreamPayload =
+                cloneLive().apply {
+                    val _ = remove("sourceCommit")
+                    val _ = remove("contentHash")
+                    val _ = remove("sourceContentHash")
+                }
+            val upstreamFile = File(mockRepo, "docs/navigation-taxonomy.v1.json")
+            writeJson(upstreamFile, upstreamPayload)
+            val _ = runGit(mockRepo, "add", "docs/navigation-taxonomy.v1.json")
+            val _ = runGit(mockRepo, "commit", "-m", "base navigation taxonomy")
+            val baseCommit = runGit(mockRepo, "rev-parse", "HEAD")
+
+            File(mockRepo, "README.md").writeText("# Design\n", Charsets.UTF_8)
+            val _ = runGit(mockRepo, "add", "README.md")
+            val _ = runGit(mockRepo, "commit", "-m", "unrelated readme edit")
+            val mainCommit = runGit(mockRepo, "rev-parse", "HEAD")
+            val _ = runGit(mockRepo, "update-ref", "refs/remotes/origin/main", mainCommit)
+
+            val syncedFile = File(tempDir, "synced-navigation-taxonomy.json")
+            writeJson(syncedFile, cloneLive().apply { val _ = put("sourceCommit", baseCommit) })
+            NavigationTaxonomyVerifier.verify(
+                navigationTaxonomyFile = syncedFile,
+                upstreamDesignRepoDir = mockRepo,
+                requireDesignHead = true,
+            )
+
+            val _ = runGit(mockRepo, "checkout", "-b", "feature/unmerged-taxonomy")
+            val unmergedPayload =
+                upstreamPayload.toMutableMap().apply {
+                    val _ = put("description", "Unmerged branch taxonomy")
+                }
+            writeJson(upstreamFile, unmergedPayload)
+            val _ = runGit(mockRepo, "add", "docs/navigation-taxonomy.v1.json")
+            val _ = runGit(mockRepo, "commit", "-m", "unmerged taxonomy edit")
+            val unmergedCommit = runGit(mockRepo, "rev-parse", "HEAD")
+            val unmergedHash = SkinContractsVerifier.computeContentHash(unmergedPayload)
+            val unmergedFile = File(tempDir, "unmerged-navigation-taxonomy.json")
+            writeJson(
+                unmergedFile,
+                unmergedPayload.toMutableMap().apply {
+                    val _ = put("sourceCommit", unmergedCommit)
+                    val _ = put("contentHash", unmergedHash)
+                    val _ = put("sourceContentHash", unmergedHash)
+                },
+            )
+            expectFailure("not reachable from origin/main") {
+                NavigationTaxonomyVerifier.verify(
+                    navigationTaxonomyFile = unmergedFile,
+                    upstreamDesignRepoDir = mockRepo,
+                    requireDesignHead = true,
+                )
+            }
+
+            val _ = runGit(mockRepo, "checkout", mainCommit)
+            val updatedPayload =
+                upstreamPayload.toMutableMap().apply {
+                    val _ = put("description", "Updated taxonomy on main")
+                }
+            writeJson(upstreamFile, updatedPayload)
+            val _ = runGit(mockRepo, "add", "docs/navigation-taxonomy.v1.json")
+            val _ = runGit(mockRepo, "commit", "-m", "update taxonomy on main")
+            val advancedMain = runGit(mockRepo, "rev-parse", "HEAD")
+            val _ = runGit(mockRepo, "update-ref", "refs/remotes/origin/main", advancedMain)
+
+            expectFailure("stale upstream contract") {
+                NavigationTaxonomyVerifier.verify(
+                    navigationTaxonomyFile = syncedFile,
+                    upstreamDesignRepoDir = mockRepo,
+                    requireDesignHead = true,
+                )
+            }
+        } finally {
+            val _ = tempDir.deleteRecursively()
+        }
+    }
 }

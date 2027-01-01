@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -24,6 +27,8 @@ import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -372,5 +377,122 @@ class GroupsNoticesDigestComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("groups_digest_status")
             .assertIsDisplayed()
             .assertTextContains("Refreshing 1 of 2 groups…")
+    }
+
+    @Test
+    fun digestRetryButtonExposesEntityQualifiedSemanticsWithBlankSubjectFallback() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val groupA = UUID.fromString("50000000-0000-0000-0000-000000000201")
+        val groupB = UUID.fromString("50000000-0000-0000-0000-000000000202")
+        val namedNoticeId = UUID.fromString("50000000-0000-0000-0000-000000000211")
+        val blankSubjectNoticeId = UUID.fromString("50000000-0000-0000-0000-000000000212")
+
+        val residentField = app.host.javaClass.getDeclaredField("activeSessionResidentName")
+        residentField.isAccessible = true
+        residentField.set(app.host, "Digest Retry Tester")
+        val gridField = app.host.javaClass.getDeclaredField("activeSessionGridKey")
+        gridField.isAccessible = true
+        gridField.set(app.host, "agni")
+        configureConnectedSession(app.host.session)
+        setSessionFlow(
+            app.host.session,
+            "_groupNoticeDigestRefresh",
+            GroupNoticeDigestRefreshState(
+                isRefreshing = false,
+                completedGroups = 2,
+                totalGroups = 2,
+                lastRefreshedAtMs = 1_700_000_500_000L,
+            ),
+        )
+        setSessionFlow(
+            app.host.session,
+            "_groups",
+            listOf(
+                GroupInfo(id = groupA, name = "Alpha Builders", acceptNotices = true),
+                GroupInfo(id = groupB, name = "Beta Fashion", acceptNotices = true),
+            ),
+        )
+        setSessionFlow(app.host.session, "_groupNotices", emptyList<GroupNotice>())
+        setSessionFlow(
+            app.host.session,
+            "_groupNoticeSummaries",
+            mapOf(
+                groupA to listOf(
+                    GroupNoticeSummary(
+                        groupId = groupA,
+                        noticeId = blankSubjectNoticeId,
+                        timestamp = 1_700_000_300L,
+                        fromName = "Alice Builder",
+                        subject = "   ",
+                        hasAttachment = false,
+                        assetType = 0,
+                    ),
+                ),
+                groupB to listOf(
+                    GroupNoticeSummary(
+                        groupId = groupB,
+                        noticeId = namedNoticeId,
+                        timestamp = 1_700_000_400L,
+                        fromName = "Bella Stylist",
+                        subject = "Monthly Group Gift",
+                        hasAttachment = false,
+                        assetType = 0,
+                    ),
+                ),
+            ),
+        )
+        app.host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "notices")
+
+        composeRule.setContent {
+            GroupsScreen(host = app.host, showSubViewFilterBar = true)
+        }
+        composeRule.waitForIdle()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            app.host.isDigestSnapshotCurrent(app.host.cachedGroupNoticeDigest.value)
+        }
+
+        val retryLabel = app.getString(ViewerResourceBridge.stringResByName("action_retry", "Retry"))
+
+        // 1. Notice with non-blank subject: Retry, Monthly Group Gift
+        val _ = composeRule.onNodeWithTag("groups_digest_row_$namedNoticeId").performClick()
+        composeRule.mainClock.advanceTimeBy(GROUP_INLINE_LOAD_TIMEOUT_MS + 1_000L)
+        composeRule.waitForIdle()
+
+        val namedRetryNode = composeRule.onNodeWithTag("groups_digest_retry_$namedNoticeId")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val expectedNamedCd = AccessibleControlsDefaults.formatEntityActionLabel(
+            action = retryLabel,
+            entity = "Monthly Group Gift",
+            fallbackEntity = "Beta Fashion",
+        )
+        assertEquals(listOf(expectedNamedCd), namedRetryNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertTrue(expectedNamedCd.startsWith(retryLabel))
+        assertEquals(Role.Button, namedRetryNode.config.getOrNull(SemanticsProperties.Role))
+        assertTrue(
+            "Retry button should not duplicate child text in semantics",
+            namedRetryNode.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty(),
+        )
+
+        // 2. Notice with blank subject: falls back to group name (Retry, Alpha Builders)
+        val _ = composeRule.onNodeWithTag("groups_digest_row_$blankSubjectNoticeId").performClick()
+        composeRule.mainClock.advanceTimeBy(GROUP_INLINE_LOAD_TIMEOUT_MS + 1_000L)
+        composeRule.waitForIdle()
+
+        val fallbackRetryNode = composeRule.onNodeWithTag("groups_digest_retry_$blankSubjectNoticeId")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+        val expectedFallbackCd = AccessibleControlsDefaults.formatEntityActionLabel(
+            action = retryLabel,
+            entity = "   ",
+            fallbackEntity = "Alpha Builders",
+        )
+        assertEquals(listOf(expectedFallbackCd), fallbackRetryNode.config.getOrNull(SemanticsProperties.ContentDescription))
+        assertTrue(expectedFallbackCd.startsWith(retryLabel))
+        assertEquals(Role.Button, fallbackRetryNode.config.getOrNull(SemanticsProperties.Role))
+        assertTrue(
+            "Fallback retry button should not duplicate child text in semantics",
+            fallbackRetryNode.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty(),
+        )
     }
 }

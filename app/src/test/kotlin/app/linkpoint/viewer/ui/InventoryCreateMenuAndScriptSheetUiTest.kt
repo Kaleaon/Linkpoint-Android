@@ -293,6 +293,8 @@ class InventoryCreateMenuAndScriptSheetUiTest {
     fun folderActionSheetShowsScriptAndWearableCreationForWritableFolder() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
+        val previousState = host.session.state.value
+        setSessionState(host.session, ConnectionState.CONNECTED)
         val state = sampleState()
         setSessionInventory(host.session, state)
         val scriptsFolder = state.folders.getValue(scriptsFolderId)
@@ -302,58 +304,62 @@ class InventoryCreateMenuAndScriptSheetUiTest {
         var newBodyPartsFolder: UUID? = null
         var newSettingsFolder: UUID? = null
 
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                InventoryActionBottomSheet(
-                    target = InventoryTarget.Folder(scriptsFolder),
-                    inv = state,
-                    host = host,
-                    onDismiss = {},
-                    onPrimaryLandmarkTeleport = {},
-                    onPrimaryReadNotecard = {},
-                    onPreviewTexture = {},
-                    onEditNotecard = {},
-                    onNewNotecard = {},
-                    onNewScript = { newScriptFolder = it },
-                    onNewGesture = { newGestureFolder = it },
-                    onNewClothes = { newClothesFolder = it },
-                    onNewBodyParts = { newBodyPartsFolder = it },
-                    onNewSettings = { newSettingsFolder = it },
-                    onWearFolderOutfit = { _, _ -> },
-                    onOpenAttachmentPicker = {},
-                    onOutfitNotice = {},
-                    onOutfitError = {},
-                    onUnpackBox = {},
-                    onRezItem = {},
-                    onAddAnimationToAo = {},
-                    onCreateSubfolder = {},
-                    onRename = {},
-                    onMove = {},
-                    onCopy = {},
-                    onShare = {},
-                    onProperties = {},
-                    onCreateLink = {},
-                    onRestoreFromTrash = {},
-                    onMoveToTrash = {},
-                    onDeletePermanentlyRequest = {},
-                    onEmptyTrashRequest = {},
-                )
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryActionBottomSheet(
+                        target = InventoryTarget.Folder(scriptsFolder),
+                        inv = state,
+                        host = host,
+                        onDismiss = {},
+                        onPrimaryLandmarkTeleport = {},
+                        onPrimaryReadNotecard = {},
+                        onPreviewTexture = {},
+                        onEditNotecard = {},
+                        onNewNotecard = {},
+                        onNewScript = { newScriptFolder = it },
+                        onNewGesture = { newGestureFolder = it },
+                        onNewClothes = { newClothesFolder = it },
+                        onNewBodyParts = { newBodyPartsFolder = it },
+                        onNewSettings = { newSettingsFolder = it },
+                        onWearFolderOutfit = { _, _ -> },
+                        onOpenAttachmentPicker = {},
+                        onOutfitNotice = {},
+                        onOutfitError = {},
+                        onUnpackBox = {},
+                        onRezItem = {},
+                        onAddAnimationToAo = {},
+                        onCreateSubfolder = {},
+                        onRename = {},
+                        onMove = {},
+                        onCopy = {},
+                        onShare = {},
+                        onProperties = {},
+                        onCreateLink = {},
+                        onRestoreFromTrash = {},
+                        onMoveToTrash = {},
+                        onDeletePermanentlyRequest = {},
+                        onEmptyTrashRequest = {},
+                    )
+                }
             }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("inventory_sheet_new_notecard").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("inventory_sheet_new_script").performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.onNodeWithTag("inventory_sheet_new_gesture").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.onNodeWithTag("inventory_sheet_new_clothes").performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.onNodeWithTag("inventory_sheet_new_body_parts").performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.onNodeWithTag("inventory_sheet_new_settings").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performSemanticsAction(SemanticsActions.OnClick)
+
+            assertEquals(scriptsFolderId, newScriptFolder)
+            assertEquals(scriptsFolderId, newGestureFolder)
+            assertEquals(scriptsFolderId, newClothesFolder)
+            assertEquals(scriptsFolderId, newBodyPartsFolder)
+            assertEquals(scriptsFolderId, newSettingsFolder)
+        } finally {
+            setSessionState(host.session, previousState)
         }
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("inventory_sheet_new_notecard").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("inventory_sheet_new_script").performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.onNodeWithTag("inventory_sheet_new_gesture").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.onNodeWithTag("inventory_sheet_new_clothes").performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.onNodeWithTag("inventory_sheet_new_body_parts").performScrollTo().assertIsDisplayed().performSemanticsAction(SemanticsActions.OnClick)
-        composeRule.onNodeWithTag("inventory_sheet_new_settings").performScrollTo().assertIsDisplayed().assertHeightIsAtLeast(48.dp).performSemanticsAction(SemanticsActions.OnClick)
-
-        assertEquals(scriptsFolderId, newScriptFolder)
-        assertEquals(scriptsFolderId, newGestureFolder)
-        assertEquals(scriptsFolderId, newClothesFolder)
-        assertEquals(scriptsFolderId, newBodyPartsFolder)
-        assertEquals(scriptsFolderId, newSettingsFolder)
     }
 
     @Test

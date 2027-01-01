@@ -53,6 +53,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.ManualUuidDisclosure
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
@@ -200,6 +201,16 @@ fun AppearanceTexturePickerDialog(
     val cs = MaterialTheme.colorScheme
     val textureViewLocked = rememberRlvaTextureViewLocked(host)
     val slotLabel = wearableTextureSlotLabel(activeTextureSlot)
+    var showManualUuid by remember(activeTextureSlot) { mutableStateOf(false) }
+    val trimmedManualUuid = manualTextureUuid.trim()
+    val manualUuidError = if (
+        trimmedManualUuid.isNotEmpty() &&
+        runCatching { UUID.fromString(trimmedManualUuid) }.isFailure
+    ) {
+        stringResource(UiComponentsR.string.manual_uuid_error_invalid)
+    } else {
+        null
+    }
     ThemedDialog(
         title = stringResource(UiComponentsR.string.settings_outfits_appearance_pick_texture_title, slotLabel),
         onDismissRequest = onDismiss,
@@ -278,7 +289,7 @@ fun AppearanceTexturePickerDialog(
                         .fillMaxWidth()
                         .adaptiveDialogListHeight(
                             columnScope = this,
-                            unifiedScrollMaxHeight = 220.dp,
+                            unifiedScrollMaxHeight = 148.dp,
                         ),
                 ) {
                     items(inventoryTextures, key = { it.id }) { texItem ->
@@ -301,12 +312,6 @@ fun AppearanceTexturePickerDialog(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             },
-                            supportingContent = {
-                                Text(
-                                    texItem.assetId.toString().take(8),
-                                    style = MaterialTheme.typography.labelSmall,
-                                )
-                            },
                             modifier = Modifier.themedEnabledState(canEditTextures),
                             enabled = canEditTextures,
                             role = Role.Button,
@@ -318,17 +323,26 @@ fun AppearanceTexturePickerDialog(
                     }
                 }
             }
-            ThemedTextField(
-                value = manualTextureUuid,
-                onValueChange = { onManualTextureUuidChange(it.trim()) },
-                label = { Text(stringResource(UiComponentsR.string.settings_outfits_appearance_texture_uuid_label)) },
-                singleLine = true,
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("appearance_texture_uuid_input"),
-            )
+            ManualUuidDisclosure(
+                expanded = showManualUuid,
+                onExpandedChange = { showManualUuid = it },
+                hasError = manualUuidError != null,
+                toggleTestTag = "appearance_texture_manual_uuid_toggle",
+            ) {
+                ThemedTextField(
+                    value = manualTextureUuid,
+                    onValueChange = { onManualTextureUuidChange(it.trim()) },
+                    label = { Text(stringResource(UiComponentsR.string.settings_outfits_appearance_texture_uuid_label)) },
+                    isError = manualUuidError != null,
+                    errorMessage = manualUuidError,
+                    singleLine = true,
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("appearance_texture_uuid_input"),
+                )
+            }
         }
     }
 }

@@ -217,11 +217,6 @@ interface ViewerHostWorldNavigationDomain {
     fun saveFavoriteLandmarkOrder(orderedIds: List<UUID>)
     fun moveFavoriteLandmark(itemId: UUID, delta: Int): Boolean
     fun currentHostSlurl(): String
-    fun offerBatchTeleport(
-        recipientIds: Collection<UUID>,
-        message: String = "Join me",
-        onComplete: ((sentCount: Int) -> Unit)? = null,
-    )
     fun startTeleportRally(
         title: String,
         onlineTargets: List<Pair<UUID, String>>,
@@ -756,6 +751,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
     /** Launch a teleport on [scope] so dismissing a modal (e.g. Picks / Classifieds) does not cancel it. */
     override fun teleportToLocation(regionName: String, x: Float, y: Float, z: Float) {
         with(host) {
+            if (isGuestHandoffActive) return
             if (session.state.value != ConnectionState.CONNECTED) return
             val target = regionName.trim()
             if (target.isEmpty()) return
@@ -768,6 +764,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
     /** Launch a teleport to a saved recent location entry from the searchable dropdown. */
     override fun teleportToHistoryLocation(entry: TeleportHistoryEntry) {
         with(host) {
+            if (isGuestHandoffActive) return
             if (session.state.value != ConnectionState.CONNECTED) return
             scope.launch {
                 val _ = runCatching {
@@ -782,6 +779,7 @@ internal class ViewerHostWorldNavigationDomainImpl(
     /** Resolve [parcelId] via `ParcelInfoRequest` and teleport to it on [scope] when connected. */
     override fun teleportToParcel(parcelId: UUID) {
         with(host) {
+            if (isGuestHandoffActive) return
             if (session.state.value != ConnectionState.CONNECTED) return
             scope.launch {
                 try {
@@ -1398,14 +1396,6 @@ internal class ViewerHostWorldNavigationDomainImpl(
 
     override fun currentHostSlurl(): String = with(host) {
         teleportRallyController.currentHostSlurl()
-    }
-
-    override fun offerBatchTeleport(
-        recipientIds: Collection<UUID>,
-        message: String,
-        onComplete: ((sentCount: Int) -> Unit)?,
-    ) = with(host) {
-        teleportRallyController.offerBatchTeleport(recipientIds, message, onComplete)
     }
 
     override fun startTeleportRally(

@@ -4,6 +4,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -44,8 +47,10 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,7 +66,11 @@ import java.net.DatagramPacket
 import java.net.DatagramSocket
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.net.SocketTimeoutException
+import java.util.Locale
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.coroutines.CoroutineContext
 
 @RunWith(RobolectricTestRunner::class)
 class EstateTelehubDialogComposeRobolectricTest {
@@ -515,5 +524,280 @@ class EstateTelehubDialogComposeRobolectricTest {
             addBounds.right.value,
             2.0f,
         )
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun agentPositionFlow(session: ViewerSession): MutableStateFlow<Vec3?> {
+        val posField = ViewerSession::class.java.getDeclaredField("_agentPosition")
+        posField.isAccessible = true
+        return posField.get(session) as MutableStateFlow<Vec3?>
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun objectPropertiesFlow(session: ViewerSession): MutableStateFlow<Map<UUID, ObjectPropertiesInfo>> {
+        val propsField = ViewerSession::class.java.getDeclaredField("_objectProperties")
+        propsField.isAccessible = true
+        return propsField.get(session) as MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>
+    }
+
+    private fun clearSessionRequestedObjectProps(session: ViewerSession) {
+        val field = ViewerSession::class.java.getDeclaredField("requestedObjectProps")
+        field.isAccessible = true
+        val lruSet = field.get(session)
+        val clearMethod = lruSet.javaClass.getMethod("clear")
+        val _ = clearMethod.invoke(lruSet)
+    }
+
+    private fun drainNewObjectSelectPacketCount(
+        sock: DatagramSocket,
+        seenSequences: MutableSet<Int>,
+        timeoutMs: Int = 250,
+    ): Int {
+        val prevTimeout = sock.soTimeout
+        sock.soTimeout = timeoutMs
+        var count = 0
+        val buf = ByteArray(2048)
+        try {
+            while (true) {
+                val dp = DatagramPacket(buf, buf.size)
+                sock.receive(dp)
+                val pkt = PacketCodec.decode(dp.data, dp.length)
+                if (pkt.messageId == Msg.ObjectSelect && seenSequences.add(pkt.sequence)) {
+                    count++
+                }
+            }
+        } catch (_: SocketTimeoutException) {
+            // Expected once queue is drained.
+        } finally {
+            sock.soTimeout = prevTimeout
+        }
+        return count
+    }
+
+    @Test
+    fun subMeterMovementSkipsCandidateRebuildAndNullPositionHidesDistances() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val _ = configureSession(
+            session = app.host.session,
+            connected = true,
+            isEstateManager = true,
+            telehubState = TelehubState(loaded = true),
+            sceneObjects = listOf(
+                // Zulu Pad is closer (6 m), Alpha Fountain is farther (14 m) so distance vs name order flips.
+                SimObject(localId = 101L, fullId = landingPadId, position = Vec3(128f, 134f, 24f)),
+                SimObject(localId = 102L, fullId = fountainId, position = Vec3(142f, 128f, 24f)),
+            ),
+            objectProps = mapOf(
+                landingPadId to ObjectPropertiesInfo(objectId = landingPadId, name = "Zulu Pad"),
+                fountainId to ObjectPropertiesInfo(objectId = fountainId, name = "Alpha Fountain"),
+            ),
+            agentPos = Vec3(128.1f, 128.1f, 24.1f),
+        )
+
+        val computeCount = AtomicInteger(0)
+        val countingDispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                val _ = computeCount.incrementAndGet()
+                Dispatchers.Default.dispatch(context, block)
+            }
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                EstateTelehubDialog(
+                    host = app.host,
+                    isConnected = true,
+                    canManageEstate = true,
+                    disconnectedMsg = "Disconnected",
+                    onDismiss = {},
+                    onStatus = {},
+                    computeDispatcher = countingDispatcher,
+                )
+            }
+        }
+
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            computeCount.get() >= 1
+        }
+        composeRule.waitForIdle()
+        val initialCount = computeCount.get()
+        val _ = composeRule.onNodeWithText("Zulu Pad · 6 m").assertIsDisplayed()
+        val zuluDistanceBounds = composeRule.onNodeWithTag("estate_telehub_object_item_$landingPadId").getUnclippedBoundsInRoot()
+        val alphaDistanceBounds = composeRule.onNodeWithTag("estate_telehub_object_item_$fountainId").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected closer Zulu Pad (${zuluDistanceBounds.top}) above farther Alpha Fountain (${alphaDistanceBounds.top})",
+            zuluDistanceBounds.top < alphaDistanceBounds.top,
+        )
+
+        // Sub-meter jitter within the same 1.0 m cell must not trigger a candidate rebuild.
+        val posFlow = agentPositionFlow(app.host.session)
+        posFlow.value = Vec3(128.4f, 128.5f, 24.4f)
+        composeRule.waitForIdle()
+        posFlow.value = Vec3(128.9f, 128.9f, 24.9f)
+        composeRule.waitForIdle()
+        assertEquals(
+            "Sub-meter movement within the same 1.0 m cell must not rebuild nearby candidates",
+            initialCount,
+            computeCount.get(),
+        )
+
+        // Crossing a 1.0 m boundary triggers a rebuild with updated distances.
+        posFlow.value = Vec3(128.1f, 130.1f, 24.1f)
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            computeCount.get() > initialCount
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Zulu Pad · 4 m").assertIsDisplayed()
+
+        // Null agentPosition hides distances and falls back to locale-collated name order.
+        val beforeNullCount = computeCount.get()
+        posFlow.value = null
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            computeCount.get() > beforeNullCount
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithText("Alpha Fountain").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Zulu Pad").assertIsDisplayed()
+        val alphaNameBounds = composeRule.onNodeWithTag("estate_telehub_object_item_$fountainId").getUnclippedBoundsInRoot()
+        val zuluNameBounds = composeRule.onNodeWithTag("estate_telehub_object_item_$landingPadId").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected Alpha Fountain (${alphaNameBounds.top}) above Zulu Pad (${zuluNameBounds.top}) when agentPosition is null",
+            alphaNameBounds.top < zuluNameBounds.top,
+        )
+    }
+
+    @Test
+    fun requestObjectPropertiesFiresOncePerLocalIdAcrossRebuildsAndResetsOnDisconnect() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val objA = UUID.fromString("66666666-6666-6666-6666-666666666601")
+        val objB = UUID.fromString("66666666-6666-6666-6666-666666666602")
+        val objC = UUID.fromString("66666666-6666-6666-6666-666666666603")
+        val sock = configureSession(
+            session = app.host.session,
+            connected = true,
+            isEstateManager = true,
+            telehubState = TelehubState(loaded = true),
+            sceneObjects = listOf(
+                SimObject(localId = 201L, fullId = objA, position = Vec3(128f, 130f, 24f)),
+                SimObject(localId = 202L, fullId = objB, position = Vec3(128f, 134f, 24f)),
+                SimObject(localId = 203L, fullId = objC, position = Vec3(128f, 138f, 24f)),
+            ),
+            objectProps = emptyMap(),
+            agentPos = Vec3(128f, 128f, 24f),
+        )!!
+        clearSessionRequestedObjectProps(app.host.session)
+
+        val seenSequences = mutableSetOf<Int>()
+        var connectedState by mutableStateOf(true)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                EstateTelehubDialog(
+                    host = app.host,
+                    isConnected = connectedState,
+                    canManageEstate = true,
+                    disconnectedMsg = "Disconnected",
+                    onDismiss = {},
+                    onStatus = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Expected one ObjectSelect request per unnamed nearby candidate on initial load",
+            3,
+            drainNewObjectSelectPacketCount(sock, seenSequences),
+        )
+
+        // Clear session-level cache so any duplicate call from EstateTelehubDialog would emit a packet.
+        clearSessionRequestedObjectProps(app.host.session)
+
+        // Force candidate rebuilds via >1m movement and unrelated property update.
+        agentPositionFlow(app.host.session).value = Vec3(132f, 128f, 24f)
+        composeRule.waitForIdle()
+        val unrelatedId = UUID.fromString("77777777-7777-7777-7777-777777777777")
+        objectPropertiesFlow(app.host.session).value = mapOf(
+            unrelatedId to ObjectPropertiesInfo(objectId = unrelatedId, name = "Unrelated"),
+        )
+        composeRule.waitForIdle()
+        assertEquals(
+            "Expected deduplicated dialog set to suppress repeated requestObjectProperties calls",
+            0,
+            drainNewObjectSelectPacketCount(sock, seenSequences),
+        )
+
+        // Disconnect and reconnect must clear the remembered localId set and allow re-requesting.
+        connectedState = false
+        composeRule.waitForIdle()
+        clearSessionRequestedObjectProps(app.host.session)
+        connectedState = true
+        composeRule.waitForIdle()
+        assertEquals(
+            "Expected disconnect/reconnect to reset requested localId tracking",
+            3,
+            drainNewObjectSelectPacketCount(sock, seenSequences),
+        )
+    }
+
+    @Test
+    fun largeCandidateListComposesLazilyAndSupportsSearchFiltering() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val totalObjects = 200
+        val objects = ArrayList<SimObject>(totalObjects)
+        val props = HashMap<UUID, ObjectPropertiesInfo>(totalObjects)
+        val ids = ArrayList<UUID>(totalObjects)
+        for (i in 0 until totalObjects) {
+            val id = UUID(0x1000L, i.toLong() + 1L)
+            ids += id
+            objects += SimObject(
+                localId = 1_000L + i,
+                fullId = id,
+                position = Vec3(128f + i * 2f, 128f, 24.5f),
+            )
+            props[id] = ObjectPropertiesInfo(
+                objectId = id,
+                name = "Telehub Candidate %03d".format(Locale.US, i),
+            )
+        }
+
+        val _ = configureSession(
+            session = app.host.session,
+            connected = true,
+            isEstateManager = true,
+            telehubState = TelehubState(loaded = true),
+            sceneObjects = objects,
+            objectProps = props,
+            agentPos = Vec3(128f, 128f, 24.5f),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                EstateTelehubDialog(
+                    host = app.host,
+                    isConnected = true,
+                    canManageEstate = true,
+                    disconnectedMsg = "Disconnected",
+                    onDismiss = {},
+                    onStatus = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Nearest candidate is composed and visible; far-away candidate must not be eagerly composed.
+        val firstId = ids.first()
+        val lastId = ids.last()
+        val _ = composeRule.onNodeWithTag("estate_telehub_object_item_$firstId").assertIsDisplayed()
+        composeRule.onNodeWithTag("estate_telehub_object_item_$lastId").assertDoesNotExist()
+
+        // Filtering narrows the lazy list and brings the far-away candidate into view.
+        val _ = composeRule.onNodeWithTag("estate_telehub_object_search").performScrollTo()
+        composeRule.onNodeWithTag("estate_telehub_object_search").performTextInput("Candidate 199")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("estate_telehub_object_item_$lastId")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("estate_telehub_connect_btn").performScrollTo().assertIsEnabled()
     }
 }

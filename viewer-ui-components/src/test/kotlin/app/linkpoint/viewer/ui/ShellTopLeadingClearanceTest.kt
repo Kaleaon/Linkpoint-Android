@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
@@ -150,5 +151,227 @@ class ShellTopLeadingClearanceTest {
                 endPaddingDp = 12.dp,
             ),
         )
+    }
+
+    @Test
+    fun resolveCenteredOverlayTopClearanceDp_dropsIntersecting844To1024AndPreserves1280Baseline() {
+        val canopyOnly = ShellTopLeadingClearance(
+            heightDp = 80.dp,
+            occupiedWidthDp = 446.dp,
+            contentStartOffsetDp = 74.dp,
+            includesTopSafeArea = true,
+        )
+        val canopyWithAudio = canopyOnly.copy(heightDp = 128.dp)
+        val statusBarDp = 24.dp
+        val baseTopClearanceDp = 66.dp
+        val pillWidthDp = 300.dp
+
+        // Zero clearance is always a no-op.
+        assertEquals(
+            baseTopClearanceDp,
+            ShellTopLeadingClearance.Zero.resolveCenteredOverlayTopClearanceDp(
+                baseTopClearanceDp = baseTopClearanceDp,
+                topSafeAreaInsetDp = statusBarDp,
+                containerWidthDp = 844.dp,
+                centeredWidthDp = pillWidthDp,
+                clearanceGapDp = 8.dp,
+            ),
+        )
+
+        // Intersecting widths (844dp, 960dp, 1024dp) with ParcelAudioBar (104dp unconsumed + 8dp gap = 112dp).
+        for (viewportWidth in listOf(844.dp, 960.dp, 1024.dp)) {
+            assertEquals(
+                "Expected $viewportWidth viewport to clear ParcelAudioBar",
+                112.dp,
+                canopyWithAudio.resolveCenteredOverlayTopClearanceDp(
+                    baseTopClearanceDp = baseTopClearanceDp,
+                    topSafeAreaInsetDp = statusBarDp,
+                    containerWidthDp = viewportWidth,
+                    centeredWidthDp = pillWidthDp,
+                    clearanceGapDp = 8.dp,
+                ),
+            )
+        }
+
+        // Non-intersecting 1280dp viewport: centered 300dp pill starts at 490dp >= 446dp -> keeps 66dp baseline.
+        assertEquals(
+            baseTopClearanceDp,
+            canopyWithAudio.resolveCenteredOverlayTopClearanceDp(
+                baseTopClearanceDp = baseTopClearanceDp,
+                topSafeAreaInsetDp = statusBarDp,
+                containerWidthDp = 1280.dp,
+                centeredWidthDp = pillWidthDp,
+                clearanceGapDp = 8.dp,
+            ),
+        )
+
+        // Content-relative container (already offset by 74dp rail): 1280 - 74 = 1206dp, occupiedContentWidthDp = 372dp.
+        assertEquals(
+            baseTopClearanceDp,
+            canopyWithAudio.resolveCenteredOverlayTopClearanceDp(
+                baseTopClearanceDp = baseTopClearanceDp,
+                topSafeAreaInsetDp = statusBarDp,
+                containerWidthDp = 1206.dp,
+                centeredWidthDp = pillWidthDp,
+                clearanceGapDp = 8.dp,
+                useContentRelativeWidth = true,
+            ),
+        )
+        // Content-relative 960dp viewport (960 - 74 = 886dp): 300dp pill starts at 293dp < 372dp -> clears audio bar.
+        assertEquals(
+            112.dp,
+            canopyWithAudio.resolveCenteredOverlayTopClearanceDp(
+                baseTopClearanceDp = baseTopClearanceDp,
+                topSafeAreaInsetDp = statusBarDp,
+                containerWidthDp = 886.dp,
+                centeredWidthDp = pillWidthDp,
+                clearanceGapDp = 8.dp,
+                useContentRelativeWidth = true,
+            ),
+        )
+    }
+
+    @Test
+    fun resolveRegionalTopLeadingExclusionClampPx_handlesZeroIntersectionAndLtrRtlMirroring() {
+        val baseSafeTopPx = 24f
+        val clearanceTopPx = 128f
+        val occupiedWidthPx = 446f
+        val containerWidthPx = 1024f
+
+        // Zero clearance is a no-op.
+        assertEquals(
+            baseSafeTopPx,
+            resolveRegionalTopLeadingExclusionClampPx(
+                baseSafeTopPx = baseSafeTopPx,
+                overlayLeftPx = 100f,
+                overlayRightPx = 200f,
+                containerWidthPx = containerWidthPx,
+                leadingOccupiedWidthPx = 0f,
+                leadingClearanceTopPx = clearanceTopPx,
+                layoutDirection = LayoutDirection.Ltr,
+            ),
+            0.01f,
+        )
+
+        // LTR: upper-left intersects [0, 446] -> clamped to 128f; upper-right [600, 700] -> stays at 24f.
+        assertEquals(
+            clearanceTopPx,
+            resolveRegionalTopLeadingExclusionClampPx(
+                baseSafeTopPx = baseSafeTopPx,
+                overlayLeftPx = 100f,
+                overlayRightPx = 260f,
+                containerWidthPx = containerWidthPx,
+                leadingOccupiedWidthPx = occupiedWidthPx,
+                leadingClearanceTopPx = clearanceTopPx,
+                layoutDirection = LayoutDirection.Ltr,
+            ),
+            0.01f,
+        )
+        assertEquals(
+            baseSafeTopPx,
+            resolveRegionalTopLeadingExclusionClampPx(
+                baseSafeTopPx = baseSafeTopPx,
+                overlayLeftPx = 600f,
+                overlayRightPx = 760f,
+                containerWidthPx = containerWidthPx,
+                leadingOccupiedWidthPx = occupiedWidthPx,
+                leadingClearanceTopPx = clearanceTopPx,
+                layoutDirection = LayoutDirection.Ltr,
+            ),
+            0.01f,
+        )
+
+        // RTL: exclusion mirrors to [578, 1024]. Upper-left [100, 260] -> stays at 24f; upper-right [600, 760] -> 128f.
+        assertEquals(
+            baseSafeTopPx,
+            resolveRegionalTopLeadingExclusionClampPx(
+                baseSafeTopPx = baseSafeTopPx,
+                overlayLeftPx = 100f,
+                overlayRightPx = 260f,
+                containerWidthPx = containerWidthPx,
+                leadingOccupiedWidthPx = occupiedWidthPx,
+                leadingClearanceTopPx = clearanceTopPx,
+                layoutDirection = LayoutDirection.Rtl,
+            ),
+            0.01f,
+        )
+        assertEquals(
+            clearanceTopPx,
+            resolveRegionalTopLeadingExclusionClampPx(
+                baseSafeTopPx = baseSafeTopPx,
+                overlayLeftPx = 600f,
+                overlayRightPx = 760f,
+                containerWidthPx = containerWidthPx,
+                leadingOccupiedWidthPx = occupiedWidthPx,
+                leadingClearanceTopPx = clearanceTopPx,
+                layoutDirection = LayoutDirection.Rtl,
+            ),
+            0.01f,
+        )
+    }
+
+    @Test
+    fun computeRadialMenuAnchor_clampsLeadingPicksBelowCanopyWhileKeepingTrailingPicksAtTopEdge() {
+        val marginPx = 115f
+        val safeTopPx = 24f
+        val clearanceTopPx = 128f
+        val occupiedWidthPx = 446f
+        val viewportWidthPx = 1024f
+        val viewportHeightPx = 600f
+
+        // LTR upper-left pick intersects [0, 446] -> centerY clamps to 128 + 115 = 243f.
+        val (_, ltrLeadingY) = computeRadialMenuAnchor(
+            tapXPx = 200f,
+            tapYPx = 40f,
+            viewportWidthPx = viewportWidthPx,
+            viewportHeightPx = viewportHeightPx,
+            marginPx = marginPx,
+            safeTopPx = safeTopPx,
+            layoutDirection = LayoutDirection.Ltr,
+            topLeadingClearanceWidthPx = occupiedWidthPx,
+            topLeadingClearanceHeightPx = clearanceTopPx,
+        )
+        assertEquals(clearanceTopPx + marginPx, ltrLeadingY, 0.01f)
+
+        // LTR upper-right pick [750 - 115 = 635, 865] clears [0, 446] -> centerY stays at 24 + 115 = 139f.
+        val (_, ltrTrailingY) = computeRadialMenuAnchor(
+            tapXPx = 750f,
+            tapYPx = 40f,
+            viewportWidthPx = viewportWidthPx,
+            viewportHeightPx = viewportHeightPx,
+            marginPx = marginPx,
+            safeTopPx = safeTopPx,
+            layoutDirection = LayoutDirection.Ltr,
+            topLeadingClearanceWidthPx = occupiedWidthPx,
+            topLeadingClearanceHeightPx = clearanceTopPx,
+        )
+        assertEquals(safeTopPx + marginPx, ltrTrailingY, 0.01f)
+
+        // RTL mirrors: upper-right pick clamps to 243f, upper-left pick stays at 139f.
+        val (_, rtlLeadingY) = computeRadialMenuAnchor(
+            tapXPx = 750f,
+            tapYPx = 40f,
+            viewportWidthPx = viewportWidthPx,
+            viewportHeightPx = viewportHeightPx,
+            marginPx = marginPx,
+            safeTopPx = safeTopPx,
+            layoutDirection = LayoutDirection.Rtl,
+            topLeadingClearanceWidthPx = occupiedWidthPx,
+            topLeadingClearanceHeightPx = clearanceTopPx,
+        )
+        assertEquals(clearanceTopPx + marginPx, rtlLeadingY, 0.01f)
+
+        val (_, rtlTrailingY) = computeRadialMenuAnchor(
+            tapXPx = 200f,
+            tapYPx = 40f,
+            viewportWidthPx = viewportWidthPx,
+            viewportHeightPx = viewportHeightPx,
+            marginPx = marginPx,
+            safeTopPx = safeTopPx,
+            layoutDirection = LayoutDirection.Rtl,
+            topLeadingClearanceWidthPx = occupiedWidthPx,
+            topLeadingClearanceHeightPx = clearanceTopPx,
+        )
+        assertEquals(safeTopPx + marginPx, rtlTrailingY, 0.01f)
     }
 }

@@ -174,6 +174,7 @@ interface ViewerHostRuntimeApi {
     val documentAudioReader: DocumentAudioReaderController
     val lastDisconnectNotice: MutableStateFlow<DisconnectNotice?>
     val rentLeaseStore: app.linkpoint.viewer.data.RentLeaseStore
+    val tenantLeaseStore: app.linkpoint.viewer.data.TenantLeaseStore
     val roleplayController: RoleplaySessionController
     val palette: MutableStateFlow<String>
     val showPropertyLines: MutableStateFlow<Boolean>
@@ -564,6 +565,9 @@ internal class ViewerHostRuntime(
     internal var rentLeaseStoreRef: RentLeaseStore? = null
 
     @Volatile
+    internal var tenantLeaseStoreRef: TenantLeaseStore? = null
+
+    @Volatile
     internal var studioLocalAssetStoreRef: StudioLocalAssetStore? = null
 
     @Volatile
@@ -764,6 +768,21 @@ internal class ViewerHostRuntime(
                 prefs.loadGroupChatMuteRules(gridScope = gridScope, nowMs = nowMs)
             }
         },
+        keywordConfigLoader = { accountScope ->
+            with(host) {
+                val profile = companionSessionManagerRef?.profileFor(accountScope)
+                if (profile != null) {
+                    prefs.loadKeywordAlertConfig(prefs.canonicalAccountScope(profile.gridKey, profile.residentName))
+                } else {
+                    null
+                }
+            }
+        },
+        avatarNameFallbackProvider = { accountScope ->
+            with(host) {
+                companionSessionManagerRef?.profileFor(accountScope)?.residentName
+            }
+        },
     )
 
     /** Standalone, project-scoped disk-backed Local Texture store persisted across sessions. */
@@ -889,6 +908,10 @@ internal class ViewerHostRuntime(
     override val rentLeaseStore = RentLeaseStore(
         rootDir = File(app.filesDir, RentLeaseStore.DIRECTORY_NAME),
     ).also { rentLeaseStoreRef = it }
+
+    override val tenantLeaseStore = TenantLeaseStore(
+        rootDir = File(app.filesDir, TenantLeaseStore.DIRECTORY_NAME),
+    ).also { tenantLeaseStoreRef = it }
 
     override val roleplayController = createViewerHostRoleplayController(this)
 

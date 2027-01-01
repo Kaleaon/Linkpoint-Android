@@ -428,15 +428,21 @@ class ParcelAudioCacheResetTest {
     fun parcelAudioMediaContinuitySurvivesTransientPauseAndClearsOnStopOrMute() {
         val harness = createParcelHarness(musicVolume = 0.8f)
         try {
+            val sessionStateField = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
+
+            @Suppress("UNCHECKED_CAST")
+            val sessionState = sessionStateField.get(harness.session) as MutableStateFlow<app.linkpoint.core.model.ConnectionState>
+            sessionState.value = app.linkpoint.core.model.ConnectionState.CONNECTED
+
             harness.drainMain()
             assertTrue(harness.player.state.value.mediaContinuityActive)
             assertTrue(harness.player.state.value.isAnyStreamActive)
 
-            // Transient user pause via media controls keeps mediaContinuityActive true.
+            // Transient user pause via media controls keeps mediaContinuityActive true while CONNECTED.
             harness.player.pauseFromMediaControls()
             harness.drainMain()
             assertTrue(
-                "Transient media-control pause must retain mediaContinuityActive",
+                "Transient media-control pause must retain mediaContinuityActive while connected",
                 harness.player.state.value.mediaContinuityActive,
             )
 
@@ -796,6 +802,175 @@ class ParcelAudioCacheResetTest {
             assertTrue(harness.player.music.canReconnect)
             assertEquals(requestsBeforeReconnect + 1, harness.bridge.mediaRequestCount)
             assertEquals(1, harness.bridge.activeMediaTokens.size)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun parcelAudioPausedCustomStreamClearsContinuityOnOfflinePauseAndLogoutWhilePreservingUrl() {
+        val customUrl = "https://radio.example/offline-logout.mp3"
+        val harness = createParcelHarness(musicVolume = 0.8f, customMusicUrl = customUrl)
+        try {
+            val sessionStateField = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
+
+            @Suppress("UNCHECKED_CAST")
+            val sessionState = sessionStateField.get(harness.session) as MutableStateFlow<app.linkpoint.core.model.ConnectionState>
+
+            // 1. Offline (DISCONNECTED) custom radio playing -> mediaContinuityActive is true.
+            harness.drainMain()
+            assertTrue(harness.player.state.value.isAnyStreamActive)
+            assertTrue(harness.player.state.value.mediaContinuityActive)
+
+            // Pausing while already DISCONNECTED with no auto-reconnect drops mediaContinuityActive.
+            harness.player.pauseFromMediaControls()
+            harness.drainMain()
+            assertFalse(harness.player.state.value.isAnyStreamActive)
+            assertFalse(
+                "Pausing an offline custom radio stream while DISCONNECTED must drop mediaContinuityActive",
+                harness.player.state.value.mediaContinuityActive,
+            )
+
+            // 2. Resume while CONNECTED, then pause -> transient pause retains continuity in-world.
+            sessionState.value = app.linkpoint.core.model.ConnectionState.CONNECTED
+            harness.player.playFromMediaControls()
+            harness.drainMain()
+            assertTrue(harness.player.state.value.isAnyStreamActive)
+            assertTrue(harness.player.state.value.mediaContinuityActive)
+
+            harness.player.pauseFromMediaControls()
+            harness.drainMain()
+            assertFalse(harness.player.state.value.isAnyStreamActive)
+            assertTrue(harness.player.state.value.mediaContinuityActive)
+
+            // 3. Logout sequence: clearReconnectMediaContinuity + stopInactivePlaybackForLogout + LOGGING_OUT -> DISCONNECTED.
+            harness.player.clearReconnectMediaContinuity()
+            assertFalse(
+                "clearReconnectMediaContinuity must drop mediaContinuityActive when paused",
+                harness.player.state.value.mediaContinuityActive,
+            )
+            harness.player.stopInactivePlaybackForLogout()
+            sessionState.value = app.linkpoint.core.model.ConnectionState.LOGGING_OUT
+            harness.drainMain()
+            sessionState.value = app.linkpoint.core.model.ConnectionState.DISCONNECTED
+            harness.drainMain()
+
+            assertFalse(harness.player.state.value.mediaContinuityActive)
+            assertFalse(harness.player.state.value.isAnyStreamActive)
+            assertEquals(StreamStatus.IDLE, harness.player.state.value.music)
+            assertEquals(
+                "stopInactivePlaybackForLogout must preserve the saved custom radio URL",
+                customUrl,
+                harness.player.state.value.customMusicUrl,
+            )
+            assertTrue(harness.player.activeMediaSession == null)
+        } finally {
+            harness.close()
+        }
+    }
+
+    @Test
+    fun parcelAudioPausedCustomStreamRetainsContinuityDuringAutoReconnectAndClearsOnTerminalDisconnect() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = Prefs(context)
+        prefs.customMusicUrl = "https://radio.example/reconnect-paused.mp3"
+        val mainScheduler = TestCoroutineScheduler()
+        val mainDispatcher = StandardTestDispatcher(mainScheduler)
+        val ioDispatcher = StandardTestDispatcher(TestCoroutineScheduler())
+        val scope = CoroutineScope(SupervisorJob() + mainDispatcher)
+        val session = ViewerSession(UrlConnectionHttp(), scope)
+        val bridge = FakeFocusBridge()
+        val coordinator = AppAudioFocusCoordinator(bridge)
+        val settings = MutableStateFlow(
+            AudioSettings(
+                masterMuted = false,
+                masterVolume = 1.0f,
+                musicOn = true,
+                musicVolume = 0.8f,
+                mediaOn = true,
+                mediaVolume = 0.6f,
+            ),
+        )
+        val autoReconnectActive = MutableStateFlow(false)
+        val player = ParcelAudioPlayer(
+            context = context,
+            session = session,
+            prefs = prefs,
+            scope = scope,
+            settings = settings,
+            audioFocusCoordinator = coordinator,
+            mediaPlayerFactory = testMediaPlayerFactory(),
+            ioDispatcher = ioDispatcher,
+            mainDispatcher = mainDispatcher,
+            autoReconnectActive = autoReconnectActive,
+        )
+        try {
+            val sessionStateField = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
+            val snapshotActiveField = ViewerSession::class.java.getDeclaredField("_reconnectSnapshotActive").apply { isAccessible = true }
+
+            @Suppress("UNCHECKED_CAST")
+            val sessionState = sessionStateField.get(session) as MutableStateFlow<app.linkpoint.core.model.ConnectionState>
+
+            @Suppress("UNCHECKED_CAST")
+            val snapshotActive = snapshotActiveField.get(session) as MutableStateFlow<Boolean>
+
+            sessionState.value = app.linkpoint.core.model.ConnectionState.CONNECTED
+            mainScheduler.runCurrent()
+            assertTrue(player.state.value.mediaContinuityActive)
+
+            player.pauseFromMediaControls()
+            mainScheduler.runCurrent()
+            assertFalse(player.state.value.isAnyStreamActive)
+            assertTrue(player.state.value.mediaContinuityActive)
+
+            // Involuntary disconnect with auto-reconnect active retains paused continuity.
+            snapshotActive.value = true
+            autoReconnectActive.value = true
+            sessionState.value = app.linkpoint.core.model.ConnectionState.DISCONNECTED
+            mainScheduler.runCurrent()
+            assertTrue(
+                "Paused custom stream must retain mediaContinuityActive while auto-reconnecting",
+                player.state.value.mediaContinuityActive,
+            )
+
+            // Terminal disconnect drops reconnect continuity and clears paused mediaContinuityActive.
+            player.clearReconnectMediaContinuity()
+            assertFalse(
+                "Terminal disconnect must drop paused mediaContinuityActive immediately",
+                player.state.value.mediaContinuityActive,
+            )
+            snapshotActive.value = false
+            autoReconnectActive.value = false
+            mainScheduler.runCurrent()
+            assertFalse(player.state.value.mediaContinuityActive)
+        } finally {
+            player.release()
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun parcelAudioStopInactivePlaybackForLogoutPreservesActiveOfflineCustomStream() {
+        val harness = createParcelHarness(musicVolume = 0.8f)
+        try {
+            val sessionStateField = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
+
+            @Suppress("UNCHECKED_CAST")
+            val sessionState = sessionStateField.get(harness.session) as MutableStateFlow<app.linkpoint.core.model.ConnectionState>
+
+            sessionState.value = app.linkpoint.core.model.ConnectionState.CONNECTED
+            harness.drainMain()
+            assertTrue(harness.player.state.value.isAnyStreamActive)
+            assertTrue(harness.player.state.value.mediaContinuityActive)
+
+            // Active stream must survive stopInactivePlaybackForLogout and DISCONNECTED transition.
+            harness.player.clearReconnectMediaContinuity()
+            harness.player.stopInactivePlaybackForLogout()
+            sessionState.value = app.linkpoint.core.model.ConnectionState.DISCONNECTED
+            harness.drainMain()
+
+            assertTrue(harness.player.state.value.isAnyStreamActive)
+            assertTrue(harness.player.state.value.mediaContinuityActive)
         } finally {
             harness.close()
         }

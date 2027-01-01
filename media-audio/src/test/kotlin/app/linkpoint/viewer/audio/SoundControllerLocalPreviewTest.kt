@@ -170,7 +170,7 @@ class SoundControllerLocalPreviewTest {
     }
 
     private class ReadySoundAssets(private val readyIds: MutableSet<UUID> = mutableSetOf()) : SoundAssets {
-        override fun request(soundId: UUID) = Unit
+        override fun request(soundId: UUID): Boolean = true
         override fun isReady(soundId: UUID): Boolean = soundId in readyIds
     }
 

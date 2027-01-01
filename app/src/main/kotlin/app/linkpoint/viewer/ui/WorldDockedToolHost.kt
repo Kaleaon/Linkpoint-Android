@@ -350,6 +350,8 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                 onSelectGroupOverride = { poserSelectedGroup = it },
                                 selectedBoneOverride = poserSelectedBone,
                                 onSelectBoneOverride = { poserSelectedBone = it },
+                                ikModeOverride = poserIkMode,
+                                onIkModeChangeOverride = { poserIkMode = it },
                                 modifier = Modifier.fillMaxWidth(),
                             )
 

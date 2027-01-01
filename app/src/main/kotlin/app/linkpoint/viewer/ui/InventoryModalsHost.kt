@@ -48,38 +48,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-internal data class InventoryMutationGateState(
-    val isConnected: Boolean = true,
-    val isBusy: Boolean = false,
-) {
-    val canMutate: Boolean
-        get() = isConnected && !isBusy
-}
-
-@Composable
-internal fun InventoryMutationGateState.statusMessage(): String? = when {
-    !isConnected -> stringResource(R.string.inventory_mutation_offline_notice)
-    isBusy -> stringResource(R.string.inventory_mutation_busy_notice)
-    else -> null
-}
-
-@Composable
-internal fun InventoryMutationGateNotice(
-    gateState: InventoryMutationGateState,
-    modifier: Modifier = Modifier,
-) {
-    val message = gateState.statusMessage() ?: return
-    Text(
-        text = message,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier
-            .fillMaxWidth()
-            .linkpointPoliteStatus()
-            .testTag("inventory_mutation_gate_notice"),
-    )
-}
-
 @Composable
 internal fun InventoryScreenModalsHost(
     host: ViewerHost,
@@ -1665,8 +1633,9 @@ private fun InventoryPreviewAndEditorModalsHost(
                     )
                 },
                 onDetachWornItem = { entry, pointName ->
-                    val res = if (entry.localId != null && inv.findItem(entry.itemId) == null) {
-                        host.session.detachWornObjectResult(entry.localId!!, pointName)
+                    val localId = entry.localId
+                    val res = if (localId != null && (entry.isTemporary || inv.findItem(entry.itemId) == null)) {
+                        host.session.detachWornObjectResult(localId, pointName)
                     } else {
                         host.session.detachInventoryItemResult(entry.itemId, pointName)
                     }
