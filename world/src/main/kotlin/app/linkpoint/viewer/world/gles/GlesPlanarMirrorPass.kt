@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.PlanarMirrorBindingState
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.ResolvedPlanarMirror
+import app.linkpoint.viewer.world.canReuseDeferredPlanarMirror
 import app.linkpoint.viewer.world.shared.LocalProbeCullingVolume
 import kotlin.math.floor
 import kotlin.math.ln
@@ -82,6 +83,9 @@ internal class GlesPlanarMirrorPass(
 
     /** Number of consecutive reuse frames since the last full mirror FBO redraw. */
     val framesSinceRedraw: Int get() = framesSinceLastRedraw
+
+    /** Local ID of the mirror prim currently captured in the cached target, or `null`. */
+    val lastRenderedMirrorLocalId: Long? get() = lastMirrorLocalId
 
     /** True when GPU resources are currently allocated. */
     val hasAllocatedTargets: Boolean get() = target.hasAllocatedTargets
@@ -182,6 +186,26 @@ internal class GlesPlanarMirrorPass(
             maxLod = maxLod,
         )
         return true
+    }
+
+    /**
+     * Reuse the cached mirror target when deferred by `OffscreenPassBudgetArbiter` ONLY if it
+     * matches [activeMirror]. When uncached or belonging to a different mirror ID, unbinds the
+     * active mirror without releasing or invalidating allocated FBO targets.
+     */
+    fun reuseDeferredCachedTarget(activeMirror: ResolvedPlanarMirror): Boolean {
+        if (!isEs3 || !canReuseDeferredPlanarMirror(
+                hasValidTarget = hasValidCachedTarget,
+                renderedMirrorLocalId = lastMirrorLocalId,
+                visibleMirrorLocalId = activeMirror.localId,
+            )
+        ) {
+            renderedThisFrame = false
+            reusedThisFrame = false
+            val _ = bindingState.update(texture = null, mirrorMatrix = null, activeMirrorLocalId = null)
+            return false
+        }
+        return reuseCachedTarget(activeMirror)
     }
 
     /** Clear per-frame readiness, invalidate cached temporal state, and unbind active mirror when skipped. */

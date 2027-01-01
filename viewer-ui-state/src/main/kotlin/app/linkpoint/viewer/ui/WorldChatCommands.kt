@@ -41,6 +41,7 @@ sealed class SlashCommandAction {
     data class FollowResident(val query: String) : SlashCommandAction()
     data object StopAutoPilot : SlashCommandAction()
     data class LookAtResident(val query: String) : SlashCommandAction()
+    data object LookAtLastChatter : SlashCommandAction()
     data class SetDrawDistance(val meters: Float) : SlashCommandAction()
     data class SetClientAo(val mode: AoCommandMode) : SlashCommandAction()
     data object ClearChat : SlashCommandAction()

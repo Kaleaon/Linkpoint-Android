@@ -22,7 +22,7 @@ import app.linkpoint.core.model.PathfindingLinksetUseType
 import app.linkpoint.core.model.PathfindingWalkability
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.scene.SimObject
-import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.BaseTestViewerHostApp
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
@@ -52,7 +52,7 @@ class BuildStudioPathfindingComposeRobolectricTest {
 
     @Test
     fun featuresTabDisplaysAndSavesPathfindingLinksetTypeForModifiableRootObject() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val selected = SimObject(localId = 42L, fullId = objectId, parentId = 0L)
         val inspectInfo = ObjectInspectInfo(
             objectId = objectId,
@@ -123,7 +123,7 @@ class BuildStudioPathfindingComposeRobolectricTest {
 
     @Test
     fun featuresTabShowsUnavailableWhenPathfindingCapabilityMissing() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val selected = SimObject(localId = 42L, fullId = objectId, parentId = 0L)
         val backend = LiveSessionBuildBackend(app.host.session, "Disconnected")
 
@@ -152,7 +152,7 @@ class BuildStudioPathfindingComposeRobolectricTest {
 
     @Test
     fun featuresTabShowsReadOnlyStateWhenNavMeshPermissionMissing() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val selected = SimObject(localId = 42L, fullId = objectId, parentId = 0L)
         val inspectInfo = ObjectInspectInfo(
             objectId = objectId,

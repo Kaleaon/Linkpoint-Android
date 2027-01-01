@@ -14,7 +14,7 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceSessionState
-import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.BaseTestViewerHostApp
 import app.linkpoint.viewer.ViewerService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -376,7 +376,7 @@ class VoiceTelecomBackgroundMicPromotionTest {
     @Test
     @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
     fun `ViewerHost background Telecom answer promotes microphone without launching activity and foreground return recovers from OS rejection`() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
         val sessionStateField = host.session.javaClass.getDeclaredField("_state")
         sessionStateField.isAccessible = true
@@ -501,7 +501,7 @@ class VoiceTelecomBackgroundMicPromotionTest {
     @Test
     @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
     fun `ViewerHost background Telecom answer failing into FAILED demotes microphone, clears hold on repeated failures, and blocks later background promotion`() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
         val sessionStateField = host.session.javaClass.getDeclaredField("_state")
         sessionStateField.isAccessible = true
@@ -619,7 +619,7 @@ class VoiceTelecomBackgroundMicPromotionTest {
     @Test
     @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
     fun `ViewerHost foreground service collector clears Telecom promotion hold on post-accept FAILED unless continuity is active`() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
         val sessionStateField = host.session.javaClass.getDeclaredField("_state")
         sessionStateField.isAccessible = true
@@ -751,7 +751,7 @@ class VoiceTelecomBackgroundMicPromotionTest {
 
     @Test
     fun `Main-thread accept promotes microphone synchronously while notificationIoDispatcher is gated`() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
         val nm = app.getSystemService(NotificationManager::class.java)!!
         val shadowNm = shadowOf(nm)
@@ -857,7 +857,7 @@ class VoiceTelecomBackgroundMicPromotionTest {
     @Test
     @LooperMode(LooperMode.Mode.INSTRUMENTATION_TEST)
     fun `Background Telecom accept promotes microphone while notificationIoDispatcher is gated and does not regress on delayed IO dismissal`() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
         val nm = app.getSystemService(NotificationManager::class.java)!!
         val shadowNm = shadowOf(nm)

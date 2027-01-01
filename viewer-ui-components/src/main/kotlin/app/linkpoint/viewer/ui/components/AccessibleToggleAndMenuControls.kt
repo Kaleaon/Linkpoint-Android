@@ -860,6 +860,7 @@ fun ThemedExpandableRow(
     horizontalArrangement: Arrangement.Horizontal = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     interactionSource: MutableInteractionSource? = null,
+    sound: UiInteractionSound? = if (!expanded) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF,
     content: @Composable RowScope.() -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -895,6 +896,7 @@ fun ThemedExpandableRow(
                 enabled = enabled,
                 onClickLabel = onClickLabel,
                 role = role,
+                sound = sound,
                 onClick = onClick,
             )
             .padding(contentPadding),

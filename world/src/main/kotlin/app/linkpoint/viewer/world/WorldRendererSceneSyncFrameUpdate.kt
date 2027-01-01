@@ -55,8 +55,11 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
         if (activeRegionHandle != lastFreezeRegionHandle) {
             val previousFreezeRegion = lastFreezeRegionHandle
             lastFreezeRegionHandle = activeRegionHandle
-            if (previousFreezeRegion != 0L && freezeFrameEnabled) {
-                freezeFrameEnabled = false
+            if (previousFreezeRegion != 0L) {
+                cameraRig.resetMotionDamping()
+                if (freezeFrameEnabled) {
+                    freezeFrameEnabled = false
+                }
             }
         }
         val frozen = freezeFrameEnabled
@@ -125,7 +128,12 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             avatarHeadingRad = avatarHeadingRad,
         )
         val _ = cameraRig.stepCameraRail(dt)
-        val pose = cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)
+        val pose = cameraRig.resolveMono(
+            avatarPos = avatarPos,
+            avatarEyeHeight = eyeHeight,
+            dtSeconds = dt,
+            terrainHeightAt = terrainHeightSampler,
+        )
         lastCameraPose = pose
         onCameraPoseUpdated?.invoke(pose)
         onSpatialPoseUpdated?.invoke(pose, avatarPos)

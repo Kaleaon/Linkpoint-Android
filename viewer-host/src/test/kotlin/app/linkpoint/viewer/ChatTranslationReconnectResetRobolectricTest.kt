@@ -113,7 +113,7 @@ class ChatTranslationReconnectResetRobolectricTest {
 
     @Test
     fun cancelLoginResetsChatTranslationSessionState() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
         val stub = installStubEngine(host.chatTranslationController)
 
@@ -131,7 +131,7 @@ class ChatTranslationReconnectResetRobolectricTest {
 
     @Test
     fun kickedDisconnectNoticeResetsChatTranslationSessionState() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
         val stub = installStubEngine(host.chatTranslationController)
 
@@ -166,7 +166,7 @@ class ChatTranslationReconnectResetRobolectricTest {
 
     @Test
     fun disablingAutoReconnectWhileDisconnectedResetsChatTranslationSessionState() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
         val stub = installStubEngine(host.chatTranslationController)
         assertEquals(ConnectionState.DISCONNECTED, host.session.state.value)

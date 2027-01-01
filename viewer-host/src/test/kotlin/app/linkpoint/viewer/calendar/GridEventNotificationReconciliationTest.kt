@@ -3,7 +3,6 @@ package app.linkpoint.viewer.calendar
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.LoginEventNotification
-import app.linkpoint.viewer.TestLinkpointApp
 import kotlinx.serialization.json.JsonObject
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -23,7 +22,7 @@ class GridEventNotificationReconciliationTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
-    private lateinit var app: TestLinkpointApp
+    private lateinit var app: android.app.Application
 
     @Before
     fun setUp() {
