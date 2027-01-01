@@ -163,6 +163,7 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             localProbeCapturePass.destroy()
             reflections.destroy(engine, scene) // destroys the skybox (flat or cubemap), then its texture
             cubemapGgxPrefilterPass.destroy()
+            unbindAndReleaseProjectorGoboAtlas()
             val arLayerFlushed = arCoreSceneLayer?.destroy() ?: true
             arCoreSceneLayer = null
             arCoreEglBridge?.release()
@@ -223,7 +224,6 @@ internal fun WorldRenderer.destroyWorldRenderer() {
             planarMirrorPass.destroy()
             waterPlanarReflectionPass.destroy()
             projectorShadowPass.destroy()
-            projectorGoboAtlasPass.destroy()
             gpuTextures.destroy()
             pendingHdrCapture.getAndSet(null)?.let { req ->
                 req.cancelled.set(true)

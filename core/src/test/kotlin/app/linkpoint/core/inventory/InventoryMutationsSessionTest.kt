@@ -8916,4 +8916,104 @@ class InventoryMutationsSessionTest {
             }
         }
     }
+
+    @Test
+    fun renameInventoryItemAndFolderRejectTrashedEntriesWithoutNetworkOrStateMutation(): Unit = runBlocking {
+        FakeSim().use { sim ->
+            val scope = liveIoTestScope()
+            try {
+                val calls = CopyOnWriteArrayList<RecordedHttpCall>()
+                val http = buildTestHttp(includeAis = true, calls = calls)
+                val session = ViewerSession(http, scope, endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+                session.connect(buildLogin(sim, "https://sim.test/seed"))
+                try {
+                    val _ = session.capabilities.awaitStateValue(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] }
+
+                    val trashedSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000901")
+                    val nestedTrashedSubfolderId = UUID.fromString("00000000-0000-4000-8000-000000000902")
+                    val directTrashItemId = UUID.fromString("10000000-0000-4000-8000-000000000901")
+                    val nestedTrashItemId = UUID.fromString("10000000-0000-4000-8000-000000000902")
+
+                    val directTrashItem = InventoryItem(
+                        id = directTrashItemId,
+                        parentId = trashId,
+                        name = "Trashed Notecard",
+                        assetType = 7,
+                        invType = 7,
+                        description = "",
+                        assetId = UUID.fromString("20000000-0000-4000-8000-000000000901"),
+                        ownerMask = InventoryPermissions.PERM_ALL,
+                    )
+                    val nestedTrashItem = InventoryItem(
+                        id = nestedTrashItemId,
+                        parentId = nestedTrashedSubfolderId,
+                        name = "Nested Trashed Notecard",
+                        assetType = 7,
+                        invType = 7,
+                        description = "",
+                        assetId = UUID.fromString("20000000-0000-4000-8000-000000000902"),
+                        ownerMask = InventoryPermissions.PERM_ALL,
+                    )
+
+                    val invField = ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }
+
+                    @Suppress("UNCHECKED_CAST")
+                    val invFlow = invField.get(session) as kotlinx.coroutines.flow.MutableStateFlow<app.linkpoint.core.model.InventoryState>
+                    invFlow.value = invFlow.value.copy(
+                        folders = invFlow.value.folders + mapOf(
+                            trashedSubfolderId to InventoryFolder(trashedSubfolderId, trashId, "Trashed Subfolder", -1, 1),
+                            nestedTrashedSubfolderId to InventoryFolder(nestedTrashedSubfolderId, trashedSubfolderId, "Nested Trashed Subfolder", -1, 1),
+                        ),
+                        items = invFlow.value.items + mapOf(
+                            trashId to listOf(directTrashItem),
+                            nestedTrashedSubfolderId to listOf(nestedTrashItem),
+                        ),
+                        loaded = invFlow.value.loaded + setOf(trashId, trashedSubfolderId, nestedTrashedSubfolderId),
+                    )
+
+                    val beforeSnapshot = session.inventory.value
+                    calls.clear()
+                    sim.received.clear()
+
+                    val directItemErr = assertThrows(IllegalArgumentException::class.java) {
+                        runBlocking { session.renameInventoryItemAsync(directTrashItemId, "Renamed Direct Trash Item") }
+                    }
+                    assertTrue(directItemErr.message.orEmpty().contains("Trash", ignoreCase = true))
+
+                    val nestedItemErr = assertThrows(IllegalArgumentException::class.java) {
+                        runBlocking { session.renameInventoryItemAsync(nestedTrashItemId, "Renamed Nested Trash Item") }
+                    }
+                    assertTrue(nestedItemErr.message.orEmpty().contains("Trash", ignoreCase = true))
+
+                    val trashedFolderErr = assertThrows(IllegalArgumentException::class.java) {
+                        runBlocking { session.renameInventoryFolderAsync(trashedSubfolderId, "Renamed Trash Subfolder") }
+                    }
+                    assertTrue(trashedFolderErr.message.orEmpty().contains("Trash", ignoreCase = true))
+
+                    val nestedFolderErr = assertThrows(IllegalArgumentException::class.java) {
+                        runBlocking { session.renameInventoryFolderAsync(nestedTrashedSubfolderId, "Renamed Nested Trash Subfolder") }
+                    }
+                    assertTrue(nestedFolderErr.message.orEmpty().contains("Trash", ignoreCase = true))
+
+                    val result = session.renameInventoryFolderResult(trashedSubfolderId, "Renamed Trash Subfolder Result")
+                    assertTrue("renameInventoryFolderResult must fail for trashed subfolder, got $result", result is OutfitActionResult.Failed)
+                    assertTrue((result as OutfitActionResult.Failed).reason.contains("Trash", ignoreCase = true))
+
+                    assertEquals("Rejected Trash renames must not modify local inventory state", beforeSnapshot, session.inventory.value)
+                    assertTrue("Rejected Trash renames must not issue AIS/HTTP calls, got: $calls", calls.isEmpty())
+                    assertTrue(
+                        "Rejected Trash renames must not issue UDP rename packets",
+                        sim.received.none {
+                            it == Msg.UpdateInventoryItem ||
+                                it == Msg.UpdateInventoryFolder
+                        },
+                    )
+                } finally {
+                    session.logout()
+                }
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
 }

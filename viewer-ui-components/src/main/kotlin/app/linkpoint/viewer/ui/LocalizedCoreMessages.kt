@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import app.linkpoint.core.GuestHandoffBlockedAction
 import app.linkpoint.core.login.LoginFailureReason
 import app.linkpoint.core.model.CofSyncFailureKind
 import app.linkpoint.core.model.CurrentOutfitItemAction
@@ -874,6 +875,20 @@ fun SessionNoticeReason.toSpec(locale: Locale = Locale.getDefault()): LocalizedM
 
     SessionNoticeReason.GesturesDisabled ->
         LocalizedStringSpec(UiComponentsR.string.core_notice_gestures_disabled)
+
+    is SessionNoticeReason.GuestHandoffBlocked -> LocalizedStringSpec(
+        when (action) {
+            GuestHandoffBlockedAction.PAYMENT -> UiComponentsR.string.core_notice_guest_handoff_blocked_payment
+            GuestHandoffBlockedAction.LOCAL_CHAT -> UiComponentsR.string.core_notice_guest_handoff_blocked_local_chat
+            GuestHandoffBlockedAction.INSTANT_MESSAGE -> UiComponentsR.string.core_notice_guest_handoff_blocked_instant_message
+            GuestHandoffBlockedAction.GROUP_CHAT -> UiComponentsR.string.core_notice_guest_handoff_blocked_group_chat
+            GuestHandoffBlockedAction.CONFERENCE_CHAT -> UiComponentsR.string.core_notice_guest_handoff_blocked_conference_chat
+            GuestHandoffBlockedAction.INVENTORY_MUTATION -> UiComponentsR.string.core_notice_guest_handoff_blocked_inventory_mutation
+            GuestHandoffBlockedAction.SOCIAL_MUTATION -> UiComponentsR.string.core_notice_guest_handoff_blocked_social_mutation
+            GuestHandoffBlockedAction.TELEPORT -> UiComponentsR.string.core_notice_guest_handoff_blocked_teleport
+            GuestHandoffBlockedAction.BUILD_MUTATION -> UiComponentsR.string.core_notice_guest_handoff_blocked_build_mutation
+        },
+    )
 
     is SessionNoticeReason.Generic ->
         LocalizedStringSpec(UiComponentsR.string.core_notice_generic_detail, listOf(detail))

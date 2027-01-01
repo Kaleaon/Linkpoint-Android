@@ -45,6 +45,7 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.util.UUID
 
@@ -67,9 +68,9 @@ internal fun InventoryScreenModalsHost(
     clearActiveSelection: () -> Unit,
     clearSearchAndFilters: () -> Unit,
     applyFindOriginalResolution: (FindOriginalResolution) -> Unit,
-    runMutation: (String, suspend () -> Unit) -> Unit,
+    runMutation: (String, suspend () -> Unit) -> Job?,
     runReversibleMutation: (String, InventoryUndoCommand, String, suspend () -> Unit) -> Unit = { label, _, _, block ->
-        runMutation(label, block)
+        val _ = runMutation(label, block)
     },
     onPasteClipboard: (InventoryFolder) -> Unit,
     onPasteClipboardAsLink: (InventoryFolder) -> Unit,
@@ -135,7 +136,7 @@ internal fun InventoryScreenModalsHost(
             onNewScript = { folderId ->
                 if (!mutationGate.canMutate) return@InventoryCreateMenuHost
                 createMenuStateHolder.value = null
-                runMutation("create script") {
+                val _ = runMutation("create script") {
                     val created = host.session.createScriptAsync(folderId = folderId)
                     if (host.rlvaEnabled.value && !host.session.rlva.canViewScript()) {
                         outfitNotice = ctx.getString(R.string.core_notice_rlva_viewscript_restricted)
@@ -158,7 +159,7 @@ internal fun InventoryScreenModalsHost(
             onCreateWearable = { folderId, wearableType ->
                 if (!mutationGate.canMutate) return@InventoryCreateMenuHost
                 createMenuStateHolder.value = null
-                runMutation("create ${wearableType.label}") {
+                val _ = runMutation("create ${wearableType.label}") {
                     val created = host.session.createWearableAsync(
                         wearableType = wearableType,
                         folderId = folderId,
@@ -169,7 +170,7 @@ internal fun InventoryScreenModalsHost(
             onCreateSettings = { folderId, kind ->
                 if (!mutationGate.canMutate) return@InventoryCreateMenuHost
                 createMenuStateHolder.value = null
-                runMutation(kind.mutationLabel) {
+                val _ = runMutation(kind.mutationLabel) {
                     val nowSeconds = System.currentTimeMillis() / 1000.0
                     val sample = host.session.environment.value.sample(nowSeconds)
                     val assetName = ctx.getString(kind.labelRes)
@@ -244,7 +245,7 @@ internal fun InventoryScreenModalsHost(
             clearActiveSelection = clearActiveSelection,
             clearSearchAndFilters = clearSearchAndFilters,
             applyFindOriginalResolution = applyFindOriginalResolution,
-            runMutation = runMutation,
+            runMutation = { label, block -> val _ = runMutation(label, block) },
             runReversibleMutation = runReversibleMutation,
             onPasteClipboard = onPasteClipboard,
             onPasteClipboardAsLink = onPasteClipboardAsLink,
@@ -367,6 +368,7 @@ internal fun InventoryScreenModalsHost(
             selectedTargets = selectedTargets,
             bulkCaps = bulkCaps,
             mutationGate = mutationGate,
+            runMutation = runMutation,
             runBulkOperation = runBulkOperation,
             runReversibleBulkOperation = runReversibleBulkOperation,
         )
@@ -383,7 +385,7 @@ private fun InventoryOrganizeDialogsHost(
     mutationGate: InventoryMutationGateState,
     trashId: UUID?,
     lostAndFoundId: UUID?,
-    runMutation: (String, suspend () -> Unit) -> Unit,
+    runMutation: (String, suspend () -> Unit) -> Job?,
     runReversibleMutation: (String, InventoryUndoCommand, String, suspend () -> Unit) -> Unit,
     folders: List<InventoryFolder>,
 ) {
@@ -430,7 +432,7 @@ private fun InventoryOrganizeDialogsHost(
                             } else if (assetId == null) {
                                 outfitNotice = ctx.getString(R.string.social_info_notice_invalid_settings_uuid)
                             } else {
-                                runMutation("apply parcel settings") {
+                                val _ = runMutation("apply parcel settings") {
                                     try {
                                         val applied = host.session.applySettingsAssetToGrid(assetId, parcelLocalId = targetParcelId)
                                         if (applied != null) {
@@ -525,7 +527,7 @@ private fun InventoryOrganizeDialogsHost(
                 onSave = { update ->
                     if (!mutationGate.canMutate) return@InventoryPropertiesSheet
                     propertiesFeedback = AsyncActionFeedback.Idle
-                    runMutation("save item properties") {
+                    val _ = runMutation("save item properties") {
                         try {
                             host.session.updateInventoryItemPropertiesAsync(latestItem.id, update)
                             propertiesItem = null
@@ -560,7 +562,7 @@ private fun InventoryOrganizeDialogsHost(
                             if (!mutationGate.canMutate) return@ThemedButton
                             val nameToCreate = newFolderName
                             createFolderParentId = null
-                            runMutation("create folder") {
+                            val _ = runMutation("create folder") {
                                 host.session.createInventoryFolderAsync(parentId, nameToCreate)
                             }
                         },
@@ -639,7 +641,7 @@ private fun InventoryOrganizeDialogsHost(
                                     renameBlock,
                                 )
                             } else {
-                                runMutation("rename", renameBlock)
+                                val _ = runMutation("rename", renameBlock)
                             }
                         },
                         enabled = mutationGate.canMutate && renameText.isNotBlank(),
@@ -725,7 +727,7 @@ private fun InventoryOrganizeDialogsHost(
                             moveBlock,
                         )
                     } else {
-                        runMutation("move", moveBlock)
+                        val _ = runMutation("move", moveBlock)
                     }
                 },
                 onDismiss = { movingTarget = null },
@@ -750,7 +752,7 @@ private fun InventoryOrganizeDialogsHost(
                     if (!mutationGate.canMutate) return@InventoryDestinationFolderPickerDialog
                     copyingTarget = null
                     val destLabel = dest.name.ifBlank { ctx.getString(R.string.inventory_picker_root_my_inventory) }
-                    runMutation("copy") {
+                    val _ = runMutation("copy") {
                         host.session.copyInventoryItemAsync(item.id, dest.id)
                         outfitNotice = ctx.getString(R.string.social_info_notice_copied_item, item.name, destLabel)
                     }
@@ -777,7 +779,7 @@ private fun InventoryOrganizeDialogsHost(
                     if (!mutationGate.canMutate) return@InventoryDestinationFolderPickerDialog
                     linkingTarget = null
                     val destLabel = dest.name.ifBlank { ctx.getString(R.string.inventory_picker_root_my_inventory) }
-                    runMutation("create link") {
+                    val _ = runMutation("create link") {
                         host.session.createInventoryLinkAsync(item.id, dest.id)
                         outfitNotice = ctx.getString(R.string.social_info_notice_created_link, item.name, destLabel)
                     }
@@ -822,7 +824,7 @@ private fun InventoryOrganizeDialogsHost(
                                 error = liveBlocker.toLocalizedMessage(ctx)
                                 return@ThemedButton
                             }
-                            runMutation("delete") {
+                            val _ = runMutation("delete") {
                                 when (target) {
                                     is InventoryTarget.Folder -> host.session.removeInventoryFolderAsync(target.folder.id)
                                     is InventoryTarget.Item -> host.session.removeInventoryItemAsync(target.item.id)
@@ -917,7 +919,7 @@ private fun InventoryOrganizeDialogsHost(
                                 error = liveBlocker.toLocalizedMessage(ctx)
                                 return@ThemedButton
                             }
-                            runMutation("empty Trash") {
+                            val _ = runMutation("empty Trash") {
                                 host.session.purgeInventoryFolderAsync(trashId)
                                 val removedTagIds = collectSubtreeEntryIds(
                                     state = prePurgeState,
@@ -1003,7 +1005,7 @@ private fun InventoryOrganizeDialogsHost(
                                 error = liveBlocker.toLocalizedMessage(ctx)
                                 return@ThemedButton
                             }
-                            runMutation("empty Lost and Found") {
+                            val _ = runMutation("empty Lost and Found") {
                                 host.session.purgeInventoryFolderAsync(lostAndFoundId)
                                 host.inventoryClipboard.value = InventoryClipboardPolicy.pruneOnFolderDeleted(
                                     prePurgeState,
@@ -1591,6 +1593,7 @@ private fun InventoryBulkActionDialogsHost(
     selectedTargets: List<InventoryTarget>,
     bulkCaps: InventoryBulkCapabilities,
     mutationGate: InventoryMutationGateState,
+    runMutation: (String, suspend () -> Unit) -> Job?,
     runBulkOperation: (String, String, Int, Boolean, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
     runReversibleBulkOperation: (
         String,
@@ -1631,6 +1634,7 @@ private fun InventoryBulkActionDialogsHost(
         bulkPastDeleted = bulkPastDeleted,
         bulkPastShared = bulkPastShared,
         bulkPastRestored = bulkPastRestored,
+        runMutation = runMutation,
         runBulkOperation = runBulkOperation,
         runReversibleBulkOperation = runReversibleBulkOperation,
     )

@@ -161,6 +161,11 @@
     <string name="wear_off_wrist_away_tap_to_disable">Нажмите, чтобы отключить</string>
     <string name="wear_off_wrist_away_tap_to_enable">Отсутствие при снятии часов</string>
     <string name="wear_off_wrist_away_unavailable">Авто-отсутствие недоступно</string>
+    <string name="wear_off_wrist_notification_action_stop">Отключить</string>
+    <string name="wear_off_wrist_notification_channel_description">Поддерживает авто-отсутствие при снятии часов, пока подключён телефон</string>
+    <string name="wear_off_wrist_notification_channel_name">Авто-отсутствие</string>
+    <string name="wear_off_wrist_notification_text">Переводит в статус «Отошёл» при снятии часов</string>
+    <string name="wear_off_wrist_notification_title">Авто-отсутствие активно</string>
     <string name="wear_offer_accept_cd">Принять «%1$s» от %2$s</string>
     <string name="wear_offer_confirm_group_fee_body">Вступить в %1$s за L$%2$d?</string>
     <string name="wear_offer_confirm_group_fee_title">Вступить в платную группу?</string>
