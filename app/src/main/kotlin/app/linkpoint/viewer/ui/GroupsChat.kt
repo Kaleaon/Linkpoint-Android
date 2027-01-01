@@ -688,6 +688,7 @@ private fun GroupActiveSessionPane(
                     shape = RectangleShape,
                     containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                     useDefaultBorder = false,
+                    allowBorderlessInBrutalist = true,
                     modifier = Modifier
                         .fillMaxWidth()
                         .adaptiveViewportMaxHeight(
