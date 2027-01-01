@@ -1220,26 +1220,21 @@ internal class MaterialVariantWarmupCoordinator {
             gpuFallenBehind: Boolean,
         ): Boolean = !destroyed && shaderVariantWarmupSupported && firstFrameCompleted && !gpuFallenBehind
 
-        /** Active non-skinned lit scene variant mask (directional + dynamic lighting, shadow receiver, fog). */
+        /** Active non-skinned lit scene variant mask (directional + dynamic lighting, shadow receiver; built-in Filament fog is filtered out). */
         val SCENE_VARIANT_MASK: Int =
             Material.UserVariantFilterBit.DIRECTIONAL_LIGHTING or
                 Material.UserVariantFilterBit.DYNAMIC_LIGHTING or
-                Material.UserVariantFilterBit.SHADOW_RECEIVER or
-                Material.UserVariantFilterBit.FOG
+                Material.UserVariantFilterBit.SHADOW_RECEIVER
 
         /** Active GPU-skinned lit scene variant mask (adds `SKINNING` to [SCENE_VARIANT_MASK]). */
         val SKINNED_SCENE_VARIANT_MASK: Int =
             SCENE_VARIANT_MASK or Material.UserVariantFilterBit.SKINNING
 
-        /** Unlit sky-dome / self-scattering material variant mask (base variant only: no lighting, shadow, or fog). */
+        /** Unlit non-skinned material variant mask (base variant only: no lighting, shadow receiver, skinning, or built-in fog). */
         const val UNLIT_BASE_VARIANT_MASK: Int = 0
 
-        /** Unlit non-skinned world material variant mask (opt-in Filament fog only). */
-        val UNLIT_FOG_VARIANT_MASK: Int = Material.UserVariantFilterBit.FOG
-
-        /** Unlit GPU-skinned prim variant mask (opt-in Filament fog + GPU skinning). */
-        val UNLIT_SKINNED_VARIANT_MASK: Int =
-            Material.UserVariantFilterBit.FOG or Material.UserVariantFilterBit.SKINNING
+        /** Unlit GPU-skinned prim variant mask (GPU skinning only; built-in Filament fog is filtered out). */
+        val UNLIT_SKINNED_VARIANT_MASK: Int = Material.UserVariantFilterBit.SKINNING
 
         /** Phase 1 core materials warmed immediately on [Material.CompilerPriorityQueue.HIGH]. */
         val CORE_WARMUP_MATERIAL_NAMES: List<String> = listOf(
@@ -1296,7 +1291,8 @@ internal class MaterialVariantWarmupCoordinator {
 
         /**
          * Return the targeted Filament variant mask for [name], matching its `shadingModel`,
-         * skinning support, fog participation, and active [ssrEnabled] / [vsmEnabled] settings.
+         * skinning support, and active [ssrEnabled] / [vsmEnabled] settings. Built-in Filament
+         * fog is permanently disabled in favor of Z-up shader fog, so `FOG` is never requested.
          *
          * When [allowShadows] is `false`, `SHADOW_RECEIVER` and `VSM` bits are masked out; when
          * [allowSkinning] is `false`, `SKINNING` is masked out. This ensures warmup masks never
@@ -1381,7 +1377,7 @@ internal class MaterialVariantWarmupCoordinator {
 
                 Materials.MATERIAL_PRIM_INSTANCED,
                 Materials.MATERIAL_PRIM_MASK_INSTANCED,
-                -> UNLIT_FOG_VARIANT_MASK or vsmBit
+                -> UNLIT_BASE_VARIANT_MASK or vsmBit
 
                 "sky",
                 "clouds",
@@ -1390,8 +1386,6 @@ internal class MaterialVariantWarmupCoordinator {
                 "god_rays",
                 "underwater",
                 "probe_ggx_prefilter",
-                -> UNLIT_BASE_VARIANT_MASK
-
                 "water",
                 "weather_precip",
                 "beacon",
@@ -1400,7 +1394,7 @@ internal class MaterialVariantWarmupCoordinator {
                 "particle_multiply",
                 "particle_screen",
                 "flat",
-                -> UNLIT_FOG_VARIANT_MASK
+                -> UNLIT_BASE_VARIANT_MASK
 
                 else -> SCENE_VARIANT_MASK or ssrBit or vsmBit
             }
