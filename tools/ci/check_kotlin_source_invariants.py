@@ -1854,15 +1854,20 @@ def find_world_modal_tool_sheet_scroll_contract_violations(
                     embedded_in_sheet_true=embedded_in_sheet_true,
                 )
                 if not has_scroll:
-                    # Follow single-hop `<SheetName>Content(...)` delegation in the same file.
-                    content_name = f"{sheet_name}Content"
-                    if re.search(rf"\b{re.escape(content_name)}\s*\(", found_body):
-                        content_body = _extract_function_body(masked_ui[found_rel], content_name)
-                        if content_body is not None:
-                            has_scroll = _body_declares_explicit_vertical_scroll(
+                    # Follow single-hop `<SheetName>Content(...)` or `<SheetBase>Content(...)`
+                    # delegation in the same file.
+                    content_candidates = [f"{sheet_name}Content"]
+                    if sheet_name.endswith("Sheet"):
+                        content_candidates.append(f"{sheet_name[:-5]}Content")
+                    for content_name in content_candidates:
+                        if re.search(rf"\b{re.escape(content_name)}\s*\(", found_body):
+                            content_body = _extract_function_body(masked_ui[found_rel], content_name)
+                            if content_body is not None and _body_declares_explicit_vertical_scroll(
                                 content_body,
                                 embedded_in_sheet_true=embedded_in_sheet_true,
-                            )
+                            ):
+                                has_scroll = True
+                                break
 
                 if not has_scroll:
                     violations.append(
@@ -2764,6 +2769,7 @@ def check_repo(
             source = kt_file.read_text(encoding="utf-8")
             violations.extend(find_untyped_core_system_chat_literal_violations(source, rel_repo))
     violations.extend(find_nearby_count_leaf_isolation_violations(main_sources))
+    violations.extend(find_migrated_radio_chip_picker_violations(main_sources))
 
     return violations, len(ui_files), len(main_files)
 
@@ -3075,6 +3081,116 @@ def find_nearby_count_leaf_isolation_violations(
             line_no = source.count("\n", 0, body_start) + 1
             violations.append(
                 f"{rel_path}:{line_no}: {fun_name} must delegate nearby count reads to {required_delegate.rstrip('(')}"
+            )
+    return violations
+
+
+_THEMED_CHIP_CALL_RE = re.compile(r"\bThemedChip\s*\(")
+_CHIP_SELECTED_ARG_RE = re.compile(r"\bselected\s*=")
+_CHIP_SELECTED_FALSE_RE = re.compile(r"\bselected\s*=\s*false\b")
+_CHIP_RADIO_ROLE_RE = re.compile(r"\brole\s*=\s*Role\.RadioButton\b")
+
+_MIGRATED_RADIO_CHIP_PICKER_CONTRACTS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioLegacyMaterialSection.kt",
+        ("ThemedSingleSelectChipGroup(",),
+    ),
+    (
+        "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt",
+        ("ThemedSingleSelectChipGroup(",),
+    ),
+    (
+        "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioFoliageSection.kt",
+        ("ThemedRadioChipGroup(", "selectableGroup("),
+    ),
+    (
+        "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SecurityBiometricSettingsPanel.kt",
+        ("ThemedSingleSelectChipGroup(",),
+    ),
+    (
+        "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SettingsAvatarNameplatesSection.kt",
+        ("ThemedSingleSelectChipGroup(",),
+    ),
+    (
+        "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SettingsOverheadChatBubblesSection.kt",
+        ("ThemedSingleSelectChipGroup(",),
+    ),
+    (
+        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupRosterPanel.kt",
+        ("ThemedRadioChipGroup(",),
+    ),
+    (
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldCameraControlsSheet.kt",
+        ("ThemedRadioChipGroup(",),
+    ),
+    (
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDanceDeckPane.kt",
+        ("ThemedSingleSelectChipGroup(",),
+    ),
+    (
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/MarketplaceListingsView.kt",
+        ("selectableGroup(",),
+    ),
+    (
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsCaptureTab.kt",
+        ("ThemedSingleSelectChipGroup(", "ThemedRadioChipGroup("),
+    ),
+)
+
+
+def _extract_balanced_call_args(text: str, open_paren_index: int) -> tuple[str, int] | None:
+    depth = 0
+    idx = open_paren_index
+    length = len(text)
+    while idx < length:
+        ch = text[idx]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return text[open_paren_index : idx + 1], idx + 1
+        idx += 1
+    return None
+
+
+def find_migrated_radio_chip_picker_violations(
+    main_sources: dict[str, str],
+) -> list[str]:
+    """Ensure migrated single-select chip pickers keep radio chip group semantics and do not regress to untyped ThemedChip(selected = ...)."""
+    violations: list[str] = []
+    for rel_path, required_primitives in _MIGRATED_RADIO_CHIP_PICKER_CONTRACTS:
+        source = main_sources.get(rel_path)
+        if source is None:
+            continue
+        masked = mask_kotlin_strings_and_comments_fast(source)
+        if not any(primitive in masked for primitive in required_primitives):
+            violations.append(
+                f"{rel_path}:1: migrated radio chip picker file must use one of "
+                f"{', '.join(p.rstrip('(') for p in required_primitives)}"
+            )
+        for match in _THEMED_CHIP_CALL_RE.finditer(masked):
+            extracted = _extract_balanced_call_args(masked, match.end() - 1)
+            if extracted is None:
+                continue
+            call_masked, call_end = extracted
+            if not _CHIP_SELECTED_ARG_RE.search(call_masked):
+                continue
+            if _CHIP_SELECTED_FALSE_RE.search(call_masked):
+                continue
+            if _CHIP_RADIO_ROLE_RE.search(call_masked):
+                continue
+            raw_call = source[match.start() : call_end]
+            if (
+                rel_path.endswith("/MarketplaceListingsView.kt")
+                and '"marketplace_sort_stock"' in raw_call
+            ):
+                continue
+            line_no = source.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{rel_path}:{line_no}: ungrouped untyped ThemedChip(selected = ...) is forbidden in "
+                "migrated radio picker files (use ThemedRadioChipGroup/ThemedSingleSelectChipGroup "
+                "or pass role = Role.RadioButton inside Modifier.selectableGroup())"
             )
     return violations
 

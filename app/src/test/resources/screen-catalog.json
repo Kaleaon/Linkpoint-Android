@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/screen-catalog.schema.json",
   "schemaVersion": 1,
-  "sourceCommit": "9cf18d0abf2ef1679e576851eabb21c51fae8f07",
-  "contentHash": "sha256:bb07bed968148a37d3f6d1cf36979c6c9840f44630457214a05341d348b634fb",
-  "sourceContentHash": "sha256:bb07bed968148a37d3f6d1cf36979c6c9840f44630457214a05341d348b634fb",
+  "sourceCommit": "a250016dae3a31a716fe24e545733d8beaf63a70",
+  "contentHash": "sha256:52901d596604dce4a273e9295050b252d5602c244421681126d2f4b3d18924dc",
+  "sourceContentHash": "sha256:52901d596604dce4a273e9295050b252d5602c244421681126d2f4b3d18924dc",
   "screens": [
     {
       "id": "Chat",
@@ -1100,6 +1100,137 @@
       "subViews": [],
       "summary": "Interactive 3D globe and macro-region overview for cross-grid exploration.",
       "notes": "Remains Android-only until Linkpoint-Apple replaces the placeholder policy in PlanetHoldPadPolicy.swift:L55 with a live SwiftUI view."
+    },
+    {
+      "id": "MY_LAND",
+      "label": "My Land",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.MY_LAND",
+      "androidSource": "MyLandScreen.kt",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "View owned mainland and estate parcels, tier usage, and quick teleport actions."
+    },
+    {
+      "id": "PERFORMANCE_DECK",
+      "label": "Performance Deck",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.PERFORMANCE_DECK",
+      "androidSource": "PerformanceDeckScreen.kt",
+      "tier": "tooling",
+      "category": "World and Assets",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Monitor frame timing, thermal headroom, draw-call budgets, and quick graphics presets."
+    },
+    {
+      "id": "AVATAR_RENDER_SETTINGS",
+      "label": "Avatar Render Settings",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.AVATAR_RENDER_SETTINGS",
+      "androidSource": "AvatarRenderSettingsScreen.kt",
+      "tier": "secondary",
+      "category": "World and Assets",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Configure avatar complexity limits, impostor thresholds, and per-resident render overrides."
+    },
+    {
+      "id": "EXPERIENCES",
+      "label": "Experiences",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.EXPERIENCES",
+      "androidSource": "ExperiencesScreen.kt",
+      "tier": "secondary",
+      "category": "Social and Grid",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Inspect allowed, blocked, and admin-owned Second Life experiences and permissions."
+    },
+    {
+      "id": "DEBUG_SETTINGS",
+      "label": "Debug Settings",
+      "sourceKind": "more-route",
+      "androidRoute": "MoreScreen.DEBUG_SETTINGS",
+      "androidSource": "DebugSettingsScreen.kt",
+      "tier": "tooling",
+      "category": "System and Account",
+      "platforms": [
+        "android"
+      ],
+      "status": "android-only",
+      "subViews": [],
+      "summary": "Search, inspect, and override runtime viewer debug settings and feature flags."
+    },
+    {
+      "id": "AutoReplaceSettingsScreen",
+      "label": "Auto-Replace Settings",
+      "sourceKind": "standalone-screen",
+      "androidSource": "AutoReplaceSettingsScreen.kt",
+      "tier": "secondary",
+      "category": "System and Account",
+      "platforms": [
+        "android"
+      ],
+      "status": "spec-registered",
+      "subViews": [],
+      "summary": "Manage chat text auto-replacement lists, keyword expansions, and import/export."
+    },
+    {
+      "id": "OfflineBuildStudioScreen",
+      "label": "Offline Build Studio",
+      "sourceKind": "standalone-screen",
+      "androidSource": "OfflineBuildStudioScreen.kt",
+      "tier": "tooling",
+      "category": "World and Assets",
+      "platforms": [
+        "android"
+      ],
+      "status": "spec-registered",
+      "subViews": [],
+      "summary": "Author, preview, and export primitive linksets and COLLADA meshes offline."
+    },
+    {
+      "id": "OfflineCompanionHubScreen",
+      "label": "Offline Companion Hub",
+      "sourceKind": "standalone-screen",
+      "androidSource": "OfflineCompanionHubScreen.kt",
+      "tier": "secondary",
+      "category": "System and Account",
+      "platforms": [
+        "android"
+      ],
+      "status": "spec-registered",
+      "subViews": [],
+      "summary": "Access offline inventory, travel journal, build studio, and local companion tools without a live grid session."
+    },
+    {
+      "id": "RecentPeopleScreen",
+      "label": "Recent People",
+      "sourceKind": "standalone-screen",
+      "androidSource": "RecentPeopleScreen.kt",
+      "tier": "secondary",
+      "category": "Social and Grid",
+      "platforms": [
+        "android"
+      ],
+      "status": "spec-registered",
+      "subViews": [],
+      "summary": "Browse recently encountered nearby residents with quick profile, IM, and friend actions."
     }
   ],
   "overlayArchetypes": [
@@ -1728,7 +1859,7 @@
     {
       "id": "notecard-viewer-sheet",
       "label": "Notecard Reader",
-      "androidSource": "NotecardViewerSheet.kt",
+      "androidSource": "NotecardReaderSheet.kt",
       "archetype": "content-reader-sheet",
       "parentScreen": "Inventory",
       "tier": "secondary",
@@ -1751,7 +1882,7 @@
     {
       "id": "texture-preview-sheet",
       "label": "Texture & Snapshot Preview",
-      "androidSource": "TexturePreviewSheet.kt",
+      "androidSource": "InventoryMediaPreviewSheet.kt",
       "archetype": "content-reader-sheet",
       "parentScreen": "Inventory",
       "tier": "secondary",
@@ -1774,7 +1905,7 @@
     {
       "id": "landmark-detail-sheet",
       "label": "Landmark Detail Sheet",
-      "androidSource": "LandmarkDetailSheet.kt",
+      "androidSource": "InventoryLandmarkInspectorSheet.kt",
       "archetype": "content-reader-sheet",
       "parentScreen": "Teleport",
       "tier": "secondary",
@@ -1797,7 +1928,7 @@
     {
       "id": "script-output-sheet",
       "label": "Script Output & Debug Sheet",
-      "androidSource": "ScriptOutputSheet.kt",
+      "androidSource": "ScriptDebugConsoleSheet.kt",
       "archetype": "content-reader-sheet",
       "parentScreen": "Objects",
       "tier": "tooling",
@@ -1820,7 +1951,7 @@
     {
       "id": "object-inspect-sheet",
       "label": "Object Inspection Sheet",
-      "androidSource": "ObjectInspectSheet.kt",
+      "androidSource": "ObjectInspectorCards.kt",
       "archetype": "content-reader-sheet",
       "parentScreen": "Objects",
       "tier": "secondary",
@@ -1843,7 +1974,7 @@
     {
       "id": "group-notice-reader-sheet",
       "label": "Group Notice Reader",
-      "androidSource": "GroupNoticeReaderSheet.kt",
+      "androidSource": "GroupNoticeCard.kt",
       "archetype": "content-reader-sheet",
       "parentScreen": "Notices",
       "tier": "secondary",
@@ -1866,7 +1997,7 @@
     {
       "id": "parcel-info-sheet",
       "label": "Parcel Info & Media Sheet",
-      "androidSource": "ParcelInfoSheet.kt",
+      "androidSource": "UriParcelInspectorDialog.kt",
       "archetype": "content-reader-sheet",
       "parentScreen": "Parcel",
       "tier": "secondary",

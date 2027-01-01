@@ -1158,6 +1158,9 @@
         <item quantity="other">[アバターヘルス] アニメーション%1$d件を停止し、%2$sの権限を取り消しました</item>
     </plurals>
     <string name="core_syschat_bought_parcel_access_pass">パーセル「%1$s」（%2$s）のアクセスパスを購入しました</string>
+    <string name="core_syschat_calling_card_accepted">%1$s があなたのコーリングカードを承認しました。</string>
+    <string name="core_syschat_calling_card_declined">%1$s があなたのコーリングカードを辞退しました。</string>
+    <string name="core_syschat_calling_card_offered">コーリングカードを送信しました</string>
     <string name="core_syschat_canceled_parcel_sale">パーセル「%1$s」の販売を取り消しました</string>
     <string name="core_syschat_cof_sync_failed">「%1$s」の現在のアウトフィットフォルダーの同期に失敗しました。</string>
     <string name="core_syschat_conference_closed">カンファレンス「%1$s」が終了しました</string>

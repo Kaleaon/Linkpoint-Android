@@ -361,6 +361,26 @@ fun ThemedToolPanel(
         highContrast = resolvedLook.highContrast,
         inFrostedHost = inFrostedHost,
     )
+    val elevation = if (nestedInFrostedHost) {
+        ChromeElevation(tonal = 0.dp, shadow = 0.dp)
+    } else {
+        chromeElevationFor(
+            shadowPolicy = style.shadowPolicy,
+            elevatedShadow = 8.dp,
+            bevelShadow = 2.dp,
+            isTransparentSurface = effectiveContainerColor == Color.Transparent,
+            flatOverlayChrome = style.flatOverlayChrome,
+            suppressTonalElevation = style.suppressTonalElevation,
+        )
+    }
+    val decorationKind = resolveChromeSurfaceDecorationKind(
+        pack = pack,
+        glassEnabled = glassEnabled,
+        highContrast = resolvedLook.highContrast,
+        inFrostedHost = inFrostedHost,
+    )
+    val porcelainOwnsFill = decorationKind == ChromeSurfaceDecorationKind.AQUA_PORCELAIN &&
+        effectiveContainerColor != Color.Transparent
     val baseSurfaceModifier = modifier.semantics { paneTitle = title }
     // The caller [modifier] must land on the outermost layout node (the
     // HingeSafeModalFrame below), not on the inner surface: parent-data and
@@ -372,16 +392,25 @@ fun ThemedToolPanel(
     val surfaceModifier = Modifier
         .fillMaxWidth()
         .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
+        .then(
+            if (porcelainOwnsFill && elevation.shadow > 0.dp) {
+                Modifier.shadow(elevation = elevation.shadow, shape = style.shape, clip = false)
+            } else {
+                Modifier
+            },
+        )
         .rememberThemedChromeSurfaceDecoration(
             pack = pack,
             accentColor = accentColor,
             colorScheme = cs,
             glassAlpha = 0.82f,
+            containerColorOverride = effectiveContainerColor.takeIf { porcelainOwnsFill },
             drawRim = effectiveBorder == null,
             glassEnabled = glassEnabled,
             topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
             frameContainerColor = resolvedLook.panelSurface,
             frameSurfaceBackground = effectiveContainerColor,
+            paintPorcelainBaseFill = porcelainOwnsFill,
         )
 
     val panelColumn: @Composable (Modifier) -> Unit = { colModifier ->
@@ -625,7 +654,7 @@ fun ThemedToolPanel(
             }
         }
         val movableFooterSlot = remember { movableContentOf { currentMeasuredFooterSlot?.invoke() } }
-        val renderAdaptiveLayout: @Composable (Modifier, Boolean, Boolean) -> Unit = { layoutModifier, unifiedScroll, enableBoundedScroll ->
+        val renderAdaptiveLayout: @Composable (Modifier, Boolean, Boolean, Int) -> Unit = { layoutModifier, unifiedScroll, enableBoundedScroll, minBodyHeightPx ->
             if (collapsible) {
                 Column(
                     modifier = layoutModifier
@@ -699,9 +728,23 @@ fun ThemedToolPanel(
                         Constraints.Infinity
                     }
                     val bodyMinHeight = if (fillHeight && !unifiedScroll && constraints.hasBoundedHeight) bodyMaxHeight else 0
+                    // Header+footer must never starve the body to a zero-height measurement:
+                    // at narrow split-pane widths with large font scale the pinned chrome can
+                    // consume the whole pane before unified scroll unpins it, collapsing every
+                    // body node. Floor the body measurement at the compact minimum height.
+                    val effectiveBodyMaxHeight = if (
+                        compactHeightScrollAdaptive && constraints.hasBoundedHeight
+                    ) {
+                        maxOf(bodyMaxHeight, minBodyHeightPx)
+                    } else {
+                        bodyMaxHeight
+                    }
                     val bodyPlaceable = if (effectiveShowBody) {
                         measurables.getOrNull(1)?.measure(
-                            constraints.copy(minHeight = bodyMinHeight, maxHeight = bodyMaxHeight),
+                            constraints.copy(
+                                minHeight = bodyMinHeight.coerceAtMost(effectiveBodyMaxHeight),
+                                maxHeight = effectiveBodyMaxHeight,
+                            ),
                         )
                     } else {
                         null
@@ -726,7 +769,7 @@ fun ThemedToolPanel(
             val effectiveMinBodyHeight = resolveEffectiveCompactMinBodyHeight(
                 compactMinBodyHeight = compactMinBodyHeight,
                 compactBodyHeaderReserve = compactBodyHeaderReserve,
-                fontScale = if (embeddedInSheet) currentEffectiveFontScale() else 1.0f,
+                fontScale = currentEffectiveFontScale(),
             )
             val minBodyHeightPx = with(LocalDensity.current) { effectiveMinBodyHeight.roundToPx() }
             val effectiveFooterHeightPx = if (hasFooter) measuredFooterHeightPx else 0
@@ -738,12 +781,18 @@ fun ThemedToolPanel(
             val shouldUnpinChrome = rememberLatchedCompactScroll(rawUnpin, compactHeightScrollAdaptive && effectiveShowBody, 2)
             val inheritedUnifiedScroll = LocalCompactChromeUnifiedScroll.current
             val innerModifier = if (fillHeight) Modifier.fillMaxSize() else Modifier.fillMaxWidth()
-            val enableBoundedScroll = !shouldUnpinChrome && scrollableBody && constraints.hasBoundedHeight
-            CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides (inheritedUnifiedScroll || shouldUnpinChrome)) {
+            // The layout and the CompositionLocal children read must agree: if an ancestor
+            // already unified-scrolls, children drop their own scroll/weight, so this panel
+            // must scroll as one unit too instead of measuring its body into the leftover
+            // height between pinned header and footer.
+            val effectiveUnifiedScroll = inheritedUnifiedScroll || shouldUnpinChrome
+            val enableBoundedScroll = !effectiveUnifiedScroll && scrollableBody && constraints.hasBoundedHeight
+            CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides effectiveUnifiedScroll) {
                 renderAdaptiveLayout(
                     innerModifier,
-                    shouldUnpinChrome,
+                    effectiveUnifiedScroll,
                     enableBoundedScroll,
+                    minBodyHeightPx,
                 )
             }
         }
@@ -762,24 +811,6 @@ fun ThemedToolPanel(
             content = panelColumn,
         )
     } else {
-        val elevation = if (nestedInFrostedHost) {
-            ChromeElevation(tonal = 0.dp, shadow = 0.dp)
-        } else {
-            chromeElevationFor(
-                shadowPolicy = style.shadowPolicy,
-                elevatedShadow = 8.dp,
-                bevelShadow = 2.dp,
-                isTransparentSurface = effectiveContainerColor == Color.Transparent,
-                flatOverlayChrome = style.flatOverlayChrome,
-                suppressTonalElevation = style.suppressTonalElevation,
-            )
-        }
-        val decorationKind = resolveChromeSurfaceDecorationKind(
-            pack = pack,
-            glassEnabled = glassEnabled,
-            highContrast = resolvedLook.highContrast,
-            inFrostedHost = inFrostedHost,
-        )
         val effectiveContentColor = if (nestedInFrostedHost && nestedInsetContainerColor != null) {
             calibrateNestedFrostedForeground(
                 rawForeground = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: cs.onSurface,
@@ -802,14 +833,15 @@ fun ThemedToolPanel(
                 modifier = surfaceModifier,
                 role = ThemedSurfaceRole.PANEL,
                 shape = style.shape,
-                containerColor = effectiveContainerColor,
+                containerColor = if (porcelainOwnsFill) Color.Transparent else effectiveContainerColor,
                 contentColor = effectiveContentColor,
                 border = effectiveBorder,
                 useDefaultBorder = false,
-                tonalElevation = elevation.tonal,
-                shadowElevation = elevation.shadow,
+                tonalElevation = if (porcelainOwnsFill) 0.dp else elevation.tonal,
+                shadowElevation = if (porcelainOwnsFill) 0.dp else elevation.shadow,
                 applySurfaceTreatment = false,
                 allowSurfaceTreatment = false,
+                backdropColor = if (porcelainOwnsFill) effectiveContainerColor else null,
             ) {
                 val contentCs = MaterialTheme.colorScheme
                 CompositionLocalProvider(

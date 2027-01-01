@@ -1263,7 +1263,29 @@
         <item quantity="other">Очищено %1$d недавних телепортаций</item>
     </plurals>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Поиск региона или координат…</string>
+    <string name="shell_topbar_location_cluster_cd">Сведения о местоположении для %1$s. Коснитесь дважды, чтобы открыть статус участка и быстрые действия.</string>
+    <string name="shell_topbar_maturity_badge_cd">Возрастной рейтинг: %1$s</string>
     <string name="shell_topbar_notifications_count">Уведомления (%1$d)</string>
+    <string name="shell_topbar_parcel_action_about_land">Об участке</string>
+    <string name="shell_topbar_parcel_action_add_landmark">Добавить закладку</string>
+    <string name="shell_topbar_parcel_action_copy_slurl">Копировать SLurl</string>
+    <string name="shell_topbar_parcel_location_hidden_note">Сведения о местоположении и действия отправки скрыты, пока активна приватность местоположения.</string>
+    <string name="shell_topbar_parcel_no_restrictions">Нет активных ограничений участка</string>
+    <string name="shell_topbar_parcel_open_details_action">открыть статус участка</string>
+    <string name="shell_topbar_parcel_restriction_damage">Урон включён</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">Продаётся</string>
+    <string name="shell_topbar_parcel_restriction_no_build">Без строительства</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">Без полёта</string>
+    <string name="shell_topbar_parcel_restriction_no_push">Без толчков</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">Без скриптов</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">Без голоса</string>
+    <string name="shell_topbar_parcel_restrictions_heading">Ограничения участка</string>
+    <plurals name="shell_topbar_parcel_restrictions_more_cd">
+        <item quantity="one">Ещё %1$d ограничение участка</item>
+        <item quantity="few">Ещё %1$d ограничения участка</item>
+        <item quantity="many">Ещё %1$d ограничений участка</item>
+        <item quantity="other">Ещё %1$d ограничений участка</item>
+    </plurals>
     <string name="shell_undo_action">Отменить</string>
     <string name="shell_update_available_body">У вас установлена v%1$s. Новая сборка загружается из релизов проекта на GitHub и устанавливается поверх текущей — все настройки сохранятся.</string>
     <string name="shell_update_available_title">Доступно обновление</string>

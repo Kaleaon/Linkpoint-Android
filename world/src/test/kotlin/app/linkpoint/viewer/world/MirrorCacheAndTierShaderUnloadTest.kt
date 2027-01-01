@@ -344,22 +344,25 @@ class MirrorCacheAndTierShaderUnloadTest {
             Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
             MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
+            MATERIAL_PRIM_LIT_EXT_FL3_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
             MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED,
+            MATERIAL_PRIM_LIT_EXT_FL3_MASK_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED,
             Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED,
         )
-        assertEquals(8, disabledInstancedNames.size)
+        assertEquals(10, disabledInstancedNames.size)
         assertEquals(expectedInstancedNames, disabledInstancedNames)
 
-        // Non-downgraded tiers disable nothing, and individual extended PBR base names include their projector and FL2 instanced variants.
+        // Non-downgraded tiers disable nothing, and individual extended PBR base names include their projector, FL2, and FL3 instanced variants.
         assertTrue(resolveDisabledInstancedTintMaterialNames(emptySet()).isEmpty())
         assertEquals(
             setOf(
                 Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED,
                 Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
                 MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
+                MATERIAL_PRIM_LIT_EXT_FL3_INSTANCED,
             ),
             resolveDisabledInstancedTintMaterialNames(setOf(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT)),
         )
@@ -368,6 +371,7 @@ class MirrorCacheAndTierShaderUnloadTest {
                 Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED,
                 Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
                 MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED,
+                MATERIAL_PRIM_LIT_EXT_FL3_MASK_INSTANCED,
             ),
             resolveDisabledInstancedTintMaterialNames(setOf(RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_MASK)),
         )
