@@ -638,6 +638,7 @@ private fun GroupInsigniaEditCard(
         ThemedSurface(
             role = ThemedSurfaceRole.CARD,
             containerColor = cs.surfaceContainerLow,
+            enabled = enabled,
             modifier = Modifier.fillMaxWidth(),
         ) {
             val contentCs = MaterialTheme.colorScheme

@@ -193,6 +193,7 @@ jobs:
           git add \
             app/src/main/design-tokens/ \
             app/src/test/resources/navigation/navigation-taxonomy.v1.json \
+            app/src/test/resources/navigation/declutter-contracts.v1.json \
             app/src/test/resources/screen-catalog.json \
             viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/ \
             wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt
@@ -204,7 +205,7 @@ jobs:
 
           git commit \
             -m "chore(design): sync linkpoint-design ${RELEASE_TAG}" \
-            -m "Synchronizes canonical tokens, skin contracts, icon registry, navigation taxonomy, and screen catalog from Kaleaon/linkpoint-design release ${RELEASE_TAG}." \
+            -m "Synchronizes canonical tokens, skin contracts, icon registry, navigation taxonomy, declutter contracts, and screen catalog from Kaleaon/linkpoint-design release ${RELEASE_TAG}." \
             -m "Design-Sync-Origin: linkpoint-design" \
             -m "Design-Sync-Direction: downstream" \
             -m "Design-Sync-Release: ${RELEASE_TAG}" \
