@@ -371,8 +371,10 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                         pbr = pbr,
                         mediaId = null,
                         allowSecondaryMaps = allowSecondaryMaps,
+                        allowExtendedPbr = fingerprint.allowExtendedPbr,
                     ) { id -> AvatarAppearanceResolver.resolveSecondaryTexture(id, hasOwnerAvatar = false) }
-                    val transmissionId = if (allowSecondaryMaps && pbr != null && pbr.transmissionFactor > 0f) {
+                    val allowRefractionMaps = allowSecondaryMaps && fingerprint.allowScreenSpaceRefraction
+                    val transmissionId = if (allowRefractionMaps && pbr != null && pbr.transmissionFactor > 0f) {
                         AvatarAppearanceResolver.resolveSecondaryTexture(
                             pbr.transmissionTextureId,
                             hasOwnerAvatar = false,
@@ -380,7 +382,7 @@ private fun WorldRendererSceneSyncDelegate.prepareStaticInstanceCandidate(
                     } else {
                         null
                     }
-                    val thicknessId = if (allowSecondaryMaps && pbr != null && pbr.transmissionFactor > 0f) {
+                    val thicknessId = if (allowRefractionMaps && pbr != null && pbr.transmissionFactor > 0f) {
                         AvatarAppearanceResolver.resolveSecondaryTexture(
                             pbr.thicknessTextureId,
                             hasOwnerAvatar = false,

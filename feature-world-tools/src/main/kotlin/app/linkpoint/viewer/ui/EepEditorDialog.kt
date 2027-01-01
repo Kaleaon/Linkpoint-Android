@@ -1030,6 +1030,7 @@ private fun EepSkyTabContent(
             icon = LinkpointIcons.Media.PhotoLibrary,
             enabled = controlsEnabled,
             onClick = onMatchFromPhoto,
+            labelMaxLines = 2,
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("eep_match_photo"),
@@ -1039,6 +1040,7 @@ private fun EepSkyTabContent(
             icon = LinkpointIcons.Media.CameraSnapshot,
             enabled = controlsEnabled,
             onClick = onMatchFromCamera,
+            labelMaxLines = 2,
             modifier = Modifier
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("eep_match_camera"),

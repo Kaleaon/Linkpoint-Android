@@ -335,12 +335,14 @@ fun SettingsScreen(
                                 }
 
                                 SETTINGS_APPEARANCE_PANEL_KEY -> item(key = "settings_appearance_panel") {
+                                    val crtEffectsEnabled by host.crtEffectsEnabled.collectAsStateWithLifecycle()
                                     val uiEffects by host.uiEffectsState.collectAsStateWithLifecycle()
                                     var showAppearanceStudio by rememberSaveable { mutableStateOf(false) }
                                     AppearanceStudioLauncherCard(
                                         currentPaletteKey = currentPalette,
-                                        crtEffectsEnabled = uiEffects.crtEffectsEnabled,
+                                        crtEffectsEnabled = crtEffectsEnabled,
                                         crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
+                                        crtPausedByReducedMotion = uiEffects.crtPausedByReducedMotion,
                                         onOpenStudio = { showAppearanceStudio = true },
                                         collapsible = descriptor.collapsible,
                                         expanded = panelExpanded,

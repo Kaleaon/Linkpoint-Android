@@ -492,6 +492,9 @@
     <string name="im_merchant_send_item_cd">Отправить товар для %1$s</string>
     <string name="im_merchant_template_body_hint">Текст ответа</string>
     <string name="im_merchant_template_delete_cd">Удалить шаблон %1$s</string>
+    <string name="im_merchant_template_delete_confirm_action">Удалить</string>
+    <string name="im_merchant_template_delete_confirm_message">Удалить «%1$s»? Этот сохранённый шаблон ответа продавца невозможно восстановить.</string>
+    <string name="im_merchant_template_delete_confirm_title">Удалить шаблон ответа?</string>
     <string name="im_merchant_template_edit_cd">Редактировать шаблон %1$s</string>
     <string name="im_merchant_template_insert_cd">Вставить шаблон %1$s</string>
     <string name="im_merchant_template_item_fallback">ваш товар</string>

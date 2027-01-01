@@ -707,6 +707,7 @@ class InlineTranscriptSearchComposeRobolectricTest {
         var capturedInputShape: Shape? = null
         var capturedBarContainerColor = Color.Unspecified
         var capturedScreenPaddingPx = 0
+        var capturedEndPaddingPx = 0
         lateinit var rootView: View
 
         composeRule.setContent {
@@ -716,6 +717,7 @@ class InlineTranscriptSearchComposeRobolectricTest {
                     capturedInputShape = LocalLinkpointLook.current.inputShape
                     capturedBarContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     capturedScreenPaddingPx = LocalLinkpointDensity.current.screenPadding.value.roundToInt()
+                    capturedEndPaddingPx = LocalLinkpointLook.current.lcars.pillInputEndClearance.value.roundToInt()
                     Column(modifier = Modifier.fillMaxWidth()) {
                         InlineTranscriptSearchBar(
                             visible = true,
@@ -754,7 +756,7 @@ class InlineTranscriptSearchComposeRobolectricTest {
             rootView = rootView,
             tag = "local_chat_search_input",
             expandLeftPx = capturedScreenPaddingPx,
-            expandRightPx = 2,
+            expandRightPx = capturedEndPaddingPx,
         )
         assertTrue("Search input bitmap should be wide enough to inspect corners", searchBitmap.width >= 48)
         val searchStartCornerPixel = searchBitmap.getPixel(8, 2)
@@ -1030,6 +1032,81 @@ class InlineTranscriptSearchComposeRobolectricTest {
             "Expected $label right (${bounds.right.value} dp) <= column right ($columnRight dp)",
             bounds.right.value <= columnRight + 2f,
         )
+    }
+
+    @Test
+    fun lcarsInlineTranscriptSearchAppliesPillEndClearanceWhenEmptyAtLargeFontScale() {
+        val worldInput = WorldInputController()
+        val lcarsPalette = Palettes.byKey("lcars_tng")
+        var query by mutableStateOf("")
+        var fontScale by mutableStateOf(2.0f)
+        var capturedClearanceDp = 0.dp
+        var capturedBarContainerColor = Color.Unspecified
+        var capturedScreenPaddingPx = 0
+        lateinit var rootView: View
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            CompositionLocalProvider(LocalDensity provides Density(density = 1f, fontScale = fontScale)) {
+                LinkpointTheme(palette = lcarsPalette, layout = LayoutPacks.LCARS) {
+                    capturedClearanceDp = LocalLinkpointLook.current.lcars.pillInputEndClearance
+                    capturedBarContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                    capturedScreenPaddingPx = LocalLinkpointDensity.current.screenPadding.value.roundToInt()
+                    InlineTranscriptSearchBar(
+                        visible = true,
+                        query = query,
+                        onQueryChange = { query = it },
+                        activeMatchIndex = 0,
+                        totalMatches = 0,
+                        onPrevious = {},
+                        onNext = {},
+                        onClose = {},
+                        worldInput = worldInput,
+                        testTagPrefix = "local_chat",
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(
+            "LCARS pillInputEndClearance ($capturedClearanceDp) must be >= 12.dp to clear 10.73dp 2.0x chord",
+            capturedClearanceDp >= 12.dp,
+        )
+        val emptyBoundsAt2x = composeRule.onNodeWithTag("local_chat_search_input").fetchSemanticsNode().boundsInRoot
+        val clearancePx = capturedClearanceDp.value.roundToInt()
+        val lcarsBarArgb = capturedBarContainerColor.toArgbInt()
+        val emptySearchBitmap = captureNodeBitmap(
+            rootView = rootView,
+            tag = "local_chat_search_input",
+            expandLeftPx = capturedScreenPaddingPx,
+            expandRightPx = clearancePx,
+        )
+        assertEquals(
+            "LCARS empty InlineTranscriptSearchBar at 2.0x font scale must keep its 999dp pill cap",
+            lcarsBarArgb,
+            emptySearchBitmap.getPixel(emptySearchBitmap.width - 1 - 8, 2),
+        )
+
+        // When a query is entered, the 48dp clear button appears inside the row and trailing padding returns to 2.dp.
+        composeRule.runOnIdle { query = "warp" }
+        composeRule.waitForIdle()
+        val clearBounds = composeRule.onNodeWithTag("local_chat_search_clear").fetchSemanticsNode().boundsInRoot
+        val expectedRowRight = emptyBoundsAt2x.right + clearancePx
+        val clearEndInset = expectedRowRight - clearBounds.right
+        assertTrue(
+            "LCARS non-empty search row must restore 2.dp end padding next to clear button (actual=$clearEndInset)",
+            abs(clearEndInset - 2f) <= 2f,
+        )
+
+        // Also verify at 1.0x font scale with empty query.
+        composeRule.runOnIdle {
+            query = ""
+            fontScale = 1.0f
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("local_chat_search_clear").assertDoesNotExist()
     }
 
     private fun Color.toArgbInt(): Int = android.graphics.Color.argb(

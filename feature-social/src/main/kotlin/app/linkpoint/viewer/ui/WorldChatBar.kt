@@ -209,7 +209,7 @@ fun WorldChatBar(
     val oocStyle by host.roleplayOocStyle.collectAsStateWithLifecycle()
     var roleplayStripExpanded by rememberSaveable { mutableStateOf(false) }
     var showPersonaStudio by remember { mutableStateOf(false) }
-    var showIcLogExport by remember { mutableStateOf(false) }
+    var showIcLogExport by rememberSaveable { mutableStateOf(false) }
     var replyTranslateEnabled by rememberSaveable { mutableStateOf(false) }
     var selectedReplyLanguage by rememberSaveable { mutableStateOf<String?>(null) }
     var showReplyLanguagePicker by remember { mutableStateOf(false) }

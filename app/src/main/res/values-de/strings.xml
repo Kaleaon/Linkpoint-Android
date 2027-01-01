@@ -454,6 +454,9 @@
     <string name="im_merchant_send_item_cd">Artikel für %1$s senden</string>
     <string name="im_merchant_template_body_hint">Antwortnachricht</string>
     <string name="im_merchant_template_delete_cd">Vorlage %1$s löschen</string>
+    <string name="im_merchant_template_delete_confirm_action">Löschen</string>
+    <string name="im_merchant_template_delete_confirm_message">\"%1$s\" löschen? Diese gespeicherte Händler-Antwortvorlage kann nicht wiederhergestellt werden.</string>
+    <string name="im_merchant_template_delete_confirm_title">Antwortvorlage löschen?</string>
     <string name="im_merchant_template_edit_cd">Vorlage %1$s bearbeiten</string>
     <string name="im_merchant_template_insert_cd">Vorlage %1$s einfügen</string>
     <string name="im_merchant_template_item_fallback">dein Artikel</string>

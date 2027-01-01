@@ -694,6 +694,11 @@
     <string name="shell_classic_start">의 시작</string>
     <string name="shell_classic_start_menu">본문 바로가기</string>
     <string name="shell_classic_winamp_status_online">Second Life · 온라인</string>
+    <string name="shell_crt_status_off_cd">CRT 주사선 꺼짐</string>
+    <string name="shell_crt_status_on_cd">CRT 주사선 켜짐</string>
+    <string name="shell_crt_status_paused_a11y_cd">고대비 또는 동작 줄이기 설정으로 CRT 주사선이 일시 중지됨</string>
+    <string name="shell_crt_status_paused_power_cd">배터리 또는 발열 정책으로 CRT 주사선이 일시 중지됨</string>
+    <string name="shell_crt_status_suppressed_viewport_cd">3D 뷰포트에서 CRT 주사선 꺼짐</string>
     <string name="shell_design_pack_chevron">셰브론 %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // 잠금</string>
     <string name="shell_design_pack_link">링크</string>
@@ -880,6 +885,7 @@
     <string name="shell_login_connecting">연결 …</string>
     <string name="shell_login_crt_off">CRT:꺼짐</string>
     <string name="shell_login_crt_on">CRT:켜짐</string>
+    <string name="shell_login_crt_paused">CRT:일시 중지</string>
     <string name="shell_login_custom_region_or_slurl">사용자 정의 지역 또는 SLurl …</string>
     <string name="shell_login_delete_active_custom_grid_error">활성 사용자 지정 그리드를 삭제하기 전에 연결을 끊거나 재연결을 취소하세요.</string>
     <string name="shell_login_destination">대상 : %1$s</string>
@@ -1083,8 +1089,10 @@
     <string name="shell_stargate_sector_cartography">지도 제작</string>
     <string name="shell_stargate_sector_command">지휘부</string>
     <string name="shell_stargate_sector_operations">작전</string>
+    <string name="shell_state_3d_off">3D 꺼짐</string>
     <string name="shell_state_off">꺼짐</string>
     <string name="shell_state_on">켜짐</string>
+    <string name="shell_state_paused">일시 중지</string>
     <string name="shell_subview_cache">캐시</string>
     <string name="shell_subview_destinations_categories">카테고리</string>
     <string name="shell_subview_destinations_featured">추천</string>

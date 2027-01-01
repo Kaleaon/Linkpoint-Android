@@ -473,6 +473,9 @@
     <string name="im_merchant_send_item_cd">Enviar item para %1$s</string>
     <string name="im_merchant_template_body_hint">Mensagem de resposta</string>
     <string name="im_merchant_template_delete_cd">Excluir modelo %1$s</string>
+    <string name="im_merchant_template_delete_confirm_action">Excluir</string>
+    <string name="im_merchant_template_delete_confirm_message">Excluir \"%1$s\"? Este modelo de resposta de vendedor salvo não poderá ser recuperado.</string>
+    <string name="im_merchant_template_delete_confirm_title">Excluir modelo de resposta?</string>
     <string name="im_merchant_template_edit_cd">Editar modelo %1$s</string>
     <string name="im_merchant_template_insert_cd">Inserir modelo %1$s</string>
     <string name="im_merchant_template_item_fallback">seu item</string>

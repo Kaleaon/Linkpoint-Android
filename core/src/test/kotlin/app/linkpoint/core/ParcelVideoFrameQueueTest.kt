@@ -15,6 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 class ParcelVideoFrameQueueTest {
     @get:Rule
@@ -58,7 +59,12 @@ class ParcelVideoFrameQueueTest {
         }
     }
 
-    private fun frame(width: Int = 4, height: Int = 4, fill: Byte = 0x7F): ObjectMediaPlayback.MediaFrame {
+    private fun frame(
+        width: Int = 4,
+        height: Int = 4,
+        fill: Byte = 0x7F,
+        onRelease: ((ByteArray) -> Unit)? = null,
+    ): ObjectMediaPlayback.MediaFrame {
         val pixels = ByteArray(width * height * 4) { fill }
         return ObjectMediaPlayback.MediaFrame(
             textureWidth = width,
@@ -68,6 +74,7 @@ class ParcelVideoFrameQueueTest {
             dirtyWidth = width,
             dirtyHeight = height,
             rgba = pixels,
+            onRelease = onRelease,
         )
     }
 
@@ -150,5 +157,90 @@ class ParcelVideoFrameQueueTest {
             Incoming.ParcelMediaCommand(flags = 0L, command = 8L, time = 0f),
         )
         assertEquals(setOf(mediaIdA), session.drainParcelVideoEvictions())
+    }
+
+    @Test
+    fun `submitParcelVideoFrame releases frames on zero UUID, invalid frame, budget rejection, coalescing, and eviction`() = withSession(maxMediaFrameQueueBytes = 64L) { session ->
+        val zeroIdReleased = AtomicInteger(0)
+        assertFalse(
+            session.submitParcelVideoFrame(
+                UUID(0L, 0L),
+                frame(onRelease = { zeroIdReleased.incrementAndGet() }),
+            ),
+        )
+        assertEquals(1, zeroIdReleased.get())
+
+        val invalidReleased = AtomicInteger(0)
+        val invalidFrame = ObjectMediaPlayback.MediaFrame(
+            textureWidth = 4,
+            textureHeight = 4,
+            dirtyX = 0,
+            dirtyY = 0,
+            dirtyWidth = 4,
+            dirtyHeight = 4,
+            rgba = ByteArray(4),
+            onRelease = { invalidReleased.incrementAndGet() },
+        )
+        assertFalse(session.submitParcelVideoFrame(mediaIdA, invalidFrame))
+        assertEquals(1, invalidReleased.get())
+
+        val oversizedReleased = AtomicInteger(0)
+        assertFalse(
+            session.submitParcelVideoFrame(
+                mediaIdA,
+                frame(width = 8, height = 8, onRelease = { oversizedReleased.incrementAndGet() }),
+            ),
+        )
+        assertEquals(1, oversizedReleased.get())
+
+        // Coalescing releases the superseded frame once and retains the replacement.
+        val firstReleased = AtomicInteger(0)
+        val secondReleased = AtomicInteger(0)
+        assertTrue(
+            session.submitParcelVideoFrame(
+                mediaIdA,
+                frame(fill = 0x11, onRelease = { firstReleased.incrementAndGet() }),
+                clearFirst = true,
+            ),
+        )
+        assertEquals(0, firstReleased.get())
+        assertTrue(
+            session.submitParcelVideoFrame(
+                mediaIdA,
+                frame(fill = 0x22, onRelease = { secondReleased.incrementAndGet() }),
+                clearFirst = false,
+            ),
+        )
+        assertEquals(1, firstReleased.get())
+        assertEquals(0, secondReleased.get())
+
+        // Budget eviction of mediaIdA when mediaIdB arrives releases mediaIdA's queued frame once.
+        val thirdReleased = AtomicInteger(0)
+        assertTrue(
+            session.submitParcelVideoFrame(
+                mediaIdB,
+                frame(fill = 0x33, onRelease = { thirdReleased.incrementAndGet() }),
+            ),
+        )
+        assertEquals(1, secondReleased.get())
+        assertEquals(0, thirdReleased.get())
+
+        // Explicit eviction releases queued frame once.
+        session.requestParcelVideoEviction(mediaIdB)
+        assertEquals(1, thirdReleased.get())
+    }
+
+    @Test
+    fun `clearMediaFrameQueue releases queued parcel video frames`() = withSession { session ->
+        val releasedA = AtomicInteger(0)
+        val releasedB = AtomicInteger(0)
+        assertTrue(session.submitParcelVideoFrame(mediaIdA, frame(onRelease = { releasedA.incrementAndGet() })))
+        assertTrue(session.submitParcelVideoFrame(mediaIdB, frame(onRelease = { releasedB.incrementAndGet() })))
+
+        session.clearMediaFrameQueue()
+
+        assertEquals(1, releasedA.get())
+        assertEquals(1, releasedB.get())
+        assertTrue(session.drainParcelVideoFrames().isEmpty())
     }
 }

@@ -1264,6 +1264,18 @@ fun resolveInputShape(
         RoundedCornerShape(layout.cornerSmall.coerceAtLeast(10.dp))
 }
 
+/**
+ * Resolves multi-line input field shape for [layout].
+ * Uses [LcarsChromeTokens.Default.multilineInputShape] for `CardStyle.CAP` so tall editors keep
+ * bounded trailing corners inside Material 3 text padding, and delegates to [resolveInputShape]
+ * for all other card styles.
+ */
+fun resolveMultilineInputShape(layout: LayoutPack): Shape = if (layout.look.card == CardStyle.CAP) {
+    LcarsChromeTokens.Default.multilineInputShape
+} else {
+    resolveInputShape(layout)
+}
+
 /** Resolves semantic linear/stacked progress track shape purely from a [LayoutPack] and its [LayoutLook]. */
 fun resolveTrackShape(layout: LayoutPack): Shape = when (layout.look.card) {
     CardStyle.FLAT -> RectangleShape

@@ -1574,6 +1574,22 @@ jobs:
             rm -rf "${RUNNER_TEMP}/build-cache-delta"
           fi
 
+      - name: Compute app unit test list hash
+        id: app-test-list-hash
+        run: |
+          set -euo pipefail
+          TEST_LIST_HASH="$(
+            if [ -d app/src/test/kotlin ]; then
+              (
+                cd app/src/test/kotlin
+                find . -type f -name '*Test.kt' ! -name '*BenchmarkTest.kt' \
+                  | sed 's|^\./||' \
+                  | LC_ALL=C sort
+              )
+            fi | sha256sum | awk '{print $1}'
+          )"
+          echo "hash=${TEST_LIST_HASH}" >> "$GITHUB_OUTPUT"
+
       - name: Restore Gradle configuration cache (app-unit-tests)
         id: restore-config-cache
         uses: ./.github/actions/setup-gradle-config-cache
@@ -1581,6 +1597,7 @@ jobs:
           scope: app-unit-tests-shard-${{ matrix.shard_index }}-of-4
           key-version: v5
           include-shard-timings: 'true'
+          extra-key-hash: ${{ steps.app-test-list-hash.outputs.hash }}
           task-signature: ":app:testDebugUnitTest -Plinkpoint.testShardIndex=${{ matrix.shard_index }} -Plinkpoint.testShardCount=4 -Plinkpoint.unitTestTimeoutMinutes=30 -Plinkpoint.enableSpotless=false -Plinkpoint.excludeRoborazzi=true -Plinkpoint.skipNativeBuild=true"
           path: |
             .gradle/configuration-cache
@@ -2846,6 +2863,20 @@ jobs:
         continue-on-error: ${{ inputs.instrumentation_non_blocking }}
         run: |
           set -euo pipefail
+          diag_dir="app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/diagnostics"
+          mkdir -p "$diag_dir"
+          python3 tools/ci/capture_gmd_logcat_diagnostics.py \
+            --output-dir "$diag_dir" \
+            --buffers crash,events \
+            --capture-tombstones &
+          diag_pid=$!
+          stop_diag() {
+            if kill -0 "$diag_pid" 2>/dev/null; then
+              kill -TERM "$diag_pid" 2>/dev/null || true
+              wait "$diag_pid" 2>/dev/null || true
+            fi
+          }
+          trap stop_diag EXIT
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:pixel6Api34AtdDebugAndroidTest \
@@ -2881,6 +2912,7 @@ jobs:
           path: |
             app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/**
             app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd/**
+            app/build/outputs/managed_device_android_test_additional_output/**/*.txt
           if-no-files-found: ignore
 
       - name: Upload multi-teleport PSS soak and trim summary reports

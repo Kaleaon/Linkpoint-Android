@@ -29,6 +29,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -172,6 +173,7 @@ internal fun MerchantReplyTemplateManagerSheet(
     var editingId by remember { mutableStateOf<String?>(null) }
     var labelInput by remember { mutableStateOf("") }
     var bodyInput by remember { mutableStateOf("") }
+    var pendingDeleteTemplate by remember { mutableStateOf<MerchantReplyTemplate?>(null) }
 
     fun resetForm() {
         editingId = null
@@ -397,10 +399,7 @@ internal fun MerchantReplyTemplateManagerSheet(
                                     )
                                 }
                                 ThemedIconButton(
-                                    onClick = {
-                                        if (editingId == template.id) resetForm()
-                                        onDeleteTemplate(template.id)
-                                    },
+                                    onClick = { pendingDeleteTemplate = template },
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                                         .testTag("im_merchant_template_delete_${template.id}"),
@@ -419,5 +418,24 @@ internal fun MerchantReplyTemplateManagerSheet(
                 }
             }
         }
+    }
+
+    val activePendingDeleteTemplate = pendingDeleteTemplate?.let { pending ->
+        templates.firstOrNull { it.id == pending.id }
+    }
+    activePendingDeleteTemplate?.let { target ->
+        ConfirmDestructiveDialog(
+            title = stringResource(R.string.im_merchant_template_delete_confirm_title),
+            message = stringResource(R.string.im_merchant_template_delete_confirm_message, target.label),
+            confirmLabel = stringResource(R.string.im_merchant_template_delete_confirm_action),
+            onConfirm = {
+                pendingDeleteTemplate = null
+                if (editingId == target.id) resetForm()
+                onDeleteTemplate(target.id)
+            },
+            onDismiss = { pendingDeleteTemplate = null },
+            confirmTestTag = "im_merchant_template_delete_confirm",
+            dismissTestTag = "im_merchant_template_delete_dismiss",
+        )
     }
 }

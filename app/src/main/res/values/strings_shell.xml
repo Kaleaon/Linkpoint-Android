@@ -741,6 +741,11 @@
     <string name="shell_classic_start">Start</string>
     <string name="shell_classic_start_menu">Start menu</string>
     <string name="shell_classic_winamp_status_online">Second Life · Online</string>
+    <string name="shell_crt_status_off_cd">CRT scanlines off</string>
+    <string name="shell_crt_status_on_cd">CRT scanlines on</string>
+    <string name="shell_crt_status_paused_a11y_cd">CRT scanlines paused by High Contrast or reduced motion</string>
+    <string name="shell_crt_status_paused_power_cd">CRT scanlines paused by battery or thermal policy</string>
+    <string name="shell_crt_status_suppressed_viewport_cd">CRT scanlines off over 3D viewport</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // LOCKED</string>
     <string name="shell_design_pack_link">LINK</string>
@@ -931,6 +936,7 @@
     <string name="shell_login_connecting">Connecting…</string>
     <string name="shell_login_crt_off">CRT:OFF</string>
     <string name="shell_login_crt_on">CRT:ON</string>
+    <string name="shell_login_crt_paused">CRT:PAUSED</string>
     <string name="shell_login_custom_region_or_slurl">Custom region or SLurl…</string>
     <string name="shell_login_delete_active_custom_grid_error">Disconnect or cancel reconnect before deleting an active custom grid.</string>
     <string name="shell_login_destination">Destination: %1$s</string>
@@ -1143,8 +1149,10 @@
     <string name="shell_stargate_sector_cartography">Cartography</string>
     <string name="shell_stargate_sector_command">Command</string>
     <string name="shell_stargate_sector_operations">Operations</string>
+    <string name="shell_state_3d_off">3D OFF</string>
     <string name="shell_state_off">OFF</string>
     <string name="shell_state_on">ON</string>
+    <string name="shell_state_paused">PAUSED</string>
     <string name="shell_subview_cache">Cache</string>
     <string name="shell_subview_destinations_categories">Categories</string>
     <string name="shell_subview_destinations_featured">Featured</string>

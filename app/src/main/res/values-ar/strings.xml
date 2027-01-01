@@ -530,6 +530,9 @@
     <string name="im_merchant_send_item_cd">إرسال عنصر لـ %1$s</string>
     <string name="im_merchant_template_body_hint">رسالة الرد</string>
     <string name="im_merchant_template_delete_cd">حذف القالب %1$s</string>
+    <string name="im_merchant_template_delete_confirm_action">حذف</string>
+    <string name="im_merchant_template_delete_confirm_message">هل تريد حذف \"%1$s\"؟ لا يمكن استعادة قالب رد التاجر المحفوظ هذا.</string>
+    <string name="im_merchant_template_delete_confirm_title">حذف قالب الرد؟</string>
     <string name="im_merchant_template_edit_cd">تعديل القالب %1$s</string>
     <string name="im_merchant_template_insert_cd">إدراج القالب %1$s</string>
     <string name="im_merchant_template_item_fallback">العنصر الخاص بك</string>

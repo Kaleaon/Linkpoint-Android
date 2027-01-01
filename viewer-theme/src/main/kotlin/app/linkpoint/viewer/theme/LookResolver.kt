@@ -354,6 +354,7 @@ object LookResolver {
             dialogSweepBodyVerticalPadding = (10.dp + density.cardPadding * 0.5f).coerceAtMost(18.dp),
             cardAccentBarWidth = 10.dp * scale,
             sweepDeskTitleBarEndPadding = 5.dp * scale,
+            pillInputEndClearance = (16.dp * scale).coerceAtLeast(12.dp),
             sweepDeskBottomCornerDelta = 8.dp * scale,
             floaterElbowBadgeMaxCapRadius = 24.dp * scale,
             toolHeaderHorizontalPadding = 12.dp * scale,
@@ -628,6 +629,9 @@ object LookResolver {
         layout: LayoutPack,
         lcars: LcarsChromeTokens = lcarsTokensFor(layout),
     ): Shape = resolveInputShape(layout, lcars)
+
+    /** Resolves semantic multi-line input field shape for [layout]. */
+    fun multilineInputShapeFor(layout: LayoutPack): Shape = resolveMultilineInputShape(layout)
 
     /** Resolves semantic progress track shape for [layout]. */
     fun trackShapeFor(layout: LayoutPack): Shape = resolveTrackShape(layout)
@@ -1288,6 +1292,7 @@ object LookResolver {
         val buttonShape = buttonShapeFor(layout)
         val badgeShape = badgeShapeFor(layout)
         val inputShape = inputShapeFor(layout, lcarsTokens)
+        val multilineInputShape = multilineInputShapeFor(layout)
         val surfaceTokens = resolveSurfaceAndBorderTokens(
             layout = layout,
             look = look,
@@ -1666,6 +1671,7 @@ object LookResolver {
             badgeShape = badgeShape,
             chipShape = badgeShape,
             inputShape = inputShape,
+            multilineInputShape = multilineInputShape,
             segShape = segShape,
             navIndicatorShape = navIndicatorShapeFor(layout),
             recessedSurface = colorScheme.surfaceDim,

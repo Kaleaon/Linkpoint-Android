@@ -154,6 +154,9 @@ class LandWatchdogComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("land_watchdog_panel").assertIsDisplayed()
+        composeRule.onNodeWithTag("rent_lease_card_lease-ui-1").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("land_watchdog_upcoming_accordion").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("rent_lease_card_lease-ui-1").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("rent_lease_teleport_lease-ui-1").performClick()
         val _ = composeRule.onNodeWithTag("rent_lease_calendar_lease-ui-1").performClick()
@@ -432,6 +435,9 @@ class LandWatchdogComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("rent_lease_delete_lease-urgent")
             .assertContentDescriptionEquals("Delete Harbor Penthouse Rent Box")
 
+        composeRule.onNodeWithTag("rent_lease_edit_lease-fallback").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("land_watchdog_upcoming_accordion").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("rent_lease_edit_lease-fallback")
             .assertContentDescriptionEquals("Edit Coral Bay Loft")
         val _ = composeRule.onNodeWithTag("rent_lease_delete_lease-fallback")
@@ -596,6 +602,9 @@ class LandWatchdogComposeRobolectricTest {
                 }
             }
 
+            composeRule.onNodeWithTag("rent_lease_card_${saved.id}").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("land_watchdog_upcoming_accordion").performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("rent_lease_card_${saved.id}").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("rent_lease_delete_${saved.id}").performClick()
             composeRule.waitForIdle()
@@ -651,6 +660,8 @@ class LandWatchdogComposeRobolectricTest {
             }
 
             composeRule.onNodeWithTag("land_watchdog_action_error_banner").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("land_watchdog_upcoming_accordion").performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("rent_lease_teleport_${saved.id}").performClick()
             composeRule.waitForIdle()
 

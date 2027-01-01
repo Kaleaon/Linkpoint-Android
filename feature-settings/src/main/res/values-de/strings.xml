@@ -572,6 +572,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">Aus — Tippstatus im lokalen Chat nicht an nahe Bewohner senden</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">Aktiviert — Tippstatus im lokalen Chat an nahe Bewohner senden</string>
     <string name="settings_chat_send_local_typing_indicators_title">Tippstatus im lokalen Chat senden</string>
+    <string name="settings_chat_text_colors_reset_undo">Chat-Textfarben auf Design-Standards zurückgesetzt</string>
     <string name="settings_chat_text_colors_source_friends">Freunde</string>
     <string name="settings_chat_text_colors_source_group">Gruppe</string>
     <string name="settings_chat_text_colors_source_im">Direktnachrichten</string>
@@ -589,6 +590,9 @@
     <string name="settings_chat_translation_local_auto_title">Lokalen Chat automatisch übersetzen</string>
     <string name="settings_chat_translation_manage_packs_action">Offline-Sprachpakete verwalten</string>
     <string name="settings_chat_translation_pack_delete">Löschen</string>
+    <string name="settings_chat_translation_pack_delete_confirm_action">Löschen</string>
+    <string name="settings_chat_translation_pack_delete_confirm_message">Heruntergeladenes Offline-Übersetzungsmodell für %1$s löschen? Für Offline-Übersetzungen muss es erneut heruntergeladen werden.</string>
+    <string name="settings_chat_translation_pack_delete_confirm_title">Offline-Sprachpaket löschen?</string>
     <string name="settings_chat_translation_pack_download">Herunterladen</string>
     <string name="settings_chat_translation_pack_downloaded">Heruntergeladen · Offline bereit</string>
     <string name="settings_chat_translation_pack_downloading">Wird heruntergeladen…</string>
@@ -876,6 +880,7 @@
     <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d s</string>
     <string name="settings_graphics_progressive_draw_distance_summary">Startet bei Anmeldung oder Teleport bei 32 m und verdoppelt sich bis zur Zielsichtweite</string>
     <string name="settings_graphics_progressive_draw_distance_title">Progressive Sichtweite</string>
+    <string name="settings_graphics_reset_undo">Grafik auf %1$s zurückgesetzt</string>
     <string name="settings_graphics_section_aurora_shaders">Aurora-Atmosphäre &amp; Shader</string>
     <string name="settings_graphics_section_custom">Benutzerdefinierte Grafikeinstellungen</string>
     <string name="settings_graphics_section_quality_speed">Qualität und Geschwindigkeit (Niedrig bis Ultra)</string>

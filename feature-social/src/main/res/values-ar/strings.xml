@@ -260,6 +260,9 @@
     <string name="group_notice_schedule_offline_hint">يُرسل تلقائيًا عند الاتصال؛ ويعرض تذكيرًا محليًا عند عدم الاتصال.</string>
     <string name="group_notice_schedule_zone_local">محلي</string>
     <string name="group_notice_template_delete">حذف القالب</string>
+    <string name="group_notice_template_delete_confirm_action">حذف</string>
+    <string name="group_notice_template_delete_confirm_message">هل تريد حذف \"%1$s\"؟ لا يمكن استعادة قالب إشعار المجموعة المحفوظ هذا.</string>
+    <string name="group_notice_template_delete_confirm_title">حذف قالب الإشعار؟</string>
     <string name="group_notice_template_saved">تم حفظ القالب لهذه المجموعة.</string>
     <string name="group_notice_templates_empty">لا توجد قوالب محفوظة بعد.</string>
     <string name="group_notice_templates_label">القوالب</string>
@@ -981,6 +984,9 @@
     <string name="venue_profile_complexity_k_arc">%1$d ألف ARC</string>
     <string name="venue_profile_complexity_unlimited">غير محدود</string>
     <string name="venue_profile_delete_cd">حذف ملف المكان</string>
+    <string name="venue_profile_delete_confirm_action">حذف</string>
+    <string name="venue_profile_delete_confirm_message">هل تريد حذف ملف المكان المحفوظ لـ \"%1$s\"؟ ستتم إزالة إعدادات الإضاءة والصوت والرسوميات والملابس المحفوظة لهذه القطعة.</string>
+    <string name="venue_profile_delete_confirm_title">حذف ملف المكان؟</string>
     <string name="venue_profile_device_caps_note">تبقى حدود فئة العتاد أو البيانات أو البطارية أو الحرارة النشطة للجهاز مفروضة كحدود عليا.</string>
     <string name="venue_profile_graphics_custom">مخصص</string>
     <string name="venue_profile_graphics_value">%1$s · رسم %2$d م</string>

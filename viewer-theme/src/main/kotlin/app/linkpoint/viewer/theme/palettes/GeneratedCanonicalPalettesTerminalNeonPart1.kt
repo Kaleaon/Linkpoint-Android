@@ -1005,7 +1005,7 @@ internal fun paletteAurora(): PaletteDef =
             onTertiaryContainer = 0xFFD5FFEF,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
-            surfaceVariant = 0xFF1D2B4A,
+            surfaceVariant = 0xFF00294E,
             outline = 0xFF8F9EBF,
         ),
     )
@@ -1047,11 +1047,11 @@ internal fun paletteMetroCyan(): PaletteDef =
         ),
         surfaceDim = 0xFF000000,
         surfaceContainerLowest = 0xFF000000,
-        surfaceContainerLow = 0xFF0F0F0F,
-        surfaceContainer = 0xFF0F0F0F,
-        surfaceContainerHigh = 0xFF1F1F1F,
-        surfaceContainerHighest = 0xFF1F1F1F,
-        surfaceBright = 0xFF2A2A2A,
+        surfaceContainerLow = 0xFF061E24,
+        surfaceContainer = 0xFF0A2930,
+        surfaceContainerHigh = 0xFF0E333C,
+        surfaceContainerHighest = 0xFF14404A,
+        surfaceBright = 0xFF1B4E5A,
             effects = PaletteEffects(
                 shadows = ShadowEffect(
                     enabled = false,

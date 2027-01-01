@@ -161,6 +161,35 @@ internal fun WorldScreenActiveContent(
     val buildStudioTargetState = rememberSaveable(stateSaver = savedBuildStudioTargetSaver) {
         mutableStateOf<Pair<PickHit?, BuildStudioTab>?>(null)
     }
+    val theaterCockpitTabState = rememberSaveable { mutableStateOf(TouchCockpitTab.TRACKPAD) }
+    val savedSelectedPickSaver = remember(host) {
+        selectedPickSaver(
+            resolveObject = { localId -> host.session.scene.get(localId) },
+            resolveWorldPosition = { obj ->
+                host.session.scene.worldTransform(obj)?.first ?: obj.position
+            },
+        )
+    }
+    val selectedPickState = rememberSaveable(stateSaver = savedSelectedPickSaver) {
+        mutableStateOf<PickHit?>(null)
+    }
+    val selectedPickPresentationState = rememberSaveable {
+        mutableStateOf(WorldPickPresentation.ACTION_SHEET)
+    }
+    val savedInspectAvatarAttachmentsTargetSaver = remember(host) {
+        inspectAvatarAttachmentsTargetSaver(
+            isTargetAvailable = { avatarId, avatarLocalId ->
+                avatarId == host.session.selfId ||
+                    host.session.scene.get(avatarLocalId) != null ||
+                    host.session.scene.findByFullId(avatarId) != null
+            },
+        )
+    }
+    val inspectAvatarAttachmentsTargetState = rememberSaveable(
+        stateSaver = savedInspectAvatarAttachmentsTargetSaver,
+    ) {
+        mutableStateOf<InspectAvatarAttachmentsTarget?>(null)
+    }
 
     val state = remember(renderer, host) {
         WorldScreenState(
@@ -206,6 +235,10 @@ internal fun WorldScreenActiveContent(
             initialLifecycleResumed = owner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED),
             activeToolState = activeToolState,
             buildStudioTargetState = buildStudioTargetState,
+            theaterCockpitTabState = theaterCockpitTabState,
+            selectedPickState = selectedPickState,
+            selectedPickPresentationState = selectedPickPresentationState,
+            inspectAvatarAttachmentsTargetState = inspectAvatarAttachmentsTargetState,
         )
     }
 

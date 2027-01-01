@@ -3,8 +3,6 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import android.graphics.Bitmap
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -13,6 +11,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +41,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
@@ -80,6 +81,22 @@ private const val TEXTURE_PREVIEW_COMPACT_HEIGHT_FRACTION: Float = 0.34f
 private val TEXTURE_PREVIEW_COMPACT_MIN_HEIGHT = 112.dp
 private val TEXTURE_PREVIEW_PORTRAIT_MIN_HEIGHT = 200.dp
 private val TEXTURE_PREVIEW_PORTRAIT_MAX_HEIGHT = 240.dp
+
+/** Encodes compact Bundle-safe metadata for SAF texture export across Activity recreation. */
+fun encodeTextureExportMetadata(
+    assetId: UUID,
+    format: TextureExportFormat,
+): String = "$assetId:${format.name}"
+
+/** Decodes compact SAF texture export metadata, returning `null` if missing or malformed. */
+fun decodeTextureExportMetadata(metadata: String?): Pair<UUID, TextureExportFormat>? {
+    val raw = metadata?.takeIf { it.isNotBlank() } ?: return null
+    val separator = raw.lastIndexOf(':')
+    if (separator <= 0 || separator >= raw.lastIndex) return null
+    val assetId = runCatching { UUID.fromString(raw.substring(0, separator)) }.getOrNull() ?: return null
+    val format = runCatching { TextureExportFormat.valueOf(raw.substring(separator + 1)) }.getOrNull() ?: return null
+    return assetId to format
+}
 
 /**
  * Inline zoomable J2K Texture Preview modal for Inventory texture items (`assetType == 0`).
@@ -117,7 +134,7 @@ fun InventoryTexturePreviewDialog(
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     var copiedNotice by remember { mutableStateOf(false) }
-    var selectedFormat by remember { mutableStateOf(TextureExportFormat.PNG) }
+    var selectedFormat by rememberSaveable { mutableStateOf(TextureExportFormat.PNG) }
     var isExporting by remember { mutableStateOf(false) }
     var exportStatus by remember { mutableStateOf<String?>(null) }
     var exportStatusIsError by remember { mutableStateOf(false) }
@@ -157,36 +174,39 @@ fun InventoryTexturePreviewDialog(
     val canSaveAs = InventoryTextureExportLogic.canSaveAs(inv, item)
 
     fun performTextureExport(
-        uri: Uri?,
+        uri: Uri,
         format: TextureExportFormat,
+        metadata: String?,
     ) {
-        if (uri == null) return
-        if (host.rlvaEnabled.value && !host.session.rlva.canViewTexture()) {
-            exportStatus = context.getString(ViewerResourceBridge.stringResByName("world_rlva_texture_view_locked_message", "Texture previews are currently restricted by an active RLVa session."))
-            exportStatusIsError = true
+        val decodedMeta = decodeTextureExportMetadata(metadata)
+        val exportAssetId = decodedMeta?.takeIf { it.second == format }?.first
+        if (exportAssetId == null) {
+            val _ = scope.launch {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    val _ = SafPendingActionStore.deleteOrphanDocument(context, uri)
+                }
+                exportStatus = context.getString(FeatureInventoryR.string.commerce_inv_texture_no_asset_uuid)
+                exportStatusIsError = true
+            }
             return
         }
-        val exportAssetId = assetId ?: run {
-            exportStatus = context.getString(FeatureInventoryR.string.commerce_inv_texture_no_asset_uuid)
-            exportStatusIsError = true
-            return
-        }
-        scope.launch {
-            if (host.rlvaEnabled.value && !host.session.rlva.canViewTexture()) {
-                exportStatus = context.getString(ViewerResourceBridge.stringResByName("world_rlva_texture_view_locked_message", "Texture previews are currently restricted by an active RLVa session."))
-                exportStatusIsError = true
-                return@launch
-            }
-            val liveInv = host.session.inventory.value
-            if (!InventoryTextureExportLogic.canSaveAs(liveInv, item)) {
-                exportStatus = context.getString(FeatureInventoryR.string.commerce_inv_texture_export_not_permitted)
-                exportStatusIsError = true
-                return@launch
-            }
-            isExporting = true
-            exportStatus = null
-            exportStatusIsError = false
+        val _ = scope.launch {
+            var completed = false
             try {
+                if (host.rlvaEnabled.value && !host.session.rlva.canViewTexture()) {
+                    exportStatus = context.getString(ViewerResourceBridge.stringResByName("world_rlva_texture_view_locked_message", "Texture previews are currently restricted by an active RLVa session."))
+                    exportStatusIsError = true
+                    return@launch
+                }
+                val liveInv = host.session.inventory.value
+                if (!InventoryTextureExportLogic.canSaveAs(liveInv, item)) {
+                    exportStatus = context.getString(FeatureInventoryR.string.commerce_inv_texture_export_not_permitted)
+                    exportStatusIsError = true
+                    return@launch
+                }
+                isExporting = true
+                exportStatus = null
+                exportStatusIsError = false
                 val encodeFailedMsg = context.getString(FeatureInventoryR.string.commerce_inv_texture_export_encode_failed)
                 val result = exportFullResolutionTexture(
                     format = format,
@@ -212,6 +232,7 @@ fun InventoryTexturePreviewDialog(
                 )
                 result.fold(
                     onSuccess = {
+                        completed = true
                         exportStatus = context.getString(FeatureInventoryR.string.commerce_inv_texture_export_saved, format.displayLabel)
                         exportStatusIsError = false
                     },
@@ -226,20 +247,25 @@ fun InventoryTexturePreviewDialog(
             } catch (e: CancellationException) {
                 throw e
             } finally {
+                if (!completed) {
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        val _ = SafPendingActionStore.deleteOrphanDocument(context, uri)
+                    }
+                }
                 isExporting = false
             }
         }
     }
 
-    val savePngLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(TextureExportFormat.PNG.mimeType),
-    ) { uri ->
-        performTextureExport(uri, TextureExportFormat.PNG)
+    val savePngLauncher = rememberSafPendingCreateDocumentLauncher(
+        mimeType = TextureExportFormat.PNG.mimeType,
+    ) { uri, _, metadata ->
+        performTextureExport(uri, TextureExportFormat.PNG, metadata)
     }
-    val saveTgaLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(TextureExportFormat.TGA.mimeType),
-    ) { uri ->
-        performTextureExport(uri, TextureExportFormat.TGA)
+    val saveTgaLauncher = rememberSafPendingCreateDocumentLauncher(
+        mimeType = TextureExportFormat.TGA.mimeType,
+    ) { uri, _, metadata ->
+        performTextureExport(uri, TextureExportFormat.TGA, metadata)
     }
 
     DisposableEffect(Unit) {
@@ -367,6 +393,11 @@ fun InventoryTexturePreviewDialog(
                                     exportStatusIsError = true
                                     return@ThemedButton
                                 }
+                                val currentAssetId = assetId ?: run {
+                                    exportStatus = context.getString(FeatureInventoryR.string.commerce_inv_texture_no_asset_uuid)
+                                    exportStatusIsError = true
+                                    return@ThemedButton
+                                }
                                 val suggestedName = InventoryTextureExportLogic.suggestedFileName(
                                     itemName = resolved.name,
                                     format = selectedFormat,
@@ -375,7 +406,10 @@ fun InventoryTexturePreviewDialog(
                                     TextureExportFormat.PNG -> savePngLauncher
                                     TextureExportFormat.TGA -> saveTgaLauncher
                                 }
-                                val _ = launcher.safeLaunch(suggestedName) {
+                                val _ = launcher.launchWithMetadataOnly(
+                                    suggestedFileName = suggestedName,
+                                    metadata = encodeTextureExportMetadata(currentAssetId, selectedFormat),
+                                ) {
                                     exportStatus = context.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
                                     exportStatusIsError = true
                                 }
