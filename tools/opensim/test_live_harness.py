@@ -585,6 +585,12 @@ class ReportJunitTest(unittest.TestCase):
             report_junit.resolve_latency_noise_floor(
                 29.0, default_min_delta=250.0, min_delta_rel_cap=0.15
             ),
+            4.35,
+        )
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                29.0, default_min_delta=250.0, min_delta_rel_cap=0.15, min_abs_floor=100.0
+            ),
             100.0,
         )
         with tempfile.TemporaryDirectory() as tmp:
@@ -604,9 +610,9 @@ class ReportJunitTest(unittest.TestCase):
                 f.write(
                     '{\n'
                     '  "schemaVersion": 1,\n'
-                    '  "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 250.0, "minDeltaRelCap": 0.15},\n'
+                    '  "defaults": {"softThresholdPct": 50.0, "hardThresholdPct": 150.0, "minDeltaMs": 250.0, "minDeltaRelCap": 0.15, "minAbsNoiseFloorMs": 100.0},\n'
                     '  "metrics": {\n'
-                    '    "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::login": {"elapsedMs": 29.0},\n'
+                    '    "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::login": {"elapsedMs": 29.0, "allowUncappedNoiseFloor": true},\n'
                     '    "OpenSimLiveSessionTest.eventQueueGetDeliversAndRecoversFromTransientError::asset_fetch": {"elapsedMs": 500.0}\n'
                     '  }\n'
                     '}\n'
@@ -614,7 +620,8 @@ class ReportJunitTest(unittest.TestCase):
             report_path = os.path.join(latency, "live.json")
             summary_path = os.path.join(tmp, "summary.md")
 
-            # 29ms -> 102ms (+73ms) login jitter is within the 100.0ms noise floor -> PASS
+            # 29ms -> 102ms (+73ms) login jitter is within allowUncappedNoiseFloor (87.0ms) and
+            # 500ms -> 590ms (+90ms) asset_fetch jitter is within the 100.0ms minAbsNoiseFloorMs -> PASS
             with open(report_path, "w", encoding="utf-8") as f:
                 f.write(
                     '{\n'
@@ -622,7 +629,7 @@ class ReportJunitTest(unittest.TestCase):
                     '  "testName": "eventQueueGetDeliversAndRecoversFromTransientError",\n'
                     '  "operations": [\n'
                     '    {"name": "login", "elapsedMs": 102.0},\n'
-                    '    {"name": "asset_fetch", "elapsedMs": 540.0}\n'
+                    '    {"name": "asset_fetch", "elapsedMs": 590.0}\n'
                     '  ]\n'
                     '}\n'
                 )
