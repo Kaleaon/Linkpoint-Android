@@ -9,6 +9,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -1302,6 +1303,21 @@ class MaterialYouDynamicColorTest {
             assertEquals(extra.ground, Color(dynamicPalette.c.getValue("gnd")))
             assertEquals(extra.ground2, Color(dynamicPalette.c.getValue("gnd2")))
 
+            // All 12 Material 3 ColorScheme overrides are preserved from the dynamic scheme
+            val overrides = requireNotNull(dynamicPalette.colorScheme)
+            assertEquals(scheme.secondaryContainer, Color(requireNotNull(overrides.secondaryContainer)))
+            assertEquals(scheme.onSecondaryContainer, Color(requireNotNull(overrides.onSecondaryContainer)))
+            assertEquals(scheme.onTertiary, Color(requireNotNull(overrides.onTertiary)))
+            assertEquals(scheme.tertiaryContainer, Color(requireNotNull(overrides.tertiaryContainer)))
+            assertEquals(scheme.onTertiaryContainer, Color(requireNotNull(overrides.onTertiaryContainer)))
+            assertEquals(scheme.errorContainer, Color(requireNotNull(overrides.errorContainer)))
+            assertEquals(scheme.onErrorContainer, Color(requireNotNull(overrides.onErrorContainer)))
+            assertEquals(scheme.surfaceVariant, Color(requireNotNull(overrides.surfaceVariant)))
+            assertEquals(scheme.outline, Color(requireNotNull(overrides.outline)))
+            assertEquals(scheme.inverseSurface, Color(requireNotNull(overrides.inverseSurface)))
+            assertEquals(scheme.inverseOnSurface, Color(requireNotNull(overrides.inverseOnSurface)))
+            assertEquals(scheme.inversePrimary, Color(requireNotNull(overrides.inversePrimary)))
+
             // None of the non-purple dynamic backdrop/badge/info roles remain at static purple baseline
             assertNotEquals(baseline.c["priC"], dynamicPalette.c["priC"])
             assertNotEquals(baseline.c["bdg"], dynamicPalette.c["bdg"])
@@ -1771,6 +1787,98 @@ class MaterialYouDynamicColorTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun mergeWithPalettePreservesUntouchedDynamicColorSchemeOverridesAndSelectivelyInvalidates() {
+        val testCase = syntheticCases.first { it.name == "forest_green_dark_wallpaper" }
+        val dynamicScheme = buildLinkpointColorScheme(
+            dynamicScheme = testCase.scheme,
+            isLight = false,
+            layout = LayoutPacks.M3_EXPRESSIVE,
+        )
+        val dynamicExtra = buildLinkpointExtraColors(
+            dynamicScheme = testCase.scheme,
+            isLight = false,
+            layout = LayoutPacks.M3_EXPRESSIVE,
+            scheme = dynamicScheme,
+        )
+        val dynamicBase = CustomThemeCodec.paletteFromDynamicColors(
+            scheme = dynamicScheme,
+            extra = dynamicExtra,
+            darkTheme = true,
+        )
+        val baseOverrides = requireNotNull(dynamicBase.colorScheme)
+        val baseDraft = CustomThemeCodec.fallbackColorsForPalette(dynamicBase)
+
+        fun forkWith(vararg edits: Pair<String, String>): PaletteDef = CustomThemeCodec.mergeWithPalette(
+            base = dynamicBase,
+            customTheme = CustomTheme(
+                version = CustomThemeCodec.SCHEMA_VERSION,
+                active = true,
+                name = "Dynamic Fork",
+                colors = baseDraft.toMutableMap().apply { putAll(edits) },
+            ),
+        )
+
+        // Editing only pri clears inversePrimary while keeping all 11 other dynamic overrides
+        val priFork = forkWith("pri" to "#102040")
+        assertEquals(baseOverrides.copy(inversePrimary = null), priFork.colorScheme)
+        val priScheme = buildLinkpointColorScheme(palette = priFork, layout = LayoutPacks.M3_EXPRESSIVE)
+        assertEquals(dynamicScheme.secondaryContainer, priScheme.secondaryContainer)
+        assertEquals(dynamicScheme.onSecondaryContainer, priScheme.onSecondaryContainer)
+        assertEquals(dynamicScheme.onTertiary, priScheme.onTertiary)
+        assertEquals(dynamicScheme.tertiaryContainer, priScheme.tertiaryContainer)
+        assertEquals(dynamicScheme.onTertiaryContainer, priScheme.onTertiaryContainer)
+        assertEquals(dynamicScheme.errorContainer, priScheme.errorContainer)
+        assertEquals(dynamicScheme.onErrorContainer, priScheme.onErrorContainer)
+        assertEquals(dynamicScheme.surfaceVariant, priScheme.surfaceVariant)
+        assertEquals(dynamicScheme.outline, priScheme.outline)
+        assertEquals(dynamicScheme.inverseSurface, priScheme.inverseSurface)
+        assertEquals(dynamicScheme.inverseOnSurface, priScheme.inverseOnSurface)
+        assertContrast("priFork inversePrimary/inverseSurface", priScheme.inversePrimary, priScheme.inverseSurface, ColorContrast.WCAG_AA_TEXT)
+
+        // Selective invalidation per driving token group
+        assertEquals(
+            baseOverrides.copy(secondaryContainer = null, onSecondaryContainer = null),
+            forkWith("sec" to "#8899AA").colorScheme,
+        )
+        assertEquals(
+            baseOverrides.copy(onTertiary = null, tertiaryContainer = null, onTertiaryContainer = null),
+            forkWith("sec2" to "#77AACC").colorScheme,
+        )
+        assertEquals(
+            baseOverrides.copy(errorContainer = null, onErrorContainer = null),
+            forkWith("err" to "#FF6B6B").colorScheme,
+        )
+        assertEquals(
+            baseOverrides.copy(surfaceVariant = null),
+            forkWith("surf2" to "#202A24").colorScheme,
+        )
+        assertEquals(
+            baseOverrides.copy(outline = null),
+            forkWith("ink2" to "#B8C4BA").colorScheme,
+        )
+        assertEquals(
+            baseOverrides.copy(surfaceVariant = null, inverseSurface = null, inverseOnSurface = null),
+            forkWith("bg" to "#0B110D").colorScheme,
+        )
+        assertEquals(
+            baseOverrides.copy(surfaceVariant = null, inverseSurface = null, inverseOnSurface = null),
+            forkWith("surf" to "#141C16").colorScheme,
+        )
+        assertEquals(
+            baseOverrides.copy(outline = null, inverseSurface = null, inverseOnSurface = null),
+            forkWith("ink" to "#F2F7F3").colorScheme,
+        )
+
+        // Polarity flip (dark -> light) clears all overrides and keeps WCAG AA contrast
+        val polarityFlipped = forkWith("bg" to "#F6FAF7", "surf" to "#FFFFFF", "surf2" to "#EAF2EC", "ink" to "#141C16", "ink2" to "#3D4A40")
+        assertTrue("Expected polarity flip to light", polarityFlipped.light)
+        assertNull("Polarity flip must clear all colorScheme overrides", polarityFlipped.colorScheme)
+        val flippedScheme = buildLinkpointColorScheme(palette = polarityFlipped, layout = LayoutPacks.M3_EXPRESSIVE)
+        assertContrast("flipped onSurface/surface", flippedScheme.onSurface, flippedScheme.surface, ColorContrast.WCAG_AA_TEXT)
+        assertContrast("flipped inverseOnSurface/inverseSurface", flippedScheme.inverseOnSurface, flippedScheme.inverseSurface, ColorContrast.WCAG_AA_TEXT)
     }
 
     private fun assertContrast(label: String, fg: Color, bg: Color, minRatio: Double) {

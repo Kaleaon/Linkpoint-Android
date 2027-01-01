@@ -1,9 +1,9 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v2.json",
   "schemaVersion": 2,
-  "sourceCommit": "ea2b123fe59a39080c049fd273b01083516a5ca7",
-  "contentHash": "sha256:0a0388613b3c192099559bb607967e74feca4d96a0a85b612a6ed9cac979f79e",
-  "sourceContentHash": "sha256:0a0388613b3c192099559bb607967e74feca4d96a0a85b612a6ed9cac979f79e",
+  "sourceCommit": "f7f019c71444fe15ca91740792a5754237d95b08",
+  "contentHash": "sha256:0fa61ff24750cab21f12f422d4ffa13e9737131247e5a8fc472c67a4354a1e0c",
+  "sourceContentHash": "sha256:0fa61ff24750cab21f12f422d4ffa13e9737131247e5a8fc472c67a4354a1e0c",
   "metadata": {
     "id": "linkpoint-skin-contracts-v2",
     "name": "Linkpoint Canonical Skin-Control, Chamfer, Contrast, Adaptive Layout & AGSL Shader Contracts (v2)",
@@ -480,7 +480,7 @@
         "radioStyle": "STARGATE_CHAMFER",
         "sliderThumbStyle": "STARGATE_CHAMFER",
         "sliderTrackStyle": "CHAMFERED",
-        "progressStyle": "CHAMFERED_HUD"
+        "progressStyle": "STARGATE_CHEVRONS"
       },
       "requiresExplicitControlBranch": true,
       "description": "Chevron-accented tactical command console chrome with symmetric four-corner chamfer cuts."
@@ -942,7 +942,11 @@
       },
       {
         "name": "CHAMFERED_HUD",
-        "description": "45-degree chamfered Cyberpunk / Stargate HUD progress bar."
+        "description": "45-degree chamfered Cyberpunk HUD progress bar."
+      },
+      {
+        "name": "STARGATE_CHEVRONS",
+        "description": "7-chevron Stargate Command linear progress bar and 7-tick circular gate ring indicator."
       },
       {
         "name": "HAIRLINE_RULE",

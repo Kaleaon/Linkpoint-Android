@@ -3,9 +3,9 @@
   "schemaVersion": 1,
   "id": "linkpoint-declutter-contracts-v1",
   "description": "Canonical cross-platform UI declutter defaults governing parcel audio bar gating, voice bar gating, opt-in split pane visibility, More hub category collapse defaults, Settings panel collapse and filter auto-expand rules, chat chrome overflow with idle assist strip collapse, progressive-disclosure 3D World HUD clusters, Build Studio tab accordion progressive disclosure, appearance editor accordions with compact header overflow, accordion/disclosure defaults for People Radar, People Friends, and Area Search filters, EEP Environment Editor accordion disclosure with compact footer, and Parcel/Estate admin accordion disclosure.",
-  "sourceCommit": "ea2b123fe59a39080c049fd273b01083516a5ca7",
-  "contentHash": "sha256:1b9e6568d60b5c2c6dac9feed72b578ee342a67c0b65cafd4afdd9b753156e7d",
-  "sourceContentHash": "sha256:1b9e6568d60b5c2c6dac9feed72b578ee342a67c0b65cafd4afdd9b753156e7d",
+  "sourceCommit": "f7f019c71444fe15ca91740792a5754237d95b08",
+  "contentHash": "sha256:717d1605baeb57a99b15fb2c58f5e7d8409a930c76d8a85e06532a3d36bfda41",
+  "sourceContentHash": "sha256:717d1605baeb57a99b15fb2c58f5e7d8409a930c76d8a85e06532a3d36bfda41",
   "parcelAudioBar": {
     "defaultVisibleWhenIdle": false,
     "showWhen": [
@@ -96,7 +96,8 @@
     "defaultTopEssentialsTablet": [
       "SOUND",
       "QUICK_PREFS",
-      "TOOLS_MENU"
+      "TOOLS_MENU",
+      "SLT_CLOCK"
     ],
     "defaultTransientOverlaysCollapsed": true,
     "transientOverlayDefaults": {

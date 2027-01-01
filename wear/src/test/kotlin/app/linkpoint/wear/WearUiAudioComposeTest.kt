@@ -3,7 +3,6 @@ package app.linkpoint.wear
 import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioManager
-import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.SoundEffectConstants
 import android.view.View
@@ -884,31 +883,18 @@ class WearUiAudioComposeTest {
     }
 
     @Test
-    fun resolveWearHapticConstantMapsCuesAcrossApiLevels() {
+    fun resolveWearHapticConstantMapsAllCues() {
         assertEquals(
             HapticFeedbackConstants.CLOCK_TICK,
-            resolveWearHapticConstant(WearFeedbackCue.COUNTDOWN_TICK, Build.VERSION_CODES.R),
+            resolveWearHapticConstant(WearFeedbackCue.COUNTDOWN_TICK),
         )
         assertEquals(
             HapticFeedbackConstants.CONFIRM,
-            resolveWearHapticConstant(WearFeedbackCue.SUCCESS, Build.VERSION_CODES.R),
+            resolveWearHapticConstant(WearFeedbackCue.SUCCESS),
         )
         assertEquals(
             HapticFeedbackConstants.REJECT,
-            resolveWearHapticConstant(WearFeedbackCue.ERROR, Build.VERSION_CODES.R),
-        )
-
-        assertEquals(
-            HapticFeedbackConstants.CLOCK_TICK,
-            resolveWearHapticConstant(WearFeedbackCue.COUNTDOWN_TICK, Build.VERSION_CODES.Q),
-        )
-        assertEquals(
-            HapticFeedbackConstants.CONTEXT_CLICK,
-            resolveWearHapticConstant(WearFeedbackCue.SUCCESS, Build.VERSION_CODES.Q),
-        )
-        assertEquals(
-            HapticFeedbackConstants.LONG_PRESS,
-            resolveWearHapticConstant(WearFeedbackCue.ERROR, Build.VERSION_CODES.Q),
+            resolveWearHapticConstant(WearFeedbackCue.ERROR),
         )
     }
 

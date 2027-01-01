@@ -124,16 +124,12 @@ internal fun paletteInk(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF2A3644,
             onSecondaryContainer = 0xFFD8E6F4,
-            onTertiary = 0xFF0E3021,
             tertiaryContainer = 0xFF4A7A63,
             onTertiaryContainer = 0xFFEDF9F3,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF1B2A2D,
             outline = 0xFF6E8D82,
-            inverseSurface = 0xFFD7F5E6,
-            inverseOnSurface = 0xFF0A1112,
-            inversePrimary = 0xFF1F7B45,
         ),
     )
 
@@ -255,16 +251,12 @@ internal fun palettePipboyGreen(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF0E4524,
             onSecondaryContainer = 0xFFA8FFBE,
-            onTertiary = 0xFF04240F,
             tertiaryContainer = 0xFF1E5C36,
             onTertiaryContainer = 0xFFD9FFE2,
             errorContainer = 0xFF7A1E12,
             onErrorContainer = 0xFFFFDAD2,
             surfaceVariant = 0xFF0A381C,
             outline = 0xFF368F5A,
-            inverseSurface = 0xFFA8FFBE,
-            inverseOnSurface = 0xFF021207,
-            inversePrimary = 0xFF14532D,
         ),
     )
 
@@ -386,16 +378,12 @@ internal fun palettePipboyAmber(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF54400F,
             onSecondaryContainer = 0xFFFFEFC4,
-            onTertiary = 0xFF241A00,
             tertiaryContainer = 0xFF6B4A14,
             onTertiaryContainer = 0xFFFFE9BE,
             errorContainer = 0xFF7A2E14,
             onErrorContainer = 0xFFFFDAD0,
             surfaceVariant = 0xFF3A2208,
             outline = 0xFFA88235,
-            inverseSurface = 0xFFFFD9A0,
-            inverseOnSurface = 0xFF140B02,
-            inversePrimary = 0xFF7A4D00,
         ),
     )
 
@@ -517,16 +505,12 @@ internal fun paletteVaporwave(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF0B4A63,
             onSecondaryContainer = 0xFFC9F2FF,
-            onTertiary = 0xFF1E0533,
             tertiaryContainer = 0xFF4A2380,
             onTertiaryContainer = 0xFFEBD9FF,
             errorContainer = 0xFF7A1225,
             onErrorContainer = 0xFFFFD9DE,
             surfaceVariant = 0xFF2E1854,
             outline = 0xFF8A6BB8,
-            inverseSurface = 0xFFF5E9FF,
-            inverseOnSurface = 0xFF1A0B2E,
-            inversePrimary = 0xFF7A1E5C,
         ),
     )
 
@@ -654,16 +638,12 @@ internal fun paletteNoir(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF005E73,
             onSecondaryContainer = 0xFFC5F4FF,
-            onTertiary = 0xFF2C0018,
             tertiaryContainer = 0xFF7A2454,
             onTertiaryContainer = 0xFFFFD1EA,
             errorContainer = 0xFFCC0000,
             onErrorContainer = 0xFFFFDADA,
             surfaceVariant = 0xFF1C202B,
             outline = 0xFFA0A7B7,
-            inverseSurface = 0xFFE7EAF7,
-            inverseOnSurface = 0xFF090A10,
-            inversePrimary = 0xFF6D2DA3,
         ),
     )
 
@@ -774,16 +754,12 @@ internal fun paletteCyberv(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF21454F,
             onSecondaryContainer = 0xFFEDE8FF,
-            onTertiary = 0xFF0A0914,
             tertiaryContainer = 0xFF4F2546,
             onTertiaryContainer = 0xFFEDE8FF,
             errorContainer = 0xFF592531,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF26213F,
             outline = 0xFF837DA0,
-            inverseSurface = 0xFFF1EDFF,
-            inverseOnSurface = 0xFF0A0914,
-            inversePrimary = 0xFF53287A,
         ),
     )
 
@@ -894,16 +870,12 @@ internal fun palettePhosphor(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF244C42,
             onSecondaryContainer = 0xFFE3FCEC,
-            onTertiary = 0xFF061009,
             tertiaryContainer = 0xFF385320,
             onTertiaryContainer = 0xFFE3FCEC,
             errorContainer = 0xFF592932,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF182C1F,
             outline = 0xFF75917E,
-            inverseSurface = 0xFFE9FDF0,
-            inverseOnSurface = 0xFF061009,
-            inversePrimary = 0xFF1B572A,
         ),
     )
 
@@ -1014,16 +986,12 @@ internal fun palettePipboyBlue(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF213856,
             onSecondaryContainer = 0xFFD8F5FF,
-            onTertiary = 0xFF040C14,
             tertiaryContainer = 0xFF1D504D,
             onTertiaryContainer = 0xFFD8F5FF,
             errorContainer = 0xFF59272F,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF00273D,
             outline = 0xFF6E97AE,
-            inverseSurface = 0xFFE0F7FF,
-            inverseOnSurface = 0xFF040C14,
-            inversePrimary = 0xFF10526B,
         ),
     )
 
@@ -1134,16 +1102,12 @@ internal fun palettePipboyWhite(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF2F433B,
             onSecondaryContainer = 0xFFF2FAF5,
-            onTertiary = 0xFF060807,
             tertiaryContainer = 0xFF3B423E,
             onTertiaryContainer = 0xFFF2FAF5,
             errorContainer = 0xFF59292F,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF0B1300,
             outline = 0xFF8D9C95,
-            inverseSurface = 0xFFF5FBF7,
-            inverseOnSurface = 0xFF060807,
-            inversePrimary = 0xFF3D4F47,
         ),
     )
 
@@ -1254,16 +1218,12 @@ internal fun paletteSynthwave(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF184859,
             onSecondaryContainer = 0xFFF7EBFF,
-            onTertiary = 0xFF0B0618,
             tertiaryContainer = 0xFF4F3827,
             onTertiaryContainer = 0xFFF7EBFF,
             errorContainer = 0xFF59252B,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF251847,
             outline = 0xFF9080AF,
-            inverseSurface = 0xFFF9EFFF,
-            inverseOnSurface = 0xFF0B0618,
-            inversePrimary = 0xFF751D62,
         ),
     )
 
@@ -1374,16 +1334,12 @@ internal fun paletteCyberIce(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF205146,
             onSecondaryContainer = 0xFFE8FAFF,
-            onTertiary = 0xFF050D12,
             tertiaryContainer = 0xFF2A3D54,
             onTertiaryContainer = 0xFFE8FAFF,
             errorContainer = 0xFF592730,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF152E3D,
             outline = 0xFF7797A6,
-            inverseSurface = 0xFFEDFBFF,
-            inverseOnSurface = 0xFF050D12,
-            inversePrimary = 0xFF125466,
         ),
     )
 
@@ -1494,15 +1450,11 @@ internal fun paletteWinampClassic(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF274254,
             onSecondaryContainer = 0xFFE8FFF0,
-            onTertiary = 0xFF0B0E12,
             tertiaryContainer = 0xFF4F4225,
             onTertiaryContainer = 0xFFE8FFF0,
             errorContainer = 0xFF592528,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF28303E,
             outline = 0xFF8FA1AB,
-            inverseSurface = 0xFFEDFFF3,
-            inverseOnSurface = 0xFF0B0E12,
-            inversePrimary = 0xFF1A572A,
         ),
     )

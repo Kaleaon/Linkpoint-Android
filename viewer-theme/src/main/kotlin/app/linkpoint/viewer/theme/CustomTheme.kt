@@ -200,9 +200,9 @@ object CustomThemeCodec {
     /**
      * Converts a resolved dynamic Material You [ColorScheme] and [LinkpointColors] pair into a
      * [PaletteDef] carrying all 27 color tokens (15 [EDITABLE_THEME_TOKENS] plus all 12
-     * non-editable roles) and tonal surface containers while preserving
-     * [Palettes.MATERIAL_YOU_KEY], [Palettes.MATERIAL_YOU]'s display name, and polarity
-     * (`light = !darkTheme`).
+     * non-editable roles), tonal surface containers, and all 12 [PaletteColorSchemeOverrides]
+     * roles while preserving [Palettes.MATERIAL_YOU_KEY], [Palettes.MATERIAL_YOU]'s display name,
+     * and polarity (`light = !darkTheme`).
      */
     fun paletteFromDynamicColors(
         scheme: ColorScheme,
@@ -255,6 +255,20 @@ object CustomThemeCodec {
             surfaceBright = colorToArgbLong(scheme.surfaceBright),
             effects = baseline.effects,
             desktopAdaptation = baseline.desktopAdaptation,
+            colorScheme = PaletteColorSchemeOverrides(
+                secondaryContainer = colorToArgbLong(scheme.secondaryContainer),
+                onSecondaryContainer = colorToArgbLong(scheme.onSecondaryContainer),
+                onTertiary = colorToArgbLong(scheme.onTertiary),
+                tertiaryContainer = colorToArgbLong(scheme.tertiaryContainer),
+                onTertiaryContainer = colorToArgbLong(scheme.onTertiaryContainer),
+                errorContainer = colorToArgbLong(scheme.errorContainer),
+                onErrorContainer = colorToArgbLong(scheme.onErrorContainer),
+                surfaceVariant = colorToArgbLong(scheme.surfaceVariant),
+                outline = colorToArgbLong(scheme.outline),
+                inverseSurface = colorToArgbLong(scheme.inverseSurface),
+                inverseOnSurface = colorToArgbLong(scheme.inverseOnSurface),
+                inversePrimary = colorToArgbLong(scheme.inversePrimary),
+            ),
         )
     }
 
@@ -707,6 +721,12 @@ object CustomThemeCodec {
             }
         }
 
+        val mergedColorScheme = mergeColorSchemeOverrides(
+            base = base,
+            mergedColors = mergedColors,
+            effectiveLight = effectiveLight,
+        )
+
         return PaletteDef(
             key = base.key,
             name = normalizeThemeName(customTheme.name),
@@ -727,6 +747,50 @@ object CustomThemeCodec {
             surfaceBright = derived["surfaceBright"]?.let(::parseHexToArgbLong) ?: base.surfaceBright,
             effects = base.effects,
             desktopAdaptation = base.desktopAdaptation,
+            colorScheme = mergedColorScheme,
         )
     }
+
+    private fun mergeColorSchemeOverrides(
+        base: PaletteDef,
+        mergedColors: Map<String, Long>,
+        effectiveLight: Boolean,
+    ): PaletteColorSchemeOverrides? {
+        val baseOverrides = base.colorScheme ?: return null
+        if (effectiveLight != base.light) return null
+
+        fun tokenChanged(key: String): Boolean = mergedColors[key] != base.c[key]
+
+        val priChanged = tokenChanged("pri")
+        val secChanged = tokenChanged("sec")
+        val sec2Changed = tokenChanged("sec2")
+        val errChanged = tokenChanged("err")
+        val bgChanged = tokenChanged("bg")
+        val surfChanged = tokenChanged("surf")
+        val surf2Changed = tokenChanged("surf2")
+        val inkChanged = tokenChanged("ink")
+        val ink2Changed = tokenChanged("ink2")
+
+        val surfaceVariantInvalidated = bgChanged || surfChanged || surf2Changed
+        val outlineInvalidated = inkChanged || ink2Changed
+        val inverseSurfaceInvalidated = bgChanged || surfChanged || inkChanged
+
+        val merged = PaletteColorSchemeOverrides(
+            secondaryContainer = baseOverrides.secondaryContainer.takeUnless { secChanged },
+            onSecondaryContainer = baseOverrides.onSecondaryContainer.takeUnless { secChanged },
+            onTertiary = baseOverrides.onTertiary.takeUnless { sec2Changed },
+            tertiaryContainer = baseOverrides.tertiaryContainer.takeUnless { sec2Changed },
+            onTertiaryContainer = baseOverrides.onTertiaryContainer.takeUnless { sec2Changed },
+            errorContainer = baseOverrides.errorContainer.takeUnless { errChanged },
+            onErrorContainer = baseOverrides.onErrorContainer.takeUnless { errChanged },
+            surfaceVariant = baseOverrides.surfaceVariant.takeUnless { surfaceVariantInvalidated },
+            outline = baseOverrides.outline.takeUnless { outlineInvalidated },
+            inverseSurface = baseOverrides.inverseSurface.takeUnless { inverseSurfaceInvalidated },
+            inverseOnSurface = baseOverrides.inverseOnSurface.takeUnless { inverseSurfaceInvalidated },
+            inversePrimary = baseOverrides.inversePrimary.takeUnless { priChanged },
+        )
+        return merged.takeUnless { it == EMPTY_COLOR_SCHEME_OVERRIDES }
+    }
+
+    private val EMPTY_COLOR_SCHEME_OVERRIDES = PaletteColorSchemeOverrides()
 }

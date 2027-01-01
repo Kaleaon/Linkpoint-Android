@@ -1,7 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -166,25 +165,33 @@ fun TopBarLocationCluster(
                     R.string.shell_topbar_maturity_badge_cd,
                     maturityLabel ?: badgeText,
                 )
-                Box(
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    shape = look.badgeShape,
+                    containerColor = badgeBg,
+                    contentColor = badgeFg,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 18.dp, minHeight = 18.dp)
-                        .clip(look.badgeShape)
-                        .background(badgeBg)
-                        .padding(horizontal = densityTokens.microSpacing, vertical = 1.dp)
                         .semantics { contentDescription = badgeCd }
                         .testTag("top_bar_maturity_badge"),
-                    contentAlignment = Alignment.Center,
                 ) {
-                    Text(
-                        text = badgeText,
-                        style = MaterialTheme.typography.labelSmall,
-                        fontWeight = FontWeight.Bold,
-                        color = badgeFg,
-                        maxLines = 1,
-                        softWrap = false,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                    Box(
+                        modifier = Modifier.padding(
+                            horizontal = densityTokens.microSpacing,
+                            vertical = 1.dp,
+                        ),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = badgeFg,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
             Text(
