@@ -2972,8 +2972,6 @@ else
     lib-lint-debug
   ]
   late_wave_jobs = %w[
-    app-build
-    app-lint-release
     app-instrumentation
     app-macrobenchmark
     import-build-compile
@@ -2995,6 +2993,28 @@ else
       unless late_if.include?(expected_gate)
         errors << "reusable-verify.yml (job #{late_job_id}): \"if\" condition must gate on #{expected_gate} (got #{late_if.inspect})"
       end
+    end
+  end
+
+  stage1b_release_jobs = %w[
+    app-build
+    app-lint-release
+  ]
+  stage1b_release_jobs.each do |rel_job_id|
+    rel_job = reusable_jobs[rel_job_id]
+    if !rel_job.is_a?(Hash)
+      errors << "reusable-verify.yml: must define Stage-1b release job #{rel_job_id}"
+      next
+    end
+    rel_needs = Array(rel_job["needs"]).map(&:to_s)
+    rel_if = rel_job["if"].to_s
+    expected_needs = %w[detect-changes app-compile-debug]
+    if rel_needs != expected_needs
+      errors << "reusable-verify.yml (job #{rel_job_id}): must declare needs: #{expected_needs.inspect} to run in parallel after Stage 1 (got #{rel_needs.inspect})"
+    end
+    expected_compile_gate = "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped')"
+    unless rel_if.include?("needs.detect-changes.result == 'success'") && rel_if.include?(expected_compile_gate)
+      errors << "reusable-verify.yml (job #{rel_job_id}): \"if\" condition must gate on detect-changes success and #{expected_compile_gate} (got #{rel_if.inspect})"
     end
   end
 end

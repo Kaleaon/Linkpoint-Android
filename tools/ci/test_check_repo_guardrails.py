@@ -1130,8 +1130,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ("app-roborazzi", "    name: Android App Roborazzi Snapshots\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("app-lint-debug", "    name: Android App Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("lib-lint-debug", "    name: Android Library Debug Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
-            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-build]\n"),
-            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
+            ("app-lint-release", "    name: Android App Release Lint\n", "    needs: [detect-changes, app-compile-debug]\n"),
+            ("app-build", "    name: Android App Debug & Release APKs\n", "    needs: [detect-changes, app-compile-debug]\n"),
             ("app-instrumentation", "    name: Android App Instrumentation & JNI Tests\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             ("app-macrobenchmark", "    name: Android App Macrobenchmarks\n", "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"),
             ("wear-test-and-lint", "    name: Wear OS Unit Tests & Lint\n", "    needs: [detect-changes]\n"),
@@ -1186,7 +1186,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         heavy_target = (
             "  app-build:\n"
             "    name: Android App Debug & Release APKs\n"
-            "    needs: [detect-changes, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"
+            "    needs: [detect-changes, app-compile-debug]\n"
         )
         self.assertIn(heavy_target, content_heavy)
         workflow_heavy.write_text(
@@ -1194,7 +1194,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 heavy_target,
                 "  app-build:\n"
                 "    name: Android App Debug & Release APKs\n"
-                "    needs: [detect-changes, repo-guardrails, ci-helper-tests, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n",
+                "    needs: [detect-changes, repo-guardrails, app-compile-debug]\n",
                 1,
             ),
             encoding="utf-8",
@@ -9223,8 +9223,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             reusable_path = fixture / ".github/workflows/reusable-verify.yml"
             content = reusable_path.read_text(encoding="utf-8")
             target = (
-                "  app-build:\n"
-                "    name: Android App Debug & Release APKs\n"
+                "  app-instrumentation:\n"
+                "    name: Android App Instrumentation & JNI Tests\n"
                 "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"
             )
             self.assertIn(target, content)
@@ -9235,7 +9235,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result = self._run_guardrails(fixture, "--docs-only")
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(
-                "reusable-verify.yml (job app-build): must include fast-wave job core-and-mockgrid in needs for fail-fast stage gating",
+                "reusable-verify.yml (job app-instrumentation): must include fast-wave job core-and-mockgrid in needs for fail-fast stage gating",
                 result.stderr,
             )
 
@@ -9244,8 +9244,8 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             reusable_path = fixture / ".github/workflows/reusable-verify.yml"
             content = reusable_path.read_text(encoding="utf-8")
             target = (
-                "  app-build:\n"
-                "    name: Android App Debug & Release APKs\n"
+                "  app-instrumentation:\n"
+                "    name: Android App Instrumentation & JNI Tests\n"
                 "    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]\n"
                 "    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && "
             )
@@ -9265,7 +9265,62 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             result = self._run_guardrails(fixture, "--docs-only")
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(
-                "reusable-verify.yml (job app-build): \"if\" condition must gate on (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped')",
+                "reusable-verify.yml (job app-instrumentation): \"if\" condition must gate on (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped')",
+                result.stderr,
+            )
+
+        with self.subTest(case="stage1b release job regresses needs"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            reusable_path = fixture / ".github/workflows/reusable-verify.yml"
+            content = reusable_path.read_text(encoding="utf-8")
+            target = (
+                "  app-build:\n"
+                "    name: Android App Debug & Release APKs\n"
+                "    needs: [detect-changes, app-compile-debug]\n"
+            )
+            self.assertIn(target, content)
+            reusable_path.write_text(
+                content.replace(
+                    target,
+                    target.replace("app-compile-debug]", "app-compile-debug, app-unit-tests]", 1),
+                    1,
+                ),
+                encoding="utf-8",
+            )
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                'reusable-verify.yml (job app-build): must declare needs: ["detect-changes", "app-compile-debug"] to run in parallel after Stage 1',
+                result.stderr,
+            )
+
+        with self.subTest(case="stage1b release job omits app-compile-debug from if"):
+            fixture = self._create_repo_fixture(writable_dirs=(".github",))
+            reusable_path = fixture / ".github/workflows/reusable-verify.yml"
+            content = reusable_path.read_text(encoding="utf-8")
+            target = (
+                "  app-lint-release:\n"
+                "    name: Android App Release Lint\n"
+                "    needs: [detect-changes, app-compile-debug]\n"
+                "    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}\n"
+            )
+            self.assertIn(target, content)
+            reusable_path.write_text(
+                content.replace(
+                    target,
+                    target.replace(
+                        "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && ",
+                        "",
+                        1,
+                    ),
+                    1,
+                ),
+                encoding="utf-8",
+            )
+            result = self._run_guardrails(fixture, "--docs-only")
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn(
+                "reusable-verify.yml (job app-lint-release): \"if\" condition must gate on detect-changes success and (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped')",
                 result.stderr,
             )
 
