@@ -3519,15 +3519,15 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertIn("lib-lint-release", jobs, "Expected dedicated Stage 2 'lib-lint-release' job in reusable-verify.yml")
         self.assertEqual(
             jobs["app-lint-release"].get("needs"),
-            ["detect-changes", *fast_wave_needs, "app-build"],
+            ["detect-changes", "app-compile-debug"],
         )
         self.assertEqual(
             jobs["lib-lint-release"].get("needs"),
-            ["detect-changes", *fast_wave_needs, "app-build"],
+            ["detect-changes", "app-compile-debug"],
         )
         self.assertEqual(
             jobs["app-lint-release"].get("if"),
-            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && {fast_wave_if} && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}}}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}",
         )
         self.assertEqual(
             jobs["lib-lint-release"].get("if"),
@@ -3538,11 +3538,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("./.github/actions/setup-filament-matc", release_lint_uses)
         self.assertEqual(
             jobs["app-build"].get("needs"),
-            ["detect-changes", *fast_wave_needs],
+            ["detect-changes", "app-compile-debug"],
         )
         self.assertEqual(
             jobs["app-build"].get("if"),
-            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && {fast_wave_if} && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}}}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}",
         )
         self.assertEqual(
             jobs["app-instrumentation"].get("needs"),
