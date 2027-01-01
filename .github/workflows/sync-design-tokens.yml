@@ -129,6 +129,8 @@ jobs:
           ./gradlew \
             :app:generateDesignTokens \
             :app:testSkinContractsVerifier \
+            -Dorg.gradle.unsafe.isolated-projects=false \
+            --no-configuration-cache \
             -Plinkpoint.skipNativeBuild=true \
             -Plinkpoint.skipFilamentMaterials=true \
             --dependency-verification=strict \

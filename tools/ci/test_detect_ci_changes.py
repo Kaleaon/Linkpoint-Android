@@ -3515,19 +3515,21 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             f"(needs.{job_id}.result == 'success' || needs.{job_id}.result == 'skipped')"
             for job_id in fast_wave_needs
         )
-        self.assertIn("app-lint-release", jobs, "Expected dedicated Stage 2 'app-lint-release' job in reusable-verify.yml")
-        self.assertIn("lib-lint-release", jobs, "Expected dedicated Stage 2 'lib-lint-release' job in reusable-verify.yml")
+        self.assertIn("app-lint-release", jobs, "Expected dedicated Stage 1b 'app-lint-release' job in reusable-verify.yml")
+        self.assertIn("lib-lint-release", jobs, "Expected dedicated Stage 1b 'lib-lint-release' job in reusable-verify.yml")
+        stage1b_needs = ["detect-changes", "app-compile-debug"]
+        stage1b_if = "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped')"
         self.assertEqual(
             jobs["app-lint-release"].get("needs"),
-            ["detect-changes", *fast_wave_needs, "app-build"],
+            stage1b_needs,
         )
         self.assertEqual(
             jobs["lib-lint-release"].get("needs"),
-            ["detect-changes", *fast_wave_needs, "app-build"],
+            stage1b_needs,
         )
         self.assertEqual(
             jobs["app-lint-release"].get("if"),
-            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && {fast_wave_if} && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}}}",
+            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && {stage1b_if} && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}}}",
         )
         self.assertEqual(
             jobs["lib-lint-release"].get("if"),
@@ -3538,11 +3540,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("./.github/actions/setup-filament-matc", release_lint_uses)
         self.assertEqual(
             jobs["app-build"].get("needs"),
-            ["detect-changes", *fast_wave_needs],
+            stage1b_needs,
         )
         self.assertEqual(
             jobs["app-build"].get("if"),
-            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && {fast_wave_if} && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}}}",
+            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && {stage1b_if} && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}}}",
         )
         self.assertEqual(
             jobs["app-instrumentation"].get("needs"),

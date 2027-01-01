@@ -250,6 +250,7 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|tools/ci/filament_matc\.sha256$"
     r"|tools/ci/install_ccache\.sh$"
     r"|tools/ci/ccache\.sha256$"
+    r"|tools/ci/capture_gmd_logcat_diagnostics\.py$"
     r"|tools/ci/canonical_workloads\.json$"
     r"|tools/ci/macrobenchmark_baseline\.json$"
     r"|tools/ci/macrobenchmark_baseline_physical\.json$"
