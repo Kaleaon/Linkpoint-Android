@@ -30,6 +30,7 @@ import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.SimTelemetry
 import app.linkpoint.core.scene.PredictivePreloadTelemetry
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.TelemetryVerbosity
@@ -126,10 +127,16 @@ class EffectiveVramBudgetComposeRobolectricTest {
 
         openHardwareTab(host)
 
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val expectedEffectiveReadout = app.getString(
+            R.string.settings_graphics_slider_effective_value,
+            "1024 MB",
+            "256 MB",
+        )
         val badge = composeRule.onNodeWithTag("settings_vram_budget_badge")
         val _ = badge.performScrollTo()
         val _ = badge.assertIsDisplayed().assert(hasAnyDescendant(hasText("Constrained tier", substring = true)))
-        val _ = composeRule.onNodeWithText("1024 MB (active 256 MB)", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText(expectedEffectiveReadout, substring = true).assertExists()
         val _ = composeRule.onNodeWithText("Capped at 256 MB on constrained devices", substring = true).assertExists()
     }
 
@@ -144,10 +151,16 @@ class EffectiveVramBudgetComposeRobolectricTest {
 
         openHardwareTab(host)
 
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val expectedEffectiveReadout = app.getString(
+            R.string.settings_graphics_slider_effective_value,
+            "1024 MB",
+            "256 MB",
+        )
         val badge = composeRule.onNodeWithTag("settings_vram_budget_badge")
         val _ = badge.performScrollTo()
         val _ = badge.assertIsDisplayed().assert(hasAnyDescendant(hasText("Hardware limit", substring = true)))
-        val _ = composeRule.onNodeWithText("1024 MB (active 256 MB)", substring = true).assertExists()
+        val _ = composeRule.onNodeWithText(expectedEffectiveReadout, substring = true).assertExists()
         val _ = composeRule.onNodeWithText("Capped at 256 MB by device RAM and heap limits", substring = true).assertExists()
     }
 
