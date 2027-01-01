@@ -24,8 +24,6 @@ import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
@@ -43,7 +41,6 @@ import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -59,13 +56,11 @@ class CrowdDietCoreTest {
     }
 
     private suspend fun withSessionScope(block: suspend (CoroutineScope) -> Unit) {
-        val dispatcher = Executors.newCachedThreadPool().asCoroutineDispatcher()
-        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val scope = liveIoTestScope()
         try {
             block(scope)
         } finally {
             scope.cancel()
-            dispatcher.close()
         }
     }
 
@@ -564,7 +559,7 @@ class CrowdDietCoreTest {
                     withTimeout(5_000) { firstBakeEntered.await() }
 
                     val detachPacketReceived = CompletableDeferred<Unit>()
-                    val detachWatcher = launch {
+                    val detachWatcher = launch(start = CoroutineStart.UNDISPATCHED) {
                         sim.inboundPackets.collect { (msgId, _) ->
                             if (msgId == Msg.DetachAttachmentIntoInv) {
                                 val _ = detachPacketReceived.complete(Unit)
@@ -1399,16 +1394,7 @@ class CrowdDietCoreTest {
         FakeSim().use { sim ->
             withSessionScope { scope ->
                 val session = createTestViewerSession(stubHttp(), scope)
-                val notices = CopyOnWriteArrayList<ViewerNotice>()
-                val capNoticeReceived = CompletableDeferred<ViewerNotice.Error>()
-                val noticeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-                    session.notices.collect { notice ->
-                        notices += notice
-                        if (notice is ViewerNotice.Error && notice.typedReason is SessionNoticeReason.AttachmentLimitReached) {
-                            val _ = capNoticeReceived.complete(notice)
-                        }
-                    }
-                }
+                val notices = session.notices.recordIn(scope)
                 try {
                     session.connect(
                         buildLogin(
@@ -1521,13 +1507,14 @@ class CrowdDietCoreTest {
                         session.inventory.value.items[cofId].orEmpty().isEmpty(),
                     )
 
-                    val _ = withTimeout(3_000L) { capNoticeReceived.await() }
-                    val capNotices = notices.filterIsInstance<ViewerNotice.Error>()
+                    val recorded = notices.awaitState(timeoutMs = 3_000L, what = "AttachmentLimitReached notice") { list ->
+                        list.any { (it as? ViewerNotice.Error)?.typedReason is SessionNoticeReason.AttachmentLimitReached }
+                    }
+                    val capNotices = recorded.filterIsInstance<ViewerNotice.Error>()
                         .filter { it.typedReason is SessionNoticeReason.AttachmentLimitReached }
                     assertEquals(1, capNotices.size)
                     assertEquals(result.attachmentLimitMessage, capNotices.single().text)
                 } finally {
-                    noticeJob.cancelAndJoin()
                     session.logout()
                 }
             }

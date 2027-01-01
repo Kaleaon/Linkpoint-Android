@@ -1579,6 +1579,9 @@ object QuickPrefsCatalog {
                 write = { host, v -> host.setPlayTypingAnimation(v) },
             ),
         ),
+    ) + buildGridsSocialAndAdvancedCatalogEntries()
+
+    private fun buildGridsSocialAndAdvancedCatalogEntries(): List<QuickPrefsCatalogEntry> = listOf(
         // ---- Grids & Navigation ----
         catalogEntry(
             prefKey = "auto_reconnect",
