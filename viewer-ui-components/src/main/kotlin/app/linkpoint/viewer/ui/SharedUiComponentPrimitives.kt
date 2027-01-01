@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -51,6 +52,16 @@ object ChatDraftRecompositionHooks {
 }
 
 /**
+ * Propagates host-window IME visibility across separate [androidx.compose.ui.window.Dialog],
+ * [androidx.compose.ui.window.Popup], and [androidx.compose.material3.ModalBottomSheet] windows
+ * whose own [WindowInsets] may lag behind or omit an active host or floating keyboard.
+ *
+ * Uses [compositionLocalOf] so IME visibility transitions recompose only readers instead of
+ * invalidating the entire modal subtree.
+ */
+val LocalHostImeVisible = compositionLocalOf { false }
+
+/**
  * Returns `true` whenever a docked or floating/undocked software IME is visible, matching
  * `MainActivity.isImeVisible()` (`WindowInsetsCompat.Type.ime()` visibility) while also honoring
  * positive bottom IME insets for legacy test harnesses.
@@ -63,6 +74,16 @@ object ChatDraftRecompositionHooks {
 fun rememberImeVisible(): Boolean {
     val density = LocalDensity.current
     return WindowInsets.isImeVisible || WindowInsets.ime.getBottom(density) > 0
+}
+
+/**
+ * Returns `true` whenever either an ancestor host window ([LocalHostImeVisible]) or the current
+ * window ([rememberImeVisible]) reports an active docked or floating software IME.
+ */
+@Composable
+fun rememberEffectiveImeVisible(): Boolean {
+    val localImeVisible = rememberImeVisible()
+    return LocalHostImeVisible.current || localImeVisible
 }
 
 /**

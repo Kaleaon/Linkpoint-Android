@@ -121,6 +121,7 @@ private data class PendingConflict(
 fun ControlsSettingsScreen(host: ViewerHost) {
     val config by host.worldInput.config.collectAsStateWithLifecycle()
     val doubleTapLandAction by host.doubleTapLandAction.collectAsStateWithLifecycle()
+    val worldMapDoubleTapTeleport by host.worldMapDoubleTapTeleport.collectAsStateWithLifecycle()
     val gamepads by host.worldInput.connectedGamepads.collectAsStateWithLifecycle()
     val gamepadLive by host.worldInput.gamepadLive.collectAsStateWithLifecycle()
     val mouselookSelfVisibility by host.mouselookSelfVisibility.collectAsStateWithLifecycle()
@@ -371,6 +372,24 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             )
                         }
                     }
+
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+                    val onOffState = viewerStringResource("world_always_run_state_on", "On") to viewerStringResource("world_always_run_state_off", "Off")
+                    ThemedSwitchRow(
+                        title = viewerStringResource("world_map_double_tap_teleport_title", "Double-tap World Map to teleport"),
+                        summary = viewerStringResource(
+                            "world_map_double_tap_teleport_summary",
+                            "Teleport immediately when you double-tap an online region",
+                        ),
+                        checked = worldMapDoubleTapTeleport,
+                        onCheckedChange = host::setWorldMapDoubleTapTeleport,
+                        modifier = Modifier
+                            .semantics(mergeDescendants = true) {
+                                stateDescription = if (worldMapDoubleTapTeleport) onOffState.first else onOffState.second
+                            }
+                            .testTag("controls_world_map_double_tap_teleport_toggle"),
+                    )
                 }
             }
 

@@ -724,7 +724,7 @@ fun Hud2dLayoutEditBanner(
         Column(
             modifier = Modifier
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(

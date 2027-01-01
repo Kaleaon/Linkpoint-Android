@@ -506,6 +506,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                     },
                                     onClose = {
                                         renderer.arrayGhostPreview = null
+                                        renderer.particlePreviewOverride = null
                                         activeTool = ActiveWorldTool.NONE
                                         buildStudioTarget = null
                                         buildMultiSelectMode = false
@@ -546,6 +547,7 @@ internal fun WorldScreenState.WorldDockedToolContent(
                                     },
                                     externalStatusBanner = buildFaceDropperStatus,
                                     onUpdateArrayGhostPreview = { renderer.arrayGhostPreview = it },
+                                    onUpdateParticlePreview = { renderer.particlePreviewOverride = it },
                                     selectedReferenceLocalId = buildReferenceLocalId,
                                     onSelectReferenceLocalId = { buildReferenceLocalId = it },
                                     modifier = Modifier.fillMaxWidth(),

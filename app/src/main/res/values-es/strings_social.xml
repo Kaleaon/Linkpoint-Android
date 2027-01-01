@@ -650,11 +650,13 @@
     <string name="social_group_notice_meta_from">De %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · De %2$s</string>
     <string name="social_group_tab_bans">Bloqueos</string>
+    <string name="social_group_tab_experiences">Experiencias</string>
     <string name="social_group_tab_land_and_money">Terreno y dinero</string>
     <string name="social_group_tab_members">Miembros</string>
     <string name="social_group_tab_notices">Avisos</string>
     <string name="social_group_tab_overview">Resumen</string>
     <string name="social_group_tab_roles">Cargos</string>
+    <string name="social_group_tab_titles">Títulos</string>
     <string name="social_groups_grid_sent_no_groups">La red (todavía) no ha enviado tus grupos.</string>
     <string name="social_info_attached_badge">Acoplado</string>
     <string name="social_info_by_sender">Por %1$s</string>

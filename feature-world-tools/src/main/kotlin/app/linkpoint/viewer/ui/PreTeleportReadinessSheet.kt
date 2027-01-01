@@ -207,7 +207,7 @@ fun PreTeleportReadinessSheetContent(
                         text = stringResource(readinessRatingLabelRes(rating)),
                         style = MaterialTheme.typography.labelSmall,
                         color = contentCs.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 5.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                     )
                 }
             }
@@ -230,7 +230,7 @@ fun PreTeleportReadinessSheetContent(
                     style = MaterialTheme.typography.labelSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = badgeContentColor,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 5.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                 )
             }
         }

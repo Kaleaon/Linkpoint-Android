@@ -336,7 +336,7 @@ fun AnimationExplorerPanelContent(
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 6.dp)
+                        .padding(top = LocalLinkpointDensity.current.compactSpacing)
                         .testTag("animation_explorer_tabs"),
                 ) {
                     ThemedSegmentedSubViewBar(

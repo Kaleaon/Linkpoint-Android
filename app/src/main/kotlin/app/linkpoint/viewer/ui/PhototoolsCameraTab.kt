@@ -20,6 +20,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -42,6 +43,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -63,6 +65,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 @Composable
 internal fun PhototoolsCameraTabContent(
@@ -127,6 +130,8 @@ internal fun PhototoolsCameraTabContent(
         }
 
         if (camMode == CameraMode.FLYCAM) {
+            val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+            val flycamSpeedTemplate = stringResource(FeatureWorldToolsR.string.region_border_guard_speed_readout)
             ThemedLabeledSlider(
                 label = stringResource(R.string.world_phototools_flycam_speed),
                 value = flycamSpeedMetersPerSec,
@@ -138,7 +143,12 @@ internal fun PhototoolsCameraTabContent(
                 valueRange = FlycamState.MIN_SPEED_METERS_PER_SEC..FlycamState.MAX_SPEED_METERS_PER_SEC,
                 unit = SliderValueUnit.METERS,
                 valueFormatter = { v ->
-                    String.format(java.util.Locale.getDefault(), "%.1f m/s", v)
+                    LocaleFormatters.formatDecimal(
+                        value = v,
+                        decimals = 1,
+                        template = flycamSpeedTemplate,
+                        locale = activeLocale,
+                    )
                 },
                 sliderModifier = Modifier.testTag("phototools_flycam_speed_slider"),
             )

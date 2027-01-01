@@ -226,7 +226,7 @@ internal fun DesktopMenuBar(
     }
     val chromeElevation = resolveShellChromeElevation(
         shadowPolicy = state.look.shadowPolicy,
-        cardElevation = state.look.cardElevation,
+        cardElevation = state.look.chromeShadowElevation,
         surfaceTreatment = state.look.surfaceTreatment,
         glassEnabled = glassEnabled,
     )

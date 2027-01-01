@@ -1,16 +1,15 @@
 package app.linkpoint.core.sim
 
 import app.linkpoint.core.model.InventoryItem
-import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.net.Messages
-import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import java.util.Locale
 import java.util.UUID
 
 internal data class LocalGridRezResult(
     val prim: LocalScenePrim,
+    val children: List<LocalScenePrim> = emptyList(),
     val removedInventoryItemId: UUID? = null,
 )
 
@@ -25,16 +24,9 @@ internal data class LocalGridTaskInventoryReply(
     val filename: String,
 )
 
-internal data class LocalGridSavedPrimSnapshot(
-    val x: Float,
-    val y: Float,
-    val z: Float,
-    val sx: Float,
-    val sy: Float,
-    val sz: Float,
-    val rotation: Quat,
-    val taskInventory: List<TaskInventoryItem>,
-    val inspectInfo: ObjectInspectInfo?,
+internal data class LocalGridSavedLinksetSnapshot(
+    val root: LocalScenePrim,
+    val children: List<LocalScenePrim> = emptyList(),
 )
 
 /**
