@@ -19,12 +19,17 @@
     <string name="avatar_render_settings_updated_today">Mis à jour aujourd\'hui</string>
     <string name="avatar_render_settings_updated_yesterday">Mis à jour hier</string>
     <string name="custom_grid_edit_subtitle">Mettez à jour les paramètres de connexion ou actualisez /get_grid_info sans perdre vos comptes enregistrés.</string>
+    <string name="custom_grid_fetch_info">Récupérer les infos</string>
+    <string name="custom_grid_info_economy_label">Économie :</string>
     <string name="custom_grid_info_help_label">Aide :</string>
+    <string name="custom_grid_info_nick_label">Surnom :</string>
     <string name="custom_grid_info_password_label">Mot de passe :</string>
     <string name="custom_grid_info_register_label">Inscription :</string>
     <string name="custom_grid_info_splash_label">Accueil :</string>
+    <string name="custom_grid_label_helper">Rempli automatiquement depuis /get_grid_info, ou laissez vide pour utiliser le nom d’hôte.</string>
     <string name="custom_grid_nearby_heading">Grilles à proximité</string>
     <string name="custom_grid_nearby_item_cd">Sélectionner la grille proche %1$s sur %2$s</string>
+    <string name="custom_grid_probe_success">Informations de grille vérifiées depuis /get_grid_info.</string>
     <string name="custom_grid_refresh_failed_error">Impossible de joindre /get_grid_info pour cette grille.</string>
     <string name="custom_grid_refresh_info">Actualiser les infos de la grille</string>
     <string name="custom_grid_refresh_success">Informations de la grille actualisées.</string>

@@ -19,12 +19,17 @@
     <string name="avatar_render_settings_updated_today">오늘 업데이트됨</string>
     <string name="avatar_render_settings_updated_yesterday">어제 업데이트됨</string>
     <string name="custom_grid_edit_subtitle">저장된 계정을 잃지 않고 연결 정보를 업데이트하거나 /get_grid_info를 새로 고칩니다.</string>
+    <string name="custom_grid_fetch_info">그리드 정보 가져오기</string>
+    <string name="custom_grid_info_economy_label">경제:</string>
     <string name="custom_grid_info_help_label">도움말:</string>
+    <string name="custom_grid_info_nick_label">별칭:</string>
     <string name="custom_grid_info_password_label">비밀번호:</string>
     <string name="custom_grid_info_register_label">가입:</string>
     <string name="custom_grid_info_splash_label">스플래시:</string>
+    <string name="custom_grid_label_helper">/get_grid_info에서 자동으로 채워지며, 비워 두면 호스트 이름을 사용합니다.</string>
     <string name="custom_grid_nearby_heading">근처 그리드</string>
     <string name="custom_grid_nearby_item_cd">근처 그리드 %1$s(%2$s) 선택</string>
+    <string name="custom_grid_probe_success">/get_grid_info에서 그리드 정보를 확인했습니다.</string>
     <string name="custom_grid_refresh_failed_error">이 그리드의 /get_grid_info에 연결할 수 없습니다.</string>
     <string name="custom_grid_refresh_info">그리드 정보 새로고침</string>
     <string name="custom_grid_refresh_success">그리드 정보를 새로 고쳤습니다.</string>

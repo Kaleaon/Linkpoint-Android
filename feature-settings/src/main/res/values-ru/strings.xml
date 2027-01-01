@@ -19,12 +19,17 @@
     <string name="avatar_render_settings_updated_today">Обновлено сегодня</string>
     <string name="avatar_render_settings_updated_yesterday">Обновлено вчера</string>
     <string name="custom_grid_edit_subtitle">Обновите параметры подключения или перезагрузите /get_grid_info без потери сохранённых аккаунтов.</string>
+    <string name="custom_grid_fetch_info">Получить данные грида</string>
+    <string name="custom_grid_info_economy_label">Экономика:</string>
     <string name="custom_grid_info_help_label">Справка:</string>
+    <string name="custom_grid_info_nick_label">Краткое имя:</string>
     <string name="custom_grid_info_password_label">Пароль:</string>
     <string name="custom_grid_info_register_label">Регистрация:</string>
     <string name="custom_grid_info_splash_label">Заставка:</string>
+    <string name="custom_grid_label_helper">Заполняется автоматически из /get_grid_info, или оставьте пустым для имени хоста.</string>
     <string name="custom_grid_nearby_heading">Гриды поблизости</string>
     <string name="custom_grid_nearby_item_cd">Выбрать ближайший грид %1$s по адресу %2$s</string>
+    <string name="custom_grid_probe_success">Данные грида подтверждены через /get_grid_info.</string>
     <string name="custom_grid_refresh_failed_error">Не удалось связаться с /get_grid_info для этого грида.</string>
     <string name="custom_grid_refresh_info">Обновить данные грида</string>
     <string name="custom_grid_refresh_success">Данные грида обновлены.</string>

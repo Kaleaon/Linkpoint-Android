@@ -19,12 +19,17 @@
     <string name="avatar_render_settings_updated_today">今天更新</string>
     <string name="avatar_render_settings_updated_yesterday">昨天更新</string>
     <string name="custom_grid_edit_subtitle">更新连接详情或刷新 /get_grid_info，不会丢失已保存的账号。</string>
+    <string name="custom_grid_fetch_info">获取网格信息</string>
+    <string name="custom_grid_info_economy_label">经济：</string>
     <string name="custom_grid_info_help_label">帮助：</string>
+    <string name="custom_grid_info_nick_label">简称：</string>
     <string name="custom_grid_info_password_label">密码：</string>
     <string name="custom_grid_info_register_label">注册：</string>
     <string name="custom_grid_info_splash_label">启动页：</string>
+    <string name="custom_grid_label_helper">将从 /get_grid_info 自动填充，留空则使用主机名。</string>
     <string name="custom_grid_nearby_heading">附近的网格</string>
     <string name="custom_grid_nearby_item_cd">选择位于 %2$s 的附近网格 %1$s</string>
+    <string name="custom_grid_probe_success">已通过 /get_grid_info 验证网格信息。</string>
     <string name="custom_grid_refresh_failed_error">无法访问此网格的 /get_grid_info。</string>
     <string name="custom_grid_refresh_info">刷新网格信息</string>
     <string name="custom_grid_refresh_success">网格信息已刷新。</string>
