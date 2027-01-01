@@ -664,7 +664,6 @@ fun SettingsScreen(
                                         )
                                     }
 
-
                                     SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY -> item(key = "settings_backup_restore_reset_panel") {
                                         BackupRestoreResetSection(
                                             host = host,
