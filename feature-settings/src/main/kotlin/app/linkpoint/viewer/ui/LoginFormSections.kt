@@ -1157,6 +1157,8 @@ fun ColumnScope.LoginSubmitAndFooterSection(
     onSubmitLogin: () -> Unit,
     onOpenOfflineHub: () -> Unit,
     onOpenOfflineBuildStudio: () -> Unit,
+    onRequestCreateAccount: () -> Unit = {},
+    createAccountFocusRequester: FocusRequester = remember { FocusRequester() },
 ) {
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
@@ -1346,17 +1348,20 @@ fun ColumnScope.LoginSubmitAndFooterSection(
         Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
         Text(stringResource(FeatureSettingsR.string.shell_login_offline_build_studio))
     }
-    if (registerUrl != null || helpUrl != null) {
+    val showCreateAccount = remember(grid) { LoginRecoveryUiLogic.shouldShowCreateAccount(grid) }
+    val showInlineForgotPassword = remember(grid) { LoginRecoveryUiLogic.shouldShowInlineForgotPassword(grid) }
+    if (showCreateAccount || showInlineForgotPassword) {
         AdaptiveActionButtonGroup(
             modifier = Modifier.fillMaxWidth(),
             horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
         ) { itemModifier ->
-            if (registerUrl != null) {
+            if (showCreateAccount && registerUrl != null) {
                 ThemedButton(
-                    onClick = { val _ = runCatching { uriHandler.openUri(registerUrl) } },
+                    onClick = onRequestCreateAccount,
                     enabled = !working,
                     modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
+                        .focusRequester(createAccountFocusRequester)
                         .testTag("login_create_account_button"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
@@ -1367,22 +1372,39 @@ fun ColumnScope.LoginSubmitAndFooterSection(
                     )
                 }
             }
-            if (helpUrl != null) {
+            if (showInlineForgotPassword && passwordUrl != null) {
                 ThemedButton(
-                    onClick = { val _ = runCatching { uriHandler.openUri(helpUrl) } },
+                    onClick = { val _ = runCatching { uriHandler.openUri(passwordUrl) } },
                     enabled = !working,
                     modifier = itemModifier
                         .defaultMinSize(minHeight = 48.dp)
-                        .testTag("login_help_button"),
+                        .testTag("login_forgot_password_button"),
                     variant = ThemedButtonVariant.TEXT,
                 ) {
                     Text(
-                        text = stringResource(FeatureSettingsR.string.shell_login_need_help_logging_in),
+                        text = stringResource(FeatureSettingsR.string.shell_login_forgot_password),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
+        }
+    }
+    if (helpUrl != null) {
+        ThemedButton(
+            onClick = { val _ = runCatching { uriHandler.openUri(helpUrl) } },
+            enabled = !working,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("login_help_button"),
+            variant = ThemedButtonVariant.TEXT,
+        ) {
+            Text(
+                text = stringResource(FeatureSettingsR.string.shell_login_need_help_logging_in),
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
     if (ui !is LoginUi.Failed) {

@@ -42,6 +42,11 @@ fun LoginModalDialogs(
     savedAccounts: List<SavedAccountProfile>,
     onConfirmDeleteCustomGrid: (String) -> Unit,
     onDismissDeleteCustomGrid: () -> Unit,
+    showJoinAccountSheet: Boolean = false,
+    joinAccountGrid: Grid = Grid.AGNI,
+    joinAccountRegisterUrl: String? = null,
+    onDismissJoinAccountSheet: () -> Unit = {},
+    onJoinAccountComplete: (username: String, password: String) -> Unit = { _, _ -> },
 ) {
     if (
         LoginCrashPromptLogic.shouldShowPostCrashPopup(
@@ -59,6 +64,16 @@ fun LoginModalDialogs(
 
     if (showLanguagePicker) {
         LanguagePickerSheet(host = host, onDismiss = onDismissLanguagePicker)
+    }
+
+    if (showJoinAccountSheet && joinAccountRegisterUrl != null) {
+        JoinAccountSheet(
+            host = host,
+            grid = joinAccountGrid,
+            registerUrl = joinAccountRegisterUrl,
+            onDismiss = onDismissJoinAccountSheet,
+            onJoinComplete = onJoinAccountComplete,
+        )
     }
 
     if (editingCustomGrid != null) {

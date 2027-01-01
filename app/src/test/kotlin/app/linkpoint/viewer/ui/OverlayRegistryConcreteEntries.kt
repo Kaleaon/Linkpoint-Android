@@ -781,6 +781,23 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                 )
             },
         ),
+        // 29b. JoinAccountSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "join_account_sheet",
+            displayName = "Join Account Sheet",
+            relativeFilePath = "JoinAccountSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rendersAsDialog = true,
+            content = { host ->
+                JoinAccountSheet(
+                    host = host,
+                    grid = app.linkpoint.core.login.Grid.AGNI,
+                    registerUrl = "https://join.secondlife.com/",
+                    onDismiss = {},
+                    onJoinComplete = { _, _ -> },
+                )
+            },
+        ),
         // 30. LindenPaymentModal.kt (catalog)
         catalogBacked("LindenPaymentModal.kt"),
         // 31. LocalTexturePickerSheet.kt
