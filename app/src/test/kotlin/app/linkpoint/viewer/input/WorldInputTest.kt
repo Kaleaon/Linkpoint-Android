@@ -426,7 +426,7 @@ class WorldInputTest {
         assertNull(captured)
         controller.captureDialogButtonFocused = false
 
-        // Escape cancels key-capture immediately without overwriting the binding.
+        // Bare Escape cancels key-capture immediately without overwriting the binding.
         assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_ESCAPE, down = true))
         assertNull(captured)
         assertEquals(1, canceledCount)
@@ -436,6 +436,36 @@ class WorldInputTest {
         assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_BACK, down = true))
         assertNull(captured)
         assertEquals(2, canceledCount)
+
+        // Modified Escape chords (Shift+Esc, Ctrl+Esc, Alt+Esc) capture cleanly without canceling.
+        controller.captureListener = { captured = it }
+        controller.captureGamepadOnly = false
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_ESCAPE, down = true, shift = true))
+        assertEquals(CapturedInput.Keyboard(KeyChord(KeyEvent.KEYCODE_ESCAPE, shift = true)), captured)
+        assertEquals(2, canceledCount)
+        // Releasing modifier before Escape (bare Esc ACTION_UP) must not trigger a cancel.
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_ESCAPE, down = false))
+        assertEquals(2, canceledCount)
+
+        captured = null
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_ESCAPE, down = true, ctrl = true))
+        assertEquals(CapturedInput.Keyboard(KeyChord(KeyEvent.KEYCODE_ESCAPE, ctrl = true)), captured)
+        assertEquals(2, canceledCount)
+
+        captured = null
+        assertTrue(controller.dispatchKeyDirect(KeyEvent.KEYCODE_ESCAPE, down = true, alt = true))
+        assertEquals(CapturedInput.Keyboard(KeyChord(KeyEvent.KEYCODE_ESCAPE, alt = true)), captured)
+        assertEquals(2, canceledCount)
+
+        // Modified Escape must not bind or cancel when captureGamepadOnly is true.
+        captured = null
+        controller.captureGamepadOnly = true
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_ESCAPE, down = true, shift = true))
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_ESCAPE, down = true, ctrl = true))
+        assertFalse(controller.dispatchKeyDirect(KeyEvent.KEYCODE_ESCAPE, down = true, alt = true))
+        assertNull(captured)
+        assertEquals(2, canceledCount)
+        controller.captureGamepadOnly = false
 
         // Normal key chord captures cleanly when rebind dialog is listening.
         controller.captureListener = { captured = it }

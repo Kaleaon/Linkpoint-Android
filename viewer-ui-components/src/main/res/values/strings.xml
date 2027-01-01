@@ -509,14 +509,41 @@
     <string name="block_keypad_hide_onscreen_pad">Hide on-screen keypad</string>
     <string name="block_keypad_next_axis">Next axis</string>
     <string name="block_keypad_show_onscreen_pad">Show on-screen keypad</string>
+    <string name="buy_linden_amount_label">Amount to buy</string>
+    <string name="buy_linden_balance_after_label">Balance after purchase</string>
+    <string name="buy_linden_billing_disclosure">Billed to your payment method on file with %1$s.</string>
+    <string name="buy_linden_configure_billing">Configure Billing</string>
+    <string name="buy_linden_confirm_cta">Buy %1$s Now</string>
+    <string name="buy_linden_current_balance_label">Current balance</string>
+    <string name="buy_linden_estimated_cost_label">Estimated cost</string>
+    <string name="buy_linden_exact_chip">Exact (%1$s)</string>
+    <string name="buy_linden_fetching_quote">Fetching Quote…</string>
+    <string name="buy_linden_helper_unavailable">In-viewer currency quotes are not available on this grid. You can still purchase L$ through the grid web portal.</string>
+    <string name="buy_linden_live_quote_title">Live LindeX Quote</string>
+    <string name="buy_linden_open_web_checkout">Open Web Checkout</string>
+    <string name="buy_linden_purchase_success">Purchased %1$s. Updating balance…</string>
+    <string name="buy_linden_purchasing">Purchasing…</string>
+    <string name="buy_linden_retry_quote">Retry Quote</string>
+    <string name="buy_linden_shortfall_banner">Shortfall for %1$s: %2$s needed.</string>
+    <string name="buy_linden_shortfall_banner_generic">Shortfall: %1$s needed.</string>
+    <string name="buy_linden_standalone_subtitle">Purchase L$ directly with a live quote.</string>
+    <string name="buy_linden_subtitle">Top up L$ without leaving your purchase.</string>
+    <string name="buy_linden_title">Buy Linden Dollars</string>
+    <string name="buy_linden_usd_format">$%1$s USD</string>
     <string name="calendar_picker_confirm">OK</string>
     <string name="camera_permission_recovery_eep_lighting_body">Camera permission is turned off. Open Android Settings to allow camera access so you can sample real-world lighting for your EEP sky.</string>
     <string name="camera_permission_recovery_eep_lighting_title">Camera access for EEP lighting match</string>
     <string name="camera_permission_recovery_pose_body">Camera permission is turned off. Open Android Settings to allow camera access so you can capture live body poses and facial expressions.</string>
     <string name="camera_permission_recovery_texture_body">Camera permission is turned off. Open Android Settings to allow camera access so you can capture texture photos.</string>
+    <string name="chat_im_inbox_filter_all">All</string>
     <string name="chat_im_inbox_filter_clear_cd">Clear conversation filter</string>
     <string name="chat_im_inbox_filter_empty">No conversations match \"%1$s\".</string>
+    <string name="chat_im_inbox_filter_pinned">Pinned</string>
     <string name="chat_im_inbox_filter_reset">Clear filter</string>
+    <string name="chat_im_inbox_filter_saved">Saved</string>
+    <string name="chat_im_inbox_filter_snoozed">Snoozed</string>
+    <string name="chat_im_inbox_filter_unread">Unread</string>
+    <string name="chat_im_inbox_filters_cd">Conversation filters</string>
     <string name="chat_inline_search_clear_cd">Clear search query</string>
     <plurals name="chat_inline_search_match_announcement">
         <item quantity="one">Match %1$d of %2$d</item>
@@ -1346,6 +1373,8 @@
     <string name="core_syschat_requested_parcel_object_return">Requested object return on parcel</string>
     <string name="core_syschat_requested_sim_wide_return">Requested sim-wide object return for %1$s</string>
     <string name="core_syschat_requested_terrain_undo">Requested undo for last terrain edit</string>
+    <string name="core_syschat_reset_eep_parcel">Reset parcel EEP environment to region default</string>
+    <string name="core_syschat_reset_eep_region">Reset region EEP environment to simulator default</string>
     <string name="core_syschat_reset_script">Reset script</string>
     <string name="core_syschat_restored_item_last_pos">Restored %1$s to last position</string>
     <string name="core_syschat_restoring_item_last_pos">Restoring %1$s to last position…</string>
@@ -2211,7 +2240,15 @@
     <string name="notecard_copying_item">Copying…</string>
     <string name="notecard_embedded_slurls_header">Embedded SLurl Destinations</string>
     <string name="notecard_empty_body">This notecard is empty.</string>
+    <string name="notecard_find_match_case_cd">Match case</string>
+    <string name="notecard_find_match_case_label" translatable="false">Aa</string>
+    <string name="notecard_find_open_cd">Find in notecard</string>
+    <string name="notecard_find_placeholder">Find</string>
+    <string name="notecard_find_replace_open_cd">Find and replace</string>
     <string name="notecard_loading">Loading notecard…</string>
+    <string name="notecard_replace_action">Replace</string>
+    <string name="notecard_replace_all_action">Replace all</string>
+    <string name="notecard_replace_placeholder">Replace with</string>
     <string name="outfits_action_add_count">Add (%1$d)</string>
     <string name="outfits_action_more">More</string>
     <string name="outfits_action_wear_count">Wear (%1$d)</string>
@@ -2908,6 +2945,7 @@
     <string name="shell_cyberpunk_telemetry_status_sim_warn">Simulator warning</string>
     <string name="shell_cyberpunk_telemetry_status_sync">Connecting</string>
     <string name="shell_cyberpunk_telemetry_summary_cd">Frame rate: %1$s, Status: %2$s, Region: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_summary_paused_cd">Paused. Frame rate: %1$s, Status: %2$s, Region: %3$s</string>
     <string name="shell_cyberpunk_telemetry_unavailable">Unavailable</string>
     <string name="shell_desktop_nearby_chat_label">Nearby chat message</string>
     <string name="shell_desktop_say_button">SAY</string>
@@ -3388,6 +3426,11 @@
     <string name="technical_details_hide">Hide technical details</string>
     <string name="technical_details_missing_capability">Missing capability: %1$s</string>
     <string name="technical_details_show">Technical details</string>
+    <string name="telemetry_pause_live_cd">Pause live telemetry</string>
+    <string name="telemetry_paused_badge">PAUSED</string>
+    <string name="telemetry_resume_live_cd">Resume live telemetry</string>
+    <string name="telemetry_state_live">Live</string>
+    <string name="telemetry_state_paused">Paused</string>
     <string name="teleport_keypad_axis_x" translatable="false">X</string>
     <string name="teleport_keypad_axis_y" translatable="false">Y</string>
     <string name="teleport_keypad_axis_z" translatable="false">Z</string>
@@ -3555,6 +3598,8 @@
     <string name="world_chat_status_landmark_created">Landmark created</string>
     <string name="world_chat_status_landmark_created_named">Landmark \"%1$s\" created</string>
     <string name="world_chat_status_looking_at">Looking at %1$s</string>
+    <string name="world_chat_status_no_recent_chatter">No recent local chatter to look at</string>
+    <string name="world_chat_status_speaker_not_nearby">%1$s is no longer nearby</string>
     <string name="world_chat_status_teleport_altitude">Teleporting to altitude %1$d m</string>
     <string name="world_chat_status_teleport_camera">Teleporting to camera (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_camera_redacted">Teleporting to camera</string>

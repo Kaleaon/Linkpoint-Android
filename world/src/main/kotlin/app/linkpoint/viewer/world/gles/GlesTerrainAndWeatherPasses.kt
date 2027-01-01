@@ -21,6 +21,7 @@ import app.linkpoint.viewer.world.PreparedTerrainSliceKey
 import app.linkpoint.viewer.world.TerrainEdgeStitcher
 import app.linkpoint.viewer.world.TerrainLodPolicy
 import app.linkpoint.viewer.world.TerrainPreparedSlice
+import app.linkpoint.viewer.world.buildTerrainNormalMipChain
 import app.linkpoint.viewer.world.reconcileTerrainPbrLayers
 import app.linkpoint.viewer.world.releaseTerrainPbrArrays
 import app.linkpoint.viewer.world.releaseUnusedSecondaryTerrainPbrArrays
@@ -341,7 +342,7 @@ internal fun GlesEnvironmentPasses.createSolidTerrainArrayTexture(
         val _ = buf.put(b.toByte())
         val _ = buf.put(a.toByte())
         val _ = buf.flip()
-        terrainArrayGlOps.uploadSlice(texId, layer, dim = 1, buffer = buf)
+        terrainArrayGlOps.uploadSlice(texId, layer, level = 0, width = 1, height = 1, buffer = buf)
     }
     return texId
 }
@@ -432,15 +433,31 @@ internal fun GlesEnvironmentPasses.resolveEs3TerrainPreparedSlice(
                 srcHeight = pooled.height,
                 dstDim = terrainPbrArrayDimension,
                 flipVertical = !pooled.isTopDown,
+                usage = usage,
             )
             if (resampled.size == expectedSliceBytes) {
+                if (usage == TextureUsage.TANGENT_NORMAL) {
+                    val mipLevels = buildTerrainNormalMipChain(
+                        rgbaTopDown = resampled,
+                        dim = terrainPbrArrayDimension,
+                        blockCompressor = blockCompressor,
+                    )
+                    return TerrainPreparedSlice.Uncompressed(
+                        dim = terrainPbrArrayDimension,
+                        rgba = resampled,
+                        mipLevels = mipLevels,
+                    )
+                }
                 return TerrainPreparedSlice.Uncompressed(terrainPbrArrayDimension, resampled)
             }
         }
     }
     return terrainSliceCache.requestOrGetPrepared(id, format, usage, textures.textureFetcher)
         ?.also { prepared ->
-            if (prepared is TerrainPreparedSlice.Compressed) {
+            if (
+                prepared is TerrainPreparedSlice.Compressed ||
+                prepared is TerrainPreparedSlice.UncompressedMipChain
+            ) {
                 val _ = uploadedTerrainPreparedKeys.add(
                     PreparedTerrainSliceKey(id, null, format, usage),
                 )
@@ -539,7 +556,7 @@ internal fun GlesEnvironmentPasses.updateTerrainImpl(
                         resolveEs3TerrainPreparedSlice(id, srgbFormat, TextureUsage.SRGB_COLOR, expectedSliceBytes)
                     },
                     resolveNormalSlice = { id ->
-                        resolveEs3TerrainPreparedSlice(id, normalFormat, TextureUsage.LINEAR_DATA, expectedSliceBytes)
+                        resolveEs3TerrainPreparedSlice(id, normalFormat, TextureUsage.TANGENT_NORMAL, expectedSliceBytes)
                     },
                     resolveMrSlice = { id ->
                         resolveEs3TerrainPreparedSlice(id, mrFormat, TextureUsage.LINEAR_DATA, expectedSliceBytes)

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -43,6 +44,8 @@ import app.linkpoint.viewer.setLindenSalesMinThreshold
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
@@ -719,6 +722,55 @@ class SoundUiSoundsTabRobolectricTest {
             assertEquals(
                 LiveRegionMode.Polite,
                 emptyNode.config.getOrNull(SemanticsProperties.LiveRegion),
+            )
+        } finally {
+            app.host.setAudio { originalSettings }
+        }
+    }
+
+    @Test
+    fun uiSoundEventCardHeaderEmitsDirectionalToggleAudioOnExpandAndCollapse() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val originalSettings = app.host.audioSettings.value
+        val emittedSounds = mutableListOf<UiInteractionSound>()
+
+        try {
+            app.host.setAudio {
+                it.copy(
+                    uiSoundsOn = true,
+                    mutedUiSoundEffects = emptySet(),
+                    customUiSoundUuids = emptyMap(),
+                )
+            }
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    CompositionLocalProvider(LocalUiAudioFeedback provides { emittedSounds += it }) {
+                        SoundScreen(host = app.host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            app.host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, "ui_sounds")
+            composeRule.waitForIdle()
+            emittedSounds.clear()
+
+            val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
+            val _ = list.performScrollToNode(hasTestTag("sound_ui_event_card_im_received"))
+            composeRule.waitForIdle()
+
+            // IM_RECEIVED starts collapsed; expanding it emits TOGGLE_ON.
+            val _ = composeRule.onNodeWithTag("sound_ui_event_header_im_received").performClick()
+            composeRule.waitForIdle()
+            assertEquals(listOf(UiInteractionSound.TOGGLE_ON), emittedSounds)
+
+            // Collapsing IM_RECEIVED back emits TOGGLE_OFF.
+            val _ = composeRule.onNodeWithTag("sound_ui_event_header_im_received").performClick()
+            composeRule.waitForIdle()
+            assertEquals(
+                listOf(UiInteractionSound.TOGGLE_ON, UiInteractionSound.TOGGLE_OFF),
+                emittedSounds,
             )
         } finally {
             app.host.setAudio { originalSettings }

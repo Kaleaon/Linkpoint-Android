@@ -691,6 +691,7 @@ private fun UiSoundEventCard(
                         )
                         .themedAudioClickable(
                             role = Role.Button,
+                            sound = if (!expanded) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF,
                             onClick = onToggleExpand,
                         )
                         .testTag("sound_ui_event_header_$tagSuffix"),
@@ -881,6 +882,7 @@ internal fun UiSoundInventoryPickerDialog(
         title = stringResource(R.string.sound_ui_picker_title),
         subtitle = subtitleOverride ?: effect?.let { stringResource(it.labelRes()) },
         scrollableBody = false,
+        compactBodyHeaderReserve = 96.dp,
         closeTestTag = "sound_ui_picker_close",
         dismissButton = {
             ThemedButton(

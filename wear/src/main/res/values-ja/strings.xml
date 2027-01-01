@@ -2,7 +2,6 @@
 <resources>
     <string name="wear_action_accept">承認</string>
     <string name="wear_action_away">離席中</string>
-    <string name="wear_action_back">戻る</string>
     <string name="wear_action_busy">取り込み中</string>
     <string name="wear_action_cancel">キャンセル</string>
     <string name="wear_action_confirm_tp">テレポート</string>
@@ -60,6 +59,12 @@
     <string name="wear_emotes_kind_gesture">ジェスチャー</string>
     <string name="wear_emotes_no_gestures">ジェスチャーがありません</string>
     <string name="wear_emotes_title">エモート</string>
+    <string name="wear_freshness_age_days">%1$d日</string>
+    <string name="wear_freshness_age_hours">%1$d時間</string>
+    <string name="wear_freshness_age_minutes">%1$d分</string>
+    <string name="wear_freshness_aging">%1$s前に更新</string>
+    <string name="wear_freshness_fresh">たった今更新</string>
+    <string name="wear_freshness_stale">古い情報 · %1$s前に更新</string>
     <plurals name="wear_friends_count">
         <item quantity="other">フレンド %1$d 人</item>
     </plurals>
@@ -136,6 +141,8 @@
     <string name="wear_outfits_empty">保存済みアウトフィットがありません</string>
     <string name="wear_outfits_title">保存済みアウトフィット</string>
     <string name="wear_outfits_wearing_hint">現在着用中のアウトフィット</string>
+    <string name="wear_overview_empty_body">スマホを接続してリージョン、ステータス、クイック操作を同期してください。</string>
+    <string name="wear_overview_empty_headline">ワールド情報がまだありません</string>
     <string name="wear_presence_away">離席中</string>
     <string name="wear_presence_busy">取り込み中</string>
     <string name="wear_presence_offline">オフライン</string>
@@ -149,10 +156,16 @@
     <string name="wear_routines_failed">ルーチン失敗</string>
     <string name="wear_routines_running">実行中 %1$d/%2$d</string>
     <string name="wear_routines_title">クイックルーチン</string>
-    <string name="wear_status_disconnected_hint">スマホで接続してセッションを操作</string>
+<string name="wear_section_companion">コンパニオン</string>
+<string name="wear_section_presence_voice">プレゼンスと音声</string>
+<string name="wear_section_safety_watch">安全とウォッチ</string>
+    <string name="wear_status_disconnected_hint">スマホ未接続 — 再接続まで操作を一時停止中</string>
     <string name="wear_teleport_confirm_body">現在のリージョンを離れてホームへテレポートしますか？</string>
     <string name="wear_teleport_confirm_title">ホームへテレポートしますか？</string>
+    <string name="wear_tile_action_open_companion">コンパニオンを開く</string>
     <string name="wear_tile_description">Second Life の状態を確認し、ボイスミュートや離席中を切り替えます。</string>
+    <string name="wear_tile_empty_body">スマホでLinkpointを開く</string>
+    <string name="wear_tile_empty_headline">同期待ち</string>
     <string name="wear_tile_label">Linkpoint プレゼンス</string>
     <plurals name="wear_tile_offers_count">
         <item quantity="other">オファー%1$d件</item>
