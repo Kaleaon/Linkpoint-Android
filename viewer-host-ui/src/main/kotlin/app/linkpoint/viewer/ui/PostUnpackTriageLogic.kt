@@ -325,18 +325,20 @@ object PostUnpackTriageLogic {
                 trashedCount += bulk.succeeded
                 failedCount += bulk.failed
                 if (bulk.failed > 0) context?.getString(ViewerResourceBridge.stringResByName("world_action_error_request_failed", "Request failed"))?.let(errors::add)
-                val failedSet = bulk.failedIds
-                val succeededEntries = validTrashItems
-                    .filter { it.id !in failedSet }
-                    .take(bulk.succeeded)
-                    .map { item ->
-                        InventoryUndoCommand.TrashedEntry(
-                            id = item.id,
-                            isFolder = false,
-                            name = item.name,
-                            previousParentId = item.parentId,
-                        )
-                    }
+                val succeededEntries = if (bulk.succeeded > 0) {
+                    validTrashItems
+                        .filter { it.id in bulk.succeededIds }
+                        .map { item ->
+                            InventoryUndoCommand.TrashedEntry(
+                                id = item.id,
+                                isFolder = false,
+                                name = item.name,
+                                previousParentId = item.parentId,
+                            )
+                        }
+                } else {
+                    emptyList()
+                }
                 if (succeededEntries.isNotEmpty()) {
                     subCommands.add(InventoryUndoCommand.Trash(entries = succeededEntries))
                 }
@@ -457,6 +459,7 @@ object PostUnpackTriageLogic {
         undoCoordinator: InventoryUndoCoordinator,
         context: Context? = null,
     ): TriageBatchExecutionResult {
+        val scopeGeneration = undoCoordinator.state.value.scopeGeneration
         val eligible = ArrayList<InventoryFolder>()
         var precheckFailed = 0
         val precheckErrors = ArrayList<String>()
@@ -511,8 +514,10 @@ object PostUnpackTriageLogic {
                     ),
                     destinationFolderId = destinationFolderId,
                     destinationName = destName,
-                )
-                undoCoordinator.record(command)
+                ).takeIf { undoCoordinator.recordIfCurrent(it, scopeGeneration) }
+                if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+                    return TriageBatchExecutionResult(scopeChanged = true)
+                }
                 TriageBatchExecutionResult(
                     movedFolderCount = 1,
                     failedCount = precheckFailed,
@@ -522,6 +527,9 @@ object PostUnpackTriageLogic {
             } catch (err: CancellationException) {
                 throw err
             } catch (err: Exception) {
+                if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+                    return TriageBatchExecutionResult(scopeChanged = true)
+                }
                 val allErrors = precheckErrors + triageFailureDetail(
                     err,
                     context,
@@ -540,27 +548,32 @@ object PostUnpackTriageLogic {
                     itemIds = emptyList(),
                     destinationFolderId = destinationFolderId,
                 )
-                val failedSet = bulk.failedIds
-                val succeededEntries = eligible
-                    .filter { it.id !in failedSet }
-                    .take(bulk.succeeded)
-                    .mapNotNull { folder ->
-                        val prevParent = folder.parentId ?: return@mapNotNull null
-                        InventoryUndoCommand.MovedEntry(
-                            id = folder.id,
-                            isFolder = true,
-                            name = folder.name,
-                            previousParentId = prevParent,
-                        )
-                    }
+                val succeededEntries = if (bulk.succeeded > 0) {
+                    eligible
+                        .filter { it.id in bulk.succeededIds }
+                        .mapNotNull { folder ->
+                            val prevParent = folder.parentId ?: return@mapNotNull null
+                            InventoryUndoCommand.MovedEntry(
+                                id = folder.id,
+                                isFolder = true,
+                                name = folder.name,
+                                previousParentId = prevParent,
+                            )
+                        }
+                } else {
+                    emptyList()
+                }
                 val command = if (succeededEntries.isNotEmpty()) {
                     InventoryUndoCommand.Move(
                         entries = succeededEntries,
                         destinationFolderId = destinationFolderId,
                         destinationName = destName,
-                    ).also(undoCoordinator::record)
+                    ).takeIf { undoCoordinator.recordIfCurrent(it, scopeGeneration) }
                 } else {
                     null
+                }
+                if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+                    return TriageBatchExecutionResult(scopeChanged = true)
                 }
                 TriageBatchExecutionResult(
                     movedFolderCount = bulk.succeeded,
@@ -573,6 +586,9 @@ object PostUnpackTriageLogic {
             } catch (err: CancellationException) {
                 throw err
             } catch (err: Exception) {
+                if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+                    return TriageBatchExecutionResult(scopeChanged = true)
+                }
                 val allErrors = precheckErrors + triageFailureDetail(
                     err,
                     context,
@@ -598,6 +614,7 @@ object PostUnpackTriageLogic {
         undoCoordinator: InventoryUndoCoordinator,
         context: Context? = null,
     ): TriageBatchExecutionResult {
+        val scopeGeneration = undoCoordinator.state.value.scopeGeneration
         val eligible = ArrayList<InventoryFolder>()
         var precheckFailed = 0
         val precheckErrors = ArrayList<String>()
@@ -638,8 +655,10 @@ object PostUnpackTriageLogic {
                             previousParentId = prevParent,
                         ),
                     ),
-                )
-                undoCoordinator.record(command)
+                ).takeIf { undoCoordinator.recordIfCurrent(it, scopeGeneration) }
+                if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+                    return TriageBatchExecutionResult(scopeChanged = true)
+                }
                 TriageBatchExecutionResult(
                     trashedCount = 1,
                     failedCount = precheckFailed,
@@ -649,6 +668,9 @@ object PostUnpackTriageLogic {
             } catch (err: CancellationException) {
                 throw err
             } catch (err: Exception) {
+                if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+                    return TriageBatchExecutionResult(scopeChanged = true)
+                }
                 val allErrors = precheckErrors + triageFailureDetail(
                     err,
                     context,
@@ -666,23 +688,29 @@ object PostUnpackTriageLogic {
                     folderIds = eligible.map { it.id },
                     itemIds = emptyList(),
                 )
-                val failedSet = bulk.failedIds
-                val succeededEntries = eligible
-                    .filter { it.id !in failedSet }
-                    .take(bulk.succeeded)
-                    .mapNotNull { folder ->
-                        val prevParent = folder.parentId ?: return@mapNotNull null
-                        InventoryUndoCommand.TrashedEntry(
-                            id = folder.id,
-                            isFolder = true,
-                            name = folder.name,
-                            previousParentId = prevParent,
-                        )
-                    }
+                val succeededEntries = if (bulk.succeeded > 0) {
+                    eligible
+                        .filter { it.id in bulk.succeededIds }
+                        .mapNotNull { folder ->
+                            val prevParent = folder.parentId ?: return@mapNotNull null
+                            InventoryUndoCommand.TrashedEntry(
+                                id = folder.id,
+                                isFolder = true,
+                                name = folder.name,
+                                previousParentId = prevParent,
+                            )
+                        }
+                } else {
+                    emptyList()
+                }
                 val command = if (succeededEntries.isNotEmpty()) {
-                    InventoryUndoCommand.Trash(entries = succeededEntries).also(undoCoordinator::record)
+                    InventoryUndoCommand.Trash(entries = succeededEntries)
+                        .takeIf { undoCoordinator.recordIfCurrent(it, scopeGeneration) }
                 } else {
                     null
+                }
+                if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+                    return TriageBatchExecutionResult(scopeChanged = true)
                 }
                 TriageBatchExecutionResult(
                     trashedCount = bulk.succeeded,
@@ -695,6 +723,9 @@ object PostUnpackTriageLogic {
             } catch (err: CancellationException) {
                 throw err
             } catch (err: Exception) {
+                if (undoCoordinator.state.value.scopeGeneration != scopeGeneration) {
+                    return TriageBatchExecutionResult(scopeChanged = true)
+                }
                 val allErrors = precheckErrors + triageFailureDetail(
                     err,
                     context,

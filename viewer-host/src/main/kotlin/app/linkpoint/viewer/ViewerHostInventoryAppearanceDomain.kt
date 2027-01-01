@@ -432,7 +432,7 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
     override val rlvaOwnerVerificationMode = MutableStateFlow(prefs.rlvaOwnerVerificationMode)
 
     /** User-configured allowlist of trusted foreign owner UUIDs for [RlvaOwnerVerificationMode.TRUSTED_OWNERS]. */
-    override val rlvaTrustedOwners = MutableStateFlow(prefs.loadRlvaTrustedOwners())
+    override val rlvaTrustedOwners = MutableStateFlow(prefs.loadRlvaTrustedOwnersForAccount(prefs.defaultAccountScope()))
 
     /** Grid-scoped RLVa command category trust policy and preset profile. */
     override val rlvaTrustPolicy = MutableStateFlow(prefs.loadRlvaTrustPolicy())
@@ -853,6 +853,7 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
      * `maps.secondlife.com/secondlife/`, or `secondlife:///app/...`).
      */
     override fun handleExternalSlurl(rawUri: String): Boolean = with(host) {
+        if (isGuestHandoffActive) return@with false
         uriRouter.route(rawUri, sourceLabel = null)
     }
 
@@ -898,7 +899,7 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
 
     override fun setRlvaEnabled(on: Boolean) {
         with(host) {
-            prefs.rlvaEnabled = on
+            prefs.setRlvaEnabledForAccount(activeAccountKey(), on)
             rlvaEnabled.value = on
             session.setRlvaEnabled(on)
         }
@@ -937,7 +938,7 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
 
     override fun setRlvaOwnerVerificationMode(mode: RlvaOwnerVerificationMode) {
         with(host) {
-            prefs.rlvaOwnerVerificationMode = mode
+            prefs.setRlvaOwnerVerificationModeForAccount(activeAccountKey(), mode)
             rlvaOwnerVerificationMode.value = mode
             session.setRlvaOwnerVerificationMode(mode)
         }
@@ -947,7 +948,7 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
         with(host) {
             if (ownerId == RlvaEngine.NULL_UUID) return false
             val updated = rlvaTrustedOwners.value + ownerId
-            prefs.saveRlvaTrustedOwners(updated)
+            prefs.saveRlvaTrustedOwnersForAccount(activeAccountKey(), updated)
             rlvaTrustedOwners.value = updated
             session.setRlvaTrustedOwners(updated)
             return true
@@ -957,7 +958,7 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
     override fun removeRlvaTrustedOwner(ownerId: UUID) {
         with(host) {
             val updated = rlvaTrustedOwners.value - ownerId
-            prefs.saveRlvaTrustedOwners(updated)
+            prefs.saveRlvaTrustedOwnersForAccount(activeAccountKey(), updated)
             rlvaTrustedOwners.value = updated
             session.setRlvaTrustedOwners(updated)
         }

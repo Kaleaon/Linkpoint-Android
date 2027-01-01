@@ -51,6 +51,12 @@ enum class PrefsBlobNamespace(
         backupCategory = SettingsCategory.GRIDS_NAVIGATION,
         isAccountScoped = false,
     ),
+    CHAT_AUTO_REPLACE_LISTS(
+        fileName = "chat_auto_replace_lists_v1.xml",
+        legacyPrefix = Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML_V1_PREFIX,
+        backupCategory = SettingsCategory.CONTROLS_AUDIO,
+        isAccountScoped = true,
+    ),
     ;
 
     companion object {
@@ -804,7 +810,7 @@ class FileBackedPrefsBlobStore(
 
     companion object {
         const val DEFAULT_MAX_CACHE_ENTRIES: Int = 16
-        const val DEFAULT_MAX_USER_BLOB_BYTES: Long = 4L * 1024L * 1024L
+        const val DEFAULT_MAX_USER_BLOB_BYTES: Long = 32L * 1024L * 1024L
         private const val DIR_MUTES = "mutes"
         private const val DIR_GRIDS = "grids"
         private const val DIR_ACCOUNTS = "accounts"

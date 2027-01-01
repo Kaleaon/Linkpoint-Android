@@ -438,6 +438,8 @@ internal fun resolveStringResChunk30(name: String): Int = when (name) {
     "inventory_menu_new_window" -> R.string.inventory_menu_new_window
     "inventory_multi_select_clear" -> R.string.inventory_multi_select_clear
     "inventory_multi_select_toggle" -> R.string.inventory_multi_select_toggle
+    "inventory_mutation_busy_notice" -> R.string.inventory_mutation_busy_notice
+    "inventory_mutation_offline_notice" -> R.string.inventory_mutation_offline_notice
     "inventory_nav_back_cd" -> R.string.inventory_nav_back_cd
     "inventory_nav_forward_cd" -> R.string.inventory_nav_forward_cd
     "inventory_pipboy_cmd_sort_alpha" -> R.string.inventory_pipboy_cmd_sort_alpha
@@ -712,12 +714,14 @@ internal fun resolveStringResChunk31(name: String): Int = when (name) {
     "radar_band_shout" -> R.string.radar_band_shout
     "radar_band_whisper" -> R.string.radar_band_whisper
     "radar_jellydoll_toggle_enable" -> R.string.radar_jellydoll_toggle_enable
+    "radar_sort_age" -> R.string.radar_sort_age
     "radar_sort_altitude" -> R.string.radar_sort_altitude
     "radar_sort_chip_label" -> R.string.radar_sort_chip_label
     "radar_sort_complexity" -> R.string.radar_sort_complexity
     "radar_sort_distance" -> R.string.radar_sort_distance
     "radar_sort_friends_first" -> R.string.radar_sort_friends_first
     "radar_sort_name" -> R.string.radar_sort_name
+    "radar_sort_time_in_region" -> R.string.radar_sort_time_in_region
     "region_debug_console_copied_feedback" -> R.string.region_debug_console_copied_feedback
     "camera_mode_flycam" -> R.string.camera_mode_flycam
     "notecard_attach_blocked_library_item" -> R.string.notecard_attach_blocked_library_item
@@ -1612,6 +1616,10 @@ internal fun resolveStringResChunk36(name: String): Int = when (name) {
     "world_screen_banner_unable_to_sit_on" -> R.string.world_screen_banner_unable_to_sit_on
     "world_screen_banner_unable_to_touch" -> R.string.world_screen_banner_unable_to_touch
     "world_script_debug_coords" -> R.string.world_script_debug_coords
+    "world_script_debug_copy_entry_cd" -> R.string.world_script_debug_copy_entry_cd
+    "world_script_debug_copy_entry_unnamed_cd" -> R.string.world_script_debug_copy_entry_unnamed_cd
+    "world_script_debug_copy_outbound_cd" -> R.string.world_script_debug_copy_outbound_cd
+    "world_script_debug_tag_runtime_error" -> R.string.world_script_debug_tag_runtime_error
     "world_shared_media_badge_status" -> R.string.world_shared_media_badge_status
     "world_shared_media_chip_label" -> R.string.world_shared_media_chip_label
     "world_shared_media_error_page_load_failed" -> R.string.world_shared_media_error_page_load_failed
@@ -1649,6 +1657,11 @@ internal fun resolveStringResChunk36(name: String): Int = when (name) {
     "world_tools_category_diagnostics" -> R.string.world_tools_category_diagnostics
     "world_tools_category_navigation_world" -> R.string.world_tools_category_navigation_world
     "world_tools_grief_quarantine_tray_count" -> R.string.world_tools_grief_quarantine_tray_count
+    "world_tools_teleport_history_back" -> R.string.world_tools_teleport_history_back
+    "world_tools_teleport_history_open_full" -> R.string.world_tools_teleport_history_open_full
+    "world_tools_teleport_history_rlva_blocked" -> R.string.world_tools_teleport_history_rlva_blocked
+    "world_tools_teleport_history_title" -> R.string.world_tools_teleport_history_title
+    "world_area_search_teleport_disconnected" -> R.string.world_area_search_teleport_disconnected
     "camera_mode_flycam" -> R.string.camera_mode_flycam
     "notecard_attach_blocked_library_item" -> R.string.notecard_attach_blocked_library_item
     "notecard_attach_blocked_link_item" -> R.string.notecard_attach_blocked_link_item

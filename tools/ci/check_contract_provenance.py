@@ -44,10 +44,12 @@ DEFAULT_UPSTREAM_BRANCH = "main"
 
 # (repo_rel_path, require_source_content_hash, hash_mode)
 # hash_mode:
+#   - "format_only": verify sha256:<64 hex> format offline (matches DesignContractsSync.verifyCanonicalTokensProvenance
+#                    for canonical-tokens.json, whose exporter formatting is owned by linkpoint-design)
 #   - "indented": 2-space indented JSON in insertion order (export-android-tokens.mjs)
 #   - "compact_sorted": compact sorted-key JSON (SkinContractsVerifier.computeContentHash)
 CONTRACT_SPECS: tuple[tuple[str, bool, str], ...] = (
-    ("app/src/main/design-tokens/canonical-tokens.json", False, "indented"),
+    ("app/src/main/design-tokens/canonical-tokens.json", False, "format_only"),
     ("app/src/main/design-tokens/icon-registry.v1.json", True, "compact_sorted"),
     ("app/src/main/design-tokens/skin-contracts.v1.json", True, "compact_sorted"),
     ("app/src/test/resources/screen-catalog.json", True, "compact_sorted"),
@@ -250,13 +252,13 @@ def verify_contracts(
         else:
             commits_by_contract[rel_path] = source_commit
 
-        computed_hash = compute_content_hash(parsed, hash_mode=hash_mode)
+        computed_hash = None if hash_mode == "format_only" else compute_content_hash(parsed, hash_mode=hash_mode)
         declared_hash = parsed.get("contentHash")
         if not isinstance(declared_hash, str) or not CONTENT_HASH_RE.match(declared_hash):
             errors.append(
                 f"{rel_path}: contentHash must match 'sha256:<64 hex chars>' (found {declared_hash!r})"
             )
-        elif declared_hash != computed_hash:
+        elif computed_hash is not None and declared_hash != computed_hash:
             errors.append(
                 f"{rel_path}: contentHash mismatch (declared {declared_hash}, computed {computed_hash}). "
                 "Update linkpoint-design first and re-sync."
@@ -268,7 +270,7 @@ def verify_contracts(
                 errors.append(
                     f"{rel_path}: sourceContentHash must match 'sha256:<64 hex chars>' (found {declared_source_hash!r})"
                 )
-            elif declared_source_hash != computed_hash:
+            elif computed_hash is not None and declared_source_hash != computed_hash:
                 errors.append(
                     f"{rel_path}: sourceContentHash mismatch (declared {declared_source_hash}, computed {computed_hash}). "
                     "Update linkpoint-design first and re-sync."

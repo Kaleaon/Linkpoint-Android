@@ -19,206 +19,471 @@ private fun Prefs.localizedDefaultString(
     return runCatching { ViewerDataHostBridge.getString(wrapped, key) }.getOrDefault(fallback)
 }
 
+private const val LEGACY_PRESENCE_AWAY_MESSAGE = "presence_away_message"
+private const val LEGACY_PRESENCE_BUSY_MESSAGE = "presence_busy_message"
+private const val LEGACY_PRESENCE_BUSY_AUTO_DECLINE_TP = "presence_busy_auto_decline_tp"
+private const val LEGACY_PRESENCE_AUTO_ACCEPT_FRIEND_TP = "presence_auto_accept_friend_tp"
+private const val LEGACY_PRESENCE_BUSY_EXEMPT_FRIENDS_TP_DECLINE = "presence_busy_exempt_friends_tp_decline"
+private const val LEGACY_PRESENCE_BUSY_AUTO_DECLINE_INVENTORY = "presence_busy_auto_decline_inventory"
+private const val LEGACY_PRESENCE_AUTO_AWAY_TIMEOUT_SECONDS = "presence_auto_away_timeout_seconds"
+private const val LEGACY_PRESENCE_AUTO_AWAY_ON_BACKGROUND = "presence_auto_away_on_background"
+private const val LEGACY_PRESENCE_SYNC_ANDROID_DND_TO_BUSY = "presence_sync_android_dnd_to_busy"
+private const val LEGACY_PRESENCE_VIP_FRIENDS_SKIP_AUTO_REPLY = "presence_vip_friends_skip_auto_reply"
+private const val LEGACY_PRESENCE_AUTO_RESPONSE_ENABLED = "presence_auto_response_enabled"
+private const val LEGACY_PRESENCE_AUTO_RESPONSE_MESSAGE = "presence_auto_response_message"
+private const val LEGACY_PRESENCE_AUTO_RESPONSE_NON_FRIENDS_ENABLED = "presence_auto_response_non_friends_enabled"
+private const val LEGACY_PRESENCE_AUTO_RESPONSE_NON_FRIENDS_MESSAGE = "presence_auto_response_non_friends_message"
+private const val LEGACY_PRESENCE_AUTO_RESPONSE_MUTED_ENABLED = "presence_auto_response_muted_enabled"
+private const val LEGACY_PRESENCE_AUTO_RESPONSE_MUTED_MESSAGE = "presence_auto_response_muted_message"
+
 private fun Prefs.readPresenceMessage(
-    key: String,
+    prefix: String,
+    legacyKey: String,
+    accountScope: String,
     defaultKey: ViewerDataStringKey,
     fallback: String,
     contextOverride: Context? = null,
 ): String {
-    val stored = sp.getString(key, null)
+    val stored = readAccountScopedString(
+        prefix = prefix,
+        legacyKey = legacyKey,
+        accountScope = accountScope,
+        defaultValue = null,
+    )
     if (!stored.isNullOrBlank()) return stored
     return localizedDefaultString(defaultKey, fallback, contextOverride)
 }
 
 private fun Prefs.writePresenceMessage(
-    key: String,
+    prefix: String,
+    legacyKey: String,
+    accountScope: String,
     value: String,
     defaultKey: ViewerDataStringKey,
     fallback: String,
 ) {
+    val scopedKey = accountScopedStorageKey(prefix, accountScope)
     val trimmed = value.take(500)
     val localizedDefault = localizedDefaultString(defaultKey, fallback)
     editPrefs {
-        if (trimmed.isBlank() || (!sp.contains(key) && trimmed == localizedDefault)) {
-            remove(key)
+        if (trimmed.isBlank() || (!sp.contains(scopedKey) && trimmed == localizedDefault)) {
+            remove(scopedKey)
         } else {
-            putString(key, trimmed)
+            putString(scopedKey, trimmed)
+        }
+        if (sp.contains(legacyKey)) {
+            remove(legacyKey)
         }
     }
 }
 
+/** Custom Away IM auto-response text scoped to [accountScope]. */
+fun Prefs.awayMessageForAccount(
+    accountScope: String,
+    contextOverride: Context? = null,
+): String = readPresenceMessage(
+    prefix = Prefs.KEY_PRESENCE_AWAY_MESSAGE_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AWAY_MESSAGE,
+    accountScope = accountScope,
+    defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AWAY_MESSAGE,
+    fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE,
+    contextOverride = contextOverride,
+)
+
+fun Prefs.setAwayMessageForAccount(accountScope: String, value: String) = writePresenceMessage(
+    prefix = Prefs.KEY_PRESENCE_AWAY_MESSAGE_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AWAY_MESSAGE,
+    accountScope = accountScope,
+    value = value,
+    defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AWAY_MESSAGE,
+    fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE,
+)
+
 /** Custom Away IM auto-response text. */
 var Prefs.awayMessage: String
-    get() = readPresenceMessage(
-        key = "presence_away_message",
-        defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AWAY_MESSAGE,
-        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE,
-    )
-    set(v) = writePresenceMessage(
-        key = "presence_away_message",
-        value = v,
-        defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AWAY_MESSAGE,
-        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE,
-    )
+    get() = awayMessageForAccount(defaultAccountScope())
+    set(v) = setAwayMessageForAccount(defaultAccountScope(), v)
+
+/** Custom Busy (Do Not Disturb) IM auto-response text scoped to [accountScope]. */
+fun Prefs.busyMessageForAccount(
+    accountScope: String,
+    contextOverride: Context? = null,
+): String = readPresenceMessage(
+    prefix = Prefs.KEY_PRESENCE_BUSY_MESSAGE_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_BUSY_MESSAGE,
+    accountScope = accountScope,
+    defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_BUSY_MESSAGE,
+    fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE,
+    contextOverride = contextOverride,
+)
+
+fun Prefs.setBusyMessageForAccount(accountScope: String, value: String) = writePresenceMessage(
+    prefix = Prefs.KEY_PRESENCE_BUSY_MESSAGE_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_BUSY_MESSAGE,
+    accountScope = accountScope,
+    value = value,
+    defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_BUSY_MESSAGE,
+    fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE,
+)
 
 /** Custom Busy (Do Not Disturb) IM auto-response text. */
 var Prefs.busyMessage: String
-    get() = readPresenceMessage(
-        key = "presence_busy_message",
-        defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_BUSY_MESSAGE,
-        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE,
-    )
-    set(v) = writePresenceMessage(
-        key = "presence_busy_message",
-        value = v,
-        defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_BUSY_MESSAGE,
-        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE,
-    )
+    get() = busyMessageForAccount(defaultAccountScope())
+    set(v) = setBusyMessageForAccount(defaultAccountScope(), v)
+
+/** Automatically decline teleport offers while in Busy mode, scoped to [accountScope]. */
+fun Prefs.busyAutoDeclineTpForAccount(accountScope: String): Boolean = readAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_BUSY_AUTO_DECLINE_TP_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_BUSY_AUTO_DECLINE_TP,
+    accountScope = accountScope,
+    defaultValue = true,
+)
+
+fun Prefs.setBusyAutoDeclineTpForAccount(accountScope: String, value: Boolean) = writeAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_BUSY_AUTO_DECLINE_TP_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_BUSY_AUTO_DECLINE_TP,
+    accountScope = accountScope,
+    value = value,
+)
 
 /** Automatically decline teleport offers while in Busy mode. */
 var Prefs.busyAutoDeclineTp: Boolean
-    get() = sp.getBoolean("presence_busy_auto_decline_tp", true)
-    set(v) = editPrefs { putBoolean("presence_busy_auto_decline_tp", v) }
+    get() = busyAutoDeclineTpForAccount(defaultAccountScope())
+    set(v) = setBusyAutoDeclineTpForAccount(defaultAccountScope(), v)
+
+/** Automatically accept live incoming teleport lures from friends, scoped to [accountScope]. */
+fun Prefs.autoAcceptFriendTpForAccount(accountScope: String): Boolean = readAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_AUTO_ACCEPT_FRIEND_TP_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AUTO_ACCEPT_FRIEND_TP,
+    accountScope = accountScope,
+    defaultValue = false,
+)
+
+fun Prefs.setAutoAcceptFriendTpForAccount(accountScope: String, value: Boolean) = writeAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_AUTO_ACCEPT_FRIEND_TP_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AUTO_ACCEPT_FRIEND_TP,
+    accountScope = accountScope,
+    value = value,
+)
 
 /** Automatically accept live incoming teleport lures from friends. */
 var Prefs.autoAcceptFriendTp: Boolean
-    get() = sp.getBoolean("presence_auto_accept_friend_tp", false)
-    set(v) = editPrefs { putBoolean("presence_auto_accept_friend_tp", v) }
+    get() = autoAcceptFriendTpForAccount(defaultAccountScope())
+    set(v) = setAutoAcceptFriendTpForAccount(defaultAccountScope(), v)
+
+/** Exempt friends from Busy auto-decline of incoming teleport lures, scoped to [accountScope]. */
+fun Prefs.busyExemptFriendsFromTpDeclineForAccount(accountScope: String): Boolean = readAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_BUSY_EXEMPT_FRIENDS_TP_DECLINE_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_BUSY_EXEMPT_FRIENDS_TP_DECLINE,
+    accountScope = accountScope,
+    defaultValue = false,
+)
+
+fun Prefs.setBusyExemptFriendsFromTpDeclineForAccount(accountScope: String, value: Boolean) = writeAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_BUSY_EXEMPT_FRIENDS_TP_DECLINE_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_BUSY_EXEMPT_FRIENDS_TP_DECLINE,
+    accountScope = accountScope,
+    value = value,
+)
 
 /** Exempt friends from Busy auto-decline of incoming teleport lures. */
 var Prefs.busyExemptFriendsFromTpDecline: Boolean
-    get() = sp.getBoolean("presence_busy_exempt_friends_tp_decline", false)
-    set(v) = editPrefs { putBoolean("presence_busy_exempt_friends_tp_decline", v) }
+    get() = busyExemptFriendsFromTpDeclineForAccount(defaultAccountScope())
+    set(v) = setBusyExemptFriendsFromTpDeclineForAccount(defaultAccountScope(), v)
+
+/** Automatically decline live inventory offers while in Busy mode, scoped to [accountScope]. */
+fun Prefs.busyAutoDeclineInventoryForAccount(accountScope: String): Boolean = readAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_BUSY_AUTO_DECLINE_INVENTORY_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_BUSY_AUTO_DECLINE_INVENTORY,
+    accountScope = accountScope,
+    defaultValue = true,
+)
+
+fun Prefs.setBusyAutoDeclineInventoryForAccount(accountScope: String, value: Boolean) = writeAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_BUSY_AUTO_DECLINE_INVENTORY_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_BUSY_AUTO_DECLINE_INVENTORY,
+    accountScope = accountScope,
+    value = value,
+)
 
 /** Automatically decline live inventory offers while in Busy mode. */
 var Prefs.busyAutoDeclineInventory: Boolean
-    get() = sp.getBoolean("presence_busy_auto_decline_inventory", true)
-    set(v) = editPrefs { putBoolean("presence_busy_auto_decline_inventory", v) }
+    get() = busyAutoDeclineInventoryForAccount(defaultAccountScope())
+    set(v) = setBusyAutoDeclineInventoryForAccount(defaultAccountScope(), v)
+
+/** Inactivity timeout in seconds before automatically entering Away, scoped to [accountScope]. */
+fun Prefs.autoAwayTimeoutSecondsForAccount(accountScope: String): Int = readAccountScopedInt(
+    prefix = Prefs.KEY_PRESENCE_AUTO_AWAY_TIMEOUT_SECONDS_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AUTO_AWAY_TIMEOUT_SECONDS,
+    accountScope = accountScope,
+    defaultValue = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_AWAY_TIMEOUT_SECONDS,
+).coerceIn(0, app.linkpoint.core.tools.PresenceConfig.MAX_AUTO_AWAY_TIMEOUT_SECONDS)
+
+fun Prefs.setAutoAwayTimeoutSecondsForAccount(accountScope: String, value: Int) = writeAccountScopedInt(
+    prefix = Prefs.KEY_PRESENCE_AUTO_AWAY_TIMEOUT_SECONDS_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AUTO_AWAY_TIMEOUT_SECONDS,
+    accountScope = accountScope,
+    value = value.coerceIn(0, app.linkpoint.core.tools.PresenceConfig.MAX_AUTO_AWAY_TIMEOUT_SECONDS),
+)
 
 /** Inactivity timeout in seconds before automatically entering Away (0 disables auto-away). */
 var Prefs.autoAwayTimeoutSeconds: Int
-    get() = sp.getInt(
-        "presence_auto_away_timeout_seconds",
-        app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_AWAY_TIMEOUT_SECONDS,
-    ).coerceIn(0, app.linkpoint.core.tools.PresenceConfig.MAX_AUTO_AWAY_TIMEOUT_SECONDS)
-    set(v) = editPrefs {
-        putInt(
-            "presence_auto_away_timeout_seconds",
-            v.coerceIn(0, app.linkpoint.core.tools.PresenceConfig.MAX_AUTO_AWAY_TIMEOUT_SECONDS),
-        )
-    }
+    get() = autoAwayTimeoutSecondsForAccount(defaultAccountScope())
+    set(v) = setAutoAwayTimeoutSecondsForAccount(defaultAccountScope(), v)
+
+/** Automatically enter Away when the app moves to the background while Online, scoped to [accountScope]. */
+fun Prefs.autoAwayOnBackgroundForAccount(accountScope: String): Boolean = readAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_AUTO_AWAY_ON_BACKGROUND_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AUTO_AWAY_ON_BACKGROUND,
+    accountScope = accountScope,
+    defaultValue = false,
+)
+
+fun Prefs.setAutoAwayOnBackgroundForAccount(accountScope: String, value: Boolean) = writeAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_AUTO_AWAY_ON_BACKGROUND_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AUTO_AWAY_ON_BACKGROUND,
+    accountScope = accountScope,
+    value = value,
+)
 
 /** Automatically enter Away when the app moves to the background while Online. */
 var Prefs.autoAwayOnBackground: Boolean
-    get() = sp.getBoolean("presence_auto_away_on_background", false)
-    set(v) = editPrefs { putBoolean("presence_auto_away_on_background", v) }
+    get() = autoAwayOnBackgroundForAccount(defaultAccountScope())
+    set(v) = setAutoAwayOnBackgroundForAccount(defaultAccountScope(), v)
+
+/** Opt-in: sync Android Do Not Disturb / Focus mode to Second Life Busy presence, scoped to [accountScope]. */
+fun Prefs.syncAndroidDndToBusyForAccount(accountScope: String): Boolean = readAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_SYNC_ANDROID_DND_TO_BUSY_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_SYNC_ANDROID_DND_TO_BUSY,
+    accountScope = accountScope,
+    defaultValue = false,
+)
+
+fun Prefs.setSyncAndroidDndToBusyForAccount(accountScope: String, value: Boolean) = writeAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_SYNC_ANDROID_DND_TO_BUSY_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_SYNC_ANDROID_DND_TO_BUSY,
+    accountScope = accountScope,
+    value = value,
+)
 
 /** Opt-in: sync Android Do Not Disturb / Focus mode to Second Life Busy presence. */
 var Prefs.syncAndroidDndToBusy: Boolean
-    get() = sp.getBoolean("presence_sync_android_dnd_to_busy", false)
-    set(v) = editPrefs { putBoolean("presence_sync_android_dnd_to_busy", v) }
+    get() = syncAndroidDndToBusyForAccount(defaultAccountScope())
+    set(v) = setSyncAndroidDndToBusyForAccount(defaultAccountScope(), v)
+
+/** Skip sending Busy IM auto-replies to starred/VIP friends, scoped to [accountScope]. */
+fun Prefs.vipFriendsSkipAutoReplyForAccount(accountScope: String): Boolean = readAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_VIP_FRIENDS_SKIP_AUTO_REPLY_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_VIP_FRIENDS_SKIP_AUTO_REPLY,
+    accountScope = accountScope,
+    defaultValue = false,
+)
+
+fun Prefs.setVipFriendsSkipAutoReplyForAccount(accountScope: String, value: Boolean) = writeAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_VIP_FRIENDS_SKIP_AUTO_REPLY_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_VIP_FRIENDS_SKIP_AUTO_REPLY,
+    accountScope = accountScope,
+    value = value,
+)
 
 /** Skip sending Busy IM auto-replies to starred/VIP friends. */
 var Prefs.vipFriendsSkipAutoReply: Boolean
-    get() = sp.getBoolean("presence_vip_friends_skip_auto_reply", false)
-    set(v) = editPrefs { putBoolean("presence_vip_friends_skip_auto_reply", v) }
+    get() = vipFriendsSkipAutoReplyForAccount(defaultAccountScope())
+    set(v) = setVipFriendsSkipAutoReplyForAccount(defaultAccountScope(), v)
+
+/** Send standalone IM auto-responses while remaining Online, scoped to [accountScope]. */
+fun Prefs.autoResponseEnabledForAccount(accountScope: String): Boolean = readAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_AUTO_RESPONSE_ENABLED_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AUTO_RESPONSE_ENABLED,
+    accountScope = accountScope,
+    defaultValue = false,
+)
+
+fun Prefs.setAutoResponseEnabledForAccount(accountScope: String, value: Boolean) = writeAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_AUTO_RESPONSE_ENABLED_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AUTO_RESPONSE_ENABLED,
+    accountScope = accountScope,
+    value = value,
+)
 
 /** Send standalone IM auto-responses while remaining Online. */
 var Prefs.autoResponseEnabled: Boolean
-    get() = sp.getBoolean("presence_auto_response_enabled", false)
-    set(v) = editPrefs { putBoolean("presence_auto_response_enabled", v) }
+    get() = autoResponseEnabledForAccount(defaultAccountScope())
+    set(v) = setAutoResponseEnabledForAccount(defaultAccountScope(), v)
+
+/** Custom standalone IM auto-response text scoped to [accountScope]. */
+fun Prefs.autoResponseMessageForAccount(
+    accountScope: String,
+    contextOverride: Context? = null,
+): String = readPresenceMessage(
+    prefix = Prefs.KEY_PRESENCE_AUTO_RESPONSE_MESSAGE_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AUTO_RESPONSE_MESSAGE,
+    accountScope = accountScope,
+    defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AUTO_RESPONSE_MESSAGE,
+    fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE,
+    contextOverride = contextOverride,
+)
+
+fun Prefs.setAutoResponseMessageForAccount(accountScope: String, value: String) = writePresenceMessage(
+    prefix = Prefs.KEY_PRESENCE_AUTO_RESPONSE_MESSAGE_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AUTO_RESPONSE_MESSAGE,
+    accountScope = accountScope,
+    value = value,
+    defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AUTO_RESPONSE_MESSAGE,
+    fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE,
+)
 
 /** Custom standalone IM auto-response text. */
 var Prefs.autoResponseMessage: String
-    get() = readPresenceMessage(
-        key = "presence_auto_response_message",
-        defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AUTO_RESPONSE_MESSAGE,
-        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE,
-    )
-    set(v) = writePresenceMessage(
-        key = "presence_auto_response_message",
-        value = v,
-        defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AUTO_RESPONSE_MESSAGE,
-        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE,
-    )
+    get() = autoResponseMessageForAccount(defaultAccountScope())
+    set(v) = setAutoResponseMessageForAccount(defaultAccountScope(), v)
+
+/** Send IM auto-responses to non-friends while Online, scoped to [accountScope]. */
+fun Prefs.autoResponseNonFriendsEnabledForAccount(accountScope: String): Boolean = readAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_AUTO_RESPONSE_NON_FRIENDS_ENABLED_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AUTO_RESPONSE_NON_FRIENDS_ENABLED,
+    accountScope = accountScope,
+    defaultValue = false,
+)
+
+fun Prefs.setAutoResponseNonFriendsEnabledForAccount(accountScope: String, value: Boolean) = writeAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_AUTO_RESPONSE_NON_FRIENDS_ENABLED_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AUTO_RESPONSE_NON_FRIENDS_ENABLED,
+    accountScope = accountScope,
+    value = value,
+)
 
 /** Send IM auto-responses to non-friends while Online. */
 var Prefs.autoResponseNonFriendsEnabled: Boolean
-    get() = sp.getBoolean("presence_auto_response_non_friends_enabled", false)
-    set(v) = editPrefs { putBoolean("presence_auto_response_non_friends_enabled", v) }
+    get() = autoResponseNonFriendsEnabledForAccount(defaultAccountScope())
+    set(v) = setAutoResponseNonFriendsEnabledForAccount(defaultAccountScope(), v)
+
+/** Custom non-friend IM auto-response text scoped to [accountScope]. */
+fun Prefs.autoResponseNonFriendsMessageForAccount(
+    accountScope: String,
+    contextOverride: Context? = null,
+): String = readPresenceMessage(
+    prefix = Prefs.KEY_PRESENCE_AUTO_RESPONSE_NON_FRIENDS_MESSAGE_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
+    accountScope = accountScope,
+    defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
+    fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
+    contextOverride = contextOverride,
+)
+
+fun Prefs.setAutoResponseNonFriendsMessageForAccount(accountScope: String, value: String) = writePresenceMessage(
+    prefix = Prefs.KEY_PRESENCE_AUTO_RESPONSE_NON_FRIENDS_MESSAGE_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
+    accountScope = accountScope,
+    value = value,
+    defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
+    fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
+)
 
 /** Custom non-friend IM auto-response text. */
 var Prefs.autoResponseNonFriendsMessage: String
-    get() = readPresenceMessage(
-        key = "presence_auto_response_non_friends_message",
-        defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
-        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
-    )
-    set(v) = writePresenceMessage(
-        key = "presence_auto_response_non_friends_message",
-        value = v,
-        defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
-        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
-    )
+    get() = autoResponseNonFriendsMessageForAccount(defaultAccountScope())
+    set(v) = setAutoResponseNonFriendsMessageForAccount(defaultAccountScope(), v)
+
+/** Send IM auto-responses to muted residents while keeping their messages suppressed, scoped to [accountScope]. */
+fun Prefs.autoResponseMutedEnabledForAccount(accountScope: String): Boolean = readAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_AUTO_RESPONSE_MUTED_ENABLED_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AUTO_RESPONSE_MUTED_ENABLED,
+    accountScope = accountScope,
+    defaultValue = false,
+)
+
+fun Prefs.setAutoResponseMutedEnabledForAccount(accountScope: String, value: Boolean) = writeAccountScopedBoolean(
+    prefix = Prefs.KEY_PRESENCE_AUTO_RESPONSE_MUTED_ENABLED_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AUTO_RESPONSE_MUTED_ENABLED,
+    accountScope = accountScope,
+    value = value,
+)
 
 /** Send IM auto-responses to muted residents while keeping their messages suppressed. */
 var Prefs.autoResponseMutedEnabled: Boolean
-    get() = sp.getBoolean("presence_auto_response_muted_enabled", false)
-    set(v) = editPrefs { putBoolean("presence_auto_response_muted_enabled", v) }
+    get() = autoResponseMutedEnabledForAccount(defaultAccountScope())
+    set(v) = setAutoResponseMutedEnabledForAccount(defaultAccountScope(), v)
+
+/** Custom muted resident IM auto-response text scoped to [accountScope]. */
+fun Prefs.autoResponseMutedMessageForAccount(
+    accountScope: String,
+    contextOverride: Context? = null,
+): String = readPresenceMessage(
+    prefix = Prefs.KEY_PRESENCE_AUTO_RESPONSE_MUTED_MESSAGE_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AUTO_RESPONSE_MUTED_MESSAGE,
+    accountScope = accountScope,
+    defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
+    fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
+    contextOverride = contextOverride,
+)
+
+fun Prefs.setAutoResponseMutedMessageForAccount(accountScope: String, value: String) = writePresenceMessage(
+    prefix = Prefs.KEY_PRESENCE_AUTO_RESPONSE_MUTED_MESSAGE_V1_PREFIX,
+    legacyKey = LEGACY_PRESENCE_AUTO_RESPONSE_MUTED_MESSAGE,
+    accountScope = accountScope,
+    value = value,
+    defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
+    fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
+)
 
 /** Custom muted resident IM auto-response text. */
 var Prefs.autoResponseMutedMessage: String
-    get() = readPresenceMessage(
-        key = "presence_auto_response_muted_message",
-        defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
-        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
-    )
-    set(v) = writePresenceMessage(
-        key = "presence_auto_response_muted_message",
-        value = v,
-        defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
-        fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
-    )
+    get() = autoResponseMutedMessageForAccount(defaultAccountScope())
+    set(v) = setAutoResponseMutedMessageForAccount(defaultAccountScope(), v)
 
 /** Resolves [awayMessage] using [context] for localized default fallback when uncustomized. */
-fun Prefs.awayMessage(context: Context): String = readPresenceMessage(
-    key = "presence_away_message",
-    defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AWAY_MESSAGE,
-    fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AWAY_MESSAGE,
-    contextOverride = context,
-)
+fun Prefs.awayMessage(
+    context: Context,
+    accountScope: String = defaultAccountScope(),
+): String = awayMessageForAccount(accountScope = accountScope, contextOverride = context)
 
 /** Resolves [busyMessage] using [context] for localized default fallback when uncustomized. */
-fun Prefs.busyMessage(context: Context): String = readPresenceMessage(
-    key = "presence_busy_message",
-    defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_BUSY_MESSAGE,
-    fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_BUSY_MESSAGE,
-    contextOverride = context,
-)
+fun Prefs.busyMessage(
+    context: Context,
+    accountScope: String = defaultAccountScope(),
+): String = busyMessageForAccount(accountScope = accountScope, contextOverride = context)
 
 /** Resolves [autoResponseMessage] using [context] for localized default fallback when uncustomized. */
-fun Prefs.autoResponseMessage(context: Context): String = readPresenceMessage(
-    key = "presence_auto_response_message",
-    defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AUTO_RESPONSE_MESSAGE,
-    fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MESSAGE,
-    contextOverride = context,
-)
+fun Prefs.autoResponseMessage(
+    context: Context,
+    accountScope: String = defaultAccountScope(),
+): String = autoResponseMessageForAccount(accountScope = accountScope, contextOverride = context)
 
 /** Resolves [autoResponseNonFriendsMessage] using [context] for localized default fallback when uncustomized. */
-fun Prefs.autoResponseNonFriendsMessage(context: Context): String = readPresenceMessage(
-    key = "presence_auto_response_non_friends_message",
-    defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
-    fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_NON_FRIENDS_MESSAGE,
-    contextOverride = context,
-)
+fun Prefs.autoResponseNonFriendsMessage(
+    context: Context,
+    accountScope: String = defaultAccountScope(),
+): String = autoResponseNonFriendsMessageForAccount(accountScope = accountScope, contextOverride = context)
 
 /** Resolves [autoResponseMutedMessage] using [context] for localized default fallback when uncustomized. */
-fun Prefs.autoResponseMutedMessage(context: Context): String = readPresenceMessage(
-    key = "presence_auto_response_muted_message",
-    defaultKey = ViewerDataStringKey.SOCIAL_PRESENCE_DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
-    fallback = app.linkpoint.core.tools.PresenceConfig.DEFAULT_AUTO_RESPONSE_MUTED_MESSAGE,
-    contextOverride = context,
-)
+fun Prefs.autoResponseMutedMessage(
+    context: Context,
+    accountScope: String = defaultAccountScope(),
+): String = autoResponseMutedMessageForAccount(accountScope = accountScope, contextOverride = context)
+
+/** Resets all presence and auto-response settings for [accountScope] back to defaults. */
+fun Prefs.resetPresenceSettingsForAccount(accountScope: String) {
+    val safeScope = ChatLogStore.sanitizeKey(accountScope)
+    editPrefs {
+        remove("${Prefs.KEY_PRESENCE_AWAY_MESSAGE_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_PRESENCE_BUSY_MESSAGE_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_PRESENCE_BUSY_AUTO_DECLINE_TP_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_PRESENCE_AUTO_ACCEPT_FRIEND_TP_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_PRESENCE_BUSY_EXEMPT_FRIENDS_TP_DECLINE_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_PRESENCE_BUSY_AUTO_DECLINE_INVENTORY_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_PRESENCE_AUTO_AWAY_TIMEOUT_SECONDS_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_PRESENCE_AUTO_AWAY_ON_BACKGROUND_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_PRESENCE_SYNC_ANDROID_DND_TO_BUSY_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_PRESENCE_VIP_FRIENDS_SKIP_AUTO_REPLY_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_PRESENCE_AUTO_RESPONSE_ENABLED_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_PRESENCE_AUTO_RESPONSE_MESSAGE_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_PRESENCE_AUTO_RESPONSE_NON_FRIENDS_ENABLED_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_PRESENCE_AUTO_RESPONSE_NON_FRIENDS_MESSAGE_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_PRESENCE_AUTO_RESPONSE_MUTED_ENABLED_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_PRESENCE_AUTO_RESPONSE_MUTED_MESSAGE_V1_PREFIX}$safeScope")
+    }
+}
 
 /** Per-account client-side Animation Overrider (AO) sets & toggle. */
 fun Prefs.loadAoProfile(
@@ -413,185 +678,40 @@ fun Prefs.upsertSavedAccount(profile: SavedAccountProfile): List<SavedAccountPro
 fun Prefs.removeSavedAccount(gridKey: String, residentName: String): List<SavedAccountProfile> = synchronized(blobMigrationLock) {
     val targetId = SavedAccountProfile(gridKey, gridKey, residentName).normalizedIdentity()
     val updated = loadSavedAccounts().filterNot { it.normalizedIdentity() == targetId }
-    val favKey = cachedFavoritesStorageKey(gridKey, residentName)
-    val legacyFavKey = legacyCachedFavoritesStorageKey(gridKey, residentName)
-    val pinnedOutfitsKey = pinnedOutfitsStorageKey(gridKey, residentName)
-    val protectedFoldersKey = protectedFoldersStorageKey(gridKey, residentName)
-    val vipFriendsKey = vipFriendsStorageKey(gridKey, residentName)
-    val lastLogoffKey = lastLogoffEpochSecStorageKey(gridKey, residentName)
-    val contactSetsKey = contactSetsStorageKey(gridKey, residentName)
-    val recentPeopleKey = recentPeopleStorageKey(gridKey, residentName)
-    val outfitMetadataKey = outfitMetadataStorageKey(gridKey, residentName)
-    val favoriteLandmarkOrderKey = favoriteLandmarkOrderStorageKey(gridKey, residentName)
-    val spendGuardrailsKey = lindenSpendGuardrailsStorageKey(gridKey, residentName)
-    val aoProfileKey = aoProfileStorageKey(gridKey, residentName)
-    val legacyAoProfileKey = legacyAoProfileStorageKey(gridKey, residentName)
-    val assetBlacklistKey = assetBlacklistStorageKey(gridKey, residentName)
-    val legacyAssetBlacklistKey = legacyAssetBlacklistStorageKey(gridKey, residentName)
-    val mediaFilterKey = mediaFilterStorageKey(gridKey, residentName)
-    val legacyMediaFilterKey = legacyMediaFilterStorageKey(gridKey, residentName)
-    if (blobStore.isFileBacked) {
-        val cleanGrid = gridKey.trim().lowercase(Locale.US)
-        val cleanName = residentName.trim()
-        if (cleanGrid.isNotEmpty() && cleanName.isNotEmpty()) {
-            val canonicalScope = ChatLogStore.sanitizeKey(canonicalAccountScope(cleanGrid, cleanName))
-            val legacyScope = ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName")
-            val _ = blobStore.delete(PrefsBlobNamespace.ASSET_BLACKLIST, canonicalScope)
-            val _ = blobStore.delete(PrefsBlobNamespace.CONTACT_SETS, canonicalScope)
-            if (legacyScope != canonicalScope) {
-                val _ = blobStore.delete(PrefsBlobNamespace.ASSET_BLACKLIST, legacyScope)
-                val _ = blobStore.delete(PrefsBlobNamespace.CONTACT_SETS, legacyScope)
+    val cleanGrid = gridKey.trim().lowercase(Locale.US)
+    val cleanName = residentName.trim()
+    val keysToRemove = LinkedHashSet<String>()
+    if (cleanGrid.isNotEmpty() && cleanName.isNotEmpty()) {
+        val rawCanonicalScope = canonicalAccountScope(cleanGrid, cleanName)
+        val canonicalScope = ChatLogStore.sanitizeKey(rawCanonicalScope)
+        val legacyScope = ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName")
+        if (blobStore.isFileBacked) {
+            for (namespace in PrefsBlobNamespace.entries) {
+                if (!namespace.isAccountScoped) continue
+                val _ = blobStore.delete(namespace, canonicalScope)
+                if (legacyScope != canonicalScope) {
+                    val _ = blobStore.delete(namespace, legacyScope)
+                }
             }
         }
+        for (prefix in PrefsKeyRegistry.ACCOUNT_SCOPED_PREFIXES) {
+            val _ = keysToRemove.add("$prefix$canonicalScope")
+            if (rawCanonicalScope != canonicalScope) {
+                val _ = keysToRemove.add("$prefix$rawCanonicalScope")
+            }
+            if (legacyScope != canonicalScope) {
+                val _ = keysToRemove.add("$prefix$legacyScope")
+            }
+        }
+        legacyCachedFavoritesStorageKey(gridKey, residentName)?.let { val _ = keysToRemove.add(it) }
     }
     editPrefs {
         putString("saved_account_profiles", SavedAccountCodec.encode(updated))
-        if (favKey != null) {
-            remove(favKey)
-        }
-        if (legacyFavKey != null && legacyFavKey != favKey) {
-            remove(legacyFavKey)
-        }
-        if (pinnedOutfitsKey != null) {
-            remove(pinnedOutfitsKey)
-        }
-        if (protectedFoldersKey != null) {
-            remove(protectedFoldersKey)
-        }
-        if (vipFriendsKey != null) {
-            remove(vipFriendsKey)
-        }
-        if (lastLogoffKey != null) {
-            remove(lastLogoffKey)
-        }
-        if (contactSetsKey != null) {
-            remove(contactSetsKey)
-        }
-        if (recentPeopleKey != null) {
-            remove(recentPeopleKey)
-        }
-        if (outfitMetadataKey != null) {
-            remove(outfitMetadataKey)
-        }
-        if (favoriteLandmarkOrderKey != null) {
-            remove(favoriteLandmarkOrderKey)
-        }
-        if (spendGuardrailsKey != null) {
-            remove(spendGuardrailsKey)
-        }
-        if (aoProfileKey != null) {
-            remove(aoProfileKey)
-        }
-        if (legacyAoProfileKey != null && legacyAoProfileKey != aoProfileKey) {
-            remove(legacyAoProfileKey)
-        }
-        if (assetBlacklistKey != null) {
-            remove(assetBlacklistKey)
-        }
-        if (legacyAssetBlacklistKey != null && legacyAssetBlacklistKey != assetBlacklistKey) {
-            remove(legacyAssetBlacklistKey)
-        }
-        if (mediaFilterKey != null) {
-            remove(mediaFilterKey)
-        }
-        if (legacyMediaFilterKey != null && legacyMediaFilterKey != mediaFilterKey) {
-            remove(legacyMediaFilterKey)
+        for (key in keysToRemove) {
+            remove(key)
         }
     }
     updated
-}
-
-private fun Prefs.aoProfileStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "ao_profile_${ChatLogStore.sanitizeKey(scope)}"
-}
-
-private fun Prefs.legacyAoProfileStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    return "ao_profile_${ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName")}"
-}
-
-private fun Prefs.assetBlacklistStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "asset_blacklist_v1_${ChatLogStore.sanitizeKey(scope)}"
-}
-
-private fun Prefs.legacyAssetBlacklistStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    return "asset_blacklist_v1_${ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName")}"
-}
-
-private fun Prefs.mediaFilterStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey(scope)}"
-}
-
-private fun Prefs.legacyMediaFilterStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    return "${Prefs.KEY_MEDIA_FILTER_V1_PREFIX}${ChatLogStore.sanitizeKey("${cleanGrid}_$cleanName")}"
-}
-
-private fun Prefs.lindenSpendGuardrailsStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.ROOT)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "${Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX}$scope"
-}
-
-private fun Prefs.pinnedOutfitsStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "${Prefs.KEY_OUTFIT_PINNED_PREFIX}${ChatLogStore.sanitizeKey(scope)}"
-}
-
-private fun Prefs.protectedFoldersStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "${Prefs.KEY_PROTECTED_FOLDERS_V1_PREFIX}${ChatLogStore.sanitizeKey(scope)}"
-}
-
-private fun Prefs.vipFriendsStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "${Prefs.KEY_VIP_FRIENDS_V1_PREFIX}${ChatLogStore.sanitizeKey(scope)}"
-}
-
-private fun Prefs.lastLogoffEpochSecStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "${Prefs.KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX}${ChatLogStore.sanitizeKey(scope)}"
-}
-
-private fun Prefs.outfitMetadataStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "${Prefs.KEY_OUTFIT_METADATA_PREFIX}${ChatLogStore.sanitizeKey(scope)}"
 }
 
 /** Per-account pinned favorite outfit folder UUIDs. */
@@ -668,14 +788,6 @@ fun Prefs.clearProtectedFolderIds(accountScope: String) {
     val safeScope = ChatLogStore.sanitizeKey(accountScope)
     if (safeScope.isEmpty()) return
     editPrefs { remove("${Prefs.KEY_PROTECTED_FOLDERS_V1_PREFIX}$safeScope") }
-}
-
-private fun Prefs.contactSetsStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "${Prefs.KEY_CONTACT_SETS_V1_PREFIX}${ChatLogStore.sanitizeKey(scope)}"
 }
 
 /** Per-account Contact Sets store (named sets, colors, presence alert flags, and private aliases). */
@@ -779,14 +891,6 @@ fun Prefs.saveVipFriendIds(accountScope: String, ids: Set<UUID>) {
             putString(key, cleaned.joinToString(",") { it.toString() })
         }
     }
-}
-
-private fun Prefs.recentPeopleStorageKey(gridKey: String, residentName: String): String? {
-    val cleanGrid = gridKey.trim().lowercase(Locale.US)
-    val cleanName = residentName.trim()
-    if (cleanGrid.isEmpty() || cleanName.isEmpty()) return null
-    val scope = canonicalAccountScope(cleanGrid, cleanName)
-    return "${Prefs.KEY_RECENT_PEOPLE_V1_PREFIX}${ChatLogStore.sanitizeKey(scope)}"
 }
 
 /** Per-account bounded snapshot of recently encountered residents (capped at 200 entries). */

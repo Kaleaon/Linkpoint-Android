@@ -22,10 +22,15 @@ internal fun ViewerSession.answerScriptPermissionImpl(prompt: ScriptPermissionPr
     _scriptPermissions.update { list -> list - prompt }
     val action = if (grant) "Granted" else "Denied"
     val perms = prompt.permissionLabels.joinToString(", ")
-    val obj = prompt.objectName.ifBlank { "Scripted Object" }
-    val owner = prompt.objectOwner.ifBlank { "Unknown" }
-    val prefix = if (prompt.requiresCaution) "[Script Security Audit] " else "[Script Permissions] "
-    system("$prefix$action $perms for $obj (Owner: $owner)")
+    system(
+        SystemChatReason.ScriptPermissionDecisionNotice(
+            action = if (grant) ScriptPermissionActionKind.GRANTED else ScriptPermissionActionKind.DENIED,
+            permissions = perms,
+            objectName = prompt.objectName.takeIf { it.isNotBlank() },
+            ownerName = prompt.objectOwner.takeIf { it.isNotBlank() },
+            requiresCaution = prompt.requiresCaution,
+        ),
+    )
     resolveNotificationsByReference(
         referenceId = scriptPermissionRefId(prompt),
         status = NotificationStatus.RESOLVED,
@@ -48,10 +53,15 @@ internal fun ViewerSession.ignoreScriptPermissionImpl(prompt: ScriptPermissionPr
         }
     }
     val perms = prompt.permissionLabels.joinToString(", ")
-    val obj = prompt.objectName.ifBlank { "Scripted Object" }
-    val owner = prompt.objectOwner.ifBlank { "Unknown" }
-    val prefix = if (prompt.requiresCaution) "[Script Security Audit] " else "[Script Permissions] "
-    system("${prefix}Ignored $perms for $obj (Owner: $owner)")
+    system(
+        SystemChatReason.ScriptPermissionDecisionNotice(
+            action = ScriptPermissionActionKind.IGNORED,
+            permissions = perms,
+            objectName = prompt.objectName.takeIf { it.isNotBlank() },
+            ownerName = prompt.objectOwner.takeIf { it.isNotBlank() },
+            requiresCaution = prompt.requiresCaution,
+        ),
+    )
     val refsToResolve = buildSet {
         add(scriptPermissionRefId(prompt))
         for (r in removed) add(scriptPermissionRefId(r))
@@ -90,8 +100,13 @@ internal suspend fun ViewerSession.answerExperiencePermissionImpl(
 
     if (decision == ExperiencePermissionDecision.IGNORE) {
         _experiencePermissions.update { list -> list.filterNot { it.experienceId == prompt.experienceId } }
-        val objectSuffix = if (objLabel.isNotBlank()) " (Object: $objLabel)" else ""
-        system("[Experience Permissions] Ignored $expTitle$objectSuffix")
+        system(
+            SystemChatReason.ExperiencePermissionDecisionNotice(
+                decision = ExperiencePermissionDecision.IGNORE,
+                experienceTitle = expTitle,
+                objectName = objLabel.takeIf { it.isNotBlank() },
+            ),
+        )
         resolveNotificationsByReference(
             referenceId = refId,
             status = NotificationStatus.DISMISSED,
@@ -167,12 +182,14 @@ internal suspend fun ViewerSession.answerExperiencePermissionImpl(
         ExperiencePermissionDecision.BLOCK -> "Blocked"
         ExperiencePermissionDecision.IGNORE -> "Ignored"
     }
-    val details = buildList {
-        if (objLabel.isNotBlank()) add("Object: $objLabel")
-        if (ownerLabel != "—") add("Owner: $ownerLabel")
-    }.joinToString(", ")
-    val detailSuffix = if (details.isNotEmpty()) " ($details)" else ""
-    system("[Experience Permissions] $action $expTitle$detailSuffix")
+    system(
+        SystemChatReason.ExperiencePermissionDecisionNotice(
+            decision = decision,
+            experienceTitle = expTitle,
+            objectName = objLabel.takeIf { it.isNotBlank() },
+            ownerName = ownerLabel.takeIf { it.isNotBlank() && it != "—" },
+        ),
+    )
     resolveNotificationsByReference(
         referenceId = refId,
         status = NotificationStatus.RESOLVED,
@@ -353,15 +370,20 @@ internal suspend fun ViewerSession.updateAgentExperienceImpl(
     val cached = experienceSummaryCache[experienceId]
     val title = cached?.name?.takeIf { it.isNotBlank() } ?: experienceId.toString()
     val owner = cached?.ownerName?.takeIf { it.isNotBlank() }
-    val verb = when (action) {
-        AgentExperienceAction.ALLOW -> "Allowed"
-        AgentExperienceAction.BLOCK -> "Blocked"
-        AgentExperienceAction.FORGET -> "Forgot"
-    }
-    val ownerSuffix = if (owner != null) " (Owner: $owner)" else ""
-    system("[Experience Permissions] $verb $title$ownerSuffix")
+    system(
+        SystemChatReason.AgentExperienceActionNotice(
+            action = action,
+            experienceTitle = title,
+            ownerName = owner,
+        ),
+    )
 
     if (action == AgentExperienceAction.ALLOW || action == AgentExperienceAction.BLOCK) {
+        val verb = when (action) {
+            AgentExperienceAction.ALLOW -> "Allowed"
+            AgentExperienceAction.BLOCK -> "Blocked"
+            AgentExperienceAction.FORGET -> "Forgot"
+        }
         val matchingPrompts = _experiencePermissions.value.filter { it.experienceId == experienceId }
         if (matchingPrompts.isNotEmpty()) {
             _experiencePermissions.update { list -> list.filterNot { it.experienceId == experienceId } }
@@ -996,7 +1018,7 @@ internal fun ViewerSession.releaseScriptControlsImpl() {
     val hadControls = _scriptControls.value.hasCapturedControls
     clearScriptControlState()
     if (wasConnected || hadControls) {
-        system("[Script Permissions] Released all script-captured controls")
+        system(SystemChatReason.ReleasedAllScriptControls)
     }
 }
 

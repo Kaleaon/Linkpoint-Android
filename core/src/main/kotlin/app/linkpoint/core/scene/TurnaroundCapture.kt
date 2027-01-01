@@ -116,14 +116,20 @@ object TurnaroundCapture {
     ): Boolean = cameraUnlockAllowed && !mouselookForced
 
     /**
-     * Resolve the effective [TurnaroundPreset] under battery-saver or thermal-throttling limits.
+     * Resolve the effective [TurnaroundPreset] under device-tier, battery-saver, or
+     * thermal-throttling limits.
      * When constrained, falls back to [TurnaroundPreset.LOOKBOOK_4].
      */
     fun resolveEffectivePreset(
         requested: TurnaroundPreset,
+        deviceTier: DeviceTier,
         batterySaverEnabled: Boolean,
         thermalProtectionActive: Boolean,
-    ): TurnaroundPreset = if (batterySaverEnabled || thermalProtectionActive) {
+    ): TurnaroundPreset = if (
+        deviceTier == DeviceTier.CONSTRAINED ||
+        batterySaverEnabled ||
+        thermalProtectionActive
+    ) {
         TurnaroundPreset.LOOKBOOK_4
     } else {
         requested

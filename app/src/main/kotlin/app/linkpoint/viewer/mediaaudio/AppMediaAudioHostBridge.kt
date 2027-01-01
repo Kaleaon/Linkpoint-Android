@@ -92,6 +92,7 @@ object AppMediaAudioHostBridge {
             MediaAudioStringKey.RADAR_ALERT_LEFT_REGION -> R.string.radar_alert_left_region
             MediaAudioStringKey.RADAR_ALERT_NOTICE_TITLE -> R.string.radar_alert_notice_title
             MediaAudioStringKey.RADAR_ALERT_UNKNOWN_RESIDENT -> R.string.radar_alert_unknown_resident
+            MediaAudioStringKey.RADAR_ALERT_YOUNG_AVATAR -> R.string.radar_alert_young_avatar
             MediaAudioStringKey.SOCIAL_CHAT_TRANSLATION_ERROR_TRANSLATION_FAILED -> R.string.social_chat_translation_error_translation_failed
             MediaAudioStringKey.SOCIAL_VOICE_CALL_ACCEPT -> R.string.social_voice_call_accept
             MediaAudioStringKey.SOCIAL_VOICE_CALL_DECLINE -> R.string.social_voice_call_decline

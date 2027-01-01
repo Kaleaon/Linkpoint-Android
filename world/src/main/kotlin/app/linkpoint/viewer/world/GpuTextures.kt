@@ -16,12 +16,12 @@ import app.linkpoint.core.scene.ObjectMediaPlayback.MediaFrame
 import app.linkpoint.core.scene.PredictiveTextureUsageHint
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
-import app.linkpoint.viewer.world.shared.BudgetTier
 import app.linkpoint.viewer.world.shared.PreparedFilamentPixelFormat
 import app.linkpoint.viewer.world.shared.PreparedFilamentTexture
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
+import app.linkpoint.viewer.world.shared.SharedTextureCompressionPressurePolicy
 import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import app.linkpoint.viewer.world.shared.SharedTextureStreamer
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
@@ -681,6 +681,12 @@ class GpuTextures(
 
     /** Drop media textures idle longer than [ObjectMediaPlayback.MAX_INACTIVE_MS] (the viewer's 30 s rule). */
     fun pruneMediaTextures(nowMs: Long) = coordinator.pruneMediaTextures(nowMs)
+
+    /** Returns `true` when a dynamic media texture for [id] is currently resident. */
+    fun hasResidentMedia(id: UUID): Boolean = coordinator.hasResidentMedia(id)
+
+    /** Evict only the dynamic media texture for [id] so static asset textures resume cleanly. */
+    fun evictMedia(id: UUID): Boolean = coordinator.evictMedia(id)
 
     /** Force-evict all resident media textures on the render thread (e.g. explicit cache clear or grid switch). */
     fun clearMediaTextures() = coordinator.pruneMediaTextures(nowMs = 0L, forceAll = true)
@@ -1387,22 +1393,18 @@ class GpuTextures(
 
         /**
          * Returns `true` when VRAM utilization (>= 75% of [budgetBytes]) or thermal/frame pressure
-         * ([AdaptiveFrameGovernor.BudgetSnapshot.preferCompactOpaqueRgb565] or [BudgetTier.CONSERVE])
-         * is elevated and new world diffuse uploads should step down to ASTC 8x8.
+         * is elevated and new world diffuse uploads should step down to ASTC 8x8. Delegates to
+         * [SharedTextureCompressionPressurePolicy.isVramOrThermalPressureElevated].
          */
         internal fun isVramOrThermalPressureElevated(
             textureBytesUsed: Long,
             budgetBytes: Long,
             budget: AdaptiveFrameGovernor.BudgetSnapshot?,
-        ): Boolean {
-            if (budget?.preferCompactOpaqueRgb565 == true || budget?.tier == BudgetTier.CONSERVE) {
-                return true
-            }
-            if (budgetBytes > 0L && textureBytesUsed >= (budgetBytes * 3L) / 4L) {
-                return true
-            }
-            return false
-        }
+        ): Boolean = SharedTextureCompressionPressurePolicy.isVramOrThermalPressureElevated(
+            textureBytesUsed = textureBytesUsed,
+            budgetBytes = budgetBytes,
+            budget = budget,
+        )
 
         /**
          * Resolve the target [TexturePixelFormat] for a texture upload given the probed [profile],

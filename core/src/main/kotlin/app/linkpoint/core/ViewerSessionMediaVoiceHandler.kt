@@ -1,6 +1,5 @@
 package app.linkpoint.core
 
-import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.login.Grid
@@ -47,295 +46,6 @@ internal fun ViewerSession.putResolvedLandmarkForTest(id: UUID, landmark: Resolv
         indexLandmarkForEnrichmentLocked(id, prev, landmark)
         publishResolvedLandmarksLocked(next)
     }
-}
-
-/**
- * Reconfigure live session tier defaults, inventory caps, chat caps, and bounded LRU caches
- * in place when runtime GPU probing reclassifies the device tier.
- */
-internal fun ViewerSession.applyDeviceTierImpl(newTier: DeviceTier, syncLocalMeshBudget: Boolean = true) {
-    val defaults = DeviceTierDefaults.forTier(newTier)
-    deviceTier = newTier
-    tierDefaults = defaults
-    inventoryMaxLoadedItems = defaults.inventoryMaxLoadedItems
-    inventoryMaxLoadedFolders = defaults.inventoryMaxLoadedFolders
-    maxKnownInventoryIds = defaults.inventoryMaxKnownIds
-
-    var evictedFolders = 0
-    updateInventoryState(folderIndexMaintained = true) { st, index ->
-        if (index.size > inventoryMaxLoadedItems || st.loaded.size > inventoryMaxLoadedFolders) {
-            val (evictedState, evicted) = evictColdFoldersLocked(
-                st = st,
-                index = index,
-                targetMaxItems = inventoryMaxLoadedItems,
-                targetMaxFolders = inventoryMaxLoadedFolders,
-                extraProtectedIds = emptySet(),
-            )
-            evictedFolders = evicted
-            evictedState
-        } else {
-            st
-        }
-    }
-    if (evictedFolders > 0) {
-        val snap = _inventory.value
-        val prevProgress = _inventoryCrawlProgress.value
-        _inventoryCrawlProgress.value = prevProgress.copy(
-            loadedFolders = snap.loadedPersonalFolderCount(),
-            totalFolders = snap.personalFolderCount(),
-            indexedItems = currentIndexedItemCount(snap),
-        )
-    }
-
-    var chatTrimmed = false
-    synchronized(chatBudgetLock) {
-        effectiveMaxChatEntries = defaults.maxChatEntries.coerceAtLeast(1)
-        effectiveMaxGroupChatPerSession = defaults.maxGroupChatEntriesPerSession.coerceAtLeast(1)
-        effectiveMaxRetainedGroupChatSessions = defaults.maxRetainedGroupChatSessions.coerceAtLeast(1)
-        effectiveMaxRetainedConferenceChatSessions = defaults.maxRetainedConferenceChatSessions.coerceAtLeast(1)
-        effectiveMaxTotalGroupAndConferenceChatEntries = defaults.maxTotalGroupAndConferenceChatEntries.coerceAtLeast(1)
-
-        val prevChat = _chat.value
-        if (prevChat.size > effectiveMaxChatEntries) {
-            _chat.value = prevChat.takeLast(effectiveMaxChatEntries)
-            chatTrimmed = true
-        }
-
-        val currentGroups = _groupChat.value
-        if (currentGroups.isNotEmpty()) {
-            val nextGroups = LinkedHashMap<UUID, List<GroupChatEntry>>(currentGroups.size)
-            var groupsChanged = false
-            for ((groupId, entries) in currentGroups) {
-                if (entries.size > effectiveMaxGroupChatPerSession) {
-                    nextGroups[groupId] = entries.takeLast(effectiveMaxGroupChatPerSession)
-                    groupsChanged = true
-                } else {
-                    nextGroups[groupId] = entries
-                }
-            }
-            val sizeBeforePrune = nextGroups.size
-            pruneSessionMapLru(
-                map = nextGroups,
-                maxSessions = effectiveMaxRetainedGroupChatSessions,
-                protectedId = null,
-                activeIds = startedGroupSessions.keys.toSet(),
-            )
-            if (groupsChanged || nextGroups.size != sizeBeforePrune) {
-                _groupChat.value = nextGroups
-                chatTrimmed = true
-            }
-        }
-
-        val currentConferences = _conferenceChat.value
-        if (currentConferences.isNotEmpty()) {
-            val nextConferences = LinkedHashMap<UUID, List<ConferenceChatEntry>>(currentConferences.size)
-            var conferencesChanged = false
-            for ((sessionId, entries) in currentConferences) {
-                if (entries.size > effectiveMaxGroupChatPerSession) {
-                    nextConferences[sessionId] = entries.takeLast(effectiveMaxGroupChatPerSession)
-                    conferencesChanged = true
-                } else {
-                    nextConferences[sessionId] = entries
-                }
-            }
-            val sizeBeforePrune = nextConferences.size
-            pruneSessionMapLru(
-                map = nextConferences,
-                maxSessions = effectiveMaxRetainedConferenceChatSessions,
-                protectedId = null,
-                activeIds = _conferenceSessions.value.keys,
-            )
-            if (conferencesChanged || nextConferences.size != sizeBeforePrune) {
-                _conferenceChat.value = nextConferences
-                chatTrimmed = true
-            }
-        }
-
-        if (enforceGlobalGroupAndConferenceChatBudget() != null) {
-            chatTrimmed = true
-        }
-    }
-    if (chatTrimmed) {
-        recomputeChatUnreadState()
-    }
-
-    val localTextureBudget = app.linkpoint.core.image.LocalTextureRegistry.budgetForTier(newTier)
-    val _ = localTextures.updateBudget(
-        maxDimension = localTextureBudget.maxDimension,
-        maxEntries = localTextureBudget.maxEntries,
-        maxTotalBytes = localTextureBudget.maxTotalBytes,
-    )
-    val _ = studioLocalAssets?.updateBudget(
-        maxDimension = localTextureBudget.maxDimension,
-        maxEntries = localTextureBudget.maxEntries,
-        maxTotalBytes = localTextureBudget.maxTotalBytes,
-        maxDiskEntries = localTextureBudget.maxDiskEntries,
-        maxDiskBytes = localTextureBudget.maxDiskBytes,
-    )
-    if (syncLocalMeshBudget) syncLocalMeshBudgetForTier(newTier)
-
-    taskInventoriesBacking.updateMaxEntries(defaults.taskInventoryCacheCap)
-    _taskInventories.value = taskInventoriesBacking.toMap()
-    taskInventoryStatesBacking.updateMaxEntries(defaults.taskInventoryCacheCap)
-    _taskInventoryStates.value = taskInventoryStatesBacking.toMap()
-    mapBlocksBacking.updateMaxEntries(defaults.mapBlocksCacheCap)
-    mapBlocksDirty.set(false)
-    _mapBlocks.value = mapBlocksBacking.toMap()
-    mapItemsBacking.updateMaxEntries(defaults.mapItemsCacheCap)
-    mapItemsDirty.set(false)
-    _mapItems.value = mapItemsBacking.toMap()
-    cancelMapStateFlushIfIdle()
-
-    synchronized(groupSessionRosterLock) {
-        groupSessionRostersBacking.updateMaxEntries(defaults.groupSessionRosterGroupsCap)
-        val maxParticipants = defaults.groupSessionRosterMaxParticipantsPerGroup.coerceAtLeast(1)
-        val selfIdSnapshot = agentIdBacking
-        for ((groupId, participants) in groupSessionRostersBacking.toMap()) {
-            if (participants.size > maxParticipants) {
-                val trimmed = LinkedHashMap<UUID, GroupSessionParticipant>(participants)
-                trimParticipantsMapToCap(trimmed, maxParticipants, selfIdSnapshot)
-                groupSessionRostersBacking[groupId] = trimmed.toMap()
-            }
-        }
-        _groupSessionRosters.value = groupSessionRostersBacking.toMap()
-    }
-    synchronized(avatarGroupsLock) {
-        avatarGroupsBacking.updateMaxEntries(defaults.avatarGroupsCacheCap)
-        _avatarGroups.value = avatarGroupsBacking.toMap()
-    }
-    experienceSummaryCache.updateMaxEntries(defaults.experienceSummaryCacheCap)
-    publishExperienceSummariesSnapshot()
-    synchronized(groupProfilesLock) {
-        groupProfilesBacking.updateMaxEntries(defaults.groupProfilesCacheCap)
-        _groupProfiles.value = groupProfilesBacking.toMap()
-    }
-    synchronized(groupTitlesLock) {
-        groupTitlesBacking.updateMaxEntries(defaults.groupTitlesCacheCap)
-        _groupTitles.value = groupTitlesBacking.toMap()
-    }
-    synchronized(groupNoticeSummariesLock) {
-        groupNoticeSummariesBacking.updateMaxEntries(defaults.groupNoticeSummariesCacheCap)
-        _groupNoticeSummaries.value = groupNoticeSummariesBacking.toMap()
-    }
-    synchronized(scriptRunningStatesLock) {
-        scriptRunningStatesBacking.updateMaxEntries(defaults.scriptRunningStatesCacheCap)
-        _scriptRunningStates.value = scriptRunningStatesBacking.toMap()
-    }
-    synchronized(memberRosterPublishLock) {
-        groupMembersBacking.updateMaxEntries(defaults.groupRosterCacheGroupsCap)
-        _groupMembers.value = groupMembersBacking.toMap()
-    }
-    synchronized(roleRosterPublishLock) {
-        groupRolesBacking.updateMaxEntries(defaults.groupRosterCacheGroupsCap)
-        _groupRoles.value = groupRolesBacking.toMap()
-    }
-    groupAdmin.updateLimits(
-        maxCachedGroups = defaults.groupRosterCacheGroupsCap,
-        maxMembersPerGroup = defaults.groupRosterMaxMembersPerGroup,
-    )
-    groupLandAccounting.updateMaxCachedGroups(defaults.groupLandAccountingCacheGroupsCap)
-
-    val objectPropertiesBefore = objectPropertiesBacking.size
-    objectPropertiesBacking.updateMaxEntries(defaults.objectPropertiesCacheCap)
-    if (objectPropertiesBacking.size != objectPropertiesBefore || objectPropertiesDirty.getAndSet(false)) {
-        objectPropertiesDirty.set(false)
-        _objectProperties.value = objectPropertiesBacking.toMap()
-    }
-
-    val objectOwnersBefore = objectOwnersBacking.size
-    objectOwnersBacking.updateMaxEntries(defaults.objectOwnersCacheCap)
-    if (objectOwnersBacking.size != objectOwnersBefore || objectOwnersDirty.getAndSet(false)) {
-        objectOwnersDirty.set(false)
-        _objectOwners.value = objectOwnersBacking.toMap()
-    }
-
-    val groupOwnedBefore = groupOwnedObjectsBacking.size
-    groupOwnedObjectsBacking.updateMaxEntries(defaults.groupOwnedObjectsCacheCap)
-    if (groupOwnedObjectsBacking.size != groupOwnedBefore || groupOwnedObjectsDirty.getAndSet(false)) {
-        groupOwnedObjectsDirty.set(false)
-        _groupOwnedObjects.value = groupOwnedObjectsBacking.toSet()
-    }
-
-    requestedObjectProps.updateMaxEntries(defaults.requestedObjectPropsCacheCap)
-    landmarkAssetCache.updateMaxEntries(defaults.landmarkAssetCacheCap)
-
-    val namesBefore = names.size
-    names.updateMaxEntries(defaults.knownNamesCacheCap)
-    if (names.size != namesBefore || knownNamesDirty.getAndSet(false)) {
-        knownNamesDirty.set(false)
-        _knownNames.value = names.toMap()
-    }
-    requestedNames.updateMaxEntries(defaults.requestedNamesCacheCap)
-
-    val groupNamesBefore = groupNames.size
-    groupNames.updateMaxEntries(defaults.groupNamesCacheCap)
-    if (groupNames.size != groupNamesBefore) {
-        _knownGroupNames.value = groupNames.toMap()
-    }
-    requestedGroupNames.updateMaxEntries(defaults.requestedGroupNamesCacheCap)
-
-    val protectedResidentIds = collectProtectedResidentIds()
-    val displayNamesEvicted = displayNameCache.updateMaxEntries(
-        newMaxEntries = defaults.displayNameCacheCap,
-        protectedIds = protectedResidentIds,
-    )
-    if (displayNamesEvicted || avatarNamesDirty.getAndSet(false)) {
-        avatarNamesDirty.set(false)
-        _avatarNames.value = displayNameCache.snapshot()
-    }
-
-    synchronized(payPricesLock) {
-        val payPricesBefore = payPricesBacking.size
-        payPricesBacking.updateMaxEntries(defaults.payPricesCacheCap)
-        if (payPricesBacking.size != payPricesBefore) {
-            _payPrices.value = payPricesBacking.toMap()
-        }
-    }
-
-    effectiveResolvedLandmarksCap = defaults.resolvedLandmarksCacheCap.coerceAtLeast(1)
-    synchronized(resolvedLandmarksLock) {
-        val current = _resolvedLandmarks.value
-        if (current.size > effectiveResolvedLandmarksCap) {
-            if (current !== indexedResolvedLandmarksSnapshot) {
-                rebuildResolvedLandmarkEnrichmentIndexesLocked(current)
-            }
-            val next = LinkedHashMap<UUID, ResolvedLandmark>(current)
-            publishResolvedLandmarksLocked(next)
-        }
-    }
-
-    seenOfflineImKeys.updateMaxEntries(defaults.seenOfflineImKeysCap)
-    confirmedMissingInventoryItemIdsBacking.updateMaxEntries(defaults.confirmedMissingInventoryItemIdsCap)
-
-    var droppedTierFrames: MutableList<MediaFrameEvent>? = null
-    synchronized(mediaFrameQueueLock) {
-        effectiveMaxMediaFrameQueueBytes = defaults.mediaFrameQueueMaxBytes.coerceAtLeast(1L)
-        while (mediaFrameQueue.isNotEmpty() && mediaFrameQueueBytes > effectiveMaxMediaFrameQueueBytes) {
-            val dropped = mediaFrameQueue.removeFirst()
-            mediaFrameQueueBytes = (mediaFrameQueueBytes - dropped.frame.rgba.size.toLong()).coerceAtLeast(0L)
-            val _ = (droppedTierFrames ?: ArrayList<MediaFrameEvent>().also { droppedTierFrames = it }).add(dropped)
-        }
-    }
-    droppedTierFrames?.forEach { it.frame.release() }
-
-    trimServerDmHistoryToCaps(defaults)
-    worldRegions.updateBudget(defaults.resolveNeighborStorageBudget(batterySaverEnabled = batterySaverEnabled))
-    val _ = rebalanceNeighborStorage(
-        hysteresisMeters = 0f,
-        sendUpdates = true,
-        resetTrimCap = true,
-    )
-}
-
-internal fun ViewerSession.setBatterySaverEnabledImpl(enabled: Boolean) {
-    if (batterySaverEnabled == enabled) return
-    batterySaverEnabled = enabled
-    worldRegions.updateBudget(tierDefaults.resolveNeighborStorageBudget(batterySaverEnabled = enabled))
-    val _ = rebalanceNeighborStorage(
-        hysteresisMeters = 0f,
-        sendUpdates = true,
-        resetTrimCap = true,
-    )
 }
 
 internal fun ViewerSession.createCircuit(circuitScope: CoroutineScope, host: String, port: Int): Circuit = run {
@@ -846,21 +556,7 @@ internal fun ViewerSession.resetSessionState() {
     _activeOutfitOperationFolderId.value = null
     _isOutfitMutationBusy.value = false
     resetPresenceState()
-    val snapshotBeforeReset = _inventory.value
-    if (snapshotBeforeReset.folders.isNotEmpty() || snapshotBeforeReset.items.isNotEmpty()) {
-        onBeforeInventoryReset?.invoke(InventoryResetSnapshot(snapshotBeforeReset, originBeforeReset))
-    }
-    updateInventoryState { _, index ->
-        index.clear()
-        folderChildrenIndex.clear()
-        folderParentIndex.clear()
-        folderAccessOrder.clear()
-        clearAllActiveInventoryPathsLocked()
-        activeSubtreePrefetchPinCounts.clear()
-        lastOpenedFolderId = null
-        folderIndexDirty = true
-        InventoryState()
-    }
+    resetInventoryStateForSessionReset(originBeforeReset)
     _friends.value = emptyList()
     _outgoingFriendRequests.value = emptySet()
     _groups.value = emptyList()
@@ -870,6 +566,7 @@ internal fun ViewerSession.resetSessionState() {
     avatarNamesDirty.set(false)
     _knownNames.value = emptyMap()
     _avatarNames.value = emptyMap()
+    resetDerivedInventoryCountersAndCreatorNames()
     synchronized(avatarGroupsLock) {
         avatarGroupsBacking.clear()
         _avatarGroups.value = emptyMap()
@@ -1408,6 +1105,13 @@ internal fun ViewerSession.clearMediaFrameQueue() {
     for (event in cleared) {
         event.frame.release()
     }
+    synchronized(parcelVideoFrameQueueLock) {
+        for (queued in parcelVideoFrameQueue) {
+            val _ = pendingParcelVideoEvictions.add(queued.mediaId)
+        }
+        parcelVideoFrameQueue.clear()
+        parcelVideoFrameQueueBytes = 0L
+    }
 }
 
 /**
@@ -1483,6 +1187,99 @@ internal fun ViewerSession.drainMediaFramesImpl(): List<MediaFrameEvent> = run {
             val _ = out.add(mediaFrameQueue.removeFirst())
         }
         mediaFrameQueueBytes = 0L
+        out
+    }
+}
+
+/**
+ * Queue a decoded parcel video frame keyed by [mediaId] (`ParcelMedia.mediaId`) for the render
+ * thread to upload via `SharedTextureCacheCoordinator.updateMediaFrame`. Coalesces any older
+ * queued frame for the same [mediaId] so slow render frames always upload the latest video frame
+ * while preserving `clearFirst` across coalesced frames.
+ */
+internal fun ViewerSession.submitParcelVideoFrameImpl(
+    mediaId: UUID,
+    frame: MediaFrame,
+    clearFirst: Boolean = false,
+    backgroundColorArgb: Int = 0xFF000000.toInt(),
+): Boolean {
+    if (mediaId.mostSignificantBits == 0L && mediaId.leastSignificantBits == 0L) return false
+    if (!frame.isValid) return false
+    val frameBytes = frame.rgba.size.toLong()
+    synchronized(parcelVideoFrameQueueLock) {
+        val currentBudget = effectiveMaxMediaFrameQueueBytes
+        if (frameBytes > currentBudget) return false
+        val _ = pendingParcelVideoEvictions.remove(mediaId)
+        var effectiveClearFirst = clearFirst
+        val iterator = parcelVideoFrameQueue.iterator()
+        while (iterator.hasNext()) {
+            val existing = iterator.next()
+            if (existing.mediaId == mediaId) {
+                effectiveClearFirst = effectiveClearFirst || existing.clearFirst
+                parcelVideoFrameQueueBytes =
+                    (parcelVideoFrameQueueBytes - existing.frame.rgba.size.toLong()).coerceAtLeast(0L)
+                iterator.remove()
+            }
+        }
+        while (parcelVideoFrameQueue.size >= MAX_MEDIA_FRAMES_QUEUED ||
+            (parcelVideoFrameQueue.isNotEmpty() && parcelVideoFrameQueueBytes + frameBytes > currentBudget)
+        ) {
+            val dropped = parcelVideoFrameQueue.removeFirst()
+            parcelVideoFrameQueueBytes =
+                (parcelVideoFrameQueueBytes - dropped.frame.rgba.size.toLong()).coerceAtLeast(0L)
+        }
+        parcelVideoFrameQueue.addLast(
+            ObjectMediaPlayback.ParcelVideoFrameEvent(
+                mediaId = mediaId,
+                frame = frame,
+                clearFirst = effectiveClearFirst,
+                backgroundColorArgb = backgroundColorArgb,
+            ),
+        )
+        parcelVideoFrameQueueBytes += frameBytes
+    }
+    return true
+}
+
+/** Drain queued parcel video frames on the render thread once per frame. */
+internal fun ViewerSession.drainParcelVideoFramesImpl(): List<ObjectMediaPlayback.ParcelVideoFrameEvent> = run {
+    synchronized(parcelVideoFrameQueueLock) {
+        if (parcelVideoFrameQueue.isEmpty()) return emptyList()
+        val out = ArrayList<ObjectMediaPlayback.ParcelVideoFrameEvent>(parcelVideoFrameQueue.size)
+        while (parcelVideoFrameQueue.isNotEmpty()) {
+            val _ = out.add(parcelVideoFrameQueue.removeFirst())
+        }
+        parcelVideoFrameQueueBytes = 0L
+        out
+    }
+}
+
+/**
+ * Request eviction of the dynamic parcel video texture keyed by [mediaId] on the render thread
+ * so matching prim faces fall back cleanly to their static asset texture.
+ */
+internal fun ViewerSession.requestParcelVideoEvictionImpl(mediaId: UUID) {
+    if (mediaId.mostSignificantBits == 0L && mediaId.leastSignificantBits == 0L) return
+    synchronized(parcelVideoFrameQueueLock) {
+        val iterator = parcelVideoFrameQueue.iterator()
+        while (iterator.hasNext()) {
+            val existing = iterator.next()
+            if (existing.mediaId == mediaId) {
+                parcelVideoFrameQueueBytes =
+                    (parcelVideoFrameQueueBytes - existing.frame.rgba.size.toLong()).coerceAtLeast(0L)
+                iterator.remove()
+            }
+        }
+        val _ = pendingParcelVideoEvictions.add(mediaId)
+    }
+}
+
+/** Drain pending parcel video texture evictions on the render thread once per frame. */
+internal fun ViewerSession.drainParcelVideoEvictionsImpl(): Set<UUID> = run {
+    synchronized(parcelVideoFrameQueueLock) {
+        if (pendingParcelVideoEvictions.isEmpty()) return emptySet()
+        val out = LinkedHashSet(pendingParcelVideoEvictions)
+        pendingParcelVideoEvictions.clear()
         out
     }
 }

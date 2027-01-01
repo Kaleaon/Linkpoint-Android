@@ -33,6 +33,7 @@ import app.linkpoint.core.model.AbuseReportCategory
 import app.linkpoint.core.model.AbuseReportRequest
 import app.linkpoint.core.model.AbuseReportResult
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.BuildConfig
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -42,6 +43,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -213,30 +215,33 @@ fun ReportAbuseDialog(
                         isSubmitting = true
                         errorMessage = null
                         scope.launch {
-                            val result = runCatching {
-                                val j2kBytes = if (attachScreenshot && hasScreenshotCap) {
-                                    host.captureAbuseReportScreenshotJ2k()
-                                } else {
-                                    null
+                            val result = try {
+                                runCatchingCancellable {
+                                    val j2kBytes = if (attachScreenshot && hasScreenshotCap) {
+                                        host.captureAbuseReportScreenshotJ2k()
+                                    } else {
+                                        null
+                                    }
+                                    host.session.submitAbuseReport(
+                                        AbuseReportRequest(
+                                            category = cat,
+                                            summary = summary.trim(),
+                                            details = details.trim(),
+                                            abuserId = target.abuserId,
+                                            abuserName = target.abuserName,
+                                            objectId = target.objectId,
+                                            objectName = target.objectName,
+                                            position = target.position,
+                                            regionName = target.regionName,
+                                            regionId = target.regionId,
+                                            screenshotJ2kBytes = j2kBytes,
+                                            versionString = "Linkpoint Viewer ${BuildConfig.VERSION_NAME}",
+                                        ),
+                                    )
                                 }
-                                host.session.submitAbuseReport(
-                                    AbuseReportRequest(
-                                        category = cat,
-                                        summary = summary.trim(),
-                                        details = details.trim(),
-                                        abuserId = target.abuserId,
-                                        abuserName = target.abuserName,
-                                        objectId = target.objectId,
-                                        objectName = target.objectName,
-                                        position = target.position,
-                                        regionName = target.regionName,
-                                        regionId = target.regionId,
-                                        screenshotJ2kBytes = j2kBytes,
-                                        versionString = "Linkpoint Viewer ${BuildConfig.VERSION_NAME}",
-                                    ),
-                                )
+                            } finally {
+                                isSubmitting = false
                             }
-                            isSubmitting = false
                             result.onSuccess { res ->
                                 submittedResult = res
                             }.onFailure { err ->
@@ -462,24 +467,27 @@ fun ReportAbuseDialog(
 
 @Composable
 private fun MetadataRow(label: String, value: String) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        verticalAlignment = Alignment.Top,
-    ) {
-        Text(
-            text = "$label:",
-            style = MaterialTheme.typography.labelMedium,
-            fontWeight = FontWeight.SemiBold,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
-        )
-    }
+    ThemedAdaptiveKeyValueRow(
+        labelWeight = null,
+        valueWeight = 1f,
+        label = { labelModifier ->
+            Text(
+                text = "$label:",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = labelModifier,
+            )
+        },
+        value = { valueModifier ->
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = valueModifier,
+            )
+        },
+    )
 }

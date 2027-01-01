@@ -74,8 +74,13 @@ class CheckContractProvenanceTest(unittest.TestCase):
 
             tokens_path = root / "app/src/main/design-tokens/canonical-tokens.json"
             doc = json.loads(tokens_path.read_text(encoding="utf-8"))
-            doc["name"] = "tampered"
+            doc["contentHash"] = "sha256:not-a-valid-hash"
             tokens_path.write_text(json.dumps(doc), encoding="utf-8")
+
+            catalog_path = root / "app/src/test/resources/screen-catalog.json"
+            catalog_doc = json.loads(catalog_path.read_text(encoding="utf-8"))
+            catalog_doc["name"] = "tampered"
+            catalog_path.write_text(json.dumps(catalog_doc), encoding="utf-8")
 
             icons_path = root / "app/src/main/design-tokens/icon-registry.v1.json"
             icon_doc = json.loads(icons_path.read_text(encoding="utf-8"))
@@ -83,7 +88,8 @@ class CheckContractProvenanceTest(unittest.TestCase):
             icons_path.write_text(json.dumps(icon_doc), encoding="utf-8")
 
             errors, _ = provenance.verify_contracts(repo_root=root)
-            self.assertTrue(any("canonical-tokens.json: contentHash mismatch" in e for e in errors), errors)
+            self.assertTrue(any("canonical-tokens.json: contentHash must match" in e for e in errors), errors)
+            self.assertTrue(any("screen-catalog.json: contentHash mismatch" in e for e in errors), errors)
             self.assertTrue(any("icon-registry.v1.json: sourceCommit must be a 40-character" in e for e in errors), errors)
 
     def test_local_design_repo_accepts_main_ancestor_and_rejects_unmerged_branch_commit(self) -> None:

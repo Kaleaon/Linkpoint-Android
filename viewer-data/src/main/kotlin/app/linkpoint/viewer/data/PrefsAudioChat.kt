@@ -308,29 +308,129 @@ var Prefs.chatAutoCloseOoc: Boolean
 var Prefs.chatAutoSplitLongMessages: Boolean
     get() = sp.getBoolean(Prefs.KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES, true)
     set(v) = editPrefs { putBoolean(Prefs.KEY_CHAT_AUTO_SPLIT_LONG_MESSAGES, v) }
+fun Prefs.chatAutoReplaceEnabledForAccount(accountScope: String): Boolean = readAccountScopedBoolean(
+    prefix = Prefs.KEY_CHAT_AUTO_REPLACE_ENABLED_V1_PREFIX,
+    legacyKey = Prefs.KEY_CHAT_AUTO_REPLACE_ENABLED,
+    accountScope = accountScope,
+    defaultValue = false,
+)
+
+fun Prefs.setChatAutoReplaceEnabledForAccount(accountScope: String, value: Boolean) = writeAccountScopedBoolean(
+    prefix = Prefs.KEY_CHAT_AUTO_REPLACE_ENABLED_V1_PREFIX,
+    legacyKey = Prefs.KEY_CHAT_AUTO_REPLACE_ENABLED,
+    accountScope = accountScope,
+    value = value,
+)
+
 var Prefs.chatAutoReplaceEnabled: Boolean
-    get() = sp.getBoolean(Prefs.KEY_CHAT_AUTO_REPLACE_ENABLED, false)
-    set(v) = editPrefs { putBoolean(Prefs.KEY_CHAT_AUTO_REPLACE_ENABLED, v) }
-var Prefs.chatAutoReplaceListsXml: String?
-    get() = sp.getString(Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML, null)
-    set(v) = editPrefs {
-        if (v == null) {
-            remove(Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML)
+    get() = chatAutoReplaceEnabledForAccount(defaultAccountScope())
+    set(v) = setChatAutoReplaceEnabledForAccount(defaultAccountScope(), v)
+
+fun Prefs.chatAutoReplaceListsXmlForAccount(accountScope: String): String? {
+    if (!blobStore.isFileBacked) {
+        return readAccountScopedString(
+            prefix = Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML_V1_PREFIX,
+            legacyKey = Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML,
+            accountScope = accountScope,
+            defaultValue = null,
+        )
+    }
+    val safeScope = ChatLogStore.sanitizeKey(accountScope)
+    val scopedKey = "${Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML_V1_PREFIX}$safeScope"
+    val legacyKey = Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML
+    val stored = blobStore.read(PrefsBlobNamespace.CHAT_AUTO_REPLACE_LISTS, safeScope)
+    if (stored != null) {
+        if (sp.contains(scopedKey)) {
+            editPrefs { remove(scopedKey) }
+        }
+        return stored
+    }
+    if (sp.contains(scopedKey)) {
+        val raw = sp.getString(scopedKey, null)
+        if (raw != null) {
+            if (blobStore.write(PrefsBlobNamespace.CHAT_AUTO_REPLACE_LISTS, safeScope, raw)) {
+                editPrefs { remove(scopedKey) }
+            }
         } else {
-            putString(Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML, v)
+            editPrefs { remove(scopedKey) }
+        }
+        return raw
+    }
+    if (sp.contains(legacyKey)) {
+        val legacyRaw = sp.getString(legacyKey, null)
+        if (legacyRaw != null) {
+            if (blobStore.write(PrefsBlobNamespace.CHAT_AUTO_REPLACE_LISTS, safeScope, legacyRaw)) {
+                editPrefs { remove(legacyKey) }
+            }
+        } else {
+            editPrefs { remove(legacyKey) }
+        }
+        return legacyRaw
+    }
+    return null
+}
+
+fun Prefs.setChatAutoReplaceListsXmlForAccount(accountScope: String, value: String?) {
+    if (!blobStore.isFileBacked) {
+        writeAccountScopedString(
+            prefix = Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML_V1_PREFIX,
+            legacyKey = Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML,
+            accountScope = accountScope,
+            value = value,
+        )
+        return
+    }
+    val safeScope = ChatLogStore.sanitizeKey(accountScope)
+    val scopedKey = "${Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML_V1_PREFIX}$safeScope"
+    val legacyKey = Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML
+    if (value == null) {
+        val _ = blobStore.delete(PrefsBlobNamespace.CHAT_AUTO_REPLACE_LISTS, safeScope)
+        if (sp.contains(scopedKey) || sp.contains(legacyKey)) {
+            editPrefs {
+                remove(scopedKey)
+                remove(legacyKey)
+            }
+        }
+    } else if (blobStore.write(PrefsBlobNamespace.CHAT_AUTO_REPLACE_LISTS, safeScope, value)) {
+        if (sp.contains(scopedKey) || sp.contains(legacyKey)) {
+            editPrefs {
+                remove(scopedKey)
+                remove(legacyKey)
+            }
         }
     }
+}
 
-fun Prefs.loadChatAutoReplaceLists(): List<AutoReplaceList> {
-    val raw = chatAutoReplaceListsXml ?: return DefaultAutoReplaceLists.defaults()
+var Prefs.chatAutoReplaceListsXml: String?
+    get() = chatAutoReplaceListsXmlForAccount(defaultAccountScope())
+    set(v) = setChatAutoReplaceListsXmlForAccount(defaultAccountScope(), v)
+
+fun Prefs.loadChatAutoReplaceLists(
+    accountScope: String = defaultAccountScope(),
+): List<AutoReplaceList> {
+    val raw = chatAutoReplaceListsXmlForAccount(accountScope) ?: return DefaultAutoReplaceLists.defaults()
     return when (val parsed = AutoReplaceLlsdCodec.importFromXml(raw)) {
         is AutoReplaceImportResult.Success -> parsed.lists
         is AutoReplaceImportResult.Failure -> DefaultAutoReplaceLists.defaults()
     }
 }
 
-fun Prefs.saveChatAutoReplaceLists(lists: List<AutoReplaceList>) {
-    chatAutoReplaceListsXml = AutoReplaceLlsdCodec.exportToXml(lists)
+fun Prefs.saveChatAutoReplaceLists(
+    lists: List<AutoReplaceList>,
+    accountScope: String = defaultAccountScope(),
+) {
+    setChatAutoReplaceListsXmlForAccount(accountScope, AutoReplaceLlsdCodec.exportToXml(lists))
+}
+
+fun Prefs.resetChatAutoReplaceSettingsForAccount(accountScope: String) {
+    val safeScope = ChatLogStore.sanitizeKey(accountScope)
+    if (blobStore.isFileBacked) {
+        val _ = blobStore.delete(PrefsBlobNamespace.CHAT_AUTO_REPLACE_LISTS, safeScope)
+    }
+    editPrefs {
+        remove("${Prefs.KEY_CHAT_AUTO_REPLACE_ENABLED_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_CHAT_AUTO_REPLACE_LISTS_XML_V1_PREFIX}$safeScope")
+    }
 }
 
 fun Prefs.loadChatRecentEmojis(): List<String> {
