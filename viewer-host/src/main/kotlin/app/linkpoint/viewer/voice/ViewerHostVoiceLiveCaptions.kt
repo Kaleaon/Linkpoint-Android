@@ -78,9 +78,3 @@ fun ViewerHost.setVoiceLiveCaptionsLayoutMode(mode: VoiceCaptionLayoutMode) {
     prefs.voiceLiveCaptionsLayoutMode = mode
     voiceLiveCaptions.setLayoutMode(mode)
 }
-
-fun ViewerHost.setVoiceLiveCaptionsVerticalOffset(fraction: Float) {
-    val sanitized = if (fraction.isFinite() && fraction in -1f..1f) fraction else 0f
-    prefs.voiceLiveCaptionsVerticalOffset = sanitized
-    voiceLiveCaptions.setVerticalOffsetFraction(sanitized)
-}
