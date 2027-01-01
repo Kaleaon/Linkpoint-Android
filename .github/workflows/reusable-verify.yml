@@ -1477,6 +1477,12 @@ jobs:
               )
             fi
           }
+          BUILD_CACHE_BEFORE_FILE="${RUNNER_TEMP}/build-cache-before.txt"
+          BUILD_CACHE_AFTER_FILE="${RUNNER_TEMP}/build-cache-after.txt"
+          : > "$BUILD_CACHE_BEFORE_FILE"
+          if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
+            find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_BEFORE_FILE"
+          fi
           CONFIG_CACHE_BEFORE="$(snapshot_config_cache)"
           GRADLE_RC=0
           ./gradlew \
@@ -1490,6 +1496,17 @@ jobs:
             --build-cache \
             --no-daemon \
             --stacktrace || GRADLE_RC=$?
+          : > "$BUILD_CACHE_AFTER_FILE"
+          if [ -d "${HOME}/.gradle/caches/build-cache-1" ]; then
+            find "${HOME}/.gradle/caches/build-cache-1" -maxdepth 1 -type f -regextype posix-extended -regex '.*/[0-9a-f]{32}' -printf '%f\n' | LC_ALL=C sort > "$BUILD_CACHE_AFTER_FILE"
+          fi
+          NEW_BUILD_CACHE_ENTRIES="$(comm -13 "$BUILD_CACHE_BEFORE_FILE" "$BUILD_CACHE_AFTER_FILE" | wc -l | tr -d '[:space:]')"
+          echo "Detected ${NEW_BUILD_CACHE_ENTRIES} new Gradle build-cache-1 entries (app-benchmark-dex-check)."
+          if [ "${NEW_BUILD_CACHE_ENTRIES}" -gt 0 ]; then
+            echo "save_build_cache=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "save_build_cache=false" >> "$GITHUB_OUTPUT"
+          fi
           CONFIG_CACHE_AFTER="$(snapshot_config_cache)"
           if [ -n "$CONFIG_CACHE_AFTER" ] && [ "$CONFIG_CACHE_BEFORE" != "$CONFIG_CACHE_AFTER" ]; then
             echo "save_config_cache=true" >> "$GITHUB_OUTPUT"
@@ -1497,6 +1514,18 @@ jobs:
             echo "save_config_cache=false" >> "$GITHUB_OUTPUT"
           fi
           exit "$GRADLE_RC"
+
+      - name: Prune local Gradle build cache (app-benchmark-dex-check)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.app-benchmark-dex-check.outputs.save_build_cache == 'true'
+        run: python3 tools/ci/prune_gradle_build_cache.py --cache-dir ~/.gradle/caches/build-cache-1 --max-age-days 3 --max-size-mb 384
+
+      - name: Save shared Gradle build cache (app-benchmark-dex-check)
+        if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-build-cache.outcome == 'success' && steps.restore-build-cache.outputs.cache-hit != 'true' && steps.app-benchmark-dex-check.outputs.save_build_cache == 'true'
+        continue-on-error: true
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.gradle/caches/build-cache-1
+          key: gradle-build-cache-v2-${{ runner.os }}-app-build-bench-${{ github.sha }}-${{ github.run_attempt }}
 
       - name: Save Gradle configuration cache (app-benchmark-dex-check)
         if: always() && !cancelled() && github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-config-cache.outcome == 'success' && steps.restore-config-cache.outputs.cache-hit != 'true' && steps.app-benchmark-dex-check.outputs.save_config_cache == 'true'
@@ -2324,8 +2353,8 @@ jobs:
 
   app-lint-release:
     name: Android App Release Lint
-    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-build]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && (needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.lib-lint-debug.result == 'success' || needs.lib-lint-debug.result == 'skipped') && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
+    needs: [detect-changes, app-compile-debug]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -2551,8 +2580,8 @@ jobs:
 
   app-build:
     name: Android App Debug & Release APKs
-    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && (needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.lib-lint-debug.result == 'success' || needs.lib-lint-debug.result == 'skipped') && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}
+    needs: [detect-changes, app-compile-debug]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

@@ -1573,7 +1573,12 @@
     <string name="snapshot_preview_name_label">Название снимка</string>
     <string name="snapshot_preview_outfit_credits_empty">Для этого снимка не найдено надетых вещей или вложений.</string>
     <string name="snapshot_preview_outfit_credits_hide_huds">Скрыть HUD (%1$d)</string>
-    <string name="snapshot_preview_outfit_credits_selected_count">Выбрано %1$d из %2$d</string>
+    <plurals name="snapshot_preview_outfit_credits_selected_count">
+        <item quantity="one">Выбрано %1$d из %2$d</item>
+        <item quantity="few">Выбрано %1$d из %2$d</item>
+        <item quantity="many">Выбрано %1$d из %2$d</item>
+        <item quantity="other">Выбрано %1$d из %2$d</item>
+    </plurals>
     <string name="snapshot_preview_outfit_credits_show_huds">Показать HUD (%1$d)</string>
     <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
     <string name="snapshot_preview_outfit_credits_unknown_creator">Неизвестный автор</string>

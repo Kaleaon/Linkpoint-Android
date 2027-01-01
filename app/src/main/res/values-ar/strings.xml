@@ -1679,7 +1679,14 @@
     <string name="snapshot_preview_name_label">اسم الناصور</string>
     <string name="snapshot_preview_outfit_credits_empty">لم يتم العثور على ملابس أو ملحقات مرتداة لهذه اللقطة.</string>
     <string name="snapshot_preview_outfit_credits_hide_huds">إخفاء HUD (%1$d)</string>
-    <string name="snapshot_preview_outfit_credits_selected_count">تم تحديد %1$d من %2$d عناصر</string>
+    <plurals name="snapshot_preview_outfit_credits_selected_count">
+        <item quantity="zero">تم تحديد %1$d من %2$d عناصر</item>
+        <item quantity="one">تم تحديد %1$d من %2$d عناصر</item>
+        <item quantity="two">تم تحديد %1$d من %2$d عناصر</item>
+        <item quantity="few">تم تحديد %1$d من %2$d عناصر</item>
+        <item quantity="many">تم تحديد %1$d من %2$d عناصر</item>
+        <item quantity="other">تم تحديد %1$d من %2$d عناصر</item>
+    </plurals>
     <string name="snapshot_preview_outfit_credits_show_huds">إظهار HUD (%1$d)</string>
     <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
     <string name="snapshot_preview_outfit_credits_unknown_creator">مصمم غير معروف</string>

@@ -2,10 +2,11 @@ name: Promote Device Baselines
 
 on:
   schedule:
-    # Weekly on Sundays at 08:00 UTC (after JVM benchmark, macrobenchmark, PSS soak,
-    # thermal stability, baseline profile, physical device lab, and OpenSim
-    # live-latency/workload refresh runs complete on main).
-    - cron: '0 8 * * 0'
+    # Sundays and Mon/Wed/Fri at 09:30 UTC (aligned after Mon/Wed/Fri OpenSim
+    # live-latency refresh at 06:00 UTC and OpenSim workload refresh at 07:30 UTC,
+    # as well as JVM benchmark, macrobenchmark, PSS soak, thermal stability,
+    # baseline profile, and physical device lab refresh runs on main).
+    - cron: '30 9 * * 0,1,3,5'
   workflow_dispatch:
     inputs:
       scope:
