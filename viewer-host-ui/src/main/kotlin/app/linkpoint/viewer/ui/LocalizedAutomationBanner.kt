@@ -160,6 +160,28 @@ object LocalizedAutomationBanner {
             formatScheduleWindow(context, trigger.scheduleWindow),
         )
 
+        is AutomationTriggerPayload.BatteryBelow -> context.getString(
+            ViewerResourceBridge.stringResByName("automation_banner_trigger_battery_below", "%1\$s ran when battery dropped to %2\$d%%"),
+            ruleDisplayName,
+            trigger.batteryPercent,
+        )
+
+        is AutomationTriggerPayload.BatteryAtLeast -> context.getString(
+            ViewerResourceBridge.stringResByName("automation_banner_trigger_battery_at_least", "%1\$s ran when battery reached %2\$d%%"),
+            ruleDisplayName,
+            trigger.batteryPercent,
+        )
+
+        is AutomationTriggerPayload.ChargerConnected -> context.getString(
+            ViewerResourceBridge.stringResByName("automation_banner_trigger_charger_connected", "%1\$s ran when charger connected"),
+            ruleDisplayName,
+        )
+
+        is AutomationTriggerPayload.ChargerDisconnected -> context.getString(
+            ViewerResourceBridge.stringResByName("automation_banner_trigger_charger_disconnected", "%1\$s ran when charger disconnected"),
+            ruleDisplayName,
+        )
+
         is AutomationTriggerPayload.BatterySaverActivated -> context.getString(
             ViewerResourceBridge.stringResByName("automation_banner_trigger_battery_saver", "%1\$s ran when Battery Saver activated"),
             ruleDisplayName,

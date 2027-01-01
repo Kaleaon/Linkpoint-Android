@@ -4,6 +4,7 @@ import android.util.Log
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.FaceAppearance
+import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.PlanarUvProjector
 import app.linkpoint.core.scene.Quat
@@ -163,7 +164,7 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
     val legacyMaterials = session.scene.localLegacyMaterialsFor(obj.localId)
     faces.forEachIndexed { idx, meshFace ->
         val faceIdx = if (meshFace.faceIndex >= 0) meshFace.faceIndex else idx
-        val faceApp = obj.textures?.face(faceIdx) ?: OfflineBuildStudioRenderer.DEFAULT_FACE_APPEARANCE
+        val faceApp = resolveOfflineStudioFaceAppearance(obj, faceIdx)
         val pbr = resolveOfflinePbr(obj, faceIdx)
         val legacyMat = legacyMaterials?.get(faceIdx)
         val allowExtendedPbr = isBuildStudioExtendedPbrEnabled(
@@ -194,6 +195,7 @@ internal fun OfflineBuildStudioRenderer.uploadStudioPrim(
             legacyAlphaMode = resolvedMaterial.legacyAlphaMode,
             legacyAlphaCutoff = resolvedMaterial.legacyAlphaCutoff,
             thicknessFactor = pbr?.thicknessFactor ?: 0f,
+            isFoliageCard = FoliageMeshGenerator.isFoliageCardFace(obj.pcode, faceIdx),
         )
         if (decision.isHidden) return@forEachIndexed
 

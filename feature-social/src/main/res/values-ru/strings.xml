@@ -551,6 +551,7 @@
     <string name="social_chat_auto_replace_banner_summary">Заменено «%1$s» → «%2$s»</string>
     <string name="social_chat_auto_replace_undo">Отменить</string>
     <string name="social_chat_block_resident">Заблокировать жителя</string>
+    <string name="social_chat_clip_evidence">Сохранить в хранилище улик</string>
     <string name="social_chat_copy_message">Копировать сообщение</string>
     <string name="social_chat_emoji_category_animals">Животные</string>
     <string name="social_chat_emoji_category_gestures">Жесты</string>
@@ -615,6 +616,8 @@
         <item quantity="other">Упомянуть %1$s, в %2$d м от вас</item>
     </plurals>
     <string name="social_chat_open_profile">Открыть профиль</string>
+    <string name="social_chat_remove_bookmark">Удалить закладку</string>
+    <string name="social_chat_save_bookmark">Сохранить в закладки</string>
     <string name="social_chat_send_im">Отправить ЛС</string>
     <string name="social_chat_slash_command_chip_cd">Вставить команду %1$s (%2$s)</string>
     <string name="social_chat_slash_command_hint_cd">Синтаксис команды %1$s (%2$s)</string>

@@ -419,14 +419,15 @@ internal fun StargateCommandShell(
                         } else {
                             ""
                         }
+                    val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
                     val soundButtonVerticalInset =
-                        if (compactPolicy.collapseHeaderToSingleLine) {
+                        if (collapseHeader) {
                             LocalLinkpointDensity.current.compactSpacing.coerceAtMost(5.dp)
                         } else {
                             0.dp
                         }
                     ShellHeaderWithBottomRule(
-                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        overlayRule = collapseHeader,
                         rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = stargateColors.divider) },
                     ) {
                         ShellHeaderRow(
@@ -436,6 +437,7 @@ internal fun StargateCommandShell(
                             titleColor = stargateColors.labelColor,
                             titleFontWeight = FontWeight.Bold,
                             titleLetterSpacing = 1.4.sp,
+                            collapseToSingleLine = collapseHeader,
                             trailingActions = {
                                 if (chevronLayout.mode == StargateHeaderChevronMode.COMPACT_INLINE) {
                                     val readoutGap = LocalLinkpointDensity.current.compactSpacing
@@ -488,8 +490,8 @@ internal fun StargateCommandShell(
                                 .padding(
                                     start = LocalLinkpointDensity.current.screenPadding,
                                     end = LocalLinkpointDensity.current.microSpacing,
-                                    top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
-                                    bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.compactSpacing,
+                                    top = if (collapseHeader) 0.dp else 2.dp,
+                                    bottom = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                                 ),
                         )
                     }

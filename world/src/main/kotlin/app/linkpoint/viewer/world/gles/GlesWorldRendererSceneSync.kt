@@ -371,7 +371,13 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
         lastInteriorSyncNanos = nowNanos
         lastSyncedBounceLightLevel = currentBounceLevel
         latestEnvSample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
-        envPasses?.updateEnvironment(latestEnvSample, waterHeight, camPos, lighting)
+        envPasses?.updateEnvironment(
+            sample = latestEnvSample,
+            waterHeight = waterHeight,
+            camera = camPos,
+            lighting = lighting,
+            cloudsPaused = auroraSettings.cloudsPaused,
+        )
         lighting.lightColor.copyInto(baseSunLightColor, destinationOffset = 0, startIndex = 0, endIndex = 3)
         syncGlesBounceLight(
             lighting = lighting,

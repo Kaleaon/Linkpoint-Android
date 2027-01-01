@@ -88,6 +88,8 @@ fun ChatMessageActionSheet(
     onToggleOriginal: ((Long) -> Unit)? = null,
     onOpenLink: ((String) -> Unit)? = null,
     onCopyLink: ((String) -> Unit)? = null,
+    onClipToEvidenceLocker: ((ChatMessageActionTarget) -> Unit)? = null,
+    onToggleBookmark: ((ChatMessageActionTarget) -> Unit)? = null,
 ) {
     val residentFallback = stringResource(ViewerResourceBridge.stringResByName("notif_fallback_resident", "Resident"))
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -217,6 +219,47 @@ fun ChatMessageActionSheet(
                 )
             }
         }
+        if (onToggleBookmark != null) {
+            ThemedButton(
+                onClick = {
+                    onToggleBookmark(target)
+                    onDismiss()
+                },
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("chat_message_action_bookmark"),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Icon(
+                        imageVector = if (target.isBookmarked) {
+                            LinkpointIcons.World.Bookmark
+                        } else {
+                            LinkpointIcons.World.BookmarkAdd
+                        },
+                        contentDescription = null,
+                        tint = if (target.isBookmarked) contentCs.primary else contentCs.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(
+                            if (target.isBookmarked) {
+                                FeatureSocialR.string.social_chat_remove_bookmark
+                            } else {
+                                FeatureSocialR.string.social_chat_save_bookmark
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = contentCs.onSurface,
+                    )
+                }
+            }
+        }
         detectedLinks.forEachIndexed { idx, link ->
             val shortTarget = link.rawUri
                 .removePrefix("https://")
@@ -326,6 +369,33 @@ fun ChatMessageActionSheet(
                     Icon(LinkpointIcons.System.Locale, contentDescription = null, tint = contentCs.primary)
                     Text(
                         text = actionLabel,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = contentCs.onSurface,
+                    )
+                }
+            }
+        }
+        if (onClipToEvidenceLocker != null) {
+            ThemedButton(
+                onClick = {
+                    onClipToEvidenceLocker(target)
+                    onDismiss()
+                },
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("chat_message_action_clip_evidence"),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Icon(LinkpointIcons.Status.ReportAbuse, contentDescription = null, tint = contentCs.error)
+                    Text(
+                        text = stringResource(FeatureSocialR.string.social_chat_clip_evidence),
                         style = MaterialTheme.typography.bodyLarge,
                         color = contentCs.onSurface,
                     )

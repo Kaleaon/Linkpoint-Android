@@ -92,6 +92,87 @@ class AnimationPlayer {
 
     private val quatScratch = FloatArray(4)
 
+    // Local-only preview transport override state (primitive-only so evaluateInto stays allocation-free).
+    private var previewAnimId: UUID? = null
+    private var previewSequenceId: Int = 0
+    private var previewPaused: Boolean = false
+    private var previewScrubTimeSec: Float = Float.NaN
+    private var previewPlaybackRate: Float = 1.0f
+    private var previewLoopOverride: Int = LOOP_OVERRIDE_NONE
+    private var previewElapsedSec: Float = 0f
+    private var previewLastNowSec: Float = Float.NaN
+    private var previewNeedsAnchor: Boolean = false
+    private var previewTransportRevision: Long = Long.MIN_VALUE
+
+    /**
+     * Synchronize local-only preview transport overrides (pause, scrub timestamp, playback speed,
+     * loop override) for the active local preview track on this player. Passing `null` clears all
+     * overrides without affecting server-driven tracks.
+     */
+    fun syncLocalPreviewState(state: LocalPreviewAnimState?) {
+        if (state == null) {
+            clearLocalPreviewState()
+            return
+        }
+        val nextLoopOverride = when (state.loopOverride) {
+            null -> LOOP_OVERRIDE_NONE
+            false -> LOOP_OVERRIDE_FALSE
+            true -> LOOP_OVERRIDE_TRUE
+        }
+        val nextRate = LocalPreviewAnimState.sanitizePlaybackRate(state.playbackRate)
+        val nextScrub = LocalPreviewAnimState.sanitizeScrubTimeSec(state.scrubTimeSec) ?: Float.NaN
+        val sameTrack = previewAnimId == state.animId && previewSequenceId == state.sequenceId
+        if (!sameTrack) {
+            previewAnimId = state.animId
+            previewSequenceId = state.sequenceId
+            previewPaused = state.paused
+            previewScrubTimeSec = nextScrub
+            previewPlaybackRate = nextRate
+            previewLoopOverride = nextLoopOverride
+            previewElapsedSec = if (!nextScrub.isNaN()) nextScrub else 0f
+            previewLastNowSec = Float.NaN
+            previewNeedsAnchor = !nextScrub.isNaN() || state.paused
+            previewTransportRevision = state.transportRevision
+            return
+        }
+        if (previewTransportRevision == state.transportRevision) return
+        val wasPaused = previewPaused
+        val wasScrubbing = !previewScrubTimeSec.isNaN()
+        previewPaused = state.paused
+        previewScrubTimeSec = nextScrub
+        previewPlaybackRate = nextRate
+        previewLoopOverride = nextLoopOverride
+        previewTransportRevision = state.transportRevision
+        if (!nextScrub.isNaN()) {
+            previewElapsedSec = nextScrub
+            previewLastNowSec = Float.NaN
+            previewNeedsAnchor = true
+        } else if ((wasPaused && !state.paused) || wasScrubbing) {
+            previewLastNowSec = Float.NaN
+            previewNeedsAnchor = true
+        }
+        val track = tracks[state.animId]
+        if (track != null && track.sequenceId == state.sequenceId && (track.completed || track.autoStopped)) {
+            track.completed = false
+            track.autoStopped = false
+            track.stopTimeSec = null
+            track.stopSampleTimeSec = null
+        }
+    }
+
+    private fun clearLocalPreviewState() {
+        previewAnimId = null
+        previewSequenceId = 0
+        previewPaused = false
+        previewScrubTimeSec = Float.NaN
+        previewPlaybackRate = 1.0f
+        previewLoopOverride = LOOP_OVERRIDE_NONE
+        previewElapsedSec = 0f
+        previewLastNowSec = Float.NaN
+        previewNeedsAnchor = false
+        previewTransportRevision = Long.MIN_VALUE
+    }
+
     /** True when at least one active or easing-out track is registered. */
     fun hasTracks(): Boolean {
         for (i in trackList.indices) {
@@ -270,6 +351,66 @@ class AnimationPlayer {
             }
             track.assetResolved = true
             val startAt = track.startTimeSec ?: nowSec.also { track.startTimeSec = it }
+
+            val isLocalPreview = previewAnimId != null &&
+                track.id == previewAnimId &&
+                track.sequenceId == previewSequenceId &&
+                track.stopTimeSec == null
+            if (isLocalPreview) {
+                val safeDur = anim.safeDuration()
+                val effectiveLoopOverride: Boolean? = when (previewLoopOverride) {
+                    LOOP_OVERRIDE_TRUE -> true
+                    LOOP_OVERRIDE_FALSE -> false
+                    else -> null
+                }
+                val effectiveLoop = effectiveLoopOverride ?: anim.loop
+                val scrubbing = !previewScrubTimeSec.isNaN()
+                if (scrubbing) {
+                    previewElapsedSec = if (safeDur > 0f) previewScrubTimeSec.coerceIn(0f, safeDur) else 0f
+                    previewLastNowSec = nowSec
+                    previewNeedsAnchor = false
+                } else if (previewPaused) {
+                    previewLastNowSec = nowSec
+                } else {
+                    if (previewLastNowSec.isNaN()) {
+                        if (previewNeedsAnchor) {
+                            previewLastNowSec = nowSec
+                            previewNeedsAnchor = false
+                        } else {
+                            val dt = (nowSec - startAt).coerceAtLeast(0f)
+                            previewElapsedSec += dt * previewPlaybackRate
+                            previewLastNowSec = nowSec
+                        }
+                    } else {
+                        val dt = (nowSec - previewLastNowSec).coerceAtLeast(0f)
+                        previewElapsedSec += dt * previewPlaybackRate
+                        previewLastNowSec = nowSec
+                    }
+                }
+                val localElapsed = previewElapsedSec
+                if (!scrubbing && !previewPaused && !effectiveLoop && safeDur > 0f && localElapsed >= safeDur) {
+                    previewElapsedSec = safeDur
+                }
+                val localSampleTime = anim.sampleTime(
+                    elapsedSec = localElapsed,
+                    stopSampleTimeSec = null,
+                    sinceStopSec = 0f,
+                    loopOverride = effectiveLoopOverride,
+                )
+                val localWeight = if (scrubbing || previewPaused) {
+                    1f
+                } else if (anim.easeInDuration.isFinite() && anim.easeInDuration > 1e-4f) {
+                    (localElapsed / anim.easeInDuration).coerceIn(0f, 1f)
+                } else {
+                    1f
+                }
+                if (localWeight > 1e-4f) {
+                    onLive(anim, track.sequenceId, localSampleTime, localWeight)
+                }
+                idx++
+                continue
+            }
+
             val elapsed = (nowSec - startAt).coerceAtLeast(0f)
 
             // Non-looping animations auto-stop once they reach their end.
@@ -908,11 +1049,15 @@ class AnimationPlayer {
         tracks.clear()
         trackList.clear()
         nextSyntheticSeq = 0
+        clearLocalPreviewState()
     }
 
     private companion object {
         private const val INITIAL_TRACK_CAPACITY = 8
         private const val INITIAL_ROT_POOL_CAPACITY = 128
         private const val INITIAL_POS_POOL_CAPACITY = 32
+        private const val LOOP_OVERRIDE_NONE = -1
+        private const val LOOP_OVERRIDE_FALSE = 0
+        private const val LOOP_OVERRIDE_TRUE = 1
     }
 }

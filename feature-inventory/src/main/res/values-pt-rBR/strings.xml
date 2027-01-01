@@ -142,6 +142,7 @@
     <string name="commerce_texture_uuid_clip_label">UUID da textura</string>
     <string name="commerce_upload_copied">Copiado</string>
     <string name="commerce_wishlist_all_category">Todos (%1$d)</string>
+    <string name="commerce_wishlist_budget_hard_block_hint">O bloqueio rígido do limite de gastos está ativo no pagamento.</string>
     <string name="commerce_wishlist_buy_tour_started">Rota de compras iniciada com %1$d paradas</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_close_cd">Fechar lista de compras</string>
@@ -164,11 +165,24 @@
     <string name="commerce_wishlist_mark_purchased_body">Você acabou de comprar \"%1$s\". Marcar como Comprado na sua lista de compras?</string>
     <string name="commerce_wishlist_mark_purchased_confirm">Marcar comprado</string>
     <string name="commerce_wishlist_mark_purchased_title">Marcar como comprado?</string>
+    <string name="commerce_wishlist_monthly_cap_left">%1$s restantes do limite mensal de %2$s</string>
+    <string name="commerce_wishlist_monthly_cap_over">%1$s acima do limite mensal de %2$s</string>
+    <string name="commerce_wishlist_monthly_spent">Gasto mensal: %1$s</string>
     <string name="commerce_wishlist_no_daily_cap">Nenhum limite diário definido</string>
     <string name="commerce_wishlist_planned_total">%1$s planejados</string>
     <string name="commerce_wishlist_price_less">%1$s a menos</string>
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">Remover %1$s da lista</string>
+    <plurals name="commerce_wishlist_runway_days">
+        <item quantity="one">Autonomia est. do saldo: %1$d dia</item>
+        <item quantity="many">Autonomia est. do saldo: %1$d dias</item>
+        <item quantity="other">Autonomia est. do saldo: %1$d dias</item>
+    </plurals>
+    <plurals name="commerce_wishlist_runway_impact">
+        <item quantity="one">Reduz a autonomia do saldo em %1$d dia (%2$d restantes)</item>
+        <item quantity="many">Reduz a autonomia do saldo em %1$d dias (%2$d restantes)</item>
+        <item quantity="other">Reduz a autonomia do saldo em %1$d dias (%2$d restantes)</item>
+    </plurals>
     <string name="commerce_wishlist_teleport_cd">Teletransportar para %1$s</string>
     <string name="commerce_wishlist_title">Lista de compras</string>
     <string name="commerce_wishlist_today_spent">Hoje: %1$s</string>
@@ -303,6 +317,19 @@
     <string name="inventory_pipboy_cmd_filter_active">FILTRO(%1$d)</string>
     <string name="inventory_pipboy_cmd_find">BUSCAR</string>
     <string name="inventory_pipboy_cmd_sort_newest">NOVO</string>
+    <string name="inventory_preview_anim_duration">Duração</string>
+    <string name="inventory_preview_anim_ease_in">Entrada</string>
+    <string name="inventory_preview_anim_ease_out">Saída</string>
+    <string name="inventory_preview_anim_joints">Articulações</string>
+    <string name="inventory_preview_anim_loop">Repetir</string>
+    <string name="inventory_preview_anim_loop_no">Não</string>
+    <string name="inventory_preview_anim_loop_yes">Sim</string>
+    <string name="inventory_preview_anim_loop_yes_range">Sim (%1$s–%2$s)</string>
+    <string name="inventory_preview_anim_pause_cd">Pausar animação</string>
+    <string name="inventory_preview_anim_play_cd">Retomar animação</string>
+    <string name="inventory_preview_anim_priority">Prioridade</string>
+    <string name="inventory_preview_anim_scrubber_cd">Linha do tempo da animação</string>
+    <string name="inventory_preview_anim_speed_cd">Velocidade de reprodução %1$s</string>
     <string name="inventory_preview_animation_action">Pré-visualizar animação</string>
     <string name="inventory_preview_animation_action_desc">Visualizar no seu avatar localmente ou no mundo</string>
     <string name="inventory_preview_animation_sheet_title">Controles de reprodução de animação</string>
@@ -313,7 +340,10 @@
     <string name="inventory_preview_sound_sheet_title">Controles de reprodução de som</string>
     <string name="inventory_preview_status_disconnected">Conecte-se a uma região para reproduzir no mundo</string>
     <string name="inventory_preview_status_load_failed">Não foi possível carregar o som</string>
+    <string name="inventory_preview_status_load_failed_anim">Não foi possível carregar a animação</string>
+    <string name="inventory_preview_status_loading_anim">Carregando animação…</string>
     <string name="inventory_preview_status_loading_sound">Carregando som…</string>
+    <string name="inventory_preview_status_paused_local_anim">Pausada no avatar</string>
     <string name="inventory_preview_status_playing_local_anim">Reproduzindo localmente no avatar</string>
     <string name="inventory_preview_status_playing_local_sound">Reproduzindo localmente no dispositivo</string>
     <string name="inventory_preview_status_playing_world_anim">Reproduzindo no mundo</string>

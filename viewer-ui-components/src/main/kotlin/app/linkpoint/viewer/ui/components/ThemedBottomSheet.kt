@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
 import app.linkpoint.viewer.theme.DialogFooterDividerKind
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -488,6 +489,7 @@ private fun ThemedBottomSheetImpl(
             LocalPanelSpineHeaderHeightReporter provides null,
             LocalTonalContainerTier provides modalSheetTonalTier,
             LocalFrostedBackdropHost provides false,
+            LocalAeroGlossHost provides false,
         ) {
             var panelHasFocus by remember { mutableStateOf(false) }
             NonModalPanelFocusEffect(
@@ -496,7 +498,6 @@ private fun ThemedBottomSheetImpl(
                 focusKey = currentFocusKey,
                 panelHasFocus = { panelHasFocus },
             )
-
             val dpadCaptureCoordinator = LocalDpadCaptureCoordinator.current
             val sheetView = LocalView.current
             val imeVisible = rememberEffectiveImeVisible()

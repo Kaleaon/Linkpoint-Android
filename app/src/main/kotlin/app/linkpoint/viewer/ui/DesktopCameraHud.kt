@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -64,10 +63,12 @@ import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LcarsPillCap
 import app.linkpoint.viewer.ui.components.LcarsSweepBar
+import app.linkpoint.viewer.ui.components.LpDirectionalPad
+import app.linkpoint.viewer.ui.components.LpDirectionalPadAction
+import app.linkpoint.viewer.ui.components.LpDirectionalPadButtonStyle
 import app.linkpoint.viewer.ui.components.StargateChevronTelemetryAccent
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
@@ -85,7 +86,7 @@ import app.linkpoint.viewer.ui.components.sharpBevelFrameInset
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 
 /**
- * Prevents the 3x2 camera grid's Material `ButtonDefaults.MinWidth` from inflating the outer
+ * Prevents the camera HUD's Material `ButtonDefaults.MinWidth` from inflating the outer
  * `width(IntrinsicSize.Max)` measurement above `boundedMinWidth` while keeping normal layout
  * measurement unchanged; [resolveDesktopCameraHudMinWidth] already enforces the 3-column grid floor.
  */
@@ -131,9 +132,9 @@ internal fun resolveDesktopCameraHudButtonShape(
 /**
  * Non-modal floating desktop Camera Controls HUD anchored at bottom right above the desktop
  * taskbar. Uses `LocalLinkpointLook.current.desktopAdaptation.cameraHud` tokens (`panelRadius`,
- * `buttonRadius`, `shadow`) and renders a 3x2 grid:
- * - Row 1: Orbit Up, `ORB`/`LOOK` mode toggle, Orbit Down
- * - Row 2: Orbit Left, Reset View, Orbit Right
+ * `buttonRadius`, `shadow`) and renders a 3x3 spatial cross [LpDirectionalPad] (`Orbit Up` at top
+ * center; `Orbit Left`, `Reset View`, `Orbit Right` in the middle row; `Orbit Down` at bottom
+ * center) above a full-width `ORB`/`LOOK` mode toggle button.
  */
 @Composable
 internal fun DesktopCameraHud(
@@ -461,146 +462,90 @@ internal fun DesktopCameraHud(
                     .padding(start = LocalLinkpointDensity.current.textButtonHorizontalPadding, top = LocalLinkpointDensity.current.compactSpacing, end = LocalLinkpointDensity.current.textButtonHorizontalPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 verticalArrangement = Arrangement.spacedBy(gridSpacing),
             ) {
-                // Row 1: Orbit Up | ORB/LOOK Mode Toggle | Orbit Down
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(gridSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedFilledTonalIconButton(
+                LpDirectionalPad(
+                    up = LpDirectionalPadAction(
+                        icon = LinkpointIcons.Nav.ChevronUp,
+                        contentDescription = stringResource(R.string.desktop_camera_hud_orbit_up_cd),
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onAction(DesktopCameraHudAction.ORBIT_UP)
                         },
-                        shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
-                            .testTag("desktop_camera_hud_orbit_up"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronUp,
-                            contentDescription = stringResource(R.string.desktop_camera_hud_orbit_up_cd),
-                            modifier = Modifier
-                                .size(gridIconSize)
-                                .testTag("desktop_camera_hud_orbit_up_icon"),
-                        )
-                    }
-
-                    ThemedButton(
-                        onClick = {
-                            performHaptic(HapticEffect.CHIP_TAP)
-                            onAction(DesktopCameraHudAction.TOGGLE_MODE)
-                        },
-                        variant = if (camMode == CameraMode.MOUSELOOK) {
-                            ThemedButtonVariant.PRIMARY
-                        } else {
-                            ThemedButtonVariant.TONAL
-                        },
-                        shape = buttonShape,
-                        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 0.dp),
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
-                            .semantics { contentDescription = modeToggleCd }
-                            .testTag("desktop_camera_hud_mode_toggle"),
-                    ) {
-                        Text(
-                            text = modeLabel,
-                            style = labelSmallStyle,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            softWrap = false,
-                        )
-                    }
-
-                    ThemedFilledTonalIconButton(
+                        testTag = "desktop_camera_hud_orbit_up",
+                        iconTestTag = "desktop_camera_hud_orbit_up_icon",
+                    ),
+                    down = LpDirectionalPadAction(
+                        icon = LinkpointIcons.Nav.ChevronDown,
+                        contentDescription = stringResource(R.string.desktop_camera_hud_orbit_down_cd),
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onAction(DesktopCameraHudAction.ORBIT_DOWN)
                         },
-                        shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
-                            .testTag("desktop_camera_hud_orbit_down"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronDown,
-                            contentDescription = stringResource(R.string.desktop_camera_hud_orbit_down_cd),
-                            modifier = Modifier
-                                .size(gridIconSize)
-                                .testTag("desktop_camera_hud_orbit_down_icon"),
-                        )
-                    }
-                }
-
-                // Row 2: Orbit Left | Reset View | Orbit Right
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(gridSpacing),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    ThemedFilledTonalIconButton(
+                        testTag = "desktop_camera_hud_orbit_down",
+                        iconTestTag = "desktop_camera_hud_orbit_down_icon",
+                    ),
+                    left = LpDirectionalPadAction(
+                        icon = LinkpointIcons.Nav.ChevronLeft,
+                        contentDescription = stringResource(R.string.desktop_camera_hud_orbit_left_cd),
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onAction(DesktopCameraHudAction.ORBIT_LEFT)
                         },
-                        shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
-                            .testTag("desktop_camera_hud_orbit_left"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronLeft,
-                            contentDescription = stringResource(R.string.desktop_camera_hud_orbit_left_cd),
-                            modifier = Modifier
-                                .size(gridIconSize)
-                                .testTag("desktop_camera_hud_orbit_left_icon"),
-                        )
-                    }
-
-                    ThemedFilledTonalIconButton(
-                        onClick = {
-                            performHaptic(HapticEffect.CONFIRM)
-                            onAction(DesktopCameraHudAction.RESET)
-                        },
-                        shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
-                            .testTag("desktop_camera_hud_reset"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Restart,
-                            contentDescription = stringResource(R.string.desktop_camera_hud_reset_cd),
-                            modifier = Modifier
-                                .size(gridIconSize)
-                                .testTag("desktop_camera_hud_reset_icon"),
-                        )
-                    }
-
-                    ThemedFilledTonalIconButton(
+                        testTag = "desktop_camera_hud_orbit_left",
+                        iconTestTag = "desktop_camera_hud_orbit_left_icon",
+                    ),
+                    right = LpDirectionalPadAction(
+                        icon = LinkpointIcons.Nav.ChevronRight,
+                        contentDescription = stringResource(R.string.desktop_camera_hud_orbit_right_cd),
                         onClick = {
                             performHaptic(HapticEffect.CHIP_TAP)
                             onAction(DesktopCameraHudAction.ORBIT_RIGHT)
                         },
-                        shape = buttonShape,
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
-                            .testTag("desktop_camera_hud_orbit_right"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Nav.ChevronRight,
-                            contentDescription = stringResource(R.string.desktop_camera_hud_orbit_right_cd),
-                            modifier = Modifier
-                                .size(gridIconSize)
-                                .testTag("desktop_camera_hud_orbit_right_icon"),
-                        )
-                    }
+                        testTag = "desktop_camera_hud_orbit_right",
+                        iconTestTag = "desktop_camera_hud_orbit_right_icon",
+                    ),
+                    center = LpDirectionalPadAction(
+                        icon = LinkpointIcons.Action.Restart,
+                        contentDescription = stringResource(R.string.desktop_camera_hud_reset_cd),
+                        onClick = {
+                            performHaptic(HapticEffect.CONFIRM)
+                            onAction(DesktopCameraHudAction.RESET)
+                        },
+                        testTag = "desktop_camera_hud_reset",
+                        iconTestTag = "desktop_camera_hud_reset_icon",
+                    ),
+                    buttonSize = buttonMinSize,
+                    iconSize = gridIconSize,
+                    gridSpacing = gridSpacing,
+                    buttonShape = buttonShape,
+                    buttonStyle = LpDirectionalPadButtonStyle.FILLED_TONAL,
+                    fillCellWidth = true,
+                    testTag = "desktop_camera_hud_directional_pad",
+                )
+
+                ThemedButton(
+                    onClick = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        onAction(DesktopCameraHudAction.TOGGLE_MODE)
+                    },
+                    variant = if (camMode == CameraMode.MOUSELOOK) {
+                        ThemedButtonVariant.PRIMARY
+                    } else {
+                        ThemedButtonVariant.TONAL
+                    },
+                    shape = buttonShape,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minWidth = buttonMinSize, minHeight = buttonMinSize)
+                        .semantics { contentDescription = modeToggleCd }
+                        .testTag("desktop_camera_hud_mode_toggle"),
+                ) {
+                    Text(
+                        text = modeLabel,
+                        style = labelSmallStyle,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

@@ -488,6 +488,7 @@
     <string name="social_chat_auto_replace_banner_summary">「%1$s」→「%2$s」に展開しました</string>
     <string name="social_chat_auto_replace_undo">元に戻す</string>
     <string name="social_chat_block_resident">ブロック住民</string>
+    <string name="social_chat_clip_evidence">証拠ロッカーにクリップ</string>
     <string name="social_chat_copy_message">コピーメッセージ</string>
     <string name="social_chat_emoji_category_animals">動物</string>
     <string name="social_chat_emoji_category_gestures">ジェスチャー</string>
@@ -543,6 +544,8 @@
         <item quantity="other">%1$s をメンション（%2$dメートル先）</item>
     </plurals>
     <string name="social_chat_open_profile">プロフィールを開く</string>
+    <string name="social_chat_remove_bookmark">ブックマークを削除</string>
+    <string name="social_chat_save_bookmark">ブックマークに保存</string>
     <string name="social_chat_send_im">IM を送信</string>
     <string name="social_chat_slash_command_chip_cd">コマンド %1$s（%2$s）を挿入</string>
     <string name="social_chat_slash_command_hint_cd">コマンド構文 %1$s（%2$s）</string>

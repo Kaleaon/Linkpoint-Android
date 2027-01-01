@@ -12,12 +12,16 @@
     <string name="automation_banner_fallback_parcel">パーセル</string>
     <string name="automation_banner_fallback_region">リージョン</string>
     <string name="automation_banner_trigger_app_background">アプリがバックグラウンドに移行したため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_battery_at_least">バッテリーが%2$d%%に達したため%1$sを実行しました</string>
+    <string name="automation_banner_trigger_battery_below">バッテリーが%2$d%%に低下したため%1$sを実行しました</string>
     <string name="automation_banner_trigger_battery_saver">バッテリーセーバーが有効になったため %1$s を実行しました</string>
     <string name="automation_banner_trigger_bt_connected">Bluetooth オーディオが接続されたため %1$s を実行しました</string>
     <string name="automation_banner_trigger_bt_connected_device">Bluetooth オーディオ（%2$s）が接続されたため %1$s を実行しました</string>
     <string name="automation_banner_trigger_bt_disconnected">Bluetooth オーディオが切断されたため %1$s を実行しました</string>
     <string name="automation_banner_trigger_car_connected">Android Auto が接続されたため %1$s を実行しました</string>
     <string name="automation_banner_trigger_car_disconnected">Android Auto が切断されたため %1$s を実行しました</string>
+    <string name="automation_banner_trigger_charger_connected">充電器が接続されたため%1$sを実行しました</string>
+    <string name="automation_banner_trigger_charger_disconnected">充電器が切断されたため%1$sを実行しました</string>
     <plurals name="automation_banner_trigger_crowd_count_high">
         <item quantity="other">周辺のアバター数が %2$d 人に達したため %1$s を実行しました</item>
     </plurals>
@@ -2013,6 +2017,8 @@
     <string name="world_phototools_passthrough_unavailable_backend">カメラパススルーには半透明合成対応のハードウェアFilament描画が必要です。</string>
     <string name="world_phototools_passthrough_unavailable_no_camera">この端末にはカメラパススルー用のカメラがありません。</string>
     <string name="world_phototools_passthrough_unavailable_permission">カメラパススルーにはカメラ権限が必要です。</string>
+    <string name="world_phototools_pause_clouds_summary">構図調整中に雲の流れを一時停止します</string>
+    <string name="world_phototools_pause_clouds_title">雲を一時停止</string>
     <string name="world_phototools_precipitation_intensity">妊娠の強度</string>
     <string name="world_phototools_quality_aa_label">アンチエイリアシング</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO、TAA、SSRは、バッテリーセーバーがアクティブにしている間、乱用しています。</string>
@@ -2037,6 +2043,7 @@
     <string name="world_phototools_section_camera_lens">カメラレンズとリグ</string>
     <string name="world_phototools_section_capture_export">撮影とエクスポート</string>
     <string name="world_phototools_section_eep_sky">EEP スカイとライティング</string>
+    <string name="world_phototools_section_water_preset">水面プリセット</string>
     <string name="world_phototools_shadows">シャドウ</string>
     <string name="world_phototools_sky_aurora">スカイオーロラ</string>
     <string name="world_phototools_sky_env_locked_rlva">RLVa(@setenv=n)でロックされたSky&amp;環境編集</string>
@@ -2085,6 +2092,13 @@
     <string name="world_phototools_vignette_roundness">丸み</string>
     <string name="world_phototools_vignette_summary">追加パスなしの写真風周辺減光</string>
     <string name="world_phototools_vignette_title">レンズビネット</string>
+    <string name="world_phototools_water_next_cd">次の水面プリセット</string>
+    <string name="world_phototools_water_preset_clear_tropical">クリアトロピカル</string>
+    <string name="world_phototools_water_preset_deep_ocean">ディープオーシャン</string>
+    <string name="world_phototools_water_preset_default">デフォルト</string>
+    <string name="world_phototools_water_preset_glass_calm">鏡面カーム</string>
+    <string name="world_phototools_water_preset_murky">濁り水</string>
+    <string name="world_phototools_water_prev_cd">前の水面プリセット</string>
     <string name="world_phototools_white_balance">ホワイトバランス</string>
     <string name="world_phototools_wind_strength">風力強さ</string>
     <string name="world_physics_range_label">物理の表示範囲</string>

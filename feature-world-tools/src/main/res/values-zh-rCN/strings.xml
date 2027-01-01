@@ -173,6 +173,10 @@
     <string name="commerce_grid_search_classified_expires">到期于 %1$s</string>
     <string name="commerce_grid_search_clear_action">清除</string>
     <string name="commerce_grid_search_destination_coords_unavailable">无法获取 %1$s 的目的地坐标</string>
+    <string name="commerce_grid_search_empty_friends">您的列表中还没有好友。</string>
+    <string name="commerce_grid_search_empty_friends_filtered">没有好友符合筛选条件。</string>
+    <string name="commerce_grid_search_empty_nearby">附近未检测到居民。</string>
+    <string name="commerce_grid_search_empty_nearby_filtered">没有附近居民符合筛选条件。</string>
     <string name="commerce_grid_search_event_date_mode_by_date">按日期</string>
     <string name="commerce_grid_search_event_date_mode_upcoming">即将举行</string>
     <string name="commerce_grid_search_event_day_today">今天</string>
@@ -197,6 +201,11 @@
     <string name="commerce_grid_search_min_area">最小面积 (m²)</string>
     <string name="commerce_grid_search_next_page">下一页</string>
     <string name="commerce_grid_search_parcel_details_unavailable">无法获取 %1$s 的地块详情</string>
+    <string name="commerce_grid_search_people_filter_friends">筛选好友</string>
+    <string name="commerce_grid_search_people_filter_nearby">筛选附近居民</string>
+    <string name="commerce_grid_search_people_scope_friends">好友</string>
+    <string name="commerce_grid_search_people_scope_grid">网格</string>
+    <string name="commerce_grid_search_people_scope_nearby">附近</string>
     <string name="commerce_grid_search_previous_page">上一页</string>
     <string name="commerce_grid_search_region_apply">应用</string>
     <string name="commerce_grid_search_region_dialog_subtitle">将地点搜索结果限定在特定模拟器区域</string>
@@ -207,6 +216,10 @@
     </plurals>
     <string name="commerce_grid_search_scheduled_event_number">预定活动 #%1$s</string>
     <string name="commerce_grid_search_sort">排序</string>
+    <string name="commerce_grid_search_sort_chip">排序：%1$s</string>
+    <string name="commerce_grid_search_sort_listing_fee_desc">刊登费 L$ ↓</string>
+    <string name="commerce_grid_search_sort_members_desc">成员数 ↓</string>
+    <string name="commerce_grid_search_sort_soonest">最早开始</string>
     <string name="commerce_grid_search_status_offline_hidden">离线 / 隐藏</string>
     <string name="commerce_ledger_projected_balance_on_sale">出售后预计余额</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">glTF 源文件</string>

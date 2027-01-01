@@ -10,10 +10,33 @@ internal data class ServerAvatarAnimState(
     val animationSequences: List<Pair<UUID, Int>>,
 )
 
-internal data class LocalPreviewAnimState(
+/**
+ * Local-only animation preview overlay state for a single avatar.
+ * Never transmitted to the simulator; drives local playback, pausing, scrubbing,
+ * playback speed, and loop override inside [AnimationPlayer].
+ */
+data class LocalPreviewAnimState(
     val animId: UUID,
     val sequenceId: Int,
-)
+    val paused: Boolean = false,
+    val scrubTimeSec: Float? = null,
+    val playbackRate: Float = 1.0f,
+    val loopOverride: Boolean? = null,
+    val transportRevision: Long = 0L,
+) {
+    companion object {
+        const val MIN_PLAYBACK_RATE: Float = 0.25f
+        const val MAX_PLAYBACK_RATE: Float = 2.0f
+
+        fun sanitizePlaybackRate(rate: Float): Float = if (rate.isFinite() && rate > 0f) {
+            rate.coerceIn(MIN_PLAYBACK_RATE, MAX_PLAYBACK_RATE)
+        } else {
+            1.0f
+        }
+
+        fun sanitizeScrubTimeSec(scrubTimeSec: Float?): Float? = scrubTimeSec?.takeIf { it.isFinite() }?.coerceAtLeast(0f)
+    }
+}
 
 internal fun SceneStore.applyAvatarAppearanceHelper(
     avatarId: UUID,
@@ -356,11 +379,62 @@ private fun SceneStore.updateRecentAvatarAnimations(
     }
 }
 
-internal fun SceneStore.setLocalPreviewAnimationHelper(avatarId: UUID, animId: UUID) {
+internal fun SceneStore.setLocalPreviewAnimationHelper(
+    avatarId: UUID,
+    animId: UUID,
+    paused: Boolean = false,
+    scrubTimeSec: Float? = null,
+    playbackRate: Float = 1.0f,
+    loopOverride: Boolean? = null,
+) {
     if (animId == app.linkpoint.core.net.Messages.NULL_UUID) return
     val seqId = localPreviewSeqCounter.getAndIncrement()
-    localPreviewAnimations[avatarId] = LocalPreviewAnimState(animId, seqId)
+    val prevRevision = localPreviewAnimations[avatarId]?.transportRevision ?: 0L
+    localPreviewAnimations[avatarId] = LocalPreviewAnimState(
+        animId = animId,
+        sequenceId = seqId,
+        paused = paused,
+        scrubTimeSec = LocalPreviewAnimState.sanitizeScrubTimeSec(scrubTimeSec),
+        playbackRate = LocalPreviewAnimState.sanitizePlaybackRate(playbackRate),
+        loopOverride = loopOverride,
+        transportRevision = prevRevision + 1L,
+    )
     recomputeAvatarAnimationState(avatarId, serverAvatarAnimations[avatarId])
+}
+
+internal fun SceneStore.updateLocalPreviewAnimationTransportHelper(
+    avatarId: UUID,
+    paused: Boolean,
+    scrubTimeSec: Float?,
+    playbackRate: Float,
+    loopOverride: Boolean?,
+): Boolean {
+    val sanitizedScrub = LocalPreviewAnimState.sanitizeScrubTimeSec(scrubTimeSec)
+    val sanitizedRate = LocalPreviewAnimState.sanitizePlaybackRate(playbackRate)
+    var updated = false
+    val _ = localPreviewAnimations.computeIfPresent(avatarId) { _, prev ->
+        if (prev.paused == paused &&
+            prev.scrubTimeSec == sanitizedScrub &&
+            prev.playbackRate == sanitizedRate &&
+            prev.loopOverride == loopOverride
+        ) {
+            prev
+        } else {
+            updated = true
+            prev.copy(
+                paused = paused,
+                scrubTimeSec = sanitizedScrub,
+                playbackRate = sanitizedRate,
+                loopOverride = loopOverride,
+                transportRevision = prev.transportRevision + 1L,
+            )
+        }
+    }
+    if (updated) {
+        _appearanceRevision.update { it + 1L }
+        version++
+    }
+    return updated
 }
 
 internal fun SceneStore.clearLocalPreviewAnimationHelper(avatarId: UUID) {

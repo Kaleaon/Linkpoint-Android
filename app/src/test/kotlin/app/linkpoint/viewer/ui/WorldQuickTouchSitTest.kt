@@ -608,6 +608,33 @@ class WorldQuickTouchSitTest {
     }
 
     @Test
+    fun missingPositionSitReachUsesRlvaSitBlockedBannerWithoutHaptic() {
+        val chairId = UUID(0x605, 1L)
+        val chair = SimObject(localId = 65L, fullId = chairId, clickAction = ClickAction.SIT)
+        val outcome = dispatchQuickTouch(
+            hit = pickHit(obj = chair),
+            liveObj = chair,
+            scene = SceneStore(),
+            label = "Armchair",
+            rlvaEnabled = true,
+            evaluateSitReach = {
+                ViewerSession.RlvaSitReach(
+                    allowed = false,
+                    blockedByMissingPosition = true,
+                    maxDistanceMeters = 1.5f,
+                )
+            },
+            canSit = true,
+            isSeated = false,
+            canUnsit = true,
+            onSit = { _, _ -> false },
+            onTouch = { error("sit must not fall back to touch") },
+        )
+        assertFalse(outcome.performHaptic)
+        assertEquals(UiText.StringResource(app.linkpoint.viewer.R.string.world_action_sit_blocked_rlva), outcome.bannerMessage)
+    }
+
+    @Test
     fun clickActionPayDispatchesPayAndSuppressesBannerAndTouch() {
         val vendorId = UUID(0x700, 1L)
         val vendor = SimObject(localId = 70L, fullId = vendorId, clickAction = ClickAction.PAY)

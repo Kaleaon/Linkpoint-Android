@@ -834,6 +834,7 @@ fun ThemedPopup(
                     ProvideModalTransitionAudioScope(transitionAudio) {
                         CompositionLocalProvider(
                             LocalFrostedBackdropHost provides false,
+                            LocalAeroGlossHost provides false,
                             LocalFrostedCompositeEnvelope provides emptyList(),
                         ) {
                             popupScope.content()

@@ -902,7 +902,7 @@ internal fun InventoryBulkActionBar(
                     }
                     ThemedButton(
                         onClick = onShare,
-                        enabled = !busy && capabilities.canShare,
+                        enabled = !busy && capabilities.canShareAny,
                         variant = ThemedButtonVariant.OUTLINED,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)

@@ -338,7 +338,7 @@ internal fun resolveBuildStudioStageAnchor(
     var foundPrim = false
 
     for (obj in scene.snapshot()) {
-        if (obj.isAvatar || obj.pcode != PCode.PRIM) continue
+        if (obj.isAvatar || (obj.pcode != PCode.PRIM && !PCode.isFoliage(obj.pcode))) continue
         val (worldPos, worldRot) = scene.worldTransform(obj) ?: (obj.position to obj.rotation)
         if (!worldPos.x.isFinite() || !worldPos.y.isFinite() || !worldPos.z.isFinite()) continue
 
