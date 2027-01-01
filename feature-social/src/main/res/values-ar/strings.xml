@@ -757,6 +757,13 @@
     </plurals>
     <string name="social_people_friend_rez_day_today">يوم الميلاد اليوم</string>
     <string name="social_people_permissions">الأذون:</string>
+    <string name="social_people_permissions_granted_by_you">ممنوحة منك</string>
+    <string name="social_people_permissions_granted_to_you">ممنوحة لك</string>
+    <string name="social_people_permissions_none_granted">لم تُمنح أي أذونات</string>
+    <string name="social_people_permissions_not_granted_to_you">غير ممنوحة لك</string>
+    <string name="social_people_permissions_received_from">أذونات للقراءة فقط من %1$s</string>
+    <string name="social_people_permissions_received_state_granted">%1$s: ممنوحة لك</string>
+    <string name="social_people_permissions_received_state_not_granted">%1$s: غير ممنوحة لك</string>
     <string name="social_people_radar_legend_you">أنت</string>
     <string name="social_people_this_resident_fallback">هذا المقيم</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">تُفعّل حالتا «بعيد» و«مشغول» حركات الحضور على المحاكي والرد التلقائي مرة واحدة على الأكثر كل 10 دقائق لكل مقيم.</string>

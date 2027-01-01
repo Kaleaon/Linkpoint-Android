@@ -607,6 +607,13 @@
     </plurals>
     <string name="social_people_friend_rez_day_today">오늘 레즈 기념일</string>
     <string name="social_people_permissions">제출:</string>
+    <string name="social_people_permissions_granted_by_you">내가 부여한 권한</string>
+    <string name="social_people_permissions_granted_to_you">나에게 부여된 권한</string>
+    <string name="social_people_permissions_none_granted">부여된 권한 없음</string>
+    <string name="social_people_permissions_not_granted_to_you">부여되지 않음</string>
+    <string name="social_people_permissions_received_from">%1$s 님의 읽기 전용 권한</string>
+    <string name="social_people_permissions_received_state_granted">%1$s: 권한 부여됨</string>
+    <string name="social_people_permissions_received_state_not_granted">%1$s: 권한 없음</string>
     <string name="social_people_radar_legend_you">나</string>
     <string name="social_people_this_resident_fallback">이 거주자</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Away와 Busy 방아쇠 시뮬레이터 존재 애니메이션과 최대 한 번에 자동 되돌아주 당 10 분.</string>
