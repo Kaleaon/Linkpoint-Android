@@ -1,0 +1,37 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="16dp"
+    android:height="16dp"
+    android:tint="#FFFFFFFF"
+    android:viewportWidth="16"
+    android:viewportHeight="16">
+    <!-- Primary person head and shoulders (nav.friends_groups, 16dp monochrome, 1.75 stroke) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M6,7.5a2.25,2.25 0,1 0,0 -4.5a2.25,2.25 0,1 0,0 4.5z"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.75" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M1.75,13.5c0,-2 1.85,-3.25 4.25,-3.25s4.25,1.25 4.25,3.25"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.75" />
+    <!-- Secondary friend silhouette -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M11,3.5a1.9,1.9 0,0 1,0 3.7"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.75" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M11.75,10.4c1.5,0.3 2.5,1.35 2.5,3.1"
+        android:strokeColor="#FFFFFFFF"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="1.75" />
+</vector>

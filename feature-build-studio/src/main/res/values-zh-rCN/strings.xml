@@ -254,12 +254,30 @@
     <string name="world_build_floorplan_clear">清除</string>
     <string name="world_build_floorplan_dimensions_summary">占地: %1$sm × %2$sm · 最大跨度: %3$sm (上限 %4$dm)</string>
     <string name="world_build_floorplan_editor_chip">2D 平面图</string>
+    <string name="world_build_floorplan_export_failed">导出 .pfs 失败</string>
     <string name="world_build_floorplan_export_pfs">导出 .pfs</string>
+    <plurals name="world_build_floorplan_export_success">
+        <item quantity="other">已将 %1$d 个图元导出为 .pfs</item>
+    </plurals>
     <string name="world_build_floorplan_floor_slab">包含地板</string>
     <string name="world_build_floorplan_grid_badge">网格 %1$sm</string>
     <string name="world_build_floorplan_insert_scene">插入到场景</string>
     <string name="world_build_floorplan_new_chain">新建线段</string>
+    <string name="world_build_floorplan_preflight_anchor_unavailable">生成锚点位置不可用。</string>
+    <string name="world_build_floorplan_preflight_empty">点击网格绘制墙体，或选择房间 8×6m 开始。</string>
+    <plurals name="world_build_floorplan_preflight_linkset_limit_exceeded">
+        <item quantity="other">超出单个链接组 %1$d 个图元的上限（当前 %2$d 个图元）。请启用自动拆分链接组。</item>
+    </plurals>
+    <string name="world_build_floorplan_preflight_linkset_span_exceeded">超出 %1$dm 的链接组跨度上限（当前 %2$sm）。请启用自动拆分链接组。</string>
+    <string name="world_build_floorplan_preflight_not_connected">未连接到模拟器。请导出 .pfs 以便稍后生成。</string>
+    <string name="world_build_floorplan_preflight_over_budget">参考土地影响（约 %1$d）超出目标地块预算（%2$d）。</string>
+    <plurals name="world_build_floorplan_preflight_parcel_capacity_exceeded">
+        <item quantity="other">超出地块容量：需要 %1$d 个图元，但仅剩 %2$d 个可用。</item>
+    </plurals>
+    <string name="world_build_floorplan_preflight_parcel_create_denied">地块权限不允许在此处创建物体。</string>
+    <string name="world_build_floorplan_preflight_parcel_unavailable">地块信息不可用，无法执行预检。</string>
     <string name="world_build_floorplan_preflight_ready">预检通过 — 可导出、插入或生成。</string>
+    <string name="world_build_floorplan_preflight_rlva_rez_restricted">RLVa 限制了物体生成。</string>
     <string name="world_build_floorplan_preset_room">房间 8×6m</string>
     <string name="world_build_floorplan_queue_outbox">加入同步队列</string>
     <string name="world_build_floorplan_redo">重做</string>

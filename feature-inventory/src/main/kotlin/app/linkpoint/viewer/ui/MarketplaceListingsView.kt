@@ -1000,7 +1000,7 @@ private fun MarketplaceConfirmStatusDialog(
     }
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(titleRes)) },
+        title = stringResource(titleRes),
         text = { Text(stringResource(bodyRes, row.folderName, listingId)) },
         confirmButton = {
             ThemedButton(
@@ -1041,7 +1041,7 @@ private fun MarketplaceAssociateListingDialog(
 
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(FeatureInventoryR.string.inventory_marketplace_associate_dialog_title)) },
+        title = stringResource(FeatureInventoryR.string.inventory_marketplace_associate_dialog_title),
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                 Text(
@@ -1113,7 +1113,7 @@ private fun MarketplaceConfirmDisassociateDialog(
     val actionLabel = stringResource(FeatureInventoryR.string.inventory_marketplace_action_disassociate)
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(FeatureInventoryR.string.inventory_marketplace_disassociate_confirm_title)) },
+        title = stringResource(FeatureInventoryR.string.inventory_marketplace_disassociate_confirm_title),
         text = { Text(stringResource(FeatureInventoryR.string.inventory_marketplace_disassociate_confirm_body, row.folderName, listingId)) },
         confirmButton = {
             ThemedButton(

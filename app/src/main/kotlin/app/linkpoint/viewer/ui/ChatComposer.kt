@@ -208,21 +208,11 @@ internal fun Composer(
     val performUiAudio = LocalUiAudioFeedback.current
     val autoSendDictatedChat by host.autoSendDictatedChat.collectAsStateWithLifecycle()
     val recentEmojiShortcodes by host.recentEmojiShortcodes.collectAsStateWithLifecycle()
-    val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
-    val companionAlts by host.companionAlts.collectAsStateWithLifecycle()
-    val showSendingAsBadge = savedAccounts.size > 1 || companionAlts.isNotEmpty()
-    val activeAccountName = host.activeAccountLabel()
-    val activeAccountProfile = remember(savedAccounts, host.prefs.gridKey, activeAccountName) {
-        savedAccounts.firstOrNull { account ->
-            account.gridKey == host.prefs.gridKey &&
-                account.residentName.equals(activeAccountName, ignoreCase = true)
-        }
-    }
-    val activeAccountAccentPreset = remember(activeAccountProfile, host.prefs.gridKey, activeAccountName) {
-        activeAccountProfile?.resolvedAccentColor()
-            ?: AccountAccentColor.defaultForIdentity(host.prefs.gridKey, activeAccountName.ifBlank { "default" })
-    }
-    val activeAccountRoleBadge = activeAccountProfile?.sanitizedRoleBadge()
+    val composerAccountIdentity = rememberComposerAccountIdentity(host)
+    val showSendingAsBadge = composerAccountIdentity.showSendingAsBadge
+    val activeAccountName = composerAccountIdentity.activeAccountName
+    val activeAccountAccentPreset = composerAccountIdentity.accentPreset
+    val activeAccountRoleBadge = composerAccountIdentity.roleBadge
     var emojiPickerOpen by rememberSaveable(dictationKey) { mutableStateOf(false) }
     val autoReplace = rememberChatAutoReplaceController(
         host = host,
@@ -539,43 +529,12 @@ internal fun Composer(
                 val composerHorizontalPadding = LocalLinkpointDensity.current.textButtonHorizontalPadding
                 val composerHorizontalSpacing = 6.dp
                 if (showSendingAsBadge && activeAccountName.isNotBlank()) {
-                    val sendingAsText = if (activeAccountRoleBadge != null) {
-                        stringResource(
-                            R.string.chat_composer_sending_as_with_role,
-                            activeAccountName,
-                            activeAccountRoleBadge,
-                        )
-                    } else {
-                        stringResource(R.string.chat_composer_sending_as, activeAccountName)
-                    }
-                    val badgeDotShape = look.badgeShape
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(
-                                start = composerHorizontalPadding,
-                                end = composerHorizontalPadding,
-                                top = LocalLinkpointDensity.current.microSpacing,
-                            )
-                            .semantics(mergeDescendants = true) {}
-                            .testTag("chat_composer_sending_as_badge"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(8.dp)
-                                .clip(badgeDotShape)
-                                .background(activeAccountAccentColor, badgeDotShape),
-                        )
-                        Text(
-                            text = sendingAsText,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = activeAccountAccentColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    ChatComposerSendingAsBadge(
+                        activeAccountName = activeAccountName,
+                        roleBadge = activeAccountRoleBadge,
+                        accentColor = activeAccountAccentColor,
+                        horizontalPadding = composerHorizontalPadding,
+                    )
                 }
                 AdaptiveComposerInputBar(
                     contentPadding = PaddingValues(horizontal = composerHorizontalPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
@@ -707,6 +666,83 @@ internal fun Composer(
             recentShortcodes = recentEmojiShortcodes,
             onSelectEmoji = composerAssist.onInsertEmoji,
             onDismiss = { emojiPickerOpen = false },
+        )
+    }
+}
+
+private data class ComposerAccountIdentity(
+    val showSendingAsBadge: Boolean,
+    val activeAccountName: String,
+    val accentPreset: AccountAccentColor,
+    val roleBadge: String?,
+)
+
+@Composable
+private fun rememberComposerAccountIdentity(host: ViewerHost): ComposerAccountIdentity {
+    val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
+    val companionAlts by host.companionAlts.collectAsStateWithLifecycle()
+    val activeAccountName = host.activeAccountLabel()
+    val activeAccountProfile = remember(savedAccounts, host.prefs.gridKey, activeAccountName) {
+        savedAccounts.firstOrNull { account ->
+            account.gridKey == host.prefs.gridKey &&
+                account.residentName.equals(activeAccountName, ignoreCase = true)
+        }
+    }
+    val accentPreset = remember(activeAccountProfile, host.prefs.gridKey, activeAccountName) {
+        activeAccountProfile?.resolvedAccentColor()
+            ?: AccountAccentColor.defaultForIdentity(host.prefs.gridKey, activeAccountName.ifBlank { "default" })
+    }
+    return ComposerAccountIdentity(
+        showSendingAsBadge = savedAccounts.size > 1 || companionAlts.isNotEmpty(),
+        activeAccountName = activeAccountName,
+        accentPreset = accentPreset,
+        roleBadge = activeAccountProfile?.sanitizedRoleBadge(),
+    )
+}
+
+@Composable
+private fun ChatComposerSendingAsBadge(
+    activeAccountName: String,
+    roleBadge: String?,
+    accentColor: Color,
+    horizontalPadding: Dp,
+) {
+    val look = LocalLinkpointLook.current
+    val sendingAsText = if (roleBadge != null) {
+        stringResource(
+            R.string.chat_composer_sending_as_with_role,
+            activeAccountName,
+            roleBadge,
+        )
+    } else {
+        stringResource(R.string.chat_composer_sending_as, activeAccountName)
+    }
+    val badgeDotShape = look.badgeShape
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = horizontalPadding,
+                end = horizontalPadding,
+                top = LocalLinkpointDensity.current.microSpacing,
+            )
+            .semantics(mergeDescendants = true) {}
+            .testTag("chat_composer_sending_as_badge"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
+    ) {
+        Box(
+            modifier = Modifier
+                .size(8.dp)
+                .clip(badgeDotShape)
+                .background(accentColor, badgeDotShape),
+        )
+        Text(
+            text = sendingAsText,
+            style = MaterialTheme.typography.labelSmall,
+            color = accentColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

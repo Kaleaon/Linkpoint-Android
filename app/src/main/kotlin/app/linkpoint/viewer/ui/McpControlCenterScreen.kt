@@ -34,7 +34,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -42,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.mcp.McpAccessScope
 import app.linkpoint.core.mcp.McpAuditDecision
+import app.linkpoint.core.mcp.McpAuditEntry
 import app.linkpoint.core.mcp.McpCatalog
 import app.linkpoint.core.mcp.McpKillSwitchSource
 import app.linkpoint.core.mcp.McpPermissionProfile
@@ -228,695 +228,51 @@ fun McpControlCenterScreen(
 
         // ---- Server Endpoint, Internet Access & Security Card ----
         item {
-            ThemedCard(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                val contentCs = MaterialTheme.colorScheme
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        Icon(LinkpointIcons.System.AutomationBot, contentDescription = null, tint = contentCs.primary)
-                        Column(modifier = Modifier.weight(1f)) {
-                            Text(
-                                text = stringResource(R.string.settings_mcp_control_center_mcp_server_internet_bridge),
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.semantics { heading() },
-                            )
-                            val statusSummary =
-                                when (val st = status) {
-                                    is McpRuntimeStatus.Running -> {
-                                        if (st.scope == McpAccessScope.INTERNET_RELAY) {
-                                            stringResource(
-                                                R.string.settings_mcp_control_center_status_running_relay,
-                                                stringResource(st.scope.labelRes()),
-                                                McpBridgeService.localizedRelayStatusText(context, relayState),
-                                            )
-                                        } else {
-                                            stringResource(
-                                                R.string.settings_mcp_control_center_status_running,
-                                                stringResource(st.scope.labelRes()),
-                                            )
-                                        }
-                                    }
-
-                                    McpRuntimeStatus.Starting -> {
-                                        stringResource(R.string.settings_mcp_control_center_status_starting)
-                                    }
-
-                                    is McpRuntimeStatus.Failed -> {
-                                        stringResource(
-                                            R.string.settings_mcp_control_center_status_failed,
-                                            McpBridgeService.localizedFailureReason(context, st.reason),
-                                        )
-                                    }
-
-                                    McpRuntimeStatus.Stopped -> {
-                                        stringResource(R.string.settings_mcp_control_center_status_stopped)
-                                    }
-                                }
-                            Text(
-                                text = statusSummary,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (status is McpRuntimeStatus.Failed) contentCs.error else contentCs.onSurfaceVariant,
-                                modifier = (
-                                    if (status is McpRuntimeStatus.Failed) {
-                                        Modifier.linkpointAssertiveAlert()
-                                    } else {
-                                        Modifier.linkpointPoliteStatus()
-                                    }
-                                    ).testTag("mcp_server_status_text"),
-                            )
-                        }
-                    }
-
-                    ThemedSwitchRow(
-                        title = stringResource(R.string.shell_mcp_enable_server),
-                        summary = stringResource(R.string.shell_mcp_enable_server_summary),
-                        checked = isRunning,
-                        onCheckedChange = { host.setMcpServerEnabled(it) },
-                        modifier = Modifier.testTag("mcp_enable_switch"),
-                    )
-
-                    Text(
-                        text = stringResource(R.string.settings_mcp_control_center_network_access_scope),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                    ThemedFlowActionRow(
-                        modifier = Modifier.selectableGroup(),
-                        horizontalSpacing = 6.dp,
-                    ) {
-                        for (scopeMode in McpAccessScope.entries) {
-                            val icon =
-                                when (scopeMode) {
-                                    McpAccessScope.LOOPBACK -> LinkpointIcons.System.PermissionsShield
-                                    McpAccessScope.LAN -> LinkpointIcons.System.Wifi
-                                    McpAccessScope.REMOTE_PUBLIC -> LinkpointIcons.World.PublicGlobe
-                                    McpAccessScope.INTERNET_RELAY -> LinkpointIcons.System.Cloud
-                                }
-                            ThemedChip(
-                                selected = accessScope == scopeMode,
-                                onClick = { host.setMcpAccessScope(scopeMode) },
-                                leadingIcon = {
-                                    Icon(
-                                        icon,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(16.dp),
-                                    )
-                                },
-                                label = { Text(stringResource(scopeMode.labelRes())) },
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("mcp_scope_${scopeMode.name.lowercase()}"),
-                            )
-                        }
-                    }
-                    Text(
-                        text = stringResource(accessScope.summaryRes()),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.onSurfaceVariant,
-                    )
-
-                    if (accessScope == McpAccessScope.LAN ||
-                        accessScope == McpAccessScope.REMOTE_PUBLIC ||
-                        accessScope == McpAccessScope.INTERNET_RELAY
-                    ) {
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.CARD,
-                            containerColor = contentCs.opaqueContainerColors(ContainerTone.TERTIARY).container,
-                            contentColor = contentCs.opaqueContainerColors(ContainerTone.TERTIARY).content,
-                            shape = look.cardShape,
-                            useDefaultBorder = false,
-                            modifier = Modifier.fillMaxWidth(),
-                        ) {
-                            Text(
-                                text =
-                                stringResource(
-                                    R.string.settings_mcp_control_center_internet_security_active_tls_https,
-                                ),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = contentCs.opaqueContainerColors(ContainerTone.TERTIARY).content,
-                                modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
-                            )
-                        }
-                    }
-
-                    if (accessScope == McpAccessScope.REMOTE_PUBLIC) {
-                        val validation = McpRelayProtocol.validatePublicEndpointUrl(publicUrlInput)
-                        val isError = publicUrlInput.isNotBlank() && validation is McpUrlValidation.Invalid
-                        ThemedTextField(
-                            value = publicUrlInput,
-                            onValueChange = { publicUrlInput = it },
-                            label = {
-                                Text(
-                                    stringResource(
-                                        R.string.settings_mcp_control_center_public_https_url_tunnel_reverse,
-                                    ),
-                                )
-                            },
-                            placeholder = {
-                                Text(
-                                    stringResource(
-                                        R.string.settings_mcp_control_center_https_linkpoint_mcp_example_com,
-                                    ),
-                                )
-                            },
-                            singleLine = true,
-                            isError = isError,
-                            errorMessage = (validation as? McpUrlValidation.Invalid)
-                                ?.let { McpBridgeService.localizedUrlValidationReason(context, it) }
-                                ?.takeIf { isError },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                            supportingText = {
-                                Text(
-                                    when {
-                                        publicUrlInput.isBlank() -> {
-                                            stringResource(R.string.shell_mcp_public_url_hint, port)
-                                        }
-
-                                        validation is McpUrlValidation.Invalid -> {
-                                            McpBridgeService.localizedUrlValidationReason(context, validation)
-                                        }
-
-                                        validation is McpUrlValidation.Valid -> {
-                                            stringResource(R.string.shell_mcp_allowlisted_host_active, validation.normalizedUrl)
-                                        }
-
-                                        else -> {
-                                            ""
-                                        }
-                                    },
-                                )
-                            },
-                            modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("mcp_public_url_input"),
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                            ThemedButton(
-                                onClick = {
-                                    host.setMcpPublicEndpointUrl(publicUrlInput)
-                                    copiedNotice = context.getString(R.string.settings_mcp_control_center_public_https_endpoint_updated_notice)
-                                },
-                                enabled = validation is McpUrlValidation.Valid,
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("mcp_apply_public_url_button"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Text(stringResource(R.string.settings_mcp_control_center_apply_public_url))
-                            }
-                        }
-                    }
-
-                    if (accessScope == McpAccessScope.INTERNET_RELAY) {
-                        val validation = McpRelayProtocol.validateRelayUrl(relayUrlInput)
-                        val isError = relayUrlInput.isNotBlank() && validation is McpUrlValidation.Invalid
-                        ThemedTextField(
-                            value = relayUrlInput,
-                            onValueChange = { relayUrlInput = it },
-                            label = {
-                                Text(
-                                    stringResource(
-                                        R.string.settings_mcp_control_center_encrypted_relay_websocket_url_wss,
-                                    ),
-                                )
-                            },
-                            placeholder = {
-                                Text(
-                                    stringResource(R.string.settings_mcp_control_center_wss_relay_example_com_mcp),
-                                )
-                            },
-                            singleLine = true,
-                            isError = isError,
-                            errorMessage = (validation as? McpUrlValidation.Invalid)
-                                ?.let { McpBridgeService.localizedUrlValidationReason(context, it) }
-                                ?.takeIf { isError },
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                            supportingText = {
-                                Text(
-                                    when {
-                                        relayUrlInput.isBlank() -> {
-                                            stringResource(R.string.shell_mcp_relay_url_hint)
-                                        }
-
-                                        validation is McpUrlValidation.Invalid -> {
-                                            McpBridgeService.localizedUrlValidationReason(context, validation)
-                                        }
-
-                                        else -> {
-                                            stringResource(
-                                                R.string.shell_mcp_relay_status_format,
-                                                McpBridgeService.localizedRelayStatusText(context, relayState),
-                                            )
-                                        }
-                                    },
-                                )
-                            },
-                            modifier =
-                            Modifier
-                                .fillMaxWidth()
-                                .worldTextInputFocus(host.worldInput)
-                                .testTag("mcp_relay_url_input"),
-                        )
-                        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                            ThemedButton(
-                                onClick = {
-                                    host.setMcpRelayUrl(relayUrlInput)
-                                    copiedNotice = context.getString(R.string.settings_mcp_control_center_wss_relay_url_updated_notice)
-                                },
-                                enabled = validation is McpUrlValidation.Valid,
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("mcp_apply_relay_url_button"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Text(stringResource(R.string.settings_mcp_control_center_apply_relay_url))
-                            }
-                        }
-                    }
-
-                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-
-                    Text(
-                        text = stringResource(
-                            if (accessScope == McpAccessScope.INTERNET_RELAY) {
-                                R.string.shell_mcp_relay_endpoint_url
-                            } else {
-                                R.string.shell_mcp_endpoint_url
-                            },
-                        ),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                    McpCodeBlockSurface {
-                        Column(modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
-                            Text(
-                                text = primaryDisplayUrl,
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                            )
-                            if (running != null && running.localLoopbackUrl != primaryDisplayUrl) {
-                                Text(
-                                    text =
-                                    stringResource(
-                                        R.string.settings_mcp_control_center_local_loopback,
-                                        running.localLoopbackUrl,
-                                    ),
-                                    style =
-                                    MaterialTheme.typography.labelSmall.copy(
-                                        fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                                    ),
-                                    color = contentCs.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-
-                    val tlsFingerprint = running?.tlsCertFingerprintSha256
-                    if (!tlsFingerprint.isNullOrBlank()) {
-                        Text(
-                            text = stringResource(R.string.settings_mcp_control_center_tls_cert_fingerprint),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = contentCs.onSurfaceVariant,
-                        )
-                        McpCodeBlockSurface {
-                            Text(
-                                text = tlsFingerprint,
-                                style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                                modifier =
-                                Modifier
-                                    .padding(LocalLinkpointDensity.current.listSpacing)
-                                    .testTag("mcp_tls_fingerprint_text"),
-                            )
-                        }
-                        Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                            ThemedButton(
-                                onClick = { copyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_tls_fingerprint), tlsFingerprint) },
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("mcp_copy_tls_fingerprint_button"),
-                            ) {
-                                Icon(
-                                    LinkpointIcons.Action.Copy,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                                Text(stringResource(R.string.settings_mcp_control_center_copy_tls_fingerprint))
-                            }
-                        }
-                    }
-
-                    Text(
-                        stringResource(R.string.settings_mcp_control_center_bearer_token_android_keystore),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                    val hiddenBearerTokenLabel = stringResource(R.string.settings_mcp_control_center_bearer_token_hidden_cd)
-                    McpCodeBlockSurface {
-                        Text(
-                            text = if (showToken) token else "••••••••••••••••••••••••••••••••",
-                            style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                            modifier = Modifier
-                                .padding(LocalLinkpointDensity.current.listSpacing)
-                                .then(
-                                    if (showToken) {
-                                        Modifier
-                                    } else {
-                                        Modifier.semantics { contentDescription = hiddenBearerTokenLabel }
-                                    },
-                                )
-                                .testTag("mcp_bearer_token_value"),
-                        )
-                    }
-
-                    if (accessScope == McpAccessScope.INTERNET_RELAY) {
-                        Text(
-                            text = stringResource(R.string.settings_mcp_control_center_relay_registration_token),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = contentCs.onSurfaceVariant,
-                        )
-                        val hiddenRelayTokenLabel = stringResource(R.string.settings_mcp_control_center_relay_token_hidden_cd)
-                        McpCodeBlockSurface {
-                            Text(
-                                text = if (showToken) relayToken else "••••••••••••••••••••••••••••••••",
-                                style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                                modifier = Modifier
-                                    .padding(LocalLinkpointDensity.current.listSpacing)
-                                    .then(
-                                        if (showToken) {
-                                            Modifier
-                                        } else {
-                                            Modifier.semantics { contentDescription = hiddenRelayTokenLabel }
-                                        },
-                                    )
-                                    .testTag("mcp_relay_token_value"),
-                            )
-                        }
-                        Text(
-                            text = stringResource(R.string.settings_mcp_control_center_relay_token_separation_note),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = contentCs.onSurfaceVariant,
-                        )
-                        ThemedFlowActionRow {
-                            ThemedButton(
-                                onClick = { copyText(context.getString(R.string.settings_mcp_control_center_relay_registration_token), relayToken, isSensitive = true) },
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("mcp_copy_relay_token_button"),
-                            ) {
-                                Icon(LinkpointIcons.System.AuthKey, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                                Text(stringResource(R.string.settings_mcp_control_center_copy_relay_token))
-                            }
-                            ThemedButton(
-                                onClick = {
-                                    host.rotateMcpRelayToken()
-                                    copiedNotice = context.getString(R.string.settings_mcp_control_center_relay_token_rotated_notice)
-                                },
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("mcp_rotate_relay_token_button"),
-                            ) {
-                                Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                                Text(stringResource(R.string.settings_mcp_control_center_rotate_relay_token))
-                            }
-                        }
-                    }
-
-                    var showMcpQrSheet by remember { mutableStateOf(false) }
-                    var includeMcpQrSecrets by remember { mutableStateOf(false) }
-
-                    fun buildClientConfigSnippet(): String = buildMcpClientConfigSnippet(accessScope, primaryDisplayUrl, token, relayToken, tlsFingerprint)
-
-                    McpCopyConnectionBlockButton(
-                        accessScope = accessScope,
-                        relayUrlStored = relayUrlStored,
-                        primaryDisplayUrl = primaryDisplayUrl,
-                        token = token,
-                        relayToken = relayToken,
-                        tlsFingerprint = tlsFingerprint,
-                        serverRunning = running != null,
-                        onCopy = { label, text, sensitive -> copyText(label, text, isSensitive = sensitive) },
-                    )
-
-                    ThemedFlowActionRow {
-                        ThemedButton(
-                            onClick = {
-                                includeMcpQrSecrets = false
-                                showMcpQrSheet = true
-                            },
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("mcp_show_qr_button"),
-                            variant = ThemedButtonVariant.TONAL,
-                        ) {
-                            Icon(LinkpointIcons.Action.QrCode, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                            Text(stringResource(R.string.qr_action_show))
-                        }
-                        ThemedButton(
-                            onClick = { copyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_mcp_url), primaryDisplayUrl) },
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("mcp_copy_url_button"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                            Text(stringResource(R.string.settings_mcp_control_center_copy_url))
-                        }
-                        ThemedButton(
-                            onClick = { copyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_bearer_token), token, isSensitive = true) },
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("mcp_copy_token_button"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Icon(LinkpointIcons.System.AuthKey, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                            Text(stringResource(R.string.settings_mcp_control_center_copy_token))
-                        }
-                        ThemedButton(
-                            onClick = { copyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_client_json), buildClientConfigSnippet(), isSensitive = true) },
-                            modifier =
-                            Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("mcp_copy_snippet_button"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Text(stringResource(R.string.settings_mcp_control_center_copy_client_config))
-                        }
-                    }
-
-                    if (showMcpQrSheet) {
-                        val mcpTransport =
-                            if (accessScope == McpAccessScope.INTERNET_RELAY) {
-                                McpTransport.WEBSOCKET_RELAY
-                            } else {
-                                McpTransport.STREAMABLE_HTTP
-                            }
-                        val mcpQrPayload =
-                            remember(
-                                primaryDisplayUrl,
-                                mcpTransport,
-                                tlsFingerprint,
-                                token,
-                                relayToken,
-                                includeMcpQrSecrets,
-                            ) {
-                                PairingPayloadCodec.encodeMcp(
-                                    endpointUrl = primaryDisplayUrl,
-                                    transport = mcpTransport,
-                                    tlsFingerprintSha256 = tlsFingerprint,
-                                    bearerToken = token,
-                                    relayToken = if (accessScope == McpAccessScope.INTERNET_RELAY) relayToken else null,
-                                    includeSecrets = includeMcpQrSecrets,
-                                )
-                            }
-                        val mcpSummaryRows =
-                            buildList {
-                                add(QrSummaryRow(stringResource(R.string.qr_summary_endpoint), primaryDisplayUrl))
-                                if (!tlsFingerprint.isNullOrBlank()) {
-                                    add(QrSummaryRow(stringResource(R.string.qr_summary_tls), "SHA256: $tlsFingerprint"))
-                                }
-                            }
-                        QrPairingSheet(
-                            title = stringResource(R.string.qr_sheet_title_mcp),
-                            qrPayload = mcpQrPayload,
-                            summaryRows = mcpSummaryRows,
-                            isSensitive = includeMcpQrSecrets,
-                            copyActionLabel = stringResource(R.string.qr_copy_client_config),
-                            onCopyClick = { copyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_client_json), buildClientConfigSnippet(), isSensitive = true) },
-                            onDismiss = {
-                                includeMcpQrSecrets = false
-                                showMcpQrSheet = false
-                            },
-                            showSecretsToggle = true,
-                            includeSecretsChecked = includeMcpQrSecrets,
-                            onIncludeSecretsChange = { includeMcpQrSecrets = it },
-                        )
-                    }
-
-                    AdaptiveCompactActionRow(
-                        spacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                        primaryAction = { buttonModifier ->
-                            ThemedButton(
-                                onClick = { showToken = !showToken },
-                                modifier = buttonModifier.testTag("mcp_reveal_token_button"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Icon(
-                                    if (showToken) LinkpointIcons.Action.VisibilityOff else LinkpointIcons.Action.VisibilityOn,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(16.dp),
-                                )
-                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                                Text(stringResource(if (showToken) R.string.shell_mcp_hide_token else R.string.shell_mcp_reveal_token))
-                            }
-                        },
-                        secondaryAction = { buttonModifier ->
-                            ThemedButton(
-                                onClick = { showRotateTokenConfirm = true },
-                                modifier = buttonModifier.testTag("mcp_rotate_token_button"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                                Text(stringResource(R.string.settings_mcp_control_center_rotate_token))
-                            }
-                        },
-                    )
-
-                    copiedNotice?.let { msg ->
-                        Text(
-                            text = msg,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = contentCs.primary,
-                            modifier =
-                            Modifier
-                                .linkpointPoliteStatus(msg)
-                                .testTag("mcp_server_copied_notice"),
-                        )
-                    }
-                }
-            }
+            McpServerEndpointCard(
+                host = host,
+                status = status,
+                accessScope = accessScope,
+                relayUrlStored = relayUrlStored,
+                port = port,
+                token = token,
+                relayToken = relayToken,
+                isRunning = isRunning,
+                running = running,
+                primaryDisplayUrl = primaryDisplayUrl,
+                publicUrlInput = publicUrlInput,
+                onPublicUrlInputChange = { publicUrlInput = it },
+                relayUrlInput = relayUrlInput,
+                onRelayUrlInputChange = { relayUrlInput = it },
+                showToken = showToken,
+                onToggleShowToken = { showToken = !showToken },
+                onRequestRotateToken = { showRotateTokenConfirm = true },
+                copiedNotice = copiedNotice,
+                onCopiedNotice = { copiedNotice = it },
+                onCopyText = ::copyText,
+            )
         }
 
         // ---- Approval Prompt Timeout Presets (WCAG 2.2 SC 2.2.1 G180) ----
         item {
-            ThemedCard(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                val frostedCs = MaterialTheme.colorScheme
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_mcp_control_center_approval_timeout_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_mcp_control_center_approval_timeout_summary),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = frostedCs.onSurfaceVariant,
-                    )
-                    ThemedFlowActionRow(
-                        modifier = Modifier.selectableGroup(),
-                    ) {
-                        for (presetMs in McpPolicyController.APPROVAL_TIMEOUT_PRESETS_MS) {
-                            val seconds = presetMs / 1000L
-                            ThemedChip(
-                                selected = approvalTimeoutMs == presetMs,
-                                onClick = { host.setMcpApprovalTimeoutMs(presetMs) },
-                                label = { Text("${seconds}s") },
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("mcp_approval_timeout_${seconds}s"),
-                            )
-                        }
-                    }
-                }
-            }
+            McpApprovalTimeoutCard(
+                approvalTimeoutMs = approvalTimeoutMs,
+                onSelectTimeout = { host.setMcpApprovalTimeoutMs(it) },
+            )
         }
 
         // ---- Quick Permission Governance Presets ----
         item {
-            ThemedCard(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                val innerCs = MaterialTheme.colorScheme
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Text(
-                        text = stringResource(R.string.settings_mcp_control_center_quick_permission_profiles),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.semantics { heading() },
-                    )
-                    Text(
-                        text = stringResource(R.string.settings_mcp_control_center_switch_quickly_between_locked_down),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = innerCs.onSurfaceVariant,
-                    )
-                    ThemedFlowActionRow {
-                        for (profile in McpPermissionProfile.entries) {
-                            ThemedButton(
-                                onClick = {
-                                    host.applyMcpPermissionProfile(profile)
-                                    presetNotice =
-                                        context.getString(
-                                            R.string.settings_mcp_control_center_applied_preset,
-                                            context.getString(profile.labelRes()),
-                                        )
-                                },
-                                modifier =
-                                Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("mcp_profile_${profile.name.lowercase()}"),
-                                variant = ThemedButtonVariant.OUTLINED,
-                            ) {
-                                Text(stringResource(profile.labelRes()))
-                            }
-                        }
-                    }
-                    presetNotice?.let { msg ->
-                        Text(
-                            text = msg,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = innerCs.primary,
-                            modifier =
-                            Modifier
-                                .linkpointPoliteStatus(msg)
-                                .testTag("mcp_preset_confirmation_notice"),
+            McpPermissionProfilesCard(
+                presetNotice = presetNotice,
+                onApplyProfile = { profile ->
+                    host.applyMcpPermissionProfile(profile)
+                    presetNotice =
+                        context.getString(
+                            R.string.settings_mcp_control_center_applied_preset,
+                            context.getString(profile.labelRes()),
                         )
-                    }
-                }
-            }
+                },
+            )
         }
 
         // ---- Per-Tool Permission Matrix ----
@@ -961,68 +317,15 @@ fun McpControlCenterScreen(
                 toolName = tool.name,
                 fallbackDescription = tool.description,
             )
-            ThemedCard(
-                modifier = Modifier.fillMaxWidth(),
-            ) {
-                val surfaceCs = MaterialTheme.colorScheme
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                ) {
-                    AdaptiveCompactEntityHeader(
-                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                        verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
-                        title = {
-                            Text(
-                                text = localizedToolTitle,
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        },
-                        trailing = {
-                            Text(
-                                text = stringResource(tool.category.labelRes()),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = surfaceCs.primary,
-                            )
-                        },
-                    )
-                    Text(
-                        text = localizedToolDescription,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = surfaceCs.onSurfaceVariant,
-                    )
-                    FlowRow(
-                        modifier =
-                        Modifier
-                            .fillMaxWidth()
-                            .selectableGroup(),
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    ) {
-                        for (perm in McpToolPermission.entries) {
-                            val disabledAllow = tool.requireConfirmationFloor && perm == McpToolPermission.ALLOW
-                            ThemedEntityFilterChip(
-                                label = stringResource(perm.labelRes()),
-                                entityName = localizedToolTitle,
-                                selected = currentPerm == perm,
-                                enabled = !disabledAllow,
-                                onClick = { host.setMcpToolPermission(tool.name, perm) },
-                                modifier = Modifier.testTag("mcp_perm_${tool.name}_${perm.name.lowercase()}"),
-                            )
-                        }
-                    }
-                    if (tool.requireConfirmationFloor) {
-                        Text(
-                            text =
-                            stringResource(
-                                R.string.settings_mcp_control_center_safety_floor_world_building_tools,
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = surfaceCs.tertiary,
-                        )
-                    }
-                }
-            }
+            McpToolPermissionCard(
+                toolName = tool.name,
+                toolTitle = localizedToolTitle,
+                toolDescription = localizedToolDescription,
+                toolCategory = tool.category,
+                requireConfirmationFloor = tool.requireConfirmationFloor,
+                currentPerm = currentPerm,
+                onSelectPermission = { perm -> host.setMcpToolPermission(tool.name, perm) },
+            )
         }
 
         // ---- Live Audit Trail ----
@@ -1065,55 +368,7 @@ fun McpControlCenterScreen(
             }
         } else {
             items(auditLog.take(30), key = { it.id }) { entry ->
-                val toneColor =
-                    when (entry.decision) {
-                        McpAuditDecision.KILLED,
-                        McpAuditDecision.DENIED_BY_USER,
-                        McpAuditDecision.DENIED_BY_POLICY,
-                        -> cs.error
-
-                        McpAuditDecision.TIMED_OUT, McpAuditDecision.ERROR -> cs.tertiary
-
-                        else -> cs.primary
-                    }
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    containerColor = cs.surfaceContainerLowest,
-                    shape = look.cardShape,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    val sheetCs = MaterialTheme.colorScheme
-                    Column(
-                        modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        AdaptiveCompactEntityHeader(
-                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                            verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
-                            title = {
-                                val auditTime = LocaleFormatters.formatLocalizedTime(entry.timestampMs)
-                                Text(
-                                    text = "$auditTime · ${entry.event.localizedActionLabel()}",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            },
-                            trailing = {
-                                Text(
-                                    text = stringResource(entry.decision.labelRes()),
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = toneColor,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                            },
-                        )
-                        Text(
-                            text = "${entry.actor.localizedLabel()} — ${entry.event.localizedSummary()}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = sheetCs.onSurfaceVariant,
-                        )
-                    }
-                }
+                McpAuditEntryCard(entry = entry)
             }
         }
 
@@ -1156,6 +411,880 @@ fun McpControlCenterScreen(
 }
 
 @Composable
+private fun McpServerEndpointCard(
+    host: ViewerHost,
+    status: McpRuntimeStatus,
+    accessScope: McpAccessScope,
+    relayUrlStored: String,
+    port: Int,
+    token: String,
+    relayToken: String,
+    isRunning: Boolean,
+    running: McpRuntimeStatus.Running?,
+    primaryDisplayUrl: String,
+    publicUrlInput: String,
+    onPublicUrlInputChange: (String) -> Unit,
+    relayUrlInput: String,
+    onRelayUrlInputChange: (String) -> Unit,
+    showToken: Boolean,
+    onToggleShowToken: () -> Unit,
+    onRequestRotateToken: () -> Unit,
+    copiedNotice: String?,
+    onCopiedNotice: (String) -> Unit,
+    onCopyText: (label: String, text: String, isSensitive: Boolean) -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val context = LocalContext.current
+    val relayState by host.mcpRelayState.collectAsStateWithLifecycle()
+    val tlsFingerprint = running?.tlsCertFingerprintSha256
+    ThemedCard(
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        val contentCs = MaterialTheme.colorScheme
+        Column(
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                Icon(LinkpointIcons.System.AutomationBot, contentDescription = null, tint = contentCs.primary)
+                Column(modifier = Modifier.weight(1f)) {
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.settings_mcp_control_center_mcp_server_internet_bridge),
+                    )
+                    val statusSummary =
+                        when (val st = status) {
+                            is McpRuntimeStatus.Running -> {
+                                if (st.scope == McpAccessScope.INTERNET_RELAY) {
+                                    stringResource(
+                                        R.string.settings_mcp_control_center_status_running_relay,
+                                        stringResource(st.scope.labelRes()),
+                                        McpBridgeService.localizedRelayStatusText(context, relayState),
+                                    )
+                                } else {
+                                    stringResource(
+                                        R.string.settings_mcp_control_center_status_running,
+                                        stringResource(st.scope.labelRes()),
+                                    )
+                                }
+                            }
+
+                            McpRuntimeStatus.Starting -> {
+                                stringResource(R.string.settings_mcp_control_center_status_starting)
+                            }
+
+                            is McpRuntimeStatus.Failed -> {
+                                stringResource(
+                                    R.string.settings_mcp_control_center_status_failed,
+                                    McpBridgeService.localizedFailureReason(context, st.reason),
+                                )
+                            }
+
+                            McpRuntimeStatus.Stopped -> {
+                                stringResource(R.string.settings_mcp_control_center_status_stopped)
+                            }
+                        }
+                    Text(
+                        text = statusSummary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (status is McpRuntimeStatus.Failed) contentCs.error else contentCs.onSurfaceVariant,
+                        modifier = (
+                            if (status is McpRuntimeStatus.Failed) {
+                                Modifier.linkpointAssertiveAlert()
+                            } else {
+                                Modifier.linkpointPoliteStatus()
+                            }
+                            ).testTag("mcp_server_status_text"),
+                    )
+                }
+            }
+
+            ThemedSwitchRow(
+                title = stringResource(R.string.shell_mcp_enable_server),
+                summary = stringResource(R.string.shell_mcp_enable_server_summary),
+                checked = isRunning,
+                onCheckedChange = { host.setMcpServerEnabled(it) },
+                modifier = Modifier.testTag("mcp_enable_switch"),
+            )
+
+            Text(
+                text = stringResource(R.string.settings_mcp_control_center_network_access_scope),
+                style = MaterialTheme.typography.labelMedium,
+                color = contentCs.onSurfaceVariant,
+            )
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+                horizontalSpacing = 6.dp,
+            ) {
+                for (scopeMode in McpAccessScope.entries) {
+                    val icon =
+                        when (scopeMode) {
+                            McpAccessScope.LOOPBACK -> LinkpointIcons.System.PermissionsShield
+                            McpAccessScope.LAN -> LinkpointIcons.System.Wifi
+                            McpAccessScope.REMOTE_PUBLIC -> LinkpointIcons.World.PublicGlobe
+                            McpAccessScope.INTERNET_RELAY -> LinkpointIcons.System.Cloud
+                        }
+                    ThemedChip(
+                        selected = accessScope == scopeMode,
+                        onClick = { host.setMcpAccessScope(scopeMode) },
+                        leadingIcon = {
+                            Icon(
+                                icon,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        },
+                        label = { Text(stringResource(scopeMode.labelRes())) },
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("mcp_scope_${scopeMode.name.lowercase()}"),
+                    )
+                }
+            }
+            Text(
+                text = stringResource(accessScope.summaryRes()),
+                style = MaterialTheme.typography.bodySmall,
+                color = contentCs.onSurfaceVariant,
+            )
+
+            if (accessScope == McpAccessScope.LAN ||
+                accessScope == McpAccessScope.REMOTE_PUBLIC ||
+                accessScope == McpAccessScope.INTERNET_RELAY
+            ) {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.CARD,
+                    containerColor = contentCs.opaqueContainerColors(ContainerTone.TERTIARY).container,
+                    contentColor = contentCs.opaqueContainerColors(ContainerTone.TERTIARY).content,
+                    shape = look.cardShape,
+                    useDefaultBorder = false,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text =
+                        stringResource(
+                            R.string.settings_mcp_control_center_internet_security_active_tls_https,
+                        ),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = contentCs.opaqueContainerColors(ContainerTone.TERTIARY).content,
+                        modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
+                    )
+                }
+            }
+
+            if (accessScope == McpAccessScope.REMOTE_PUBLIC) {
+                val validation = McpRelayProtocol.validatePublicEndpointUrl(publicUrlInput)
+                val isError = publicUrlInput.isNotBlank() && validation is McpUrlValidation.Invalid
+                ThemedTextField(
+                    value = publicUrlInput,
+                    onValueChange = onPublicUrlInputChange,
+                    label = {
+                        Text(
+                            stringResource(
+                                R.string.settings_mcp_control_center_public_https_url_tunnel_reverse,
+                            ),
+                        )
+                    },
+                    placeholder = {
+                        Text(
+                            stringResource(
+                                R.string.settings_mcp_control_center_https_linkpoint_mcp_example_com,
+                            ),
+                        )
+                    },
+                    singleLine = true,
+                    isError = isError,
+                    errorMessage = (validation as? McpUrlValidation.Invalid)
+                        ?.let { McpBridgeService.localizedUrlValidationReason(context, it) }
+                        ?.takeIf { isError },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    supportingText = {
+                        Text(
+                            when {
+                                publicUrlInput.isBlank() -> {
+                                    stringResource(R.string.shell_mcp_public_url_hint, port)
+                                }
+
+                                validation is McpUrlValidation.Invalid -> {
+                                    McpBridgeService.localizedUrlValidationReason(context, validation)
+                                }
+
+                                validation is McpUrlValidation.Valid -> {
+                                    stringResource(R.string.shell_mcp_allowlisted_host_active, validation.normalizedUrl)
+                                }
+
+                                else -> {
+                                    ""
+                                }
+                            },
+                        )
+                    },
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("mcp_public_url_input"),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    ThemedButton(
+                        onClick = {
+                            host.setMcpPublicEndpointUrl(publicUrlInput)
+                            onCopiedNotice(context.getString(R.string.settings_mcp_control_center_public_https_endpoint_updated_notice))
+                        },
+                        enabled = validation is McpUrlValidation.Valid,
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("mcp_apply_public_url_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Text(stringResource(R.string.settings_mcp_control_center_apply_public_url))
+                    }
+                }
+            }
+
+            if (accessScope == McpAccessScope.INTERNET_RELAY) {
+                val validation = McpRelayProtocol.validateRelayUrl(relayUrlInput)
+                val isError = relayUrlInput.isNotBlank() && validation is McpUrlValidation.Invalid
+                ThemedTextField(
+                    value = relayUrlInput,
+                    onValueChange = onRelayUrlInputChange,
+                    label = {
+                        Text(
+                            stringResource(
+                                R.string.settings_mcp_control_center_encrypted_relay_websocket_url_wss,
+                            ),
+                        )
+                    },
+                    placeholder = {
+                        Text(
+                            stringResource(R.string.settings_mcp_control_center_wss_relay_example_com_mcp),
+                        )
+                    },
+                    singleLine = true,
+                    isError = isError,
+                    errorMessage = (validation as? McpUrlValidation.Invalid)
+                        ?.let { McpBridgeService.localizedUrlValidationReason(context, it) }
+                        ?.takeIf { isError },
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    supportingText = {
+                        Text(
+                            when {
+                                relayUrlInput.isBlank() -> {
+                                    stringResource(R.string.shell_mcp_relay_url_hint)
+                                }
+
+                                validation is McpUrlValidation.Invalid -> {
+                                    McpBridgeService.localizedUrlValidationReason(context, validation)
+                                }
+
+                                else -> {
+                                    stringResource(
+                                        R.string.shell_mcp_relay_status_format,
+                                        McpBridgeService.localizedRelayStatusText(context, relayState),
+                                    )
+                                }
+                            },
+                        )
+                    },
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("mcp_relay_url_input"),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    ThemedButton(
+                        onClick = {
+                            host.setMcpRelayUrl(relayUrlInput)
+                            onCopiedNotice(context.getString(R.string.settings_mcp_control_center_wss_relay_url_updated_notice))
+                        },
+                        enabled = validation is McpUrlValidation.Valid,
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("mcp_apply_relay_url_button"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Text(stringResource(R.string.settings_mcp_control_center_apply_relay_url))
+                    }
+                }
+            }
+
+            ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+            Text(
+                text = stringResource(
+                    if (accessScope == McpAccessScope.INTERNET_RELAY) {
+                        R.string.shell_mcp_relay_endpoint_url
+                    } else {
+                        R.string.shell_mcp_endpoint_url
+                    },
+                ),
+                style = MaterialTheme.typography.labelMedium,
+                color = contentCs.onSurfaceVariant,
+            )
+            McpCodeBlockSurface {
+                Column(modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing), verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                    Text(
+                        text = primaryDisplayUrl,
+                        style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                    )
+                    if (running != null && running.localLoopbackUrl != primaryDisplayUrl) {
+                        Text(
+                            text =
+                            stringResource(
+                                R.string.settings_mcp_control_center_local_loopback,
+                                running.localLoopbackUrl,
+                            ),
+                            style =
+                            MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                            ),
+                            color = contentCs.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+
+            if (!tlsFingerprint.isNullOrBlank()) {
+                Text(
+                    text = stringResource(R.string.settings_mcp_control_center_tls_cert_fingerprint),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = contentCs.onSurfaceVariant,
+                )
+                McpCodeBlockSurface {
+                    Text(
+                        text = tlsFingerprint,
+                        style = MaterialTheme.typography.labelSmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                        modifier =
+                        Modifier
+                            .padding(LocalLinkpointDensity.current.listSpacing)
+                            .testTag("mcp_tls_fingerprint_text"),
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
+                    ThemedButton(
+                        onClick = { onCopyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_tls_fingerprint), tlsFingerprint, false) },
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("mcp_copy_tls_fingerprint_button"),
+                    ) {
+                        Icon(
+                            LinkpointIcons.Action.Copy,
+                            contentDescription = null,
+                            modifier = Modifier.size(16.dp),
+                        )
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                        Text(stringResource(R.string.settings_mcp_control_center_copy_tls_fingerprint))
+                    }
+                }
+            }
+
+            McpServerCredentialsAndActions(
+                host = host,
+                accessScope = accessScope,
+                relayUrlStored = relayUrlStored,
+                primaryDisplayUrl = primaryDisplayUrl,
+                token = token,
+                relayToken = relayToken,
+                tlsFingerprint = tlsFingerprint,
+                serverRunning = running != null,
+                showToken = showToken,
+                onToggleShowToken = onToggleShowToken,
+                onRequestRotateToken = onRequestRotateToken,
+                copiedNotice = copiedNotice,
+                onCopiedNotice = onCopiedNotice,
+                onCopyText = onCopyText,
+            )
+        }
+    }
+}
+
+@Composable
+private fun McpServerCredentialsAndActions(
+    host: ViewerHost,
+    accessScope: McpAccessScope,
+    relayUrlStored: String,
+    primaryDisplayUrl: String,
+    token: String,
+    relayToken: String,
+    tlsFingerprint: String?,
+    serverRunning: Boolean,
+    showToken: Boolean,
+    onToggleShowToken: () -> Unit,
+    onRequestRotateToken: () -> Unit,
+    copiedNotice: String?,
+    onCopiedNotice: (String) -> Unit,
+    onCopyText: (label: String, text: String, isSensitive: Boolean) -> Unit,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    val context = LocalContext.current
+
+    Text(
+        stringResource(R.string.settings_mcp_control_center_bearer_token_android_keystore),
+        style = MaterialTheme.typography.labelMedium,
+        color = contentCs.onSurfaceVariant,
+    )
+    val hiddenBearerTokenLabel = stringResource(R.string.settings_mcp_control_center_bearer_token_hidden_cd)
+    McpCodeBlockSurface {
+        Text(
+            text = if (showToken) token else "••••••••••••••••••••••••••••••••",
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+            modifier = Modifier
+                .padding(LocalLinkpointDensity.current.listSpacing)
+                .then(
+                    if (showToken) {
+                        Modifier
+                    } else {
+                        Modifier.semantics { contentDescription = hiddenBearerTokenLabel }
+                    },
+                )
+                .testTag("mcp_bearer_token_value"),
+        )
+    }
+
+    if (accessScope == McpAccessScope.INTERNET_RELAY) {
+        Text(
+            text = stringResource(R.string.settings_mcp_control_center_relay_registration_token),
+            style = MaterialTheme.typography.labelMedium,
+            color = contentCs.onSurfaceVariant,
+        )
+        val hiddenRelayTokenLabel = stringResource(R.string.settings_mcp_control_center_relay_token_hidden_cd)
+        McpCodeBlockSurface {
+            Text(
+                text = if (showToken) relayToken else "••••••••••••••••••••••••••••••••",
+                style = MaterialTheme.typography.bodySmall.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                modifier = Modifier
+                    .padding(LocalLinkpointDensity.current.listSpacing)
+                    .then(
+                        if (showToken) {
+                            Modifier
+                        } else {
+                            Modifier.semantics { contentDescription = hiddenRelayTokenLabel }
+                        },
+                    )
+                    .testTag("mcp_relay_token_value"),
+            )
+        }
+        Text(
+            text = stringResource(R.string.settings_mcp_control_center_relay_token_separation_note),
+            style = MaterialTheme.typography.labelSmall,
+            color = contentCs.onSurfaceVariant,
+        )
+        ThemedFlowActionRow {
+            ThemedButton(
+                onClick = { onCopyText(context.getString(R.string.settings_mcp_control_center_relay_registration_token), relayToken, true) },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("mcp_copy_relay_token_button"),
+            ) {
+                Icon(LinkpointIcons.System.AuthKey, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                Text(stringResource(R.string.settings_mcp_control_center_copy_relay_token))
+            }
+            ThemedButton(
+                onClick = {
+                    host.rotateMcpRelayToken()
+                    onCopiedNotice(context.getString(R.string.settings_mcp_control_center_relay_token_rotated_notice))
+                },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier =
+                Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("mcp_rotate_relay_token_button"),
+            ) {
+                Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                Text(stringResource(R.string.settings_mcp_control_center_rotate_relay_token))
+            }
+        }
+    }
+
+    var showMcpQrSheet by remember { mutableStateOf(false) }
+    var includeMcpQrSecrets by remember { mutableStateOf(false) }
+
+    fun buildClientConfigSnippet(): String = buildMcpClientConfigSnippet(accessScope, primaryDisplayUrl, token, relayToken, tlsFingerprint)
+
+    McpCopyConnectionBlockButton(
+        accessScope = accessScope,
+        relayUrlStored = relayUrlStored,
+        primaryDisplayUrl = primaryDisplayUrl,
+        token = token,
+        relayToken = relayToken,
+        tlsFingerprint = tlsFingerprint,
+        serverRunning = serverRunning,
+        onCopy = { label, text, sensitive -> onCopyText(label, text, sensitive) },
+    )
+
+    ThemedFlowActionRow {
+        ThemedButton(
+            onClick = {
+                includeMcpQrSecrets = false
+                showMcpQrSheet = true
+            },
+            modifier =
+            Modifier
+                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                .testTag("mcp_show_qr_button"),
+            variant = ThemedButtonVariant.TONAL,
+        ) {
+            Icon(LinkpointIcons.Action.QrCode, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+            Text(stringResource(R.string.qr_action_show))
+        }
+        ThemedButton(
+            onClick = { onCopyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_mcp_url), primaryDisplayUrl, false) },
+            modifier =
+            Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("mcp_copy_url_button"),
+            variant = ThemedButtonVariant.OUTLINED,
+        ) {
+            Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+            Text(stringResource(R.string.settings_mcp_control_center_copy_url))
+        }
+        ThemedButton(
+            onClick = { onCopyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_bearer_token), token, true) },
+            modifier =
+            Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("mcp_copy_token_button"),
+            variant = ThemedButtonVariant.OUTLINED,
+        ) {
+            Icon(LinkpointIcons.System.AuthKey, contentDescription = null, modifier = Modifier.size(16.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+            Text(stringResource(R.string.settings_mcp_control_center_copy_token))
+        }
+        ThemedButton(
+            onClick = { onCopyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_client_json), buildClientConfigSnippet(), true) },
+            modifier =
+            Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("mcp_copy_snippet_button"),
+            variant = ThemedButtonVariant.OUTLINED,
+        ) {
+            Text(stringResource(R.string.settings_mcp_control_center_copy_client_config))
+        }
+    }
+
+    if (showMcpQrSheet) {
+        val mcpTransport =
+            if (accessScope == McpAccessScope.INTERNET_RELAY) {
+                McpTransport.WEBSOCKET_RELAY
+            } else {
+                McpTransport.STREAMABLE_HTTP
+            }
+        val mcpQrPayload =
+            remember(
+                primaryDisplayUrl,
+                mcpTransport,
+                tlsFingerprint,
+                token,
+                relayToken,
+                includeMcpQrSecrets,
+            ) {
+                PairingPayloadCodec.encodeMcp(
+                    endpointUrl = primaryDisplayUrl,
+                    transport = mcpTransport,
+                    tlsFingerprintSha256 = tlsFingerprint,
+                    bearerToken = token,
+                    relayToken = if (accessScope == McpAccessScope.INTERNET_RELAY) relayToken else null,
+                    includeSecrets = includeMcpQrSecrets,
+                )
+            }
+        val mcpSummaryRows =
+            buildList {
+                add(QrSummaryRow(stringResource(R.string.qr_summary_endpoint), primaryDisplayUrl))
+                if (!tlsFingerprint.isNullOrBlank()) {
+                    add(QrSummaryRow(stringResource(R.string.qr_summary_tls), "SHA256: $tlsFingerprint"))
+                }
+            }
+        QrPairingSheet(
+            title = stringResource(R.string.qr_sheet_title_mcp),
+            qrPayload = mcpQrPayload,
+            summaryRows = mcpSummaryRows,
+            isSensitive = includeMcpQrSecrets,
+            copyActionLabel = stringResource(R.string.qr_copy_client_config),
+            onCopyClick = { onCopyText(context.getString(R.string.settings_mcp_control_center_clipboard_label_client_json), buildClientConfigSnippet(), true) },
+            onDismiss = {
+                includeMcpQrSecrets = false
+                showMcpQrSheet = false
+            },
+            showSecretsToggle = true,
+            includeSecretsChecked = includeMcpQrSecrets,
+            onIncludeSecretsChange = { includeMcpQrSecrets = it },
+        )
+    }
+
+    AdaptiveCompactActionRow(
+        spacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+        primaryAction = { buttonModifier ->
+            ThemedButton(
+                onClick = onToggleShowToken,
+                modifier = buttonModifier.testTag("mcp_reveal_token_button"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Icon(
+                    if (showToken) LinkpointIcons.Action.VisibilityOff else LinkpointIcons.Action.VisibilityOn,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                )
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                Text(stringResource(if (showToken) R.string.shell_mcp_hide_token else R.string.shell_mcp_reveal_token))
+            }
+        },
+        secondaryAction = { buttonModifier ->
+            ThemedButton(
+                onClick = onRequestRotateToken,
+                modifier = buttonModifier.testTag("mcp_rotate_token_button"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                Text(stringResource(R.string.settings_mcp_control_center_rotate_token))
+            }
+        },
+    )
+
+    copiedNotice?.let { msg ->
+        Text(
+            text = msg,
+            style = MaterialTheme.typography.labelMedium,
+            color = contentCs.primary,
+            modifier =
+            Modifier
+                .linkpointPoliteStatus(msg)
+                .testTag("mcp_server_copied_notice"),
+        )
+    }
+}
+
+@Composable
+private fun McpApprovalTimeoutCard(
+    approvalTimeoutMs: Long,
+    onSelectTimeout: (Long) -> Unit,
+) {
+    ThemedCard(
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        val frostedCs = MaterialTheme.colorScheme
+        Column(
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            ThemedSectionTitle(
+                title = stringResource(R.string.settings_mcp_control_center_approval_timeout_title),
+            )
+            Text(
+                text = stringResource(R.string.settings_mcp_control_center_approval_timeout_summary),
+                style = MaterialTheme.typography.bodySmall,
+                color = frostedCs.onSurfaceVariant,
+            )
+            ThemedFlowActionRow(
+                modifier = Modifier.selectableGroup(),
+            ) {
+                for (presetMs in McpPolicyController.APPROVAL_TIMEOUT_PRESETS_MS) {
+                    val seconds = presetMs / 1000L
+                    ThemedChip(
+                        selected = approvalTimeoutMs == presetMs,
+                        onClick = { onSelectTimeout(presetMs) },
+                        label = { Text("${seconds}s") },
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("mcp_approval_timeout_${seconds}s"),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun McpPermissionProfilesCard(
+    presetNotice: String?,
+    onApplyProfile: (McpPermissionProfile) -> Unit,
+) {
+    ThemedCard(
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        val innerCs = MaterialTheme.colorScheme
+        Column(
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            ThemedSectionTitle(
+                title = stringResource(R.string.settings_mcp_control_center_quick_permission_profiles),
+            )
+            Text(
+                text = stringResource(R.string.settings_mcp_control_center_switch_quickly_between_locked_down),
+                style = MaterialTheme.typography.bodySmall,
+                color = innerCs.onSurfaceVariant,
+            )
+            ThemedFlowActionRow {
+                for (profile in McpPermissionProfile.entries) {
+                    ThemedButton(
+                        onClick = { onApplyProfile(profile) },
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("mcp_profile_${profile.name.lowercase()}"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Text(stringResource(profile.labelRes()))
+                    }
+                }
+            }
+            presetNotice?.let { msg ->
+                Text(
+                    text = msg,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = innerCs.primary,
+                    modifier =
+                    Modifier
+                        .linkpointPoliteStatus(msg)
+                        .testTag("mcp_preset_confirmation_notice"),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun McpToolPermissionCard(
+    toolName: String,
+    toolTitle: String,
+    toolDescription: String,
+    toolCategory: McpToolCategory,
+    requireConfirmationFloor: Boolean,
+    currentPerm: McpToolPermission,
+    onSelectPermission: (McpToolPermission) -> Unit,
+) {
+    ThemedCard(
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        val surfaceCs = MaterialTheme.colorScheme
+        Column(
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+        ) {
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                title = {
+                    Text(
+                        text = toolTitle,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Medium,
+                    )
+                },
+                trailing = {
+                    Text(
+                        text = stringResource(toolCategory.labelRes()),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = surfaceCs.primary,
+                    )
+                },
+            )
+            Text(
+                text = toolDescription,
+                style = MaterialTheme.typography.bodySmall,
+                color = surfaceCs.onSurfaceVariant,
+            )
+            FlowRow(
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .selectableGroup(),
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+            ) {
+                for (perm in McpToolPermission.entries) {
+                    val disabledAllow = requireConfirmationFloor && perm == McpToolPermission.ALLOW
+                    ThemedEntityFilterChip(
+                        label = stringResource(perm.labelRes()),
+                        entityName = toolTitle,
+                        selected = currentPerm == perm,
+                        enabled = !disabledAllow,
+                        onClick = { onSelectPermission(perm) },
+                        modifier = Modifier.testTag("mcp_perm_${toolName}_${perm.name.lowercase()}"),
+                    )
+                }
+            }
+            if (requireConfirmationFloor) {
+                Text(
+                    text =
+                    stringResource(
+                        R.string.settings_mcp_control_center_safety_floor_world_building_tools,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = surfaceCs.tertiary,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun McpAuditEntryCard(entry: McpAuditEntry) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val toneColor =
+        when (entry.decision) {
+            McpAuditDecision.KILLED,
+            McpAuditDecision.DENIED_BY_USER,
+            McpAuditDecision.DENIED_BY_POLICY,
+            -> cs.error
+
+            McpAuditDecision.TIMED_OUT, McpAuditDecision.ERROR -> cs.tertiary
+
+            else -> cs.primary
+        }
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = cs.surfaceContainerLowest,
+        shape = look.cardShape,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        val sheetCs = MaterialTheme.colorScheme
+        Column(
+            modifier = Modifier.padding(LocalLinkpointDensity.current.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+        ) {
+            AdaptiveCompactEntityHeader(
+                horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
+                verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                title = {
+                    val auditTime = LocaleFormatters.formatLocalizedTime(entry.timestampMs)
+                    Text(
+                        text = "$auditTime · ${entry.event.localizedActionLabel()}",
+                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = LocalLinkpointLook.current.monoFontFamily),
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                },
+                trailing = {
+                    Text(
+                        text = stringResource(entry.decision.labelRes()),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = toneColor,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                },
+            )
+            Text(
+                text = "${entry.actor.localizedLabel()} — ${entry.event.localizedSummary()}",
+                style = MaterialTheme.typography.bodySmall,
+                color = sheetCs.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
 private fun QuickRoutinesMcpCard(host: ViewerHost) {
     ThemedCard(
         modifier = Modifier
@@ -1166,11 +1295,8 @@ private fun QuickRoutinesMcpCard(host: ViewerHost) {
         Column(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Text(
-                text = stringResource(R.string.quick_routines_section_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.semantics { heading() },
+            ThemedSectionTitle(
+                title = stringResource(R.string.quick_routines_section_title),
             )
             Text(
                 text = stringResource(R.string.quick_routines_mcp_card_summary),
@@ -1208,11 +1334,8 @@ private fun AppFunctionsControlCard(
                     Icon(LinkpointIcons.System.AutomationBot, contentDescription = null, tint = contentCs.primary)
                 },
                 title = {
-                    Text(
-                        text = stringResource(R.string.settings_mcp_appfunctions_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.semantics { heading() },
+                    ThemedSectionTitle(
+                        title = stringResource(R.string.settings_mcp_appfunctions_title),
                     )
                     val syncSummary = when {
                         killEngaged -> pluralStringResource(
@@ -1341,11 +1464,8 @@ private fun ExternalRoutineIntentCard(
         Column(
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Text(
-                text = stringResource(R.string.external_routine_intent_card_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.semantics { heading() },
+            ThemedSectionTitle(
+                title = stringResource(R.string.external_routine_intent_card_title),
             )
             Text(
                 text = stringResource(R.string.external_routine_intent_card_summary),
@@ -1554,18 +1674,15 @@ private fun McpKillSwitchCard(
                     tint = if (killEngaged) errorColors.content else contentCs.primary,
                 )
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(
+                    ThemedSectionTitle(
+                        title = stringResource(
                             if (killEngaged) {
                                 R.string.shell_mcp_emergency_kill_switch_engaged
                             } else {
                                 R.string.shell_mcp_agent_safety_kill_switch
                             },
                         ),
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = if (killEngaged) contentCs.onErrorContainer else contentCs.onSurface,
-                        modifier = Modifier.semantics { heading() },
+                        colorOverride = if (killEngaged) contentCs.onErrorContainer else null,
                     )
                     Text(
                         text = stringResource(

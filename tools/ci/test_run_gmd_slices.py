@@ -283,6 +283,425 @@ class RunGmdSlicesTest(unittest.TestCase):
             self.assertIn("STUB_REINSTALL_OK", combined_log)
             self.assertIn("STUB_GMD_SETUP_RETRY_OK", combined_log)
 
+    def test_pre_slice_cleanup_prevents_stale_and_prior_slice_contamination(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            junit_dir = tmp_path / "app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd"
+            html_dir = tmp_path / "app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd"
+            addl_dir = tmp_path / "app/build/outputs/managed_device_android_test_additional_output"
+            for directory, filename in (
+                (junit_dir, "TEST-stale.xml"),
+                (html_dir, "stale.html"),
+                (addl_dir, "stale.json"),
+            ):
+                directory.mkdir(parents=True, exist_ok=True)
+                (directory / filename).write_text("stale\n", encoding="utf-8")
+
+            observed_before_slice = tmp_path / "observed-before-slice.jsonl"
+            stub_gradlew = tmp_path / "gradlew"
+            _write_executable(
+                stub_gradlew,
+                "#!/usr/bin/env python3\n"
+                "import json, sys\n"
+                "from pathlib import Path\n"
+                "joined = ' '.join(sys.argv[1:])\n"
+                "if ':app:pixel6Api34AtdSetup' in joined:\n"
+                "    sys.exit(0)\n"
+                "junit_dir = Path('app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd')\n"
+                "html_dir = Path('app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd')\n"
+                "addl_dir = Path('app/build/outputs/managed_device_android_test_additional_output')\n"
+                "slice_name = 'unit' if 'unitTest' in joined else 'filament'\n"
+                "existing = {\n"
+                "    'slice': slice_name,\n"
+                "    'junit': sorted(p.name for p in junit_dir.rglob('*') if p.is_file()),\n"
+                "    'html': sorted(p.name for p in html_dir.rglob('*') if p.is_file()),\n"
+                "    'additional': sorted(p.name for p in addl_dir.rglob('*') if p.is_file()),\n"
+                "}\n"
+                f"with Path({str(observed_before_slice)!r}).open('a', encoding='utf-8') as fh:\n"
+                "    fh.write(json.dumps(existing) + '\\n')\n"
+                "if slice_name == 'unit':\n"
+                "    (junit_dir / 'TEST-unit.xml').write_text('<testsuite name=\"unit\"/>\\n', encoding='utf-8')\n"
+                "    (html_dir / 'unit.html').write_text('<html>unit</html>\\n', encoding='utf-8')\n"
+                "    (addl_dir / 'unit.json').write_text('{\"slice\": \"unit\"}\\n', encoding='utf-8')\n"
+                "    sys.exit(0)\n"
+                "# filament crashes before writing any AGP outputs.\n"
+                "sys.exit(137)\n",
+            )
+
+            old_cwd = Path.cwd()
+            os.chdir(tmp_path)
+            try:
+                rc = runner.main(
+                    [
+                        "--suite",
+                        "pss-soak",
+                        "--gradlew",
+                        str(stub_gradlew),
+                        "--logcat-script",
+                        str(tmp_path / "nonexistent-logcat.py"),
+                        "--zero-xml-retries",
+                        "0",
+                        "--slice",
+                        "unit=app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest#unitTest",
+                        "--slice",
+                        "filament=app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest#filamentTest",
+                    ]
+                )
+            finally:
+                os.chdir(old_cwd)
+
+            self.assertEqual(rc, 137)
+            observations = [
+                json.loads(line)
+                for line in observed_before_slice.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            self.assertEqual(len(observations), 2)
+            for obs in observations:
+                self.assertEqual(obs["junit"], [])
+                self.assertEqual(obs["html"], [])
+                self.assertEqual(obs["additional"], [])
+
+            filament_slice_dir = tmp_path / "build/reports/pss-soak-slices/filament"
+            self.assertEqual(list((filament_slice_dir / "junit").rglob("*")), [])
+            self.assertEqual(list((filament_slice_dir / "html").rglob("*")), [])
+            self.assertEqual(list((filament_slice_dir / "additional").rglob("*")), [])
+            filament_meta = json.loads((filament_slice_dir / "slice-result.json").read_text(encoding="utf-8"))
+            self.assertEqual(filament_meta["exitCode"], 137)
+            self.assertEqual(filament_meta["attempts"], 1)
+            self.assertEqual(filament_meta["junitXmlCount"], 0)
+
+            unit_meta = json.loads(
+                (tmp_path / "build/reports/pss-soak-slices/unit/slice-result.json").read_text(encoding="utf-8")
+            )
+            self.assertEqual(unit_meta["exitCode"], 0)
+            self.assertEqual(unit_meta["attempts"], 1)
+            self.assertEqual(unit_meta["junitXmlCount"], 1)
+
+    def test_logcat_collector_forwards_capture_tombstones_flag(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            collector_args_log = tmp_path / "collector-args.jsonl"
+
+            fake_adb = tmp_path / "fake_adb"
+            _write_executable(
+                fake_adb,
+                "#!/usr/bin/env python3\n"
+                "import sys, time\n"
+                "args = sys.argv[1:]\n"
+                "if args == ['devices']:\n"
+                "    print('List of devices attached')\n"
+                "    print('emulator-5554\\tdevice')\n"
+                "    sys.exit(0)\n"
+                "if len(args) >= 6 and args[0] == '-s' and args[2] == 'logcat' and args[3] == '-b':\n"
+                "    buf = args[4]\n"
+                "    if buf == 'crash':\n"
+                "        print('12-30 05:40:21.500  1234  1234 F DEBUG   : signal 11 (SIGSEGV)', flush=True)\n"
+                "    while True:\n"
+                "        time.sleep(0.05)\n"
+                "if len(args) >= 4 and args[0] == '-s' and args[2] == 'shell':\n"
+                "    if 'SYSTEM_TOMBSTONE' in args:\n"
+                "        print('Build fingerprint: fake-tombstone-backtrace', flush=True)\n"
+                "        sys.exit(0)\n"
+                "    print('tombstone_00', flush=True)\n"
+                "    sys.exit(0)\n"
+                "sys.exit(1)\n",
+            )
+
+            logcat_script = Path(__file__).resolve().parent / "capture_gmd_logcat_diagnostics.py"
+            wrapper_logcat = tmp_path / "wrap_logcat.py"
+            _write_executable(
+                wrapper_logcat,
+                "#!/usr/bin/env python3\n"
+                "import json, sys\n"
+                "from pathlib import Path\n"
+                f"with Path({str(collector_args_log)!r}).open('a', encoding='utf-8') as fh:\n"
+                "    fh.write(json.dumps(sys.argv[1:]) + '\\n')\n"
+                f"sys.path.insert(0, {str(logcat_script.parent)!r})\n"
+                "import capture_gmd_logcat_diagnostics as diag\n"
+                "raise SystemExit(diag.main(['--poll-interval', '0.05', *sys.argv[1:]]))\n",
+            )
+
+            stub_gradlew = tmp_path / "gradlew"
+            _write_executable(
+                stub_gradlew,
+                "#!/usr/bin/env python3\n"
+                "import sys, time\n"
+                "from pathlib import Path\n"
+                "joined = ' '.join(sys.argv[1:])\n"
+                "if ':app:pixel6Api34AtdSetup' in joined:\n"
+                "    sys.exit(0)\n"
+                "tombstones_f = Path('build/reports/pss-soak-slices/filament/diagnostics/tombstones.txt')\n"
+                "deadline = time.monotonic() + 5.0\n"
+                "while time.monotonic() < deadline:\n"
+                "    if tombstones_f.is_file() and tombstones_f.stat().st_size > 0:\n"
+                "        break\n"
+                "    time.sleep(0.05)\n"
+                "junit_dir = Path('app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd')\n"
+                "junit_dir.mkdir(parents=True, exist_ok=True)\n"
+                "(junit_dir / 'TEST-filament.xml').write_text('<testsuite name=\"filament\"/>\\n', encoding='utf-8')\n"
+                "sys.exit(0)\n",
+            )
+
+            old_cwd = Path.cwd()
+            os.chdir(tmp_path)
+            try:
+                rc = runner.main(
+                    [
+                        "--suite",
+                        "pss-soak",
+                        "--gradlew",
+                        str(stub_gradlew),
+                        "--logcat-script",
+                        str(wrapper_logcat),
+                        "--adb",
+                        str(fake_adb),
+                        "--slice",
+                        "filament=app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest#filamentTest",
+                    ]
+                )
+            finally:
+                os.chdir(old_cwd)
+
+            self.assertEqual(rc, 0)
+            recorded_args = [
+                json.loads(line)
+                for line in collector_args_log.read_text(encoding="utf-8").splitlines()
+                if line.strip()
+            ]
+            self.assertEqual(len(recorded_args), 1)
+            self.assertIn("--capture-tombstones", recorded_args[0])
+            tombstones_path = tmp_path / "build/reports/pss-soak-slices/filament/diagnostics/tombstones.txt"
+            self.assertTrue(tombstones_path.is_file())
+            self.assertIn("fake-tombstone-backtrace", tombstones_path.read_text(encoding="utf-8"))
+
+    def test_zero_xml_retry_recovers_and_archives_failed_attempt_diagnostics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            attempt_counter = tmp_path / "attempts.txt"
+
+            stub_logcat = tmp_path / "stub_logcat.py"
+            _write_executable(
+                stub_logcat,
+                "#!/usr/bin/env python3\n"
+                "import sys, time\n"
+                "from pathlib import Path\n"
+                "args = sys.argv[1:]\n"
+                "out_dir = Path(args[args.index('--output-dir') + 1])\n"
+                "out_dir.mkdir(parents=True, exist_ok=True)\n"
+                f"counter_path = Path({str(attempt_counter)!r})\n"
+                "attempt_num = int(counter_path.read_text()) if counter_path.is_file() else 0\n"
+                "(out_dir / 'logcat-crash.txt').write_text(f'crash-marker-before-attempt-{attempt_num + 1}\\n', encoding='utf-8')\n"
+                "while True:\n"
+                "    time.sleep(0.05)\n",
+            )
+
+            stub_gradlew = tmp_path / "gradlew"
+            _write_executable(
+                stub_gradlew,
+                "#!/usr/bin/env python3\n"
+                "import sys, time\n"
+                "from pathlib import Path\n"
+                "joined = ' '.join(sys.argv[1:])\n"
+                "if ':app:pixel6Api34AtdSetup' in joined:\n"
+                "    sys.exit(0)\n"
+                f"counter_path = Path({str(attempt_counter)!r})\n"
+                "count = int(counter_path.read_text()) if counter_path.is_file() else 0\n"
+                "count += 1\n"
+                "counter_path.write_text(str(count), encoding='utf-8')\n"
+                "diag_file = Path('build/reports/pss-soak-slices/filament/diagnostics/logcat-crash.txt')\n"
+                "deadline = time.monotonic() + 3.0\n"
+                "while time.monotonic() < deadline and not diag_file.is_file():\n"
+                "    time.sleep(0.05)\n"
+                "junit_dir = Path('app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd')\n"
+                "addl_dir = Path('app/build/outputs/managed_device_android_test_additional_output')\n"
+                "if count == 1:\n"
+                "    (addl_dir / 'progress.txt').write_text('teleport-cycle-3\\n', encoding='utf-8')\n"
+                "    print('TRANSIENT_ZERO_XML_CRASH_ATTEMPT_1', flush=True)\n"
+                "    sys.exit(137)\n"
+                "(junit_dir / 'TEST-filament.xml').write_text('<testsuite name=\"filament\"/>\\n', encoding='utf-8')\n"
+                "(addl_dir / 'soak-report.json').write_text('{\"ok\": true}\\n', encoding='utf-8')\n"
+                "print('RECOVERED_ATTEMPT_2', flush=True)\n"
+                "sys.exit(0)\n",
+            )
+
+            old_cwd = Path.cwd()
+            os.chdir(tmp_path)
+            try:
+                rc = runner.main(
+                    [
+                        "--suite",
+                        "pss-soak",
+                        "--gradlew",
+                        str(stub_gradlew),
+                        "--logcat-script",
+                        str(stub_logcat),
+                        "--slice",
+                        "filament=app.linkpoint.viewer.MultiTeleportPssSoakInstrumentationTest#filamentTest",
+                    ]
+                )
+            finally:
+                os.chdir(old_cwd)
+
+            self.assertEqual(rc, 0)
+            self.assertEqual(attempt_counter.read_text(encoding="utf-8").strip(), "2")
+
+            slice_dir = tmp_path / "build/reports/pss-soak-slices/filament"
+            meta = json.loads((slice_dir / "slice-result.json").read_text(encoding="utf-8"))
+            self.assertEqual(meta["exitCode"], 0)
+            self.assertEqual(meta["attempts"], 2)
+            self.assertEqual(meta["junitXmlCount"], 1)
+
+            # Attempt 1 logs, diagnostics, and progress marker must be archived under attempt-1/.
+            attempt1_dir = slice_dir / "attempt-1"
+            self.assertTrue((attempt1_dir / "gradle.log").is_file())
+            self.assertIn("TRANSIENT_ZERO_XML_CRASH_ATTEMPT_1", (attempt1_dir / "gradle.log").read_text(encoding="utf-8"))
+            self.assertTrue((attempt1_dir / "diagnostics/logcat-crash.txt").is_file())
+            self.assertIn("teleport-cycle-3", (attempt1_dir / "additional/progress.txt").read_text(encoding="utf-8"))
+
+            # Final slice directory and rehydrated AGP paths must reflect attempt 2 cleanly.
+            self.assertIn("RECOVERED_ATTEMPT_2", (slice_dir / "gradle.log").read_text(encoding="utf-8"))
+            self.assertFalse((slice_dir / "additional/progress.txt").exists())
+            self.assertTrue((slice_dir / "additional/soak-report.json").is_file())
+            self.assertTrue(
+                (
+                    tmp_path
+                    / "app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/filament/TEST-filament.xml"
+                ).is_file()
+            )
+
+    def test_zero_xml_retry_exhaustion_preserves_attempts_and_returns_nonzero(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            attempt_counter = tmp_path / "attempts.txt"
+
+            stub_gradlew = tmp_path / "gradlew"
+            _write_executable(
+                stub_gradlew,
+                "#!/usr/bin/env python3\n"
+                "import sys\n"
+                "from pathlib import Path\n"
+                "joined = ' '.join(sys.argv[1:])\n"
+                "if ':app:pixel6Api34AtdSetup' in joined:\n"
+                "    sys.exit(0)\n"
+                f"counter_path = Path({str(attempt_counter)!r})\n"
+                "count = int(counter_path.read_text()) if counter_path.is_file() else 0\n"
+                "count += 1\n"
+                "counter_path.write_text(str(count), encoding='utf-8')\n"
+                "print(f'PERSISTENT_ZERO_XML_CRASH_{count}', flush=True)\n"
+                "sys.exit(1)\n",
+            )
+
+            old_cwd = Path.cwd()
+            os.chdir(tmp_path)
+            try:
+                rc = runner.main(
+                    [
+                        "--suite",
+                        "thermal-stability",
+                        "--gradlew",
+                        str(stub_gradlew),
+                        "--logcat-script",
+                        str(tmp_path / "nonexistent-logcat.py"),
+                        "--zero-xml-retries",
+                        "1",
+                        "--slice",
+                        "filament=app.linkpoint.viewer.ThermalStabilityInstrumentationTest#filamentTest",
+                    ]
+                )
+            finally:
+                os.chdir(old_cwd)
+
+            self.assertEqual(rc, 1)
+            self.assertEqual(attempt_counter.read_text(encoding="utf-8").strip(), "2")
+
+            slice_dir = tmp_path / "build/reports/thermal-stability-slices/filament"
+            meta = json.loads((slice_dir / "slice-result.json").read_text(encoding="utf-8"))
+            self.assertEqual(meta["exitCode"], 1)
+            self.assertEqual(meta["attempts"], 2)
+            self.assertEqual(meta["junitXmlCount"], 0)
+            self.assertIn(
+                "PERSISTENT_ZERO_XML_CRASH_1",
+                (slice_dir / "attempt-1/gradle.log").read_text(encoding="utf-8"),
+            )
+            self.assertIn(
+                "PERSISTENT_ZERO_XML_CRASH_2",
+                (slice_dir / "gradle.log").read_text(encoding="utf-8"),
+            )
+
+    def test_nonzero_exit_with_junit_xml_failure_does_not_retry(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            attempt_counter = tmp_path / "attempts.txt"
+
+            stub_gradlew = tmp_path / "gradlew"
+            _write_executable(
+                stub_gradlew,
+                "#!/usr/bin/env python3\n"
+                "import sys\n"
+                "from pathlib import Path\n"
+                "joined = ' '.join(sys.argv[1:])\n"
+                "if ':app:pixel6Api34AtdSetup' in joined:\n"
+                "    sys.exit(0)\n"
+                f"counter_path = Path({str(attempt_counter)!r})\n"
+                "count = int(counter_path.read_text()) if counter_path.is_file() else 0\n"
+                "count += 1\n"
+                "counter_path.write_text(str(count), encoding='utf-8')\n"
+                "junit_dir = Path('app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd')\n"
+                "junit_dir.mkdir(parents=True, exist_ok=True)\n"
+                "(junit_dir / 'TEST-filament.xml').write_text(\n"
+                "    '<testsuite name=\"filament\" tests=\"1\" failures=\"1\">'\n"
+                "    '<testcase name=\"filamentTest\"><failure message=\"assertion failed\"/></testcase>'\n"
+                "    '</testsuite>\\n',\n"
+                "    encoding='utf-8',\n"
+                ")\n"
+                "print('ASSERTION_REGRESSION', flush=True)\n"
+                "sys.exit(1)\n",
+            )
+
+            old_cwd = Path.cwd()
+            os.chdir(tmp_path)
+            try:
+                rc = runner.main(
+                    [
+                        "--suite",
+                        "thermal-stability",
+                        "--gradlew",
+                        str(stub_gradlew),
+                        "--logcat-script",
+                        str(tmp_path / "nonexistent-logcat.py"),
+                        "--zero-xml-retries",
+                        "2",
+                        "--slice",
+                        "filament=app.linkpoint.viewer.ThermalStabilityInstrumentationTest#filamentTest",
+                    ]
+                )
+            finally:
+                os.chdir(old_cwd)
+
+            self.assertEqual(rc, 1)
+            self.assertEqual(attempt_counter.read_text(encoding="utf-8").strip(), "1")
+
+            slice_dir = tmp_path / "build/reports/thermal-stability-slices/filament"
+            self.assertFalse((slice_dir / "attempt-1").exists())
+            meta = json.loads((slice_dir / "slice-result.json").read_text(encoding="utf-8"))
+            self.assertEqual(meta["exitCode"], 1)
+            self.assertEqual(meta["attempts"], 1)
+            self.assertEqual(meta["junitXmlCount"], 1)
+
+    def test_negative_zero_xml_retries_is_rejected(self) -> None:
+        rc = runner.main(
+            [
+                "--suite",
+                "pss-soak",
+                "--zero-xml-retries",
+                "-1",
+                "--slice",
+                "unit=app.linkpoint.viewer.Foo#bar",
+            ]
+        )
+        self.assertEqual(rc, 2)
+
 
 if __name__ == "__main__":
     unittest.main()

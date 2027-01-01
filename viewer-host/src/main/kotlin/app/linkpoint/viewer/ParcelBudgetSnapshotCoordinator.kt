@@ -5,6 +5,7 @@ import app.linkpoint.core.model.LandResourcesReport
 import app.linkpoint.core.model.ParcelBudgetScope
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.net.GridCapabilityProfile
 import app.linkpoint.core.scene.ParcelBudgetAggregator
 import app.linkpoint.core.scene.ParcelBudgetMetric
 import app.linkpoint.core.scene.ParcelBudgetSnapshot
@@ -81,6 +82,7 @@ class ParcelBudgetSnapshotCoordinator internal constructor(
     private val currentScopeProvider: () -> ParcelBudgetScope?,
     private val referencePosProvider: () -> Vec3?,
     private val residentTextureBytesLookup: (UUID) -> Long?,
+    gridCapabilityProfileFlow: StateFlow<GridCapabilityProfile> = MutableStateFlow(GridCapabilityProfile()),
     computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val debounceMs: Long = DEFAULT_DEBOUNCE_MS,
     private val fallbackRefreshIntervalMs: Long = DEFAULT_FALLBACK_REFRESH_INTERVAL_MS,
@@ -112,7 +114,8 @@ class ParcelBudgetSnapshotCoordinator internal constructor(
         parcelFlow,
         agentPositionFlow,
         parcelPropertiesRevisionFlow,
-    ) { _, _, _, _, _ ->
+        gridCapabilityProfileFlow,
+    ) { _ ->
         currentScopeProvider()
     }.distinctUntilChanged()
 

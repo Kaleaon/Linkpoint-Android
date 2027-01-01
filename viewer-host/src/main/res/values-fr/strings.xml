@@ -389,6 +389,7 @@
     <string name="shell_subview_offline_grid_status">Statut</string>
     <string name="shell_subview_outfits_appearance_short">APPA</string>
     <string name="shell_subview_parcel_access_short">ACCÈS</string>
+    <string name="shell_subview_parcel_environment_short">ENVIR</string>
     <string name="shell_subview_parcel_estate_short">DOM</string>
     <string name="shell_subview_parcel_experiences_short">EXPÉR</string>
     <string name="shell_subview_parcel_general_short">GÉN</string>

@@ -526,4 +526,39 @@ class AppearanceLivePreviewCardBorderTest {
             ),
         )
     }
+
+    @Test
+    fun skeuomorphInnerPreviewContainerIsOpaqueInNormalAndHighContrastModes() {
+        val palette = Palettes.byKey("ink")
+        for (highContrast in listOf(false, true)) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH, highContrast = highContrast)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.SKEUOMORPH, highContrast = highContrast)
+            val look = LookResolver.resolve(LayoutPacks.SKEUOMORPH, cs, extra, highContrast = highContrast)
+
+            assertEquals(PreviewCardChrome.SKEUOMORPH_TACTILE, look.previewCardChrome)
+
+            val innerContainer = previewCardInnerContainerColor(
+                useEditorialInkRules = false,
+                colorScheme = cs,
+                previewCardChrome = look.previewCardChrome,
+                highContrast = highContrast,
+            )
+            assertEquals(cs.surfaceBright, innerContainer)
+            assertEquals(1f, innerContainer.alpha, 0.0001f)
+
+            val innerBorder = requireNotNull(
+                previewCardInnerBorder(
+                    useEditorialInkRules = false,
+                    previewLook = look,
+                    colorScheme = cs,
+                ),
+            )
+            val borderColor = (innerBorder.brush as SolidColor).value
+            val minContrast = ColorContrast.chromeFloor(highContrast)
+            assertTrue(
+                "Expected Skeuomorph (highContrast=$highContrast) inner border contrast >= $minContrast",
+                ColorContrast.compositedContrastRatio(borderColor, innerContainer) >= minContrast - 0.01,
+            )
+        }
+    }
 }

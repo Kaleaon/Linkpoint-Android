@@ -907,14 +907,14 @@ object FrostedCalibrationScanner {
         return lambdas
     }
 
-    private data class FunctionSpan(
+    internal data class FunctionSpan(
         val name: String,
         val receiverType: String?,
         val bodyStart: Int,
         val bodyEnd: Int,
     )
 
-    private fun extractTopLevelFunctions(sanitized: String): List<FunctionSpan> {
+    internal fun extractTopLevelFunctions(sanitized: String): List<FunctionSpan> {
         val spans = mutableListOf<FunctionSpan>()
         val n = sanitized.length
         for (match in FUN_DECL_REGEX.findAll(sanitized)) {
@@ -970,7 +970,7 @@ object FrostedCalibrationScanner {
         return -1
     }
 
-    private fun maskCommentsAndStrings(source: String): String {
+    internal fun maskCommentsAndStrings(source: String): String {
         val out = StringBuilder(source.length)
         val n = source.length
         var i = 0
@@ -1056,7 +1056,7 @@ object FrostedCalibrationScanner {
         return out.toString()
     }
 
-    private fun countNewlinesBefore(
+    internal fun countNewlinesBefore(
         text: String,
         offset: Int,
     ): Int {

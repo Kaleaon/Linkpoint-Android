@@ -190,6 +190,7 @@
     <string name="enum_palette_family_metal_jewel">معدن وجوهرة</string>
     <string name="enum_palette_family_terminal_neon">طرفية ونيون</string>
     <string name="enum_parcel_admin_tab_access">الوصول والإرجاع</string>
+    <string name="enum_parcel_admin_tab_environment">البيئة</string>
     <string name="enum_parcel_admin_tab_estate">الأرض والعقار</string>
     <string name="enum_parcel_admin_tab_experiences">التجارب</string>
     <string name="enum_parcel_admin_tab_general">عام</string>

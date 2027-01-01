@@ -1375,6 +1375,7 @@ fun <T : Any> PersonaOptionPickerDialog(
         title = title,
         onDismissRequest = onDismiss,
         scrollableBody = false,
+        compactBodyHeaderReserve = 96.dp,
         modifier = Modifier.testTag(dialogTestTag),
         confirmButton = {
             ThemedButton(

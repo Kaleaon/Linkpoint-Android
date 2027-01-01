@@ -38,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
@@ -51,8 +52,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.BlockKeypadDialog
-import app.linkpoint.viewer.ui.components.BlockKeypadUnitPosition
+import app.linkpoint.viewer.ui.components.BuyLindenSheet
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
@@ -179,18 +179,19 @@ internal fun rememberReceiptLabels(): ReceiptLabels = ReceiptLabels(
     statusFailed = stringResource(R.string.commerce_payment_status_failed),
 )
 
+internal data class TransactionsPortalUrls(
+    val buyCurrencyUrl: String?,
+    val transactionHistoryUrl: String?,
+) {
+    val hasAnyPortal: Boolean
+        get() = buyCurrencyUrl != null || transactionHistoryUrl != null
+}
+
 internal object TransactionsLogic {
-    const val LINDEX_BUY_URL = "https://secondlife.com/my/lindex/buy.php"
-    val LINDEX_PACKAGE_AMOUNTS: List<Int> = listOf(1000, 2500)
-    val LINDEX_BUY_PRESETS: List<Int> = listOf(500, 1000, 2500, 5000)
-
-    /**
-     * Local LindeX benchmark rate (`~248.5 L$/USD`) used solely for clearly labeled approximate
-     * USD readouts without making network exchange-rate calls.
-     */
-    const val LINDEX_BENCHMARK_LINDEN_PER_USD = 248.5
-
-    fun approximateUsd(lindenAmount: Int): Double = lindenAmount.toDouble() / LINDEX_BENCHMARK_LINDEN_PER_USD
+    fun resolvePortalUrls(grid: Grid): TransactionsPortalUrls = TransactionsPortalUrls(
+        buyCurrencyUrl = BuyLandModalDefaults.validatedHttpsUrl(grid.buyCurrencyUrl),
+        transactionHistoryUrl = BuyLandModalDefaults.validatedHttpsUrl(grid.transactionHistoryUrl),
+    )
 
     private val csvFileDateFmt: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT)
@@ -528,9 +529,10 @@ internal object TransactionsLogic {
 }
 
 /**
- * Dedicated resident-facing L$ Transactions screen showing live L$ balance, `Send L$` / `Buy L$`
- * actions, `All`/`Payments`/`Receipts` sub-view filtering, session inflow/outflow summary,
- * search filtering, and itemized transaction receipt inspection.
+ * Dedicated resident-facing L$ Transactions screen showing live L$ balance, `Send L$` and
+ * grid-scoped web portal actions (`Buy L$` / `Web History`), `All`/`Payments`/`Receipts`
+ * sub-view filtering, session inflow/outflow summary, search filtering, and itemized
+ * transaction receipt inspection.
  */
 @Composable
 fun TransactionsScreen(
@@ -547,9 +549,16 @@ fun TransactionsScreen(
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val balance by session.balance.collectAsStateWithLifecycle()
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
+    val activeGrid = remember(host.prefs.gridKey, customGrids) {
+        Grid.byKey(host.prefs.gridKey, customGrids)
+    }
     val notices by rememberHydratedLindenLedgerEntries(host.lindenLedger)
     val sessionNoticeIds by host.lindenLedger.currentSessionNoticeIds.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
+    val portalUrls = remember(activeGrid) {
+        TransactionsLogic.resolvePortalUrls(activeGrid)
+    }
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_TRANSACTIONS] ?: "all"
     var activeWindow by remember { mutableStateOf(TransactionsTimeWindow.ALL) }
@@ -559,7 +568,6 @@ fun TransactionsScreen(
     var showGuardrailsDialog by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
     var showBuyLindenSheet by rememberSaveable { mutableStateOf(false) }
-    var showBuyLindenKeypad by rememberSaveable { mutableStateOf(false) }
     var selectedReceipt by remember { mutableStateOf<PaymentNotice?>(null) }
     var statusBanner by remember { mutableStateOf<TransactionsStatusBanner?>(null) }
     val splitSelection = LocalNonWorldSplitSelection.current
@@ -613,10 +621,30 @@ fun TransactionsScreen(
     )
     val summaryCopiedText = stringResource(R.string.transactions_summary_copied)
 
-    val lindexErrorText = stringResource(R.string.transactions_buy_lindex_error)
+    val buyPortalLaunchedText = stringResource(R.string.transactions_buy_portal_launched, activeGrid.label)
+    val buyPortalErrorText = stringResource(R.string.transactions_buy_portal_error)
+    val webHistoryLaunchedText = stringResource(R.string.transactions_web_history_launched, activeGrid.label)
+    val webHistoryErrorText = stringResource(R.string.transactions_web_history_error)
+    val portalDisclosure = if (portalUrls.hasAnyPortal) {
+        stringResource(R.string.transactions_portal_disclosure_available)
+    } else {
+        stringResource(R.string.transactions_portal_disclosure_unavailable)
+    }
     val receiptCopiedText = stringResource(R.string.transactions_receipt_copied)
     val clearDoneText = stringResource(R.string.transactions_clear_history_done)
     val guardrailsSavedText = stringResource(R.string.transactions_guardrails_saved)
+
+    fun launchPortalUrl(
+        url: String,
+        successMessage: String,
+        errorMessage: String,
+    ) {
+        val opened = launchValidatedHttpsUrl(ctx, url)
+        statusBanner = TransactionsStatusBanner(
+            message = if (opened) successMessage else errorMessage,
+            isError = !opened,
+        )
+    }
 
     val exportCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv"),
@@ -730,7 +758,18 @@ fun TransactionsScreen(
                             }
                         },
                         onSendLinden = { showRecipientPicker = true },
-                        onBuyLinden = { showBuyLindenSheet = true },
+                        onBuyLinden = if (activeGrid.helperUri.isNotBlank()) {
+                            { showBuyLindenSheet = true }
+                        } else {
+                            portalUrls.buyCurrencyUrl?.let { url ->
+                                { launchPortalUrl(url, buyPortalLaunchedText, buyPortalErrorText) }
+                            }
+                        },
+                        onWebHistory = portalUrls.transactionHistoryUrl?.let { url ->
+                            { launchPortalUrl(url, webHistoryLaunchedText, webHistoryErrorText) }
+                        },
+                        portalDisclosure = portalDisclosure,
+                        hasWebPortal = portalUrls.hasAnyPortal,
                         onExportCsv = {
                             val _ = exportCsvLauncher.safeLaunch(TransactionsLogic.defaultCsvFilename()) {
                                 statusBanner = TransactionsStatusBanner(
@@ -865,52 +904,25 @@ fun TransactionsScreen(
         }
     }
 
-    fun launchLindexCheckout(amountLinden: Int) {
-        val formattedAmount = LocaleFormatters.formatLinden(amountLinden)
-        val opened = launchValidatedHttpsUrl(ctx, TransactionsLogic.LINDEX_BUY_URL)
-        statusBanner = if (opened) {
-            TransactionsStatusBanner(
-                message = ctx.getString(R.string.transactions_buy_lindex_launched, formattedAmount),
-                isError = false,
-            )
-        } else {
-            TransactionsStatusBanner(
-                message = lindexErrorText,
-                isError = true,
-            )
-        }
-    }
-
     if (showBuyLindenSheet) {
-        LindeXBuyPackageDialog(
-            onSelectPackage = { amount ->
-                showBuyLindenSheet = false
-                launchLindexCheckout(amount)
-            },
-            onSelectCustomAmount = {
-                showBuyLindenSheet = false
-                showBuyLindenKeypad = true
-            },
+        BuyLindenSheet(
+            activeGrid = activeGrid,
+            currentBalance = balance,
+            session = session,
             onDismiss = { showBuyLindenSheet = false },
-        )
-    }
-
-    if (showBuyLindenKeypad) {
-        BlockKeypadDialog(
-            title = stringResource(R.string.transactions_buy_linden_title),
-            subtitle = stringResource(R.string.transactions_buy_linden_keypad_subtitle),
-            unit = "L$",
-            unitPosition = BlockKeypadUnitPosition.PREFIX,
-            minValue = 1,
-            maxValue = null,
-            presets = TransactionsLogic.LINDEX_BUY_PRESETS,
-            confirmLabel = stringResource(R.string.transactions_buy_linden_open_lindex),
-            presetPrefix = "+",
-            onConfirm = { amount ->
-                showBuyLindenKeypad = false
-                launchLindexCheckout(amount)
+            onPurchaseSuccess = { purchasedLinden ->
+                showBuyLindenSheet = false
+                statusBanner = TransactionsStatusBanner(
+                    message = ctx.getString(
+                        app.linkpoint.viewer.uicomponents.R.string.buy_linden_purchase_success,
+                        LocaleFormatters.formatLinden(purchasedLinden),
+                    ),
+                    isError = false,
+                )
+                val _ = runConnectedSessionAction(session) {
+                    session.refreshBalance()
+                }
             },
-            onDismiss = { showBuyLindenKeypad = false },
         )
     }
 
@@ -945,7 +957,7 @@ fun TransactionsScreen(
         ThemedAlertDialog(
             onDismissRequest = { showClearConfirm = false },
             icon = { Icon(LinkpointIcons.Action.ClearList, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text(stringResource(R.string.transactions_clear_history_title)) },
+            title = stringResource(R.string.transactions_clear_history_title),
             text = { Text(stringResource(R.string.transactions_clear_history_message)) },
             confirmButton = {
                 val contentCs = MaterialTheme.colorScheme
@@ -991,7 +1003,7 @@ fun TransactionsScreen(
         ThemedAlertDialog(
             onDismissRequest = { selectedReceipt = null },
             icon = { Icon(LinkpointIcons.World.TransactionReceipt, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text(stringResource(R.string.transactions_receipt_title)) },
+            title = stringResource(R.string.transactions_receipt_title),
             text = {
                 val frostedCs = MaterialTheme.colorScheme
                 ThemedCard(

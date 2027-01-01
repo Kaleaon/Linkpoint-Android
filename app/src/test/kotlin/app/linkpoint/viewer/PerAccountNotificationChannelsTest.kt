@@ -1,7 +1,6 @@
 package app.linkpoint.viewer
 
 import android.Manifest
-import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
@@ -98,7 +97,7 @@ class PerAccountNotificationChannelsTest {
 
     @Test
     fun postingConversationRoutesPrimaryAndCompanionAlertsToAccountScopedChannel() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
+        val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
         Shadows.shadowOf(app).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
         val context: Context = app
         val prefs = Prefs(context)

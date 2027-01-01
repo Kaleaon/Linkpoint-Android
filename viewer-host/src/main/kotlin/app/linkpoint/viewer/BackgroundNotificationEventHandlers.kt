@@ -554,18 +554,27 @@ internal fun BackgroundNotificationManager.onCompanionGroupNoticeImpl(
     companionResidentName: String,
     notice: GroupNotice,
 ) {
+    val nowMs = clock()
+    flushPendingGroupDigests(nowMs)
     if (appInForeground.value) return
-    if (companionFilterPolicy.isGroupMuted(accountScope, notice.groupId, clock())) return
-    if (notice.groupId in companionFilterPolicy.mutedIds(accountScope)) return
-    val classification = AlertEventClassifier.classifyGroupNotice(
-        notice = notice,
-        keywordMatcher = companionFilterPolicy.keywordMatcher(accountScope),
-    ) ?: return
-    val isKeywordMatch = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
-    if (!isKeywordMatch && !notifyGroupChat.value) return
-    if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
-    val senderId = classification.senderId
-    if (senderId != null && senderId in companionFilterPolicy.mutedIds(accountScope)) return
+    if (companionFilterPolicy.isGroupMuted(accountScope, notice.groupId, nowMs)) return
+    val mutedIds = companionFilterPolicy.mutedIds(accountScope)
+    if (notice.groupId in mutedIds) return
+    val rule = companionFilterPolicy.groupNotificationRule(accountScope, notice.groupId, nowMs)
+    val keywordMatcher = companionFilterPolicy.keywordMatcher(accountScope)
+    val policyDecision = GroupNotificationPolicyEvaluator.evaluate(
+        text = "${notice.subject} ${notice.body}".trim(),
+        rule = rule,
+        isUntilRelogSnoozed = companionFilterPolicy.isGroupUntilRelogSnoozed(accountScope, notice.groupId),
+        nowMs = nowMs,
+        localTime = localTimeProvider(nowMs),
+        globalKeywordMatcher = keywordMatcher,
+        avatarName = companionFilterPolicy.avatarName(accountScope)
+            ?: companionResidentName.takeIf { it.isNotBlank() },
+    )
+    if (!policyDecision.shouldAlertImmediately && !policyDecision.shouldQueueDigest) return
+    if (!policyDecision.isCritical && !notifyGroupChat.value) return
+    if (companionFilterPolicy.isDoNotDisturb(accountScope)) return
     val strings = stringsProvider()
     val privacyShieldActive = isPrivacyShieldActive()
     val showNames = canShowNames()
@@ -586,27 +595,59 @@ internal fun BackgroundNotificationManager.onCompanionGroupNoticeImpl(
         formatGroupNoticeLine(notice, strings)
     }
     val convoKey = companionGroupNoticeKey(accountScope, notice.groupId)
+    val timestampMs = notice.timestampMs.takeIf { it > 0L } ?: nowMs
+    val deepLink = NotificationDeepLink(
+        destination = NotificationDestination.ALT_MONITOR,
+        targetId = notice.groupId,
+        displayName = companionResidentName,
+        showNotices = true,
+    )
+    val lineText = if (privacyShieldActive) noticeBody else "$sender: $noticeBody"
+    val entryKey = "companion:$accountScope:${groupNoticeKey(notice)}"
+    if (policyDecision.shouldQueueDigest) {
+        enqueueGroupDigestEntry(
+            entry = BackgroundNotificationManager.PendingGroupDigestEntry(
+                groupId = notice.groupId,
+                cleanGroup = title,
+                senderName = null,
+                lineText = lineText,
+                timestampMs = timestampMs,
+                deepLink = deepLink,
+                entryKey = entryKey,
+                allowReply = false,
+                isOpenInBubble = false,
+                accountScope = accountScope,
+            ),
+            rule = rule,
+            nowMs = nowMs,
+        )
+        return
+    }
+    val classification = AlertEventClassifier.classifyGroupNotice(
+        notice = notice,
+        keywordMatcher = keywordMatcher,
+        policyDecision = policyDecision,
+    ) ?: return
+    if (classification.respectDoNotDisturb && companionFilterPolicy.isDoNotDisturb(accountScope)) return
+    val senderId = classification.senderId
+    if (senderId != null && senderId in mutedIds) return
+    val isCritical = classification.backgroundChannel == AlertBackgroundChannel.KEYWORD_ALERTS
     val snapshot = store.appendMessage(
         conversationKey = convoKey,
         baseChannel = BackgroundNotificationChannel.GROUP_CHAT,
         deliveryChannel = classification.backgroundChannel.toNotificationChannel(),
         title = title,
-        lineText = if (privacyShieldActive) noticeBody else "$sender: $noticeBody",
-        timestampMs = notice.timestampMs.takeIf { it > 0L } ?: clock(),
-        deepLink = NotificationDeepLink(
-            destination = NotificationDestination.ALT_MONITOR,
-            targetId = notice.groupId,
-            displayName = companionResidentName,
-            showNotices = true,
-        ),
-        entryKey = "companion:$accountScope:${groupNoticeKey(notice)}",
+        lineText = lineText,
+        timestampMs = timestampMs,
+        deepLink = deepLink,
+        entryKey = entryKey,
     ) ?: return
     postIncomingConversation(
         snapshot = snapshot.copy(
             allowReply = false,
             accountScope = companionNotificationScopeResolver(accountScope),
         ),
-        bypassCooldown = isKeywordMatch,
+        bypassCooldown = isCritical,
     )
     syncSummary()
 }
@@ -783,6 +824,7 @@ internal fun BackgroundNotificationManager.onCompanionDisconnectAlertImpl(
 }
 
 internal fun BackgroundNotificationManager.clearCompanionNotificationsImpl(accountScope: String) {
+    clearPendingCompanionGroupDigests(accountScope)
     val prefix = companionPrefix(accountScope)
     val idsToCancel = store.clearConversationsWithPrefix(prefix)
     synchronized(seenWorldAlertKeys) {

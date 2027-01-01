@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -40,6 +39,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ObjectPayPrice
 import app.linkpoint.core.model.PaymentSubmissionResult
 import app.linkpoint.core.model.PaymentValidationResult
@@ -61,6 +61,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AccountRoleBadgePill
 import app.linkpoint.viewer.ui.components.BlockKeypadDialog
 import app.linkpoint.viewer.ui.components.BlockKeypadUnitPosition
+import app.linkpoint.viewer.ui.components.BuyLindenSheet
+import app.linkpoint.viewer.ui.components.BuyLindenSheetLogic
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -101,6 +103,7 @@ internal class LindenPaymentModalState(
     val biometricPaymentEnabled: Boolean,
     val biometricPaymentThreshold: Int,
     val spendGuardrails: LindenSpendGuardrailConfig,
+    val activeGrid: Grid,
     val buyCurrencyUrl: String?,
     val targetKey: String,
     val biometricAttemptGuard: BiometricPaymentAttemptGuard,
@@ -155,6 +158,8 @@ internal class LindenPaymentModalState(
     val setShowDiscardConfirm: (Boolean) -> Unit,
     val getShowCustomAmountKeypad: () -> Boolean,
     val setShowCustomAmountKeypad: (Boolean) -> Unit,
+    val getShowBuyLindenSheet: () -> Boolean,
+    val setShowBuyLindenSheet: (Boolean) -> Unit,
     val getNameLookupTimedOut: () -> Boolean,
     val setNameLookupTimedOut: (Boolean) -> Unit,
 ) {
@@ -192,6 +197,8 @@ internal class LindenPaymentModalState(
         set(v) = setShowDiscardConfirm(v)
     var showCustomAmountKeypad: Boolean get() = getShowCustomAmountKeypad()
         set(v) = setShowCustomAmountKeypad(v)
+    var showBuyLindenSheet: Boolean get() = getShowBuyLindenSheet()
+        set(v) = setShowBuyLindenSheet(v)
     var nameLookupTimedOut: Boolean get() = getNameLookupTimedOut()
         set(v) = setNameLookupTimedOut(v)
 }
@@ -503,10 +510,11 @@ private fun LindenPaymentEntryFooterSection(
             LindenPaymentModalDefaults.shouldOfferBuyLinden(
                 validation = evaluation.validation,
                 buyCurrencyUrl = buyCurrencyUrl,
-            ) && buyCurrencyUrl != null
+                helperUri = activeGrid.helperUri,
+            )
         ) {
             ThemedButton(
-                onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
+                onClick = { showBuyLindenSheet = true },
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -514,12 +522,6 @@ private fun LindenPaymentEntryFooterSection(
                     .testTag("payment_entry_buy_l_button"),
             ) {
                 Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
-                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                Icon(
-                    imageVector = LinkpointIcons.Action.OpenExternal,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
             }
         }
 
@@ -668,13 +670,15 @@ internal fun LindenPaymentConfirmStep(state: LindenPaymentModalState) {
             LindenPaymentModalDefaults.shouldOfferBuyLinden(
                 validation = evaluation.validation,
                 buyCurrencyUrl = buyCurrencyUrl,
+                helperUri = activeGrid.helperUri,
             ) || LindenPaymentModalDefaults.shouldOfferBuyLinden(
                 validation = submitRejectedReason,
                 buyCurrencyUrl = buyCurrencyUrl,
+                helperUri = activeGrid.helperUri,
             )
-        if (offerConfirmBuyLinden && buyCurrencyUrl != null) {
+        if (offerConfirmBuyLinden) {
             ThemedButton(
-                onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
+                onClick = { showBuyLindenSheet = true },
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -682,12 +686,6 @@ internal fun LindenPaymentConfirmStep(state: LindenPaymentModalState) {
                     .testTag("payment_confirm_buy_l_button"),
             ) {
                 Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
-                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                Icon(
-                    imageVector = LinkpointIcons.Action.OpenExternal,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
             }
         }
 
@@ -946,6 +944,22 @@ internal fun LindenPaymentModalOverlays(state: LindenPaymentModalState) {
             },
             onKeepEditing = { showDiscardConfirm = false },
         )
+
+        if (showBuyLindenSheet) {
+            BuyLindenSheet(
+                activeGrid = activeGrid,
+                currentBalance = balance,
+                shortfallAmountLinden = BuyLindenSheetLogic.computeShortfall(effectiveAmount ?: 0, balance),
+                purchaseContextLabel = recipientName.takeIf { it.isNotBlank() && it != "—" },
+                session = session,
+                onDismiss = { showBuyLindenSheet = false },
+                onPurchaseSuccess = {
+                    showBuyLindenSheet = false
+                    submitError = null
+                    submitRejectedReason = null
+                },
+            )
+        }
     }
 }
 

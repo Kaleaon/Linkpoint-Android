@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -455,7 +454,7 @@ fun resolveThemedSurfaceStyle(
         }
     }
     val enforceDefaultBorder = useDefaultBorder ||
-        (look.chromeProfile == ChromeProfile.BRUTALIST && !allowBorderlessInBrutalist)
+        (look.usesWireframeChromePolicy && !allowBorderlessInBrutalist)
     val resolvedBorder = effectiveBorder ?: if (enforceDefaultBorder) defaultBorder else null
     val resolvedTonalElevation = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
         0.dp

@@ -155,6 +155,7 @@
     <string name="enum_palette_family_metal_jewel">메탈 및 주얼</string>
     <string name="enum_palette_family_terminal_neon">터미널 및 네온</string>
     <string name="enum_parcel_admin_tab_access">접근 및 반환</string>
+    <string name="enum_parcel_admin_tab_environment">환경</string>
     <string name="enum_parcel_admin_tab_estate">토지 및 에스테이트</string>
     <string name="enum_parcel_admin_tab_experiences">익스피리언스</string>
     <string name="enum_parcel_admin_tab_general">일반</string>

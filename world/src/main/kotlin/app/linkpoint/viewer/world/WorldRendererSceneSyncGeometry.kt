@@ -10,6 +10,7 @@ import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_LOWER_FALLBACK
 import app.linkpoint.viewer.world.WorldRenderer.Companion.AVATAR_UPPER_FALLBACK
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_READY_FLEX_GEOMETRY_BYTES
 import app.linkpoint.viewer.world.WorldRenderer.Companion.MAX_READY_FLEX_GEOMETRY_ENTRIES
+import app.linkpoint.viewer.world.gles.DeferredSharedBufferRetirement
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.BackgroundGeometryWorker
 import app.linkpoint.viewer.world.shared.GeometryBuildSpec
@@ -45,6 +46,7 @@ internal fun WorldRendererSceneSyncDelegate.syncWaterPrimsImpl(nowMs: Long) {
             drawDistanceMeters = effectiveDrawDistanceMeters(),
             lodFactor = effectiveLodFactor(),
             fovDegrees = effectiveLodFovDegrees(),
+            maxFovZoomMultiplier = resolveFovZoomPolicy().maxZoomMultiplier,
             deviceTier = deviceTier,
             budgetTier = currentBudget.tier,
             batterySaver = effectiveBatterySaver,
@@ -120,20 +122,23 @@ internal fun WorldRendererSceneSyncDelegate.signatureImpl(
 internal fun WorldRendererSceneSyncDelegate.ensureJellyDollSilhouetteFaces(
     retainWireframeIndices: Boolean,
 ): List<GpuFace> = with(host) {
-    val existing = jellyDollSilhouetteFaces
-    if (existing != null && (!retainWireframeIndices || existing.all { it.wireframeTriangleIndices != null })) {
-        return existing
-    }
-    existing?.forEach { it.destroy(engine) }
-    val uploaded = listOf(
-        Geometry.upload(
-            engine = engine,
-            f = AvatarBodyMesh.JELLYDOLL_SILHOUETTE_FACE,
-            retainWireframeIndices = retainWireframeIndices,
-        ),
+    DeferredSharedBufferRetirement.resolveOrUpload(
+        current = jellyDollSilhouetteFaces,
+        pendingRetirement = pendingRetiredJellyDollSilhouetteFaces,
+        canReuse = { existing ->
+            !retainWireframeIndices || existing.all { it.wireframeTriangleIndices != null }
+        },
+        setCurrent = { jellyDollSilhouetteFaces = it },
+        upload = {
+            listOf(
+                Geometry.upload(
+                    engine = engine,
+                    f = AvatarBodyMesh.JELLYDOLL_SILHOUETTE_FACE,
+                    retainWireframeIndices = retainWireframeIndices,
+                ),
+            )
+        },
     )
-    jellyDollSilhouetteFaces = uploaded
-    uploaded
 }
 
 internal fun WorldRendererSceneSyncDelegate.clearReadyFlexGeometryImpl() {
@@ -403,11 +408,19 @@ internal fun WorldRendererSceneSyncDelegate.facesForInternalImpl(
         }
         val distSq = distance * distance
         val lodFovDegrees = effectiveLodFovDegrees()
+        val fovZoomPolicy = resolveFovZoomPolicy()
+        val maxFovZoomMultiplier = fovZoomPolicy.maxZoomMultiplier
         val fallbackLodFactor = effectiveWorldLodFactor(lodFactor, 1f, deviceTier)
         if (PCode.isFoliage(o.pcode)) {
             val mask = Geometry.mirrorMask(o.scale.x, o.scale.y, o.scale.z)
             val detailTier = MeshLod.detailFromName(lodOverride)
-                ?: MeshLod.selectDetail(distance, meshRadius(o), fallbackLodFactor, fovDegrees = lodFovDegrees)
+                ?: MeshLod.selectDetail(
+                    distance = distance,
+                    radius = meshRadius(o),
+                    lodFactor = fallbackLodFactor,
+                    fovDegrees = lodFovDegrees,
+                    maxFovZoomMultiplier = maxFovZoomMultiplier,
+                )
             val species = FoliageMeshGenerator.normalizedSpeciesId(o.pcode, o.treeSpecies)
             val terrainKey = FoliageMeshGenerator.terrainConformanceKey(o, session.heightmap)
             val sharedKey = SharedGeometryKey.Foliage(o.pcode, species, detailTier, mask, terrainKey)
@@ -443,7 +456,13 @@ internal fun WorldRendererSceneSyncDelegate.facesForInternalImpl(
             val planarKey = PlanarUvProjector.cacheKey(o.textures, o.scale)
             if (s.kind != SculptKind.MESH) {
                 val detailTier = MeshLod.detailFromName(lodOverride)
-                    ?: MeshLod.selectDetail(distance, meshRadius(o), fallbackLodFactor, fovDegrees = lodFovDegrees)
+                    ?: MeshLod.selectDetail(
+                        distance = distance,
+                        radius = meshRadius(o),
+                        lodFactor = fallbackLodFactor,
+                        fovDegrees = lodFovDegrees,
+                        maxFovZoomMultiplier = maxFovZoomMultiplier,
+                    )
                 val gridSize = MeshLod.sculptGridForTier(detailTier)
                 val sharedKey = SharedGeometryKey.Sculpt(s.assetId, s.type, mask, gridSize, planarKey)
                 sculptCache[sharedKey]?.let { return it }
@@ -462,12 +481,25 @@ internal fun WorldRendererSceneSyncDelegate.facesForInternalImpl(
                 sculptCache[sharedKey] = up
                 return up
             }
-            val lod = resolveWorldMeshLod(distance, meshRadius(o), fallbackLodFactor, lodOverride, fovDegrees = lodFovDegrees)
+            val lod = resolveWorldMeshLod(
+                distance = distance,
+                radius = meshRadius(o),
+                lodFactor = fallbackLodFactor,
+                preferredLod = lodOverride,
+                fovDegrees = lodFovDegrees,
+                maxFovZoomMultiplier = maxFovZoomMultiplier,
+            )
             val key = MeshCacheKey(s.assetId, lod, mask, planarKey)
             meshCache[key]?.let { return it }
             val sharedKey = SharedGeometryKey.Mesh(s.assetId, lod, mask, planarKey)
             val up = uploadFromSharedOrEnqueue(sharedKey, distSq, o.localId, enqueueOnMiss) {
-                val priority = WorldMeshRequestTracker.priorityForWorldMesh(distance, meshRadius(o), fovDegrees = lodFovDegrees)
+                val priority = WorldMeshRequestTracker.priorityForWorldMesh(
+                    distanceMeters = distance,
+                    meshRadiusMeters = meshRadius(o),
+                    fovDegrees = lodFovDegrees,
+                    maxFovZoomMultiplier = maxFovZoomMultiplier,
+                    allowForegroundPriorityBoost = fovZoomPolicy.allowForegroundPriorityBoost,
+                )
                 meshRequestTracker.recordRequested(o.localId, s.assetId, lod, meshes)
                 val _ = meshes.request(s.assetId, preferredLod = lod, priority = priority, ownerId = o.localId)
                 val decoded = meshes.peekNonBlocking(s.assetId, lod, priority = priority, ownerId = o.localId)
@@ -483,7 +515,13 @@ internal fun WorldRendererSceneSyncDelegate.facesForInternalImpl(
             return up
         }
         val detailTier = MeshLod.detailFromName(lodOverride)
-            ?: MeshLod.selectDetail(distance, meshRadius(o), fallbackLodFactor, fovDegrees = lodFovDegrees)
+            ?: MeshLod.selectDetail(
+                distance = distance,
+                radius = meshRadius(o),
+                lodFactor = fallbackLodFactor,
+                fovDegrees = lodFovDegrees,
+                maxFovZoomMultiplier = maxFovZoomMultiplier,
+            )
         val detail = MeshLod.primDetailForTier(detailTier)
         val planarKey = PlanarUvProjector.cacheKey(o.textures, o.scale)
         val cacheKey = PrimCacheKey(o.params, mask, detail, planarKey)
