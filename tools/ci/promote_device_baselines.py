@@ -869,6 +869,34 @@ def apply_ci_ratchets(
             'JVM_BENCHMARK_STRICT="${JVM_BENCHMARK_STRICT:-1}"',
         ):
             activated.append("check_repo_guardrails.sh: JVM_BENCHMARK_STRICT=1")
+        if _replace_ratchet_token(
+            guardrails_path,
+            (
+                r'(^\s*if kind == "jvm":\n'
+                r'\s+commit = data\.get\("commit"\) if isinstance\(data\.get\("commit"\), dict\) else \{\}\n'
+                r'\s+return any\(bool\(str\(commit\.get\(k\) or ""\)\.strip\(\)\) for k in )'
+                r'\("workflow", "runId"\)(\)$)'
+            ),
+            r'\1("workflow", "runId", "benchmarksSha256")\2',
+        ):
+            activated.append(
+                "check_repo_guardrails.sh: baseline_has_calibrated_metadata(jvm) includes benchmarksSha256"
+            )
+        if _replace_ratchet_token(
+            guardrails_path,
+            (
+                r'^if os\.environ\.get\("JVM_BENCHMARK_STRICT"\) == "1" or baseline_has_calibrated_metadata\(\n'
+                r'\s+"tools/ci/benchmark_baseline\.json", "jvm"\n'
+                r'\):\n'
+                r'\s+jvm_args\.append\("--require-run-provenance"\)'
+                r'(?:\nelse:\n(?:    .*\n)*?    \))?'
+                r'$'
+            ),
+            'jvm_args.append("--require-run-provenance")',
+        ):
+            activated.append(
+                "check_repo_guardrails.sh: unconditional --require-run-provenance for benchmark_baseline.json"
+            )
 
     if "macrobenchmark" in promoted_keys:
         if _replace_ratchet_token(

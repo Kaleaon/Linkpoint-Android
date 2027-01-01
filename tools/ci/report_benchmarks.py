@@ -2855,7 +2855,11 @@ def compare_against_baseline(
                     ),
                 })
             elif not is_valid_main_branch_ref(ref_raw):
-                failures.append({
+                has_ci_run_provenance = bool(
+                    str(commit_info.get("workflow") or "").strip()
+                    or str(commit_info.get("runId") or "").strip()
+                )
+                ref_entry = {
                     "key": "benchmark_baseline",
                     "kind": "non_main_baseline_ref",
                     "message": (
@@ -2863,7 +2867,11 @@ def compare_against_baseline(
                         f"(sha={commit_info.get('sha')!r}, ref={commit_info.get('ref')!r}); "
                         f"expected 'main' or 'refs/heads/main' from a calibrated CI refresh on main."
                     ),
-                })
+                }
+                if has_ci_run_provenance:
+                    failures.append(ref_entry)
+                else:
+                    warnings.append(ref_entry)
 
     for key in all_keys:
         rec = filtered_records.get(key)

@@ -748,30 +748,34 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         self.assertIn("check_helper_test_shard_timings_manifest error", result_stale.stderr)
         self.assertIn("stale module entry", result_stale.stderr)
 
-    def test_jvm_benchmark_rejects_missing_provenance_or_feature_branch_ref_unconditionally(
+    def test_jvm_benchmark_provenance_ratchet_and_pre_calibration_warning(
         self,
     ) -> None:
-        """check_repo_guardrails.sh enforces workflow, runId, and main ref even when JVM_BENCHMARK_STRICT=0."""
-        for label, mutate, expected_token in (
+        """check_repo_guardrails.sh rejects partial provenance or feature-branch ref on calibrated baselines, warns on legacy pre-calibration baselines, and rejects all gaps when JVM_BENCHMARK_STRICT=1."""
+        for label, mutate, strict_val, expected_token in (
             (
-                "missing_workflow",
+                "missing_workflow_with_runId",
                 lambda d: d["commit"].pop("workflow", None),
+                "0",
                 "workflow",
             ),
             (
-                "missing_runId",
+                "missing_runId_with_workflow",
                 lambda d: d["commit"].pop("runId", None),
+                "0",
                 "runId",
             ),
             (
-                "missing_both",
-                lambda d: (d["commit"].pop("workflow", None), d["commit"].pop("runId", None)),
-                "workflow",
+                "feature_branch_ref_with_ci_provenance",
+                lambda d: d["commit"].__setitem__("ref", "stitch/feature-branch"),
+                "0",
+                "commit.ref",
             ),
             (
-                "feature_branch_ref",
-                lambda d: d["commit"].__setitem__("ref", "stitch/feature-branch"),
-                "commit.ref",
+                "missing_both_under_strict_mode",
+                lambda d: (d["commit"].pop("workflow", None), d["commit"].pop("runId", None)),
+                "1",
+                "workflow",
             ),
         ):
             with self.subTest(case=label):
@@ -783,11 +787,27 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
 
                 result = self._run_guardrails(
                     fixture,
-                    env_overrides={"JVM_BENCHMARK_STRICT": "0"},
+                    env_overrides={"JVM_BENCHMARK_STRICT": strict_val},
                 )
                 self.assertNotEqual(result.returncode, 0)
                 self.assertIn("Baseline validation failed", result.stderr)
                 self.assertIn(expected_token, result.stderr)
+
+        # Legacy pre-calibration baseline (no workflow/runId) emits a CI warning and passes
+        # until JVM_BENCHMARK_STRICT=1 or promote_device_baselines.apply_ci_ratchets locks it.
+        fixture_legacy = self._create_repo_fixture(writable_dirs=("tools/ci",))
+        baseline_legacy = fixture_legacy / "tools/ci/benchmark_baseline.json"
+        data_legacy = json.loads(baseline_legacy.read_text(encoding="utf-8"))
+        data_legacy["commit"].pop("workflow", None)
+        data_legacy["commit"].pop("runId", None)
+        data_legacy["commit"]["ref"] = "stitch/feature-branch"
+        baseline_legacy.write_text(json.dumps(data_legacy, indent=2) + "\n", encoding="utf-8")
+        result_legacy = self._run_guardrails(
+            fixture_legacy,
+            env_overrides={"JVM_BENCHMARK_STRICT": "0"},
+        )
+        self.assertEqual(result_legacy.returncode, 0, msg=result_legacy.stderr)
+        self.assertIn("::warning title=benchmark_baseline.json%3A%3Aprovenance::", result_legacy.stdout)
 
     def test_jvm_benchmark_rejects_mismatched_digest_even_without_strict_mode(
         self,

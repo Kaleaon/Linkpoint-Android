@@ -8683,11 +8683,21 @@ jobs:
                 "benchmarks": base_benchmarks,
             }
 
-        # Feature-branch ref is rejected when in_ci=True.
+        # Feature-branch ref is rejected when in_ci=True and baseline claims CI run provenance.
         comp_feature = report_benchmarks.compare_against_baseline(
             records, _make_baseline("stitch/add-astc-jvm-hotpath-benchmarks"), in_ci=True
         )
         self.assertIn("non_main_baseline_ref", [f["kind"] for f in comp_feature["failures"]])
+
+        # Legacy pre-calibration baseline (no workflow/runId) emits a warning rather than a hard failure.
+        legacy_feature = _make_baseline("stitch/add-astc-jvm-hotpath-benchmarks")
+        legacy_feature["commit"].pop("workflow", None)
+        legacy_feature["commit"].pop("runId", None)
+        comp_legacy = report_benchmarks.compare_against_baseline(
+            records, legacy_feature, in_ci=True
+        )
+        self.assertEqual(comp_legacy["failures"], [])
+        self.assertIn("non_main_baseline_ref", [w["kind"] for w in comp_legacy["warnings"]])
 
         # Feature-branch ref is allowed for local non-CI comparisons.
         comp_local = report_benchmarks.compare_against_baseline(

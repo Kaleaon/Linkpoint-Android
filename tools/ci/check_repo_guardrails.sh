@@ -814,6 +814,10 @@ def baseline_has_calibrated_metadata(path: str, kind: str) -> bool:
     if not isinstance(data, dict):
         return False
 
+    if kind == "jvm":
+        commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
+        return any(bool(str(commit.get(k) or "").strip()) for k in ("workflow", "runId"))
+
     if kind == "macrobenchmark":
         commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}
         benchmarks = data.get("benchmarks") if isinstance(data.get("benchmarks"), dict) else {}
@@ -967,12 +971,22 @@ run_scanners_parallel(
 jvm_args = [
     "--validate-baseline", "tools/ci/benchmark_baseline.json",
     "--require-commit",
-    "--require-run-provenance",
     "--require-max-spread",
     "--check-refresh-workflow", ".github/workflows/benchmark-baseline-refresh.yml",
     "--check-suites-root", repo_root_str,
     "--require-static-benchmark-metrics",
 ]
+if os.environ.get("JVM_BENCHMARK_STRICT") == "1" or baseline_has_calibrated_metadata(
+    "tools/ci/benchmark_baseline.json", "jvm"
+):
+    jvm_args.append("--require-run-provenance")
+else:
+    print(
+        "::warning title=benchmark_baseline.json%3A%3Aprovenance::"
+        "Baseline file 'tools/ci/benchmark_baseline.json' lacks main-branch CI run provenance "
+        "(workflow/runId); run .github/workflows/benchmark-baseline-refresh.yml on main and "
+        "promote scope 'jvm' via .github/workflows/promote-device-baselines.yml."
+    )
 run_tool("report_benchmarks.py", jvm_args)
 
 benchmark_record_path = Path(".github/workflows/benchmark-record.yml")

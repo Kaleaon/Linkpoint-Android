@@ -1746,13 +1746,20 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
 
         guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
         self.assertIn('JVM_BENCHMARK_STRICT="${JVM_BENCHMARK_STRICT:-1}"', guardrails)
-        self.assertNotIn('if kind == "jvm":', guardrails)
+        self.assertIn(
+            'if kind == "jvm":\n'
+            '        commit = data.get("commit") if isinstance(data.get("commit"), dict) else {}\n'
+            '        return any(bool(str(commit.get(k) or "").strip()) for k in ("workflow", "runId", "benchmarksSha256"))',
+            guardrails,
+        )
         self.assertIn('EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-0}"', guardrails)
-        self.assertIn('    "--require-run-provenance",\n', guardrails)
+        self.assertIn('\njvm_args.append("--require-run-provenance")\n', guardrails)
         self.assertEqual(
             ratchets,
             [
                 "check_repo_guardrails.sh: JVM_BENCHMARK_STRICT=1",
+                "check_repo_guardrails.sh: baseline_has_calibrated_metadata(jvm) includes benchmarksSha256",
+                "check_repo_guardrails.sh: unconditional --require-run-provenance for benchmark_baseline.json",
             ],
         )
         self.assertEqual(
@@ -1938,7 +1945,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         )
 
         self.assertEqual(len(validated), 11)
-        self.assertEqual(len(ratchets), 12)
+        self.assertEqual(len(ratchets), 14)
         self.assertTrue((self.root / "app/src/main/startup-prof.txt").is_file())
         self.assertTrue((self.root / "tools/ci/pss_soak_baseline_physical.json").is_file())
         self.assertTrue((self.root / "tools/ci/thermal_stability_baseline_physical.json").is_file())
