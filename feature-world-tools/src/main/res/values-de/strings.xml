@@ -1516,6 +1516,8 @@ Skalierung: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="vehicle_cockpit_return_to_cockpit">Cockpit</string>
     <string name="vehicle_cockpit_speed_label">GESCHW</string>
     <string name="vehicle_cockpit_standard_pad">Pad</string>
+    <string name="vehicle_cockpit_steer_left">Lenken L</string>
+    <string name="vehicle_cockpit_steer_right">Lenken R</string>
     <string name="vehicle_cockpit_throttle_forward">VOR</string>
     <string name="vehicle_cockpit_throttle_reverse">ZUR</string>
     <string name="vehicle_cockpit_throttle_stop">STOPP</string>

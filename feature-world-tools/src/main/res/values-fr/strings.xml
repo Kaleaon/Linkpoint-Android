@@ -1552,6 +1552,8 @@
     <string name="vehicle_cockpit_return_to_cockpit">Cockpit</string>
     <string name="vehicle_cockpit_speed_label">VIT</string>
     <string name="vehicle_cockpit_standard_pad">Pad</string>
+    <string name="vehicle_cockpit_steer_left">Virer G</string>
+    <string name="vehicle_cockpit_steer_right">Virer D</string>
     <string name="vehicle_cockpit_throttle_forward">AV</string>
     <string name="vehicle_cockpit_throttle_reverse">AR</string>
     <string name="vehicle_cockpit_throttle_stop">STOP</string>
