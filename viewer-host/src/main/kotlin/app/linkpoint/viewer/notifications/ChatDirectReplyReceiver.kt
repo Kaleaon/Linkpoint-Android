@@ -20,7 +20,9 @@ import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.NotificationDeepLink
 import app.linkpoint.viewer.NotificationDestination
 import app.linkpoint.viewer.backgroundNotificationChannelConfigProvider
+import app.linkpoint.viewer.buildAccountNotificationGroupSpecs
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.loadSavedAccounts
 import app.linkpoint.viewer.data.notifyChatBubbles
 import app.linkpoint.viewer.data.setNotificationChannelRevision
 import app.linkpoint.viewer.host.ViewerHostBridge
@@ -145,6 +147,7 @@ data class DirectReplyRequest(
     val groupKey: String,
     val gridKey: String? = null,
     val accountId: UUID? = null,
+    val accountScope: String? = null,
 ) {
     val sessionScope: DirectReplySessionScope?
         get() = DirectReplySessionScope.ofOrNull(gridKey, accountId)
@@ -158,6 +161,7 @@ data class MarkAsReadRequest(
     val groupKey: String,
     val gridKey: String? = null,
     val accountId: UUID? = null,
+    val accountScope: String? = null,
 ) {
     val sessionScope: DirectReplySessionScope?
         get() = DirectReplySessionScope.ofOrNull(gridKey, accountId)
@@ -199,6 +203,7 @@ object ChatDirectReply {
     const val EXTRA_GROUP_KEY = "linkpoint_direct_reply_group_key"
     const val EXTRA_GRID_KEY = "linkpoint_direct_reply_grid_key"
     const val EXTRA_ACCOUNT_ID = "linkpoint_direct_reply_account_id"
+    const val EXTRA_ACCOUNT_SCOPE = "linkpoint_direct_reply_account_scope"
     const val EXTRA_IS_VIP_FRIEND = "linkpoint_direct_reply_is_vip_friend"
 
     const val TYPE_PRIVATE_IM = "private_im"
@@ -251,12 +256,14 @@ object ChatDirectReply {
         groupKey: String,
         gridKey: String? = null,
         accountId: UUID? = null,
+        accountScope: String? = null,
     ): Map<String, Any> = buildMap {
         put(EXTRA_NOTIFICATION_ID, notificationId)
         put(EXTRA_CHANNEL_ID, channelId)
         put(EXTRA_GROUP_KEY, groupKey)
         DirectReplySessionScope.normalizeGridKey(gridKey)?.let { put(EXTRA_GRID_KEY, it) }
         accountId?.let { put(EXTRA_ACCOUNT_ID, it.toString()) }
+        accountScope?.trim()?.takeIf { it.isNotEmpty() }?.let { put(EXTRA_ACCOUNT_SCOPE, it) }
         when (target) {
             is DirectReplyTarget.PrivateIm -> {
                 put(EXTRA_TARGET_TYPE, TYPE_PRIVATE_IM)
@@ -294,6 +301,7 @@ object ChatDirectReply {
         gridKey: String? = null,
         accountId: String? = null,
         isVipFriend: Boolean = false,
+        accountScope: String? = null,
     ): DirectReplyRequest? {
         val replyText = sanitizeReplyText(rawReplyText) ?: return null
         val resolvedChannel = channelId?.trim().orEmpty()
@@ -316,6 +324,7 @@ object ChatDirectReply {
             groupKey = resolvedGroupKey,
             gridKey = DirectReplySessionScope.normalizeGridKey(gridKey),
             accountId = parseUuidOrNull(accountId),
+            accountScope = accountScope?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 
@@ -344,6 +353,7 @@ object ChatDirectReply {
             gridKey = intent.getStringExtra(EXTRA_GRID_KEY),
             accountId = intent.getStringExtra(EXTRA_ACCOUNT_ID),
             isVipFriend = intent.getBooleanExtra(EXTRA_IS_VIP_FRIEND, false),
+            accountScope = intent.getStringExtra(EXTRA_ACCOUNT_SCOPE),
         )
     }
 
@@ -360,6 +370,7 @@ object ChatDirectReply {
         gridKey: String? = null,
         accountId: String? = null,
         isVipFriend: Boolean = false,
+        accountScope: String? = null,
     ): MarkAsReadRequest? {
         val resolvedChannel = channelId?.trim().orEmpty()
         val target = parseTarget(
@@ -380,6 +391,7 @@ object ChatDirectReply {
             groupKey = resolvedGroupKey,
             gridKey = DirectReplySessionScope.normalizeGridKey(gridKey),
             accountId = parseUuidOrNull(accountId),
+            accountScope = accountScope?.trim()?.takeIf { it.isNotEmpty() },
         )
     }
 
@@ -398,13 +410,24 @@ object ChatDirectReply {
             gridKey = intent.getStringExtra(EXTRA_GRID_KEY),
             accountId = intent.getStringExtra(EXTRA_ACCOUNT_ID),
             isVipFriend = intent.getBooleanExtra(EXTRA_IS_VIP_FRIEND, false),
+            accountScope = intent.getStringExtra(EXTRA_ACCOUNT_SCOPE),
         )
     }
 
     fun isVipFriendChannelId(channelId: String?): Boolean {
         val trimmed = channelId?.trim().orEmpty()
         val vipBase = BackgroundNotificationChannel.VIP_FRIEND_IM.channelId
-        return trimmed == vipBase || trimmed.startsWith("${vipBase}_v")
+        if (trimmed == vipBase || trimmed.startsWith("${vipBase}_v")) return true
+        if (!trimmed.startsWith("acct_")) return false
+        val logicalSuffix = "_$vipBase"
+        if (trimmed.endsWith(logicalSuffix) && trimmed.length > "acct_".length + logicalSuffix.length) {
+            return true
+        }
+        val versionedMarker = "${logicalSuffix}_v"
+        val markerIndex = trimmed.lastIndexOf(versionedMarker)
+        if (markerIndex <= "acct_".length) return false
+        val revisionSuffix = trimmed.substring(markerIndex + versionedMarker.length)
+        return revisionSuffix.isNotEmpty() && revisionSuffix.all(Char::isDigit)
     }
 
     private fun parseTarget(
@@ -473,11 +496,12 @@ object ChatDirectReply {
         groupKey: String,
         gridKey: String? = null,
         accountId: UUID? = null,
+        accountScope: String? = null,
     ): Intent {
         val intent = Intent(context, ChatDirectReplyReceiver::class.java).apply {
             action = ACTION_DIRECT_REPLY
         }
-        for ((key, value) in toExtrasMap(target, notificationId, channelId, groupKey, gridKey, accountId)) {
+        for ((key, value) in toExtrasMap(target, notificationId, channelId, groupKey, gridKey, accountId, accountScope)) {
             when (value) {
                 is String -> intent.putExtra(key, value)
                 is Int -> intent.putExtra(key, value)
@@ -496,11 +520,12 @@ object ChatDirectReply {
         groupKey: String,
         gridKey: String? = null,
         accountId: UUID? = null,
+        accountScope: String? = null,
     ): Intent {
         val intent = Intent(context, ChatDirectReplyReceiver::class.java).apply {
             action = ACTION_MARK_AS_READ
         }
-        for ((key, value) in toExtrasMap(target, notificationId, channelId, groupKey, gridKey, accountId)) {
+        for ((key, value) in toExtrasMap(target, notificationId, channelId, groupKey, gridKey, accountId, accountScope)) {
             when (value) {
                 is String -> intent.putExtra(key, value)
                 is Int -> intent.putExtra(key, value)
@@ -519,10 +544,11 @@ object ChatDirectReply {
         groupKey: String,
         gridKey: String? = null,
         accountId: UUID? = null,
+        accountScope: String? = null,
     ): PendingIntent? = PendingIntent.getBroadcast(
         context,
         markAsReadRequestCodeFor(target, notificationId),
-        createMarkAsReadIntent(context, target, notificationId, channelId, groupKey, gridKey, accountId),
+        createMarkAsReadIntent(context, target, notificationId, channelId, groupKey, gridKey, accountId, accountScope),
         markAsReadPendingIntentFlags(),
     )
 
@@ -535,6 +561,7 @@ object ChatDirectReply {
         groupKey: String,
         gridKey: String? = null,
         accountId: UUID? = null,
+        accountScope: String? = null,
     ): NotificationCompat.Action? {
         val pendingIntent = createMarkAsReadPendingIntent(
             context = context,
@@ -544,6 +571,7 @@ object ChatDirectReply {
             groupKey = groupKey,
             gridKey = gridKey,
             accountId = accountId,
+            accountScope = accountScope,
         ) ?: return null
         val localized = LocalizedContextProvider.wrap(context)
         val markReadLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_ACTION_MARK_AS_READ))
@@ -566,6 +594,7 @@ object ChatDirectReply {
         groupKey: String,
         gridKey: String? = null,
         accountId: UUID? = null,
+        accountScope: String? = null,
     ): PendingIntent? {
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_MUTABLE
@@ -575,7 +604,7 @@ object ChatDirectReply {
         return PendingIntent.getBroadcast(
             context,
             requestCodeFor(target, notificationId),
-            createReplyIntent(context, target, notificationId, channelId, groupKey, gridKey, accountId),
+            createReplyIntent(context, target, notificationId, channelId, groupKey, gridKey, accountId, accountScope),
             flags,
         )
     }
@@ -590,6 +619,7 @@ object ChatDirectReply {
         gridKey: String? = null,
         accountId: UUID? = null,
         smartReplyChoices: List<String> = emptyList(),
+        accountScope: String? = null,
     ): NotificationCompat.Action? {
         val pendingIntent = createReplyPendingIntent(
             context = context,
@@ -599,6 +629,7 @@ object ChatDirectReply {
             groupKey = groupKey,
             gridKey = gridKey,
             accountId = accountId,
+            accountScope = accountScope,
         ) ?: return null
         val localized = LocalizedContextProvider.wrap(context)
         val replyLabel = localized.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_ACTION_REPLY))
@@ -918,6 +949,12 @@ class ChatDirectReplyReceiver constructor(
                 isPrivacyShieldActive = privacyShieldProvider,
                 canSendIm = canSendImProvider,
             )
+            if (replyRequest != null) {
+                val savedAccounts = host?.savedAccounts?.value ?: prefs.loadSavedAccounts()
+                if (savedAccounts.isNotEmpty()) {
+                    poster.syncAccountNotificationGroups(buildAccountNotificationGroupSpecs(prefs, savedAccounts))
+                }
+            }
             val nowMs = System.currentTimeMillis()
             val selfName = localizedContext.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTIF_DIRECT_REPLY_YOU))
 

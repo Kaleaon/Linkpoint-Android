@@ -122,6 +122,7 @@ fun resolveWorldSideToolbarEdgeBandReserves(
         viewportHeightDp = viewportHeightDp,
     ),
     horizontalGutterDp: Dp = HUD_SLOT_HORIZONTAL_GUTTER,
+    isRtl: Boolean = false,
 ): WorldSideToolbarEdgeBandReserves {
     val clampedScale = HudOverlayLayoutSettings.clampClusterScale(sideToolbarScale)
     val baseMetrics = computeWorldSideToolbarScaledMetrics(
@@ -230,19 +231,34 @@ fun resolveWorldSideToolbarEdgeBandReserves(
         val rect: HudRect
         val reservedWidthDp: Dp
         if (isLeft) {
-            val leftDp = safeEdgePad.coerceIn(0.dp, (viewportWidthDp - effectiveWidth).coerceAtLeast(0.dp))
-            val rightDp = (leftDp + effectiveWidth).coerceAtMost(viewportWidthDp)
+            val startInsetDp = safeEdgePad.coerceIn(0.dp, (viewportWidthDp - effectiveWidth).coerceAtLeast(0.dp))
+            val (leftDp, rightDp) = if (isRtl) {
+                val resolvedRight = (viewportWidthDp - startInsetDp).coerceIn(effectiveWidth, viewportWidthDp)
+                val resolvedLeft = (resolvedRight - effectiveWidth).coerceAtLeast(0.dp)
+                resolvedLeft to resolvedRight
+            } else {
+                val resolvedLeft = startInsetDp
+                val resolvedRight = (resolvedLeft + effectiveWidth).coerceAtMost(viewportWidthDp)
+                resolvedLeft to resolvedRight
+            }
             rect = HudRect(
                 left = leftDp.value,
                 top = topDp.value,
                 right = rightDp.value,
                 bottom = bottomDp.value,
             )
-            reservedWidthDp = leftDp + effectiveWidth + safeGutter
+            reservedWidthDp = startInsetDp + effectiveWidth + safeGutter
         } else {
             val endPad = framing.rightEndPaddingDp.coerceAtLeast(safeEdgePad)
-            val rightDp = (viewportWidthDp - endPad).coerceIn(effectiveWidth, viewportWidthDp)
-            val leftDp = (rightDp - effectiveWidth).coerceAtLeast(0.dp)
+            val (leftDp, rightDp) = if (isRtl) {
+                val resolvedLeft = endPad.coerceIn(0.dp, (viewportWidthDp - effectiveWidth).coerceAtLeast(0.dp))
+                val resolvedRight = (resolvedLeft + effectiveWidth).coerceAtMost(viewportWidthDp)
+                resolvedLeft to resolvedRight
+            } else {
+                val resolvedRight = (viewportWidthDp - endPad).coerceIn(effectiveWidth, viewportWidthDp)
+                val resolvedLeft = (resolvedRight - effectiveWidth).coerceAtLeast(0.dp)
+                resolvedLeft to resolvedRight
+            }
             rect = HudRect(
                 left = leftDp.value,
                 top = topDp.value,
@@ -292,6 +308,28 @@ fun resolveWorldSideToolbarEdgeBandReserves(
 }
 
 /**
+ * Pure, JVM-testable guard returning whether active side toolbar dock rails should reserve
+ * horizontal edge bands in the 2D HUD safe area and cluster solver.
+ *
+ * Unlike [shouldShowWorldSideToolbarDockRails], this remains `true` while `hud2dEditLayoutMode`
+ * is active so live interactive rails stay hidden during drags while their edge-band reserves
+ * persist as shaded keep-out zones and clusters do not jump horizontally when exiting edit mode.
+ */
+fun shouldReserveWorldSideToolbarEdgeBands(
+    zenMode: Boolean,
+    hasSelectedPick: Boolean,
+    isOneHandedActive: Boolean,
+    showArPassthroughHud: Boolean,
+    anyOverlayOpen: Boolean,
+    dockedViewportHostActive: Boolean,
+): Boolean = !zenMode &&
+    !hasSelectedPick &&
+    !isOneHandedActive &&
+    !showArPassthroughHud &&
+    !anyOverlayOpen &&
+    !dockedViewportHostActive
+
+/**
  * Pure, JVM-testable visibility guard for `WorldSideToolbarDockRails`.
  *
  * Suppresses side toolbar dock rails whenever Zen mode, an active object pick, one-handed HUD
@@ -307,13 +345,15 @@ fun shouldShowWorldSideToolbarDockRails(
     showArPassthroughHud: Boolean,
     anyOverlayOpen: Boolean,
     dockedViewportHostActive: Boolean,
-): Boolean = !zenMode &&
-    !hasSelectedPick &&
-    !isOneHandedActive &&
-    !hud2dEditLayoutMode &&
-    !showArPassthroughHud &&
-    !anyOverlayOpen &&
-    !dockedViewportHostActive
+): Boolean = !hud2dEditLayoutMode &&
+    shouldReserveWorldSideToolbarEdgeBands(
+        zenMode = zenMode,
+        hasSelectedPick = hasSelectedPick,
+        isOneHandedActive = isOneHandedActive,
+        showArPassthroughHud = showArPassthroughHud,
+        anyOverlayOpen = anyOverlayOpen,
+        dockedViewportHostActive = dockedViewportHostActive,
+    )
 
 /**
  * Pure, JVM-testable resolver combining standard HUD bottom clearance, extra HUD bottom inset, and
