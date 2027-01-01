@@ -80,11 +80,11 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderValueUnit
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -595,17 +595,10 @@ fun QuickPrefsDrawer(
                                     },
                                     sliderModifier = Modifier.testTag("quick_prefs_max_complexity"),
                                 )
-                                ThemedCard(
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    ThemedSwitchRow(
-                                        title = stringResource(R.string.avatar_render_settings_show_friends_only_title),
-                                        summary = stringResource(R.string.avatar_render_settings_show_friends_only_summary),
-                                        checked = renderFriendsOnly,
-                                        onCheckedChange = host::setRenderFriendsOnly,
-                                        modifier = Modifier.testTag("quick_prefs_show_friends_only"),
-                                    )
-                                }
+                                QuickPrefsShowFriendsOnlyBody(
+                                    checked = renderFriendsOnly,
+                                    onCheckedChange = host::setRenderFriendsOnly,
+                                )
                                 val friendsSummary = if (maxComplexity > 0) {
                                     val arcLabel = "${(maxComplexity / 1_000f).roundToInt()}k"
                                     stringResource(R.string.avatar_render_settings_always_show_friends_summary, arcLabel)
@@ -1371,6 +1364,31 @@ private fun QuickPrefsPhoneClockControl(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 softWrap = false,
+            )
+        }
+    }
+}
+
+@Composable
+private fun QuickPrefsShowFriendsOnlyBody(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+) {
+    ThemedAccordionBodyContainer(
+        containerColor = LocalLinkpointLook.current.cardSurface,
+        modifier = Modifier.fillMaxWidth(),
+    ) { contentPadding ->
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
+        ) {
+            ThemedSwitchRow(
+                title = stringResource(R.string.avatar_render_settings_show_friends_only_title),
+                summary = stringResource(R.string.avatar_render_settings_show_friends_only_summary),
+                checked = checked,
+                onCheckedChange = onCheckedChange,
+                modifier = Modifier.testTag("quick_prefs_show_friends_only"),
             )
         }
     }
