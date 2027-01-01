@@ -529,7 +529,7 @@ internal fun paletteSlateg(): PaletteDef =
         c = mapOf(
             "bg" to 0xFF1A2525,
             "surf" to 0xFF293434,
-            "surf2" to 0xFF354444,
+            "surf2" to 0xFF414F4E,
             "ink" to 0xFFEBF4F4,
             "ink2" to 0xFFC1D4D2,
             "muted" to 0xFF6F8AAC,

@@ -342,10 +342,10 @@ internal fun paletteNoir(): PaletteDef =
         desktopAdaptation = DesktopAdaptation(
             windowChrome = DesktopWindowChromeTokens(
                 titleBarHeight = 26.dp,
-                headerStyle = DesktopHeaderStyle.STANDARD,
-                cornerStyle = DesktopCornerStyle.ROUNDED,
-                panelRadius = 10.dp,
-                controlRadius = 8.dp,
+                headerStyle = DesktopHeaderStyle.GEOMETRIC_STEPPED,
+                cornerStyle = DesktopCornerStyle.SHARP,
+                panelRadius = 0.dp,
+                controlRadius = 0.dp,
                 borderWidth = 1.dp,
                 shadow = DesktopShadowSpec(
                     enabled = true,
@@ -358,9 +358,9 @@ internal fun paletteNoir(): PaletteDef =
             menuBar = DesktopMenuBarTokens(
                 height = 28.dp,
                 fontSize = 11.sp,
-                letterSpacingEm = 0.06f,
+                letterSpacingEm = 0.1f,
                 textTransform = DesktopTextTransform.UPPERCASE,
-                dropdownRadius = 10.dp,
+                dropdownRadius = 0.dp,
                 dropdownShadow = DesktopShadowSpec(
                     enabled = true,
                     offsetX = 0.dp,
@@ -371,13 +371,13 @@ internal fun paletteNoir(): PaletteDef =
             ),
             taskbar = DesktopTaskbarTokens(
                 height = 40.dp,
-                buttonRadius = 8.dp,
+                buttonRadius = 0.dp,
                 dockAlignment = DesktopDockAlignment.LEFT,
-                quickChatBorderRadius = 8.dp,
+                quickChatBorderRadius = 0.dp,
             ),
             cameraHud = DesktopAdaptationCameraHudTokens(
-                panelRadius = 10.dp,
-                buttonRadius = 8.dp,
+                panelRadius = 0.dp,
+                buttonRadius = 0.dp,
                 shadow = DesktopShadowSpec(
                     enabled = true,
                     offsetX = 0.dp,
@@ -387,8 +387,8 @@ internal fun paletteNoir(): PaletteDef =
                 ),
             ),
             sweep = DesktopSweepTokens(
-                elbowWidth = 30.dp,
-                titleCapRadius = 10.dp,
+                elbowWidth = 28.dp,
+                titleCapRadius = 0.dp,
                 accentBand = DesktopAccentBand.PRIMARY,
                 showElbowBar = false,
             ),

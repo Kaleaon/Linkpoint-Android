@@ -555,10 +555,10 @@ internal fun paletteStargateAtlantis(): PaletteDef =
         desktopAdaptation = DesktopAdaptation(
             windowChrome = DesktopWindowChromeTokens(
                 titleBarHeight = 26.dp,
-                headerStyle = DesktopHeaderStyle.STANDARD,
-                cornerStyle = DesktopCornerStyle.SHARP,
-                panelRadius = 6.dp,
-                controlRadius = 4.dp,
+                headerStyle = DesktopHeaderStyle.GLASS,
+                cornerStyle = DesktopCornerStyle.ROUNDED,
+                panelRadius = 16.dp,
+                controlRadius = 14.dp,
                 borderWidth = 1.dp,
                 shadow = DesktopShadowSpec(
                     enabled = true,
@@ -671,7 +671,7 @@ internal fun paletteStargateSg1(): PaletteDef =
         desktopAdaptation = DesktopAdaptation(
             windowChrome = DesktopWindowChromeTokens(
                 titleBarHeight = 26.dp,
-                headerStyle = DesktopHeaderStyle.STANDARD,
+                headerStyle = DesktopHeaderStyle.GEOMETRIC_STEPPED,
                 cornerStyle = DesktopCornerStyle.SHARP,
                 panelRadius = 6.dp,
                 controlRadius = 4.dp,
@@ -687,9 +687,9 @@ internal fun paletteStargateSg1(): PaletteDef =
             menuBar = DesktopMenuBarTokens(
                 height = 28.dp,
                 fontSize = 11.sp,
-                letterSpacingEm = 0.06f,
+                letterSpacingEm = 0.1f,
                 textTransform = DesktopTextTransform.UPPERCASE,
-                dropdownRadius = 10.dp,
+                dropdownRadius = 6.dp,
                 dropdownShadow = DesktopShadowSpec(
                     enabled = true,
                     offsetX = 0.dp,
@@ -700,13 +700,13 @@ internal fun paletteStargateSg1(): PaletteDef =
             ),
             taskbar = DesktopTaskbarTokens(
                 height = 40.dp,
-                buttonRadius = 8.dp,
+                buttonRadius = 4.dp,
                 dockAlignment = DesktopDockAlignment.LEFT,
-                quickChatBorderRadius = 8.dp,
+                quickChatBorderRadius = 4.dp,
             ),
             cameraHud = DesktopAdaptationCameraHudTokens(
-                panelRadius = 10.dp,
-                buttonRadius = 8.dp,
+                panelRadius = 6.dp,
+                buttonRadius = 4.dp,
                 shadow = DesktopShadowSpec(
                     enabled = true,
                     offsetX = 0.dp,
@@ -717,7 +717,7 @@ internal fun paletteStargateSg1(): PaletteDef =
             ),
             sweep = DesktopSweepTokens(
                 elbowWidth = 30.dp,
-                titleCapRadius = 10.dp,
+                titleCapRadius = 6.dp,
                 accentBand = DesktopAccentBand.PRIMARY,
                 showElbowBar = false,
             ),
@@ -1018,8 +1018,8 @@ internal fun paletteStargateDestiny(): PaletteDef =
             ),
         desktopAdaptation = DesktopAdaptation(
             windowChrome = DesktopWindowChromeTokens(
-                titleBarHeight = 28.dp,
-                headerStyle = DesktopHeaderStyle.STANDARD,
+                titleBarHeight = 26.dp,
+                headerStyle = DesktopHeaderStyle.GEOMETRIC_STEPPED,
                 cornerStyle = DesktopCornerStyle.SHARP,
                 panelRadius = 6.dp,
                 controlRadius = 4.dp,
@@ -1027,45 +1027,45 @@ internal fun paletteStargateDestiny(): PaletteDef =
                 shadow = DesktopShadowSpec(
                     enabled = true,
                     offsetX = 0.dp,
-                    offsetY = 12.dp,
-                    blurRadius = 32.dp,
-                    color = Color(0x59000000),
+                    offsetY = 14.dp,
+                    blurRadius = 36.dp,
+                    color = Color(0x80000000),
                 ),
             ),
             menuBar = DesktopMenuBarTokens(
                 height = 28.dp,
                 fontSize = 11.sp,
-                letterSpacingEm = 0.06f,
+                letterSpacingEm = 0.1f,
                 textTransform = DesktopTextTransform.UPPERCASE,
-                dropdownRadius = 10.dp,
+                dropdownRadius = 6.dp,
                 dropdownShadow = DesktopShadowSpec(
                     enabled = true,
                     offsetX = 0.dp,
-                    offsetY = 10.dp,
-                    blurRadius = 24.dp,
-                    color = Color(0x4D000000),
+                    offsetY = 12.dp,
+                    blurRadius = 28.dp,
+                    color = Color(0x66000000),
                 ),
             ),
             taskbar = DesktopTaskbarTokens(
                 height = 40.dp,
-                buttonRadius = 8.dp,
+                buttonRadius = 4.dp,
                 dockAlignment = DesktopDockAlignment.LEFT,
-                quickChatBorderRadius = 8.dp,
+                quickChatBorderRadius = 4.dp,
             ),
             cameraHud = DesktopAdaptationCameraHudTokens(
-                panelRadius = 10.dp,
-                buttonRadius = 8.dp,
+                panelRadius = 6.dp,
+                buttonRadius = 4.dp,
                 shadow = DesktopShadowSpec(
                     enabled = true,
                     offsetX = 0.dp,
                     offsetY = 8.dp,
                     blurRadius = 20.dp,
-                    color = Color(0x40000000),
+                    color = Color(0x4D000000),
                 ),
             ),
             sweep = DesktopSweepTokens(
                 elbowWidth = 30.dp,
-                titleCapRadius = 10.dp,
+                titleCapRadius = 6.dp,
                 accentBand = DesktopAccentBand.PRIMARY,
                 showElbowBar = false,
             ),

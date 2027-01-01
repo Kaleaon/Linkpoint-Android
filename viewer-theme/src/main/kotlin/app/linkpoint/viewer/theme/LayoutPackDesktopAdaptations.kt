@@ -309,7 +309,13 @@ internal val PIP_BOY_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
         panelRadius = 2.dp,
         controlRadius = 2.dp,
         borderWidth = 1.5.dp,
-        shadow = DesktopShadowSpec.NONE,
+        shadow = DesktopShadowSpec(
+            enabled = true,
+            offsetX = 0.dp,
+            offsetY = 12.dp,
+            blurRadius = 32.dp,
+            color = Color(0x99000000),
+        ),
     ),
     menuBar = DesktopMenuBarTokens(
         height = 28.dp,
@@ -317,7 +323,13 @@ internal val PIP_BOY_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
         letterSpacingEm = 0.1f,
         textTransform = DesktopTextTransform.UPPERCASE,
         dropdownRadius = 2.dp,
-        dropdownShadow = DesktopShadowSpec.NONE,
+        dropdownShadow = DesktopShadowSpec(
+            enabled = true,
+            offsetX = 0.dp,
+            offsetY = 12.dp,
+            blurRadius = 30.dp,
+            color = Color(0x99000000),
+        ),
     ),
     taskbar = DesktopTaskbarTokens(
         height = 40.dp,
@@ -328,7 +340,13 @@ internal val PIP_BOY_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
     cameraHud = DesktopAdaptationCameraHudTokens(
         panelRadius = 2.dp,
         buttonRadius = 2.dp,
-        shadow = DesktopShadowSpec.NONE,
+        shadow = DesktopShadowSpec(
+            enabled = true,
+            offsetX = 0.dp,
+            offsetY = 8.dp,
+            blurRadius = 20.dp,
+            color = Color(0x80000000),
+        ),
     ),
     sweep = DesktopSweepTokens(
         elbowWidth = 28.dp,
