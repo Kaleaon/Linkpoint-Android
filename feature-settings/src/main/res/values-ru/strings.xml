@@ -855,6 +855,7 @@
     <string name="settings_graphics_avatar_differs_from_tier">Настройки аватаров отличаются от уровня %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">Физика аватара</string>
     <string name="settings_graphics_avatar_physics_summary">Симуляция упругости и покачивания в реальном времени для физики аватара (грудь, живот, ягодицы).</string>
+    <string name="settings_graphics_avatar_physics_summary_constrained">Отключено (0%) на устройствах с ограниченными ресурсами для защиты памяти и частоты кадров.</string>
     <string name="settings_graphics_avatar_physics_summary_off">Отключено (0%) — статичные объёмы столкновений.</string>
     <string name="settings_graphics_avatar_physics_summary_scaled">Активно — автоматически снижается при энергосбережении или перегреве.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Светящийся 3D-контур с плавным проявлением снизу вверх после загрузки</string>
