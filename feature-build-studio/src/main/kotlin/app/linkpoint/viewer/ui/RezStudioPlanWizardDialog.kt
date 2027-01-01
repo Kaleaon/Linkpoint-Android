@@ -659,13 +659,12 @@ fun RezStudioPlanWizardDialog(
     )
 }
 
-private fun blockedInPlaceUpdateCount(outcome: StudioPlanRezOutcome?): Int =
-    (outcome as? StudioPlanRezOutcome.Blocked)
-        ?.preflight
-        ?.blockers
-        ?.filterIsInstance<StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired>()
-        ?.maxOfOrNull { it.updateCount }
-        ?: 0
+private fun blockedInPlaceUpdateCount(outcome: StudioPlanRezOutcome?): Int = (outcome as? StudioPlanRezOutcome.Blocked)
+    ?.preflight
+    ?.blockers
+    ?.filterIsInstance<StudioPlanPreflightBlocker.InPlaceUpdateApprovalRequired>()
+    ?.maxOfOrNull { it.updateCount }
+    ?: 0
 
 private fun launchStudioPlanQuoteRequest(
     key: StudioPlanQuoteRequestKey,
