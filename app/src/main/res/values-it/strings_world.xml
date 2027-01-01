@@ -544,7 +544,7 @@
     <string name="world_action_arc_triage_over_limit">Oltre il limite</string>
     <string name="world_action_attach_blocked_rlva">Indossamento bloccato da RLVa</string>
     <string name="world_action_attached_object">Indossato %1$s</string>
-    <string name="world_action_backup_object_chip">Backup oggetto</string>
+    <string name="world_action_backup_object_chip">Esporta oggetto</string>
     <string name="world_action_block_particle_owner">Blocca proprietario particelle</string>
     <string name="world_action_build_chip">Costruisci</string>
     <string name="world_action_buy_linden">Acquista L$%1$d</string>
@@ -599,6 +599,43 @@
     <string name="world_action_touched_object">Oggetto toccato</string>
     <string name="world_action_unblock_particle_owner">Sblocca proprietario particelle</string>
     <string name="world_action_unpack_chip">Estrai</string>
+    <string name="world_action_wheel_back">Indietro</string>
+    <string name="world_action_wheel_camera_default">Camera predef.</string>
+    <string name="world_action_wheel_camera_front">Vista fronte</string>
+    <string name="world_action_wheel_camera_left">Lato sinistro</string>
+    <string name="world_action_wheel_camera_rear">Vista dietro</string>
+    <string name="world_action_wheel_camera_right">Lato destro</string>
+    <string name="world_action_wheel_cancel">Annulla</string>
+    <string name="world_action_wheel_category_audio_mute">Suono</string>
+    <string name="world_action_wheel_category_camera_presets">Fotocamera</string>
+    <string name="world_action_wheel_category_gestures">Gesti</string>
+    <string name="world_action_wheel_category_landmarks">Segnalibri</string>
+    <string name="world_action_wheel_category_outfits">Completi</string>
+    <string name="world_action_wheel_category_quick_tools">Strumenti</string>
+    <string name="world_action_wheel_category_sit_stand">Siediti / Alzati</string>
+    <string name="world_action_wheel_category_voice">Voce</string>
+    <string name="world_action_wheel_cd">Ruota azioni controller</string>
+    <string name="world_action_wheel_hint_hold">Levetta destra · Rilascia per confermare</string>
+    <string name="world_action_wheel_hint_toggle">Punta · A Conferma · B Indietro</string>
+    <string name="world_action_wheel_landmark_home">Vai a casa</string>
+    <string name="world_action_wheel_slice_mute_audio">Disattiva audio</string>
+    <string name="world_action_wheel_slice_mute_mic">Muta microfono</string>
+    <string name="world_action_wheel_slice_open_all">Apri %1$s</string>
+    <string name="world_action_wheel_slice_rlva_locked">Bloccato da RLVa</string>
+    <string name="world_action_wheel_slice_sit">Siediti</string>
+    <string name="world_action_wheel_slice_stand">Alzati</string>
+    <string name="world_action_wheel_slice_unmute_audio">Attiva audio</string>
+    <string name="world_action_wheel_slice_unmute_mic">Attiva microfono</string>
+    <string name="world_action_wheel_slice_voice_controls">Pannello voce</string>
+    <string name="world_action_wheel_title">Ruota azioni</string>
+    <string name="world_action_wheel_tool_ao">Override anim.</string>
+    <string name="world_action_wheel_tool_build">Studio creazione</string>
+    <string name="world_action_wheel_tool_gestures">Gesti</string>
+    <string name="world_action_wheel_tool_outfits">Completi</string>
+    <string name="world_action_wheel_tool_phototools">Strumenti foto</string>
+    <string name="world_action_wheel_tool_places">Luoghi</string>
+    <string name="world_action_wheel_tool_quick_prefs">Pref. rapide</string>
+    <string name="world_action_wheel_tool_tools">Menu strumenti</string>
     <string name="world_always_run_locked_cd">Corsa continua bloccata da RLVa</string>
     <string name="world_always_run_off_cd">Corsa continua disattiva. Tocca per correre</string>
     <string name="world_always_run_on_cd">Corsa continua attiva. Tocca per camminare</string>
@@ -2055,9 +2092,13 @@
     <string name="world_oxp_backup_badge_blocked">Esportazione bloccata</string>
     <string name="world_oxp_backup_badge_full">Esportazione completa consentita</string>
     <string name="world_oxp_backup_badge_partial">Esportazione parziale (elementi limitati esclusi)</string>
-    <string name="world_oxp_backup_cancelled_summary">Esportazione annullata (%1$d di %2$d risorse scaricate).</string>
-    <string name="world_oxp_backup_completed_summary">Salvati %1$d prim, %2$d risorse e %3$d contenuti nell\'archivio .oxp.</string>
-    <string name="world_oxp_backup_completed_with_skips">Escluse %1$d risorse limitate e %2$d contenuti limitati.</string>
+    <plurals name="world_oxp_backup_cancelled_summary">
+        <item quantity="one">Esportazione annullata (%1$d di %2$d risorsa scaricata).</item>
+        <item quantity="many">Esportazione annullata (%1$d di %2$d risorse scaricate).</item>
+        <item quantity="other">Esportazione annullata (%1$d di %2$d risorse scaricate).</item>
+    </plurals>
+    <string name="world_oxp_backup_completed_summary">Salvati %1$s, %2$s e %3$s nell\'archivio .oxp.</string>
+    <string name="world_oxp_backup_completed_with_skips">Esclusi %1$s e %2$s.</string>
     <string name="world_oxp_backup_deny_not_creator">Creato da un altro residente</string>
     <plurals name="world_oxp_backup_failed_downloads_assets">
         <item quantity="one">Impossibile scaricare %1$d risorsa</item>
@@ -2070,10 +2111,22 @@
         <item quantity="other">impossibile scaricare %1$d elementi di contenuto</item>
     </plurals>
     <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
-    <string name="world_oxp_backup_failed_summary">Esportazione fallita (%1$d di %2$d risorse scaricate): %3$s</string>
-    <string name="world_oxp_backup_interrupted_summary">Disconnesso durante l\'esportazione (%1$d di %2$d risorse scaricate).</string>
-    <string name="world_oxp_backup_limit_exceeded_summary">Esportazione interrotta: l\'archivio ha superato il limite di %1$d MB di questo dispositivo (%2$d di %3$d risorse scaricate).</string>
-    <string name="world_oxp_backup_summary_counts">%1$d/%2$d prim · %3$d/%4$d risorse · %5$d/%6$d contenuti consentiti</string>
+    <plurals name="world_oxp_backup_failed_summary">
+        <item quantity="one">Esportazione fallita (%1$d di %2$d risorsa scaricata): %3$s</item>
+        <item quantity="many">Esportazione fallita (%1$d di %2$d risorse scaricate): %3$s</item>
+        <item quantity="other">Esportazione fallita (%1$d di %2$d risorse scaricate): %3$s</item>
+    </plurals>
+    <plurals name="world_oxp_backup_interrupted_summary">
+        <item quantity="one">Disconnesso durante l\'esportazione (%1$d di %2$d risorsa scaricata).</item>
+        <item quantity="many">Disconnesso durante l\'esportazione (%1$d di %2$d risorse scaricate).</item>
+        <item quantity="other">Disconnesso durante l\'esportazione (%1$d di %2$d risorse scaricate).</item>
+    </plurals>
+    <plurals name="world_oxp_backup_limit_exceeded_summary">
+        <item quantity="one">Esportazione interrotta: l\'archivio ha superato il limite di %1$d MB di questo dispositivo (%2$d di %3$d risorsa scaricata).</item>
+        <item quantity="many">Esportazione interrotta: l\'archivio ha superato il limite di %1$d MB di questo dispositivo (%2$d di %3$d risorse scaricate).</item>
+        <item quantity="other">Esportazione interrotta: l\'archivio ha superato il limite di %1$d MB di questo dispositivo (%2$d di %3$d risorse scaricate).</item>
+    </plurals>
+    <string name="world_oxp_backup_summary_counts">%1$s · %2$s · %3$s consentiti</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="one">%1$d materiale PBR</item>
         <item quantity="many">%1$d materiali PBR</item>
@@ -2104,11 +2157,71 @@
         <item quantity="many">%1$d texture</item>
         <item quantity="other">%1$d texture</item>
     </plurals>
+    <plurals name="world_oxp_fragment_assets">
+        <item quantity="one">%1$d risorsa</item>
+        <item quantity="many">%1$d risorse</item>
+        <item quantity="other">%1$d risorse</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_assets_ratio">
+        <item quantity="one">%1$d/%2$d risorsa</item>
+        <item quantity="many">%1$d/%2$d risorse</item>
+        <item quantity="other">%1$d/%2$d risorse</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_bundled_assets">
+        <item quantity="one">%1$d risorsa inclusa</item>
+        <item quantity="many">%1$d risorse incluse</item>
+        <item quantity="other">%1$d risorse incluse</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents">
+        <item quantity="one">%1$d contenuto</item>
+        <item quantity="many">%1$d contenuti</item>
+        <item quantity="other">%1$d contenuti</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents_ratio">
+        <item quantity="one">%1$d/%2$d contenuto</item>
+        <item quantity="many">%1$d/%2$d contenuti</item>
+        <item quantity="other">%1$d/%2$d contenuti</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_items">
+        <item quantity="one">%1$d elemento</item>
+        <item quantity="many">%1$d elementi</item>
+        <item quantity="other">%1$d elementi</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_linked_prims">
+        <item quantity="one">%1$d primitiva collegata</item>
+        <item quantity="many">%1$d primitive collegate</item>
+        <item quantity="other">%1$d primitive collegate</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims">
+        <item quantity="one">%1$d primitiva</item>
+        <item quantity="many">%1$d primitive</item>
+        <item quantity="other">%1$d primitive</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims_ratio">
+        <item quantity="one">%1$d/%2$d primitiva</item>
+        <item quantity="many">%1$d/%2$d primitive</item>
+        <item quantity="other">%1$d/%2$d primitive</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_assets">
+        <item quantity="one">%1$d risorsa limitata</item>
+        <item quantity="many">%1$d risorse limitate</item>
+        <item quantity="other">%1$d risorse limitate</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_contents">
+        <item quantity="one">%1$d contenuto limitato</item>
+        <item quantity="many">%1$d contenuti limitati</item>
+        <item quantity="other">%1$d contenuti limitati</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_uploads">
+        <item quantity="one">%1$d caricamento</item>
+        <item quantity="many">%1$d caricamenti</item>
+        <item quantity="other">%1$d caricamenti</item>
+    </plurals>
     <string name="world_oxp_import_badge_full_permitted">Esportazione completa consentita</string>
-    <string name="world_oxp_import_cancelled_summary">Importazione annullata dopo %1$d prim, %2$d caricamenti e %3$d elementi.</string>
-    <string name="world_oxp_import_completed_linked">Importati %1$d prim collegati (%2$d risorse caricate, %3$d elementi ripristinati).</string>
-    <string name="world_oxp_import_completed_unlinked">Importati %1$d prim (%2$d risorse caricate, %3$d elementi ripristinati).</string>
-    <string name="world_oxp_import_confirm_fee_message">Il caricamento di %1$d risorse incluse su questa griglia costa L$ %2$d. Conferma per iniziare il caricamento e creare %3$d prim.</string>
+    <string name="world_oxp_import_cancelled_summary">Importazione annullata dopo %1$s, %2$s e %3$s.</string>
+    <string name="world_oxp_import_completed_linked">Importate %1$s (%2$s caricate, %3$s ripristinati).</string>
+    <string name="world_oxp_import_completed_unlinked">Importate %1$s (%2$s caricate, %3$s ripristinati).</string>
+    <string name="world_oxp_import_confirm_fee_message">Il caricamento di %1$s su questa griglia costa L$ %2$d. Conferma per iniziare il caricamento e creare %3$s.</string>
     <string name="world_oxp_import_empty_hint">Seleziona un archivio Firestorm .oxp v2 per vedere prim, risorse e costi di caricamento.</string>
     <string name="world_oxp_import_error_too_large">L\'archivio supera il limite di %1$d MB di questo dispositivo.</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
@@ -2117,7 +2230,7 @@
         <item quantity="many">Importazione fallita dopo %1$d prim: %2$s</item>
         <item quantity="other">Importazione fallita dopo %1$d prim: %2$s</item>
     </plurals>
-    <string name="world_oxp_import_interrupted_summary">Disconnesso dopo %1$d prim, %2$d caricamenti e %3$d elementi.</string>
+    <string name="world_oxp_import_interrupted_summary">Disconnesso dopo %1$s, %2$s e %3$s.</string>
     <string name="world_oxp_import_load_error">Impossibile caricare l\'archivio .oxp: %1$s</string>
     <string name="world_oxp_import_memory_trimmed_notice">L\'archivio caricato è stato rimosso per liberare memoria. Seleziona di nuovo il file .oxp per continuare.</string>
     <string name="world_oxp_import_permission_allowed">Creazione oggetti: Consentita</string>
@@ -2950,6 +3063,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">Sicurezza e integrazioni</string>
     <string name="world_tools_sheet_title">Strumenti mondo</string>
+    <string name="world_tools_teleport_history_back">Indietro</string>
+    <string name="world_tools_teleport_history_open_full">Apri cronologia completa</string>
+    <string name="world_tools_teleport_history_rlva_blocked">Teletrasporto non disponibile offline o bloccato da RLVa</string>
+    <string name="world_tools_teleport_history_title">Cronologia teletrasporti</string>
     <string name="world_touch_cockpit_disconnected_state">Disconnesso</string>
     <string name="world_touch_cockpit_exit">Esci da Teatro</string>
     <string name="world_touch_cockpit_exit_cd">Esci dalla modalità Teatro e riporta il mondo 3D su questo schermo</string>

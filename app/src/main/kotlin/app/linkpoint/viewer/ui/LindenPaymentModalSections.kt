@@ -84,6 +84,7 @@ internal class LindenPaymentModalState(
     val isConnected: Boolean,
     val payBlockedByRlva: Boolean = false,
     val payBlockedMessage: String? = null,
+    val guestHandoffActive: Boolean = false,
     val biometricPaymentEnabled: Boolean,
     val biometricPaymentThreshold: Int,
     val spendGuardrails: LindenSpendGuardrailConfig,
@@ -605,8 +606,11 @@ internal fun LindenPaymentConfirmStep(state: LindenPaymentModalState) {
             confirmedAmount,
             biometricPaymentThreshold,
             target,
+            guestHandoffActive,
         ) {
-            if (target.isAssetUploadFeeTarget()) {
+            if (guestHandoffActive) {
+                GateDecision.BlockedByGuestHandoff
+            } else if (target.isAssetUploadFeeTarget()) {
                 GateDecision.AllowDirectly
             } else {
                 BiometricGatePolicy.evaluatePaymentGate(
@@ -614,10 +618,19 @@ internal fun LindenPaymentConfirmStep(state: LindenPaymentModalState) {
                     amountLinden = confirmedAmount,
                     thresholdLinden = biometricPaymentThreshold,
                     capability = BiometricGate.capability(context),
+                    guestHandoffActive = false,
                 )
             }
         }
-        if (paymentGateDecision is GateDecision.RequirePrompt) {
+        if (paymentGateDecision is GateDecision.BlockedByGuestHandoff) {
+            ThemedInlineStatusBanner(
+                message = stringResource(R.string.guest_handoff_payment_blocked_notice),
+                modifier = Modifier.testTag("payment_guest_handoff_blocked_notice"),
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
+            )
+        } else if (paymentGateDecision is GateDecision.RequirePrompt) {
             ThemedInlineStatusBanner(
                 message = stringResource(
                     R.string.commerce_linden_payment_biometric_required_notice,
@@ -689,7 +702,7 @@ private fun LindenPaymentConfirmActionsRow(
                 guardrailAcknowledged = guardrailAcknowledged,
                 isConnected = isConnected,
                 recipientNameVerified = recipientNameVerified,
-            ) && !authenticatingBiometric && !payBlockedByRlva
+            ) && !authenticatingBiometric && !payBlockedByRlva && !guestHandoffActive
         val biometricPromptTitle = stringResource(
             R.string.commerce_linden_payment_biometric_title,
             confirmedAmount,
@@ -736,6 +749,11 @@ private fun LindenPaymentConfirmActionsRow(
                     submitError = result.typedReason.formatLocalized(context)
                 }
 
+                PaymentSubmissionResult.BlockedByGuestHandoff -> {
+                    submitRejectedReason = null
+                    submitError = context.getString(R.string.guest_handoff_payment_blocked_notice)
+                }
+
                 PaymentSubmissionResult.Disconnected -> {
                     submitRejectedReason = null
                     submitError = context.getString(R.string.commerce_linden_payment_error_disconnected)
@@ -775,6 +793,10 @@ private fun LindenPaymentConfirmActionsRow(
             ThemedButton(
                 enabled = canConfirmSend,
                 onClick = {
+                    if (guestHandoffActive) {
+                        submitError = context.getString(R.string.guest_handoff_payment_blocked_notice)
+                        return@ThemedButton
+                    }
                     if (payBlockedByRlva) {
                         submitError = payBlockedMessage
                         return@ThemedButton
@@ -793,8 +815,13 @@ private fun LindenPaymentConfirmActionsRow(
                             amountLinden = confirmedAmount,
                             thresholdLinden = biometricPaymentThreshold,
                             capability = BiometricGate.capability(context),
+                            guestHandoffActive = guestHandoffActive,
                         )
                         when (gateDecision) {
+                            GateDecision.BlockedByGuestHandoff -> {
+                                submitError = context.getString(R.string.guest_handoff_payment_blocked_notice)
+                            }
+
                             GateDecision.AllowDirectly,
                             is GateDecision.FallbackUnavailable,
                             -> transmitConfirmedPayment()

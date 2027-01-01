@@ -95,6 +95,8 @@ interface ViewerHostNotificationsDomain {
     val notifyScheduledGroupNotices: MutableStateFlow<Boolean>
     val radarAlertChatRange: MutableStateFlow<Boolean>
     val radarAlertRegion: MutableStateFlow<Boolean>
+    val radarAlertYoungAvatarEnabled: MutableStateFlow<Boolean>
+    val radarAlertYoungAvatarMaxDays: MutableStateFlow<Int>
     val radarAlertLocalChat: MutableStateFlow<Boolean>
     val radarAlertToast: MutableStateFlow<Boolean>
     val friendPresenceToast: MutableStateFlow<Boolean>
@@ -181,6 +183,8 @@ interface ViewerHostNotificationsDomain {
     fun setNotifyScheduledGroupNotices(on: Boolean)
     fun setRadarAlertChatRange(on: Boolean)
     fun setRadarAlertRegion(on: Boolean)
+    fun setRadarAlertYoungAvatarEnabled(on: Boolean)
+    fun setRadarAlertYoungAvatarMaxDays(days: Int)
     fun setRadarAlertLocalChat(on: Boolean)
     fun setRadarAlertToast(on: Boolean)
     fun setFriendPresenceToast(on: Boolean)
@@ -194,7 +198,6 @@ interface ViewerHostNotificationsDomain {
     fun setKeywordAlertsWatchLocal(watch: Boolean)
     fun setKeywordAlertsWatchPrivateIm(watch: Boolean)
     fun setKeywordAlertsWatchGroup(watch: Boolean)
-    fun nextToneRequestSeq(channelKey: String): Long
     fun isLatestToneRequest(channelKey: String, seq: Long): Boolean
     fun advanceAllToneRequestSeqs()
     fun <T> withToneRotationLock(block: () -> T): T
@@ -573,6 +576,10 @@ internal class ViewerHostNotificationsDomainImpl(
 
     override val radarAlertRegion = MutableStateFlow(prefs.radarAlertRegion)
 
+    override val radarAlertYoungAvatarEnabled = MutableStateFlow(prefs.radarAlertYoungAvatarEnabled)
+
+    override val radarAlertYoungAvatarMaxDays = MutableStateFlow(prefs.radarAlertYoungAvatarMaxDays)
+
     override val radarAlertLocalChat = MutableStateFlow(prefs.radarAlertLocalChat)
 
     override val radarAlertToast = MutableStateFlow(prefs.radarAlertToast)
@@ -932,21 +939,27 @@ internal class ViewerHostNotificationsDomainImpl(
      */
     internal fun startRadarPresenceAlertRouting() {
         with(host) {
+            session.setYoungAvatarAlertConfig(
+                enabled = radarAlertYoungAvatarEnabled.value,
+                maxDays = radarAlertYoungAvatarMaxDays.value,
+            )
             val _ = scope.launch {
                 session.radarPresenceEvents.collect { event ->
+                    val rlvaActive = rlvaEnabled.value
+                    val canShowNames = !rlvaActive || session.rlva.canShowNames()
+                    val canShowLocation = !rlvaActive || session.rlva.canShowLocation()
                     if (RadarAlertFormatter.shouldSuppress(
                             event = event,
                             mutedIds = session.mutedIds.value,
                             chatRangeEnabled = radarAlertChatRange.value,
                             drawDistanceEnabled = radarAlertDrawDistance.value,
                             regionEnabled = radarAlertRegion.value,
+                            youngAvatarEnabled = radarAlertYoungAvatarEnabled.value,
+                            canShowNames = canShowNames,
                         )
                     ) {
                         return@collect
                     }
-                    val rlvaActive = rlvaEnabled.value
-                    val canShowNames = !rlvaActive || session.rlva.canShowNames()
-                    val canShowLocation = !rlvaActive || session.rlva.canShowLocation()
                     val strings = RadarAlertStrings.fromContext(app)
                     val message = RadarAlertFormatter.formatMessage(
                         event = event,
@@ -1282,6 +1295,32 @@ internal class ViewerHostNotificationsDomainImpl(
         }
     }
 
+    override fun setRadarAlertYoungAvatarEnabled(on: Boolean) {
+        with(host) {
+            prefs.radarAlertYoungAvatarEnabled = on
+            radarAlertYoungAvatarEnabled.value = on
+            session.setYoungAvatarAlertConfig(
+                enabled = on,
+                maxDays = radarAlertYoungAvatarMaxDays.value,
+            )
+        }
+    }
+
+    override fun setRadarAlertYoungAvatarMaxDays(days: Int) {
+        with(host) {
+            val clamped = days.coerceIn(
+                Prefs.MIN_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+                Prefs.MAX_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+            )
+            prefs.radarAlertYoungAvatarMaxDays = clamped
+            radarAlertYoungAvatarMaxDays.value = clamped
+            session.setYoungAvatarAlertConfig(
+                enabled = radarAlertYoungAvatarEnabled.value,
+                maxDays = clamped,
+            )
+        }
+    }
+
     override fun setRadarAlertLocalChat(on: Boolean) {
         with(host) {
             prefs.radarAlertLocalChat = on
@@ -1321,6 +1360,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsEnabledForAccount(activeAccountKey(), enabled)
             keywordAlertConfig.update { it.copy(enabled = enabled) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1328,6 +1368,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsListForAccount(activeAccountKey(), rawKeywords)
             keywordAlertConfig.update { it.copy(rawKeywords = rawKeywords) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1335,6 +1376,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsNegativeListForAccount(activeAccountKey(), rawKeywords)
             keywordAlertConfig.update { it.copy(rawNegativeKeywords = rawKeywords) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1342,6 +1384,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsIncludeAvatarNameForAccount(activeAccountKey(), include)
             keywordAlertConfig.update { it.copy(includeAvatarName = include) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1349,6 +1392,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsWholeWordsForAccount(activeAccountKey(), wholeWords)
             keywordAlertConfig.update { it.copy(wholeWordsOnly = wholeWords) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1356,6 +1400,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsWatchLocalForAccount(activeAccountKey(), watch)
             keywordAlertConfig.update { it.copy(watchLocalChat = watch) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1363,6 +1408,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsWatchPrivateImForAccount(activeAccountKey(), watch)
             keywordAlertConfig.update { it.copy(watchPrivateIm = watch) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1370,11 +1416,8 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsWatchGroupForAccount(activeAccountKey(), watch)
             keywordAlertConfig.update { it.copy(watchGroupChat = watch) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
-    }
-
-    override fun nextToneRequestSeq(channelKey: String): Long = with(host) {
-        toneRequestCoordinator.nextToneRequestSeq(channelKey)
     }
 
     override fun isLatestToneRequest(channelKey: String, seq: Long): Boolean = with(host) {
