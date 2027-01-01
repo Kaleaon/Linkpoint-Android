@@ -147,6 +147,24 @@ class WorldMeshRequestTrackerTest {
     }
 
     @Test
+    fun telephotoFovBoostsMeshRequestPriorityAndPromotesForegroundTier() {
+        val baseDistant = WorldMeshRequestTracker.priorityForWorldMesh(
+            distanceMeters = 96f,
+            meshRadiusMeters = 2f,
+            fovDegrees = 60f,
+        )
+        val zoomedDistant = WorldMeshRequestTracker.priorityForWorldMesh(
+            distanceMeters = 96f,
+            meshRadiusMeters = 2f,
+            fovDegrees = 18f,
+        )
+        assertEquals(MeshRequestPriority.Tier.WORLD_DISTANT, baseDistant.tier)
+        assertEquals(MeshRequestPriority.Tier.WORLD_FOREGROUND, zoomedDistant.tier)
+        assertTrue(zoomedDistant.screenRadiusScore > baseDistant.screenRadiusScore)
+        assertTrue(zoomedDistant < baseDistant)
+    }
+
+    @Test
     fun cancelsSupersededLodAndCulledObjectsWithoutCancellingSharedVisibleInstance() = runBlocking {
         val meshBytes = sampleMeshBytes()
         val blockerNormal = UUID.randomUUID()

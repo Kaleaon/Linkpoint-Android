@@ -1,7 +1,10 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CutCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.SolidColor
@@ -112,11 +115,12 @@ class ProxySettingsUiRobolectricTest {
 
             composeRule.setContent {
                 LinkpointTheme(palette = Palettes.ALL.first()) {
-                    ConnectionSettingsPanel(
-                        host = host,
-                        presetGroup = PaletteFamily.ALL,
-                        onOpenCacheManager = {},
-                    )
+                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                        ProxyAndHandoffSettingsPanel(
+                            host = host,
+                            presetGroup = PaletteFamily.ALL,
+                        )
+                    }
                 }
             }
 

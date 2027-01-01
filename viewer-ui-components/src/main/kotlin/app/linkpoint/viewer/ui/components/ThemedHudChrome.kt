@@ -313,6 +313,7 @@ fun Modifier.rememberThemedChromeSurfaceDecoration(
     topSurfaceColor: Color? = null,
     frameContainerColor: Color? = null,
     frameSurfaceBackground: Color = containerColorOverride ?: colorScheme.surfaceContainerLow,
+    paintPorcelainBaseFill: Boolean = false,
     allowFrostedBackdropInHost: Boolean = false,
 ): Modifier {
     val highContrast = LocalLinkpointLook.current.highContrast
@@ -342,6 +343,7 @@ fun Modifier.rememberThemedChromeSurfaceDecoration(
         topSurfaceColor = topSurfaceColor,
         frameContainerColor = frameContainerColor,
         artDecoSurfaceBackground = frameSurfaceBackground,
+        paintPorcelainBaseFill = paintPorcelainBaseFill,
         inFrostedHost = inFrostedHost,
     )
 }
@@ -365,6 +367,7 @@ fun Modifier.themedChromeSurfaceDecoration(
     topSurfaceColor: Color? = null,
     frameContainerColor: Color? = null,
     artDecoSurfaceBackground: Color? = null,
+    paintPorcelainBaseFill: Boolean = false,
     inFrostedHost: Boolean = false,
 ): Modifier {
     val treatmentModifier = when (
@@ -404,11 +407,24 @@ fun Modifier.themedChromeSurfaceDecoration(
 
         ChromeSurfaceDecorationKind.AQUA_PORCELAIN -> {
             val porcelainCornerRadius = cornerRadius ?: if (pack.cornerLarge > 0.dp) pack.cornerLarge else 14.dp
+            val porcelainContainerColor = when {
+                containerColorOverride != null && containerColorOverride != Color.Transparent ->
+                    containerColorOverride
+
+                artDecoSurfaceBackground != null && artDecoSurfaceBackground != Color.Transparent ->
+                    artDecoSurfaceBackground
+
+                frameContainerColor != null && frameContainerColor != Color.Transparent ->
+                    frameContainerColor
+
+                else -> colorScheme.surfaceContainerLow
+            }
             macAquaPorcelainSurface(
                 cornerRadius = porcelainCornerRadius,
                 bottomCornerRadius = bottomCornerRadius ?: porcelainCornerRadius,
                 cornerRadii = cornerRadii,
-                containerColor = containerColorOverride ?: Color.Unspecified,
+                containerColor = porcelainContainerColor,
+                paintBaseFill = paintPorcelainBaseFill,
             )
         }
 
@@ -904,9 +920,41 @@ fun ThemedHudSurface(
                 Modifier
             },
         )
+    val resolvedShape = shapeOverride ?: style.shape
     val overrideCornerRadii = resolveHudSurfaceOverrideCornerRadii(shapeOverride)
+    val elevation = if (nestedInFrostedHost) {
+        ChromeElevation(tonal = 0.dp, shadow = 0.dp)
+    } else {
+        chromeElevationFor(
+            shadowPolicy = style.shadowPolicy,
+            elevatedShadow = 8.dp,
+            bevelShadow = 2.dp,
+            isTransparentSurface = effectiveContainerColor == Color.Transparent,
+            flatOverlayChrome = style.flatOverlayChrome,
+            suppressTonalElevation = style.suppressTonalElevation,
+        )
+    }
+    val resolvedShadowElevation = shadowElevationOverride ?: elevation.shadow
+    val decorationKind = resolveChromeSurfaceDecorationKind(
+        pack = pack,
+        hasContainerColorOverride = containerColorOverride != null,
+        glassEnabled = glassEnabled,
+        highContrast = resolvedLook.highContrast,
+        inFrostedHost = inFrostedHost,
+    )
+    val isFrostedHost = decorationKind == ChromeSurfaceDecorationKind.FROSTED
+    val isAeroGlossHost = decorationKind == ChromeSurfaceDecorationKind.GLOSS
+    val porcelainOwnsFill = decorationKind == ChromeSurfaceDecorationKind.AQUA_PORCELAIN &&
+        effectiveContainerColor != Color.Transparent
     val surfaceModifier = modifier
         .then(overlayAccessibilityModifier)
+        .then(
+            if (porcelainOwnsFill && resolvedShadowElevation > 0.dp) {
+                Modifier.shadow(elevation = resolvedShadowElevation, shape = resolvedShape, clip = false)
+            } else {
+                Modifier
+            },
+        )
         .rememberThemedChromeSurfaceDecoration(
             pack = pack,
             accentColor = accentColor,
@@ -921,45 +969,24 @@ fun ThemedHudSurface(
             glassEnabled = glassEnabled,
             cornerRadii = overrideCornerRadii,
             frameSurfaceBackground = effectiveContainerColor,
+            paintPorcelainBaseFill = porcelainOwnsFill,
             allowFrostedBackdropInHost = allowFrostedBackdropInHost,
         )
-
-    val elevation = if (nestedInFrostedHost) {
-        ChromeElevation(tonal = 0.dp, shadow = 0.dp)
-    } else {
-        chromeElevationFor(
-            shadowPolicy = style.shadowPolicy,
-            elevatedShadow = 8.dp,
-            bevelShadow = 2.dp,
-            isTransparentSurface = effectiveContainerColor == Color.Transparent,
-            flatOverlayChrome = style.flatOverlayChrome,
-            suppressTonalElevation = style.suppressTonalElevation,
-        )
-    }
-
-    val decorationKind = resolveChromeSurfaceDecorationKind(
-        pack = pack,
-        hasContainerColorOverride = containerColorOverride != null,
-        glassEnabled = glassEnabled,
-        highContrast = resolvedLook.highContrast,
-        inFrostedHost = inFrostedHost,
-    )
-    val isFrostedHost = decorationKind == ChromeSurfaceDecorationKind.FROSTED
-    val isAeroGlossHost = decorationKind == ChromeSurfaceDecorationKind.GLOSS
     val glossContainerColor = containerColorOverride ?: cs.surfaceContainerHigh
 
     ThemedSurface(
         modifier = surfaceModifier,
         role = ThemedSurfaceRole.PANEL,
-        shape = shapeOverride ?: style.shape,
-        containerColor = effectiveContainerColor,
+        shape = resolvedShape,
+        containerColor = if (porcelainOwnsFill) Color.Transparent else effectiveContainerColor,
         contentColor = contentColor,
         border = borderPolicy.surfaceBorder,
         useDefaultBorder = false,
-        tonalElevation = elevation.tonal,
-        shadowElevation = shadowElevationOverride ?: elevation.shadow,
+        tonalElevation = if (porcelainOwnsFill) 0.dp else elevation.tonal,
+        shadowElevation = if (porcelainOwnsFill) 0.dp else resolvedShadowElevation,
         applySurfaceTreatment = false,
         allowSurfaceTreatment = false,
+        backdropColor = if (porcelainOwnsFill) effectiveContainerColor else null,
     ) {
         CompositionLocalProvider(LocalAeroGlossHost provides isAeroGlossHost) {
             FrostedBackdropScope(
@@ -1310,8 +1337,6 @@ fun resolveHudSurfaceOverrideCornerRadii(shapeOverride: Shape?): SurfaceCornerRa
     return null
 }
 
-private val HUD_CHIP_DUAL_RING_SEPARATOR_WIDTH = 1.5.dp
-
 /** Internal test tag for the visible pill surface inside [ThemedHudChip]. */
 const val HUD_CHIP_VISUAL_SURFACE_TEST_TAG: String = "themed_hud_chip_surface"
 
@@ -1536,18 +1561,14 @@ fun ThemedHudChip(
             width = border.width,
         )
     }
-    val separatorColor = chipBorderColors.separatorColor
-    val effectiveSeparatorBorder = if (
-        enabled &&
-        recessedColors == null &&
-        (!showStatefulActiveCue || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) &&
-        effectiveBorder != null &&
-        separatorColor != null
-    ) {
-        resolvedLook.borderStroke(
-            color = separatorColor,
-            width = effectiveBorder.width + HUD_CHIP_DUAL_RING_SEPARATOR_WIDTH,
-            enforceContrast = false,
+    val effectiveSeparatorBorder = if (recessedColors == null) {
+        hudChipDualRingSeparatorBorder(
+            enabled = enabled,
+            showStatefulActiveCue = showStatefulActiveCue,
+            navChrome = pack.navChrome,
+            resolvedLook = resolvedLook,
+            effectiveBorder = effectiveBorder,
+            separatorColor = chipBorderColors.separatorColor,
         )
     } else {
         null
@@ -1918,7 +1939,6 @@ fun ThemedHudChip(
             }
         }
     }
-
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         if (separateTouchTargetFromVisualPill) {
             Box(

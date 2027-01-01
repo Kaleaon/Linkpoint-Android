@@ -10,6 +10,7 @@ import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import java.util.UUID
 
 /**
  * Perfetto macrobenchmark measuring end-to-end 3D scene rez latency (`timeToFirst3DFrameMs`,
@@ -132,6 +133,61 @@ class SceneRezBenchmark {
     @Test
     fun sceneRezGlesRegionCrossing() {
         measureRegionCrossingRez(
+            backend = BenchmarkBackend.OPENGL_ES,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
+    @Test
+    fun sceneRezFilamentDensePbrWarmLogin() {
+        measureWarmLoginToViewportRez(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.DENSE_PBR,
+            tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.OPENGL_ES,
+        )
+    }
+
+    @Test
+    fun sceneRezFilamentVulkanDensePbrWarmLogin() {
+        measureWarmLoginToViewportRez(
+            backend = BenchmarkBackend.FILAMENT,
+            workload = BenchmarkWorkload.DENSE_PBR,
+            tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.VULKAN,
+        )
+    }
+
+    @Test
+    fun sceneRezGlesDensePbrWarmLogin() {
+        measureWarmLoginToViewportRez(
+            backend = BenchmarkBackend.OPENGL_ES,
+            workload = BenchmarkWorkload.DENSE_PBR,
+            tier = BenchmarkSuiteTier.FULL,
+        )
+    }
+
+    @Test
+    fun sceneRezFilamentWarmReturnTeleport() {
+        measureWarmReturnTeleportRez(
+            backend = BenchmarkBackend.FILAMENT,
+            tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.OPENGL_ES,
+        )
+    }
+
+    @Test
+    fun sceneRezFilamentVulkanWarmReturnTeleport() {
+        measureWarmReturnTeleportRez(
+            backend = BenchmarkBackend.FILAMENT,
+            tier = BenchmarkSuiteTier.FULL,
+            filamentApi = BenchmarkFilamentApi.VULKAN,
+        )
+    }
+
+    @Test
+    fun sceneRezGlesWarmReturnTeleport() {
+        measureWarmReturnTeleportRez(
             backend = BenchmarkBackend.OPENGL_ES,
             tier = BenchmarkSuiteTier.FULL,
         )
@@ -523,6 +579,383 @@ class SceneRezBenchmark {
         }
     }
 
+    private fun measureWarmLoginToViewportRez(
+        backend: BenchmarkBackend,
+        workload: BenchmarkWorkload,
+        tier: BenchmarkSuiteTier,
+        filamentApi: BenchmarkFilamentApi? = null,
+    ) {
+        val backendLabel = formatBackendLabel(backend, filamentApi)
+        assumeCaseAndVulkan(backend, workload, tier, filamentApi, backendLabel)
+
+        val iterations = BenchmarkConfig
+            .resolveIterations(BenchmarkConfig.DEFAULT_FRAME_ITERATIONS)
+            .coerceAtLeast(MIN_REZ_ITERATIONS)
+
+        val sharedAssetNamespace = UUID.randomUUID()
+        var cachePrewarmed = false
+        var coldAssetFetchCount = 0
+        var activeServer: BenchmarkWorkloadServer? = null
+        var lastSnapshot: RegionRezConvergenceSnapshot? = null
+        val rezMetric = SceneRezMetric(requireFullConvergence = false) { lastSnapshot }
+
+        try {
+            benchmarkRule.measureRepeated(
+                packageName = BenchmarkConfig.TARGET_PACKAGE,
+                metrics = listOf(rezMetric),
+                compilationMode = CompilationMode.Partial(),
+                iterations = iterations,
+                startupMode = null,
+                setupBlock = {
+                    BenchmarkConfig.grantNotificationPermission(device)
+                    if (!cachePrewarmed) {
+                        killProcess()
+                        pressHome()
+                        val coldServer = BenchmarkWorkloadServer(
+                            workload = workload,
+                            assetNamespace = sharedAssetNamespace,
+                        ).start()
+                        try {
+                            coldServer.beginRegionRezWindow(regionIndex = 0)
+                            startActivityAndWait { intent ->
+                                BenchmarkConfig.applyBenchmarkExtras(
+                                    intent = intent,
+                                    backend = backend,
+                                    workload = workload,
+                                    loginUrl = coldServer.loginUrl,
+                                    filamentApi = filamentApi ?: BenchmarkFilamentApi.AUTO,
+                                )
+                            }
+                            val ready = BenchmarkConfig.waitForViewport(device)
+                            if (!ready) {
+                                val diagnostics = BenchmarkConfig.captureDiagnosticSummary(
+                                    device = device,
+                                    extraContext = "warm-prewarm backend=$backendLabel, workload=${workload.argValue}, " +
+                                        coldServer.diagnosticSummary(),
+                                )
+                                assertTrue(
+                                    "Expected Linkpoint to connect ($backendLabel/${workload.argValue}) " +
+                                        "during cold cache pre-warm ($diagnostics)",
+                                    false,
+                                )
+                            }
+                            val converged = coldServer.waitForRegionConvergence(
+                                regionIndex = 0,
+                                minFraction = 1.0,
+                                timeoutMs = DEFAULT_REZ_CONVERGENCE_TIMEOUT_MS,
+                            )
+                            val coldSnapshot = coldServer.regionRezSnapshot(0)
+                            coldAssetFetchCount = coldServer.totalAssetFetchCount
+                            Log.i(
+                                TAG,
+                                "Warm-login pre-warm $backendLabel/${workload.argValue}: converged=$converged, " +
+                                    "fraction=${coldSnapshot.convergenceFraction}, coldAssetFetches=$coldAssetFetchCount, " +
+                                    coldServer.diagnosticSummary(),
+                            )
+                            assertTrue(
+                                "Expected zero HTTP 404 responses during $backendLabel/${workload.argValue} warm-login pre-warm " +
+                                    "(${coldServer.diagnosticSummary()})",
+                                coldServer.notFoundResponseCount == 0,
+                            )
+                            assertTrue(
+                                "Expected zero PBR material 404 responses during $backendLabel/${workload.argValue} warm-login pre-warm " +
+                                    "(${coldServer.diagnosticSummary()})",
+                                coldServer.pbrMaterialNotFoundCount == 0,
+                            )
+                            assertTrue(
+                                "Expected >= 90% cold asset convergence during $backendLabel/${workload.argValue} warm-login pre-warm " +
+                                    "(fetched=${coldSnapshot.fetchedTotalUniqueAssets}/${coldSnapshot.expectedTotalAssets}, " +
+                                    "fraction=${coldSnapshot.convergenceFraction}, ${coldServer.diagnosticSummary()})",
+                                converged || coldSnapshot.convergenceFraction >= 0.90,
+                            )
+                            assertTrue(
+                                "Expected positive HTTP asset fetches during cold pre-warm (was $coldAssetFetchCount)",
+                                coldAssetFetchCount > 0,
+                            )
+                        } finally {
+                            coldServer.close()
+                        }
+                        cachePrewarmed = true
+                    }
+                    killProcess()
+                    pressHome()
+                    activeServer?.close()
+                    // Reuse sharedAssetNamespace across process restarts so on-disk caches serve
+                    // textures, meshes, and materials without re-downloading.
+                    activeServer = BenchmarkWorkloadServer(
+                        workload = workload,
+                        assetNamespace = sharedAssetNamespace,
+                    ).start()
+                    lastSnapshot = null
+                },
+            ) {
+                val server = checkNotNull(activeServer) {
+                    "Expected BenchmarkWorkloadServer to be started in setupBlock"
+                }
+                server.beginRegionRezWindow(regionIndex = 0)
+                startActivityAndWait { intent ->
+                    BenchmarkConfig.applyBenchmarkExtras(
+                        intent = intent,
+                        backend = backend,
+                        workload = workload,
+                        loginUrl = server.loginUrl,
+                        filamentApi = filamentApi ?: BenchmarkFilamentApi.AUTO,
+                    )
+                }
+                val ready = BenchmarkConfig.waitForViewport(device)
+                if (!ready) {
+                    val diagnostics = BenchmarkConfig.captureDiagnosticSummary(
+                        device = device,
+                        extraContext = "warm-login backend=$backendLabel, workload=${workload.argValue}, " +
+                            server.diagnosticSummary(),
+                    )
+                    assertTrue(
+                        "Expected Linkpoint to connect ($backendLabel/${workload.argValue}) " +
+                            "and render world_surface_view during warm scene-rez ($diagnostics)",
+                        false,
+                    )
+                }
+                val arrived = server.waitForWarmLoginArrival(
+                    expectedRegionIndex = 0,
+                    minSeedCount = 1,
+                    timeoutMs = DEFAULT_REZ_CONVERGENCE_TIMEOUT_MS,
+                )
+                assertTrue(
+                    "Expected warm login region arrival via /seed and CompleteAgentMovement " +
+                        "($backendLabel/${workload.argValue}, ${server.diagnosticSummary()})",
+                    arrived,
+                )
+                Thread.sleep(WARM_REZ_SETTLE_MS)
+                val snapshot = server.regionRezSnapshot(0)
+                lastSnapshot = snapshot
+                val warmAssetFetchCount = server.totalAssetFetchCount
+                Log.i(
+                    TAG,
+                    "Warm login rez $backendLabel/${workload.argValue}: warmAssetFetches=$warmAssetFetchCount " +
+                        "vs coldAssetFetches=$coldAssetFetchCount, " +
+                        "rez90Ms=${snapshot.rez90DurationMs}, rez100Ms=${snapshot.rez100DurationMs}, " +
+                        server.diagnosticSummary(),
+                )
+                assertTrue(
+                    "Expected zero HTTP 404 responses during $backendLabel/${workload.argValue} warm login rez " +
+                        "(${server.diagnosticSummary()})",
+                    server.notFoundResponseCount == 0,
+                )
+                assertTrue(
+                    "Expected zero PBR material 404 responses during $backendLabel/${workload.argValue} warm login rez " +
+                        "(${server.diagnosticSummary()})",
+                    server.pbrMaterialNotFoundCount == 0,
+                )
+                assertTrue(
+                    "Expected strictly fewer repeat HTTP asset fetches on warm login pass " +
+                        "(warm=$warmAssetFetchCount, cold=$coldAssetFetchCount, ${server.diagnosticSummary()})",
+                    warmAssetFetchCount < coldAssetFetchCount,
+                )
+            }
+        } finally {
+            activeServer?.close()
+            BenchmarkConfig.forceStopTargetApp()
+        }
+    }
+
+    private fun measureWarmReturnTeleportRez(
+        backend: BenchmarkBackend,
+        tier: BenchmarkSuiteTier,
+        filamentApi: BenchmarkFilamentApi? = null,
+    ) {
+        val workload = BenchmarkWorkload.TELEPORT_CHURN
+        val backendLabel = formatBackendLabel(backend, filamentApi)
+        assumeCaseAndVulkan(backend, workload, tier, filamentApi, backendLabel)
+
+        val iterations = BenchmarkConfig
+            .resolveIterations(BenchmarkConfig.DEFAULT_FRAME_ITERATIONS)
+            .coerceAtLeast(MIN_REZ_ITERATIONS)
+
+        // Two regions: Region 0 is the cached home parcel and Region 1 is the away parcel.
+        val server = BenchmarkWorkloadServer(
+            workload = workload,
+            regionCountOverride = 2,
+            assetNamespace = UUID.randomUUID(),
+        ).start()
+        var lastSnapshot: RegionRezConvergenceSnapshot? = null
+        val rezMetric = SceneRezMetric(requireFullConvergence = false) { lastSnapshot }
+        var processResetForTest = false
+        var coldHomeAssetFetches = 0
+        var awayRegionWarmed = false
+
+        try {
+            benchmarkRule.measureRepeated(
+                packageName = BenchmarkConfig.TARGET_PACKAGE,
+                metrics = listOf(rezMetric),
+                compilationMode = CompilationMode.Partial(),
+                iterations = iterations,
+                startupMode = null,
+                setupBlock = {
+                    BenchmarkConfig.grantNotificationPermission(device)
+                    if (!processResetForTest || !BenchmarkConfig.isViewportReadyInForeground(device)) {
+                        if (!processResetForTest) {
+                            killProcess()
+                            processResetForTest = true
+                        }
+                        pressHome()
+                        server.beginRegionRezWindow(regionIndex = 0)
+                        startActivityAndWait { intent ->
+                            BenchmarkConfig.applyBenchmarkExtras(
+                                intent = intent,
+                                backend = backend,
+                                workload = workload,
+                                loginUrl = server.loginUrl,
+                                filamentApi = filamentApi ?: BenchmarkFilamentApi.AUTO,
+                            )
+                        }
+                        val ready = BenchmarkConfig.waitForViewport(device)
+                        if (!ready) {
+                            val diagnostics = BenchmarkConfig.captureDiagnosticSummary(
+                                device = device,
+                                extraContext = "warm-return-setup backend=$backendLabel, workload=${workload.argValue}, " +
+                                    server.diagnosticSummary(),
+                            )
+                            assertTrue(
+                                "Expected Linkpoint to connect ($backendLabel/${workload.argValue}) " +
+                                    "before warm return-teleport rez ($diagnostics)",
+                                false,
+                            )
+                        }
+                        if (coldHomeAssetFetches == 0) {
+                            val converged = server.waitForRegionConvergence(
+                                regionIndex = 0,
+                                minFraction = 1.0,
+                                timeoutMs = DEFAULT_REZ_CONVERGENCE_TIMEOUT_MS,
+                            )
+                            val homeSnapshot = server.regionRezSnapshot(0)
+                            coldHomeAssetFetches = server.assetFetchCountForRegion(0)
+                            assertTrue(
+                                "Expected zero HTTP 404 responses during $backendLabel/${workload.argValue} home pre-warm " +
+                                    "(${server.diagnosticSummary()})",
+                                server.notFoundResponseCount == 0,
+                            )
+                            assertTrue(
+                                "Expected zero PBR material 404 responses during $backendLabel/${workload.argValue} home pre-warm " +
+                                    "(${server.diagnosticSummary()})",
+                                server.pbrMaterialNotFoundCount == 0,
+                            )
+                            assertTrue(
+                                "Expected >= 90% cold asset convergence on home parcel before warm return-teleport " +
+                                    "(fetched=${homeSnapshot.fetchedTotalUniqueAssets}/${homeSnapshot.expectedTotalAssets}, " +
+                                    "fraction=${homeSnapshot.convergenceFraction}, ${server.diagnosticSummary()})",
+                                converged || homeSnapshot.convergenceFraction >= 0.90,
+                            )
+                            assertTrue(
+                                "Expected positive HTTP asset fetches on cold home visit (was $coldHomeAssetFetches)",
+                                coldHomeAssetFetches > 0,
+                            )
+                        }
+                    } else {
+                        BenchmarkConfig.dismissUpdateDialogIfPresent(device)
+                        BenchmarkConfig.dismissCrashDialogIfPresent(device)
+                    }
+                    // Teleport out to the away region (Region 1) in setupBlock so measureBlock
+                    // exclusively measures the warm return teleport back to cached Region 0.
+                    if (server.activeRegion.index != 1) {
+                        val awayRegion = server.regions[1]
+                        val prevSeedCount = server.seedRequestCount
+                        val prevCompletedTeleports = server.completedTeleportCount
+                        server.beginRegionRezWindow(awayRegion.index)
+                        BenchmarkConfig.triggerBenchmarkTeleport(
+                            device = device,
+                            regionName = awayRegion.name,
+                            transitionFailureDetails = {
+                                "away-setup region=${server.activeRegion.index}/${awayRegion.index}, " +
+                                    "seed=${server.seedRequestCount}/${prevSeedCount + 1}, " +
+                                    "completedTeleports=${server.completedTeleportCount}/${prevCompletedTeleports + 1}, " +
+                                    "routes=${server.teleportRouteDiagnostics()}"
+                            },
+                            waitForTransition = {
+                                if (!awayRegionWarmed) {
+                                    server.waitForRegionTransition(
+                                        expectedRegionIndex = awayRegion.index,
+                                        minSeedCount = prevSeedCount + 1,
+                                        minCompletedTeleports = prevCompletedTeleports + 1,
+                                    )
+                                } else {
+                                    server.waitForWarmRegionTransition(
+                                        expectedRegionIndex = awayRegion.index,
+                                        minSeedCount = prevSeedCount + 1,
+                                        minCompletedTeleports = prevCompletedTeleports + 1,
+                                    )
+                                }
+                            },
+                        )
+                        if (!awayRegionWarmed) {
+                            val _ = server.waitForRegionConvergence(
+                                regionIndex = awayRegion.index,
+                                minFraction = 1.0,
+                                timeoutMs = DEFAULT_REZ_CONVERGENCE_TIMEOUT_MS,
+                            )
+                            awayRegionWarmed = true
+                        }
+                    }
+                    lastSnapshot = null
+                },
+            ) {
+                BenchmarkConfig.assertTargetAppInForeground(
+                    device = device,
+                    context = "$backendLabel/${workload.argValue} warm return-teleport rez",
+                )
+                val homeRegion = server.regions[0]
+                val prevSeedCount = server.seedRequestCount
+                val prevCompletedTeleports = server.completedTeleportCount
+                val prevHomeAssetFetches = server.assetFetchCountForRegion(homeRegion.index)
+                server.beginRegionRezWindow(homeRegion.index)
+                BenchmarkConfig.triggerBenchmarkTeleport(
+                    device = device,
+                    regionName = homeRegion.name,
+                    transitionFailureDetails = {
+                        "warm-return region=${server.activeRegion.index}/${homeRegion.index}, " +
+                            "seed=${server.seedRequestCount}/${prevSeedCount + 1}, " +
+                            "completedTeleports=${server.completedTeleportCount}/${prevCompletedTeleports + 1}, " +
+                            "routes=${server.teleportRouteDiagnostics()}"
+                    },
+                    waitForTransition = {
+                        server.waitForWarmRegionTransition(
+                            expectedRegionIndex = homeRegion.index,
+                            minSeedCount = prevSeedCount + 1,
+                            minCompletedTeleports = prevCompletedTeleports + 1,
+                        )
+                    },
+                )
+                Thread.sleep(WARM_REZ_SETTLE_MS)
+                val snapshot = server.regionRezSnapshot(homeRegion.index)
+                lastSnapshot = snapshot
+                val warmReturnAssetFetches = server.assetFetchCountForRegion(homeRegion.index) - prevHomeAssetFetches
+                Log.i(
+                    TAG,
+                    "Warm return-teleport rez $backendLabel/${workload.argValue} -> region=${homeRegion.index}: " +
+                        "warmDeltaFetches=$warmReturnAssetFetches vs coldHomeFetches=$coldHomeAssetFetches, " +
+                        "rez90Ms=${snapshot.rez90DurationMs}, rez100Ms=${snapshot.rez100DurationMs}",
+                )
+                assertTrue(
+                    "Expected zero HTTP 404 responses during $backendLabel/${workload.argValue} warm return-teleport rez " +
+                        "(${server.diagnosticSummary()})",
+                    server.notFoundResponseCount == 0,
+                )
+                assertTrue(
+                    "Expected zero PBR material 404 responses during $backendLabel/${workload.argValue} warm return-teleport rez " +
+                        "(${server.diagnosticSummary()})",
+                    server.pbrMaterialNotFoundCount == 0,
+                )
+                assertTrue(
+                    "Expected strictly fewer repeat HTTP asset fetches on warm return-teleport pass " +
+                        "(warmDelta=$warmReturnAssetFetches, coldHome=$coldHomeAssetFetches, ${server.diagnosticSummary()})",
+                    warmReturnAssetFetches < coldHomeAssetFetches,
+                )
+            }
+        } finally {
+            server.close()
+            BenchmarkConfig.forceStopTargetApp()
+        }
+    }
+
     private fun assumeCaseAndVulkan(
         backend: BenchmarkBackend,
         workload: BenchmarkWorkload,
@@ -571,6 +1004,7 @@ class SceneRezBenchmark {
         private const val TAG = "SceneRezBenchmark"
         private const val MIN_REZ_ITERATIONS = 5
         private const val DEFAULT_REZ_CONVERGENCE_TIMEOUT_MS = 20_000L
+        private const val WARM_REZ_SETTLE_MS = 1_500L
 
         private fun formatBackendLabel(
             backend: BenchmarkBackend,

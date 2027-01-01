@@ -208,4 +208,133 @@ class BenchmarkReporterTest {
         assertEquals(230.4, rec["p95"]!!.jsonPrimitive.double, 1e-6)
         assertEquals(256.0, rec["max"]!!.jsonPrimitive.double, 1e-6)
     }
+
+    @Test
+    fun allocationHelperPrimesRecordsByteDeltasAndEnforcesBudgetPass() {
+        val readings = ArrayDeque<Long>(
+            listOf(
+                1_000L, // support probe
+                1_000L, // priming read after warmup
+                2_000L, 2_064L, // pass 0 -> 64B
+                2_064L, 2_192L, // pass 1 -> 128B
+                2_192L, 2_192L, // pass 2 -> 0B
+                2_192L, 2_256L, // pass 3 -> 64B
+            ),
+        )
+        var executedPasses = 0
+        val measurement = BenchmarkAllocationHelper.measureAndRecord(
+            suite = "AllocHelperSuiteBenchmarkTest",
+            metric = "steady_pass_alloc_bytes",
+            sampleCount = 4,
+            warmupPasses = 2,
+            maxAllowedBytes = 128L,
+            source = { readings.removeFirst() },
+        ) {
+            executedPasses++
+        }
+
+        assertTrue("Expected non-null measurement when source is supported", measurement != null)
+        assertEquals(6, executedPasses) // 2 warmup + 4 measured
+        assertTrue("Expected all synthetic readings to be consumed", readings.isEmpty())
+        assertEquals(0L, measurement!!.minBytes)
+        assertEquals(64.0, measurement.medianBytes, 1e-6)
+        assertEquals(128L, measurement.maxBytes)
+
+        val reportFile = File(tempDir, "AllocHelperSuiteBenchmarkTest.json")
+        assertTrue("Expected JSON report file to exist", reportFile.isFile)
+        val root = Json.parseToJsonElement(reportFile.readText(Charsets.UTF_8)).jsonObject
+        val rec = root["cases"]!!.jsonArray[0].jsonObject
+        assertEquals("steady_pass_alloc_bytes", rec["metric"]!!.jsonPrimitive.content)
+        assertEquals("bytes", rec["unit"]!!.jsonPrimitive.content)
+        assertEquals(4, rec["sampleCount"]!!.jsonPrimitive.int)
+        assertEquals(0.0, rec["min"]!!.jsonPrimitive.double, 1e-6)
+        assertEquals(64.0, rec["median"]!!.jsonPrimitive.double, 1e-6)
+        assertEquals(128.0, rec["max"]!!.jsonPrimitive.double, 1e-6)
+    }
+
+    @Test
+    fun allocationHelperFailsWithSampleDetailsWhenBudgetExceeded() {
+        val readings = ArrayDeque<Long>(
+            listOf(
+                500L, // support probe
+                500L, // priming read
+                1_000L,
+                1_000L, // pass 0 -> 0B
+                1_000L,
+                1_512L, // pass 1 -> 512B (exceeds 256B ceiling)
+                1_512L,
+                1_576L, // pass 2 -> 64B
+            ),
+        )
+        var thrown: AssertionError? = null
+        try {
+            val _ = BenchmarkAllocationHelper.measureAndRecord(
+                suite = "AllocBudgetFailureBenchmarkTest",
+                metric = "over_budget_alloc_bytes",
+                sampleCount = 3,
+                maxAllowedBytes = 256L,
+                source = { readings.removeFirst() },
+            ) { }
+        } catch (err: AssertionError) {
+            thrown = err
+        }
+
+        assertTrue("Expected AssertionError when allocation exceeds budget", thrown != null)
+        val message = thrown!!.message.orEmpty()
+        assertTrue("Expected suite and metric in failure message: $message", message.contains("AllocBudgetFailureBenchmarkTest::over_budget_alloc_bytes"))
+        assertTrue("Expected max bytes in failure message: $message", message.contains("max=512B"))
+        assertTrue("Expected budget bytes in failure message: $message", message.contains("budget=256B"))
+        assertTrue("Expected sample array in failure message: $message", message.contains("[0, 512, 64]"))
+
+        // Report should still be written for diagnostic inspection even when ceiling fails.
+        val reportFile = File(tempDir, "AllocBudgetFailureBenchmarkTest.json")
+        assertTrue("Expected diagnostic JSON report file to exist", reportFile.isFile)
+    }
+
+    @Test
+    fun allocationHelperDegradesGracefullyWhenThreadMxBeanUnsupported() {
+        var executed = 0
+        val measurement = BenchmarkAllocationHelper.measureAndRecord(
+            suite = "UnsupportedJvmBenchmarkTest",
+            metric = "unavailable_alloc_bytes",
+            sampleCount = 5,
+            warmupPasses = 2,
+            maxAllowedBytes = 0L,
+            source = { -1L },
+        ) {
+            executed++
+        }
+
+        assertEquals(null, measurement)
+        assertEquals(0, executed)
+        val reportFile = File(tempDir, "UnsupportedJvmBenchmarkTest.json")
+        assertTrue("Expected no JSON report when allocation accounting is unsupported", !reportFile.exists())
+    }
+
+    @Test
+    fun recordAllocationsMeasuresLiveJvmZeroAllocPass() {
+        val blackhole = BenchmarkBlackhole()
+        var acc = 0L
+        BenchmarkReporter.recordAllocations(
+            suite = "LiveJvmAllocBenchmarkTest",
+            metric = "zero_alloc_arithmetic_bytes",
+            sampleCount = 30,
+            warmupPasses = 10,
+            maxAllowedBytes = 0L,
+        ) { pass ->
+            acc += (pass * 31 + 7).toLong()
+            blackhole.consume(acc)
+        }
+        val _ = blackhole.flush()
+
+        if (BenchmarkAllocationHelper.isSupported()) {
+            val reportFile = File(tempDir, "LiveJvmAllocBenchmarkTest.json")
+            assertTrue("Expected live JVM allocation report to be written", reportFile.isFile)
+            val root = Json.parseToJsonElement(reportFile.readText(Charsets.UTF_8)).jsonObject
+            val rec = root["cases"]!!.jsonArray[0].jsonObject
+            assertEquals("bytes", rec["unit"]!!.jsonPrimitive.content)
+            assertEquals(30, rec["sampleCount"]!!.jsonPrimitive.int)
+            assertEquals(0.0, rec["max"]!!.jsonPrimitive.double, 1e-6)
+        }
+    }
 }

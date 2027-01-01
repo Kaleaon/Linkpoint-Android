@@ -70,8 +70,10 @@ import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
-import app.linkpoint.viewer.ui.components.hudChipBorderColor
+import app.linkpoint.viewer.ui.components.hudChipBorder
+import app.linkpoint.viewer.ui.components.hudChipBorderColors
 import app.linkpoint.viewer.ui.components.hudChipColors
+import app.linkpoint.viewer.ui.components.hudChipDualRingSeparatorBorder
 import app.linkpoint.viewer.ui.components.hudChipSolidBackgroundColor
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.feature.social.R as FeatureSocialR
@@ -293,30 +295,36 @@ fun VoiceCockpitPill(
                 resolvedLook = resolvedLook,
                 colorScheme = cs,
             )
-            val border = if (pttActive) {
-                resolvedLook.borderStroke(
-                    color = hudChipActiveBorderColor(
-                        accent = cs.primary,
-                        navChrome = pack.navChrome,
-                        colorScheme = cs,
-                        extra = lp,
-                        highContrast = highContrast,
-                    ),
-                    width = resolvedLook.hudChipActiveBorderWidth,
-                )
-            } else {
-                resolvedLook.borderStroke(
-                    color = hudChipBorderColor(
-                        active = false,
-                        accent = cs.primary,
-                        navChrome = pack.navChrome,
-                        colorScheme = cs,
-                        extra = lp,
-                        highContrast = highContrast,
-                    ),
-                    width = resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp),
-                )
-            }
+            val chipBorderColors = hudChipBorderColors(
+                active = pttActive,
+                accent = cs.primary,
+                navChrome = pack.navChrome,
+                colorScheme = cs,
+                extra = lp,
+                highContrast = highContrast,
+            )
+            val activeCueColor = hudChipActiveBorderColor(
+                accent = cs.primary,
+                navChrome = pack.navChrome,
+                colorScheme = cs,
+                extra = lp,
+                highContrast = highContrast,
+            )
+            val border = hudChipBorder(
+                showStatefulActiveCue = pttActive,
+                navChrome = pack.navChrome,
+                resolvedLook = resolvedLook,
+                chipBorderColor = chipBorderColors.borderColor,
+                activeCueColor = activeCueColor,
+            )
+            val separatorBorder = hudChipDualRingSeparatorBorder(
+                enabled = true,
+                showStatefulActiveCue = pttActive,
+                navChrome = pack.navChrome,
+                resolvedLook = resolvedLook,
+                effectiveBorder = border,
+                separatorColor = chipBorderColors.separatorColor,
+            )
             val displayLabel = if (pack.uppercaseHeaders) holdLabel.uppercase() else holdLabel
             val holdIcon = if (pttActive) LinkpointIcons.Media.VoiceMic else LinkpointIcons.Media.VoiceMicOff
             ThemedHoldActionButton(
@@ -330,6 +338,7 @@ fun VoiceCockpitPill(
                 containerColor = containerColor,
                 contentColor = fg,
                 border = border,
+                separatorBorder = separatorBorder,
                 pointerInputKey = voice,
                 modifier = pillMinSize.testTag("voice_cockpit_pill"),
             ) {

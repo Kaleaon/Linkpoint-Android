@@ -41,6 +41,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
@@ -1463,19 +1464,45 @@ fun ThemedDialog(
                     } else {
                         tokens.opaqueSurfaceRef
                     }
-                    val decoratedModifier = baseModifier.rememberThemedChromeSurfaceDecoration(
+                    val decorationKind = resolveChromeSurfaceDecorationKind(
                         pack = pack,
-                        accentColor = accentColor,
-                        colorScheme = cs,
-                        glassAlpha = 0.88f,
-                        containerColorOverride = resolvedSurfaceColor.takeIf { it != Color.Transparent },
-                        drawRim = tokens.border == null,
+                        hasContainerColorOverride = resolvedSurfaceColor != Color.Transparent,
                         glassEnabled = glassEnabled,
-                        topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
-                        frameContainerColor = frameContainerColor,
-                        frameSurfaceBackground = frameContainerColor,
-                        allowFrostedBackdropInHost = true,
+                        highContrast = resolvedLook.highContrast,
+                        inFrostedHost = false,
                     )
+                    val elevation = chromeElevationFor(
+                        shadowPolicy = style.shadowPolicy,
+                        elevatedShadow = 12.dp,
+                        bevelShadow = 3.dp,
+                        isTransparentSurface = resolvedSurfaceColor == Color.Transparent,
+                        flatOverlayChrome = style.flatOverlayChrome,
+                        suppressTonalElevation = style.suppressTonalElevation,
+                    )
+                    val porcelainOwnsFill = decorationKind == ChromeSurfaceDecorationKind.AQUA_PORCELAIN &&
+                        resolvedSurfaceColor != Color.Transparent
+                    val decoratedModifier = baseModifier
+                        .then(
+                            if (porcelainOwnsFill && elevation.shadow > 0.dp) {
+                                Modifier.shadow(elevation = elevation.shadow, shape = resolvedShape, clip = false)
+                            } else {
+                                Modifier
+                            },
+                        )
+                        .rememberThemedChromeSurfaceDecoration(
+                            pack = pack,
+                            accentColor = accentColor,
+                            colorScheme = cs,
+                            glassAlpha = 0.88f,
+                            containerColorOverride = resolvedSurfaceColor.takeIf { it != Color.Transparent },
+                            drawRim = tokens.border == null,
+                            glassEnabled = glassEnabled,
+                            topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
+                            frameContainerColor = frameContainerColor,
+                            frameSurfaceBackground = frameContainerColor,
+                            paintPorcelainBaseFill = porcelainOwnsFill,
+                            allowFrostedBackdropInHost = true,
+                        )
 
                     val dialogColumn: @Composable (Modifier) -> Unit = { colModifier ->
                         val hasFooter = dismissButton != null || confirmButton != null
@@ -1701,14 +1728,6 @@ fun ThemedDialog(
                         }
                     }
 
-                    val elevation = chromeElevationFor(
-                        shadowPolicy = style.shadowPolicy,
-                        elevatedShadow = 12.dp,
-                        bevelShadow = 3.dp,
-                        isTransparentSurface = resolvedSurfaceColor == Color.Transparent,
-                        flatOverlayChrome = style.flatOverlayChrome,
-                        suppressTonalElevation = style.suppressTonalElevation,
-                    )
                     val resolvedTonalElevation = if (tonalElevation != Dp.Unspecified) {
                         tonalElevation
                     } else {
@@ -1722,18 +1741,12 @@ fun ThemedDialog(
                     Surface(
                         modifier = decoratedModifier,
                         shape = resolvedShape,
-                        color = resolvedSurfaceColor,
+                        color = if (porcelainOwnsFill) Color.Transparent else resolvedSurfaceColor,
                         contentColor = resolvedContentColor,
                         border = tokens.border,
-                        tonalElevation = resolvedTonalElevation,
-                        shadowElevation = elevation.shadow,
+                        tonalElevation = if (porcelainOwnsFill) 0.dp else resolvedTonalElevation,
+                        shadowElevation = if (porcelainOwnsFill) 0.dp else elevation.shadow,
                     ) {
-                        val decorationKind = resolveChromeSurfaceDecorationKind(
-                            pack = pack,
-                            glassEnabled = glassEnabled,
-                            highContrast = resolvedLook.highContrast,
-                            inFrostedHost = false,
-                        )
                         val glossContainerColor = resolvedSurfaceColor.takeIf { it != Color.Transparent }
                             ?: cs.surfaceContainerHigh
                         CompositionLocalProvider(

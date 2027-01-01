@@ -22,6 +22,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusText
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 
@@ -201,7 +202,12 @@ private fun UserInfoError.formatLocalized(): String = when (this) {
     UserInfoError.Timeout ->
         stringResource(FeatureSettingsR.string.settings_account_privacy_error_timeout)
 
-    is UserInfoError.UpdateFailed ->
-        detail?.takeIf { it.isNotBlank() }
-            ?: stringResource(FeatureSettingsR.string.settings_account_privacy_error_failed)
+    UserInfoError.NetworkUnavailable ->
+        viewerStringResource(
+            "core_error_offline",
+            "Unable to reach the server. Check your internet connection and try again.",
+        )
+
+    UserInfoError.UpdateFailed ->
+        stringResource(FeatureSettingsR.string.settings_account_privacy_error_failed)
 }
