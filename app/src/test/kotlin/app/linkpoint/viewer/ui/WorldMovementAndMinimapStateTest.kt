@@ -198,7 +198,7 @@ class WorldMovementAndMinimapStateTest {
         assertTrue("pointerInput must be keyed on Unit so motion/rotation never cancels gestures", ".pointerInput(Unit)" in overlay)
         assertTrue("rememberUpdatedState(selfPos)" in overlay)
         assertTrue("rememberUpdatedState(cameraYawRad)" in overlay)
-        assertTrue("rememberUpdatedState(state.zoom)" in overlay)
+        assertTrue("rememberUpdatedState(state.effectiveSpanMeters)" in overlay)
         assertTrue("rememberUpdatedState(state.rotateWithCamera)" in overlay)
         assertTrue("rememberUpdatedState(onTapWalk)" in overlay)
         assertTrue("rememberUpdatedState(onLongPressTeleport)" in overlay)
