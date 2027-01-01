@@ -150,6 +150,20 @@ internal fun WorldRendererFrameLoopDelegate.dispatchPostFrameVideoRecorder(
                     }
                 }
                 trigger
+            } else if (activeRecorder.isTimelapseActive) {
+                val liveTimelapseDecision = evaluateTimelapseRecordingPolicy()
+                VideoRecordingPolicy.evaluateActiveTimelapseStopReason(
+                    decision = liveTimelapseDecision,
+                    activeMaxEncodedOutputDurationMs = activeRecorder.activeMaxDurationMs,
+                    encodedOutputDurationMs = activeRecorder.currentEncodedOutputDurationMs(),
+                    availableStorageBytes = sampledFreeBytes,
+                    isSevereThermal = powerState.isSevereThermal,
+                    lowStorageStopFloorBytes = activeRecorder.activeLowStorageStopFloorBytes,
+                    activeResolution = activeRecorder.activeResolution.toPolicyCap(),
+                    activeBitrateBps = activeRecorder.activeBitrateBps,
+                    writtenTempFileBytes = activeRecorder.currentWrittenTempFileBytes(),
+                    activeMaxTempFileBytes = activeRecorder.activeMaxTempFileBytes,
+                )
             } else {
                 val liveDecision = evaluateVideoRecordingPolicy()
                 VideoRecordingPolicy.evaluateActiveStopReason(
@@ -376,7 +390,7 @@ internal fun WorldRendererFrameLoopDelegate.renderExternalOnlyFrame(
             } else {
                 externalFreshGpuNanos
             }
-            if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
+            if ((!firstFrameGate.hasCompleted || regionFirstFrameGate.isArmed) && !useNativeCompletionCallback) {
                 val _ = mainHandler.post(firstFrameCompletedRunnable)
             }
             val cpuWorkNanos = computeFilamentPrimaryCpuWorkNanos(

@@ -1788,7 +1788,7 @@ class DesktopFloatersHostTest {
         composeRule.onNodeWithTag("voice_controls_sheet").assertDoesNotExist()
         composeRule.onNodeWithTag("world_active_tool_sheet").assertDoesNotExist()
 
-        // 5. Split-cockpit docked mode continues routing voice entry points to SplitCockpitPane.VOICE.
+        // 5. Split-cockpit docked mode routes voice entry points to the unified SplitCockpitPane.SOUND pane.
         composeRule.runOnIdle {
             isDesktopFloatersActiveState.value = false
             isSplitCockpitDockedState.value = true
@@ -1798,7 +1798,7 @@ class DesktopFloatersHostTest {
             worldState.openOrToggleVoiceControls(toggle = true)
         }
         composeRule.waitForIdle()
-        assertEquals(listOf(SplitCockpitPane.VOICE), dockedPaneCalls)
+        assertEquals(listOf(SplitCockpitPane.SOUND), dockedPaneCalls)
         assertEquals(ActiveWorldTool.NONE, worldState.activeTool)
     }
 

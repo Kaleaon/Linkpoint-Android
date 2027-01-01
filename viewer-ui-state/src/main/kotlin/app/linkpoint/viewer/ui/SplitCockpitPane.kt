@@ -14,7 +14,6 @@ enum class SplitCockpitPane(@param:StringRes val labelRes: Int, val icon: ImageV
     MAP(ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_MAP), LinkpointIcons.Nav.WorldMap),
     SEARCH(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_SEARCH), LinkpointIcons.Action.Search),
     OUTFITS(ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_OUTFITS), LinkpointIcons.Avatar.Outfit),
-    VOICE(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_VOICE), LinkpointIcons.Comms.VoiceSpeaking),
     OBJECTS(ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_OBJECTS), LinkpointIcons.World.Object3d),
     PARCEL(ViewerResourceBridge.stringRes(ViewerHostStringKey.TAB_PARCEL), LinkpointIcons.World.ParcelLandscape),
     SOUND(ViewerResourceBridge.stringRes(ViewerHostStringKey.SHELL_SPLIT_COCKPIT_PANE_SOUND), LinkpointIcons.Media.VolumeOn),

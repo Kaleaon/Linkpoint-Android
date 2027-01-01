@@ -1126,6 +1126,76 @@ class AisClientTest {
     }
 
     @Test
+    fun testRetriedDeleteFolderReturning404After408IsTreatedAsSuccess() = runBlocking {
+        var nowMs = 1_000L
+        var calls = 0
+        val client = AisClient(
+            transport = FakeAisTransport { method, url, _, _ ->
+                assertEquals("DELETE", method)
+                assertEquals("https://grid.example/ais/category/folder-123", url)
+                calls++
+                if (calls == 1) {
+                    AisHttpResponse(408, "Request Timeout")
+                } else {
+                    AisHttpResponse(404, "Not Found")
+                }
+            },
+            capabilityUrl = "https://grid.example/ais",
+            maxRetryAttempts = 2,
+            baseBackoffMs = 50L,
+            clockMs = { nowMs },
+            delayFn = { nowMs += it },
+            jitterFraction = { 0.0 },
+        )
+
+        val result = client.deleteFolder("folder-123")
+        assertTrue("404 on retried DELETE folder after 408 must be treated as deleted", result)
+        assertEquals(2, calls)
+
+        // First-attempt 404 (without prior 408) must still throw AisHttpException(404) without retrying.
+        var initial404Calls = 0
+        val initial404Client = AisClient(
+            transport = FakeAisTransport { _, _, _, _ ->
+                initial404Calls++
+                AisHttpResponse(404, "Not Found")
+            },
+            capabilityUrl = "https://grid.example/ais",
+            maxRetryAttempts = 3,
+            baseBackoffMs = 50L,
+            clockMs = { nowMs },
+            delayFn = { nowMs += it },
+        )
+        try {
+            val _ = initial404Client.deleteFolder("missing-folder")
+            fail("Initial HTTP 404 on DELETE folder must still throw AisHttpException")
+        } catch (e: AisHttpException) {
+            assertEquals(404, e.statusCode)
+        }
+        assertEquals(1, initial404Calls)
+
+        // Non-404 error (e.g. 403) must still propagate without retrying.
+        var forbiddenCalls = 0
+        val forbiddenClient = AisClient(
+            transport = FakeAisTransport { _, _, _, _ ->
+                forbiddenCalls++
+                AisHttpResponse(403, "Forbidden")
+            },
+            capabilityUrl = "https://grid.example/ais",
+            maxRetryAttempts = 3,
+            baseBackoffMs = 50L,
+            clockMs = { nowMs },
+            delayFn = { nowMs += it },
+        )
+        try {
+            val _ = forbiddenClient.deleteFolder("protected-folder")
+            fail("HTTP 403 on DELETE folder must propagate AisHttpException")
+        } catch (e: AisHttpException) {
+            assertEquals(403, e.statusCode)
+        }
+        assertEquals(1, forbiddenCalls)
+    }
+
+    @Test
     fun testSharedThrottleWindowDelaysConcurrentDeletesDuring429RetryAfter() = runBlocking {
         val nowMs = java.util.concurrent.atomic.AtomicLong(10_000L)
         val firstGot429 = kotlinx.coroutines.CompletableDeferred<Unit>()

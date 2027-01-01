@@ -5898,4 +5898,135 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         composeRule.onNodeWithTag("floater_header_divider_stargate_rtl", useUnmergedTree = true)
             .assertIsDisplayed()
     }
+
+    @Test
+    fun orbitalFloater_rendersLeadingBeaconInLtrAndRtl_omitsOnNonOrbitalPacks_andReservesCaptionWidth() {
+        val orbitalPalette = Palettes.byKey("liquid_glass_dark")
+        val orbitalLook = LookResolver.resolve(
+            layout = LayoutPacks.ORBITAL,
+            colorScheme = buildLinkpointColorScheme(orbitalPalette, LayoutPacks.ORBITAL),
+            extra = buildLinkpointExtraColors(orbitalPalette, LayoutPacks.ORBITAL),
+        )
+        val orbitalChrome = orbitalLook.resolveFloaterChrome(isActive = true, isShaded = false)
+        assertTrue("ORBITAL floater chrome must set isOrbitalHudChrome", orbitalChrome.isOrbitalHudChrome)
+        assertNotEquals(Color.Unspecified, orbitalChrome.orbitalBeaconColor)
+
+        val nonOrbitalChrome = orbitalChrome.copy(isOrbitalHudChrome = false)
+        val minTouchTarget = orbitalLook.densityTokens.minTouchTarget
+        val elbowPad = orbitalLook.lcars.headerHorizontalPadding
+        val baselineBoundary = (180..420).first { width ->
+            !shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = width.dp,
+                chrome = nonOrbitalChrome,
+                minTouchTarget = minTouchTarget,
+                elbowBadgeHorizontalPadding = elbowPad,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+            )
+        }
+        val orbitalBoundary = (180..440).first { width ->
+            !shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = width.dp,
+                chrome = orbitalChrome,
+                minTouchTarget = minTouchTarget,
+                elbowBadgeHorizontalPadding = elbowPad,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+            )
+        }
+        val expectedReservationDp = (ORBITAL_BEACON_DIAMETER + orbitalChrome.titleBarGap).value.toInt()
+        assertEquals(
+            "Orbital floater caption collapse must reserve ORBITAL_BEACON_DIAMETER + one titleBarGap (${expectedReservationDp}dp)",
+            baselineBoundary + expectedReservationDp,
+            orbitalBoundary,
+        )
+        assertTrue(
+            "Orbital floater at baseline width ${baselineBoundary}dp must collapse due to beacon reservation",
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = baselineBoundary.dp,
+                chrome = orbitalChrome,
+                minTouchTarget = minTouchTarget,
+                elbowBadgeHorizontalPadding = elbowPad,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+            ),
+        )
+
+        var activeLayout by mutableStateOf(LayoutPacks.ORBITAL)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = orbitalPalette,
+                    layout = activeLayout,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "orbital_beacon_test",
+                            title = "Inventory",
+                            rect = LpRect(20, 20, 360, 220),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Items")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // LTR: beacon sits on the leading (left) edge before the title.
+        val ltrBeaconBounds = composeRule.onNodeWithTag("floater_orbital_beacon_orbital_beacon_test", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val ltrTitleBounds = composeRule.onNodeWithTag("floater_title_orbital_beacon_test", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertTrue(
+            "In LTR, Orbital beacon must sit to the left of the title (${ltrBeaconBounds.right} <= ${ltrTitleBounds.left})",
+            ltrBeaconBounds.right <= ltrTitleBounds.left + 1f,
+        )
+
+        // RTL: beacon mirrors automatically to the leading (right) edge of the titlebar.
+        composeRule.runOnIdle {
+            layoutDirection = LayoutDirection.Rtl
+        }
+        composeRule.waitForIdle()
+        val rtlBeaconBounds = composeRule.onNodeWithTag("floater_orbital_beacon_orbital_beacon_test", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val rtlTitleBounds = composeRule.onNodeWithTag("floater_title_orbital_beacon_test", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertTrue(
+            "In RTL, Orbital beacon must mirror to the right of the title (${rtlBeaconBounds.left} >= ${rtlTitleBounds.right})",
+            rtlBeaconBounds.left >= rtlTitleBounds.right - 1f,
+        )
+
+        // Non-Orbital packs omit the Orbital beacon dot.
+        for (nonOrbitalPack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.POLISHED, LayoutPacks.STARGATE)) {
+            composeRule.runOnIdle {
+                activeLayout = nonOrbitalPack
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("floater_orbital_beacon_orbital_beacon_test", useUnmergedTree = true)
+                .assertDoesNotExist()
+        }
+    }
 }

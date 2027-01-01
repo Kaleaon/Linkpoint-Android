@@ -1,12 +1,15 @@
 package app.linkpoint.core.image
 
 import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.cache.PartialCacheEntry
 import app.linkpoint.core.diagnostics.AssetFetcherTelemetry
 import app.linkpoint.core.diagnostics.DiagnosticsTrace
 import app.linkpoint.core.net.AssetTelemetryCounters
 import app.linkpoint.core.net.BoundedFailureCache
 import app.linkpoint.core.net.DynamicConcurrencyGate
 import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.PriorityConcurrencyGate
+import app.linkpoint.core.net.PriorityToken
 import app.linkpoint.core.net.completedFailureOrNull
 import app.linkpoint.core.net.completedValueOrNull
 import app.linkpoint.core.net.isCompletedSuccess
@@ -15,6 +18,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
@@ -53,6 +57,7 @@ class TextureFetcher(
     maxSourcePixels: Long = J2kDecoder.DEFAULT_MAX_SOURCE_PIXELS,
     tierMaxDimension: Int = MAX_SUPPORTED_DIMENSION,
     internal val localTextureResolver: ((UUID) -> TextureData?)? = null,
+    internal val bakedTextureResolver: ((UUID) -> TextureData?)? = null,
     maxFailureEntries: Int = DEFAULT_MAX_FAILURE_ENTRIES,
     maxRequestedTargets: Int = DEFAULT_MAX_REQUESTED_TARGETS,
     maxLocalPreparedEntries: Int = LocalTextureRegistry.DEFAULT_MAX_ENTRIES,
@@ -148,6 +153,7 @@ class TextureFetcher(
     /** Resets texture cache hit, miss, coalesced join, and asset telemetry counters (primarily for tests). */
     fun resetCacheTelemetry() {
         telemetry.reset()
+        rangeTelemetry.reset()
     }
 
     /**
@@ -414,15 +420,23 @@ class TextureFetcher(
         .coerceAtLeast(maxHttpConcurrent)
         .coerceAtLeast(1)
 
+    internal val httpClock: () -> Long = failureClock
+
+    @Volatile
+    internal var httpRetryDelay: suspend (Long) -> Unit = { delay(it) }
+
     internal val effectiveMaxResponseBytes: Int get() = _maxResponseBytes.coerceAtLeast(1)
     internal val diskGate = Semaphore(DISK_CONCURRENCY)
-    internal val httpGate = DynamicConcurrencyGate(
-        computeHttpConcurrencyLimit(
+    internal val httpGate = PriorityConcurrencyGate<TextureHttpPriority>(
+        initialLimit = computeHttpConcurrencyLimit(
             maxConcurrent = maxConcurrent,
             maxPreloadConcurrent = maxPreloadConcurrent,
             maxAvatarConcurrent = maxAvatarConcurrent,
             maxHttpConcurrent = maxHttpConcurrent,
         ),
+        initialReservedHighPriorityPermits = 0,
+        isHighPriority = { it.isHighPriority },
+        clockMs = failureClock,
     )
     internal val preloadHttpGate = DynamicConcurrencyGate(maxPreloadConcurrent)
     internal val worldDecodeGate = DynamicConcurrencyGate(maxConcurrent)
@@ -558,7 +572,14 @@ class TextureFetcher(
     fun evictAllLocalPrepared() {
         evictAllLocalPreparedInternal()
     }
-    internal val inFlightRaw = ConcurrentHashMap<UUID, Deferred<Result<ByteArray>>>()
+    internal class InFlightRawFetch(
+        val deferred: Deferred<Result<TextureRawFetchResult>>,
+        val priorityToken: PriorityToken<TextureHttpPriority>,
+        val targetBytes: Int?,
+        val isFullRequest: Boolean,
+    )
+
+    internal val inFlightRaw = ConcurrentHashMap<UUID, InFlightRawFetch>()
     internal val generation = AtomicLong(0L)
 
     /** Bounded LRU accounting for completed decoded pixels still awaiting GPU upload. */
@@ -573,14 +594,21 @@ class TextureFetcher(
     internal val rawMemLru = object : LinkedHashMap<UUID, ByteArray>(32, 0.75f, true) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UUID, ByteArray>?): Boolean = size > MAX_IN_MEMORY_RAW_PROMOTION
     }
+    internal val rawPartialMemLru = object : LinkedHashMap<UUID, PartialCacheEntry>(32, 0.75f, true) {
+        override fun removeEldestEntry(eldest: MutableMap.MutableEntry<UUID, PartialCacheEntry>?): Boolean = size > MAX_IN_MEMORY_RAW_PROMOTION
+    }
     internal val compressedDiskKeysByTexture = ConcurrentHashMap<UUID, MutableSet<String>>()
 
     internal val _preloadedMipCount = AtomicLong(0L)
     internal val _upgradedToFullCount = AtomicLong(0L)
     internal val telemetry = AssetTelemetryCounters()
+    internal val rangeTelemetry = TextureRangeTelemetryCounters()
 
     /** Snapshot of texture cache hits, misses, HTTP errors, active HTTP requests, and decode latency. */
     fun telemetrySnapshot(): AssetFetcherTelemetry = telemetry.snapshot(pending)
+
+    /** Snapshot of progressive Range requests, partial cache hits, continuations, fallbacks, and per-tier HTTP waits. */
+    fun rangeTelemetrySnapshot(): TextureRangeTelemetry = rangeTelemetry.snapshot()
 
     /** Total number of predictive low-res preview mipmaps decoded since session start. */
     val preloadedMipCount: Long get() = _preloadedMipCount.get()
@@ -604,9 +632,12 @@ class TextureFetcher(
             return peekLocalTexture(id, usage)
         }
         val key = UsageCacheKey(id, usage)
-        val value = fullCache[key]?.completedValueOrNull() ?: return null
-        synchronized(decodedLock) { val _ = fullDecodedLru[key] }
-        return value
+        val value = fullCache[key]?.completedValueOrNull()
+        if (value != null) {
+            synchronized(decodedLock) { val _ = fullDecodedLru[key] }
+            return value
+        }
+        return bakedTextureResolver?.invoke(id)
     }
 
     /** Predictive low-resolution preview mipmap if decoded (and not yet released). */
@@ -627,6 +658,9 @@ class TextureFetcher(
         if (isNullUuid(id) || AvatarTextureSlots.isBomSentinel(id)) return false
         if (LocalTextureRegistry.isLocalTextureId(id)) {
             return localTextureResolver?.invoke(id) != null
+        }
+        if (bakedTextureResolver?.invoke(id) != null) {
+            return true
         }
         if (usage != null) {
             val key = UsageCacheKey(id, usage)
@@ -678,7 +712,10 @@ class TextureFetcher(
             releaseMip(id, u)
         }
         if (usage == null || !hasAny(id)) {
-            synchronized(rawMemLock) { rawMemLru.remove(id) }
+            synchronized(rawMemLock) {
+                val _ = rawMemLru.remove(id)
+                val _ = rawPartialMemLru.remove(id)
+            }
         }
     }
 
@@ -721,7 +758,10 @@ class TextureFetcher(
             if (m != null && m.isCompletedSuccess()) mipCache.remove(key, m)
         }
         pruneRequestedTargets { key, _ -> fullCache[key]?.let { !it.isCompleted } != true }
-        synchronized(rawMemLock) { rawMemLru.clear() }
+        synchronized(rawMemLock) {
+            rawMemLru.clear()
+            rawPartialMemLru.clear()
+        }
         evictAllLocalPrepared()
     }
 
@@ -809,7 +849,22 @@ class TextureFetcher(
             val reqGen = generation.get()
             return runCatching {
                 if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
-                var rawBytes: ByteArray? = fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
+                val priority = classifyTextureHttpPriority(
+                    highPriority = false,
+                    isPreload = false,
+                    targetMaxDimension = activeMax,
+                    effectiveMaxDimension = maxDimension.coerceAtLeast(1),
+                )
+                var rawResult: TextureRawFetchResult? = fetchRawBytes(
+                    id = id,
+                    cacheKey = cacheKey,
+                    capturedCap = cap,
+                    reqGen = reqGen,
+                    isPreload = false,
+                    priority = priority,
+                    targetMaxDimension = activeMax,
+                )
+                var rawBytes: ByteArray? = rawResult!!.bytes
                 var stagedBytes = 0L
                 val rawSize = rawBytes!!.size.toLong()
                 if (tryReserveStagedBytes(rawSize)) {
@@ -820,20 +875,40 @@ class TextureFetcher(
                 try {
                     worldDecodeGate.withPermit {
                         if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
-                        val bytesToDecode = rawBytes
-                            ?: readDiskCachedRaw(cacheKey)
-                            ?: fetchRawBytes(id, cacheKey, cap, reqGen, isPreload = false)
+                        val fetched = if (rawBytes != null) {
+                            rawResult!!
+                        } else {
+                            readDiskCachedRaw(cacheKey)?.let {
+                                TextureRawFetchResult(bytes = it, isComplete = true, totalBytes = it.size.toLong(), fromPartialCache = false)
+                            } ?: fetchRawBytes(
+                                id = id,
+                                cacheKey = cacheKey,
+                                capturedCap = cap,
+                                reqGen = reqGen,
+                                isPreload = false,
+                                priority = priority,
+                                targetMaxDimension = activeMax,
+                            )
+                        }
                         rawBytes = null
+                        rawResult = null
                         if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                         withContext(Dispatchers.Default) {
                             if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
                             val decodeStartNs = System.nanoTime()
                             DiagnosticsTrace.section("Linkpoint.TextureDecode") {
+                                val bytesToDecode = fetched.bytes
                                 val discard = J2kHeader.discardLevelsFor(bytesToDecode, activeMax)
-                                val img = J2kDecoder.decode(
-                                    bytesToDecode,
+                                val img = decodeWithPartialFallback(
+                                    id = id,
+                                    cacheKey = cacheKey,
+                                    capturedCap = cap,
+                                    reqGen = reqGen,
+                                    priority = priority,
+                                    initial = fetched,
                                     discardLevels = discard,
-                                    maxSourcePixels = maxSourcePixels,
+                                    targetMaxDimension = activeMax,
+                                    isPreload = false,
                                 )
                                 TextureOps.fromImage(
                                     img = img,
@@ -961,7 +1036,10 @@ class TextureFetcher(
             mipFailures.clear()
             clearRequestedTargets()
         }
-        synchronized(rawMemLock) { rawMemLru.clear() }
+        synchronized(rawMemLock) {
+            rawMemLru.clear()
+            rawPartialMemLru.clear()
+        }
         compressedDiskKeysByTexture.clear()
         evictAllLocalPrepared()
         val fullSnapshot = ArrayList(fullCache.values)
@@ -972,7 +1050,7 @@ class TextureFetcher(
         inFlightRaw.clear()
         for (d in fullSnapshot) if (!d.isCompleted) d.cancel()
         for (d in mipSnapshot) if (!d.isCompleted) d.cancel()
-        for (d in rawSnapshot) if (!d.isCompleted) d.cancel()
+        for (entry in rawSnapshot) if (!entry.deferred.isCompleted) entry.deferred.cancel()
     }
 
     internal fun trackFullDecoded(key: UsageCacheKey, byteCount: Long, reqGen: Long): Boolean {
@@ -1095,6 +1173,7 @@ class TextureFetcher(
             maxDimension: Int = tier.maxDimension,
             maxStagedRawBytes: Long = DEFAULT_MAX_STAGED_RAW_BYTES,
             localTextureResolver: ((UUID) -> TextureData?)? = null,
+            bakedTextureResolver: ((UUID) -> TextureData?)? = null,
         ): TextureFetcher = TextureFetcher(
             http = http,
             scope = scope,
@@ -1115,6 +1194,7 @@ class TextureFetcher(
             maxSourcePixels = tier.maxSourcePixels,
             tierMaxDimension = tier.maxAllowedDimension,
             localTextureResolver = localTextureResolver,
+            bakedTextureResolver = bakedTextureResolver,
             maxLocalPreparedEntries = tier.maxLocalPreparedEntries,
             maxLocalPreparedBytes = tier.maxLocalPreparedBytes,
         )

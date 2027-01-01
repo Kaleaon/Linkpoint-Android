@@ -73,6 +73,73 @@ internal class FirstFrameSignalGate {
 }
 
 /**
+ * Thread-safe per-region first-frame signal gate for region-transition Perfetto markers.
+ *
+ * Leaves initial launch untouched (initial launch uses [FirstFrameSignalGate] and
+ * `Linkpoint.First3DFrame`). Once a non-zero region handle has been observed, any subsequent
+ * transition to a different non-zero region handle arms this gate so the next completed backend
+ * frame emits `Linkpoint.RegionFirst3DFrame` exactly once per transition.
+ */
+internal class RegionFirstFrameSignalGate {
+    private val lock = Any()
+    private var lastObservedNonZeroRegionHandle: Long = 0L
+
+    @Volatile var isArmed: Boolean = false
+        private set
+
+    private var destroyed: Boolean = false
+
+    /**
+     * Observes the active [regionHandle] during scene sync.
+     *
+     * Ignores `0L` (no active region yet or transient disconnect) so transient region clears
+     * during teleports do not suppress the transition signal. Records the initial non-zero region
+     * handle without arming, and arms whenever a subsequent non-zero region handle differs from
+     * the previously observed non-zero region handle.
+     *
+     * Returns `true` if this call armed the gate for a region transition.
+     */
+    fun onRegionHandleObserved(regionHandle: Long): Boolean = synchronized(lock) {
+        if (destroyed || regionHandle == 0L) {
+            return false
+        }
+        val previous = lastObservedNonZeroRegionHandle
+        if (previous == 0L) {
+            lastObservedNonZeroRegionHandle = regionHandle
+            return false
+        }
+        if (regionHandle == previous) {
+            return false
+        }
+        lastObservedNonZeroRegionHandle = regionHandle
+        isArmed = true
+        true
+    }
+
+    /**
+     * Record that the renderer backend completed a frame.
+     *
+     * Returns `true` if a region transition was armed and this call consumed it, signaling the
+     * caller to emit `Linkpoint.RegionFirst3DFrame`.
+     */
+    fun onBackendFrameCompleted(): Boolean = synchronized(lock) {
+        if (destroyed || !isArmed) {
+            return false
+        }
+        isArmed = false
+        true
+    }
+
+    /** Suppress future region first-frame signals during renderer teardown. */
+    fun markDestroyed() {
+        synchronized(lock) {
+            destroyed = true
+            isArmed = false
+        }
+    }
+}
+
+/**
  * Pure-Kotlin coordinator for staged renderer initialization and incremental optional material
  * attachment with structured coroutine cancellation.
  *

@@ -69,7 +69,7 @@ fun BoxScope.WorldMinimapHud(
     }
     if (!showMinimap || !miniMapState.visible || !rlvaCanShowMinimap) return
     LocalMinimapPerfProbe.current?.let { it.hudCompositions++ }
-    val nearbyAvatars by host.visibleNearby.collectAsStateWithLifecycle()
+    val nearbyAvatarsState = host.visibleNearby.collectAsStateWithLifecycle()
     val agentPosState = host.session.agentPosition.collectAsStateWithLifecycle()
     val selfPosState = remember(agentPosState) {
         derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
@@ -117,32 +117,39 @@ fun BoxScope.WorldMinimapHud(
     val miniMapWaypointLabel = stringResource(FeatureSocialR.string.world_minimap_waypoint_label)
     val residentFallbackLabel = stringResource(ViewerResourceBridge.stringResByName("world_minimap_resident_fallback", "Resident"))
     val trackedAvatarId = miniMapState.trackedAvatarId
-    val trackedAvatar = remember(nearbyAvatars, trackedAvatarId) {
-        trackedAvatarId?.let { id -> nearbyAvatars.firstOrNull { it.id == id } }
-    }
-    val trackedAvatarX = trackedAvatar?.x
-    val trackedAvatarY = trackedAvatar?.y
-    val trackedAvatarZ = trackedAvatar?.z
-    LaunchedEffect(trackedAvatarId, trackedAvatarX, trackedAvatarY, trackedAvatarZ, rlvaCanShowNames, canShowNearby) {
-        if (!canShowNearby) return@LaunchedEffect
-        val av = trackedAvatar ?: return@LaunchedEffect
-        val label = if (!rlvaCanShowNames) {
-            MinimapAccessibility.MASKED_RESIDENT_NAME
-        } else {
-            av.name?.takeIf { it.isNotBlank() } ?: residentFallbackLabel
+    LaunchedEffect(trackedAvatarId, canShowNearby, rlvaCanShowNames, residentFallbackLabel, host) {
+        if (trackedAvatarId == null || !canShowNearby) return@LaunchedEffect
+        var lastSyncedPosition: Vec3? = null
+        var lastSyncedLabel: String? = null
+        host.visibleNearby.collect { nearby ->
+            val av = nearby.firstOrNull { it.id == trackedAvatarId }
+            if (av == null) {
+                lastSyncedPosition = null
+                lastSyncedLabel = null
+                return@collect
+            }
+            val label = if (!rlvaCanShowNames) {
+                MinimapAccessibility.MASKED_RESIDENT_NAME
+            } else {
+                av.name?.takeIf { it.isNotBlank() } ?: residentFallbackLabel
+            }
+            val position = Vec3(av.x.toFloat(), av.y.toFloat(), av.z.toFloat())
+            if (position == lastSyncedPosition && label == lastSyncedLabel) return@collect
+            lastSyncedPosition = position
+            lastSyncedLabel = label
+            host.syncTrackedMiniMapAvatarBeacon(
+                avatarId = av.id,
+                displayLabel = label,
+                position = position,
+            )
         }
-        host.syncTrackedMiniMapAvatarBeacon(
-            avatarId = av.id,
-            displayLabel = label,
-            position = Vec3(av.x.toFloat(), av.y.toFloat(), av.z.toFloat()),
-        )
     }
     WorldMinimapOverlay(
         state = miniMapState,
         selfPosState = selfPosState,
         selfId = host.session.selfId,
         cameraYawRadState = cameraYawRadState,
-        nearbyAvatars = nearbyAvatars,
+        nearbyAvatarsState = nearbyAvatarsState,
         rlvaCanShowMinimap = rlvaCanShowMinimap,
         rlvaCanShowLocation = rlvaCanShowLocation,
         rlvaCanShowNames = rlvaCanShowNames,

@@ -81,7 +81,7 @@ internal fun ViewerSession.buyCurrentParcelImpl(
         ),
     )
     circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
-    system("Sent parcel purchase request for \"$parcelLabel\" (L$ ${validation.price})")
+    system(SystemChatReason.SentParcelPurchaseRequest(parcelLabel, validation.price))
     return ParcelPurchaseSubmissionResult.Sent(notice)
 }
 
@@ -128,7 +128,7 @@ internal fun ViewerSession.buyParcelPassImpl(): ParcelPurchaseSubmissionResult {
     _paymentNotices.update { (listOf(notice) + it).take(MAX_PAYMENT_NOTICES) }
     circuit!!.send(Messages.parcelBuyPass(agentId, sessionId, parcel.localId))
     circuit!!.send(Messages.moneyBalanceRequest(agentId, sessionId))
-    system("Bought parcel access pass for \"$parcelLabel\" (L$ ${validation.price})")
+    system(SystemChatReason.BoughtParcelAccessPass(parcelLabel, validation.price))
     return ParcelPurchaseSubmissionResult.Sent(notice)
 }
 
@@ -137,7 +137,7 @@ internal fun ViewerSession.reclaimCurrentParcelImpl() {
     val cur = _parcel.value ?: return
     if (cur.localId < 0) return
     circuit!!.send(Messages.parcelReclaim(agentId, sessionId, cur.localId))
-    system("Sent parcel reclaim request")
+    system(SystemChatReason.SentParcelReclaimRequest)
 }
 
 /** Permanently abandon/release the current owned parcel via `ParcelRelease` (Low 212). */
@@ -146,7 +146,7 @@ internal fun ViewerSession.abandonCurrentParcelImpl(): Boolean {
     val cur = _parcel.value ?: return false
     if (cur.localId < 0 || !canReleaseParcel(cur)) return false
     circuit!!.send(Messages.parcelRelease(agentId, sessionId, cur.localId))
-    system("Sent parcel release request for \"${cur.name.ifBlank { "Parcel" }}\"")
+    system(SystemChatReason.SentParcelReleaseRequest(cur.name.takeIf { it.isNotBlank() }))
     return true
 }
 
@@ -155,7 +155,7 @@ internal fun ViewerSession.deedCurrentParcelToGroupImpl(groupId: UUID) {
     val cur = _parcel.value ?: return
     if (cur.localId < 0) return
     circuit!!.send(Messages.parcelDeedToGroup(agentId, sessionId, groupId, cur.localId))
-    system("Deeded parcel to group")
+    system(SystemChatReason.DeededParcelToGroup)
 }
 
 /** Request parcel properties for a 4m-aligned region rectangle (`ParcelPropertiesRequest`, Medium 11). */
@@ -229,8 +229,14 @@ internal fun ViewerSession.divideParcelImpl(
         ),
     )
     system(
-        "Sent parcel subdivide request (${bounds.west.toInt()}..${bounds.east.toInt()}m, " +
-            "${bounds.south.toInt()}..${bounds.north.toInt()}m, ${bounds.areaSqm} m²)",
+        SystemChatReason.SentParcelBoundaryRequest(
+            isSubdivide = true,
+            west = bounds.west.toInt(),
+            east = bounds.east.toInt(),
+            south = bounds.south.toInt(),
+            north = bounds.north.toInt(),
+            areaSqm = bounds.areaSqm,
+        ),
     )
     return ParcelBoundaryOpResult.Sent(bounds)
 }
@@ -279,8 +285,14 @@ internal fun ViewerSession.joinParcelImpl(
         ),
     )
     system(
-        "Sent parcel join request (${bounds.west.toInt()}..${bounds.east.toInt()}m, " +
-            "${bounds.south.toInt()}..${bounds.north.toInt()}m, ${bounds.areaSqm} m²)",
+        SystemChatReason.SentParcelBoundaryRequest(
+            isSubdivide = false,
+            west = bounds.west.toInt(),
+            east = bounds.east.toInt(),
+            south = bounds.south.toInt(),
+            north = bounds.north.toInt(),
+            areaSqm = bounds.areaSqm,
+        ),
     )
     return ParcelBoundaryOpResult.Sent(bounds)
 }

@@ -64,6 +64,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -1556,6 +1557,16 @@ fun DesktopTaskbarWindowPill(
 
     val effectiveTargetHeight = maxOf(height, DESKTOP_MIN_TARGET_SIZE)
     val clampedBadgeCount = badgeCount.coerceAtLeast(0)
+    val pillStateDescription = if (clampedBadgeCount > 0) {
+        val unreadLabel = pluralStringResource(
+            UiComponentsR.plurals.shell_badge_unread_cd,
+            clampedBadgeCount,
+            clampedBadgeCount,
+        )
+        "$windowStateLabel, $unreadLabel"
+    } else {
+        windowStateLabel
+    }
 
     ThemedSurface(
         modifier = modifier
@@ -1578,7 +1589,7 @@ fun DesktopTaskbarWindowPill(
             )
             .semantics {
                 selected = isFocused
-                stateDescription = windowStateLabel
+                stateDescription = pillStateDescription
             }
             .themedInteractiveState(
                 interactionSource = interactionSource,
@@ -1658,6 +1669,7 @@ fun DesktopTaskbarWindowPill(
                         LinkpointBadge(
                             count = clampedBadgeCount,
                             tag = badgeTestTag,
+                            includeSemantics = false,
                         )
                     }
                 }
@@ -1704,6 +1716,7 @@ fun DesktopTaskbarWindowPill(
                     LinkpointBadge(
                         count = clampedBadgeCount,
                         tag = badgeTestTag,
+                        includeSemantics = false,
                     )
                 }
             }

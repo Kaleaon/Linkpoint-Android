@@ -288,6 +288,9 @@ class AppAudioFocusCoordinator constructor(
         val previousVoiceTokenToAbandon: Long?
         val gen: Long
         synchronized(lock) {
+            if (telecomVoiceActive) {
+                return AudioManager.AUDIOFOCUS_REQUEST_FAILED
+            }
             effects = preemptLowerLanesForVoiceLocked()
             previousVoiceTokenToAbandon = if (voiceFocusActive || voiceFocusOwner != null) {
                 voiceFocusRequestToken

@@ -18,10 +18,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -43,26 +46,27 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.refreshEntityTextures
 import app.linkpoint.viewer.theme.CardStyle
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
+import app.linkpoint.viewer.ui.components.linkpointFocusableHeader
+import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.UUID
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
@@ -310,6 +314,59 @@ fun resolveLinksetRootHit(
     }
 }
 
+data class ResolvedBuyTarget(
+    val hit: PickHit,
+    val props: ObjectPropertiesInfo?,
+)
+
+/**
+ * Resolves the effective buy target hit and sale properties together so that the returned
+ * [ResolvedBuyTarget.hit] always matches the prim owning [ResolvedBuyTarget.props].
+ *
+ * Root sale properties take precedence when both the linkset root and tapped child prim are
+ * for sale. When only the tapped child prim is for sale, returns [tappedHit] with [tappedProps].
+ */
+fun resolveEffectiveBuyTarget(
+    tappedHit: PickHit,
+    rootHit: PickHit,
+    tappedProps: ObjectPropertiesInfo?,
+    propsMap: Map<UUID, ObjectPropertiesInfo>,
+    lookupObjectProperties: (localId: Long, fullId: UUID?) -> ObjectPropertiesInfo?,
+): ResolvedBuyTarget {
+    if (tappedHit.isAvatar) {
+        return ResolvedBuyTarget(hit = tappedHit, props = null)
+    }
+    val rootTargetId = rootHit.fullId ?: rootHit.obj.fullId
+    val rootProps =
+        if (rootHit.obj.localId != tappedHit.obj.localId) {
+            (rootTargetId?.let { propsMap[it] })
+                ?: lookupObjectProperties(rootHit.obj.localId, rootTargetId)
+        } else {
+            tappedProps
+        }
+    rootProps?.takeIf { it.isForSale }?.let { saleProps ->
+        return ResolvedBuyTarget(hit = rootHit, props = saleProps)
+    }
+    tappedProps?.takeIf { it.isForSale }?.let { saleProps ->
+        return ResolvedBuyTarget(hit = tappedHit, props = saleProps)
+    }
+    return ResolvedBuyTarget(hit = rootHit, props = null)
+}
+
+fun resolveEffectiveBuyTarget(
+    tappedHit: PickHit,
+    rootHit: PickHit,
+    tappedProps: ObjectPropertiesInfo?,
+    propsMap: Map<UUID, ObjectPropertiesInfo>,
+    session: ViewerSession,
+): ResolvedBuyTarget = resolveEffectiveBuyTarget(
+    tappedHit = tappedHit,
+    rootHit = rootHit,
+    tappedProps = tappedProps,
+    propsMap = propsMap,
+    lookupObjectProperties = session::objectPropertiesFor,
+)
+
 fun resolveEffectiveBuyProps(
     buyHit: PickHit,
     tappedLocalId: Long,
@@ -417,92 +474,89 @@ fun WorldActionInlineDeleteConfirmDrawer(
     onDismissSheet: () -> Unit,
 ) {
     val context = LocalContext.current
-    val cs = MaterialTheme.colorScheme
+    val titleFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        val _ = titleFocusRequester.requestFocusSafely()
+    }
     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-    ThemedSurface(
-        containerColor = cs.opaqueContainerColors(ContainerTone.ERROR).container,
-        shape = LocalLinkpointLook.current.tileShape,
-        modifier = Modifier.fillMaxWidth().testTag("world_delete_confirm_drawer"),
+    val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(if (!unifiedScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier),
     ) {
-        val contentCs = MaterialTheme.colorScheme
-        val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
-        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
-        val effectiveFontScale = currentEffectiveFontScale()
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
-            val stackButtons = isCompactActionBarSpace(
-                maxWidth = maxWidth,
-                fontScale = effectiveFontScale,
-                compactWidthThreshold = 360.dp,
-            )
-            val buttonWidthModifier = if (stackButtons) Modifier.fillMaxWidth() else Modifier
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .then(if (!unifiedScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                    .padding(LocalLinkpointDensity.current.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(spacing),
-            ) {
-                Text(
-                    stringResource(FeatureWorldToolsR.string.world_world_action_delete_title, displayName),
-                    style = MaterialTheme.typography.titleSmall,
-                    color = contentCs.onErrorContainer,
-                )
-                Text(
-                    stringResource(FeatureWorldToolsR.string.world_world_action_delete_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = contentCs.onErrorContainer,
-                )
-                FlowRow(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(spacing),
-                    verticalArrangement = Arrangement.spacedBy(spacing),
-                    maxItemsInEachRow = if (stackButtons) 1 else Int.MAX_VALUE,
-                ) {
-                    ThemedButton(
-                        enabled = rlvaAllowsEdit,
-                        onClick = {
-                            onCancel()
-                            var ok = false
-                            if (runConnectedSessionAction(session, disconnectedMsg, onStatus) {
-                                    ok = session.trashObject(worldActionRoot.localId)
+        ThemedInlineStatusBanner(
+            title = stringResource(FeatureWorldToolsR.string.world_world_action_delete_title, displayName),
+            message = stringResource(FeatureWorldToolsR.string.world_world_action_delete_desc),
+            tone = StatusBadgeTone.ERROR,
+            markTitleAsHeading = true,
+            titleModifier = Modifier
+                .linkpointFocusableHeader(titleFocusRequester)
+                .testTag("world_delete_confirm_title"),
+            bottomAction = {
+                val contentCs = MaterialTheme.colorScheme
+                val spacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                val effectiveFontScale = currentEffectiveFontScale()
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val stackButtons = isCompactActionBarSpace(
+                        maxWidth = maxWidth,
+                        fontScale = effectiveFontScale,
+                        compactWidthThreshold = 360.dp,
+                    )
+                    val buttonWidthModifier = if (stackButtons) Modifier.fillMaxWidth() else Modifier
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(spacing),
+                        verticalArrangement = Arrangement.spacedBy(spacing),
+                        maxItemsInEachRow = if (stackButtons) 1 else Int.MAX_VALUE,
+                    ) {
+                        ThemedButton(
+                            enabled = rlvaAllowsEdit,
+                            onClick = {
+                                onCancel()
+                                var ok = false
+                                if (runConnectedSessionAction(session, disconnectedMsg, onStatus) {
+                                        ok = session.trashObject(worldActionRoot.localId)
+                                    }
+                                ) {
+                                    if (ok) {
+                                        onStatus(context.getString(FeatureWorldToolsR.string.world_action_status_move_to_trash_sent))
+                                        onDismissSheet()
+                                    } else {
+                                        onStatus(context.getString(ViewerResourceBridge.stringResByName("core_notice_rlva_edit_restricted", "Editing objects is blocked by RLVa restrictions.")))
+                                    }
                                 }
-                            ) {
-                                if (ok) {
-                                    onStatus(context.getString(FeatureWorldToolsR.string.world_action_status_move_to_trash_sent))
-                                    onDismissSheet()
-                                } else {
-                                    onStatus(context.getString(ViewerResourceBridge.stringResByName("core_notice_rlva_edit_restricted", "Editing objects is blocked by RLVa restrictions.")))
-                                }
-                            }
-                        },
-                        modifier = buttonWidthModifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("world_delete_move_to_trash"),
-                    ) { Text(stringResource(FeatureWorldToolsR.string.world_world_action_move_to_trash)) }
-                    ThemedButton(
-                        enabled = rlvaAllowsEdit,
-                        onClick = {
-                            onCancel()
-                            onRequestPermanentDelete()
-                        },
-                        colors = ButtonDefaults.buttonColors(
-                            containerColor = contentCs.error,
-                            contentColor = contentCs.onError,
-                        ),
-                        modifier = buttonWidthModifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("world_delete_permanently"),
-                    ) { Text(stringResource(FeatureWorldToolsR.string.world_world_action_delete_permanently)) }
-                    ThemedButton(
-                        onClick = onCancel,
-                        modifier = buttonWidthModifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("world_delete_cancel"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) { Text(stringResource(FeatureWorldToolsR.string.world_world_action_cancel)) }
+                            },
+                            modifier = buttonWidthModifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("world_delete_move_to_trash"),
+                        ) { Text(stringResource(FeatureWorldToolsR.string.world_world_action_move_to_trash)) }
+                        ThemedButton(
+                            enabled = rlvaAllowsEdit,
+                            onClick = {
+                                onCancel()
+                                onRequestPermanentDelete()
+                            },
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = contentCs.error,
+                                contentColor = contentCs.onError,
+                            ),
+                            modifier = buttonWidthModifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("world_delete_permanently"),
+                        ) { Text(stringResource(FeatureWorldToolsR.string.world_world_action_delete_permanently)) }
+                        ThemedButton(
+                            onClick = onCancel,
+                            modifier = buttonWidthModifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("world_delete_cancel"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) { Text(stringResource(FeatureWorldToolsR.string.world_world_action_cancel)) }
+                    }
                 }
-            }
-        }
+            },
+            modifier = Modifier.testTag("world_delete_confirm_drawer"),
+        )
     }
 }
 

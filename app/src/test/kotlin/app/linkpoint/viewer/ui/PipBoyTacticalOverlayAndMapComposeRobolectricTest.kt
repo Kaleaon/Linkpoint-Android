@@ -37,6 +37,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import app.linkpoint.viewer.ui.components.PIP_BOY_LIGHT_TERRAIN_SCRIM_ALPHA
 import app.linkpoint.viewer.ui.components.PIP_BOY_TERRAIN_SCRIM_ALPHA
@@ -45,6 +46,7 @@ import app.linkpoint.viewer.ui.components.pipBoyMapTerrainScrimColor
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.world.ExternalPresentationState
+import app.linkpoint.viewer.world.shared.ProjectedLookAtCrosshair
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -357,5 +359,170 @@ class PipBoyTacticalOverlayAndMapComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("world_map_canvas").assertIsDisplayed()
         composeRule.onNodeWithTag("world_map_pipboy_scrim").assertDoesNotExist()
+    }
+
+    @Test
+    fun pipBoyWorldCenterReticleRendersInNormalAndHighContrastModes() {
+        var highContrast by mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("pipboy_green"),
+                layout = LayoutPacks.PIP_BOY,
+                highContrastOverride = highContrast,
+            ) {
+                Box(modifier = Modifier.size(160.dp)) {
+                    WorldCenterReticleVisual()
+                }
+            }
+        }
+
+        val normalBounds = composeRule.onNodeWithTag("world_mouselook_reticle")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(20.dp.value, normalBounds.width.value, 1f)
+        assertEquals(20.dp.value, normalBounds.height.value, 1f)
+
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+
+        val hcBounds = composeRule.onNodeWithTag("world_mouselook_reticle")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(20.dp.value, hcBounds.width.value, 1f)
+        assertEquals(20.dp.value, hcBounds.height.value, 1f)
+
+        for (paletteKey in listOf("pipboy_green", "pipboy_amber", "pipboy_blue", "pipboy_white", "pipboy_manual")) {
+            val palette = Palettes.byKey(paletteKey)
+            for (hc in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = hc)
+                val lp = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, cs, highContrast = hc)
+                val dual = resolveViewportDualToneStrokeColors(
+                    strokeColor = cs.primary,
+                    preferredHalo = lp.reticleHalo,
+                    alternateHalo = cs.onSurface,
+                    highContrast = hc,
+                )
+                val minRatio = ColorContrast.chromeFloor(hc)
+                for (backdrop in listOf(ColorContrast.BLACK, ColorContrast.WHITE)) {
+                    val haloOverBg = ColorContrast.compositeOver(dual.halo, backdrop)
+                    val strokeOverHalo = ColorContrast.compositeOver(dual.stroke, haloOverBg)
+                    assertTrue(
+                        "$paletteKey(hc=$hc) mouselook reticle stroke vs halo contrast < $minRatio",
+                        ColorContrast.contrastRatio(strokeOverHalo, haloOverBg) >= minRatio,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun pipBoyStylusHoverReticleRendersForNormalHighContrastAndHudTargetStates() {
+        var highContrast by mutableStateOf(false)
+        var hoverState by mutableStateOf(
+            StylusHoverState(
+                xPx = 120f,
+                yPx = 140f,
+                targetLabel = "Vault Console",
+                isHudTarget = false,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("pipboy_amber"),
+                layout = LayoutPacks.PIP_BOY,
+                highContrastOverride = highContrast,
+            ) {
+                Box(modifier = Modifier.size(320.dp, 240.dp)) {
+                    StylusHoverReticleOverlay(
+                        hoverState = hoverState,
+                        visible = true,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("stylus_hover_reticle").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stylus_hover_label").assertIsDisplayed()
+
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stylus_hover_reticle").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stylus_hover_label").assertIsDisplayed()
+
+        composeRule.runOnUiThread {
+            hoverState = StylusHoverState(
+                xPx = 180f,
+                yPx = 120f,
+                targetLabel = "HUD Radar Button",
+                isHudTarget = true,
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("stylus_hover_reticle").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("stylus_hover_label").assertIsDisplayed()
+
+        for (paletteKey in listOf("pipboy_green", "pipboy_amber", "pipboy_blue", "pipboy_white", "pipboy_manual")) {
+            val palette = Palettes.byKey(paletteKey)
+            for (hc in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.PIP_BOY, highContrast = hc)
+                val lp = buildLinkpointExtraColors(palette, LayoutPacks.PIP_BOY, cs, highContrast = hc)
+                val minRatio = ColorContrast.chromeFloor(hc)
+                for (isHudTarget in listOf(false, true)) {
+                    val reticleColor = if (isHudTarget) cs.tertiary else cs.primary
+                    val haloColor = resolveStylusReticleHaloColor(reticleColor, lp, cs, highContrast = hc)
+                    for (backdrop in listOf(ColorContrast.BLACK, ColorContrast.WHITE)) {
+                        val haloOverBg = ColorContrast.compositeOver(haloColor, backdrop)
+                        val strokeOverHalo = ColorContrast.compositeOver(reticleColor, haloOverBg)
+                        assertTrue(
+                            "$paletteKey(hc=$hc,hud=$isHudTarget) stylus reticle contrast < $minRatio",
+                            ColorContrast.contrastRatio(strokeOverHalo, haloOverBg) >= minRatio,
+                        )
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun pipBoyProjectedLookAtCrosshairOverlayRendersInNormalAndHighContrastModes() {
+        val crosshairs = MutableStateFlow(
+            listOf(
+                ProjectedLookAtCrosshair(
+                    sourceId = java.util.UUID.fromString("00000000-0000-0000-0000-000000000101"),
+                    displayName = "Vault Dweller",
+                    colorArgb = 0xFF33FF66.toInt(),
+                    screenX = 160f,
+                    screenY = 120f,
+                    sourceScreenX = 80f,
+                    sourceScreenY = 60f,
+                    distanceMeters = 4.5f,
+                ),
+            ),
+        )
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("pipboy_green"),
+                layout = LayoutPacks.PIP_BOY,
+                highContrastOverride = highContrast,
+            ) {
+                Box(modifier = Modifier.size(320.dp, 240.dp)) {
+                    ProjectedLookAtCrosshairOverlay(
+                        crosshairsFlow = crosshairs,
+                        visible = true,
+                        allowAvatarNames = true,
+                        showLines = true,
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("world_lookat_crosshair_overlay").assertIsDisplayed()
+
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("world_lookat_crosshair_overlay").assertIsDisplayed()
     }
 }

@@ -42,9 +42,18 @@ internal fun ViewerSession.startDerivedInventoryObserver() {
             // and outfits snapshots immediately after releasing inventoryLock so lock hold
             // time never includes extraction or downstream StateFlow emission.
             if (!Thread.holdsLock(inventoryLock)) {
+                publishDerivedReceivedItemsCount()
+                publishDerivedInventoryCreatorNamesRevision()
                 publishDerivedLandmarks()
                 publishDerivedOutfitsSnapshot()
                 publishDerivedFavoriteWearables()
+            }
+        }
+    }
+    val _ = scope.launch(Dispatchers.Unconfined) {
+        _knownNames.collect {
+            if (!Thread.holdsLock(inventoryLock)) {
+                publishDerivedInventoryCreatorNamesRevision()
             }
         }
     }
@@ -116,7 +125,8 @@ internal fun ViewerSession.createAvatarHealthCoordinator(): AvatarHealthCoordina
     releaseScriptControls = ::releaseScriptControls,
     rebakeAvatarTextures = ::rebakeAvatarTextures,
     syncWornAttachments = attachmentStateReconciler::syncWornAttachmentIds,
-    logSystem = ::system,
+    logSystem = { msg -> systemRaw(msg) },
+    logTypedSystem = ::system,
     followCamObjectIdsProvider = ::activeFollowCamObjectIds,
     clearFollowCam = ::clearFollowCamState,
     inventoryStateProvider = { _inventory.value },

@@ -19,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,6 +62,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
@@ -106,8 +109,14 @@ fun WorldGesturesSheet(
     val gesturesEnabled by host.gesturesEnabled.collectAsStateWithLifecycle()
     val soundboardRevision by host.gestureSoundboardStore.revision.collectAsStateWithLifecycle()
     val accountScope = host.activeAccountKey()
-    val soundboardState = remember(accountScope, soundboardRevision) {
-        host.gestureSoundboardStore.load(accountScope)
+    val soundboardState by produceState(
+        initialValue = GestureSoundboardState(),
+        key1 = accountScope,
+        key2 = soundboardRevision,
+    ) {
+        value = withContext(GestureSoundboardIo.dispatcher) {
+            host.gestureSoundboardStore.load(accountScope)
+        }
     }
     var actionError by remember { mutableStateOf<String?>(null) }
 
@@ -148,7 +157,9 @@ fun WorldGesturesSheet(
             }
         }
         if (validIds.isNotEmpty()) {
-            val _ = host.gestureSoundboardStore.pruneUnknownGestures(accountScope, validIds)
+            withContext(GestureSoundboardIo.dispatcher) {
+                val _ = host.gestureSoundboardStore.pruneUnknownGestures(accountScope, validIds)
+            }
         }
     }
 
@@ -163,22 +174,28 @@ fun WorldGesturesSheet(
         onPlayActive = { gesture ->
             runCatching { playActiveAction(gesture) }
                 .onSuccess {
-                    val _ = host.gestureSoundboardStore.recordUsage(
-                        accountScope = accountScope,
-                        gestureId = gesture.itemId,
-                        usedAtMs = System.currentTimeMillis(),
-                    )
+                    val usedAtMs = System.currentTimeMillis()
+                    host.scope.launch(GestureSoundboardIo.dispatcher) {
+                        val _ = host.gestureSoundboardStore.recordUsage(
+                            accountScope = accountScope,
+                            gestureId = gesture.itemId,
+                            usedAtMs = usedAtMs,
+                        )
+                    }
                 }
                 .onFailure { actionError = it.toUserFacingError(context) }
         },
         onPlayInventory = { item ->
             runCatching { playInventoryAction(item) }
                 .onSuccess {
-                    val _ = host.gestureSoundboardStore.recordUsage(
-                        accountScope = accountScope,
-                        gestureId = item.id,
-                        usedAtMs = System.currentTimeMillis(),
-                    )
+                    val usedAtMs = System.currentTimeMillis()
+                    host.scope.launch(GestureSoundboardIo.dispatcher) {
+                        val _ = host.gestureSoundboardStore.recordUsage(
+                            accountScope = accountScope,
+                            gestureId = item.id,
+                            usedAtMs = usedAtMs,
+                        )
+                    }
                 }
                 .onFailure { actionError = it.toUserFacingError(context) }
         },
@@ -191,25 +208,38 @@ fun WorldGesturesSheet(
                 .onFailure { actionError = it.toUserFacingError(context) }
         },
         onToggleFavorite = { gestureId ->
-            val _ = host.gestureSoundboardStore.toggleFavorite(accountScope, gestureId)
+            host.scope.launch(GestureSoundboardIo.dispatcher) {
+                val _ = host.gestureSoundboardStore.toggleFavorite(accountScope, gestureId)
+            }
         },
         onSetGestureInPack = { packId, gestureId, included ->
-            val _ = host.gestureSoundboardStore.setGestureInPack(accountScope, packId, gestureId, included)
+            host.scope.launch(GestureSoundboardIo.dispatcher) {
+                val _ = host.gestureSoundboardStore.setGestureInPack(accountScope, packId, gestureId, included)
+            }
         },
         onCreatePack = { name ->
-            val _ = host.gestureSoundboardStore.upsertPack(accountScope, name = name)
+            host.scope.launch(GestureSoundboardIo.dispatcher) {
+                val _ = host.gestureSoundboardStore.upsertPack(accountScope, name = name)
+            }
         },
         onDeletePack = { packId ->
-            val _ = host.gestureSoundboardStore.deletePack(accountScope, packId)
+            host.scope.launch(GestureSoundboardIo.dispatcher) {
+                val _ = host.gestureSoundboardStore.deletePack(accountScope, packId)
+            }
         },
         onSetTileStyle = { gestureId, style ->
-            val _ = host.gestureSoundboardStore.setTileStyle(accountScope, gestureId, style)
+            host.scope.launch(GestureSoundboardIo.dispatcher) {
+                val _ = host.gestureSoundboardStore.setTileStyle(accountScope, gestureId, style)
+            }
         },
         onToggleQuickStrip = {
-            val _ = host.gestureSoundboardStore.setQuickStripVisible(
-                accountScope = accountScope,
-                visible = !soundboardState.quickStripVisible,
-            )
+            val nextVisible = !soundboardState.quickStripVisible
+            host.scope.launch(GestureSoundboardIo.dispatcher) {
+                val _ = host.gestureSoundboardStore.setQuickStripVisible(
+                    accountScope = accountScope,
+                    visible = nextVisible,
+                )
+            }
         },
         onOpenManager = onOpenManager,
         onClose = onClose,
