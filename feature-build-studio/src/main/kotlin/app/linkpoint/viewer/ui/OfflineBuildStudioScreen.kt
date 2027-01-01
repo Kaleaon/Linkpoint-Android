@@ -165,6 +165,23 @@ fun OfflineBuildStudioScreen(
         accountScope = accountScope,
         gridKey = gridKey,
     )
+    LaunchedEffect(controller, persistenceState.isExternallyImportedProject) {
+        if (controller != null) {
+            screenState.importedFromExternalPfs = persistenceState.isExternallyImportedProject
+        }
+    }
+    DisposableEffect(controller, state) {
+        if (controller == null) {
+            state.setOnSceneReplacedListener {
+                screenState.resetExternalImportState()
+            }
+        }
+        onDispose {
+            if (controller == null) {
+                state.setOnSceneReplacedListener(null)
+            }
+        }
+    }
 
     val fallbackDeviceTierFlow = remember { MutableStateFlow(DeviceTier.STANDARD) }
     val fallbackBackendFlow = remember { MutableStateFlow(RenderEngineBackend.FILAMENT) }
@@ -385,6 +402,7 @@ fun OfflineBuildStudioScreen(
         resolvedOfflineBaseMaterialLookup = resolvedOfflineBaseMaterialLookup,
         onStatusBannerChange = { screenState.statusBanner = it },
         onExternalPfsImported = { screenState.importedFromExternalPfs = true },
+        onProjectRecovered = { screenState.resetExternalImportState() },
     )
     val isProjectBusy = fileLaunchers.pfsWorking || persistenceState.isWorking || screenState.isQueueingToOutbox
 
