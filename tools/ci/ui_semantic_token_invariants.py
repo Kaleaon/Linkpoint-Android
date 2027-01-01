@@ -21,6 +21,7 @@ if _TOOLS_CI_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_CI_DIR)
 
 from kotlin_lexing_helpers import (  # noqa: E402
+    COMPOSABLE_FUN_HEADER_RE,
     KOTLIN_TOKEN_RE,
     mask_kotlin_strings_and_comments_fast,
     skip_balanced_braces,
@@ -69,6 +70,52 @@ NON_UI_MODULE_MAIN_KOTLIN_REL_PATHS = (
 )
 UI_TOKEN_EXEMPTION_MANIFEST_REL_PATH = Path("tools/ci/ui_token_exemption_manifest.json")
 UI_RATCHETED_TOKEN_ALLOWLISTS_REL_PATH = Path("tools/ci/ui_ratcheted_token_allowlists.json")
+GUARDRAIL_CONTRACTS_REL_PATH = Path("tools/ci/contracts/guardrail-contracts.v1.json")
+FORM_FACTOR_TOKENS_REL_PATH = Path("tools/ci/contracts/form-factor-tokens.v1.json")
+
+_FALLBACK_ANDROID_INLINE_EXEMPTION_MARKERS: dict[str, str] = {
+    "hardcoded_color": "guardrail-allow-hardcoded-color",
+    "container_alpha": "guardrail-allow-container-alpha",
+    "self_tinted_fill": "guardrail-allow-self-tinted-fill",
+    "literal_spacing": "guardrail-allow-literal-spacing",
+    "zero_padding": "guardrail-allow-zero-padding",
+    "hardcoded_font_size": "guardrail-allow-hardcoded-font-size",
+    "pipboy_low_alpha_stroke": "guardrail-allow-pipboy-low-alpha-stroke",
+    "modifier_alpha": "guardrail-allow-modifier-alpha",
+    "disabled_border": "guardrail-allow-disabled-border",
+    "contrast_clamped_border": "guardrail-allow-contrast-clamped-border",
+    "raw_bevel3d": "guardrail-allow-raw-bevel3d",
+    "disabled_alpha": "guardrail-allow-disabled-alpha",
+}
+
+
+def load_guardrail_contracts(repo_root: Path | None = None) -> dict[str, object] | None:
+    """Load synced linkpoint-design guardrail-contracts.v1.json if present."""
+    root = repo_root if repo_root is not None else Path(__file__).resolve().parents[2]
+    contract_path = root / GUARDRAIL_CONTRACTS_REL_PATH
+    if not contract_path.is_file():
+        return None
+    raw = json.loads(contract_path.read_text(encoding="utf-8"))
+    if not isinstance(raw, dict):
+        raise ValueError(f"{GUARDRAIL_CONTRACTS_REL_PATH.as_posix()}: root must be a JSON object")
+    return raw
+
+
+def _load_contract_inline_exemption_markers(repo_root: Path | None = None) -> dict[str, str]:
+    try:
+        contract = load_guardrail_contracts(repo_root)
+    except (OSError, ValueError, json.JSONDecodeError):
+        return dict(_FALLBACK_ANDROID_INLINE_EXEMPTION_MARKERS)
+    if not isinstance(contract, dict):
+        return dict(_FALLBACK_ANDROID_INLINE_EXEMPTION_MARKERS)
+    prefixes = contract.get("exemptionCommentPrefixes")
+    android = prefixes.get("android") if isinstance(prefixes, dict) else None
+    markers = android.get("inlineMarkers") if isinstance(android, dict) else None
+    if isinstance(markers, dict) and markers and all(
+        isinstance(k, str) and isinstance(v, str) and v.strip() for k, v in markers.items()
+    ):
+        return dict(markers)
+    return dict(_FALLBACK_ANDROID_INLINE_EXEMPTION_MARKERS)
 
 
 def _load_configured_ui_kotlin_rel_paths() -> tuple[Path, ...]:
@@ -171,20 +218,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
     """Return built-in default manifest matching tools/ci/ui_token_exemption_manifest.json."""
     return UiTokenExemptionManifest(
         schema_version=1,
-        inline_exemption_markers={
-            "hardcoded_color": "guardrail-allow-hardcoded-color",
-            "container_alpha": "guardrail-allow-container-alpha",
-            "self_tinted_fill": "guardrail-allow-self-tinted-fill",
-            "literal_spacing": "guardrail-allow-literal-spacing",
-            "zero_padding": "guardrail-allow-zero-padding",
-            "hardcoded_font_size": "guardrail-allow-hardcoded-font-size",
-            "pipboy_low_alpha_stroke": "guardrail-allow-pipboy-low-alpha-stroke",
-            "modifier_alpha": "guardrail-allow-modifier-alpha",
-            "disabled_border": "guardrail-allow-disabled-border",
-            "contrast_clamped_border": "guardrail-allow-contrast-clamped-border",
-            "raw_bevel3d": "guardrail-allow-raw-bevel3d",
-            "disabled_alpha": "guardrail-allow-disabled-alpha",
-        },
+        inline_exemption_markers=_load_contract_inline_exemption_markers(),
         raw_black_white_exempt_files=frozenset(
             {
                 "crystal/CrystalLoader.kt",
@@ -516,6 +550,34 @@ def load_ui_token_exemption_manifest(
     ):
         errors.append(f"{rel}:1: inline_exemption_markers must be a non-empty string map")
         markers = {}
+    else:
+        contract_path = manifest_path.parent / "contracts" / "guardrail-contracts.v1.json"
+        if contract_path.is_file():
+            try:
+                contract = json.loads(contract_path.read_text(encoding="utf-8"))
+                android_cfg = (
+                    contract.get("exemptionCommentPrefixes", {}).get("android", {})
+                    if isinstance(contract, dict)
+                    else {}
+                )
+                contract_prefix = android_cfg.get("prefix")
+                contract_markers = android_cfg.get("inlineMarkers")
+                if isinstance(contract_prefix, str) and contract_prefix:
+                    for key, value in markers.items():
+                        if not value.startswith(contract_prefix):
+                            errors.append(
+                                f"{rel}:1: inline_exemption_markers[{key!r}]={value!r} "
+                                f"must start with synced contract prefix {contract_prefix!r}"
+                            )
+                if isinstance(contract_markers, dict) and contract_markers != markers:
+                    errors.append(
+                        f"{rel}:1: inline_exemption_markers diverges from "
+                        f"{GUARDRAIL_CONTRACTS_REL_PATH.as_posix()}"
+                    )
+            except (OSError, json.JSONDecodeError) as exc:
+                errors.append(
+                    f"{GUARDRAIL_CONTRACTS_REL_PATH.as_posix()}:1: failed to parse synced guardrail contract: {exc}"
+                )
 
     parsed_lists: dict[str, list[str]] = {}
     for key in _REQUIRED_MANIFEST_STRING_LIST_KEYS:
@@ -1177,7 +1239,7 @@ _INLINE_RAW_BEVEL3D_EXEMPTION_RE = re.compile(
 )
 
 _THEMED_SURFACE_CALL_RE = re.compile(r"\bThemedSurface\s*\(")
-_PANEL_SURFACE_ROLE_RE = re.compile(r"\brole\s*=\s*ThemedSurfaceRole\.PANEL\b")
+_PANEL_SURFACE_ROLE_RE = re.compile(r"\brole\s*=\s*ThemedSurfaceRole\.(?:PANEL|VIEWPORT_OVERLAY)\b")
 _PANEL_SURFACE_OVERRIDE_ARG_RE = re.compile(r"\b(shape|borderColor)\s*=")
 
 _ON_CONTAINER_COPY_CALL_START_RE = re.compile(
@@ -4740,6 +4802,13 @@ def check_ui_semantic_token_invariants(
         # ColorContrast.WCAG_AA_CHROME literals passed to contrast resolvers or ratio checks.
         violations.extend(find_hardcoded_aa_contrast_floor_violations(source, display))
 
+        # Zero-count-ceiling structural guardrail: @Composable functions and their default
+        # parameters must use rememberThemedControlStateTokens(...) instead of calling
+        # ThemedControlStateTokens.resolve(...) directly.
+        violations.extend(
+            find_direct_control_state_tokens_resolve_in_composable_violations(source, display)
+        )
+
         # Multi-module per-modifier-chain unthemed audio-interactive guardrail:
         # every .audioClickable/.audioSelectable/.audioToggleable chain must pair
         # .themedInteractiveState (or use .themedAudio*) unless file-allowlisted.
@@ -5909,6 +5978,150 @@ def find_hardcoded_aa_contrast_floor_violations(
             f"mode (thread look.textFloor / look.chromeFloor or ColorContrast.textFloor(highContrast) / "
             f"ColorContrast.chromeFloor(highContrast)): {raw_line}"
         )
+    return violations
+
+
+_DIRECT_CONTROL_STATE_TOKENS_RESOLVE_RE = re.compile(
+    r"\bThemedControlStateTokens\s*\.\s*resolve\s*\("
+)
+_COMPOSABLE_FUN_NAME_RE = re.compile(
+    r"\bfun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_.<>?]*\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\($"
+)
+_EXPRESSION_BODY_NEXT_DECL_RE = re.compile(
+    r"^[ \t]*(?:@|(?:(?:public|internal|private|protected|override|open|abstract|final|inline|suspend|expect|actual)\s+)*(?:fun|val|var|class|interface|object|data|sealed|enum|typealias)\b|\})"
+)
+
+
+def _find_kotlin_function_body_span(masked: str, after_params_idx: int) -> tuple[int, int]:
+    """Return (start, end) offsets of a Kotlin function's block or expression body."""
+    n = len(masked)
+    i = after_params_idx
+    paren_depth = 0
+    angle_depth = 0
+    bracket_depth = 0
+    while i < n:
+        ch = masked[i]
+        if ch == "(":
+            paren_depth += 1
+        elif ch == ")" and paren_depth > 0:
+            paren_depth -= 1
+        elif ch == "<":
+            angle_depth += 1
+        elif ch == ">" and angle_depth > 0:
+            angle_depth -= 1
+        elif ch == "[":
+            bracket_depth += 1
+        elif ch == "]" and bracket_depth > 0:
+            bracket_depth -= 1
+        elif paren_depth == 0 and angle_depth == 0 and bracket_depth == 0:
+            if ch == "{":
+                body_end = skip_balanced_braces(masked, i)
+                return (i, body_end if body_end > i else n)
+            if ch == "=":
+                expr_start = i + 1
+                j = expr_start
+                e_paren = 0
+                e_brace = 0
+                e_bracket = 0
+                while j < n:
+                    ec = masked[j]
+                    if ec == "(":
+                        e_paren += 1
+                    elif ec == ")" and e_paren > 0:
+                        e_paren -= 1
+                    elif ec == "{":
+                        e_brace += 1
+                    elif ec == "}" and e_brace > 0:
+                        e_brace -= 1
+                    elif ec == "[":
+                        e_bracket += 1
+                    elif ec == "]" and e_bracket > 0:
+                        e_bracket -= 1
+                    elif ec == "\n" and e_paren == 0 and e_brace == 0 and e_bracket == 0:
+                        k = j + 1
+                        while k < n and masked[k] in " \t\r\n":
+                            k += 1
+                        line_end = masked.find("\n", k)
+                        next_line = masked[k : line_end if line_end != -1 else n]
+                        if k < n and _EXPRESSION_BODY_NEXT_DECL_RE.match(next_line):
+                            return (expr_start, j)
+                    j += 1
+                return (expr_start, n)
+            if ch == ";":
+                return (i, i)
+            if ch == "\n":
+                k = i + 1
+                while k < n and masked[k] in " \t\r\n":
+                    k += 1
+                line_end = masked.find("\n", k)
+                next_line = masked[k : line_end if line_end != -1 else n]
+                if k < n and _EXPRESSION_BODY_NEXT_DECL_RE.match(next_line):
+                    return (i, i)
+        i += 1
+    return (after_params_idx, after_params_idx)
+
+
+def find_direct_control_state_tokens_resolve_in_composable_violations(
+    source: str,
+    display_path: str,
+) -> list[str]:
+    """Flag direct ThemedControlStateTokens.resolve() calls inside @Composable functions.
+
+    Zero-count-ceiling structural invariant: @Composable functions and their default parameter
+    initializers must use rememberThemedControlStateTokens(...) so frosted-backdrop calibration,
+    LocalGlassEffectsEnabled, trackFill, isLight, specularHighlight, and remember() memoization
+    always propagate. Only rememberThemedControlStateTokens itself may call
+    ThemedControlStateTokens.resolve() inside a @Composable scope.
+    """
+    if "ThemedControlStateTokens.resolve" not in source and "ThemedControlStateTokens" not in source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if _DIRECT_CONTROL_STATE_TOKENS_RESOLVE_RE.search(masked) is None:
+        return []
+
+    violations: list[str] = []
+    seen_offsets: set[int] = set()
+
+    for match in COMPOSABLE_FUN_HEADER_RE.finditer(masked):
+        name_match = _COMPOSABLE_FUN_NAME_RE.search(match.group(0))
+        fun_name = name_match.group(1) if name_match else "<anonymous>"
+        if fun_name == "rememberThemedControlStateTokens":
+            continue
+
+        open_paren = match.end() - 1
+        close_paren = skip_balanced_parens(masked, open_paren)
+        if close_paren <= open_paren:
+            continue
+
+        params_start = open_paren + 1
+        params_slice = masked[params_start : close_paren - 1]
+        for resolve_match in _DIRECT_CONTROL_STATE_TOKENS_RESOLVE_RE.finditer(params_slice):
+            abs_offset = params_start + resolve_match.start()
+            if abs_offset in seen_offsets:
+                continue
+            seen_offsets.add(abs_offset)
+            line_no = masked.count("\n", 0, abs_offset) + 1
+            violations.append(
+                f"{display_path}:{line_no}: direct ThemedControlStateTokens.resolve() in @Composable "
+                f"{fun_name}() default parameter bypasses frosted-backdrop and reduced-transparency "
+                f"calibration (use rememberThemedControlStateTokens(...))"
+            )
+
+        body_start, body_end = _find_kotlin_function_body_span(masked, close_paren)
+        if body_end > body_start:
+            body_slice = masked[body_start:body_end]
+            for resolve_match in _DIRECT_CONTROL_STATE_TOKENS_RESOLVE_RE.finditer(body_slice):
+                abs_offset = body_start + resolve_match.start()
+                if abs_offset in seen_offsets:
+                    continue
+                seen_offsets.add(abs_offset)
+                line_no = masked.count("\n", 0, abs_offset) + 1
+                violations.append(
+                    f"{display_path}:{line_no}: direct ThemedControlStateTokens.resolve() in @Composable "
+                    f"{fun_name}() body bypasses frosted-backdrop and reduced-transparency calibration "
+                    f"(use rememberThemedControlStateTokens(...))"
+                )
+
     return violations
 
 

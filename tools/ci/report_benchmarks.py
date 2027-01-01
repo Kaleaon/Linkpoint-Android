@@ -54,7 +54,9 @@ DEFAULT_MIN_DELTA_ABS = 0.05
 DEFAULT_MIN_DELTA_REL_CAP = 0.15
 MAX_UNCAPPED_NOISE_FLOOR_REL_CAP = 1.0
 DEFAULT_MIN_SAMPLES = 15
+MIN_ENTRY_MIN_SAMPLES = 5
 DEFAULT_MAX_P95_TO_MEDIAN_RATIO = 4.0
+DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS = 14.0
 DEFAULT_MIN_DELTA_ABS_BY_UNIT: dict[str, float] = {
     "ms": 0.05,
     "us": 0.5,
@@ -437,6 +439,13 @@ def _is_ci_environment() -> bool:
         os.environ.get("CI", "").strip().lower() in ("1", "true", "yes")
         or os.environ.get("GITHUB_ACTIONS", "").strip().lower() == "true"
     )
+
+
+ALLOWED_PROVENANCE_REFS = frozenset({"main", "refs/heads/main"})
+
+
+def is_valid_main_branch_ref(value: Any) -> bool:
+    return isinstance(value, str) and value.strip() in ALLOWED_PROVENANCE_REFS
 
 
 def is_valid_sha256_hex(value: Any) -> bool:
@@ -1861,6 +1870,14 @@ def validate_baseline_document(
                 f"Baseline file {source!r} commit.sha must be a 40-character hexadecimal Git commit SHA "
                 f"(got {sha_val!r})"
             )
+        if require_run_provenance:
+            ref_val = commit_info.get("ref")
+            if not is_valid_main_branch_ref(ref_val):
+                raise ValueError(
+                    f"Baseline file {source!r} commit.ref must be a main-branch ref "
+                    f"('main' or 'refs/heads/main') when --require-run-provenance is enabled "
+                    f"(got {ref_val!r})"
+                )
         if "workflow" in commit_info or require_run_provenance:
             workflow_val = commit_info.get("workflow")
             if not isinstance(workflow_val, str) or not workflow_val.strip():
@@ -2110,10 +2127,14 @@ def validate_baseline_document(
         effective_min_samples = default_min_samples
         if "minSamples" in entry:
             entry_min_samples = entry["minSamples"]
-            if not isinstance(entry_min_samples, int) or isinstance(entry_min_samples, bool) or entry_min_samples < 1:
+            if (
+                not isinstance(entry_min_samples, int)
+                or isinstance(entry_min_samples, bool)
+                or entry_min_samples < MIN_ENTRY_MIN_SAMPLES
+            ):
                 raise ValueError(
                     f"Baseline entry {key!r} has invalid minSamples {entry_min_samples!r} "
-                    "(expected positive integer)"
+                    f"(expected integer >= {MIN_ENTRY_MIN_SAMPLES})"
                 )
             effective_min_samples = entry_min_samples
         if effective_min_samples is not None and sample_count < effective_min_samples:
@@ -2305,6 +2326,174 @@ def validate_baseline_workflow_alignment(
         job_label=job_label,
     )
 
+    if is_opensim_baseline:
+        _validate_opensim_workload_workflow_parity(
+            workflow_path,
+            baseline_source=baseline_source,
+        )
+    elif os.path.basename(workflow_path) == "benchmark-baseline-refresh.yml":
+        with open(os.path.abspath(workflow_path), encoding="utf-8") as fh:
+            refresh_active = _strip_yaml_comment_lines(fh.read())
+        if re.search(r"--warn-on-spread\b", refresh_active):
+            raise ValueError(
+                f"Benchmark refresh workflow {workflow_path!r} (checked against {baseline_source!r}) "
+                f"must not pass --warn-on-spread; candidate spread violations must fail closed after reruns."
+            )
+
+
+def _strip_yaml_comment_lines(text: str) -> str:
+    return "\n".join(
+        line for line in text.splitlines() if not line.lstrip().startswith("#")
+    )
+
+
+def _extract_workflow_dispatch_choice_options(workflow_text: str, input_name: str) -> list[str]:
+    """Extract YAML list items under workflow_dispatch.inputs.<input_name>.options."""
+    options: list[str] = []
+    in_workflow_dispatch = False
+    in_inputs = False
+    in_target_input = False
+    in_options = False
+    options_indent = -1
+
+    for raw_line in workflow_text.splitlines():
+        line = raw_line.rstrip("\r\n")
+        stripped = line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        indent = len(line) - len(line.lstrip(" "))
+
+        if indent == 0:
+            in_workflow_dispatch = False
+            in_inputs = False
+            in_target_input = False
+            in_options = False
+            continue
+
+        if indent == 2:
+            in_workflow_dispatch = stripped == "workflow_dispatch:"
+            in_inputs = False
+            in_target_input = False
+            in_options = False
+        elif in_workflow_dispatch and indent == 4:
+            in_inputs = stripped == "inputs:"
+            in_target_input = False
+            in_options = False
+        elif in_inputs and indent == 6 and stripped.endswith(":"):
+            in_target_input = stripped[:-1].strip() == input_name
+            in_options = False
+        elif in_target_input and indent == 8:
+            in_options = stripped == "options:"
+            options_indent = indent
+        elif in_options:
+            if indent <= options_indent:
+                in_options = False
+            elif stripped.startswith("-"):
+                item = stripped[1:].strip()
+                if len(item) >= 2 and item[0] == item[-1] and item[0] in ("'", '"'):
+                    item = item[1:-1]
+                if item:
+                    options.append(item)
+
+    return options
+
+
+def _validate_opensim_workload_workflow_parity(
+    workflow_path: str,
+    *,
+    baseline_source: str = "<baseline>",
+    manifest_path: str | os.PathLike[str] | None = None,
+) -> None:
+    """Verify OpenSim workload workflows cover all canonical tiers and fail closed."""
+    resolved_workflow = os.path.abspath(workflow_path)
+    workflows_dir = os.path.dirname(resolved_workflow)
+
+    if manifest_path is None:
+        candidate_manifest = os.path.join(
+            os.path.dirname(os.path.dirname(workflows_dir)),
+            "tools",
+            "ci",
+            "canonical_workloads.json",
+        )
+        effective_manifest: str | os.PathLike[str] | None = (
+            candidate_manifest if os.path.isfile(candidate_manifest) else None
+        )
+    else:
+        effective_manifest = manifest_path
+
+    manifest = load_canonical_workloads(effective_manifest)
+    canonical_tiers = [str(tier["id"]).strip() for tier in manifest["tiers"]]
+
+    with open(resolved_workflow, encoding="utf-8") as fh:
+        refresh_text = fh.read()
+    refresh_active = _strip_yaml_comment_lines(refresh_text)
+
+    if re.search(r"--allow-missing-metrics\b", refresh_active):
+        raise ValueError(
+            f"OpenSim refresh workflow {workflow_path!r} (checked against {baseline_source!r}) "
+            f"must not pass --allow-missing-metrics; incomplete candidates must fail closed."
+        )
+
+    uses_dynamic_matrix = (
+        "tools/ci/canonical_workload_matrix.py" in refresh_active
+        and "fromJson(" in refresh_active
+    )
+    if not uses_dynamic_matrix:
+        missing_refresh_tiers = [
+            tier_id for tier_id in canonical_tiers
+            if not re.search(rf"(?<![A-Za-z0-9_-]){re.escape(tier_id)}(?![A-Za-z0-9_-])", refresh_active)
+        ]
+        if missing_refresh_tiers:
+            raise ValueError(
+                f"OpenSim refresh workflow {workflow_path!r} is missing canonical workload tier(s): "
+                f"{', '.join(missing_refresh_tiers)} (from {CANONICAL_WORKLOADS_REL_PATH})."
+            )
+
+    has_fail_closed_candidate_check = (
+        "tools/ci/promote_device_baselines.py" in refresh_active
+        and bool(re.search(r"--scope\s+['\"]?opensim-workload['\"]?\b", refresh_active))
+        and "--opensim-workload-candidate" in refresh_active
+        and "--dry-run" in refresh_active
+    )
+    if not has_fail_closed_candidate_check:
+        raise ValueError(
+            f"OpenSim refresh workflow {workflow_path!r} must verify the generated candidate fail-closed "
+            f"via 'tools/ci/promote_device_baselines.py --scope opensim-workload --opensim-workload-candidate ... --dry-run'."
+        )
+
+    reusable_path = os.path.join(workflows_dir, "reusable-opensim-live.yml")
+    if os.path.isfile(reusable_path):
+        with open(reusable_path, encoding="utf-8") as fh:
+            reusable_active = _strip_yaml_comment_lines(fh.read())
+        reusable_dynamic = (
+            "tools/ci/canonical_workload_matrix.py" in reusable_active
+            and "fromJson(" in reusable_active
+            and "opensim-live-gate.outputs.workload_profiles" in reusable_active
+        )
+        if not reusable_dynamic:
+            missing_reusable_tiers = [
+                tier_id for tier_id in canonical_tiers
+                if not re.search(rf"(?<![A-Za-z0-9_-]){re.escape(tier_id)}(?![A-Za-z0-9_-])", reusable_active)
+            ]
+            if missing_reusable_tiers:
+                raise ValueError(
+                    f"OpenSim live workflow {reusable_path!r} is missing canonical workload tier(s): "
+                    f"{', '.join(missing_reusable_tiers)} (from {CANONICAL_WORKLOADS_REL_PATH})."
+                )
+
+    live_path = os.path.join(workflows_dir, "opensim-live.yml")
+    if os.path.isfile(live_path):
+        with open(live_path, encoding="utf-8") as fh:
+            live_text = fh.read()
+        dispatch_options = _extract_workflow_dispatch_choice_options(live_text, "workload_profile")
+        missing_dispatch_tiers = [tier_id for tier_id in canonical_tiers if tier_id not in dispatch_options]
+        if missing_dispatch_tiers:
+            raise ValueError(
+                f"OpenSim live workflow {live_path!r} workflow_dispatch.inputs.workload_profile.options "
+                f"is missing canonical workload tier(s): {', '.join(missing_dispatch_tiers)} "
+                f"(from {CANONICAL_WORKLOADS_REL_PATH})."
+            )
+
 
 def load_baseline(
     baseline_path: str | None,
@@ -2353,6 +2542,133 @@ def compute_regression_pct(actual: float, baseline: float, direction: str) -> fl
     return ((actual - baseline) / abs(baseline)) * 100.0
 
 
+def _parse_utc_timestamp(raw: Any) -> datetime | None:
+    """Parse an ISO-8601 UTC timestamp ('Z' or '+00:00') into a timezone-aware datetime."""
+    if not isinstance(raw, str):
+        return None
+    text = raw.strip()
+    if not text or not (text.endswith("Z") or text.endswith("+00:00")):
+        return None
+    normalized = text[:-1] + "+00:00" if text.endswith("Z") else text
+    try:
+        parsed = datetime.fromisoformat(normalized)
+    except ValueError:
+        return None
+    if parsed.tzinfo is None:
+        return None
+    return parsed.astimezone(timezone.utc)
+
+
+def _evaluate_pending_calibration_strict(
+    baseline: dict[str, Any],
+    rec_suite: str,
+    *,
+    max_age_days: float,
+    now_utc: datetime | None = None,
+    manifest_path: str | os.PathLike[str] | None = None,
+) -> str | None:
+    """Return a failure reason if workloadContract.pendingCalibration is stale or lacks an active promotion target."""
+    contract = baseline.get("workloadContract")
+    pending = contract.get("pendingCalibration") if isinstance(contract, dict) else None
+    if not isinstance(pending, dict):
+        return "workloadContract.pendingCalibration is missing or not an object"
+
+    reason = str(pending.get("reason") or "").strip()
+    if not reason:
+        return "workloadContract.pendingCalibration lacks a non-empty 'reason'"
+
+    target_manifest_sha = pending.get("targetManifestSha256")
+    if not is_valid_sha256_hex(target_manifest_sha):
+        return (
+            "workloadContract.pendingCalibration lacks a valid 'targetManifestSha256' "
+            "promotion target"
+        )
+
+    target_tiers = pending.get("targetTierFingerprints")
+    if not isinstance(target_tiers, dict) or not target_tiers:
+        return (
+            "workloadContract.pendingCalibration lacks a non-empty 'targetTierFingerprints' "
+            "promotion target"
+        )
+
+    target_tier_sha = target_tiers.get(rec_suite)
+    if not is_valid_sha256_hex(target_tier_sha):
+        return (
+            f"workloadContract.pendingCalibration.targetTierFingerprints[{rec_suite!r}] "
+            "lacks a valid SHA-256 promotion target"
+        )
+
+    try:
+        manifest = load_canonical_workloads(manifest_path)
+    except (OSError, ValueError) as exc:
+        return f"unable to verify active promotion target against canonical_workloads.json: {exc}"
+
+    expected_manifest_sha = compute_canonical_manifest_sha256(manifest)
+    if target_manifest_sha != expected_manifest_sha:
+        return (
+            f"workloadContract.pendingCalibration.targetManifestSha256 ({target_manifest_sha[:12]}...) "
+            f"does not match active canonical_workloads.json ({expected_manifest_sha[:12]}...)"
+        )
+
+    expected_tier_fps = compute_canonical_tier_fingerprints(manifest)
+    expected_tier_sha = expected_tier_fps.get(rec_suite)
+    if expected_tier_sha is None:
+        return (
+            f"suite {rec_suite!r} is not an active canonical workload tier in "
+            "tools/ci/canonical_workloads.json"
+        )
+    if target_tier_sha != expected_tier_sha:
+        return (
+            f"workloadContract.pendingCalibration.targetTierFingerprints[{rec_suite!r}] "
+            f"({target_tier_sha[:12]}...) does not match active canonical tier fingerprint "
+            f"({expected_tier_sha[:12]}...)"
+        )
+
+    current_time = (
+        datetime.now(timezone.utc)
+        if now_utc is None
+        else (now_utc.astimezone(timezone.utc) if now_utc.tzinfo else now_utc.replace(tzinfo=timezone.utc))
+    )
+
+    expires_raw = pending.get("expiresAtUtc")
+    expires_ts: datetime | None = None
+    if expires_raw is not None:
+        expires_ts = _parse_utc_timestamp(expires_raw)
+        if expires_ts is None:
+            return (
+                f"workloadContract.pendingCalibration.expiresAtUtc ({expires_raw!r}) "
+                "is not a valid ISO-8601 UTC timestamp"
+            )
+        if current_time > expires_ts:
+            return (
+                f"workloadContract.pendingCalibration expired at {expires_ts.strftime('%Y-%m-%dT%H:%M:%SZ')} "
+                f"(current UTC: {current_time.strftime('%Y-%m-%dT%H:%M:%SZ')})"
+            )
+
+    commit_info = baseline.get("commit") if isinstance(baseline.get("commit"), dict) else {}
+    marker_raw = (
+        pending.get("createdAtUtc")
+        or pending.get("markedAtUtc")
+        or commit_info.get("timestampUtc")
+    )
+    marker_ts = _parse_utc_timestamp(marker_raw)
+    if marker_ts is None:
+        return (
+            "workloadContract.pendingCalibration has no valid UTC timestamp "
+            "(pendingCalibration.createdAtUtc / markedAtUtc or commit.timestampUtc) "
+            "to bound calibration staleness"
+        )
+
+    age_days = (current_time - marker_ts).total_seconds() / 86400.0
+    if age_days > max_age_days:
+        return (
+            f"workloadContract.pendingCalibration is stale ({age_days:.1f} days old since "
+            f"{marker_ts.strftime('%Y-%m-%dT%H:%M:%SZ')}, exceeds {max_age_days:.1f}-day limit)"
+        )
+
+    return None
+
+
 def compare_against_baseline(
     records: dict[str, dict[str, Any]],
     baseline: dict[str, Any] | None,
@@ -2371,8 +2687,28 @@ def compare_against_baseline(
     require_gpu_backed: bool = False,
     fail_on_new: bool = False,
     fail_on_new_renderer_traces: bool = False,
+    strict_pending_calibration: bool = False,
+    max_pending_calibration_age_days: float | None = None,
+    now_utc: datetime | None = None,
+    manifest_path: str | os.PathLike[str] | None = None,
 ) -> dict[str, Any]:
     """Compare measured benchmark records against a baseline with two-tier median and p95 thresholds."""
+    effective_strict_pending = strict_pending_calibration or (
+        max_pending_calibration_age_days is not None
+    )
+    resolved_max_pending_age_days = (
+        float(max_pending_calibration_age_days)
+        if max_pending_calibration_age_days is not None
+        else DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS
+    )
+    if effective_strict_pending and (
+        not math.isfinite(resolved_max_pending_age_days)
+        or resolved_max_pending_age_days < 0.0
+    ):
+        raise ValueError(
+            "max_pending_calibration_age_days must be a non-negative finite number "
+            f"(got {max_pending_calibration_age_days!r})"
+        )
     defaults = baseline.get("defaults", {}) if isinstance(baseline, dict) else {}
     default_soft = (
         float(soft_threshold_pct)
@@ -2448,6 +2784,25 @@ def compare_against_baseline(
     failures: list[dict[str, str]] = []
     unbaselined_renderer_trace_keys: list[str] = []
     flagged_renderer_trace_cases: set[tuple[str, str]] = set()
+
+    pending_uncalibrated_suites: set[str] = set()
+    if isinstance(baseline, dict):
+        contract = baseline.get("workloadContract")
+        if isinstance(contract, dict):
+            calibrated_tiers = (
+                set(contract["tierFingerprints"].keys())
+                if isinstance(contract.get("tierFingerprints"), dict)
+                else set()
+            )
+            pending = contract.get("pendingCalibration")
+            if isinstance(pending, dict):
+                target_tiers = pending.get("targetTierFingerprints")
+                if isinstance(target_tiers, dict):
+                    pending_uncalibrated_suites = {
+                        str(tier_id).strip()
+                        for tier_id in target_tiers.keys()
+                        if str(tier_id).strip() and str(tier_id).strip() not in calibrated_tiers
+                    }
 
     if isinstance(baseline, dict) and isinstance(baseline.get("commit"), dict) and isinstance(baseline.get("benchmarks"), dict):
         recorded_digest_raw = baseline["commit"].get("benchmarksSha256")
@@ -2555,16 +2910,53 @@ def compare_against_baseline(
                     ),
                 })
             elif fail_on_new:
-                new_status = STATUS_FAIL
-                failures.append({
-                    "key": key,
-                    "kind": "unbaselined",
-                    "message": (
-                        f"Unbaselined benchmark metric {key} "
-                        f"(median={rec['median']:.4f} {rec['unit']}, p95={rec['p95']:.4f} {rec['unit']}) "
-                        f"is missing from the baseline file; add a calibrated baseline entry before merging."
-                    ),
-                })
+                rec_suite = str(rec.get("suite") or "").strip()
+                if rec_suite in pending_uncalibrated_suites:
+                    strict_failure_reason: str | None = None
+                    if effective_strict_pending and isinstance(baseline, dict):
+                        strict_failure_reason = _evaluate_pending_calibration_strict(
+                            baseline,
+                            rec_suite,
+                            max_age_days=resolved_max_pending_age_days,
+                            now_utc=now_utc,
+                            manifest_path=manifest_path,
+                        )
+                    if strict_failure_reason is not None:
+                        new_status = STATUS_FAIL
+                        failures.append({
+                            "key": key,
+                            "kind": "unbaselined_stale_pending_calibration",
+                            "message": (
+                                f"Unbaselined benchmark metric {key} "
+                                f"(median={rec['median']:.4f} {rec['unit']}, p95={rec['p95']:.4f} {rec['unit']}) "
+                                f"cannot downgrade --fail-on-new under strict pendingCalibration enforcement: "
+                                f"{strict_failure_reason}; promote a calibrated baseline before merging."
+                            ),
+                        })
+                    else:
+                        new_status = _merge_status(new_status, STATUS_WARN)
+                        warnings.append({
+                            "key": key,
+                            "kind": "unbaselined_pending_calibration",
+                            "message": (
+                                f"Unbaselined benchmark metric {key} "
+                                f"(median={rec['median']:.4f} {rec['unit']}, p95={rec['p95']:.4f} {rec['unit']}) "
+                                f"belongs to canonical workload suite {rec_suite!r} listed in "
+                                f"workloadContract.pendingCalibration.targetTierFingerprints; "
+                                f"warning until a calibrated 6-tier baseline is promoted."
+                            ),
+                        })
+                else:
+                    new_status = STATUS_FAIL
+                    failures.append({
+                        "key": key,
+                        "kind": "unbaselined",
+                        "message": (
+                            f"Unbaselined benchmark metric {key} "
+                            f"(median={rec['median']:.4f} {rec['unit']}, p95={rec['p95']:.4f} {rec['unit']}) "
+                            f"is missing from the baseline file; add a calibrated baseline entry before merging."
+                        ),
+                    })
             elif baseline is not None and is_renderer_trace:
                 unbaselined_renderer_trace_keys.append(key)
             if rec["sampleCount"] < default_min_samples:
@@ -3499,7 +3891,6 @@ def build_baseline_document(
                 "hardThresholdPct",
                 "p95SoftThresholdPct",
                 "p95HardThresholdPct",
-                "minSamples",
                 "maxP95ToMedianRatio",
                 "allowBimodalSpread",
                 "tier",
@@ -3507,6 +3898,19 @@ def build_baseline_document(
             ):
                 if override_key in prev:
                     entry[override_key] = prev[override_key]
+            if "minSamples" in prev:
+                raw_prev_min_samples = prev["minSamples"]
+                default_min_samples_val = int(defaults["minSamples"])
+                if (
+                    isinstance(raw_prev_min_samples, int)
+                    and not isinstance(raw_prev_min_samples, bool)
+                    and raw_prev_min_samples >= MIN_ENTRY_MIN_SAMPLES
+                    and (
+                        raw_prev_min_samples > default_min_samples_val
+                        or int(rec["sampleCount"]) < default_min_samples_val
+                    )
+                ):
+                    entry["minSamples"] = raw_prev_min_samples
             if "minDeltaAbs" in prev:
                 allow_uncapped = bool(prev.get("allowUncappedNoiseFloor", False))
                 prev_floor = float(prev["minDeltaAbs"])
@@ -3994,6 +4398,26 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Treat reported benchmark metrics absent from the baseline file as hard failures instead of non-failing STATUS_NEW.",
     )
     ap.add_argument(
+        "--strict-pending-calibration",
+        action="store_true",
+        help=(
+            "When used with --fail-on-new, reject unbaselined suites instead of downgrading to a "
+            "warning if workloadContract.pendingCalibration exceeds the bounded staleness window "
+            "or lacks an active canonical promotion target."
+        ),
+    )
+    ap.add_argument(
+        "--max-pending-calibration-age-days",
+        type=float,
+        default=None,
+        help=(
+            "Maximum allowed age in days for workloadContract.pendingCalibration before "
+            "--fail-on-new fails closed (implies --strict-pending-calibration; "
+            f"default {DEFAULT_MAX_PENDING_CALIBRATION_AGE_DAYS:.0f} days when "
+            "--strict-pending-calibration is set)."
+        ),
+    )
+    ap.add_argument(
         "--fail-on-new-renderer-traces",
         action="store_true",
         help=(
@@ -4132,6 +4556,12 @@ def main(argv: list[str] | None = None) -> int:
         except (OSError, ValueError, json.JSONDecodeError) as exc:
             parse_errors.append({"file": args.baseline, "message": str(exc)})
 
+    if args.max_pending_calibration_age_days is not None and (
+        not math.isfinite(args.max_pending_calibration_age_days)
+        or args.max_pending_calibration_age_days < 0.0
+    ):
+        ap.error("--max-pending-calibration-age-days must be a non-negative finite number.")
+
     comparison = compare_against_baseline(
         records,
         baseline_data,
@@ -4148,6 +4578,8 @@ def main(argv: list[str] | None = None) -> int:
         require_gpu_backed=args.require_gpu_backed,
         fail_on_new=args.fail_on_new,
         fail_on_new_renderer_traces=args.fail_on_new_renderer_traces,
+        strict_pending_calibration=args.strict_pending_calibration,
+        max_pending_calibration_age_days=args.max_pending_calibration_age_days,
     )
 
     if args.check_suites_root and not upstream_failed and not args.suites:

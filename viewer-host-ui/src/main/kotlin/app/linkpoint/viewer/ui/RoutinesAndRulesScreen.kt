@@ -65,14 +65,12 @@ import app.linkpoint.viewer.AutomationBannerState
 import app.linkpoint.viewer.DefaultNfcAvailabilityChecker
 import app.linkpoint.viewer.LauncherShortcutPublisher
 import app.linkpoint.viewer.NfcAvailabilityChecker
+import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.HeadStyle
-import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
@@ -95,6 +93,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedScreenHeader
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -315,6 +314,7 @@ fun RoutinesAndRulesDialog(
             onDismissBanner = host::dismissAutomationBanner,
             onResetKillSwitch = host::resetMcpKillSwitch,
             showTopBar = false,
+            host = host,
         )
     }
 }
@@ -354,13 +354,35 @@ fun RoutinesAndRulesContent(
     availableHudMacros: List<HudTapMacro> = emptyList(),
     nfcAvailabilityChecker: NfcAvailabilityChecker = DefaultNfcAvailabilityChecker,
     onResetKillSwitch: (() -> Unit)? = null,
+    host: ViewerHost? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val screenContext = LocalContext.current
     val nfcAvailable = remember(screenContext, nfcAvailabilityChecker) {
         nfcAvailabilityChecker.isNfcAvailable(screenContext)
     }
-    var selectedTab by remember(initialTab) { mutableStateOf(initialTab) }
+    var localSelectedTab by remember(initialTab) { mutableStateOf(initialTab) }
+    val subViewSelections by remember(host) {
+        host?.subViews?.activeSubViews
+            ?: kotlinx.coroutines.flow.MutableStateFlow(emptyMap<String, String>())
+    }.collectAsStateWithLifecycle()
+    LaunchedEffect(host, initialTab) {
+        host?.subViews?.select(ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES, initialTab)
+    }
+    val selectedTab = if (host != null) {
+        subViewSelections[ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES] ?: initialTab
+    } else {
+        localSelectedTab
+    }
+    val onSelectTab: (String) -> Unit = { tabId ->
+        if (host != null) {
+            host.subViews.select(ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES, tabId)
+        } else {
+            localSelectedTab = tabId
+        }
+    }
+    val hostedInShell = host != null &&
+        LocalShellHostedSubViewKey.current == ScreenSubViewRegistry.SCREEN_ROUTINES_AND_RULES
     var editingRoutine by remember { mutableStateOf<QuickRoutine?>(null) }
     var showRoutineBuilder by remember { mutableStateOf(false) }
     var editingRule by remember { mutableStateOf<AutomationRule?>(null) }
@@ -388,10 +410,10 @@ fun RoutinesAndRulesContent(
 
     val routinesTabLabel = stringResource(UiComponentsR.string.automation_tab_routines)
     val autoRulesTabLabel = stringResource(UiComponentsR.string.automation_tab_auto_rules)
-    val tabEntries = remember(routinesTabLabel, autoRulesTabLabel) {
+    val tabEntries = remember(autoRulesTabLabel, routinesTabLabel) {
         listOf(
-            SubViewEntry(id = TAB_ROUTINES, label = routinesTabLabel),
             SubViewEntry(id = TAB_AUTO_RULES, label = autoRulesTabLabel),
+            SubViewEntry(id = TAB_ROUTINES, label = routinesTabLabel),
         )
     }
     val running = routineStatus as? QuickRoutineStatus.Running
@@ -414,34 +436,19 @@ fun RoutinesAndRulesContent(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 if (showTopBar) {
-                    Row(
+                    ThemedScreenHeader(
+                        title = stringResource(ViewerResourceBridge.stringResByName("automation_studio_title")),
+                        onBack = onBack,
+                        backContentDescription = stringResource(UiComponentsR.string.automation_back_cd),
+                        backButtonTestTag = "routines_rules_back_button",
                         modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        ThemedIconButton(
-                            onClick = onBack,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("routines_rules_back_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Nav.Back,
-                                contentDescription = stringResource(UiComponentsR.string.automation_back_cd),
-                            )
-                        }
-                        val studioTitleStyle = if (LocalLinkpointLook.current.look.head == HeadStyle.EDITORIAL) {
-                            LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
-                        } else {
-                            MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
-                        }
-                        Text(
-                            text = stringResource(ViewerResourceBridge.stringResByName("automation_studio_title")),
-                            style = studioTitleStyle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                        applyDefaultContentPadding = false,
+                        minHeight = 48.dp,
+                        showContainerBackground = false,
+                        showDivider = false,
+                        showHeadDecorators = false,
+                        compactOnNarrowOrLargeFont = false,
+                    )
                 } else {
                     Text(
                         text = stringResource(
@@ -488,16 +495,18 @@ fun RoutinesAndRulesContent(
                 }
             }
 
-            // Two-segment control: Routines | Auto Rules
-            ThemedSegmentedSubViewBar(
-                entries = tabEntries,
-                selectedId = selectedTab,
-                onSelect = { selectedTab = it },
-                hideOnLcars = false,
-                scrollable = false,
-                testTagProvider = { "automation_tab_${it.id}" },
-                modifier = Modifier.fillMaxWidth(),
-            )
+            // Two-segment control: Auto Rules | Routines
+            if (!hostedInShell) {
+                ThemedSegmentedSubViewBar(
+                    entries = tabEntries,
+                    selectedId = selectedTab,
+                    onSelect = onSelectTab,
+                    hideOnLcars = false,
+                    scrollable = false,
+                    testTagProvider = { "automation_tab_${it.id}" },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
 
             if (killSwitchEngaged) {
                 val killSwitchNotice = stringResource(ViewerResourceBridge.stringResByName("quick_routines_kill_switch_notice"))
@@ -1462,21 +1471,21 @@ private fun AutomationRuleEditorSheet(
             }
 
             val enabledLabel = stringResource(UiComponentsR.string.automation_rule_enabled_label)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = enabledLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                ThemedSwitch(
-                    checked = enabled,
-                    onCheckedChange = { enabled = it },
-                    modifier = Modifier.semantics { contentDescription = enabledLabel },
-                )
-            }
+            AdaptiveCompactEntityHeader(
+                title = {
+                    Text(
+                        text = enabledLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                },
+                trailing = {
+                    ThemedSwitch(
+                        checked = enabled,
+                        onCheckedChange = { enabled = it },
+                        modifier = Modifier.semantics { contentDescription = enabledLabel },
+                    )
+                },
+            )
 
             val defaultAutoRuleName = stringResource(UiComponentsR.string.settings_automation_default_rule_name)
             AdaptiveCardActionBar(

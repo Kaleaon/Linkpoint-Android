@@ -16,12 +16,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -31,6 +27,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
@@ -46,13 +43,9 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -62,21 +55,25 @@ import app.linkpoint.core.model.AutoPilotState
 import app.linkpoint.core.scene.ParcelBudgetMetric
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.core.tools.SecondLifeTime
 import app.linkpoint.viewer.McpRuntimeStatus
 import app.linkpoint.viewer.ParcelVenueUiState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.clockDisplayMode
+import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.data.Hud2dClusterId
 import app.linkpoint.viewer.data.OneHandedHudMode
 import app.linkpoint.viewer.data.masterMuted
 import app.linkpoint.viewer.data.scriptDebugClearOnClose
 import app.linkpoint.viewer.land.LandQuotaAlert
+import app.linkpoint.viewer.setClockDisplayMode
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
-import app.linkpoint.viewer.ui.components.AudioMuteHudChip
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.HeaderSoundState
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
@@ -85,13 +82,52 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.resolveHeaderSoundIndicator
 import app.linkpoint.viewer.ui.poser.LiveFaceHudChip
+import kotlinx.coroutines.delay
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
-import androidx.compose.ui.semantics.testTag as semanticsTestTag
 
 private val WORLD_TOOLS_MENU_ICON = LinkpointIcons.Nav.TilesGrid
 private val WORLD_RELEASE_KEYS_ICON = LinkpointIcons.System.Unlocked
+private val WORLD_HUD_CLOCK_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
+
+/** Injectable clock for the World HUD live SLT clock chip so tests can drive deterministic time. */
+internal val LocalWorldHudClock = staticCompositionLocalOf<Clock> { Clock.systemDefaultZone() }
+
+internal class WorldHudTopEssentialsPerfProbe {
+    var chipsContentCompositions: Int = 0
+    var quickPrefsChipCompositions: Int = 0
+    var toolsMenuChipCompositions: Int = 0
+    var activeBeaconChipCompositions: Int = 0
+    var compassGuidanceChipCompositions: Int = 0
+}
+
+internal val LocalWorldHudTopEssentialsPerfProbe =
+    staticCompositionLocalOf<WorldHudTopEssentialsPerfProbe?> { null }
+
+internal fun formatWorldHudClockChipLabel(
+    instant: Instant,
+    clockDisplayMode: ClockDisplayMode,
+    localZone: ZoneId = ZoneId.systemDefault(),
+): String {
+    val sltFormatted = instant.atZone(SecondLifeTime.ZONE).format(WORLD_HUD_CLOCK_FORMATTER)
+    return when (clockDisplayMode) {
+        ClockDisplayMode.LOCAL,
+        ClockDisplayMode.SLT,
+        -> "$sltFormatted SLT"
+
+        ClockDisplayMode.BOTH -> {
+            val localFormatted = instant.atZone(localZone).format(WORLD_HUD_CLOCK_FORMATTER)
+            "$sltFormatted SLT / $localFormatted"
+        }
+    }
+}
 
 internal fun shouldShowVenueProfileHudChip(
     venueProfileState: ParcelVenueUiState,
@@ -170,6 +206,35 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
 ) {
     val cs = MaterialTheme.colorScheme
     val venueProfileState by host.parcelVenueProfileState.collectAsStateWithLifecycle()
+    val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
+    val voice = host.session.voice
+    val voiceState by voice.state.collectAsStateWithLifecycle()
+    val voiceMicMuted by voice.microphoneMuted.collectAsStateWithLifecycle()
+    val voiceListenOnly by voice.listenOnly.collectAsStateWithLifecycle()
+    val voiceModeratorMuted by voice.moderatorMuted.collectAsStateWithLifecycle()
+    val voicePttEnabled by voice.pttEnabled.collectAsStateWithLifecycle()
+    val voicePttActive by voice.pttActive.collectAsStateWithLifecycle()
+    val voiceActiveCallLabel by host.session.activeVoiceChannelLabel.collectAsStateWithLifecycle()
+    val soundIndicator = resolveHeaderSoundIndicator(
+        audioSettings = audioSettings,
+        parcelAudioState = parcelAudioState,
+        voiceState = voiceState,
+        voiceMicMuted = voiceMicMuted,
+        voiceListenOnly = voiceListenOnly,
+        voiceModeratorMuted = voiceModeratorMuted,
+        voicePttEnabled = voicePttEnabled,
+        voicePttActive = voicePttActive,
+        activeCallLabel = voiceActiveCallLabel,
+    )
+    val clockDisplayMode by host.clockDisplayMode.collectAsStateWithLifecycle()
+    val hudClock = LocalWorldHudClock.current
+    var clockNow by remember(hudClock) { mutableStateOf(hudClock.instant()) }
+    LaunchedEffect(hudClock) {
+        while (true) {
+            clockNow = hudClock.instant()
+            delay(SecondLifeTime.millisUntilNextMinute(hudClock))
+        }
+    }
     with(metrics) {
         val secondaryToolActive = activeTool in SECONDARY_WORLD_TOOLS ||
             complexityXRayEnabled || objectBudgetXRayEnabled || quickTouch || showRenderStats || showLagMeter || perfMonitorEnabled || miniMapState.visible || avatarPoseState.enabled || aoRuntime.enabled || (mcpStatus is McpRuntimeStatus.Running) || (rlvaEnabled && rlvaRestrictions.isNotEmpty()) || lovenseStatus.isActiveOutput
@@ -193,8 +258,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
         val releaseKeysControl: @Composable (Boolean) -> Unit = { compact ->
             val releaseKeysCd = stringResource(R.string.world_release_keys_cd)
             val onReleaseKeys: () -> Unit = {
-                performHaptic(HapticEffect.CHIP_TAP)
-                host.session.releaseScriptControls()
+                releaseScriptControlsWithHaptic()
             }
             val releaseModifier = Modifier
                 .semantics { contentDescription = releaseKeysCd }
@@ -222,40 +286,59 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                 )
             }
         }
+        val renderSltClockChip: @Composable () -> Unit = {
+            val sltTimeText = clockNow.atZone(SecondLifeTime.ZONE).format(WORLD_HUD_CLOCK_FORMATTER)
+            val localTimeText = clockNow.atZone(hudClock.zone).format(WORLD_HUD_CLOCK_FORMATTER)
+            val clockLabel = formatWorldHudClockChipLabel(
+                instant = clockNow,
+                clockDisplayMode = clockDisplayMode,
+                localZone = hudClock.zone,
+            )
+            val clockCd = stringResource(R.string.world_hud_slt_clock_cd, sltTimeText, localTimeText)
+            ThemedHudChip(
+                label = clockLabel,
+                checked = clockDisplayMode != ClockDisplayMode.LOCAL,
+                accent = cs.primary,
+                playInteractionSound = false,
+                onClick = {
+                    performHaptic(HapticEffect.CHIP_TAP)
+                    host.setClockDisplayMode(clockDisplayMode.next())
+                },
+                modifier = Modifier
+                    .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
+                    .semantics { contentDescription = clockCd }
+                    .testTag(DefaultTopEssentialsChip.SLT_CLOCK.testTag),
+            )
+        }
         val chipsContent: @Composable () -> Unit = {
-            if (!isTabletViewport && audioSettings.masterMuted) {
-                AudioMuteHudChip(
-                    muted = audioSettings.masterMuted,
-                    onToggle = host::toggleMasterMute,
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
-                        .testTag("world_audio_mute_chip"),
-                )
-            }
+            LocalWorldHudTopEssentialsPerfProbe.current?.let { it.chipsContentCompositions++ }
             for (defaultChip in defaultTopEssentialsChips(isTabletViewport = isTabletViewport)) {
                 when (defaultChip) {
-                    DefaultTopEssentialsChip.AUDIO_MUTE -> {
-                        AudioMuteHudChip(
-                            muted = audioSettings.masterMuted,
-                            onToggle = host::toggleMasterMute,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
-                                .testTag("world_audio_mute_chip"),
-                        )
-                    }
-
-                    DefaultTopEssentialsChip.VOICE -> {
-                        VoiceCockpitPill(
-                            host = host,
-                            onOpenControls = {
+                    DefaultTopEssentialsChip.SOUND -> {
+                        val soundAccent = when (soundIndicator.state) {
+                            HeaderSoundState.ERROR, HeaderSoundState.MASTER_MUTED -> cs.error
+                            HeaderSoundState.VOICE_LIVE -> cs.tertiary
+                            HeaderSoundState.MUSIC_ACTIVE -> cs.primary
+                            HeaderSoundState.IDLE -> cs.primary
+                        }
+                        ThemedHudChip(
+                            label = stringResource(R.string.shell_login_sound),
+                            icon = soundIndicator.icon,
+                            active = soundIndicator.state != HeaderSoundState.IDLE,
+                            checked = activeTool == ActiveWorldTool.VOICE_MIXER,
+                            accent = soundAccent,
+                            playInteractionSound = false,
+                            onClick = {
                                 openOrToggleVoiceControls(toggle = true)
                             },
-                            minHeight = topEssentialsChipMinHeight,
-                            itemSpacing = topEssentialsSpacing,
+                            modifier = Modifier
+                                .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
+                                .testTag(DefaultTopEssentialsChip.SOUND.testTag),
                         )
                     }
 
                     DefaultTopEssentialsChip.QUICK_PREFS -> {
+                        LocalWorldHudTopEssentialsPerfProbe.current?.let { it.quickPrefsChipCompositions++ }
                         ThemedHudChip(
                             label = stringResource(R.string.world_hud_quick_chip),
                             icon = LinkpointIcons.System.Sliders,
@@ -274,6 +357,7 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     }
 
                     DefaultTopEssentialsChip.TOOLS_MENU -> {
+                        LocalWorldHudTopEssentialsPerfProbe.current?.let { it.toolsMenuChipCompositions++ }
                         ThemedHudChip(
                             label = stringResource(R.string.shell_root_split_cockpit_tools),
                             icon = WORLD_TOOLS_MENU_ICON,
@@ -290,7 +374,14 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                                 .testTag("world_tools_menu_chip"),
                         )
                     }
+
+                    DefaultTopEssentialsChip.SLT_CLOCK -> {
+                        renderSltClockChip()
+                    }
                 }
+            }
+            if (!isTabletViewport && clockDisplayMode != ClockDisplayMode.LOCAL) {
+                renderSltClockChip()
             }
             if (shouldShowVenueProfileHudChip(venueProfileState, activeTool)) {
                 val venueActive = activeTool == ActiveWorldTool.VENUE_PROFILE ||
@@ -569,125 +660,24 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
                     rlvaHidesLocation = rlvaEnabled && !host.session.rlva.canShowLocation(),
                 )
             }
-            val wayfindingHapticsEnabled by host.haptics.wayfindingHapticsEnabled.collectAsStateWithLifecycle()
-            val wayfindingGuidanceState by host.haptics.wayfindingGuidanceState.collectAsStateWithLifecycle()
             if (beacon != null) {
-                val agentPositionState = host.session.agentPosition.collectAsStateWithLifecycle()
-                val beaconDistanceMeters by remember(beacon.position) {
-                    derivedStateOf {
-                        computeActiveBeaconDistanceMeters(
-                            agentPosition = agentPositionState.value,
-                            beaconPosition = beacon.position,
-                        )
-                    }
-                }
-                val redactBeaconName = privacyShield.isActive || (rlvaEnabled && !allowAvatarNames)
-                val beaconFallbackLabel = stringResource(R.string.world_world_action_beacon)
-                val beaconDisplay = formatActiveBeaconChipDisplay(
+                WorldActiveBeaconHudChip(
+                    host = host,
                     beacon = beacon,
-                    distanceMeters = beaconDistanceMeters,
-                    fallbackLabel = beaconFallbackLabel,
-                    redactName = redactBeaconName,
-                    hideLocation = hideWayfindingLocation,
-                )
-                val distanceSuffix = beaconDisplay.distanceMeters?.let { meters ->
-                    stringResource(R.string.world_beacon_chip_distance_suffix, meters)
-                }
-                val beaconClearCd = when {
-                    beaconDisplay.isFallbackLabel && beaconDisplay.distanceMeters != null -> pluralStringResource(
-                        R.plurals.world_beacon_chip_clear_fallback_cd_with_distance,
-                        beaconDisplay.distanceMeters,
-                        beaconDisplay.distanceMeters,
-                    )
-
-                    beaconDisplay.isFallbackLabel -> stringResource(R.string.world_beacon_chip_clear_fallback_cd)
-
-                    beaconDisplay.distanceMeters != null -> pluralStringResource(
-                        R.plurals.world_beacon_chip_clear_cd_with_distance,
-                        beaconDisplay.distanceMeters,
-                        beaconDisplay.label,
-                        beaconDisplay.distanceMeters,
-                    )
-
-                    else -> stringResource(R.string.world_beacon_chip_clear_cd, beaconDisplay.label)
-                }
-                val beaconChipMaxWidth = (
-                    if (isCompactPane) {
-                        ACTIVE_BEACON_CHIP_MAX_WIDTH_COMPACT
-                    } else {
-                        ACTIVE_BEACON_CHIP_MAX_WIDTH_STANDARD
-                    }
-                    )
-                    .coerceAtMost(topStartAvailableWidth)
-                    .coerceAtLeast(HUD_MIN_TOUCH_TARGET)
-                val beaconLook = LocalLinkpointLook.current
-                ThemedHudChip(
-                    label = beaconDisplay.label,
-                    icon = LinkpointIcons.Action.ClearInput,
-                    active = true,
-                    accent = cs.tertiary,
-                    accessibilityLabel = beaconClearCd,
-                    trailingContent = distanceSuffix?.let { suffix ->
-                        {
-                            Text(
-                                text = suffix,
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFamily = beaconLook.hudChipLabelFontFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                    fontFeatureSettings = "tnum",
-                                ),
-                                color = LocalContentColor.current,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                softWrap = false,
-                                modifier = Modifier.clearAndSetSemantics {
-                                    semanticsTestTag = "world_clear_beacon_distance"
-                                },
-                            )
-                        }
-                    },
-                    onClick = { host.setActiveBeacon(null) },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
-                        .widthIn(max = beaconChipMaxWidth)
-                        .testTag("world_clear_beacon_chip"),
+                    redactBeaconName = privacyShield.isActive || (rlvaEnabled && !allowAvatarNames),
+                    hideWayfindingLocation = hideWayfindingLocation,
+                    isCompactPane = isCompactPane,
+                    topStartAvailableWidth = topStartAvailableWidth,
+                    minHeight = topEssentialsChipMinHeight,
                 )
             }
-            if (!hideWayfindingLocation && (beacon != null || wayfindingGuidanceState.activeTarget != null)) {
-                val compassLocked = wayfindingHapticsEnabled && wayfindingGuidanceState.isBearingLocked
-                val compassLabel = stringResource(
-                    if (compassLocked) {
-                        R.string.world_compass_guidance_chip_locked
-                    } else {
-                        R.string.world_compass_guidance_chip_label
-                    },
-                )
-                val compassCd = stringResource(
-                    when {
-                        compassLocked -> R.string.world_compass_guidance_chip_cd_locked
-                        wayfindingHapticsEnabled -> R.string.world_compass_guidance_chip_cd_on
-                        else -> R.string.world_compass_guidance_chip_cd_off
-                    },
-                )
-                ThemedHudChip(
-                    label = compassLabel,
-                    icon = if (wayfindingHapticsEnabled) {
-                        LinkpointIcons.World.Navigation
-                    } else {
-                        LinkpointIcons.World.Compass
-                    },
-                    checked = wayfindingHapticsEnabled,
-                    accent = cs.secondary,
-                    accessibilityLabel = compassCd,
-                    onClick = {
-                        performHaptic(HapticEffect.CHIP_TAP)
-                        host.haptics.setWayfindingHapticsEnabled(!wayfindingHapticsEnabled)
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = topEssentialsChipMinHeight)
-                        .testTag("world_compass_guidance_chip"),
-                )
-            }
+            WorldCompassGuidanceHudChip(
+                host = host,
+                hasActiveBeacon = beacon != null,
+                hideWayfindingLocation = hideWayfindingLocation,
+                minHeight = topEssentialsChipMinHeight,
+                onPerformHaptic = performHaptic,
+            )
             if (renderDebugFilter.hasActiveDiagnosticOverlays) {
                 val clearOverlaysCd = stringResource(R.string.world_clear_overlays_cd)
                 ThemedHudChip(
@@ -852,6 +842,7 @@ internal fun WorldScreenState.resolveActiveTopBanner(
         lovenseConsentPending = !zenMode && !doNotDisturb && lovenseStatus.enabled && lovenseStatus.pendingPrompts.isNotEmpty(),
         griefGuardBannerVisible = !zenMode && (griefPanicShield.active || griefGuardState.latestBannerIncident != null),
         safeArrivalActive = !zenMode && safeArrivalOverride.active,
+        regionBorderGuardVisible = !zenMode && regionBorderGuard.isWarningActive,
         crowdDietActive = !zenMode && crowdDietState.active,
         friendsOnlyActive = !zenMode && renderFriendsOnly,
         parcelObjectHighlightActive = !zenMode && (parcelObjectHighlight != null || parcelHighlightedLocalIds.isNotEmpty()),
@@ -1063,6 +1054,27 @@ internal fun WorldScreenState.WorldHudTopOverlay(
 
                                 else -> perfLagLayout.maxHeightDp
                             }
+                            val mobileHealthState = if (perfMonitorEnabled) {
+                                val trafficSnapshot by host.meteredTrafficSnapshot.collectAsStateWithLifecycle()
+                                val thermalState by host.thermalPresetState.collectAsStateWithLifecycle()
+                                val savedPreset by host.cellularDataSaverPreset.collectAsStateWithLifecycle()
+                                val effectivePreset by host.effectiveCellularDataSaverPreset.collectAsStateWithLifecycle()
+                                val thermalAutoEnabled by host.cellularThermalCoordinationEnabled.collectAsStateWithLifecycle()
+                                val topSubsystem = trafficSnapshot.breakdown.topSubsystem
+                                MobileHealthOverlayState(
+                                    thermalHealthLevel = thermalState.healthLevel,
+                                    thermalStepDownActive = thermalState.thermalStepDownActive,
+                                    effectivePreset = effectivePreset,
+                                    savedPreset = savedPreset,
+                                    thermalCoordinationEnabled = thermalAutoEnabled,
+                                    topSubsystem = topSubsystem,
+                                    topSubsystemBytes = topSubsystem?.let { trafficSnapshot.breakdown.bytesFor(it) } ?: 0L,
+                                    hourlyForecastMbPerHour = trafficSnapshot.forecast.mbPerHour,
+                                    meteredSessionBytes = trafficSnapshot.sessionBytes,
+                                )
+                            } else {
+                                null
+                            }
                             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                                 WorldStatsAndPerformanceOverlay(
                                     perfMonitorEnabled = perfMonitorEnabled,
@@ -1087,6 +1099,9 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     maxOverlayHeight = effectiveMaxHeightDp,
                                     telemetryVerbosity = telemetryVerbosity,
                                     onOpenTextureConsole = { showTextureConsoleSheet = true },
+                                    mobileHealthState = mobileHealthState,
+                                    onSelectDataSaverPreset = host::setCellularDataSaverPreset,
+                                    onToggleThermalCoordination = host::setCellularThermalCoordinationEnabled,
                                 )
                             }
                             if (showTextureConsoleSheet) {
@@ -1280,10 +1295,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         if (railSpec.showReleaseKeys) {
                             val releaseKeysCd = stringResource(R.string.world_release_keys_cd)
                             ThemedHudIconButton(
-                                onClick = {
-                                    performHaptic(HapticEffect.CHIP_TAP)
-                                    host.session.releaseScriptControls()
-                                },
+                                onClick = { releaseScriptControlsWithHaptic() },
                                 active = true,
                                 accent = cs.primary,
                                 modifier = Modifier
@@ -1369,7 +1381,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     .testTag("world_one_handed_swap_button"),
                             ) {
                                 Icon(
-                                    imageVector = Icons.Filled.SwapHoriz,
+                                    imageVector = LinkpointIcons.Action.SwapHorizontal,
                                     contentDescription = null,
                                 )
                             }
@@ -1708,6 +1720,10 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     },
                     camMode = camMode,
                     camFocusTarget = camFocusTarget,
+                    regionBorderGuard = regionBorderGuard,
+                    vehicleAutoSlowEnabled = vehicleCockpitState.autoSlowEnabled,
+                    vehicleAutoSlowTriggered = vehicleCockpitState.autoSlowTriggered,
+                    onToggleVehicleAutoSlow = ::toggleVehicleAutoSlow,
                     griefPanicShield = griefPanicShield,
                     safeArrivalOverride = safeArrivalOverride,
                     griefGuardState = griefGuardState,

@@ -54,7 +54,7 @@ internal fun ViewerSession.startFollowAvatarImpl(targetId: UUID, targetName: Str
     )
     if (!admitted) return false
     wakeAgentUpdateOnIdleToActive(wasActive = wasActive)
-    system("Following $resolvedName")
+    system(SystemChatReason.FollowingResident(resolvedName))
     return true
 }
 
@@ -108,7 +108,7 @@ internal fun ViewerSession.startAutoPilotToImpl(
     if (!admitted) return false
     wakeAgentUpdateOnIdleToActive(wasActive = wasActive)
     if (announce && _autoPilot.value !is AutoPilotState.Idle) {
-        system("Auto-Pilot walking to $destLabel")
+        system(SystemChatReason.AutoPilotWalkingTo(destLabel))
     }
     return true
 }
@@ -138,7 +138,7 @@ internal fun ViewerSession.stopAutoPilotImpl(reason: String? = null) {
         }
     }
     if (stopped && !reason.isNullOrBlank()) {
-        system(reason)
+        systemRaw(reason)
     }
 }
 
@@ -180,7 +180,7 @@ private fun ViewerSession.stepAutoPilotAdmission(
 ): Boolean {
     var admitted = true
     var rejectedSeatedStart = false
-    var systemMessage: String? = null
+    var systemReason: SystemChatReason? = null
     var sitToConfirm: Incoming.AvatarSitResponse? = null
     var sitToReRequest: SitReRequest? = null
     var emitUnableToSitNotice = false
@@ -252,7 +252,7 @@ private fun ViewerSession.stepAutoPilotAdmission(
                         if (liveTargetPos == null) {
                             if (initialState != null) _autoPilot.value = initialState
                             stopAutoPilot()
-                            systemMessage = "${ap.label} is no longer nearby"
+                            systemReason = SystemChatReason.TargetNoLongerNearby(ap.label, isResident = false)
                             return@synchronized
                         }
                         val (regionSizeX, regionSizeY) = activeRegionBounds()
@@ -271,7 +271,7 @@ private fun ViewerSession.stepAutoPilotAdmission(
                     if (targetPos == null) {
                         if (initialState != null) _autoPilot.value = initialState
                         stopAutoPilot()
-                        systemMessage = "${ap.targetName} is no longer nearby"
+                        systemReason = SystemChatReason.TargetNoLongerNearby(ap.targetName, isResident = true)
                         return@synchronized
                     }
                     tx = targetPos.x
@@ -406,7 +406,7 @@ private fun ViewerSession.stepAutoPilotAdmission(
                                 }
                             } else {
                                 stopAutoPilot()
-                                systemMessage = "Arrived at ${ap.label}"
+                                systemReason = SystemChatReason.AutoPilotArrivedAt(ap.label)
                             }
                             return@synchronized
                         }
@@ -420,7 +420,7 @@ private fun ViewerSession.stepAutoPilotAdmission(
                             if (initialState != null) _autoPilot.value = initialState
                             pendingSitRequest = null
                             stopAutoPilot()
-                            systemMessage = "Auto-Pilot stopped: unable to reach ${ap.label}"
+                            systemReason = SystemChatReason.AutoPilotUnableToReach(ap.label)
                             return@synchronized
                         }
                         ap.copy(
@@ -487,7 +487,7 @@ private fun ViewerSession.stepAutoPilotAdmission(
         _notices.tryEmit(ViewerNotice.Error("Unable to sit on target object", typedReason = SessionNoticeReason.UnableToSitOnObject))
     }
     blockedSitReach?.let { emitRlvaSitReachNotice(it) }
-    systemMessage?.let { system(it) }
+    systemReason?.let { system(it) }
     if (rejectedSeatedStart) {
         _notices.tryEmit(ViewerNotice.Error("Stand up before moving", typedReason = SessionNoticeReason.StandUpBeforeMoving))
     }
@@ -734,12 +734,7 @@ internal fun ViewerSession.setFlyingImpl(enabled: Boolean) {
             _isFlying.value = enabled
         }
     }
-    lslBridge.onFlightStateChanged(
-        isFlying = enabled,
-        isSeated = _isSeated.value,
-        rlvaCanFly = rlva.canFly(),
-        altitudeMeters = _agentPosition.value?.z,
-    )
+    syncLslBridgeLocomotionState()
     if (_state.value == ConnectionState.CONNECTED) {
         syncSimulatorAlwaysRun()
         sendAgentUpdate()
@@ -783,6 +778,7 @@ internal fun ViewerSession.haltMovementImpl() {
             )
         }
     }
+    syncLslBridgeLocomotionState()
     if (connected) {
         syncSimulatorAlwaysRun()
         sendAgentUpdate()
@@ -825,6 +821,7 @@ internal fun ViewerSession.handleCrossedRegion(
             // Release the in-flight slot before emitting the failure notice so any immediate
             // retry CrossedRegion to the same destination is never suppressed.
             handoff.clearInFlight()
+            _regionCrossingFailureCount.update { it + 1L }
             _notices.tryEmit(
                 ViewerNotice.Error(
                     text = "Crossing into the next region failed: ${ex.message}",
@@ -922,8 +919,11 @@ internal fun ViewerSession.resetNavigationAndSitState(
         }
     }
     if (clearFlight) {
-        clearFlightState(clearPending = true)
+        clearFlightState(clearPending = true, notifyLslBridge = false)
         clearReconciledPosture()
+    }
+    if (clearFlight || clearSeatedState) {
+        syncLslBridgeLocomotionState()
     }
 }
 
@@ -937,6 +937,7 @@ internal fun ViewerSession.clearReconciledPosture() {
             !cur.isFlyingSlow &&
             !cur.isCrouching &&
             !cur.isCrouchWalking &&
+            !cur.isTyping &&
             !cur.isSwimming
         ) {
             cur
@@ -950,6 +951,7 @@ internal fun ViewerSession.clearReconciledPosture() {
                 isFlyingSlow = false,
                 isCrouching = false,
                 isCrouchWalking = false,
+                isTyping = false,
                 isSwimming = false,
             )
         }
@@ -990,7 +992,10 @@ internal fun ViewerSession.clearMovementAndSprintState() {
     }
 }
 
-internal fun ViewerSession.clearFlightState(clearPending: Boolean = true) {
+internal fun ViewerSession.clearFlightState(
+    clearPending: Boolean = true,
+    notifyLslBridge: Boolean = true,
+) {
     synchronized(autoPilotLock) {
         if (clearPending) {
             pendingFlyState = null
@@ -1008,12 +1013,9 @@ internal fun ViewerSession.clearFlightState(clearPending: Boolean = true) {
         // Publish isFlying last (see applyReconciledFlightStateLocked).
         _isFlying.value = false
     }
-    lslBridge.onFlightStateChanged(
-        isFlying = false,
-        isSeated = _isSeated.value,
-        rlvaCanFly = rlva.canFly(),
-        altitudeMeters = _agentPosition.value?.z,
-    )
+    if (notifyLslBridge) {
+        syncLslBridgeLocomotionState()
+    }
 }
 
 private fun ViewerSession.hasTargetShifted(
@@ -1162,12 +1164,7 @@ internal fun ViewerSession.reconcileFlightState(
         }
     }
     if (changed) {
-        lslBridge.onFlightStateChanged(
-            isFlying = _isFlying.value,
-            isSeated = _isSeated.value,
-            rlvaCanFly = rlva.canFly(),
-            altitudeMeters = _agentPosition.value?.z,
-        )
+        syncLslBridgeLocomotionState()
     }
 }
 
@@ -1362,7 +1359,7 @@ internal fun ViewerSession.reconcileOwnAvatarAnimations(animations: List<UUID>) 
         _locomotion.update { cur ->
             val effectiveSwimming = nextSwimming && !cur.isSeated && !cur.isGroundSitting &&
                 !_isSeated.value && !_isGroundSitting.value
-            val nextTyping = cur.isTyping || typingActive
+            val nextTyping = typingActive
             if (cur.isSwimming == effectiveSwimming && cur.isTyping == nextTyping) {
                 cur
             } else {
@@ -1454,7 +1451,16 @@ internal fun ViewerSession.setMovementImpl(
     var handledFireOnly = false
     val f = synchronized(autoPilotLock) {
         if (!fromAutoPilot && _autoPilot.value !is AutoPilotState.Idle && !hasDirectionalInput) {
-            fireOnlyChanged = primaryFireState.update(pressed = primaryFire, mouselook = mouselook)
+            val prevFlags = controlFlags
+            val nextFlags = if (mouselook) {
+                prevFlags or AgentControl.MOUSELOOK
+            } else {
+                prevFlags and AgentControl.MOUSELOOK.inv()
+            }
+            controlFlags = nextFlags
+            val mouselookChanged = nextFlags != prevFlags
+            val fireChanged = primaryFireState.update(pressed = primaryFire, mouselook = mouselook)
+            fireOnlyChanged = mouselookChanged || fireChanged
             handledFireOnly = true
             return@synchronized 0L
         }
@@ -1558,18 +1564,10 @@ internal fun ViewerSession.setMovementImpl(
         }
         return
     }
-    lslBridge.onFlightStateChanged(
-        isFlying = _isFlying.value,
-        isSeated = _isSeated.value,
+    syncLslBridgeLocomotionState(
+        isMovingIntentionally = !fromAutoPilot && (forward != 0 || strafe != 0 || up != 0),
         rlvaCanFly = rlvaCanFly,
-        altitudeMeters = _agentPosition.value?.z,
     )
-    if (!fromAutoPilot) {
-        lslBridge.onIntentionalMovementChanged(
-            isMoving = forward != 0 || strafe != 0 || up != 0,
-            isSeated = _isSeated.value,
-        )
-    }
     if (_state.value == ConnectionState.CONNECTED) {
         syncSimulatorAlwaysRun()
         sendAgentUpdate()
@@ -1884,13 +1882,9 @@ internal fun ViewerSession.followOwnAvatar() {
         val y = worldPos.y
         val z = worldPos.z
         if (p == null || kotlin.math.abs(p.x - x) >= 0.01f || kotlin.math.abs(p.y - y) >= 0.01f || kotlin.math.abs(p.z - z) >= 0.01f) {
-            _agentPosition.value = Vec3(x, y, z)
-            lslBridge.onAltitudeChanged(
-                altitudeMeters = z,
-                isFlying = _isFlying.value,
-                isSeated = seated,
-                rlvaCanFly = rlva.canFly(),
-            )
+            val nextPos = Vec3(x, y, z)
+            _agentPosition.value = nextPos
+            updateRegionBorderMonitor(nextPos)
         }
     }
     val nextSwimming = computeIsSwimming(
@@ -1907,4 +1901,5 @@ internal fun ViewerSession.followOwnAvatar() {
             nextSwimming = nextSwimming,
         )
     }
+    syncLslBridgeLocomotionState()
 }

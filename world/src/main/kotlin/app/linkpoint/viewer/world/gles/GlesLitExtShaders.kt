@@ -10,6 +10,7 @@ import app.linkpoint.viewer.world.gles.GlesShaderCatalog.linearToSrgbSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.litFogAndToneMapTailSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.pointLightAttenuationSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.sampleShadowPcfSnippet
+import app.linkpoint.viewer.world.gles.GlesShaderCatalog.shadowUniformDeclsSnippet
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog.srgbToLinearSnippet
 import app.linkpoint.viewer.world.gles.GlesTerrainAndWaterShaders.evalPbrLightF0Snippet
 
@@ -44,7 +45,7 @@ internal object GlesLitExtShaders {
             return GlesLitShaders.primLitInstancedShader(profile = profile)
         }
         val base = GlesLitShaders.primLitInstancedShader(profile = GlesShaderProfile.STANDARD)
-        return base.copy(fragmentSource = litExtFragmentShader())
+        return base.copy(fragmentSource = litExtFragmentShader(instanced = true))
     }
 
     fun riggedMeshExtShader(
@@ -58,15 +59,18 @@ internal object GlesLitExtShaders {
         return base.copy(fragmentSource = litExtFragmentShader())
     }
 
-    internal fun litExtFragmentShader(): String {
+    internal fun litExtFragmentShader(instanced: Boolean = false): String {
         val d = GlslDialect(isEs3 = true, profile = GlesShaderProfile.STANDARD)
+        val colorVar = if (instanced) "vInstanceColor" else "uColor"
+        val instanceColorInDecl = if (instanced) "\n            flat ${d.vIn} vec4 vInstanceColor;" else ""
+        val colorUniformDecl = if (instanced) "" else "\n            uniform vec4 uColor;"
         return """
             ${d.header}
             precision mediump float;
             ${d.vIn} highp vec3 vWorldPos;
             ${d.vIn} vec3 vNormal;
             ${d.vIn} vec2 vUv;
-            ${d.vIn} vec2 vRawUv;
+            ${d.vIn} vec2 vRawUv;$instanceColorInDecl
             ${frameUniformsBlock("            ")}
             uniform sampler2D uTex;
             uniform float uTexFlipY;
@@ -79,10 +83,7 @@ internal object GlesLitExtShaders {
             uniform sampler2D uClearcoatNormalMap;
             uniform sampler2D uSheenMap;
             uniform sampler2D uAnisotropyMap;
-            uniform highp sampler2D uShadowMap;
-            uniform highp mat4 uLightViewProj;
-            uniform highp vec4 uShadowParams;
-            uniform vec4 uColor;
+            ${shadowUniformDeclsSnippet("            ")}$colorUniformDecl
             uniform float uAlphaCutoff;
             uniform float uGlow;
             uniform float uFullbright;
@@ -502,10 +503,10 @@ internal object GlesLitExtShaders {
             }
 
             void main() {
-                vec2 baseUv = (uPbrParams.z > 0.5) ? khrUv(vUv, uKhrBaseXform, uKhrBaseRot) : vUv;
+                vec2 baseUv = khrUv(vUv, uKhrBaseXform, uKhrBaseRot);
                 vec2 baseSampleUv = vec2(baseUv.x, mix(baseUv.y, 1.0 - baseUv.y, uTexFlipY));
                 vec4 tex = ${d.texFn}(uTex, baseSampleUv);
-                vec4 base = tex * uColor;
+                vec4 base = tex * $colorVar;
                 vec3 geomN = normalize(vNormal);
                 if (!gl_FrontFacing) geomN = -geomN;
                 vec3 n = geomN;
@@ -561,7 +562,7 @@ internal object GlesLitExtShaders {
                 highp float dist = length(toCam);
                 vec3 viewDir = toCam / max(dist, 0.001);
                 float ndl = max(dot(n, lDir), 0.0);
-                float shadow = sampleShadowPcf(vWorldPos, ndl);
+                float shadow = sampleShadowPcf(vWorldPos, geomN, ndl);
                 float hemi = 0.5 + 0.5 * n.z;
 
                 vec3 fogLin = srgbToLinear(uFogColor);
@@ -576,7 +577,7 @@ internal object GlesLitExtShaders {
                     float roughness = clamp(uPbrParams.y, 0.04, 1.0);
                     float metallic = clamp(uPbrParams.x, 0.0, 1.0);
                     vec3 texLin = (uColorTexLinear.x > 0.5) ? srgbToLinear(clamp(tex.rgb, 0.0, 1.0)) : clamp(tex.rgb, 0.0, 1.0);
-                    vec3 albedoLin = texLin * uColor.rgb;
+                    vec3 albedoLin = texLin * $colorVar.rgb;
                     float clampedIor = max(uIor, 1.0);
                     float iorRatio = (clampedIor - 1.0) / (clampedIor + 1.0);
                     vec3 specularColorFactor = max(uGltfSpecular.rgb, vec3(0.0));
@@ -867,9 +868,9 @@ internal object GlesLitExtShaders {
                 } else {
                     gFogInscatterAlpha = 1.0;
                     if (uColorTexLinear.x > 0.5) {
-                        base.rgb = srgbToLinear(tex.rgb) * srgbToLinear(uColor.rgb);
+                        base.rgb = srgbToLinear(tex.rgb) * srgbToLinear($colorVar.rgb);
                     } else {
-                        base.rgb = tex.rgb * srgbToLinear(uColor.rgb);
+                        base.rgb = tex.rgb * srgbToLinear($colorVar.rgb);
                     }
                     if (uEmissiveMask > 0.5) {
                         emissive += base.rgb * tex.a;

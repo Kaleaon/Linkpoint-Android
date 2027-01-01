@@ -5,6 +5,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -14,8 +15,10 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,23 +46,29 @@ import app.linkpoint.core.tools.LovenseLocalTlsPolicy
 import app.linkpoint.core.tools.LovenseStatusSnapshot
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.core.tools.RlvaRestriction
+import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.KeyChord
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.locale.AppLanguages
 import app.linkpoint.viewer.locale.AppLocaleController
+import app.linkpoint.viewer.resetRlvaSettingsForActiveAccount
 import app.linkpoint.viewer.theme.ColorVisionMode
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.AccountScopeBanner
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
+import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -68,16 +77,20 @@ import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionHeaderRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.roundToInt
+import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 internal fun SettingsDisplayAccessibilityPanel(
@@ -663,34 +676,87 @@ internal fun SettingsLovensePanel(
                     )
                 }
             }
+            val lovenseKnownNames by host.session.knownNames.collectAsStateWithLifecycle()
+            val lovenseFriends by host.session.friends.collectAsStateWithLifecycle()
+            val lovenseHostSnack = LocalSnackbarHostState.current
+            val lovenseFallbackSnack = remember { SnackbarHostState() }
+            val lovenseSnack = lovenseHostSnack ?: lovenseFallbackSnack
+            LaunchedEffect(lovenseConfig.trustedOwners, lovenseKnownNames) {
+                val missing = lovenseConfig.trustedOwners.filter { lovenseKnownNames[it].isNullOrBlank() }
+                if (missing.isNotEmpty()) {
+                    try {
+                        host.session.requestAvatarNames(missing)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        // Keep loading placeholder until name replies arrive
+                    }
+                }
+            }
             if (lovenseConfig.trustedOwners.isNotEmpty()) {
+                val lovenseFriendNames = remember(lovenseFriends) {
+                    lovenseFriends.associate { it.id to it.name }
+                }
+                val sortedLovenseOwners = remember(lovenseConfig.trustedOwners, lovenseKnownNames, lovenseFriendNames, ctx) {
+                    val nameComparator = LocaleCollation.stringComparator()
+                    lovenseConfig.trustedOwners
+                        .map { ownerId ->
+                            ownerId to resolveResidentDisplayName(
+                                primary = lovenseKnownNames[ownerId],
+                                fallback = lovenseFriendNames[ownerId],
+                                context = ctx,
+                            )
+                        }
+                        .sortedWith(
+                            compareBy<Pair<UUID, String>, String>(nameComparator) { it.second }
+                                .thenBy { it.first.toString() },
+                        )
+                }
                 ThemedSectionTitle(
-                    viewerStringResource(
-                        "settings_lovense_trusted_owners_header",
-                        "Trusted Owners (%1\$d)",
+                    stringResource(
+                        FeatureSettingsR.string.settings_lovense_trusted_owners_header,
                         lovenseConfig.trustedOwners.size,
                     ),
                 )
-                for (ownerId in lovenseConfig.trustedOwners) {
-                    val label = host.session.knownName(ownerId) ?: ownerId.toString().take(13)
+                for ((ownerId, label) in sortedLovenseOwners) {
                     ThemedSectionHeaderRow(
                         titleContent = {
                             Text(
                                 text = label,
                                 style = MaterialTheme.typography.bodySmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
                             )
                         },
                         trailingAction = {
                             ThemedButton(
-                                onClick = { host.revokeLovenseOwner(ownerId) },
+                                onClick = {
+                                    host.revokeLovenseOwner(ownerId)
+                                    val undoMsg = ctx.getString(
+                                        FeatureSettingsR.string.settings_lovense_trusted_owner_removed_snackbar,
+                                        label,
+                                    )
+                                    lovenseScope.launch {
+                                        val _ = showUndoSnackbar(
+                                            hostState = lovenseSnack,
+                                            message = undoMsg,
+                                            onUndo = { val _ = host.addLovenseTrustedOwner(ownerId) },
+                                        )
+                                    }
+                                },
                                 variant = ThemedButtonVariant.TEXT,
-                                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("settings_lovense_trusted_owner_revoke_$ownerId"),
                             ) {
                                 Text(viewerStringResource("settings_lovense_revoke", "Revoke"))
                             }
                         },
                     )
                 }
+            }
+            if (lovenseHostSnack == null) {
+                LinkpointSnackbarHost(hostState = lovenseFallbackSnack)
             }
             ThemedButton(
                 onClick = { state.showLovenseControl = !state.showLovenseControl },
@@ -732,11 +798,52 @@ internal fun SettingsAdvancedRlvaPanel(
     collapseToggleTestTag: String,
 ) {
     val cs = MaterialTheme.colorScheme
+    val activeGrid by host.activeGrid.collectAsStateWithLifecycle()
+    val (_, activeResidentName) = host.activeGridAndResident()
+    val ctx = LocalContext.current
+    val rlvaScope = rememberCoroutineScope()
+    val rlvaHostSnack = LocalSnackbarHostState.current
+    val rlvaFallbackSnack = remember { SnackbarHostState() }
+    val rlvaSnack = rlvaHostSnack ?: rlvaFallbackSnack
     val rlvaOwnerVerificationMode by host.rlvaOwnerVerificationMode.collectAsStateWithLifecycle()
     val rlvaTrustedOwners by host.rlvaTrustedOwners.collectAsStateWithLifecycle()
     val rlvaTrustPolicy by host.rlvaTrustPolicy.collectAsStateWithLifecycle()
     val lslBridgeConfig by host.lslBridgeConfig.collectAsStateWithLifecycle()
     val lslBridgeStatus by host.lslBridgeStatus.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val nearby by host.session.nearby.collectAsStateWithLifecycle()
+    val knownNames by host.session.knownNames.collectAsStateWithLifecycle()
+    val gridSearch by host.session.gridSearch.collectAsStateWithLifecycle()
+
+    LaunchedEffect(rlvaTrustedOwners, knownNames) {
+        val missing = rlvaTrustedOwners.filter { knownNames[it].isNullOrBlank() }
+        if (missing.isNotEmpty()) {
+            try {
+                host.session.requestAvatarNames(missing)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Keep loading placeholder until name replies arrive
+            }
+        }
+    }
+
+    LaunchedEffect(rlvaEnabled, rlvaOwnerVerificationMode, state.rlvaTrustedOwnerInput) {
+        if (!rlvaEnabled || rlvaOwnerVerificationMode != RlvaOwnerVerificationMode.TRUSTED_OWNERS) {
+            return@LaunchedEffect
+        }
+        val trimmed = state.rlvaTrustedOwnerInput.trim()
+        if (trimmed.length >= 2 && parseFallbackUuid(trimmed) == null) {
+            delay(250L)
+            try {
+                host.session.searchPeople(trimmed)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Directory search unavailable; nearby/friends/UUID fallback remain usable
+            }
+        }
+    }
 
     ThemedToolPanel(
         title = viewerStringResource("settings_advanced_rlva_panel_title", "Advanced & RLVa"),
@@ -748,6 +855,13 @@ internal fun SettingsAdvancedRlvaPanel(
         collapseToggleTestTag = collapseToggleTestTag,
         modifier = Modifier.testTag("settings_advanced_panel"),
     ) {
+        AccountScopeBanner(
+            residentName = activeResidentName,
+            gridLabel = activeGrid.label,
+            onResetForAccount = { host.resetRlvaSettingsForActiveAccount() },
+            modifier = Modifier.testTag("rlva_account_scope_banner"),
+            resetButtonTestTag = "rlva_account_scope_reset",
+        )
         ThemedSwitchRow(
             title = viewerStringResource("settings_enable_rlva_title", "Enable RLVa (RestrainedLove API)"),
             summary = if (rlvaEnabled) {
@@ -795,7 +909,7 @@ internal fun SettingsAdvancedRlvaPanel(
                         viewerStringResource("settings_rlva_mode_owner_only_desc", "Only objects owned by your avatar can execute RLVa @commands.")
 
                     RlvaOwnerVerificationMode.TRUSTED_OWNERS ->
-                        viewerStringResource("settings_rlva_mode_trusted_owners_desc", "Allows RLVa @commands from your own objects and from trusted owner UUIDs listed below.")
+                        stringResource(FeatureSettingsR.string.settings_rlva_mode_trusted_owners_desc)
 
                     RlvaOwnerVerificationMode.ALLOW_ALL ->
                         viewerStringResource("settings_rlva_mode_allow_all_desc", "Warning: owner check disabled — any object in range can issue RLVa @commands.")
@@ -811,9 +925,8 @@ internal fun SettingsAdvancedRlvaPanel(
             if (rlvaOwnerVerificationMode == RlvaOwnerVerificationMode.TRUSTED_OWNERS) {
                 Text(
                     text =
-                    viewerStringResource(
-                        "settings_rlva_trusted_owners_header",
-                        "Trusted Owner UUIDs (%1\$d)",
+                    stringResource(
+                        FeatureSettingsR.string.settings_rlva_trusted_owners_header,
                         rlvaTrustedOwners.size,
                     ),
                     style = MaterialTheme.typography.labelMedium,
@@ -822,15 +935,32 @@ internal fun SettingsAdvancedRlvaPanel(
                 )
                 val rlvaFontScale = currentEffectiveFontScale()
                 val rlvaSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+                val residentSourceLabels = residentSuggestionSourceLabels()
+                val residentSuggestions = remember(
+                    state.rlvaTrustedOwnerInput,
+                    gridSearch.people,
+                    nearby,
+                    friends,
+                    knownNames,
+                    host.session.selfId,
+                    residentSourceLabels,
+                    rlvaTrustedOwners,
+                ) {
+                    val merged = buildResidentSuggestions(
+                        query = state.rlvaTrustedOwnerInput,
+                        directoryPeople = gridSearch.people,
+                        nearbyAvatars = nearby,
+                        friends = friends,
+                        knownNames = knownNames,
+                        selfId = host.session.selfId,
+                        sourceLabels = residentSourceLabels,
+                    )
+                    filterResidentSuggestionsExcluding(merged, rlvaTrustedOwners).take(6)
+                }
                 val rlvaAddButton: @Composable () -> Unit = {
                     ThemedButton(
                         onClick = {
-                            val parsed =
-                                runCatching {
-                                    UUID.fromString(
-                                        state.rlvaTrustedOwnerInput.trim(),
-                                    )
-                                }.getOrNull()
+                            val parsed = parseFallbackUuid(state.rlvaTrustedOwnerInput)
                             if (parsed != null && host.addRlvaTrustedOwner(parsed)) {
                                 state.rlvaTrustedOwnerInput = ""
                                 state.rlvaTrustedOwnerInvalid = false
@@ -860,12 +990,12 @@ internal fun SettingsAdvancedRlvaPanel(
                                     state.rlvaTrustedOwnerInput = it
                                     state.rlvaTrustedOwnerInvalid = false
                                 },
-                                label = { Text(viewerStringResource("settings_rlva_trusted_owner_uuid_label", "Trusted Owner UUID")) },
+                                label = { Text(stringResource(FeatureSettingsR.string.settings_rlva_trusted_owner_uuid_label)) },
                                 singleLine = true,
                                 isError = state.rlvaTrustedOwnerInvalid,
                                 errorMessage =
                                 if (state.rlvaTrustedOwnerInvalid) {
-                                    viewerStringResource("settings_rlva_trusted_owner_invalid", "Enter a valid non-zero UUID (e.g. a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).")
+                                    stringResource(FeatureSettingsR.string.settings_rlva_trusted_owner_invalid)
                                 } else {
                                     null
                                 },
@@ -888,12 +1018,12 @@ internal fun SettingsAdvancedRlvaPanel(
                                     state.rlvaTrustedOwnerInput = it
                                     state.rlvaTrustedOwnerInvalid = false
                                 },
-                                label = { Text(viewerStringResource("settings_rlva_trusted_owner_uuid_label", "Trusted Owner UUID")) },
+                                label = { Text(stringResource(FeatureSettingsR.string.settings_rlva_trusted_owner_uuid_label)) },
                                 singleLine = true,
                                 isError = state.rlvaTrustedOwnerInvalid,
                                 errorMessage =
                                 if (state.rlvaTrustedOwnerInvalid) {
-                                    viewerStringResource("settings_rlva_trusted_owner_invalid", "Enter a valid non-zero UUID (e.g. a1b2c3d4-e5f6-a7b8-c9d0-e1f2a3b4c5d6).")
+                                    stringResource(FeatureSettingsR.string.settings_rlva_trusted_owner_invalid)
                                 } else {
                                     null
                                 },
@@ -906,29 +1036,100 @@ internal fun SettingsAdvancedRlvaPanel(
                         }
                     }
                 }
+                if (residentSuggestions.isNotEmpty()) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                    ) {
+                        for (suggestion in residentSuggestions) {
+                            ThemedClickableSurface(
+                                onClick = {
+                                    if (host.addRlvaTrustedOwner(suggestion.agentId)) {
+                                        state.rlvaTrustedOwnerInput = ""
+                                        state.rlvaTrustedOwnerInvalid = false
+                                    }
+                                },
+                                role = ThemedSurfaceRole.TILE,
+                                contentPadding = PaddingValues(
+                                    horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                                    vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("settings_rlva_trusted_owner_suggestion_${suggestion.agentId}"),
+                            ) {
+                                val contentCs = MaterialTheme.colorScheme
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(rlvaSpacing),
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = suggestion.name,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = contentCs.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = suggestion.source,
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = contentCs.onSurfaceVariant,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Add,
+                                        contentDescription = null,
+                                        tint = contentCs.primary,
+                                        modifier = Modifier.size(20.dp),
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
                 if (rlvaTrustedOwners.isEmpty()) {
                     Text(
-                        text = viewerStringResource("settings_rlva_trusted_owner_empty", "No trusted owners added yet. Paste an avatar UUID above to allow their objects."),
+                        text = stringResource(FeatureSettingsR.string.settings_rlva_trusted_owner_empty),
                         style = MaterialTheme.typography.bodySmall,
                         color = cs.onSurfaceVariant,
                     )
                 } else {
+                    val rlvaFriendNames = remember(friends) {
+                        friends.associate { it.id to it.name }
+                    }
                     val sortedOwners =
-                        remember(rlvaTrustedOwners) {
-                            rlvaTrustedOwners.sortedBy { it.toString() }
+                        remember(rlvaTrustedOwners, knownNames, rlvaFriendNames, ctx) {
+                            val nameComparator = LocaleCollation.stringComparator()
+                            rlvaTrustedOwners
+                                .map { ownerId ->
+                                    ownerId to resolveResidentDisplayName(
+                                        primary = knownNames[ownerId],
+                                        fallback = rlvaFriendNames[ownerId],
+                                        context = ctx,
+                                    )
+                                }
+                                .sortedWith(
+                                    compareBy<Pair<UUID, String>, String>(nameComparator) { it.second }
+                                        .thenBy { it.first.toString() },
+                                )
                         }
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                     ) {
-                        for (ownerId in sortedOwners) {
+                        for ((ownerId, displayName) in sortedOwners) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween,
                             ) {
                                 Text(
-                                    text = ownerId.toString(),
+                                    text = displayName,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = cs.onSurface,
                                     maxLines = 1,
@@ -936,7 +1137,20 @@ internal fun SettingsAdvancedRlvaPanel(
                                     modifier = Modifier.weight(1f),
                                 )
                                 ThemedIconButton(
-                                    onClick = { host.removeRlvaTrustedOwner(ownerId) },
+                                    onClick = {
+                                        host.removeRlvaTrustedOwner(ownerId)
+                                        val undoMsg = ctx.getString(
+                                            FeatureSettingsR.string.settings_rlva_trusted_owner_removed_snackbar,
+                                            displayName,
+                                        )
+                                        rlvaScope.launch {
+                                            val _ = showUndoSnackbar(
+                                                hostState = rlvaSnack,
+                                                message = undoMsg,
+                                                onUndo = { val _ = host.addRlvaTrustedOwner(ownerId) },
+                                            )
+                                        }
+                                    },
                                     modifier =
                                     Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -945,10 +1159,9 @@ internal fun SettingsAdvancedRlvaPanel(
                                     Icon(
                                         imageVector = LinkpointIcons.Action.Trash,
                                         contentDescription =
-                                        viewerStringResource(
-                                            "settings_rlva_remove_trusted_owner_cd",
-                                            "Remove trusted owner %1\$s",
-                                            ownerId.toString(),
+                                        stringResource(
+                                            FeatureSettingsR.string.settings_rlva_remove_trusted_owner_cd,
+                                            displayName,
                                         ),
                                     )
                                 }
@@ -956,6 +1169,9 @@ internal fun SettingsAdvancedRlvaPanel(
                         }
                     }
                 }
+            }
+            if (rlvaHostSnack == null) {
+                LinkpointSnackbarHost(hostState = rlvaFallbackSnack)
             }
             Text(
                 text = viewerStringResource(
@@ -1018,7 +1234,14 @@ private fun formatLovenseError(
     ctx: Context,
     @StringRes errorRes: Int,
     err: Exception,
-): String = ctx.getString(errorRes, err.message ?: ctx.getString(ViewerResourceBridge.stringResByName("settings_lovense_unreachable", "unreachable")))
+): String = ctx.getString(
+    errorRes,
+    err.toUserFacingError(
+        ctx,
+        fallbackResId = ViewerResourceBridge.stringResByName("settings_lovense_unreachable", "unreachable"),
+        logTag = "SettingsScreenPanels",
+    ),
+)
 
 private fun formatLovensePulseFeedback(
     ctx: Context,

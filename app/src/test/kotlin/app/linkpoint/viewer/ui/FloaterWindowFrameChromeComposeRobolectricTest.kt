@@ -4109,7 +4109,29 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
                 val look = requireNotNull(capturedLook)
                 val chrome = requireNotNull(capturedChrome)
                 val tag = "${layout.key} × $paletteKey"
-                assertEquals("$tag must keep pack-owned DesktopAdaptation", layout.desktopAdaptation, look.desktopAdaptation)
+                if (layout == LayoutPacks.WIN95 || layout == LayoutPacks.PIP_BOY) {
+                    assertEquals("$tag must keep exact pack-owned DesktopAdaptation", layout.desktopAdaptation, look.desktopAdaptation)
+                } else {
+                    assertEquals(
+                        "$tag must keep pack-owned windowChrome geometry, header, and border",
+                        layout.desktopAdaptation.windowChrome.copy(shadow = look.desktopAdaptation.windowChrome.shadow),
+                        look.desktopAdaptation.windowChrome,
+                    )
+                    assertEquals(
+                        "$tag must keep pack-owned menuBar geometry and typography",
+                        layout.desktopAdaptation.menuBar.copy(dropdownShadow = look.desktopAdaptation.menuBar.dropdownShadow),
+                        look.desktopAdaptation.menuBar,
+                    )
+                    assertEquals("$tag must keep pack-owned taskbar", layout.desktopAdaptation.taskbar, look.desktopAdaptation.taskbar)
+                    assertEquals(
+                        "$tag must keep pack-owned cameraHud radii",
+                        layout.desktopAdaptation.cameraHud.copy(shadow = look.desktopAdaptation.cameraHud.shadow),
+                        look.desktopAdaptation.cameraHud,
+                    )
+                    assertEquals("$tag must keep pack-owned sweep", layout.desktopAdaptation.sweep, look.desktopAdaptation.sweep)
+                    assertTrue("$tag elevated window shadow must stay enabled", look.desktopAdaptation.windowChrome.shadow.enabled)
+                    assertTrue("$tag elevated window shadow must stay blurred", look.desktopAdaptation.windowChrome.shadow.blurRadius > 0.dp)
+                }
                 assertFalse("$tag must not enable Art Deco stepped chrome", chrome.isGeometricStepped)
                 composeRule.onNodeWithTag("floater_art_deco_frame_pack_iso").assertDoesNotExist()
                 val baseTitle = if (look.uppercaseLabels) "RADAR" else "Radar"
@@ -4136,6 +4158,33 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("floater_art_deco_frame_pack_iso").assertIsDisplayed()
+
+        // Verify M3_EXPRESSIVE merges daylight shadows on light material_design and keeps dark shadows on material_design_dark
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.M3_EXPRESSIVE
+            activePalette = Palettes.byKey("material_design")
+        }
+        composeRule.waitForIdle()
+        val lightM3Look = requireNotNull(capturedLook)
+        val lightM3Chrome = requireNotNull(capturedChrome)
+        assertEquals(24.dp, lightM3Look.desktopAdaptation.windowChrome.panelRadius)
+        assertEquals(0.dp, lightM3Look.desktopAdaptation.windowChrome.borderWidth)
+        assertEquals(Color(0x33000000), lightM3Look.desktopAdaptation.windowChrome.shadow.color)
+        assertEquals(Color(0x2E000000), lightM3Look.desktopAdaptation.menuBar.dropdownShadow.color)
+        assertEquals(Color(0x33000000), lightM3Chrome.shadow.color)
+
+        composeRule.runOnIdle {
+            activeLayout = LayoutPacks.M3_EXPRESSIVE
+            activePalette = Palettes.byKey("material_design_dark")
+        }
+        composeRule.waitForIdle()
+        val darkM3Look = requireNotNull(capturedLook)
+        val darkM3Chrome = requireNotNull(capturedChrome)
+        assertEquals(24.dp, darkM3Look.desktopAdaptation.windowChrome.panelRadius)
+        assertEquals(0.dp, darkM3Look.desktopAdaptation.windowChrome.borderWidth)
+        assertEquals(Color(0x80000000), darkM3Look.desktopAdaptation.windowChrome.shadow.color)
+        assertEquals(Color(0x66000000), darkM3Look.desktopAdaptation.menuBar.dropdownShadow.color)
+        assertEquals(Color(0x80000000), darkM3Chrome.shadow.color)
     }
 
     @OptIn(ExperimentalTestApi::class)
@@ -5848,5 +5897,136 @@ class FloaterWindowFrameChromeComposeRobolectricTest {
             .assertDoesNotExist()
         composeRule.onNodeWithTag("floater_header_divider_stargate_rtl", useUnmergedTree = true)
             .assertIsDisplayed()
+    }
+
+    @Test
+    fun orbitalFloater_rendersLeadingBeaconInLtrAndRtl_omitsOnNonOrbitalPacks_andReservesCaptionWidth() {
+        val orbitalPalette = Palettes.byKey("liquid_glass_dark")
+        val orbitalLook = LookResolver.resolve(
+            layout = LayoutPacks.ORBITAL,
+            colorScheme = buildLinkpointColorScheme(orbitalPalette, LayoutPacks.ORBITAL),
+            extra = buildLinkpointExtraColors(orbitalPalette, LayoutPacks.ORBITAL),
+        )
+        val orbitalChrome = orbitalLook.resolveFloaterChrome(isActive = true, isShaded = false)
+        assertTrue("ORBITAL floater chrome must set isOrbitalHudChrome", orbitalChrome.isOrbitalHudChrome)
+        assertNotEquals(Color.Unspecified, orbitalChrome.orbitalBeaconColor)
+
+        val nonOrbitalChrome = orbitalChrome.copy(isOrbitalHudChrome = false)
+        val minTouchTarget = orbitalLook.densityTokens.minTouchTarget
+        val elbowPad = orbitalLook.lcars.headerHorizontalPadding
+        val baselineBoundary = (180..420).first { width ->
+            !shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = width.dp,
+                chrome = nonOrbitalChrome,
+                minTouchTarget = minTouchTarget,
+                elbowBadgeHorizontalPadding = elbowPad,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+            )
+        }
+        val orbitalBoundary = (180..440).first { width ->
+            !shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = width.dp,
+                chrome = orbitalChrome,
+                minTouchTarget = minTouchTarget,
+                elbowBadgeHorizontalPadding = elbowPad,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+            )
+        }
+        val expectedReservationDp = (ORBITAL_BEACON_DIAMETER + orbitalChrome.titleBarGap).value.toInt()
+        assertEquals(
+            "Orbital floater caption collapse must reserve ORBITAL_BEACON_DIAMETER + one titleBarGap (${expectedReservationDp}dp)",
+            baselineBoundary + expectedReservationDp,
+            orbitalBoundary,
+        )
+        assertTrue(
+            "Orbital floater at baseline width ${baselineBoundary}dp must collapse due to beacon reservation",
+            shouldCollapseFloaterCaptionActions(
+                floaterWidthDp = baselineBoundary.dp,
+                chrome = orbitalChrome,
+                minTouchTarget = minTouchTarget,
+                elbowBadgeHorizontalPadding = elbowPad,
+                useTrafficLightControls = false,
+                canMinimise = true,
+                canClose = true,
+            ),
+        )
+
+        var activeLayout by mutableStateOf(LayoutPacks.ORBITAL)
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = orbitalPalette,
+                    layout = activeLayout,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        FloaterWindowFrame(
+                            panelId = "orbital_beacon_test",
+                            title = "Inventory",
+                            rect = LpRect(20, 20, 360, 220),
+                            viewport = LpViewport(1280, 800),
+                            stackIndex = 1,
+                            isFocused = true,
+                            shaded = false,
+                            canMinimise = true,
+                            canClose = true,
+                            onFocus = {},
+                            onRectChange = {},
+                            onToggleShade = {},
+                            onMinimise = {},
+                            onClose = {},
+                        ) {
+                            Text(text = "Items")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // LTR: beacon sits on the leading (left) edge before the title.
+        val ltrBeaconBounds = composeRule.onNodeWithTag("floater_orbital_beacon_orbital_beacon_test", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val ltrTitleBounds = composeRule.onNodeWithTag("floater_title_orbital_beacon_test", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertTrue(
+            "In LTR, Orbital beacon must sit to the left of the title (${ltrBeaconBounds.right} <= ${ltrTitleBounds.left})",
+            ltrBeaconBounds.right <= ltrTitleBounds.left + 1f,
+        )
+
+        // RTL: beacon mirrors automatically to the leading (right) edge of the titlebar.
+        composeRule.runOnIdle {
+            layoutDirection = LayoutDirection.Rtl
+        }
+        composeRule.waitForIdle()
+        val rtlBeaconBounds = composeRule.onNodeWithTag("floater_orbital_beacon_orbital_beacon_test", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val rtlTitleBounds = composeRule.onNodeWithTag("floater_title_orbital_beacon_test", useUnmergedTree = true)
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertTrue(
+            "In RTL, Orbital beacon must mirror to the right of the title (${rtlBeaconBounds.left} >= ${rtlTitleBounds.right})",
+            rtlBeaconBounds.left >= rtlTitleBounds.right - 1f,
+        )
+
+        // Non-Orbital packs omit the Orbital beacon dot.
+        for (nonOrbitalPack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.POLISHED, LayoutPacks.STARGATE)) {
+            composeRule.runOnIdle {
+                activeLayout = nonOrbitalPack
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("floater_orbital_beacon_orbital_beacon_test", useUnmergedTree = true)
+                .assertDoesNotExist()
+        }
     }
 }

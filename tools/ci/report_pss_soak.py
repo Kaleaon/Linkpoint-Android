@@ -27,6 +27,7 @@ if _CI_DIR not in sys.path:
 from baseline_common import (
     DEFAULT_DEVICE_PROFILE,
     DEFAULT_GPU_MODE,
+    DEFAULT_MIN_DELTA_REL_CAP,
     EMULATOR_FUNCTIONAL_CLASSIFICATION,
     EMULATOR_SHORTCUT_VIEWPORT_PX,
     HARDWARE_SOAK_CLASSIFICATION,
@@ -34,14 +35,18 @@ from baseline_common import (
     build_baseline_provenance,
     build_baseline_workload_contract,
     extract_provenance_kwargs,
+    is_metric_uncapped_noise_floor,
     load_baseline as _load_baseline_common,
     require_finite_number as _require_finite_number,
     require_non_empty_str as _require_non_empty_str,
+    resolve_min_delta_rel_cap,
+    resolve_noise_floor,
     resolve_threshold_defaults,
     run_validate_baseline_cli,
     validate_baseline_header,
     validate_baseline_workload_contract,
     validate_hardware_soak_fidelity_errors,
+    validate_noise_floor_not_blinding,
     validate_report_workload_contract,
     validate_utc_timestamp as _validate_utc_timestamp,
     write_baseline_file,
@@ -83,12 +88,15 @@ STATUS_MISSING = "MISSING"
 METRIC_SPECS: tuple[tuple[str, str, str, float], ...] = (
     ("peakTotalPssKb", "KB", "lower_is_better", 16_384.0),
     ("peakNativeAndGraphicsPssKb", "KB", "lower_is_better", 16_384.0),
-    ("slopeKbPerCycle", "KB/cycle", "lower_is_better", 256.0),
-    ("medianGrowthKb", "KB", "lower_is_better", 2_048.0),
-    ("uiHiddenTrimCacheResidencyDeltaBytes", "B", "higher_is_better", 32_768.0),
-    ("backgroundTrimCacheResidencyDeltaBytes", "B", "higher_is_better", 32_768.0),
-    ("lowMemoryTrimCacheResidencyDeltaBytes", "B", "higher_is_better", 32_768.0),
+    ("slopeKbPerCycle", "KB/cycle", "lower_is_better", 32.0),
+    ("medianGrowthKb", "KB", "lower_is_better", 256.0),
+    ("uiHiddenTrimCacheResidencyDeltaBytes", "B", "higher_is_better", 2_048.0),
+    ("backgroundTrimCacheResidencyDeltaBytes", "B", "higher_is_better", 8_192.0),
+    ("lowMemoryTrimCacheResidencyDeltaBytes", "B", "higher_is_better", 8_192.0),
 )
+DEFAULT_MIN_DELTA_ABS_BY_METRIC: dict[str, float] = {
+    metric_key: spec_min_abs for metric_key, _, _, spec_min_abs in METRIC_SPECS
+}
 
 TRIM_STAGE_TO_METRIC = {
     "TRIM_MEMORY_UI_HIDDEN": "uiHiddenTrimCacheResidencyDeltaBytes",
@@ -366,7 +374,7 @@ def validate_baseline_document(
     if metric_thresholds is not None:
         if not isinstance(metric_thresholds, dict):
             raise ValueError(f"Baseline {source!r} defaults.metricThresholds must be a JSON object")
-        allowed_keys = {"softThresholdPct", "hardThresholdPct"}
+        allowed_keys = {"softThresholdPct", "hardThresholdPct", "allowUncappedNoiseFloor"}
         for metric_key, raw_override in metric_thresholds.items():
             if not isinstance(metric_key, str) or not metric_key.strip():
                 raise ValueError(
@@ -380,6 +388,13 @@ def validate_baseline_document(
             if unknown_keys:
                 raise ValueError(
                     f"Baseline {source!r} defaults.metricThresholds[{metric_key!r}] has unknown keys: {unknown_keys}"
+                )
+            if "allowUncappedNoiseFloor" in raw_override and not isinstance(
+                raw_override["allowUncappedNoiseFloor"], bool
+            ):
+                raise ValueError(
+                    f"Baseline {source!r} defaults.metricThresholds[{metric_key!r}].allowUncappedNoiseFloor "
+                    f"must be a boolean (got {raw_override['allowUncappedNoiseFloor']!r})"
                 )
             m_soft = soft
             m_hard = hard
@@ -411,6 +426,9 @@ def validate_baseline_document(
                     f"must be <= hardThresholdPct ({m_hard})"
                 )
 
+    min_delta_abs_map = defaults["minDeltaAbs"]
+    default_min_rel_cap = resolve_min_delta_rel_cap(existing_defaults=defaults)
+
     backends = data.get("backends")
     if not isinstance(backends, dict) or not backends:
         raise ValueError(f"Baseline file {source!r} must contain a non-empty 'backends' mapping")
@@ -425,8 +443,68 @@ def validate_baseline_document(
                 raise ValueError(
                     f"Baseline file {source!r} backend {backend_name!r} metric {metric_key!r} must be a finite number"
                 )
+            override = (
+                metric_thresholds.get(metric_key)
+                if isinstance(metric_thresholds, dict)
+                else None
+            )
+            metric_soft = (
+                float(override["softThresholdPct"])
+                if isinstance(override, dict) and "softThresholdPct" in override
+                else soft
+            )
+            raw_min_abs = min_delta_abs_map.get(
+                metric_key, DEFAULT_MIN_DELTA_ABS_BY_METRIC.get(metric_key, 0.0)
+            )
+            validate_noise_floor_not_blinding(
+                base_value=float(raw_val),
+                min_delta_abs=float(raw_min_abs),
+                soft_threshold_pct=metric_soft,
+                min_delta_rel_cap=default_min_rel_cap,
+                allow_uncapped=is_metric_uncapped_noise_floor(defaults, metric_key),
+                context=f"Baseline {source!r} backend={backend_name} metric={metric_key}",
+            )
 
     return data
+
+
+def _normalize_backends_for_comparison(backends: Any) -> dict[str, dict[str, float]]:
+    if not isinstance(backends, dict):
+        return {}
+    normalized: dict[str, dict[str, float]] = {}
+    for backend_name, metrics in backends.items():
+        if not isinstance(backend_name, str) or not isinstance(metrics, dict):
+            continue
+        normalized[backend_name] = {
+            str(metric_key): float(val)
+            for metric_key, val in metrics.items()
+            if isinstance(val, (int, float))
+            and not isinstance(val, bool)
+            and math.isfinite(float(val))
+        }
+    return normalized
+
+
+def validate_distinct_backends(
+    baseline_doc: dict[str, Any],
+    other_baseline_path: str,
+    *,
+    baseline_source: str = "<baseline>",
+) -> None:
+    """Reject baseline_doc if its 'backends' block matches another baseline JSON file."""
+    other_doc = load_json_strict(other_baseline_path)
+    if not isinstance(other_doc, dict):
+        raise ValueError(
+            f"Comparison baseline file {other_baseline_path!r} must be a JSON object"
+        )
+    this_backends = _normalize_backends_for_comparison(baseline_doc.get("backends"))
+    other_backends = _normalize_backends_for_comparison(other_doc.get("backends"))
+    if this_backends and other_backends and this_backends == other_backends:
+        raise ValueError(
+            f"Baseline {baseline_source!r} 'backends' block duplicates {other_baseline_path!r}; "
+            "physical PSS soak baselines must contain measured ARM64 hardware metrics distinct "
+            "from emulator placeholder values."
+        )
 
 
 def validate_baseline_workflow_alignment(
@@ -514,6 +592,7 @@ def compare_against_baseline(
         else float(defaults.get("hardThresholdPct", DEFAULT_HARD_THRESHOLD_PCT))
     )
     default_min_abs_map = defaults.get("minDeltaAbs", {}) if isinstance(defaults.get("minDeltaAbs"), dict) else {}
+    default_min_rel_cap = resolve_min_delta_rel_cap(existing_defaults=defaults)
     metric_thresholds_raw = (
         defaults.get("metricThresholds", {})
         if isinstance(defaults.get("metricThresholds"), dict)
@@ -667,7 +746,13 @@ def compare_against_baseline(
                 continue
 
             base_val = float(base_val_raw)
-            min_abs = float(default_min_abs_map.get(metric_key, spec_min_abs))
+            raw_min_abs = float(default_min_abs_map.get(metric_key, spec_min_abs))
+            min_abs = resolve_noise_floor(
+                base_val,
+                min_delta_abs=raw_min_abs,
+                min_delta_rel_cap=default_min_rel_cap,
+                allow_uncapped=is_metric_uncapped_noise_floor(defaults, metric_key),
+            )
             abs_diff = abs(actual - base_val)
             regression_pct = compute_regression_pct(actual, base_val, direction)
 
@@ -737,6 +822,7 @@ def compare_against_baseline(
         "defaults": {
             "softThresholdPct": default_soft,
             "hardThresholdPct": default_hard,
+            "minDeltaRelCap": default_min_rel_cap,
             "metricThresholds": resolved_metric_thresholds,
         },
     }
@@ -748,6 +834,7 @@ def build_baseline_document(
     *,
     soft_threshold_pct: float | None = None,
     hard_threshold_pct: float | None = None,
+    min_delta_rel_cap: float | None = None,
     provenance_commit_sha: str | None = None,
     provenance_timestamp_utc: str | None = None,
     provenance_device_profile: str | None = None,
@@ -777,16 +864,18 @@ def build_baseline_document(
         metric_key: float(existing_min_abs.get(metric_key, spec_min_abs))
         for metric_key, _, _, spec_min_abs in METRIC_SPECS
     }
-    metric_thresholds: dict[str, dict[str, float]] = {}
+    metric_thresholds: dict[str, dict[str, Any]] = {}
     if existing_metric_thresholds:
         for metric_key, override in existing_metric_thresholds.items():
             if not isinstance(override, dict):
                 continue
-            entry_override: dict[str, float] = {}
+            entry_override: dict[str, Any] = {}
             if "softThresholdPct" in override and isinstance(override["softThresholdPct"], (int, float)) and not isinstance(override["softThresholdPct"], bool):
                 entry_override["softThresholdPct"] = float(override["softThresholdPct"])
             if "hardThresholdPct" in override and isinstance(override["hardThresholdPct"], (int, float)) and not isinstance(override["hardThresholdPct"], bool):
                 entry_override["hardThresholdPct"] = float(override["hardThresholdPct"])
+            if isinstance(override.get("allowUncappedNoiseFloor"), bool):
+                entry_override["allowUncappedNoiseFloor"] = override["allowUncappedNoiseFloor"]
             if entry_override:
                 metric_thresholds[str(metric_key)] = entry_override
 
@@ -827,12 +916,28 @@ def build_baseline_document(
         default_hard_threshold_pct=DEFAULT_HARD_THRESHOLD_PCT,
     )
 
+    resolved_min_rel_cap = resolve_min_delta_rel_cap(
+        existing_defaults=existing_defaults,
+        min_delta_rel_cap=min_delta_rel_cap,
+    )
+
     defaults_doc: dict[str, Any] = {
         "softThresholdPct": resolved_soft,
         "hardThresholdPct": resolved_hard,
     }
     if metric_thresholds:
         defaults_doc["metricThresholds"] = metric_thresholds
+    defaults_doc["minDeltaRelCap"] = resolved_min_rel_cap
+    if isinstance(existing_defaults.get("allowUncappedNoiseFloor"), bool):
+        defaults_doc["allowUncappedNoiseFloor"] = existing_defaults["allowUncappedNoiseFloor"]
+    if isinstance(existing_defaults.get("allowUncappedNoiseFloorByMetric"), dict):
+        preserved_by_metric = {
+            str(k): v
+            for k, v in existing_defaults["allowUncappedNoiseFloorByMetric"].items()
+            if isinstance(k, str) and k.strip() and isinstance(v, bool)
+        }
+        if preserved_by_metric:
+            defaults_doc["allowUncappedNoiseFloorByMetric"] = preserved_by_metric
     defaults_doc["minDeltaAbs"] = min_delta_abs
 
     return {
@@ -1180,6 +1285,14 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="When used with --validate-baseline, require provenance.workflow and provenance.runId.",
     )
     ap.add_argument(
+        "--reject-duplicate-backends-from",
+        default="",
+        help=(
+            "When used with --validate-baseline, reject the baseline if its 'backends' block "
+            "matches the 'backends' block of the specified comparison baseline JSON file."
+        ),
+    )
+    ap.add_argument(
         "--fail-on-new",
         action="store_true",
         help=(
@@ -1228,14 +1341,34 @@ def main(argv: list[str] | None = None) -> int:
     args = ap.parse_args(argv)
 
     if args.validate_baseline:
+        def _load_and_validate_baseline(
+            baseline_path: str,
+            *,
+            require_run_provenance: bool = False,
+        ) -> dict[str, Any] | None:
+            doc = load_baseline(
+                baseline_path,
+                require_run_provenance=require_run_provenance,
+            )
+            if doc is not None and args.reject_duplicate_backends_from:
+                validate_distinct_backends(
+                    doc,
+                    args.reject_duplicate_backends_from,
+                    baseline_source=baseline_path,
+                )
+            return doc
+
         return run_validate_baseline_cli(
             args.validate_baseline,
             label="PSS soak",
-            load_fn=load_baseline,
+            load_fn=_load_and_validate_baseline,
             require_run_provenance=args.require_run_provenance,
             check_refresh_workflow=args.check_refresh_workflow,
             validate_workflow_fn=validate_baseline_workflow_alignment,
         )
+
+    if args.reject_duplicate_backends_from:
+        ap.error("--reject-duplicate-backends-from requires --validate-baseline.")
 
     if args.allow_ceiling_breach_candidate and not args.write_baseline:
         ap.error("--allow-ceiling-breach-candidate requires --write-baseline.")

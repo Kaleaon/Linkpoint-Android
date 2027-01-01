@@ -30,6 +30,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.HapticEffect
+import app.linkpoint.viewer.ui.components.UnifiedSoundSection
+import app.linkpoint.viewer.ui.components.UnifiedSoundSheetContent
 import app.linkpoint.viewer.ui.components.predictiveBackSheetPreview
 import app.linkpoint.viewer.unblockAllGriefGuardSpam
 import app.linkpoint.viewer.world.SnapshotCapture
@@ -276,11 +278,10 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                             ) {
                                 when (activeTool) {
                                     ActiveWorldTool.VOICE_MIXER -> if (!isSplitCockpitDocked && !isDesktopFloatersActive) {
-                                        VoiceControlsSheet(
+                                        UnifiedSoundSheetContent(
                                             host = host,
                                             onClose = { activeTool = ActiveWorldTool.NONE },
-                                            embeddedInSheet = true,
-                                            includePanelChrome = false,
+                                            initialSection = UnifiedSoundSection.VOICE,
                                             modifier = Modifier.fillMaxWidth(),
                                         )
                                     }
@@ -455,7 +456,7 @@ internal fun WorldScreenState.WorldModalToolSheetHost(
                         wornHuds = wornHuds,
                         visibleHudIds = visibleHudIds,
                         detachedSessionHuds = detachedSessionHuds,
-                        hudGlobalScale = hudOverlayLayout.globalScale,
+                        hudScalePercent = hudScalePercent,
                         performHaptic = performHaptic,
                         onDetachedSessionHudsChanged = { detachedSessionHuds = it },
                         onSyncHudState = {

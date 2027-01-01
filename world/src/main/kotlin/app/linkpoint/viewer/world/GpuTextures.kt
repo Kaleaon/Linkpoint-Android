@@ -21,6 +21,7 @@ import app.linkpoint.viewer.world.shared.PreparedFilamentTexture
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
+import app.linkpoint.viewer.world.shared.SharedTextureCompressionPressurePolicy
 import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import app.linkpoint.viewer.world.shared.SharedTextureStreamer
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
@@ -115,6 +116,8 @@ class GpuTextures(
         formatMipmappable = probeFormatMipmappable(engine, Texture.InternalFormat.RGBA8),
     )
     private val supportsSrgbAstc4x4: Boolean = probeFormatSupport(engine, Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4)
+    private val supportsSrgbAstc6x6: Boolean = probeFormatSupport(engine, Texture.InternalFormat.SRGB8_ALPHA8_ASTC_6x6)
+    private val supportsSrgbAstc8x8: Boolean = probeFormatSupport(engine, Texture.InternalFormat.SRGB8_ALPHA8_ASTC_8x8)
     private val supportsSrgbEtc2Rgba8: Boolean = probeFormatSupport(engine, Texture.InternalFormat.ETC2_EAC_SRGBA8)
     private val supportsSrgbEtc2Rgb8: Boolean = probeFormatSupport(engine, Texture.InternalFormat.ETC2_SRGB8)
 
@@ -159,6 +162,8 @@ class GpuTextures(
 
     private fun isCompressedSrgbSupported(format: TexturePixelFormat): Boolean = when (format) {
         TexturePixelFormat.ASTC_4X4 -> supportsSrgbAstc4x4
+        TexturePixelFormat.ASTC_6X6 -> supportsSrgbAstc6x6
+        TexturePixelFormat.ASTC_8X8 -> supportsSrgbAstc8x8
         TexturePixelFormat.ETC2_EAC_RGBA8 -> supportsSrgbEtc2Rgba8
         TexturePixelFormat.ETC2_RGB8 -> supportsSrgbEtc2Rgb8
         TexturePixelFormat.RGBA8 -> supportsSrgb8A8
@@ -416,6 +421,11 @@ class GpuTextures(
     /** Called once per frame so a burst of arrivals does not stall one frame. */
     fun beginFrame(budget: AdaptiveFrameGovernor.BudgetSnapshot? = null) {
         preferCompactOpaqueRgb565 = budget?.preferCompactOpaqueRgb565 ?: false
+        fetcher.compressionPressureElevated = isVramOrThermalPressureElevated(
+            textureBytesUsed = textureBytesUsed,
+            budgetBytes = budgetBytes,
+            budget = budget,
+        )
         sharedPool?.textureStreamer?.updateFilamentPreparationConfig(
             preferCompactOpaqueRgb565 = preferCompactOpaqueRgb565,
             supportsSrgb8A8 = supportsSrgb8A8,
@@ -671,6 +681,12 @@ class GpuTextures(
 
     /** Drop media textures idle longer than [ObjectMediaPlayback.MAX_INACTIVE_MS] (the viewer's 30 s rule). */
     fun pruneMediaTextures(nowMs: Long) = coordinator.pruneMediaTextures(nowMs)
+
+    /** Returns `true` when a dynamic media texture for [id] is currently resident. */
+    fun hasResidentMedia(id: UUID): Boolean = coordinator.hasResidentMedia(id)
+
+    /** Evict only the dynamic media texture for [id] so static asset textures resume cleanly. */
+    fun evictMedia(id: UUID): Boolean = coordinator.evictMedia(id)
 
     /** Force-evict all resident media textures on the render thread (e.g. explicit cache clear or grid switch). */
     fun clearMediaTextures() = coordinator.pruneMediaTextures(nowMs = 0L, forceAll = true)
@@ -1264,6 +1280,8 @@ class GpuTextures(
             return when (internalFormat) {
                 Texture.InternalFormat.SRGB8_A8,
                 Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4,
+                Texture.InternalFormat.SRGB8_ALPHA8_ASTC_6x6,
+                Texture.InternalFormat.SRGB8_ALPHA8_ASTC_8x8,
                 Texture.InternalFormat.ETC2_EAC_SRGBA8,
                 Texture.InternalFormat.ETC2_SRGB8,
                 -> false
@@ -1326,8 +1344,11 @@ class GpuTextures(
         }
 
         /**
-         * Select the highest-priority supported hardware compressed texture pair:
-         * 1. `RGBA_ASTC_4x4` for both opaque and alpha textures (1.0 B/px, 4x VRAM savings).
+         * Select the highest-priority supported hardware compressed texture profile:
+         * 1. `RGBA_ASTC_4x4` for high-detail avatars, HUDs, and linear/PBR data maps (1.0 B/px),
+         *    paired with `RGBA_ASTC_6x6` / `SRGB8_ALPHA8_ASTC_6x6` (0.44 B/px) for standard world
+         *    diffuse textures and `RGBA_ASTC_8x8` / `SRGB8_ALPHA8_ASTC_8x8` (0.25 B/px) for
+         *    distant or VRAM/thermal-pressured world diffuse textures when supported by the GPU.
          * 2. `ETC2_RGB8` (0.5 B/px) for opaque + `ETC2_EAC_RGBA8` (1.0 B/px) for alpha textures.
          * 3. `RGBA8` uncompressed fallback.
          */
@@ -1335,9 +1356,28 @@ class GpuTextures(
             isSupported: (Texture.InternalFormat) -> Boolean,
         ): TextureCompressionProfile {
             if (isSupported(Texture.InternalFormat.RGBA_ASTC_4x4)) {
+                val hasSrgbAstc4x4 = isSupported(Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4)
+                val hasLinearAstc6x6 = isSupported(Texture.InternalFormat.RGBA_ASTC_6x6)
+                val hasSrgbAstc6x6 = isSupported(Texture.InternalFormat.SRGB8_ALPHA8_ASTC_6x6)
+                val hasLinearAstc8x8 = isSupported(Texture.InternalFormat.RGBA_ASTC_8x8)
+                val hasSrgbAstc8x8 = isSupported(Texture.InternalFormat.SRGB8_ALPHA8_ASTC_8x8)
+                val worldDiffuse = if (hasLinearAstc6x6 && (hasSrgbAstc6x6 || !hasSrgbAstc4x4)) {
+                    TexturePixelFormat.ASTC_6X6
+                } else {
+                    TexturePixelFormat.ASTC_4X4
+                }
+                val pressureDiffuse = if (hasLinearAstc8x8 && (hasSrgbAstc8x8 || !hasSrgbAstc4x4)) {
+                    TexturePixelFormat.ASTC_8X8
+                } else {
+                    worldDiffuse
+                }
                 return TextureCompressionProfile(
                     opaqueFormat = TexturePixelFormat.ASTC_4X4,
                     alphaFormat = TexturePixelFormat.ASTC_4X4,
+                    worldDiffuseOpaqueFormat = worldDiffuse,
+                    worldDiffuseAlphaFormat = worldDiffuse,
+                    pressureDiffuseOpaqueFormat = pressureDiffuse,
+                    pressureDiffuseAlphaFormat = pressureDiffuse,
                 )
             }
             val hasEtc2Rgba = isSupported(Texture.InternalFormat.ETC2_EAC_RGBA8)
@@ -1351,6 +1391,44 @@ class GpuTextures(
             return TextureCompressionProfile(opaqueFormat = opaque, alphaFormat = alpha)
         }
 
+        /**
+         * Returns `true` when VRAM utilization (>= 75% of [budgetBytes]) or thermal/frame pressure
+         * is elevated and new world diffuse uploads should step down to ASTC 8x8. Delegates to
+         * [SharedTextureCompressionPressurePolicy.isVramOrThermalPressureElevated].
+         */
+        internal fun isVramOrThermalPressureElevated(
+            textureBytesUsed: Long,
+            budgetBytes: Long,
+            budget: AdaptiveFrameGovernor.BudgetSnapshot?,
+        ): Boolean = SharedTextureCompressionPressurePolicy.isVramOrThermalPressureElevated(
+            textureBytesUsed = textureBytesUsed,
+            budgetBytes = budgetBytes,
+            budget = budget,
+        )
+
+        /**
+         * Resolve the target [TexturePixelFormat] for a texture upload given the probed [profile],
+         * semantic [usage], priority class ([highPriority] = avatars/HUDs), distance ([isDistant]),
+         * and [vramPressureElevated].
+         */
+        internal fun selectTargetPixelFormat(
+            profile: TextureCompressionProfile,
+            hasAlpha: Boolean,
+            usage: TextureUsage,
+            highPriority: Boolean = false,
+            isDistant: Boolean = false,
+            vramPressureElevated: Boolean = false,
+        ): TexturePixelFormat = if (usage.isTangentNormalMap) {
+            if (hasAlpha && !usage.isLuminanceBump) TexturePixelFormat.RGBA8 else TexturePixelFormat.RG8
+        } else {
+            profile.formatFor(
+                hasAlpha = hasAlpha,
+                usage = usage,
+                highPriority = highPriority,
+                distantOrPressured = isDistant || vramPressureElevated,
+            )
+        }
+
         /** Probe Filament's supported compressed texture formats once at startup (safe on JVM tests). */
         internal fun probeCompressionProfile(engine: Engine): TextureCompressionProfile = selectCompressionProfile { format ->
             probeFormatSupport(engine, format)
@@ -1361,8 +1439,7 @@ class GpuTextures(
             format: TexturePixelFormat,
         ): Boolean = format == TexturePixelFormat.RGBA8 ||
             format == TexturePixelFormat.RG8 ||
-            format == profile.opaqueFormat ||
-            format == profile.alphaFormat
+            profile.supportsCompressedFormat(format)
 
         internal fun filamentInternalFormat(
             format: TexturePixelFormat,
@@ -1373,6 +1450,12 @@ class GpuTextures(
             return when (format) {
                 TexturePixelFormat.ASTC_4X4 ->
                     if (useSrgb) Texture.InternalFormat.SRGB8_ALPHA8_ASTC_4x4 else Texture.InternalFormat.RGBA_ASTC_4x4
+
+                TexturePixelFormat.ASTC_6X6 ->
+                    if (useSrgb) Texture.InternalFormat.SRGB8_ALPHA8_ASTC_6x6 else Texture.InternalFormat.RGBA_ASTC_6x6
+
+                TexturePixelFormat.ASTC_8X8 ->
+                    if (useSrgb) Texture.InternalFormat.SRGB8_ALPHA8_ASTC_8x8 else Texture.InternalFormat.RGBA_ASTC_8x8
 
                 TexturePixelFormat.ETC2_EAC_RGBA8 ->
                     if (useSrgb) Texture.InternalFormat.ETC2_EAC_SRGBA8 else Texture.InternalFormat.ETC2_EAC_RGBA8
@@ -1396,6 +1479,12 @@ class GpuTextures(
             return when (format) {
                 TexturePixelFormat.ASTC_4X4 ->
                     if (useSrgb) Texture.CompressedType.SRGB8_ALPHA8_ASTC_4x4 else Texture.CompressedType.RGBA_ASTC_4x4
+
+                TexturePixelFormat.ASTC_6X6 ->
+                    if (useSrgb) Texture.CompressedType.SRGB8_ALPHA8_ASTC_6x6 else Texture.CompressedType.RGBA_ASTC_6x6
+
+                TexturePixelFormat.ASTC_8X8 ->
+                    if (useSrgb) Texture.CompressedType.SRGB8_ALPHA8_ASTC_8x8 else Texture.CompressedType.RGBA_ASTC_8x8
 
                 TexturePixelFormat.ETC2_EAC_RGBA8 ->
                     if (useSrgb) Texture.CompressedType.ETC2_EAC_SRGBA8 else Texture.CompressedType.ETC2_EAC_RGBA8

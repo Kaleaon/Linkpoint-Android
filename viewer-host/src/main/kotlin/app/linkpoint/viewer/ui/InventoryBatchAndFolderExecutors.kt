@@ -604,7 +604,11 @@ internal suspend fun InventoryActionLogic.executeCreateFolderFromSelectionImpl(
             undoCommand = null,
         )
     }
-    val succeededEntries = snapshotEntries.filter { it.id !in moveResult.failedIds }
+    val succeededEntries = if (moveResult.succeeded > 0) {
+        snapshotEntries.filter { it.id in moveResult.succeededIds }
+    } else {
+        emptyList()
+    }
     val undoCommand = if (succeededEntries.isNotEmpty()) {
         InventoryUndoCommand.Move(
             entries = succeededEntries,
@@ -640,6 +644,7 @@ internal suspend fun InventoryActionLogic.executeUngroupFolderImpl(
     ) -> BulkInventoryResult,
     trashFolder: suspend (UUID) -> Unit,
     onProgress: (Int, Int) -> Unit = { _, _ -> },
+    formatError: (Throwable) -> String = { "Could not move folder to Trash." },
 ): UngroupFolderOutcome {
     val parentId = folder.parentId ?: return UngroupFolderOutcome.Empty
     if (folder.id !in currentState().loaded) {
@@ -679,7 +684,11 @@ internal suspend fun InventoryActionLogic.executeUngroupFolderImpl(
         parentId,
         onProgress,
     )
-    val succeededEntries = snapshotEntries.filter { it.id !in moveResult.failedIds }
+    val succeededEntries = if (moveResult.succeeded > 0) {
+        snapshotEntries.filter { it.id in moveResult.succeededIds }
+    } else {
+        emptyList()
+    }
     val parentName = refreshed.folders[parentId]?.name.orEmpty()
     val moveUndo = if (succeededEntries.isNotEmpty()) {
         InventoryUndoCommand.Move(
@@ -702,7 +711,7 @@ internal suspend fun InventoryActionLogic.executeUngroupFolderImpl(
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        val detail = e.message.orEmpty().ifBlank { e.javaClass.simpleName }
+        val detail = formatError(e).ifBlank { "Could not move folder to Trash." }
         return UngroupFolderOutcome.Completed(
             moveResult = moveResult.copy(
                 failed = moveResult.failed + 1,

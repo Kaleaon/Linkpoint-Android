@@ -52,13 +52,13 @@ class NavigationRecoveryAndDynamicTabsTest {
         val afterMoreHide = baseline.toggleHidden(NavigationLayoutSettings.KEY_MORE)
         assertFalse(afterMoreHide.isHidden(NavigationLayoutSettings.KEY_MORE))
 
-        val afterInventoryHide = baseline.toggleHidden(NavigationLayoutSettings.KEY_INVENTORY)
-        assertTrue(afterInventoryHide.isHidden(NavigationLayoutSettings.KEY_INVENTORY))
-        assertFalse(NavDestination.INVENTORY in afterInventoryHide.toProjection().compactItems)
+        val afterMapHide = baseline.toggleHidden(NavigationLayoutSettings.KEY_MAP)
+        assertTrue(afterMapHide.isHidden(NavigationLayoutSettings.KEY_MAP))
+        assertFalse(NavDestination.MAP in afterMapHide.toProjection().compactItems)
 
-        val afterInventoryRestore = afterInventoryHide.toggleHidden(NavigationLayoutSettings.KEY_INVENTORY)
-        assertFalse(afterInventoryRestore.isHidden(NavigationLayoutSettings.KEY_INVENTORY))
-        assertTrue(NavDestination.INVENTORY in afterInventoryRestore.toProjection().compactItems)
+        val afterMapRestore = afterMapHide.toggleHidden(NavigationLayoutSettings.KEY_MAP)
+        assertFalse(afterMapRestore.isHidden(NavigationLayoutSettings.KEY_MAP))
+        assertTrue(NavDestination.MAP in afterMapRestore.toProjection().compactItems)
     }
 
     @Test
@@ -128,7 +128,13 @@ class NavigationRecoveryAndDynamicTabsTest {
     @Test
     fun moreHubDynamicResolution_surfacesDisplacedPrimaryTabsAndDeduplicatesWhenVisible() {
         val defaultVisible = NavDestination.COMPACT_ITEMS
-        assertNull(resolveMoreScreenSection(MoreScreen.INVENTORY, defaultVisible))
+        assertEquals(MoreSection.WORLD_AND_ASSETS, resolveMoreScreenSection(MoreScreen.INVENTORY, defaultVisible))
+        assertNull(resolveMoreScreenSection(MoreScreen.INVENTORY, defaultVisible + NavDestination.INVENTORY))
+        assertNull(resolveMoreScreenSection(MoreScreen.DIAGNOSTICS, defaultVisible, developerModeEnabled = false))
+        assertEquals(
+            MoreSection.SYSTEM_AND_ACCOUNT,
+            resolveMoreScreenSection(MoreScreen.DIAGNOSTICS, defaultVisible, developerModeEnabled = true),
+        )
         assertTrue(resolveHiddenPrimaryDestinationsForSection(MoreSection.WORLD_AND_ASSETS, defaultVisible).isEmpty())
         assertTrue(resolveHiddenPrimaryDestinationsForSection(MoreSection.SOCIAL_AND_GRID, defaultVisible).isEmpty())
 

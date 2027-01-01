@@ -92,6 +92,9 @@ fun ParcelMusicStreamPanel(
     onRequestBookmarkAdd: (String, String) -> Unit,
     onRequestBookmarkRename: (StreamBookmark) -> Unit,
     onRequestClearTracks: () -> Unit,
+    onRequestBookmarkDelete: (StreamBookmark) -> Unit = { bookmark ->
+        val _ = host.parcelAudio.removeBookmark(bookmark.id)
+    },
     collapsible: Boolean = false,
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
@@ -427,7 +430,7 @@ fun ParcelMusicStreamPanel(
             bookmarks = bookmarks,
             onPlay = { bookmark -> val _ = host.parcelAudio.playBookmark(bookmark.id) },
             onRename = onRequestBookmarkRename,
-            onDelete = { bookmark -> val _ = host.parcelAudio.removeBookmark(bookmark.id) },
+            onDelete = onRequestBookmarkDelete,
         )
         ThemedHorizontalDivider()
         RecentTracksSection(
@@ -827,6 +830,9 @@ fun SoundStreamLibraryDialogs(
     onDismissRename: () -> Unit,
     onConfirmClearTracks: () -> Unit,
     onDismissClearTracks: () -> Unit,
+    pendingBookmarkDelete: StreamBookmark? = null,
+    onConfirmDeleteBookmark: (StreamBookmark) -> Unit = {},
+    onDismissDeleteBookmark: () -> Unit = {},
 ) {
     pendingBookmarkAdd?.let { (suggestedLabel, url) ->
         BookmarkEditDialog(
@@ -856,6 +862,18 @@ fun SoundStreamLibraryDialogs(
             onConfirm = onConfirmClearTracks,
             onDismiss = onDismissClearTracks,
             confirmTestTag = "sound_recent_tracks_clear_confirm",
+        )
+    }
+
+    pendingBookmarkDelete?.let { bookmark ->
+        ConfirmDestructiveDialog(
+            title = stringResource(FeatureWorldToolsR.string.world_sound_bookmark_confirm_delete_title),
+            message = stringResource(FeatureWorldToolsR.string.world_sound_bookmark_confirm_delete_message, bookmark.label),
+            confirmLabel = stringResource(ViewerResourceBridge.stringResByName("world_places_action_delete", "Delete")),
+            onConfirm = { onConfirmDeleteBookmark(bookmark) },
+            onDismiss = onDismissDeleteBookmark,
+            confirmTestTag = "sound_bookmark_delete_confirm",
+            dismissTestTag = "sound_bookmark_delete_dismiss",
         )
     }
 }

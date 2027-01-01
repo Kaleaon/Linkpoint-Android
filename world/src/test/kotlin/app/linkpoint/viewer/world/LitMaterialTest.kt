@@ -1230,9 +1230,7 @@ class LitMaterialTest {
         )
         val transparentLitPolicies = mapOf(
             "prim_lit_blend.mat" to ("add" to "default"),
-            "prim_lit_blend_instanced.mat" to ("add" to "default"),
             "prim_lit_blend_2pass.mat" to ("add" to "default"),
-            "prim_lit_blend_2pass_instanced.mat" to ("add" to "default"),
             "prim_lit_ext_blend.mat" to ("add" to "default"),
             "prim_lit_ext_blend_2pass.mat" to ("add" to "default"),
             "prim_lit_ext_probe_blend.mat" to ("add" to "default"),
@@ -1291,6 +1289,8 @@ class LitMaterialTest {
         val refractiveLitMaterials = mapOf(
             "prim_lit_refract.mat" to "solid",
             "prim_lit_refract_thin.mat" to "thin",
+            "prim_lit_refract_fl2.mat" to "solid",
+            "prim_lit_refract_thin_fl2.mat" to "thin",
         )
         for ((name, expectedRefractionType) in refractiveLitMaterials) {
             val parsed = MatFileParser.parse(mat(name))
@@ -2061,6 +2061,41 @@ class LitMaterialTest {
     }
 
     @Test
+    fun fl2RefractShadersEnableLocalProbeAndDiffuseShAt10Samplers() {
+        for ((refractName, expectedType) in listOf(
+            "prim_lit_refract_fl2.mat" to "solid",
+            "prim_lit_refract_thin_fl2.mat" to "thin",
+        )) {
+            val src = mat(refractName)
+            val parsed = MatFileParser.parse(src)
+            val byName = parsed.parameters.associateBy { it.name }
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertEquals("$refractName must declare featureLevel : 2", 2, parsed.featureLevel)
+            assertEquals("$refractName must declare exactly 10 user samplers (9 refractive + uLocalProbeMap)", 10, samplerCount)
+            assertEquals("$refractName: uTransmissionThicknessMap must be sampler2d", "sampler2d", byName["uTransmissionThicknessMap"]?.type)
+            assertEquals("$refractName: uLocalProbeMap must be samplerCubemap", "samplerCubemap", byName["uLocalProbeMap"]?.type)
+            assertEquals("$refractName: uLocalProbeWeight must be float", "float", byName["uLocalProbeWeight"]?.type)
+            assertEquals("$refractName: uIblDiffuseSh0 must be float3", "float3", byName["uIblDiffuseSh0"]?.type)
+            assertEquals("$refractName: uIblDiffuseSh1 must be float3", "float3", byName["uIblDiffuseSh1"]?.type)
+            assertEquals("$refractName: uIblDiffuseSh2 must be float3", "float3", byName["uIblDiffuseSh2"]?.type)
+            assertEquals("$refractName: uIblDiffuseSh3 must be float3", "float3", byName["uIblDiffuseSh3"]?.type)
+            assertTrue("$refractName must declare refractionType : $expectedType", src.contains("refractionType : $expectedType"))
+            assertFalse("$refractName must not skip local box probe", src.contains("#define PBR_LIT_SKIP_LOCAL_BOX_PROBE 1"))
+            assertTrue(
+                "$refractName must include evalShDiffuse and local probe refractive IOR F0 path",
+                src.contains("vec3 evalShDiffuse(") &&
+                    src.contains("#ifdef PBR_LIT_REFRACTIVE") &&
+                    src.contains("float probeIor = max(materialParams.uIor, 1.0);"),
+            )
+            if (expectedType == "thin") {
+                assertFalse("$refractName must omit material.dispersion", src.contains("material.dispersion"))
+            } else {
+                assertTrue("$refractName must write material.dispersion", src.contains("material.dispersion = max(materialParams.uDispersion, 0.0);"))
+            }
+        }
+    }
+
+    @Test
     fun litMaterialKeyRefractSeparatesTransmissionThicknessAndRebindResetsUseFlag() {
         val face = app()
         val id = TextureTransform()
@@ -2115,9 +2150,7 @@ class LitMaterialTest {
             "prim_lit_mask.mat",
             "prim_lit_mask_instanced.mat",
             "prim_lit_blend.mat",
-            "prim_lit_blend_instanced.mat",
             "prim_lit_blend_2pass.mat",
-            "prim_lit_blend_2pass_instanced.mat",
         )
         val subsurfaceProbeVariants = listOf(
             "avatar_skin_sss.mat",
@@ -2131,10 +2164,10 @@ class LitMaterialTest {
             "prim_lit_ext_probe_blend.mat",
             "prim_lit_ext_probe_blend_2pass.mat",
         )
-        val allSixteen = coreLitProbeVariants + subsurfaceProbeVariants + extProbeVariants
-        assertEquals("Expected 16 FL1 lit local-probe variants", 16, allSixteen.size)
+        val allFourteen = coreLitProbeVariants + subsurfaceProbeVariants + extProbeVariants
+        assertEquals("Expected 14 FL1 lit local-probe variants", 14, allFourteen.size)
 
-        for (fileName in allSixteen) {
+        for (fileName in allFourteen) {
             val expanded = mat(fileName)
             val parsed = MatFileParser.parse(expanded)
             val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }

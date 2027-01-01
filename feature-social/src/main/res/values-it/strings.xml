@@ -97,7 +97,7 @@
         <item quantity="many">Rimuovi ban per %1$d residenti</item>
         <item quantity="other">Rimuovi ban per %1$d residenti</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">Questa regione non annuncia la capacità GroupBanList, quindi i controlli ban sono disabilitati qui.</string>
+    <string name="group_bans_cap_unavailable_body">Questa regione non supporta gli elenchi di blocco del gruppo, quindi i relativi controlli sono disattivati qui.</string>
     <string name="group_bans_cap_unavailable_title">Lista ban del gruppo non disponibile</string>
     <string name="group_bans_empty">Nessun residente è attualmente bandito da questo gruppo.</string>
     <string name="group_bans_loading">Caricamento lista ban…</string>
@@ -234,6 +234,7 @@
     <string name="group_notice_schedule_action">Pianifica avviso</string>
     <string name="group_notice_schedule_must_be_future">Scegli una data e un\'ora future.</string>
     <string name="group_notice_schedule_offline_hint">Invia automaticamente se connesso; mostra un promemoria locale offline.</string>
+    <string name="group_notice_schedule_zone_local">Locale</string>
     <string name="group_notice_template_delete">Elimina modello</string>
     <string name="group_notice_template_saved">Modello salvato per questo gruppo.</string>
     <string name="group_notice_templates_empty">Nessun modello salvato.</string>
@@ -356,6 +357,9 @@
     <string name="group_sort_alphabetical">Alfabetico</string>
     <string name="group_sort_recent_activity">Attività recente</string>
     <string name="group_sort_unread_first">Non letti prima</string>
+    <string name="inline_slt_time_chip_cd">%1$s nel tuo orario locale: %2$s. Tocca per esportare nel calendario.</string>
+    <string name="inline_slt_time_tomorrow">domani</string>
+    <string name="inline_slt_time_yesterday">ieri</string>
     <string name="pocket_mode_hold_to_talk">Tieni premuto per parlare</string>
     <string name="pocket_mode_mic_muted">Microfono disattivato</string>
     <string name="pocket_mode_mute_mic">Disattiva microfono</string>
@@ -394,7 +398,15 @@
     <string name="pocket_mode_voice_route_hearing_aid">Apparecchio acustico</string>
     <string name="pocket_mode_voice_route_speaker">Altoparlante</string>
     <string name="pocket_mode_voice_standby">Voce in standby</string>
+    <string name="radar_alert_young_avatar_custom_days">Età massima account</string>
+    <string name="radar_alert_young_avatar_days_short">%1$d g</string>
+    <string name="radar_alert_young_avatar_decrease_cd">Riduci età massima account</string>
+    <string name="radar_alert_young_avatar_desc">Avvisa quando un account appena creato entra nella regione</string>
+    <string name="radar_alert_young_avatar_increase_cd">Aumenta età massima account</string>
+    <string name="radar_alert_young_avatar_threshold_label">Soglia avviso</string>
+    <string name="radar_alert_young_avatar_title">Avviso avatar giovane</string>
     <string name="radar_alerts_section_delivery">Recapito</string>
+    <string name="radar_alerts_section_young_avatar">Avviso avatar giovane</string>
     <string name="radar_alerts_section_zones">Zone di avviso</string>
     <string name="radar_elevation_level">STESSO LIVELLO</string>
     <string name="roleplay_dice_expression_hint">es. 2d6+3 o 1d20</string>
@@ -600,7 +612,13 @@
     <string name="social_info_group_notices_off">Avvisi disattivati</string>
     <string name="social_info_group_notices_on">Avvisi attivi</string>
     <string name="social_info_group_receives_notices">Riceve avvisi del gruppo</string>
+    <string name="social_info_group_role_chip">Ruolo: %1$s</string>
     <string name="social_info_group_roles_count">Ruoli del gruppo (%1$d)</string>
+    <plurals name="social_info_group_unread_notice_count">
+        <item quantity="one">%1$d avviso non letto</item>
+        <item quantity="many">%1$d avvisi non letti</item>
+        <item quantity="other">%1$d avvisi non letti</item>
+    </plurals>
     <string name="social_info_saved_to_inventory">Salvato nell\'inventario</string>
     <string name="social_info_set_tag">Imposta titolo</string>
     <string name="social_logs_author_incoming">In arrivo</string>

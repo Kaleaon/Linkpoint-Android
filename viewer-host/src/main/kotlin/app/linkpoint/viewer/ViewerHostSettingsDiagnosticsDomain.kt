@@ -23,6 +23,7 @@ import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.NotificationStatus
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.BeaconCategory
@@ -223,6 +224,7 @@ interface ViewerHostSettingsDiagnosticsDomain {
         trustOwnerPermanently: Boolean = false,
     )
     fun denyLovensePrompt(objectId: UUID)
+    fun addLovenseTrustedOwner(ownerId: UUID): Boolean
     fun revokeLovenseOwner(ownerId: UUID)
     fun setAvatarPhysicsDetail(detail: Float)
     fun setAvatarOverride(
@@ -239,7 +241,6 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun setExternalRoutineIntentEnabled(enabled: Boolean)
     fun syncAppFunctions(forcePushAll: Boolean = false)
     fun setMcpAccessScope(scopeMode: McpAccessScope)
-    fun setMcpLanEnabled(lan: Boolean)
     fun setMcpPublicEndpointUrl(url: String)
     fun setMcpRelayUrl(url: String)
     fun setMcpPort(port: Int)
@@ -344,6 +345,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
     private val prefs get() = runtime.prefs
     private val reduceMotionEnabled get() = runtime.reduceMotionEnabled
     private val rentLeaseStore get() = runtime.rentLeaseStore
+    private val tenantLeaseStore get() = runtime.tenantLeaseStore
     private val scope get() = runtime.scope
     private val session get() = runtime.session
     override val carModeMonitor: CarModeMonitor = CarModeMonitor(app)
@@ -357,7 +359,13 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
             doNotDisturb = session.doNotDisturb,
             notifyAppUpdates = host.notifyAppUpdates,
             freeSpaceProvider = runtime::queryFreeDiskBytesFor,
-            reclaimSpace = { bytesToFree -> caches.reclaimBytes(bytesToFree).bytesFreed },
+            reclaimSpace = { bytesToFree ->
+                val startEpoch = runtime.cacheTopologyEpoch.get()
+                caches.reclaimBytes(
+                    bytesToFree = bytesToFree,
+                    shouldAbort = { runtime.cacheTopologyEpoch.get() != startEpoch },
+                ).bytesFreed
+            },
             minFreeDiskBytesProvider = {
                 prefs.cacheMinFreeDiskMb.toLong().coerceAtLeast(0L) * AssetCacheManager.BYTES_PER_MIB
             },
@@ -471,6 +479,7 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         store = rentLeaseStore,
         scope = scope,
         ioDispatcher = runtime.persistenceIoDispatcher,
+        tenantStore = tenantLeaseStore,
     )
 
     override val avatarMarkColors = MutableStateFlow<Map<UUID, MiniMapMarkColor>>(emptyMap())
@@ -1059,6 +1068,19 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         session.lovense.denyPrompt(objectId)
     }
 
+    override fun addLovenseTrustedOwner(ownerId: UUID): Boolean {
+        with(host) {
+            if (ownerId == Messages.NULL_UUID) return false
+            val updated = lovenseConfig.value.copy(
+                trustedOwners = lovenseConfig.value.trustedOwners + ownerId,
+            ).normalized()
+            prefs.saveLovenseTrustedOwners(updated.trustedOwners)
+            lovenseConfig.value = updated
+            session.configureLovense(updated)
+            return true
+        }
+    }
+
     override fun revokeLovenseOwner(ownerId: UUID) {
         with(host) {
             val updatedTrusted = session.lovense.revokeOwner(ownerId)
@@ -1159,10 +1181,6 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
 
     override fun setMcpAccessScope(scopeMode: McpAccessScope) = with(host) {
         mcpController.setMcpAccessScope(scopeMode)
-    }
-
-    override fun setMcpLanEnabled(lan: Boolean) = with(host) {
-        mcpController.setMcpLanEnabled(lan)
     }
 
     override fun setMcpPublicEndpointUrl(url: String) = with(host) {

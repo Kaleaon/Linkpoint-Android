@@ -101,45 +101,23 @@ fun Prefs.updateCustomGrid(existingKey: String, updatedGrid: Grid): List<Grid> {
     return loadCustomGrids()
 }
 
-private fun Prefs.matchesScopedGridPrefKey(storedKey: String, scopes: Set<String>): Boolean {
+internal fun Prefs.matchesScopedGridPrefKey(storedKey: String, scopes: Set<String>): Boolean {
     if (scopes.isEmpty()) return false
-    return matchesFixedSuffixScopedKey(storedKey, "mute_raw_", scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, "mute_crc_", scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, "notifications_", scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, "cached_favorites_", scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, "avatar_hover_z_", scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, Prefs.KEY_MULTI_HUD_STATE_PREFIX, scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, Prefs.KEY_HUD_TAP_MACROS_PREFIX, scopes) ||
-        matchesFixedSuffixScopedKey(storedKey, Prefs.KEY_ROLEPLAY_PERSONAS_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, "ao_profile_", scopes) ||
-        matchesAccountScopedKey(storedKey, "asset_blacklist_v1_", scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_MEDIA_FILTER_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_OUTFIT_PINNED_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_PROTECTED_FOLDERS_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_VIP_FRIENDS_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_CONTACT_SETS_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_RECENT_PEOPLE_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_OUTFIT_METADATA_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_FAVORITES_ORDER_V1_PREFIX, scopes) ||
-        matchesAccountScopedKey(storedKey, Prefs.KEY_LINDEN_SPEND_GUARDRAILS_V1_PREFIX, scopes) ||
-        scopes.any { scope ->
-            storedKey == "recent_teleports_$scope" ||
-                storedKey == "avatar_overrides_v2_$scope" ||
-                storedKey == "${Prefs.KEY_CONTACTS_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_RLVA_TRUST_POLICY_V1_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_LOVENSE_TRUSTED_OWNERS_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_CHAT_TRANSLATION_AUTO_THREADS_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_UI_SOUND_CUSTOM_UUIDS_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_CHAT_AI_OPTOUT_THREADS_V1_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_GROUP_CHAT_MUTE_RULES_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_GROUP_NOTIFICATION_RULES_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_ACCOUNT_MATURITY_RATING_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_AUTOMATION_CUSTOM_ROUTINES_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_AUTOMATION_RULES_V2_PREFIX}$scope" ||
-                storedKey == "${Prefs.KEY_PARCEL_VENUE_PROFILES_V1_PREFIX}$scope"
+    if (PrefsKeyRegistry.GRID_FIXED_SUFFIX_PREFIXES.any { prefix ->
+            matchesFixedSuffixScopedKey(storedKey, prefix, scopes)
         }
+    ) {
+        return true
+    }
+    if (PrefsKeyRegistry.ACCOUNT_SCOPED_PREFIXES.any { prefix ->
+            matchesAccountScopedKey(storedKey, prefix, scopes)
+        }
+    ) {
+        return true
+    }
+    return PrefsKeyRegistry.GRID_SCOPED_PREFIXES.any { prefix ->
+        storedKey.startsWith(prefix) && storedKey.substring(prefix.length) in scopes
+    }
 }
 
 fun Prefs.removeCustomGrid(key: String): List<Grid> {
@@ -301,15 +279,121 @@ fun Prefs.saveContacts(
     }
 }
 
+/** Firestorm-compatible RLVa protocol support scoped to [accountScope] — strictly OFF by default. */
+fun Prefs.rlvaEnabledForAccount(accountScope: String): Boolean = readAccountScopedBoolean(
+    prefix = Prefs.KEY_RLVA_ENABLED_V1_PREFIX,
+    legacyKey = Prefs.KEY_RLVA_ENABLED_LEGACY,
+    accountScope = accountScope,
+    defaultValue = false,
+)
+
+fun Prefs.setRlvaEnabledForAccount(accountScope: String, enabled: Boolean) = writeAccountScopedBoolean(
+    prefix = Prefs.KEY_RLVA_ENABLED_V1_PREFIX,
+    legacyKey = Prefs.KEY_RLVA_ENABLED_LEGACY,
+    accountScope = accountScope,
+    value = enabled,
+)
+
 /** Firestorm-compatible RLVa protocol support — strictly OFF by default. */
 var Prefs.rlvaEnabled: Boolean
-    get() = sp.getBoolean("rlva_enabled", false)
-    set(v) = editPrefs { putBoolean("rlva_enabled", v) }
+    get() = rlvaEnabledForAccount(defaultAccountScope())
+    set(v) = setRlvaEnabledForAccount(defaultAccountScope(), v)
+
+/** Policy controlling which object owners may issue RLVa `@commands`, scoped to [accountScope]. */
+fun Prefs.rlvaOwnerVerificationModeForAccount(accountScope: String): RlvaOwnerVerificationMode = RlvaOwnerVerificationMode.fromKey(
+    readAccountScopedString(
+        prefix = Prefs.KEY_RLVA_OWNER_VERIFICATION_MODE_V1_PREFIX,
+        legacyKey = Prefs.KEY_RLVA_OWNER_VERIFICATION_MODE_LEGACY,
+        accountScope = accountScope,
+        defaultValue = null,
+    ),
+)
+
+fun Prefs.setRlvaOwnerVerificationModeForAccount(accountScope: String, mode: RlvaOwnerVerificationMode) = writeAccountScopedString(
+    prefix = Prefs.KEY_RLVA_OWNER_VERIFICATION_MODE_V1_PREFIX,
+    legacyKey = Prefs.KEY_RLVA_OWNER_VERIFICATION_MODE_LEGACY,
+    accountScope = accountScope,
+    value = mode.name,
+)
 
 /** Policy controlling which object owners may issue RLVa `@commands` (defaults to [RlvaOwnerVerificationMode.OWNER_ONLY]). */
 var Prefs.rlvaOwnerVerificationMode: RlvaOwnerVerificationMode
-    get() = RlvaOwnerVerificationMode.fromKey(sp.getString("rlva_owner_verification_mode", null))
-    set(v) = editPrefs { putString("rlva_owner_verification_mode", v.name) }
+    get() = rlvaOwnerVerificationModeForAccount(defaultAccountScope())
+    set(v) = setRlvaOwnerVerificationModeForAccount(defaultAccountScope(), v)
+
+/**
+ * Loads RLVa trusted owner UUIDs scoped to [accountScope], performing a one-time lazy migration
+ * from legacy grid-scoped (`rlva_trusted_owners_v2_<gridScope>`) or global (`rlva_trusted_owners`)
+ * keys into the first active account.
+ */
+fun Prefs.loadRlvaTrustedOwnersForAccount(
+    accountScope: String,
+    legacyGridScope: String? = activeGridCacheKey,
+): Set<UUID> {
+    val canonicalKey = accountScopedStorageKey(Prefs.KEY_RLVA_TRUSTED_OWNERS_V3_PREFIX, accountScope)
+    if (sp.contains(canonicalKey)) {
+        return decodeRlvaTrustedOwners(sp.getString(canonicalKey, null))
+    }
+    val legacyGridKey = legacyGridScope?.takeIf { it.isNotBlank() }?.let {
+        "${Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}${resolveGridScope(it)}"
+    }
+    if (legacyGridKey != null && sp.contains(legacyGridKey)) {
+        val decoded = decodeRlvaTrustedOwners(sp.getString(legacyGridKey, null))
+        editPrefs {
+            if (decoded.isNotEmpty()) {
+                putString(canonicalKey, encodeRlvaTrustedOwners(decoded))
+            }
+            remove(legacyGridKey)
+            if (sp.contains(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)) {
+                remove(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)
+            }
+        }
+        return decoded
+    }
+    if (sp.contains(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)) {
+        val decoded = decodeRlvaTrustedOwners(sp.getString(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY, null))
+        editPrefs {
+            if (decoded.isNotEmpty()) {
+                putString(canonicalKey, encodeRlvaTrustedOwners(decoded))
+            }
+            remove(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)
+        }
+        return decoded
+    }
+    return emptySet()
+}
+
+/** Saves RLVa trusted owner UUIDs scoped to [accountScope]. */
+fun Prefs.saveRlvaTrustedOwnersForAccount(
+    accountScope: String,
+    owners: Set<UUID>,
+    legacyGridScope: String? = activeGridCacheKey,
+) {
+    val canonicalKey = accountScopedStorageKey(Prefs.KEY_RLVA_TRUSTED_OWNERS_V3_PREFIX, accountScope)
+    val legacyGridKey = legacyGridScope?.takeIf { it.isNotBlank() }?.let {
+        "${Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX}${resolveGridScope(it)}"
+    }
+    val encoded = encodeRlvaTrustedOwners(owners)
+    editPrefs {
+        putString(canonicalKey, encoded)
+        if (legacyGridKey != null && sp.contains(legacyGridKey)) {
+            remove(legacyGridKey)
+        }
+        if (sp.contains(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)) {
+            remove(Prefs.KEY_RLVA_TRUSTED_OWNERS_LEGACY)
+        }
+    }
+}
+
+/** Resets RLVa settings for [accountScope] back to safe defaults (RLVa OFF, OWNER_ONLY, no trusted owners). */
+fun Prefs.resetRlvaSettingsForAccount(accountScope: String) {
+    val safeScope = ChatLogStore.sanitizeKey(accountScope)
+    editPrefs {
+        remove("${Prefs.KEY_RLVA_ENABLED_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_RLVA_OWNER_VERIFICATION_MODE_V1_PREFIX}$safeScope")
+        remove("${Prefs.KEY_RLVA_TRUSTED_OWNERS_V3_PREFIX}$safeScope")
+    }
+}
 
 fun Prefs.loadRlvaTrustedOwners(gridScope: String = activeGridCacheKey): Set<UUID> {
     val scope = resolveGridScope(gridScope)

@@ -143,7 +143,7 @@ internal fun MapInspectorSheet(
         val inspectorScrollState = rememberScrollState()
 
         ThemedSurface(
-            role = ThemedSurfaceRole.PANEL,
+            role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
             modifier = mod,
             shape = layout.topSheetShape(),
             containerColor = cs.surfaceContainerLow,
@@ -419,6 +419,7 @@ internal fun MapBookmarkDialog(
                 enabled = isConnected,
                 onClick = {
                     val pinned = bookmarkPinToFavorites
+                    val cleanName = PlacesUiLogic.sanitizeLandmarkName(bookmarkNameInput).ifEmpty { null }
                     var id: java.util.UUID? = null
                     if (runConnectedSessionAction(
                             session = host.session,
@@ -426,7 +427,7 @@ internal fun MapBookmarkDialog(
                             onDisconnected = { msg -> scope.launch { snack.showSnackbar(msg) } },
                         ) {
                             id = host.session.createLandmarkHere(
-                                customName = bookmarkNameInput,
+                                customName = cleanName,
                                 addToFavorites = pinned,
                             )
                         }
@@ -462,7 +463,7 @@ internal fun MapBookmarkDialog(
     ) {
         ThemedTextField(
             value = bookmarkNameInput,
-            onValueChange = { onBookmarkNameInputChange(it) },
+            onValueChange = { onBookmarkNameInputChange(it.take(PlacesUiLogic.MAX_LANDMARK_NAME_LENGTH)) },
             label = { Text(stringResource(R.string.world_map_bookmark_name_label)) },
             singleLine = true,
             modifier = Modifier

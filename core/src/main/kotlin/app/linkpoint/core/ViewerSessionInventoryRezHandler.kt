@@ -84,7 +84,7 @@ private fun ViewerSession.sendRezObjectPacket(
     if (!resolved.canOwnerCopy) {
         scheduleNoCopyRezReconcile(resolved)
     }
-    system("Rezzing ${resolved.name}…")
+    system(SystemChatReason.RezzingItem(resolved.name))
     return rayEnd
 }
 
@@ -136,12 +136,12 @@ internal fun ViewerSession.rezInventoryItemResultImpl(
         rayTargetId = rayTargetId,
         rayEndIsIntersection = rayEndIsIntersection,
     )
-    val detail = if (hasValidTarget) {
-        "Rezzed ${resolved.name} in world"
-    } else {
-        "Rezzed ${resolved.name} in front of avatar"
-    }
-    return OutfitActionResult.Success(itemCount = 1, detail = detail)
+    val rezReason = SystemChatReason.RezzedItemInWorld(resolved.name, atTargetPosition = hasValidTarget)
+    return OutfitActionResult.Success(
+        itemCount = 1,
+        detail = rezReason.toDiagnosticEnglish(),
+        systemReason = rezReason,
+    )
 }
 
 /**
@@ -217,7 +217,7 @@ private fun ViewerSession.sendRezRestoreToWorldPacket(resolved: InventoryItem) {
     if (!resolved.canOwnerCopy) {
         scheduleNoCopyRezReconcile(resolved)
     }
-    system("Restoring ${resolved.name} to last position…")
+    system(SystemChatReason.RestoringItemToLastPosition(resolved.name))
 }
 
 /**
@@ -257,9 +257,11 @@ internal fun ViewerSession.restoreInventoryItemToWorldResultImpl(
         return OutfitActionResult.Failed(msg)
     }
     sendRezRestoreToWorldPacket(resolved)
+    val restoreReason = SystemChatReason.RestoredItemToLastPosition(resolved.name)
     OutfitActionResult.Success(
         itemCount = 1,
-        detail = "Restored ${resolved.name} to last position",
+        detail = restoreReason.toDiagnosticEnglish(),
+        systemReason = restoreReason,
     )
 }
 

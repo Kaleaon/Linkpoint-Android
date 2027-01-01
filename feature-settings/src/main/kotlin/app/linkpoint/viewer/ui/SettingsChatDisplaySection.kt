@@ -36,12 +36,15 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.chatFontSize
 import app.linkpoint.viewer.chatTextColors
+import app.linkpoint.viewer.clockDisplayMode
 import app.linkpoint.viewer.data.ChatColorSource
 import app.linkpoint.viewer.data.ChatDisplayPrefs
 import app.linkpoint.viewer.data.ChatFontSize
+import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.resetChatTextColors
 import app.linkpoint.viewer.setChatFontSize
 import app.linkpoint.viewer.setChatTextColor
+import app.linkpoint.viewer.setClockDisplayMode
 import app.linkpoint.viewer.setShowChatTimestampSeconds
 import app.linkpoint.viewer.setShowChatTimestamps
 import app.linkpoint.viewer.setShowGroupChatInLocalChat
@@ -84,6 +87,13 @@ fun chatFontSizeLabel(size: ChatFontSize): String = when (size) {
 }
 
 @Composable
+fun clockDisplayModeLabel(mode: ClockDisplayMode): String = when (mode) {
+    ClockDisplayMode.LOCAL -> stringResource(FeatureSettingsR.string.settings_clock_display_mode_local)
+    ClockDisplayMode.SLT -> stringResource(FeatureSettingsR.string.settings_clock_display_mode_slt)
+    ClockDisplayMode.BOTH -> stringResource(FeatureSettingsR.string.settings_clock_display_mode_both)
+}
+
+@Composable
 fun chatColorSourceLabel(source: ChatColorSource): String = when (source) {
     ChatColorSource.OWN -> stringResource(FeatureSettingsR.string.settings_chat_text_colors_source_own)
     ChatColorSource.OTHERS -> stringResource(FeatureSettingsR.string.settings_chat_text_colors_source_others)
@@ -110,6 +120,7 @@ fun SettingsChatDisplaySection(
     val dyslexiaReadingModeEnabled by host.dyslexiaReadingModeEnabled.collectAsStateWithLifecycle()
     val showChatTimestamps by host.showChatTimestamps.collectAsStateWithLifecycle()
     val showChatTimestampSeconds by host.showChatTimestampSeconds.collectAsStateWithLifecycle()
+    val clockDisplayMode by host.clockDisplayMode.collectAsStateWithLifecycle()
     val showImsInLocalChat by host.showImsInLocalChat.collectAsStateWithLifecycle()
     val showGroupChatInLocalChat by host.showGroupChatInLocalChat.collectAsStateWithLifecycle()
     val chatTextColors by host.chatTextColors.collectAsStateWithLifecycle()
@@ -124,13 +135,14 @@ fun SettingsChatDisplaySection(
     val previewTimestampMs = remember(zoneId) {
         ZonedDateTime.of(2026, 1, 15, 14, 22, 8, 0, zoneId).toInstant().toEpochMilli()
     }
-    val previewTime = remember(previewTimestampMs, showChatTimestamps, showChatTimestampSeconds, zoneId, locale) {
+    val previewTime = remember(previewTimestampMs, showChatTimestamps, showChatTimestampSeconds, clockDisplayMode, zoneId, locale) {
         formatChatTimestamp(
             timestampMs = previewTimestampMs,
             showTimestamps = showChatTimestamps,
             showSeconds = showChatTimestampSeconds,
             zoneId = zoneId,
             locale = locale,
+            clockDisplayMode = clockDisplayMode,
         )
     }
 
@@ -176,6 +188,24 @@ fun SettingsChatDisplaySection(
         enabled = showChatTimestamps,
         modifier = Modifier.testTag("settings_show_chat_timestamp_seconds_toggle"),
     )
+    Text(
+        text = stringResource(FeatureSettingsR.string.settings_clock_display_mode_label),
+        style = MaterialTheme.typography.labelLarge,
+        color = cs.onSurface,
+    )
+    ThemedRadioChipGroup(
+        horizontalSpacing = look.densityTokens.listSpacing,
+        verticalSpacing = look.densityTokens.compactSpacing,
+    ) {
+        for (mode in ClockDisplayMode.entries) {
+            RadioChip(
+                selected = clockDisplayMode == mode,
+                onClick = { host.setClockDisplayMode(mode) },
+                label = { Text(clockDisplayModeLabel(mode)) },
+                modifier = Modifier.testTag("settings_clock_display_mode_${mode.storageKey}"),
+            )
+        }
+    }
     ThemedSwitchRow(
         title = stringResource(FeatureSettingsR.string.settings_show_ims_in_local_chat_title),
         summary = stringResource(FeatureSettingsR.string.settings_show_ims_in_local_chat_summary),

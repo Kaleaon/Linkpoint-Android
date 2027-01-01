@@ -150,6 +150,20 @@ internal fun WorldRendererFrameLoopDelegate.dispatchPostFrameVideoRecorder(
                     }
                 }
                 trigger
+            } else if (activeRecorder.isTimelapseActive) {
+                val liveTimelapseDecision = evaluateTimelapseRecordingPolicy()
+                VideoRecordingPolicy.evaluateActiveTimelapseStopReason(
+                    decision = liveTimelapseDecision,
+                    activeMaxEncodedOutputDurationMs = activeRecorder.activeMaxDurationMs,
+                    encodedOutputDurationMs = activeRecorder.currentEncodedOutputDurationMs(),
+                    availableStorageBytes = sampledFreeBytes,
+                    isSevereThermal = powerState.isSevereThermal,
+                    lowStorageStopFloorBytes = activeRecorder.activeLowStorageStopFloorBytes,
+                    activeResolution = activeRecorder.activeResolution.toPolicyCap(),
+                    activeBitrateBps = activeRecorder.activeBitrateBps,
+                    writtenTempFileBytes = activeRecorder.currentWrittenTempFileBytes(),
+                    activeMaxTempFileBytes = activeRecorder.activeMaxTempFileBytes,
+                )
             } else {
                 val liveDecision = evaluateVideoRecordingPolicy()
                 VideoRecordingPolicy.evaluateActiveStopReason(
@@ -276,6 +290,8 @@ internal fun WorldRendererFrameLoopDelegate.renderExternalOnlyFrame(
             framePacing.lastRenderedFrameNanos = frameTimeNanos
             val dt = if (lastFrame == 0L) 0.016f else ((frameTimeNanos - lastFrame) / 1e9f).coerceIn(0f, 0.1f)
             lastFrame = frameTimeNanos
+            var deferredAspectSnapshotRequest: PendingHiResSnapshotRequest? = null
+            var deferredAspectSnapshotPrepared: PreparedOffscreenFrame? = null
             WorldFrameTrace.frame {
                 try {
                     update(dt, frameTimeNanos)
@@ -322,7 +338,12 @@ internal fun WorldRendererFrameLoopDelegate.renderExternalOnlyFrame(
                     }
                     val hiResSnapshotRequest = pendingHiResSnapshotCapture.getAndSet(null)
                     if (hiResSnapshotRequest != null) {
-                        executeOffscreenHiResSnapshotPass(hiResSnapshotRequest)
+                        if (needsIsolatedAspectSnapshotRefresh(hiResSnapshotRequest, extW, extH)) {
+                            deferredAspectSnapshotRequest = hiResSnapshotRequest
+                            deferredAspectSnapshotPrepared = preparedOffscreen
+                        } else {
+                            executeOffscreenHiResSnapshotPass(hiResSnapshotRequest)
+                        }
                     }
                 } finally {
                     val swapStartNs = System.nanoTime()
@@ -369,7 +390,7 @@ internal fun WorldRendererFrameLoopDelegate.renderExternalOnlyFrame(
             } else {
                 externalFreshGpuNanos
             }
-            if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
+            if ((!firstFrameGate.hasCompleted || regionFirstFrameGate.isArmed) && !useNativeCompletionCallback) {
                 val _ = mainHandler.post(firstFrameCompletedRunnable)
             }
             val cpuWorkNanos = computeFilamentPrimaryCpuWorkNanos(
@@ -383,6 +404,18 @@ internal fun WorldRendererFrameLoopDelegate.renderExternalOnlyFrame(
                 displayAspect = extAspect,
                 frameTimeNanos = frameTimeNanos,
             )
+            val aspectSnapshotReq = deferredAspectSnapshotRequest
+            val aspectSnapshotPrepared = deferredAspectSnapshotPrepared
+            if (aspectSnapshotReq != null && aspectSnapshotPrepared != null) {
+                executeIsolatedAspectOffscreenHiResSnapshotPass(
+                    request = aspectSnapshotReq,
+                    liveWidth = extW,
+                    liveHeight = extH,
+                    liveAspect = extAspect,
+                    prepared = aspectSnapshotPrepared,
+                    frameTimeNanos = frameTimeNanos,
+                )
+            }
             completePostFrameDeferredDestruction()
             val frameResult = framePacing.recordRenderedFrame(
                 frameTimeNanos = frameTimeNanos,

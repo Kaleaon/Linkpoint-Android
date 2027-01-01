@@ -1172,7 +1172,7 @@ class LocalUiSoundsTest {
             notificationToneProvider = { ch -> tones[ch] },
             customTonePlayerFactory = { FakeUiCustomTonePlayer().also { createdPlayers += it } },
             soundAssetPlayer = object : UiSoundAssetPlayer {
-                override fun preload(soundIds: Collection<UUID>) = Unit
+                override fun preload(soundIds: Collection<UUID>): List<UUID> = soundIds.toList()
 
                 override fun isAssetReady(soundId: UUID): Boolean = true
 

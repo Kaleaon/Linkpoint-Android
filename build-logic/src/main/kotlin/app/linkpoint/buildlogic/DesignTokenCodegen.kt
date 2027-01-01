@@ -124,7 +124,17 @@ object DesignTokenCodegen {
 
     private val validShadowPolicies = setOf("NONE", "BEVEL", "ELEVATED")
     private val validDesktopHeaderStyles =
-        setOf("STANDARD", "GEOMETRIC_STEPPED", "RULE", "GLASS", "TERMINAL_BAR", "LCARS_ELBOW", "FLAT", "EDITORIAL")
+        setOf(
+            "STANDARD",
+            "GEOMETRIC_STEPPED",
+            "RULE",
+            "GLASS",
+            "TERMINAL_BAR",
+            "LCARS_ELBOW",
+            "FLAT",
+            "EDITORIAL",
+            "STARGATE_TACTICAL",
+        )
     private val validDesktopCornerStyles = setOf("ROUNDED", "SHARP", "PILL", "QUIET")
     private val validDesktopTextTransforms = setOf("UPPERCASE", "NONE", "LOWERCASE")
     private val validDesktopDockAlignments = setOf("LEFT", "CENTER", "RIGHT")
@@ -261,6 +271,64 @@ object DesignTokenCodegen {
         appendLine("$indent),")
     }
 
+    private fun StringBuilder.appendStargateTelemetry(
+        indent: String,
+        telemetry: Map<String, Any?>,
+        ownerLabel: String,
+    ) {
+        fun reqInt(key: String): Int = requireNotNull((telemetry[key] as? Number)?.toInt()) {
+            "Missing integer '$ownerLabel.stargateTelemetry.$key' in canonical-tokens.json"
+        }
+        fun reqDp(key: String): String = formatDp(
+            requireNotNull(telemetry[key] as? Number) {
+                "Missing dp number '$ownerLabel.stargateTelemetry.$key' in canonical-tokens.json"
+            },
+        )
+        fun reqFloat(key: String): String = formatFloat(
+            requireNotNull(telemetry[key] as? Number) {
+                "Missing float number '$ownerLabel.stargateTelemetry.$key' in canonical-tokens.json"
+            },
+        )
+        appendLine("${indent}chevronCount = ${reqInt("chevronCount")},")
+        appendLine("${indent}chevronNarrowWidthThreshold = ${reqDp("chevronNarrowWidthThresholdDp")},")
+        appendLine("${indent}chevronFullPreferredGap = ${reqDp("chevronFullPreferredGapDp")},")
+        appendLine("${indent}chevronNarrowMinGap = ${reqDp("chevronNarrowMinGapDp")},")
+        appendLine("${indent}chevronNarrowMaxGap = ${reqDp("chevronNarrowMaxGapDp")},")
+        appendLine("${indent}chevronTipMaxWidthRatio = ${reqFloat("chevronTipMaxWidthRatio")},")
+        appendLine("${indent}chevronTipMaxHeightRatio = ${reqFloat("chevronTipMaxHeightRatio")},")
+        appendLine("${indent}chevronMaxTip = ${reqDp("chevronMaxTipDp")},")
+        appendLine("${indent}chevronMinStripHeight = ${reqDp("chevronMinStripHeightDp")},")
+        appendLine("${indent}chevronAccentPreferredGap = ${reqDp("chevronAccentPreferredGapDp")},")
+        appendLine("${indent}chevronAccentMaxTip = ${reqDp("chevronAccentMaxTipDp")},")
+        appendLine("${indent}chevronAccentTipMaxWidthRatio = ${reqFloat("chevronAccentTipMaxWidthRatio")},")
+        appendLine("${indent}notchCount = ${reqInt("notchCount")},")
+        appendLine("${indent}notchMinSurfaceWidth = ${reqDp("notchMinSurfaceWidthDp")},")
+        appendLine("${indent}notchMinSurfaceHeight = ${reqDp("notchMinSurfaceHeightDp")},")
+        appendLine("${indent}notchWidth = ${reqDp("notchWidthDp")},")
+        appendLine("${indent}notchHeight = ${reqDp("notchHeightDp")},")
+        appendLine("${indent}notchGap = ${reqDp("notchGapDp")},")
+        appendLine("${indent}notchTipInset = ${reqDp("notchTipInsetDp")},")
+        appendLine("${indent}notchCenterAlpha = ${reqFloat("notchCenterAlpha")},")
+        appendLine("${indent}notchSideAlpha = ${reqFloat("notchSideAlpha")},")
+        appendLine("${indent}headerCompactInlineMinWidth = ${reqDp("headerCompactInlineMinWidthDp")},")
+        appendLine("${indent}headerCompactInlineWideWidth = ${reqDp("headerCompactInlineWideWidthDp")},")
+        appendLine("${indent}headerCompactInlineStripWideWidth = ${reqDp("headerCompactInlineStripWideWidthDp")},")
+        appendLine("${indent}headerCompactInlineStripCompactWidth = ${reqDp("headerCompactInlineStripCompactWidthDp")},")
+        appendLine("${indent}headerCompactInlineStripHeight = ${reqDp("headerCompactInlineStripHeightDp")},")
+        appendLine("${indent}headerCompactInlineReadoutMaxWidth = ${reqDp("headerCompactInlineReadoutMaxWidthDp")},")
+        appendLine("${indent}headerCompactHairlineStripMaxWidth = ${reqDp("headerCompactHairlineStripMaxWidthDp")},")
+        appendLine("${indent}headerCompactHairlineStripHeight = ${reqDp("headerCompactHairlineStripHeightDp")},")
+        appendLine("${indent}headerFullStripMaxWidth = ${reqDp("headerFullStripMaxWidthDp")},")
+        appendLine("${indent}headerFullStripHeight = ${reqDp("headerFullStripHeightDp")},")
+        appendLine("${indent}desktopMenuStripWideWidth = ${reqDp("desktopMenuStripWideWidthDp")},")
+        appendLine("${indent}desktopMenuReadoutBreakpoint = ${reqDp("desktopMenuReadoutBreakpointDp")},")
+        appendLine("${indent}desktopMenuMediumBreakpoint = ${reqDp("desktopMenuMediumBreakpointDp")},")
+        appendLine("${indent}desktopMenuStripMinBreakpoint = ${reqDp("desktopMenuStripMinBreakpointDp")},")
+        appendLine("${indent}desktopMenuStripMediumWidth = ${reqDp("desktopMenuStripMediumWidthDp")},")
+        appendLine("${indent}desktopMenuStripCompactWidth = ${reqDp("desktopMenuStripCompactWidthDp")},")
+        appendLine("${indent}desktopMenuReadoutMaxWidth = ${reqDp("desktopMenuReadoutMaxWidthDp")},")
+    }
+
     private val validFontTokens =
         setOf(
             "ANTONIO",
@@ -290,19 +358,33 @@ object DesignTokenCodegen {
                 is Long -> rawSchemaVersion.toInt()
                 else -> null
             }
-        require(schemaVersion == 6) {
-            "Unsupported canonical-tokens.json schemaVersion '$rawSchemaVersion' (expected 6). " +
+        require(schemaVersion == 7) {
+            "Unsupported canonical-tokens.json schemaVersion '$rawSchemaVersion' (expected 7). " +
                 "Re-export canonical-tokens.json using linkpoint-design/scripts/export-android-tokens.mjs " +
-                "(schema v6)."
+                "(schema v7)."
         }
         val defaultDesktopAdaptation =
             requireNotNull(parsed["desktopAdaptation"] as? Map<String, Any?>) {
-                "Missing required top-level 'desktopAdaptation' block in canonical-tokens.json (schema v6)."
+                "Missing required top-level 'desktopAdaptation' block in canonical-tokens.json (schema v7)."
+            }
+        val motionContracts =
+            requireNotNull(parsed["motionContracts"] as? Map<String, Any?>) {
+                "Missing required top-level 'motionContracts' block in canonical-tokens.json (schema v7)."
             }
         val layouts = parsed["layouts"] as List<Map<String, Any?>>
         val palettes = parsed["palettes"] as List<Map<String, Any?>>
         val layoutAliases = parsed["layoutAliases"] as Map<String, String>
         val paletteAliases = parsed["paletteAliases"] as Map<String, String>
+        val densityTokens = parsed["densityTokens"] as? Map<String, Any?>
+        val tactileBevel = parsed["tactileBevel"] as? Map<String, Any?>
+        if (schemaVersion == 7) {
+            requireNotNull(densityTokens) {
+                "Missing required top-level 'densityTokens' block in canonical-tokens.json (schema v7)."
+            }
+            requireNotNull(tactileBevel) {
+                "Missing required top-level 'tactileBevel' block in canonical-tokens.json (schema v7)."
+            }
+        }
 
         val paletteFiles = renderPalettesByFamily(palettes, paletteAliases)
         return buildMap {
@@ -310,9 +392,245 @@ object DesignTokenCodegen {
                 "GeneratedCanonicalLayoutPacks.kt",
                 renderLayoutPacks(layouts, layoutAliases, defaultDesktopAdaptation, onWarning),
             )
+            put(
+                "GeneratedCanonicalMotionTokens.kt",
+                renderMotionTokens(motionContracts),
+            )
             putAll(paletteFiles)
             put("GeneratedWearDesignTokens.kt", renderWearTokens(palettes, paletteAliases))
+            if (densityTokens != null && tactileBevel != null) {
+                put(
+                    "GeneratedCanonicalDensityAndBevelTokens.kt",
+                    renderDensityAndBevelTokens(densityTokens, tactileBevel),
+                )
+            }
         }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun renderDensityAndBevelTokens(
+        densityTokens: Map<String, Any?>,
+        tactileBevel: Map<String, Any?>,
+    ): String = buildString {
+        val minTouchTarget = formatDp(densityTokens["minTouchTarget"] as Number)
+        val compactGapClamp = densityTokens["compactGapClamp"] as Map<String, Any?>
+        val compactGapMin = formatDp(compactGapClamp["min"] as Number)
+        val compactGapMax = formatDp(compactGapClamp["max"] as Number)
+        val tiers = densityTokens["tiers"] as Map<String, Map<String, Any?>>
+        val layoutOverrides = densityTokens["layoutOverrides"] as Map<String, Map<String, Any?>>
+        val swiss = layoutOverrides.getValue("SWISS_GRID")
+        val frutiger = layoutOverrides.getValue("FRUTIGER_AERO")
+        val terminal = layoutOverrides.getValue("BOTTOM_TERMINAL")
+
+        val raised = tactileBevel["raised"] as Map<String, Map<String, Any?>>
+        val sunken = tactileBevel["sunken"] as Map<String, Map<String, Any?>>
+        val raisedLight = raised.getValue("light")
+        val raisedDark = raised.getValue("dark")
+        val sunkenLight = sunken.getValue("light")
+        val sunkenDark = sunken.getValue("dark")
+
+        appendLine(
+            "// AUTO-GENERATED by :app:generateDesignTokens from " +
+                "app/src/main/design-tokens/canonical-tokens.json.",
+        )
+        appendLine("// Do not edit by hand. Run `./gradlew :app:generateDesignTokens` to regenerate.")
+        appendLine("package app.linkpoint.viewer.theme")
+        appendLine()
+        appendLine("import androidx.compose.ui.unit.Dp")
+        appendLine("import androidx.compose.ui.unit.dp")
+        appendLine()
+        appendLine("/**")
+        appendLine(" * Immutable canonical density and tactile bevel token tables generated from")
+        appendLine(" * `linkpoint-design` canonical token schema v7.")
+        appendLine(" */")
+        appendLine("object GeneratedCanonicalDensityAndBevelTokens {")
+        appendLine("    val MIN_TOUCH_TARGET: Dp = $minTouchTarget")
+        appendLine("    val COMPACT_GAP_MIN: Dp = $compactGapMin")
+        appendLine("    val COMPACT_GAP_MAX: Dp = $compactGapMax")
+        appendLine()
+
+        for (tierName in listOf("COMPACT", "STANDARD", "COMFORTABLE")) {
+            val tier = tiers.getValue(tierName)
+            appendLine("    val $tierName: ResolvedDensityTokens = ResolvedDensityTokens(")
+            appendLine("        densityProfile = DensityProfile.$tierName,")
+            appendLine("        controlHorizontalPadding = ${formatDp(tier["controlHorizontalPadding"] as Number)},")
+            appendLine("        controlVerticalPadding = ${formatDp(tier["controlVerticalPadding"] as Number)},")
+            appendLine("        textButtonHorizontalPadding = ${formatDp(tier["textButtonHorizontalPadding"] as Number)},")
+            appendLine("        menuItemHorizontalPadding = ${formatDp(tier["menuItemHorizontalPadding"] as Number)},")
+            appendLine("        menuItemVerticalPadding = ${formatDp(tier["menuItemVerticalPadding"] as Number)},")
+            appendLine("        rowVerticalPadding = ${formatDp(tier["rowVerticalPadding"] as Number)},")
+            appendLine("        microSpacing = ${formatDp(tier["microSpacing"] as Number)},")
+            appendLine("        compactSpacing = ${formatDp(tier["compactSpacing"] as Number)},")
+            appendLine("        listSpacing = ${formatDp(tier["listSpacing"] as Number)},")
+            appendLine("        screenPadding = ${formatDp(tier["screenPadding"] as Number)},")
+            appendLine("        cardPadding = ${formatDp(tier["cardPadding"] as Number)},")
+            appendLine("        sectionSpacing = ${formatDp(tier["sectionSpacing"] as Number)},")
+            appendLine("        minTouchTarget = ${formatDp(tier["minTouchTarget"] as Number)},")
+            appendLine("        hudChipHorizontalPadding = ${formatDp(tier["hudChipHorizontalPadding"] as Number)},")
+            appendLine("        hudChipIconGap = ${formatDp(tier["hudChipIconGap"] as Number)},")
+            appendLine("    )")
+            appendLine()
+        }
+
+        appendLine("    fun densityTokensFor(profile: DensityProfile): ResolvedDensityTokens = when (profile) {")
+        appendLine("        DensityProfile.COMPACT -> COMPACT")
+        appendLine("        DensityProfile.STANDARD -> STANDARD")
+        appendLine("        DensityProfile.COMFORTABLE -> COMFORTABLE")
+        appendLine("    }")
+        appendLine()
+        appendLine("    object SwissGridOverride {")
+        appendLine("        val rowVerticalPadding: Dp = ${formatDp(swiss["rowVerticalPadding"] as Number)}")
+        appendLine("        val microSpacing: Dp = ${formatDp(swiss["microSpacing"] as Number)}")
+        appendLine("        val compactSpacing: Dp = ${formatDp(swiss["compactSpacing"] as Number)}")
+        appendLine("        val listSpacing: Dp = ${formatDp(swiss["listSpacing"] as Number)}")
+        appendLine("        val screenPadding: Dp = ${formatDp(swiss["screenPadding"] as Number)}")
+        appendLine("        val cardPadding: Dp = ${formatDp(swiss["cardPadding"] as Number)}")
+        appendLine("        val sectionSpacing: Dp = ${formatDp(swiss["sectionSpacing"] as Number)}")
+        appendLine("    }")
+        appendLine()
+        appendLine("    object FrutigerAeroOverride {")
+        appendLine("        val microSpacing: Dp = ${formatDp(frutiger["microSpacing"] as Number)}")
+        appendLine("        val compactSpacing: Dp = ${formatDp(frutiger["compactSpacing"] as Number)}")
+        appendLine(
+            "        const val INHERIT_LIST_SPACING_FROM_GAP: Boolean = " +
+                "${frutiger["inheritListSpacingFromGap"] as Boolean}",
+        )
+        appendLine(
+            "        const val INHERIT_SCREEN_AND_CARD_PADDING_FROM_SPACING_UNIT: Boolean = " +
+                "${frutiger["inheritScreenAndCardPaddingFromSpacingUnit"] as Boolean}",
+        )
+        appendLine("    }")
+        appendLine()
+        appendLine("    object BottomTerminalOverride {")
+        appendLine("        val microSpacing: Dp = ${formatDp(terminal["microSpacing"] as Number)}")
+        appendLine("        val compactSpacing: Dp = ${formatDp(terminal["compactSpacing"] as Number)}")
+        appendLine(
+            "        const val INHERIT_LIST_SPACING_FROM_GAP: Boolean = " +
+                "${terminal["inheritListSpacingFromGap"] as Boolean}",
+        )
+        appendLine("    }")
+        appendLine()
+        appendLine("    object TactileBevel {")
+        appendLine("        const val DISABLED_ALPHA_SCALE: Float = ${formatFloat(tactileBevel["disabledAlphaScale"] as Number)}")
+        appendLine("        const val HIGH_CONTRAST_ALPHA_SCALE: Float = ${formatFloat(tactileBevel["highContrastAlphaScale"] as Number)}")
+        appendLine("        val NORMAL_RIM_WIDTH: Dp = ${formatDp(tactileBevel["normalRimWidth"] as Number)}")
+        appendLine("        val HIGH_CONTRAST_RIM_WIDTH_FLOOR: Dp = ${formatDp(tactileBevel["highContrastRimWidthFloor"] as Number)}")
+        appendLine()
+        appendLine("        const val RAISED_LIGHT_TOP_SHEEN: Float = ${formatFloat(raisedLight["topSheen"] as Number)}")
+        appendLine("        const val RAISED_LIGHT_BOTTOM_SHEEN: Float = ${formatFloat(raisedLight["bottomSheen"] as Number)}")
+        appendLine("        const val RAISED_LIGHT_TOP_ARC: Float = ${formatFloat(raisedLight["topArc"] as Number)}")
+        appendLine("        const val RAISED_LIGHT_BOTTOM_ARC: Float = ${formatFloat(raisedLight["bottomArc"] as Number)}")
+        appendLine()
+        appendLine("        const val RAISED_DARK_TOP_SHEEN: Float = ${formatFloat(raisedDark["topSheen"] as Number)}")
+        appendLine("        const val RAISED_DARK_BOTTOM_SHEEN: Float = ${formatFloat(raisedDark["bottomSheen"] as Number)}")
+        appendLine("        const val RAISED_DARK_TOP_ARC: Float = ${formatFloat(raisedDark["topArc"] as Number)}")
+        appendLine("        const val RAISED_DARK_BOTTOM_ARC: Float = ${formatFloat(raisedDark["bottomArc"] as Number)}")
+        appendLine()
+        appendLine("        const val SUNKEN_LIGHT_TOP_SHEEN: Float = ${formatFloat(sunkenLight["topSheen"] as Number)}")
+        appendLine("        const val SUNKEN_LIGHT_BOTTOM_SHEEN: Float = ${formatFloat(sunkenLight["bottomSheen"] as Number)}")
+        appendLine("        const val SUNKEN_LIGHT_TOP_ARC: Float = ${formatFloat(sunkenLight["topArc"] as Number)}")
+        appendLine("        const val SUNKEN_LIGHT_BOTTOM_ARC: Float = ${formatFloat(sunkenLight["bottomArc"] as Number)}")
+        appendLine()
+        appendLine("        const val SUNKEN_DARK_TOP_SHEEN: Float = ${formatFloat(sunkenDark["topSheen"] as Number)}")
+        appendLine("        const val SUNKEN_DARK_BOTTOM_SHEEN: Float = ${formatFloat(sunkenDark["bottomSheen"] as Number)}")
+        appendLine("        const val SUNKEN_DARK_TOP_ARC: Float = ${formatFloat(sunkenDark["topArc"] as Number)}")
+        appendLine("        const val SUNKEN_DARK_BOTTOM_ARC: Float = ${formatFloat(sunkenDark["bottomArc"] as Number)}")
+        appendLine("    }")
+        appendLine("}")
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun renderMotionTokens(motionContracts: Map<String, Any?>): String = buildString {
+        val contractId = escapeKotlinString(motionContracts["id"] as String)
+        val contractSchemaVersion = (motionContracts["schemaVersion"] as Number).toInt()
+        val profiles =
+            requireNotNull(motionContracts["profiles"] as? Map<String, Any?>) {
+                "Missing 'profiles' in motionContracts."
+            }
+        val reducedMotionPolicy =
+            requireNotNull(motionContracts["reducedMotionPolicy"] as? Map<String, Any?>) {
+                "Missing 'reducedMotionPolicy' in motionContracts."
+            }
+
+        fun reqProfile(name: String): Map<String, Any?> = requireNotNull(profiles[name] as? Map<String, Any?>) {
+            "Missing motion profile '$name' in motionContracts.profiles."
+        }
+
+        fun appendCurveConsts(
+            prefix: String,
+            tuple: List<Any?>,
+        ) {
+            require(tuple.size == 4) { "Expected 4-number cubic-bezier tuple for $prefix, got ${tuple.size}" }
+            val labels = listOf("A", "B", "C", "D")
+            for (i in 0..3) {
+                appendLine("    const val ${prefix}_${labels[i]}: Float = ${formatFloat(tuple[i] as Number)}")
+            }
+        }
+
+        appendLine(
+            "// AUTO-GENERATED by :app:generateDesignTokens from " +
+                "app/src/main/design-tokens/canonical-tokens.json.",
+        )
+        appendLine("// Do not edit by hand. Run `./gradlew :app:generateDesignTokens` to regenerate.")
+        appendLine("package app.linkpoint.viewer.theme")
+        appendLine()
+        appendLine(
+            "/** Immutable canonical motion tokens generated from linkpoint-design docs/motion-contracts.v1.json. */",
+        )
+        appendLine("object CanonicalMotionTokens {")
+        appendLine("    const val CONTRACT_ID: String = \"$contractId\"")
+        appendLine("    const val SCHEMA_VERSION: Int = $contractSchemaVersion")
+        appendLine()
+
+        for (profileName in listOf("STANDARD", "EXPRESSIVE", "REDUCED")) {
+            val profile = reqProfile(profileName)
+            val curves = profile["curves"] as Map<String, Any?>
+            val spring = profile["spring"] as Map<String, Any?>
+            appendLine("    const val ${profileName}_SETTLE_DURATION_MS: Int = ${(profile["settleMs"] as Number).toInt()}")
+            appendLine("    const val ${profileName}_PRESS_DURATION_MS: Int = ${(profile["pressMs"] as Number).toInt()}")
+            appendLine("    const val ${profileName}_REFLOW_DURATION_MS: Int = ${(profile["reflowMs"] as Number).toInt()}")
+            appendLine(
+                "    const val ${profileName}_TOGGLE_SLIDE_DURATION_MS: Int = " +
+                    "${(profile["toggleSlideMs"] as Number).toInt()}",
+            )
+            appendLine("    const val ${profileName}_OVERLAY_DURATION_MS: Int = ${(profile["overlayMs"] as Number).toInt()}")
+            appendCurveConsts("${profileName}_SETTLE_CURVE", curves["settle"] as List<Any?>)
+            appendCurveConsts("${profileName}_PRESS_CURVE", curves["press"] as List<Any?>)
+            appendCurveConsts("${profileName}_REFLOW_CURVE", curves["reflow"] as List<Any?>)
+            appendCurveConsts("${profileName}_TOGGLE_SLIDE_CURVE", curves["toggleSlide"] as List<Any?>)
+            appendCurveConsts("${profileName}_OVERLAY_CURVE", curves["overlay"] as List<Any?>)
+            appendLine("    const val ${profileName}_SPRING_ENABLED: Boolean = ${spring["enabled"] as Boolean}")
+            appendLine(
+                "    const val ${profileName}_SPRING_DAMPING_RATIO: Float = " +
+                    formatFloat(spring["dampingRatio"] as Number),
+            )
+            appendLine(
+                "    const val ${profileName}_SPRING_STIFFNESS: Float = " +
+                    formatFloat(spring["stiffness"] as Number),
+            )
+            appendLine()
+        }
+
+        for (ruleKey in listOf("imperative", "spatial", "infinite")) {
+            val rule = reducedMotionPolicy[ruleKey] as Map<String, Any?>
+            val upper = ruleKey.uppercase()
+            appendLine("    const val REDUCED_POLICY_${upper}_MODE: String = \"${escapeKotlinString(rule["mode"] as String)}\"")
+            appendLine(
+                "    const val REDUCED_POLICY_${upper}_DURATION_MS: Int = " +
+                    "${(rule["durationMs"] as Number).toInt()}",
+            )
+        }
+        val overlayRule = reducedMotionPolicy["overlay"] as Map<String, Any?>
+        appendLine(
+            "    const val REDUCED_POLICY_OVERLAY_MODE: String = " +
+                "\"${escapeKotlinString(overlayRule["mode"] as String)}\"",
+        )
+        appendLine(
+            "    const val REDUCED_POLICY_OVERLAY_DURATION_MS: Int = " +
+                "${(overlayRule["durationMs"] as Number).toInt()}",
+        )
+        appendCurveConsts("REDUCED_POLICY_OVERLAY_CURVE", overlayRule["curve"] as List<Any?>)
+        appendLine("}")
     }
 
     private val wearLightToDarkCounterparts =
@@ -593,8 +911,27 @@ object DesignTokenCodegen {
                 appendLine("            measure = $lookMeasure,")
             }
             appendLine("        ),")
-            appendLine("        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,")
+            val layoutDesktopAdaptation = layout["desktopAdaptation"] as? Map<String, Any?>
+            if (layoutDesktopAdaptation != null) {
+                appendLine("        desktopAdaptation = DesktopAdaptation(")
+                appendDesktopAdaptation("            ", layoutDesktopAdaptation, "layouts.$androidKey.desktopAdaptation")
+                appendLine("        ),")
+            } else {
+                appendLine("        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,")
+            }
+            val layoutStargateTelemetry = layout["stargateTelemetry"] as? Map<String, Any?>
+            if (layoutStargateTelemetry != null) {
+                appendLine("        stargateTelemetry = StargateTelemetryTokens(")
+                appendStargateTelemetry("            ", layoutStargateTelemetry, "layouts.$androidKey")
+                appendLine("        ),")
+            }
             appendLine("    )")
+            appendLine()
+        }
+        val hasStargateTelemetry =
+            layouts.any { it["constName"] == "STARGATE" && it["stargateTelemetry"] is Map<*, *> }
+        if (hasStargateTelemetry) {
+            appendLine("    val STARGATE_TELEMETRY: StargateTelemetryTokens = requireNotNull(STARGATE.stargateTelemetry)")
             appendLine()
         }
         appendLine("    val ALL: List<LayoutPack> = listOf(")
@@ -916,6 +1253,70 @@ object IconRegistryCodegen {
 
     private val allowedFamilies = setOf("Filled", "AutoMirrored.Filled")
 
+    private val coreAutoMirroredFilledIcons =
+        setOf(
+            "ArrowBack",
+            "ArrowForward",
+            "ExitToApp",
+            "KeyboardArrowLeft",
+            "KeyboardArrowRight",
+            "List",
+            "Send",
+        )
+
+    private val coreFilledIcons =
+        setOf(
+            "AccountBox",
+            "AccountCircle",
+            "Add",
+            "AddCircle",
+            "ArrowBack",
+            "ArrowDropDown",
+            "ArrowForward",
+            "Build",
+            "Call",
+            "Check",
+            "CheckCircle",
+            "Clear",
+            "Close",
+            "Create",
+            "DateRange",
+            "Delete",
+            "Done",
+            "Edit",
+            "Email",
+            "ExitToApp",
+            "Face",
+            "Favorite",
+            "FavoriteBorder",
+            "Home",
+            "Info",
+            "KeyboardArrowDown",
+            "KeyboardArrowLeft",
+            "KeyboardArrowRight",
+            "KeyboardArrowUp",
+            "List",
+            "LocationOn",
+            "Lock",
+            "MailOutline",
+            "Menu",
+            "MoreVert",
+            "Notifications",
+            "Person",
+            "Phone",
+            "Place",
+            "PlayArrow",
+            "Refresh",
+            "Search",
+            "Send",
+            "Settings",
+            "Share",
+            "ShoppingCart",
+            "Star",
+            "ThumbUp",
+            "Warning",
+        )
+
     private val gitShaRegex = Regex("^[0-9a-f]{40}$")
     private val contentHashRegex = Regex("^sha256:[0-9a-f]{64}$")
 
@@ -924,6 +1325,7 @@ object IconRegistryCodegen {
         iconRegistryFile: File,
         upstreamDesignRepoDir: File? = null,
         verifyUpstreamRemote: Boolean = false,
+        requireDesignHead: Boolean = false,
     ) {
         if (!iconRegistryFile.isFile) {
             throw GradleException(
@@ -976,23 +1378,15 @@ object IconRegistryCodegen {
             declaredSourceHash != null &&
             contentHashRegex.matches(declaredSourceHash)
         ) {
-            val upstreamParsed =
-                SkinContractsVerifier.loadUpstreamDesignJson(
-                    repoRelativePath = "docs/icon-registry.v1.json",
-                    sourceCommit = sourceCommit,
-                    upstreamDesignRepoDir = upstreamDesignRepoDir,
-                    verifyUpstreamRemote = verifyUpstreamRemote,
-                    errors = errors,
-                )
-            if (upstreamParsed != null) {
-                val upstreamHash = SkinContractsVerifier.computeContentHash(upstreamParsed)
-                if (declaredSourceHash != upstreamHash) {
-                    errors +=
-                        "upstream provenance mismatch: sourceContentHash '$declaredSourceHash' does not match " +
-                        "canonical SHA-256 '$upstreamHash' of linkpoint-design@$sourceCommit docs/icon-registry.v1.json. " +
-                        "Update linkpoint-design/docs/icon-registry.v1.json first and re-sync Android."
-                }
-            }
+            SkinContractsVerifier.verifyUpstreamDesignProvenance(
+                repoRelativePath = "docs/icon-registry.v1.json",
+                sourceCommit = sourceCommit,
+                declaredSourceHash = declaredSourceHash,
+                upstreamDesignRepoDir = upstreamDesignRepoDir,
+                verifyUpstreamRemote = verifyUpstreamRemote,
+                requireDesignHead = requireDesignHead,
+                errors = errors,
+            )
         }
 
         if (errors.isNotEmpty()) {
@@ -1141,13 +1535,25 @@ object IconRegistryCodegen {
         imports += "androidx.compose.material.icons.Icons"
         imports += "androidx.compose.ui.graphics.vector.ImageVector"
         for (icon in icons) {
-            val importPkg =
+            val isCoreIcon =
                 if (icon.materialFamily == "AutoMirrored.Filled") {
-                    "androidx.compose.material.icons.automirrored.filled"
+                    icon.materialName in coreAutoMirroredFilledIcons
                 } else {
-                    "androidx.compose.material.icons.filled"
+                    icon.materialName in coreFilledIcons
                 }
-            imports += "$importPkg.${icon.materialName}"
+            val basePkg =
+                if (isCoreIcon) {
+                    "androidx.compose.material.icons"
+                } else {
+                    "app.linkpoint.viewer.theme.icons"
+                }
+            val familyPkg =
+                if (icon.materialFamily == "AutoMirrored.Filled") {
+                    "automirrored.filled"
+                } else {
+                    "filled"
+                }
+            imports += "$basePkg.$familyPkg.${icon.materialName}"
         }
 
         val grouped =
@@ -1207,6 +1613,9 @@ abstract class GenerateDesignTokensTask : DefaultTask() {
     abstract val layoutPacksOutputFile: RegularFileProperty
 
     @get:OutputFile
+    abstract val motionTokensOutputFile: RegularFileProperty
+
+    @get:OutputFile
     abstract val palettesOutputFile: RegularFileProperty
 
     @get:OutputDirectory
@@ -1218,6 +1627,9 @@ abstract class GenerateDesignTokensTask : DefaultTask() {
     @get:OutputFile
     abstract val wearTokensOutputFile: RegularFileProperty
 
+    @get:OutputFile
+    abstract val densityAndBevelOutputFile: RegularFileProperty
+
     @TaskAction
     fun generate() {
         val rendered =
@@ -1227,6 +1639,9 @@ abstract class GenerateDesignTokensTask : DefaultTask() {
         val layoutOut = layoutPacksOutputFile.get().asFile
         val _ = layoutOut.parentFile?.mkdirs()
         layoutOut.writeText(rendered.getValue("GeneratedCanonicalLayoutPacks.kt"), Charsets.UTF_8)
+        val motionOut = motionTokensOutputFile.get().asFile
+        val _ = motionOut.parentFile?.mkdirs()
+        motionOut.writeText(rendered.getValue("GeneratedCanonicalMotionTokens.kt"), Charsets.UTF_8)
         val palettesOut = palettesOutputFile.get().asFile
         val _ = palettesOut.parentFile?.mkdirs()
         palettesOut.writeText(rendered.getValue("GeneratedCanonicalPalettes.kt"), Charsets.UTF_8)
@@ -1253,5 +1668,11 @@ abstract class GenerateDesignTokensTask : DefaultTask() {
         val wearTokensOut = wearTokensOutputFile.get().asFile
         val _ = wearTokensOut.parentFile?.mkdirs()
         wearTokensOut.writeText(rendered.getValue("GeneratedWearDesignTokens.kt"), Charsets.UTF_8)
+        val densityAndBevelContent = rendered["GeneratedCanonicalDensityAndBevelTokens.kt"]
+        if (densityAndBevelContent != null) {
+            val densityOut = densityAndBevelOutputFile.get().asFile
+            val _ = densityOut.parentFile?.mkdirs()
+            densityOut.writeText(densityAndBevelContent, Charsets.UTF_8)
+        }
     }
 }

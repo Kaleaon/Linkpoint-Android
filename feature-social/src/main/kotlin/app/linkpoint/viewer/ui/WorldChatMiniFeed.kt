@@ -92,15 +92,22 @@ fun formatWorldChatMiniFeedLine(
         selfId = selfId,
         canShowNames = !hideNames,
         localizedFallback = anonymousResidentLabel,
-        systemNoticeLabel = labels.systemNotice,
+        systemNoticeLabel = labels.systemSender,
     )
     val senderHeader = AccessibleControlsDefaults.formatChatSenderHeader(
         fromName = displaySender,
         outgoing = entry.outgoing,
         labels = labels,
     )
-    val rawBody = translatedBody ?: AccessibleControlsDefaults.formatChatBodyText(entry, labels)
-    val body = if (entry.kind == ChatKind.SYSTEM && hideNames) {
+    val rawBody = translatedBody ?: AccessibleControlsDefaults.formatChatBodyText(
+        entry = entry,
+        labels = labels,
+        hideNames = hideNames,
+        residentFallback = anonymousResidentLabel,
+    )
+    val needsLegacySystemRedaction = entry.kind == ChatKind.SYSTEM && hideNames &&
+        (entry.systemReason == null || entry.systemReason is app.linkpoint.core.model.SystemChatReason.RawServerNotice)
+    val body = if (needsLegacySystemRedaction) {
         PrivacyShieldPolicy.redactSystemChatText(
             rawText = rawBody,
             hideNames = true,
@@ -462,36 +469,37 @@ fun WorldChatMiniFeed(
             MaterialTheme.typography.labelSmall
         }
         Column(Modifier.fillMaxWidth()) {
-            Row(
+            AdaptiveCompactEntityHeader(
                 modifier = Modifier
-                    .fillMaxWidth()
                     .background(headerSurface)
                     .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = stringResource(ViewerResourceBridge.stringResByName("world_world_chat_bar_local_chat", "Local Chat")),
-                    style = headerLabelStyle,
-                    fontWeight = FontWeight.SemiBold,
-                    color = pipBoyColors?.headerTextColor ?: contentCs.primary,
-                )
-                ThemedButton(
-                    onClick = onOpenFullChat,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("world_chat_open_full"),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("world_world_chat_bar_full_chat", "Full Chat")), style = headerLabelStyle)
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                    Icon(
-                        imageVector = LinkpointIcons.Action.OpenExternal,
-                        contentDescription = null,
-                        modifier = Modifier.size(14.dp),
+                title = {
+                    Text(
+                        text = stringResource(ViewerResourceBridge.stringResByName("world_world_chat_bar_local_chat", "Local Chat")),
+                        style = headerLabelStyle,
+                        fontWeight = FontWeight.SemiBold,
+                        color = pipBoyColors?.headerTextColor ?: contentCs.primary,
                     )
-                }
-            }
+                },
+                trailing = {
+                    ThemedButton(
+                        onClick = onOpenFullChat,
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("world_chat_open_full"),
+                        variant = ThemedButtonVariant.TEXT,
+                    ) {
+                        Text(stringResource(ViewerResourceBridge.stringResByName("world_world_chat_bar_full_chat", "Full Chat")), style = headerLabelStyle)
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                        Icon(
+                            imageVector = LinkpointIcons.Action.OpenExternal,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                },
+            )
             if (pipBoyColors != null) {
                 ThemedHorizontalDivider(
                     color = pipBoyColors.sectionDivider,

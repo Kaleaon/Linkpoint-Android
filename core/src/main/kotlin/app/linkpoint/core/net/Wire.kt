@@ -281,6 +281,12 @@ object Msg {
     val AvatarPicksReply = low(178)
     val EventInfoRequest = low(179)
     val EventInfoReply = low(180)
+
+    /** EventNotificationAddRequest: Low 181, NotTrusted, Unencoded (message_template.msg). Subscribe to grid notifications for a directory event. */
+    val EventNotificationAddRequest = low(181)
+
+    /** EventNotificationRemoveRequest: Low 182, NotTrusted, Unencoded (message_template.msg). Unsubscribe from grid notifications for a directory event. */
+    val EventNotificationRemoveRequest = low(182)
     val PickInfoReply = low(184)
     val PickInfoUpdate = low(185)
     val PickDelete = low(186)
@@ -386,6 +392,9 @@ object Msg {
     val TerminateFriendship = low(300)
     val RezScript = low(304)
     val CreateInventoryItem = low(305)
+
+    /** CreateLandmarkForEvent: Low 306, NotTrusted, Zerocoded (message_template.msg). Creates a landmark for a directory event in the target inventory folder. */
+    val CreateLandmarkForEvent = low(306)
     val RegionHandleRequest = low(309)
     val MoneyTransferRequest = low(311)
     val MoneyBalanceRequest = low(313)
@@ -463,6 +472,15 @@ object Msg {
     /** RezMultipleAttachmentsFromInv: Low 396, NotTrusted, Zerocoded (message_template.msg). Batch attach inventory items. */
     val RezMultipleAttachmentsFromInv = low(396)
     val DetachAttachmentIntoInv = low(397)
+
+    /** UserInfoRequest: Low 399, NotTrusted, Unencoded (message_template.msg). Request resident's IMViaEMail, DirectoryVisibility, and registered EMail. */
+    val UserInfoRequest = low(399)
+
+    /** UserInfoReply: Low 400, Trusted, Unencoded (message_template.msg). Simulator reply with IMViaEMail, DirectoryVisibility, and registered EMail. */
+    val UserInfoReply = low(400)
+
+    /** UpdateUserInfo: Low 401, NotTrusted, Unencoded (message_template.msg). Persist resident's IMViaEMail and DirectoryVisibility preferences. */
+    val UpdateUserInfo = low(401)
 
     /** InitiateDownload: Low 403, NotTrusted, Unencoded (message_template.msg). Simulator initiates RAW terrain Xfer download. */
     val InitiateDownload = low(403)

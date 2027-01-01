@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
@@ -20,7 +21,6 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupNotice
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.tools.Ics
-import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.DocumentAudioDocument
 import app.linkpoint.viewer.audio.DocumentAudioPlaybackStatus
@@ -32,12 +32,17 @@ import app.linkpoint.viewer.calendar.EventReminderStore
 import app.linkpoint.viewer.calendar.ScheduledEventReminder
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLargeTypeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ReaderTypographyScopedBody
+import app.linkpoint.viewer.ui.components.ReaderTypographyToggle
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -49,6 +54,7 @@ import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.themedContainerOutlinedButtonColors
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -69,14 +75,17 @@ fun GroupNoticeCard(
     exportScope: CoroutineScope,
     showGroupName: Boolean = true,
     digestScoped: Boolean = false,
+    clock: Clock = Clock.systemDefaultZone(),
 ) {
     val ctx = LocalContext.current
     val hostSnack = LocalSnackbarHostState.current
     val connectionState by host.session.state.collectAsStateWithLifecycle()
     val isConnected = connectionState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(ViewerResourceBridge.stringResByName("shell_reconnecting_action_unavailable", "Reconnecting to simulator. Please wait until connected."))
-    var isExportingIcs by remember(notice.id) { mutableStateOf(false) }
-    var exportError by remember(notice.id) { mutableStateOf<String?>(null) }
+    val calendarExportState = rememberCalendarExportState(
+        key = notice.id,
+        scope = exportScope,
+    )
     val activeLocale = LocalConfiguration.current.locales.get(0)
         ?: LocaleFormatters.defaultLocale()
     val formattedTime = remember(notice.timestampMs, activeLocale) {
@@ -87,11 +96,22 @@ fun GroupNoticeCard(
     val isEventLike = remember(notice.subject, notice.body) {
         Ics.looksLikeEventNotice(notice.subject, notice.body)
     }
+    val sltConversions = remember(notice.subject, notice.body, clock) {
+        extractSltTimeConversions(
+            text = "${notice.subject}\n${notice.body}",
+            clock = clock,
+            localZone = clock.zone,
+        )
+    }
     val readerState by host.documentAudioReader.state.collectAsStateWithLifecycle()
     val noticeDocId = "group_notice:${notice.id}"
     val isThisNoticeActive = readerState.isDocumentActive(noticeDocId)
     val isThisNoticePlaying = readerState.isDocumentPlaying(noticeDocId)
     val isThisNoticePaused = isThisNoticeActive && readerState.isPaused
+    val inheritedLargeType = LocalLargeTypeEnabled.current
+    var readerLargeText by rememberSaveable(notice.id) {
+        mutableStateOf(inheritedLargeType)
+    }
 
     ThemedCard(
         modifier = Modifier.fillMaxWidth().testTag("group_notice_card_${notice.id}"),
@@ -101,30 +121,83 @@ fun GroupNoticeCard(
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             val fallbackNoticeTitle = stringResource(ViewerResourceBridge.stringResByName("social_info_group_notice_fallback", "Group Notice"))
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                // Weight 2 vs the timestamp's capped weight 1 below: an
-                // unweighted timestamp sibling measured first starved
-                // this subject into mid-word wraps at fontScale 2.0x.
-                Text(
-                    text = notice.subject.ifBlank { fallbackNoticeTitle },
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    modifier = Modifier.weight(2f),
+            val itemSpacing = LocalLinkpointDensity.current.itemSpacing
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val useCompactHeader = rememberShouldUseCompactHeaderLayout(
+                    containerWidth = maxWidth,
+                    minExpandedWidth = 360.dp,
+                    collapseFontScale = 1.3f,
                 )
-                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
-                Text(
-                    text = formattedTime,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    textAlign = TextAlign.End,
-                    modifier = Modifier.weight(1f, fill = false),
-                )
+                if (useCompactHeader) {
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            // Weight 2 vs the timestamp's capped weight 1 below: an
+                            // unweighted timestamp sibling measured first starved
+                            // this subject into mid-word wraps at fontScale 2.0x.
+                            Text(
+                                text = notice.subject.ifBlank { fallbackNoticeTitle },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                modifier = Modifier.weight(2f),
+                            )
+                            Spacer(Modifier.width(itemSpacing))
+                            Text(
+                                text = formattedTime,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                textAlign = TextAlign.End,
+                                modifier = Modifier.weight(1f, fill = false),
+                            )
+                        }
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.End,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            ReaderTypographyToggle(
+                                largeText = readerLargeText,
+                                onToggle = { readerLargeText = it },
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text(
+                            text = notice.subject.ifBlank { fallbackNoticeTitle },
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.weight(2f),
+                        )
+                        Spacer(Modifier.width(itemSpacing))
+                        Text(
+                            text = formattedTime,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            textAlign = TextAlign.End,
+                            modifier = Modifier.weight(1f, fill = false),
+                        )
+                        Spacer(Modifier.width(itemSpacing))
+                        ReaderTypographyToggle(
+                            largeText = readerLargeText,
+                            onToggle = { readerLargeText = it },
+                        )
+                    }
+                }
             }
 
             val hideNames = LocalDisplayPrivacyPolicy.current.hideNames
@@ -154,23 +227,32 @@ fun GroupNoticeCard(
 
             if (notice.body.isNotBlank()) {
                 val sourceLabel = notice.groupName.ifBlank { senderDisplay }.ifBlank { fallbackNoticeTitle }
-                val dyslexiaReadingModeEnabled = app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled.current
-                val bodyStyle = if (dyslexiaReadingModeEnabled) {
-                    app.linkpoint.viewer.theme.LayoutPacks.applyDyslexiaReadingStyle(MaterialTheme.typography.bodyMedium)
-                } else {
-                    MaterialTheme.typography.bodyMedium
+                ReaderTypographyScopedBody(
+                    enabled = true,
+                    largeText = readerLargeText,
+                ) {
+                    LinkifiedMessageText(
+                        messageId = notice.id,
+                        rawText = notice.body,
+                        onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = sourceLabel) },
+                        style = MaterialTheme.typography.bodyMedium,
+                        resolveAgentName = NearbyChatNamePolicy.agentUriNameResolver(canShowNames = !hideNames) {
+                            host.session.knownName(it)
+                        },
+                        resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
+                        avatarNames = if (hideNames) emptyMap() else null,
+                        onRequestAgentNames = if (hideNames) ({}) else null,
+                    )
                 }
-                LinkifiedMessageText(
-                    messageId = notice.id,
-                    rawText = notice.body,
-                    onLinkClick = { uri -> host.handleViewerUri(uri, sourceLabel = sourceLabel) },
-                    style = bodyStyle,
-                    resolveAgentName = NearbyChatNamePolicy.agentUriNameResolver(canShowNames = !hideNames) {
-                        host.session.knownName(it)
-                    },
-                    resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
-                    avatarNames = if (hideNames) emptyMap() else null,
-                    onRequestAgentNames = if (hideNames) ({}) else null,
+            }
+
+            if (sltConversions.isNotEmpty()) {
+                InlineSltTimeConversionChips(
+                    conversions = sltConversions,
+                    eventSummary = notice.subject.ifBlank { fallbackNoticeTitle },
+                    eventDescription = notice.body.ifBlank { null },
+                    testTagPrefix = "notice_${notice.id}",
+                    exportScope = exportScope,
                 )
             }
 
@@ -383,9 +465,7 @@ fun GroupNoticeCard(
                     }
                 }
                 val onExportIcs: () -> Unit = {
-                    if (!isExportingIcs) {
-                        isExportingIcs = true
-                        exportError = null
+                    if (!calendarExportState.isExporting) {
                         val icsLabels = EventCalendarIntents.icsLabels(ctx)
                         val event = Ics.fromGroupNotice(
                             notice = notice,
@@ -394,20 +474,7 @@ fun GroupNoticeCard(
                         )
                         val icsContent = Ics.build(event, labels = icsLabels)
                         val fileName = Ics.fileName(event.summary)
-                        exportScope.launch {
-                            try {
-                                val result = shareCalendarIcs(ctx, fileName, icsContent)
-                                val _ =
-                                    result.onFailure {
-                                        val msg = LocalizedContextProvider.wrap(ctx)
-                                            .getString(ViewerResourceBridge.stringResByName("event_error_share_failed", "Unable to share calendar event on this device."))
-                                        exportError = msg
-                                        hostSnack?.showSnackbar(msg)
-                                    }
-                            } finally {
-                                isExportingIcs = false
-                            }
-                        }
+                        calendarExportState.exportIcs(fileName, icsContent)
                     }
                 }
                 if (isEventLike) {
@@ -419,10 +486,9 @@ fun GroupNoticeCard(
                                 gridScope = activeGridScope,
                                 context = ctx,
                             )
-                            exportScope.launch {
-                                val _ = EventCalendarIntents.openNativeCalendarOrFallbackIcs(ctx, draft)
-                            }
+                            calendarExportState.exportDraft(draft)
                         },
+                        enabled = !calendarExportState.isExporting,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_save_calendar_${notice.id}"),
@@ -465,7 +531,7 @@ fun GroupNoticeCard(
                     }
                     ThemedButton(
                         onClick = onExportIcs,
-                        enabled = !isExportingIcs,
+                        enabled = !calendarExportState.isExporting,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_export_ics_${notice.id}"),
@@ -478,7 +544,7 @@ fun GroupNoticeCard(
                 } else {
                     ThemedButton(
                         onClick = onExportIcs,
-                        enabled = !isExportingIcs,
+                        enabled = !calendarExportState.isExporting,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("notice_export_ics_${notice.id}"),
@@ -490,15 +556,11 @@ fun GroupNoticeCard(
                     }
                 }
             }
-            exportError?.let { err ->
-                ThemedInlineStatusBanner(
-                    message = err,
-                    tone = StatusBadgeTone.ERROR,
-                    textStyle = MaterialTheme.typography.bodySmall,
-                    liveRegionMode = LiveRegionMode.Assertive,
-                    modifier = Modifier.testTag("notice_export_ics_error_${notice.id}"),
-                )
-            }
+            CalendarExportErrorBanner(
+                state = calendarExportState,
+                modifier = Modifier.testTag("notice_export_ics_error_${notice.id}"),
+                retryButtonTestTag = "notice_export_retry_${notice.id}",
+            )
 
             noticeReminderDraft?.let { draft ->
                 val readyKitSources = rememberReadyKitPickerSources(host)
@@ -549,5 +611,38 @@ fun GroupNoticeCard(
                 )
             }
         }
+    }
+}
+
+/**
+ * Adaptive `content-reader-sheet` entrypoint hosting [GroupNoticeCard] inside [ThemedBottomSheet]
+ * with [AdaptiveSheetArchetype.CONTENT_READER] for focused reading and attachment claims.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GroupNoticeReaderSheet(
+    notice: GroupNotice,
+    host: ViewerHost,
+    exportScope: CoroutineScope,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+    showGroupName: Boolean = true,
+) {
+    ThemedBottomSheet(
+        onDismissRequest = onDismiss,
+        title = notice.subject.ifBlank { notice.groupName },
+        onClose = onDismiss,
+        closeTestTag = "group_notice_reader_close_button",
+        enableReaderTypographyToggle = true,
+        scrollableBody = true,
+        archetype = AdaptiveSheetArchetype.CONTENT_READER,
+        modifier = modifier.testTag("group_notice_reader_sheet"),
+    ) {
+        GroupNoticeCard(
+            notice = notice,
+            host = host,
+            exportScope = exportScope,
+            showGroupName = showGroupName,
+        )
     }
 }

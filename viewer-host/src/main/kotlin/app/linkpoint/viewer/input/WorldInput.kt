@@ -3,11 +3,8 @@ package app.linkpoint.viewer.input
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
-import androidx.annotation.StringRes
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureEngine
-import app.linkpoint.viewer.host.ViewerHostBridge
-import app.linkpoint.viewer.host.ViewerHostStringKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -20,247 +17,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.concurrent.atomic.AtomicBoolean
-
-/** How the physical game controller's Left Analog Stick horizontal axis behaves. */
-enum class LeftStickMode(val label: String, val summary: String, @param:StringRes val labelRes: Int, @param:StringRes val summaryRes: Int) {
-    SL_STRAFE("Twin-Stick (Move & Strafe)", "Left stick moves & strafes; Right stick rotates camera", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_LEFT_STICK_MODE_SL_STRAFE), summaryRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_LEFT_STICK_MODE_SL_STRAFE_SUMMARY)),
-    SL_TURN("SL Classic (Move & Turn)", "Left stick moves & turns like W/A/S/D; Right stick orbits camera", labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_LEFT_STICK_MODE_SL_TURN), summaryRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_LEFT_STICK_MODE_SL_TURN_SUMMARY)),
-}
-
-/** Visual layout zone on the interactive physical controller diagram. */
-enum class GamepadZone {
-    SHOULDERS,
-    DPAD,
-    FACE,
-    CENTER,
-    STICKS,
-}
-
-/** Metadata for a physical game controller button displayed in the Visual Mapping Interface. */
-data class GamepadButtonSpec(
-    val keyCode: Int,
-    val shortGlyph: String,
-    /** English button name for telemetry/tests; UI renders [fullNameRes] localized. */
-    val fullName: String,
-    val zone: GamepadZone,
-    /** English SL-default hint for telemetry/tests; UI renders [secondLifeHintRes] localized. */
-    val secondLifeHint: String,
-    @param:StringRes val fullNameRes: Int,
-    @param:StringRes val secondLifeHintRes: Int,
-)
-
-/** Standard physical game controller layout presets aligned with Second Life defaults. */
-enum class GamepadPreset(
-    val label: String,
-    val summary: String,
-    val bindings: Map<WorldAction, Int>,
-    val leftStickMode: LeftStickMode,
-    @param:StringRes val labelRes: Int,
-    @param:StringRes val summaryRes: Int,
-) {
-    SL_STANDARD(
-        label = "SL Standard",
-        summary = "Twin-stick movement & camera rotation, A Jump, B Crouch, X Interact, Y Fly, LB Sit/Stand, LT/RT Zoom, D-Pad Move",
-        bindings = mapOf(
-            WorldAction.JUMP_FLY_UP to KeyEvent.KEYCODE_BUTTON_A,
-            WorldAction.CROUCH_FLY_DOWN to KeyEvent.KEYCODE_BUTTON_B,
-            WorldAction.INTERACT_RETICLE to KeyEvent.KEYCODE_BUTTON_X,
-            WorldAction.TOGGLE_FLY to KeyEvent.KEYCODE_BUTTON_Y,
-            WorldAction.SIT_OR_STAND to KeyEvent.KEYCODE_BUTTON_L1,
-            WorldAction.TOGGLE_MOUSELOOK to KeyEvent.KEYCODE_BUTTON_R1,
-            WorldAction.ZOOM_OUT to KeyEvent.KEYCODE_BUTTON_L2,
-            WorldAction.ZOOM_IN to KeyEvent.KEYCODE_BUTTON_R2,
-            WorldAction.TOGGLE_RUN to KeyEvent.KEYCODE_BUTTON_THUMBL,
-            WorldAction.RESET_CAMERA to KeyEvent.KEYCODE_BUTTON_THUMBR,
-            WorldAction.MOVE_FORWARD to KeyEvent.KEYCODE_DPAD_UP,
-            WorldAction.MOVE_BACKWARD to KeyEvent.KEYCODE_DPAD_DOWN,
-            WorldAction.TURN_LEFT to KeyEvent.KEYCODE_DPAD_LEFT,
-            WorldAction.TURN_RIGHT to KeyEvent.KEYCODE_DPAD_RIGHT,
-            WorldAction.OPEN_QUICK_MENU to KeyEvent.KEYCODE_BUTTON_START,
-            WorldAction.TOGGLE_ZEN_HUD to KeyEvent.KEYCODE_BUTTON_SELECT,
-        ),
-        leftStickMode = LeftStickMode.SL_STRAFE,
-        labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_GAMEPAD_PRESET_SL_STANDARD),
-        summaryRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_GAMEPAD_PRESET_SL_STANDARD_SUMMARY),
-    ),
-    SL_CAMERA_ORBIT(
-        label = "SL Camera & Flycam",
-        summary = "Left stick Move & Turn / Flycam dolly & truck, Right stick look, D-Pad Orbit, LT/RT Zoom, LB Sit/Stand, RB Mouselook, L3 Toggle Flycam, R3 Reset Camera",
-        bindings = mapOf(
-            WorldAction.JUMP_FLY_UP to KeyEvent.KEYCODE_BUTTON_A,
-            WorldAction.CROUCH_FLY_DOWN to KeyEvent.KEYCODE_BUTTON_B,
-            WorldAction.INTERACT_RETICLE to KeyEvent.KEYCODE_BUTTON_X,
-            WorldAction.TOGGLE_FLY to KeyEvent.KEYCODE_BUTTON_Y,
-            WorldAction.SIT_OR_STAND to KeyEvent.KEYCODE_BUTTON_L1,
-            WorldAction.TOGGLE_MOUSELOOK to KeyEvent.KEYCODE_BUTTON_R1,
-            WorldAction.ZOOM_OUT to KeyEvent.KEYCODE_BUTTON_L2,
-            WorldAction.ZOOM_IN to KeyEvent.KEYCODE_BUTTON_R2,
-            WorldAction.TOGGLE_FLYCAM to KeyEvent.KEYCODE_BUTTON_THUMBL,
-            WorldAction.RESET_CAMERA to KeyEvent.KEYCODE_BUTTON_THUMBR,
-            WorldAction.ORBIT_UP to KeyEvent.KEYCODE_DPAD_UP,
-            WorldAction.ORBIT_DOWN to KeyEvent.KEYCODE_DPAD_DOWN,
-            WorldAction.ORBIT_LEFT to KeyEvent.KEYCODE_DPAD_LEFT,
-            WorldAction.ORBIT_RIGHT to KeyEvent.KEYCODE_DPAD_RIGHT,
-            WorldAction.OPEN_QUICK_MENU to KeyEvent.KEYCODE_BUTTON_START,
-            WorldAction.TOGGLE_ZEN_HUD to KeyEvent.KEYCODE_BUTTON_SELECT,
-        ),
-        leftStickMode = LeftStickMode.SL_TURN,
-        labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_GAMEPAD_PRESET_SL_CAMERA_ORBIT),
-        summaryRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_GAMEPAD_PRESET_SL_CAMERA_ORBIT_SUMMARY),
-    ),
-}
-
-/** Ordered physical gamepad buttons rendered in Linkpoint's Visual Controller Mapper. */
-object GamepadButtonCatalog {
-    val ALL_BUTTONS: List<GamepadButtonSpec> = listOf(
-        GamepadButtonSpec(
-            KeyEvent.KEYCODE_BUTTON_L2,
-            "LT",
-            "Left Trigger (L2 / LT)",
-            GamepadZone.SHOULDERS,
-            "SL Zoom Out",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_L2),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_L2_SL_HINT),
-        ),
-        GamepadButtonSpec(
-            KeyEvent.KEYCODE_BUTTON_L1,
-            "LB",
-            "Left Bumper (L1 / LB)",
-            GamepadZone.SHOULDERS,
-            "SL Sit / Stand",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_L1),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_L1_SL_HINT),
-        ),
-        GamepadButtonSpec(
-            KeyEvent.KEYCODE_BUTTON_R1,
-            "RB",
-            "Right Bumper (R1 / RB)",
-            GamepadZone.SHOULDERS,
-            "SL Mouselook",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_R1),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_R1_SL_HINT),
-        ),
-        GamepadButtonSpec(
-            KeyEvent.KEYCODE_BUTTON_R2,
-            "RT",
-            "Right Trigger (R2 / RT)",
-            GamepadZone.SHOULDERS,
-            "SL Zoom In",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_R2),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_R2_SL_HINT),
-        ),
-        GamepadButtonSpec(
-            KeyEvent.KEYCODE_DPAD_UP,
-            "▲",
-            "D-Pad Up",
-            GamepadZone.DPAD,
-            "SL Move Forward",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_DPAD_UP),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_DPAD_UP_SL_HINT),
-        ),
-        GamepadButtonSpec(
-            KeyEvent.KEYCODE_DPAD_DOWN,
-            "▼",
-            "D-Pad Down",
-            GamepadZone.DPAD,
-            "SL Move Back",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_DPAD_DOWN),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_DPAD_DOWN_SL_HINT),
-        ),
-        GamepadButtonSpec(
-            KeyEvent.KEYCODE_DPAD_LEFT,
-            "◀",
-            "D-Pad Left",
-            GamepadZone.DPAD,
-            "SL Turn Left",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_DPAD_LEFT),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_DPAD_LEFT_SL_HINT),
-        ),
-        GamepadButtonSpec(
-            KeyEvent.KEYCODE_DPAD_RIGHT,
-            "▶",
-            "D-Pad Right",
-            GamepadZone.DPAD,
-            "SL Turn Right",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_DPAD_RIGHT),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_DPAD_RIGHT_SL_HINT),
-        ),
-        GamepadButtonSpec(
-            KeyEvent.KEYCODE_BUTTON_Y,
-            "Y",
-            "Y / Triangle",
-            GamepadZone.FACE,
-            "SL Toggle Fly",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_Y),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_Y_SL_HINT),
-        ),
-        GamepadButtonSpec(
-            KeyEvent.KEYCODE_BUTTON_X,
-            "X",
-            "X / Square",
-            GamepadZone.FACE,
-            "SL Interact",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_X),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_X_SL_HINT),
-        ),
-        GamepadButtonSpec(
-            KeyEvent.KEYCODE_BUTTON_B,
-            "B",
-            "B / Circle",
-            GamepadZone.FACE,
-            "SL Crouch / Fly Down",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_B),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_B_SL_HINT),
-        ),
-        GamepadButtonSpec(
-            KeyEvent.KEYCODE_BUTTON_A,
-            "A",
-            "A / Cross",
-            GamepadZone.FACE,
-            "SL Jump / Fly Up",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_A),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_A_SL_HINT),
-        ),
-        GamepadButtonSpec(
-            KeyEvent.KEYCODE_BUTTON_SELECT,
-            "View",
-            "Select / View",
-            GamepadZone.CENTER,
-            "SL Hide HUD",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_SELECT),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_SELECT_SL_HINT),
-        ),
-        GamepadButtonSpec(
-            KeyEvent.KEYCODE_BUTTON_START,
-            "Menu",
-            "Start / Menu",
-            GamepadZone.CENTER,
-            "SL Quick Menu",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_START),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_START_SL_HINT),
-        ),
-        GamepadButtonSpec(
-            KeyEvent.KEYCODE_BUTTON_THUMBL,
-            "L3",
-            "Left Stick Click (L3)",
-            GamepadZone.STICKS,
-            "SL Always Run",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_THUMBL),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_THUMBL_SL_HINT),
-        ),
-        GamepadButtonSpec(
-            KeyEvent.KEYCODE_BUTTON_THUMBR,
-            "R3",
-            "Right Stick Click (R3)",
-            GamepadZone.STICKS,
-            "SL Reset Camera",
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_THUMBR),
-            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CONTROLLER_BUTTON_THUMBR_SL_HINT),
-        ),
-    )
-
-    fun byKeyCode(keyCode: Int): GamepadButtonSpec? = ALL_BUTTONS.firstOrNull { it.keyCode == keyCode }
-}
+import kotlin.math.atan2
 
 /** Live controller button & stick telemetry used by the Visual Controller Mapper in Settings. */
 data class GamepadLiveState(
@@ -283,13 +40,44 @@ class WorldInputController(
 ) : TextInputFocusController {
     companion object {
         const val HARDWARE_ACTIVE_TIMEOUT_MS: Long = 10_000L
-        private const val FALLBACK_GAMEPAD_DEVICE_KEY: Int = 0
+        private const val FALLBACK_INPUT_DEVICE_KEY: Int = 0
+        private const val ANALOG_TRIGGER_PRESS_THRESHOLD: Float = 0.55f
+        private const val ANALOG_TRIGGER_RELEASE_THRESHOLD: Float = 0.40f
 
         /** Camera zoom distance change in meters per vertical mouse scroll tick (`AXIS_VSCROLL = 1.0`). */
         const val MOUSE_SCROLL_ZOOM_METERS_PER_TICK: Float = 0.8f
 
         /** Maximum interval between consecutive non-repeat forward presses to engage tap-tap-hold sprint. */
         const val TAP_TAP_HOLD_RUN_WINDOW_MS: Long = 400L
+
+        /** Number of radial slices on the gamepad Action Wheel. */
+        const val ACTION_WHEEL_SLICE_COUNT: Int = 8
+
+        /**
+         * Maps a raw right-stick deflection ([rawX], [rawY]) to a clockwise 0..7 radial slice index
+         * starting at top (`-90°`), returning `null` when inside [deadzone] so stick drift never
+         * highlights or triggers an unintended slice.
+         */
+        fun resolveActionWheelSliceIndex(
+            rawX: Float,
+            rawY: Float,
+            deadzone: Float,
+            sliceCount: Int = ACTION_WHEEL_SLICE_COUNT,
+        ): Int? {
+            if (sliceCount <= 0) return null
+            val (sx, sy) = InputConfig.shapeStick(
+                rawX = rawX,
+                rawY = rawY,
+                deadzone = deadzone,
+                quadratic = false,
+            )
+            if (sx == 0f && sy == 0f) return null
+            val sweepDeg = 360f / sliceCount
+            val startOffsetDeg = -90f - sweepDeg * 0.5f
+            val angleDeg = Math.toDegrees(atan2(sy.toDouble(), sx.toDouble())).toFloat()
+            val shifted = ((angleDeg - startOffsetDeg) % 360f + 360f) % 360f
+            return (shifted / sweepDeg).toInt().coerceIn(0, sliceCount - 1)
+        }
 
         private fun querySystemConnectedGamepads(): List<String> {
             val names = ArrayList<String>()
@@ -334,6 +122,16 @@ class WorldInputController(
 
     /** One-shot discrete actions (Toggle Fly, Toggle Mouselook, Interact, Reset Camera, etc.). */
     val actions: SharedFlow<WorldAction> = _actions.asSharedFlow()
+
+    private val _actionWheelState = MutableStateFlow(ActionWheelState())
+
+    /** Live state for the target-free gamepad radial Action Wheel (keeps locomotion active while open). */
+    val actionWheelState: StateFlow<ActionWheelState> = _actionWheelState.asStateFlow()
+
+    private val _actionWheelEvents = MutableSharedFlow<ActionWheelEvent>(extraBufferCapacity = 16)
+
+    /** One-shot confirmation and dismissal events for the gamepad radial Action Wheel. */
+    val actionWheelEvents: SharedFlow<ActionWheelEvent> = _actionWheelEvents.asSharedFlow()
 
     private val _viewportFocusEscapeRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 8)
 
@@ -535,18 +333,75 @@ class WorldInputController(
     @Volatile var captureGamepadOnly: Boolean = false
 
     private sealed interface HeldInputSource {
-        data class Keyboard(val chord: KeyChord) : HeldInputSource
+        val deviceKey: Int
 
-        data class Gamepad(val deviceKey: Int, val buttonCode: Int) : HeldInputSource
+        data class Keyboard(override val deviceKey: Int, val chord: KeyChord) : HeldInputSource
+
+        data class Gamepad(override val deviceKey: Int, val buttonCode: Int) : HeldInputSource
     }
 
     private val heldSources = HashMap<WorldAction, MutableSet<HeldInputSource>>()
-    private val activeGestureHotkeyCodes = HashSet<Int>()
+    private val activeGestureHotkeyCodes = HashMap<Int, MutableSet<Int>>()
     private val digitalPadButtonsSeen = HashMap<Int, MutableSet<Int>>()
     private val gamepadStates = HashMap<Int, PerDeviceGamepadState>()
     private val analogTriggerCapabilities = HashMap<Int, AnalogTriggerCapability>()
     private var lastForwardTapDownMs: Long? = null
     private var forwardTapSprintLatched: Boolean = false
+    private var actionWheelTriggerHeld: Boolean = false
+
+    /** Open the target-free radial Action Wheel without halting locomotion or clearing [viewportFocused]. */
+    fun openActionWheel() {
+        _actionWheelState.value = ActionWheelState(isOpen = true)
+        recomputeAxes()
+    }
+
+    /** Drill into the sub-ring for [categoryIndex], opening the Action Wheel if needed. */
+    fun openActionWheelSubRing(categoryIndex: Int) {
+        _actionWheelState.value = ActionWheelState(
+            isOpen = true,
+            highlightedSliceIndex = null,
+            activeCategoryIndex = categoryIndex,
+        )
+        recomputeAxes()
+    }
+
+    /** Return from a sub-ring to the top-level Action Wheel ring. */
+    fun exitActionWheelSubRing() {
+        _actionWheelState.update { current ->
+            if (!current.isOpen) {
+                current
+            } else {
+                current.copy(
+                    activeCategoryIndex = null,
+                    highlightedSliceIndex = current.activeCategoryIndex,
+                )
+            }
+        }
+    }
+
+    /** Update the highlighted slice index while the Action Wheel is open. */
+    fun setActionWheelHighlightedSlice(index: Int?) {
+        _actionWheelState.update { current ->
+            if (!current.isOpen) {
+                current
+            } else {
+                current.copy(highlightedSliceIndex = index?.coerceIn(0, ACTION_WHEEL_SLICE_COUNT - 1))
+            }
+        }
+    }
+
+    /** Close the radial Action Wheel and resume right-stick camera look. */
+    fun closeActionWheel(emitDismissed: Boolean = false) {
+        actionWheelTriggerHeld = false
+        val wasOpen = _actionWheelState.value.isOpen
+        if (wasOpen) {
+            _actionWheelState.value = ActionWheelState()
+            recomputeAxes()
+            if (emitDismissed) {
+                val _ = _actionWheelEvents.tryEmit(ActionWheelEvent.Dismissed)
+            }
+        }
+    }
 
     private val hardwareActiveLock = Any()
     private val expiryJobLock = Any()
@@ -635,8 +490,15 @@ class WorldInputController(
             if (!isRecentHardware(clockMs())) {
                 cancelHardwareExpiry()
             }
-            analogTriggerCapabilities.clear()
-            clearHeld()
+            if (removedDeviceId == null) {
+                analogTriggerCapabilities.clear()
+                clearHeld()
+            } else {
+                clearDeviceState(
+                    deviceKey = inputDeviceKey(removedDeviceId),
+                    clearAllGamepads = true,
+                )
+            }
             return
         }
         if (removedDeviceId == null) {
@@ -658,17 +520,26 @@ class WorldInputController(
                 _activeGamepadDeviceId.value = null
             }
         }
-        clearDeviceState(digitalPadDeviceKey(removedDeviceId))
+        clearDeviceState(inputDeviceKey(removedDeviceId))
     }
 
-    private fun clearDeviceState(deviceKey: Int) {
-        val _ = gamepadStates.remove(deviceKey)
-        val _ = digitalPadButtonsSeen.remove(deviceKey)
-        val _ = analogTriggerCapabilities.remove(deviceKey)
+    private fun clearDeviceState(deviceKey: Int, clearAllGamepads: Boolean = false) {
+        if (clearAllGamepads) {
+            gamepadStates.clear()
+            digitalPadButtonsSeen.clear()
+            analogTriggerCapabilities.clear()
+        } else {
+            val _ = gamepadStates.remove(deviceKey)
+            val _ = digitalPadButtonsSeen.remove(deviceKey)
+            val _ = analogTriggerCapabilities.remove(deviceKey)
+        }
+        val _ = activeGestureHotkeyCodes.remove(deviceKey)
         val iterator = heldSources.entries.iterator()
         while (iterator.hasNext()) {
             val (_, sources) = iterator.next()
-            val _ = sources.removeAll { source -> source is HeldInputSource.Gamepad && source.deviceKey == deviceKey }
+            val _ = sources.removeAll { source ->
+                source.deviceKey == deviceKey || (clearAllGamepads && source is HeldInputSource.Gamepad)
+            }
             if (sources.isEmpty()) {
                 iterator.remove()
             }
@@ -740,11 +611,7 @@ class WorldInputController(
         val keyCode = event.keyCode
         val device = event.device
         val isGamepadKey = isGamepadKeyEvent(keyCode, event.source, device?.sources ?: 0)
-        val physicalGamepadId = if (isGamepadKey && event.deviceId > 0 && device?.isVirtual != true) {
-            event.deviceId
-        } else {
-            null
-        }
+        val physicalId = physicalDeviceId(event.deviceId, device)
         return handleKeyEvent(
             keyCode = keyCode,
             action = event.action,
@@ -753,7 +620,8 @@ class WorldInputController(
             ctrl = event.isCtrlPressed,
             alt = event.isAltPressed,
             isGamepad = isGamepadKey,
-            gamepadDeviceId = physicalGamepadId,
+            gamepadDeviceId = if (isGamepadKey) physicalId else null,
+            keyboardDeviceId = if (!isGamepadKey) physicalId else null,
         )
     }
 
@@ -819,7 +687,8 @@ class WorldInputController(
         onTriggered: (ActiveGesture) -> Unit,
     ): Boolean {
         val keyCode = event.keyCode
-        if (isGamepadKeyEvent(keyCode, event.source, event.device?.sources ?: 0)) return false
+        val device = event.device
+        if (isGamepadKeyEvent(keyCode, event.source, device?.sources ?: 0)) return false
         return dispatchGestureHotkeyDirect(
             keyCode = keyCode,
             action = event.action,
@@ -829,6 +698,7 @@ class WorldInputController(
             alt = event.isAltPressed,
             activeGestures = activeGestures,
             onTriggered = onTriggered,
+            keyboardDeviceId = physicalDeviceId(event.deviceId, device),
         )
     }
 
@@ -842,6 +712,7 @@ class WorldInputController(
         alt: Boolean = false,
         activeGestures: List<ActiveGesture>,
         onTriggered: (ActiveGesture) -> Unit,
+        keyboardDeviceId: Int? = null,
     ): Boolean {
         if (captureListener != null) return false
         if (!canControlWorld()) return false
@@ -858,13 +729,14 @@ class WorldInputController(
             alt = alt,
             activeGestures = activeGestures,
         )
+        val deviceKey = inputDeviceKey(keyboardDeviceId)
         return when (action) {
             KeyEvent.ACTION_DOWN -> {
                 if (matched == null) {
-                    repeatCount > 0 && keyCode in activeGestureHotkeyCodes
+                    repeatCount > 0 && activeGestureHotkeyCodes[deviceKey]?.contains(keyCode) == true
                 } else {
                     if (repeatCount == 0) {
-                        val _ = activeGestureHotkeyCodes.add(keyCode)
+                        val _ = activeGestureHotkeyCodes.getOrPut(deviceKey) { HashSet() }.add(keyCode)
                         lastKeyboardHardwareMs = clockMs()
                         _activeInputModality.value = InputModality.KEYBOARD
                         refreshHardwareActive()
@@ -876,7 +748,11 @@ class WorldInputController(
             }
 
             KeyEvent.ACTION_UP -> {
-                val wasTracked = activeGestureHotkeyCodes.remove(keyCode)
+                val trackedSet = activeGestureHotkeyCodes[deviceKey]
+                val wasTracked = trackedSet?.remove(keyCode) == true
+                if (trackedSet != null && trackedSet.isEmpty()) {
+                    val _ = activeGestureHotkeyCodes.remove(deviceKey)
+                }
                 if (wasTracked || matched != null) {
                     lastKeyboardHardwareMs = clockMs()
                     _activeInputModality.value = InputModality.KEYBOARD
@@ -950,8 +826,14 @@ class WorldInputController(
             rawLeftY = axisValue(MotionEvent.AXIS_Y),
             rawRightX = rightAxes?.let { axisValue(it.xAxis) } ?: 0f,
             rawRightY = rightAxes?.let { axisValue(it.yAxis) } ?: 0f,
-            rawLeftTrigger = maxOf(axisValue(MotionEvent.AXIS_LTRIGGER), axisValue(MotionEvent.AXIS_BRAKE)),
-            rawRightTrigger = maxOf(axisValue(MotionEvent.AXIS_RTRIGGER), axisValue(MotionEvent.AXIS_GAS)),
+            rawLeftTrigger = maxOf(
+                normalizeTriggerAxis(axisValue(MotionEvent.AXIS_LTRIGGER)),
+                normalizeTriggerAxis(axisValue(MotionEvent.AXIS_BRAKE)),
+            ),
+            rawRightTrigger = maxOf(
+                normalizeTriggerAxis(axisValue(MotionEvent.AXIS_RTRIGGER)),
+                normalizeTriggerAxis(axisValue(MotionEvent.AXIS_GAS)),
+            ),
             hatX = axisValue(MotionEvent.AXIS_HAT_X),
             hatY = axisValue(MotionEvent.AXIS_HAT_Y),
             leftXRange = rangeProvider?.invoke(MotionEvent.AXIS_X),
@@ -1010,12 +892,16 @@ class WorldInputController(
             deadzone = leftDz,
             quadratic = false,
         )
-        val (rx, ry) = if (hasRightStick) {
-            val rightDz = effectiveStickDeadzone(
+        val rightDz = if (hasRightStick) {
+            effectiveStickDeadzone(
                 configuredDeadzone = dz,
                 rangeX = rightXRange,
                 rangeY = rightYRange,
             )
+        } else {
+            dz
+        }
+        val (rx, ry) = if (hasRightStick) {
             InputConfig.shapeStick(
                 rawX = rawRightX,
                 rawY = rawRightY,
@@ -1025,8 +911,8 @@ class WorldInputController(
         } else {
             0f to 0f
         }
-        val clampedRawLeftTrigger = rawLeftTrigger.coerceAtLeast(0f)
-        val clampedRawRightTrigger = rawRightTrigger.coerceAtLeast(0f)
+        val clampedRawLeftTrigger = normalizeTriggerAxis(rawLeftTrigger)
+        val clampedRawRightTrigger = normalizeTriggerAxis(rawRightTrigger)
         if (clampedRawLeftTrigger > 0f || clampedRawRightTrigger > 0f) {
             recordAnalogTriggerCapability(
                 gamepadDeviceId = gamepadDeviceId,
@@ -1034,8 +920,8 @@ class WorldInputController(
                 hasRightAnalog = clampedRawRightTrigger > 0f,
             )
         }
-        val lt = InputConfig.shapeAxis(rawLeftTrigger, dz)
-        val rt = InputConfig.shapeAxis(rawRightTrigger, dz)
+        val lt = InputConfig.shapeAxis(clampedRawLeftTrigger, dz)
+        val rt = InputConfig.shapeAxis(clampedRawRightTrigger, dz)
 
         if (canPreview || canCapture) {
             _gamepadLive.value = _gamepadLive.value.copy(
@@ -1048,7 +934,7 @@ class WorldInputController(
             )
         }
 
-        val deviceKey = digitalPadDeviceKey(gamepadDeviceId)
+        val deviceKey = inputDeviceKey(gamepadDeviceId)
         val state = gamepadState(deviceKey)
         val prevHatLeft = state.hatLeftHeld
         val prevHatRight = state.hatRightHeld
@@ -1063,12 +949,48 @@ class WorldInputController(
         state.hatRightHeld = updateVirtualPadButton(state, deviceKey, state.hatRightHeld, hatX > 0.5f, KeyEvent.KEYCODE_DPAD_RIGHT, canDispatchVirtual, gamepadDeviceId)
         state.hatUpHeld = updateVirtualPadButton(state, deviceKey, state.hatUpHeld, hatY < -0.5f, KeyEvent.KEYCODE_DPAD_UP, canDispatchVirtual, gamepadDeviceId)
         state.hatDownHeld = updateVirtualPadButton(state, deviceKey, state.hatDownHeld, hatY > 0.5f, KeyEvent.KEYCODE_DPAD_DOWN, canDispatchVirtual, gamepadDeviceId)
-        state.l2AxisHeld = updateVirtualPadButton(state, deviceKey, state.l2AxisHeld, if (state.l2AxisHeld) rawLeftTrigger >= 0.40f else rawLeftTrigger >= 0.55f, KeyEvent.KEYCODE_BUTTON_L2, canDispatchVirtual, gamepadDeviceId)
-        state.r2AxisHeld = updateVirtualPadButton(state, deviceKey, state.r2AxisHeld, if (state.r2AxisHeld) rawRightTrigger >= 0.40f else rawRightTrigger >= 0.55f, KeyEvent.KEYCODE_BUTTON_R2, canDispatchVirtual, gamepadDeviceId)
+        state.l2AxisHeld = updateVirtualPadButton(
+            state,
+            deviceKey,
+            state.l2AxisHeld,
+            if (state.l2AxisHeld) clampedRawLeftTrigger >= ANALOG_TRIGGER_RELEASE_THRESHOLD else clampedRawLeftTrigger >= ANALOG_TRIGGER_PRESS_THRESHOLD,
+            KeyEvent.KEYCODE_BUTTON_L2,
+            canDispatchVirtual,
+            gamepadDeviceId,
+        )
+        state.r2AxisHeld = updateVirtualPadButton(
+            state,
+            deviceKey,
+            state.r2AxisHeld,
+            if (state.r2AxisHeld) clampedRawRightTrigger >= ANALOG_TRIGGER_RELEASE_THRESHOLD else clampedRawRightTrigger >= ANALOG_TRIGGER_PRESS_THRESHOLD,
+            KeyEvent.KEYCODE_BUTTON_R2,
+            canDispatchVirtual,
+            gamepadDeviceId,
+        )
 
         if (!canControlWorld) {
             return canCapture
         }
+
+        val wheelOpen = _actionWheelState.value.isOpen
+        var wheelHighlightChanged = false
+        var wheelStickActive = false
+        if (wheelOpen && hasRightStick) {
+            val nextSlice = resolveActionWheelSliceIndex(
+                rawX = rawRightX,
+                rawY = rawRightY,
+                deadzone = rightDz,
+            )
+            wheelStickActive = nextSlice != null
+            if (nextSlice != _actionWheelState.value.highlightedSliceIndex) {
+                _actionWheelState.update { current ->
+                    if (current.isOpen) current.copy(highlightedSliceIndex = nextSlice) else current
+                }
+                wheelHighlightChanged = true
+            }
+        }
+        val effectiveRx = if (wheelOpen) 0f else rx
+        val effectiveRy = if (wheelOpen) 0f else ry
 
         val virtualChanged = state.hatLeftHeld != prevHatLeft ||
             state.hatRightHeld != prevHatRight ||
@@ -1080,13 +1002,23 @@ class WorldInputController(
 
         val hadAnalog = state.hasShapedAnalog()
         val hasAnalog = lx != 0f || ly != 0f ||
-            rx != 0f || ry != 0f ||
+            effectiveRx != 0f || effectiveRy != 0f ||
             lt != 0f || rt != 0f
         val rawTriggerChanged = state.rawLeftTrigger != clampedRawLeftTrigger || state.rawRightTrigger != clampedRawRightTrigger
         state.rawLeftTrigger = clampedRawLeftTrigger
         state.rawRightTrigger = clampedRawRightTrigger
 
         if (!hasAnalog && !hadAnalog && !virtualActive && !virtualChanged) {
+            if (wheelHighlightChanged || wheelStickActive) {
+                if (gamepadDeviceId != null && gamepadDeviceId > 0) {
+                    _activeGamepadDeviceId.value = gamepadDeviceId
+                }
+                lastGamepadHardwareMs = clockMs()
+                _activeInputModality.value = InputModality.GAMEPAD
+                refreshHardwareActive()
+                scheduleHardwareExpiry()
+                return true
+            }
             if (rawTriggerChanged &&
                 (KeyEvent.KEYCODE_BUTTON_L2 in state.digitalHeldPadButtons || KeyEvent.KEYCODE_BUTTON_R2 in state.digitalHeldPadButtons)
             ) {
@@ -1095,15 +1027,15 @@ class WorldInputController(
             return false
         }
 
-        if (gamepadDeviceId != null && gamepadDeviceId > 0 && (hasAnalog || virtualActive)) {
+        if (gamepadDeviceId != null && gamepadDeviceId > 0 && (hasAnalog || virtualActive || wheelStickActive)) {
             _activeGamepadDeviceId.value = gamepadDeviceId
         }
         applyAnalogAxesForDevice(
             deviceKey = deviceKey,
             lx = lx,
             ly = ly,
-            rx = rx,
-            ry = ry,
+            rx = effectiveRx,
+            ry = effectiveRy,
             lt = lt,
             rt = rt,
             rawLt = clampedRawLeftTrigger,
@@ -1121,16 +1053,18 @@ class WorldInputController(
         lt: Float = 0f,
         rt: Float = 0f,
     ) {
+        val clampedLt = normalizeTriggerAxis(lt)
+        val clampedRt = normalizeTriggerAxis(rt)
         applyAnalogAxesForDevice(
-            deviceKey = FALLBACK_GAMEPAD_DEVICE_KEY,
+            deviceKey = FALLBACK_INPUT_DEVICE_KEY,
             lx = lx,
             ly = ly,
             rx = rx,
             ry = ry,
-            lt = lt,
-            rt = rt,
-            rawLt = lt.coerceAtLeast(0f),
-            rawRt = rt.coerceAtLeast(0f),
+            lt = clampedLt,
+            rt = clampedRt,
+            rawLt = clampedLt,
+            rawRt = clampedRt,
         )
     }
 
@@ -1145,22 +1079,34 @@ class WorldInputController(
         rawLt: Float,
         rawRt: Float,
     ) {
+        val clampedLt = normalizeTriggerAxis(lt)
+        val clampedRt = normalizeTriggerAxis(rt)
+        val clampedRawLt = normalizeTriggerAxis(rawLt)
+        val clampedRawRt = normalizeTriggerAxis(rawRt)
         val state = gamepadState(deviceKey)
         state.leftStickX = lx
         state.leftStickY = ly
         state.rightStickX = rx
         state.rightStickY = ry
-        state.leftTrigger = lt
-        state.rightTrigger = rt
-        state.rawLeftTrigger = rawLt
-        state.rawRightTrigger = rawRt
+        state.leftTrigger = clampedLt
+        state.rightTrigger = clampedRt
+        state.rawLeftTrigger = clampedRawLt
+        state.rawRightTrigger = clampedRawRt
         lastGamepadHardwareMs = clockMs()
         _activeInputModality.value = InputModality.GAMEPAD
+        if (_actionWheelState.value.isOpen) {
+            val sliceIndex = resolveActionWheelSliceIndex(rx, ry, _config.value.stickDeadzone)
+            _actionWheelState.value = _actionWheelState.value.copy(highlightedSliceIndex = sliceIndex)
+        }
         recomputeAxes()
         scheduleHardwareExpiry()
     }
 
-    private fun digitalPadDeviceKey(gamepadDeviceId: Int?): Int = gamepadDeviceId?.takeIf { it > 0 } ?: FALLBACK_GAMEPAD_DEVICE_KEY
+    private fun normalizeTriggerAxis(value: Float): Float = if (value.isFinite() && value > 0f) value else 0f
+
+    private fun physicalDeviceId(deviceId: Int, device: InputDevice?): Int? = if (deviceId > 0 && device?.isVirtual != true) deviceId else null
+
+    private fun inputDeviceKey(deviceId: Int?): Int = deviceId?.takeIf { it > 0 } ?: FALLBACK_INPUT_DEVICE_KEY
 
     private fun gamepadState(deviceKey: Int): PerDeviceGamepadState = gamepadStates.getOrPut(deviceKey) { PerDeviceGamepadState() }
 
@@ -1169,7 +1115,7 @@ class WorldInputController(
         hasLeftAnalog: Boolean,
         hasRightAnalog: Boolean,
     ) {
-        val capability = analogTriggerCapabilities.getOrPut(digitalPadDeviceKey(gamepadDeviceId)) { AnalogTriggerCapability() }
+        val capability = analogTriggerCapabilities.getOrPut(inputDeviceKey(gamepadDeviceId)) { AnalogTriggerCapability() }
         if (hasLeftAnalog) capability.hasLeftAnalog = true
         if (hasRightAnalog) capability.hasRightAnalog = true
     }
@@ -1219,6 +1165,7 @@ class WorldInputController(
         isGamepad: Boolean = false,
         gamepadDeviceId: Int? = null,
         repeatCount: Int = 0,
+        keyboardDeviceId: Int? = null,
     ): Boolean = handleKeyEvent(
         keyCode = keyCode,
         action = if (down) KeyEvent.ACTION_DOWN else KeyEvent.ACTION_UP,
@@ -1228,6 +1175,7 @@ class WorldInputController(
         alt = alt,
         isGamepad = isGamepad || isGamepadButtonCode(keyCode),
         gamepadDeviceId = gamepadDeviceId,
+        keyboardDeviceId = keyboardDeviceId,
     )
 
     private fun updateLiveButtonState(
@@ -1238,7 +1186,7 @@ class WorldInputController(
         canTrackHeldButton: Boolean,
     ) {
         if (!fromVirtualHatOrTrigger) {
-            val deviceKey = digitalPadDeviceKey(gamepadDeviceId)
+            val deviceKey = inputDeviceKey(gamepadDeviceId)
             val _ = digitalPadButtonsSeen.getOrPut(deviceKey) { HashSet() }.add(keyCode)
             if (action == KeyEvent.ACTION_DOWN) {
                 if (canTrackHeldButton) {
@@ -1277,8 +1225,10 @@ class WorldInputController(
         isGamepad: Boolean,
         fromVirtualHatOrTrigger: Boolean = false,
         gamepadDeviceId: Int? = null,
+        keyboardDeviceId: Int? = null,
     ): Boolean {
-        val gamepadDeviceKey = if (isGamepad) digitalPadDeviceKey(gamepadDeviceId) else FALLBACK_GAMEPAD_DEVICE_KEY
+        val gamepadDeviceKey = if (isGamepad) inputDeviceKey(gamepadDeviceId) else FALLBACK_INPUT_DEVICE_KEY
+        val keyboardDeviceKey = if (!isGamepad) inputDeviceKey(keyboardDeviceId) else FALLBACK_INPUT_DEVICE_KEY
         if (isGamepad) {
             if (gamepadDeviceId != null && gamepadDeviceId > 0) {
                 _activeGamepadDeviceId.value = gamepadDeviceId
@@ -1367,6 +1317,19 @@ class WorldInputController(
             return false
         }
 
+        // Route D-pad, A (confirm), and B (back/cancel) to the Action Wheel while open,
+        // without halting left-stick locomotion or clearing viewportFocused.
+        if (_actionWheelState.value.isOpen && isGamepad) {
+            val isActionWheelTrigger = resolveGamepadAction(cfg, keyCode) == WorldAction.OPEN_ACTION_WHEEL
+            if (!isActionWheelTrigger && handleOpenActionWheelGamepadKey(keyCode, action, repeatCount)) {
+                lastGamepadHardwareMs = clockMs()
+                _activeInputModality.value = InputModality.GAMEPAD
+                refreshHardwareActive()
+                scheduleHardwareExpiry()
+                return true
+            }
+        }
+
         val matchedAction: WorldAction
         val heldSource: HeldInputSource
         if (isGamepad) {
@@ -1380,13 +1343,13 @@ class WorldInputController(
                 }
                 // If a holdable key lifted while a chord was held under different modifiers,
                 // release any held keyboard source bound to this physical key.
-                if (action == KeyEvent.ACTION_UP && releaseAllHoldingKey(keyCode, shift, ctrl, alt)) {
+                if (action == KeyEvent.ACTION_UP && releaseAllHoldingKey(keyCode, keyboardDeviceKey, shift, ctrl, alt)) {
                     return true
                 }
                 return false
             }
             matchedAction = matchedKeyboard.first
-            heldSource = HeldInputSource.Keyboard(matchedKeyboard.second)
+            heldSource = HeldInputSource.Keyboard(keyboardDeviceKey, matchedKeyboard.second)
         }
 
         val nowMs = clockMs()
@@ -1396,6 +1359,13 @@ class WorldInputController(
         } else {
             lastKeyboardHardwareMs = nowMs
             _activeInputModality.value = InputModality.KEYBOARD
+        }
+
+        if (matchedAction == WorldAction.OPEN_ACTION_WHEEL) {
+            handleActionWheelTriggerKey(cfg.actionWheelMode, action, repeatCount)
+            refreshHardwareActive()
+            scheduleHardwareExpiry()
+            return true
         }
         var axesRecomputed = false
         when (action) {
@@ -1435,7 +1405,7 @@ class WorldInputController(
             KeyEvent.ACTION_UP -> {
                 if (matchedAction.isHold) {
                     val removed = removeHeldSource(matchedAction, heldSource)
-                    val releasedOthers = if (!isGamepad) releaseAllHoldingKey(keyCode, shift, ctrl, alt) else false
+                    val releasedOthers = if (!isGamepad) releaseAllHoldingKey(keyCode, keyboardDeviceKey, shift, ctrl, alt) else false
                     if (removed && !releasedOthers) {
                         recomputeAxes()
                         axesRecomputed = true
@@ -1444,7 +1414,7 @@ class WorldInputController(
                     }
                 } else if (!isGamepad) {
                     // Release any other hold source sharing this physical key when modifiers changed
-                    axesRecomputed = releaseAllHoldingKey(keyCode, shift, ctrl, alt)
+                    axesRecomputed = releaseAllHoldingKey(keyCode, keyboardDeviceKey, shift, ctrl, alt)
                 }
             }
         }
@@ -1455,6 +1425,111 @@ class WorldInputController(
         return true
     }
 
+    private fun handleActionWheelTriggerKey(
+        mode: ActionWheelActivationMode,
+        action: Int,
+        repeatCount: Int,
+    ) {
+        when (mode) {
+            ActionWheelActivationMode.HOLD -> when (action) {
+                KeyEvent.ACTION_DOWN -> {
+                    if (repeatCount == 0) {
+                        actionWheelTriggerHeld = true
+                        if (!_actionWheelState.value.isOpen) {
+                            openActionWheel()
+                        }
+                    }
+                }
+
+                KeyEvent.ACTION_UP -> {
+                    if (actionWheelTriggerHeld) {
+                        actionWheelTriggerHeld = false
+                        val cur = _actionWheelState.value
+                        if (cur.isOpen) {
+                            val highlighted = cur.highlightedSliceIndex
+                            _actionWheelState.value = ActionWheelState()
+                            recomputeAxes()
+                            if (highlighted != null) {
+                                val _ = _actionWheelEvents.tryEmit(
+                                    ActionWheelEvent.Confirm(
+                                        categoryIndex = cur.activeCategoryIndex,
+                                        sliceIndex = highlighted,
+                                        fromHoldRelease = true,
+                                    ),
+                                )
+                            } else {
+                                val _ = _actionWheelEvents.tryEmit(ActionWheelEvent.Dismissed)
+                            }
+                        }
+                    }
+                }
+            }
+
+            ActionWheelActivationMode.TOGGLE -> {
+                if (action == KeyEvent.ACTION_DOWN && repeatCount == 0) {
+                    if (_actionWheelState.value.isOpen) {
+                        closeActionWheel(emitDismissed = true)
+                    } else {
+                        openActionWheel()
+                    }
+                }
+            }
+        }
+    }
+
+    private fun handleOpenActionWheelGamepadKey(
+        keyCode: Int,
+        action: Int,
+        repeatCount: Int,
+    ): Boolean {
+        val isWheelNavKey = keyCode == KeyEvent.KEYCODE_DPAD_UP ||
+            keyCode == KeyEvent.KEYCODE_DPAD_DOWN ||
+            keyCode == KeyEvent.KEYCODE_DPAD_LEFT ||
+            keyCode == KeyEvent.KEYCODE_DPAD_RIGHT ||
+            keyCode == KeyEvent.KEYCODE_BUTTON_A ||
+            keyCode == KeyEvent.KEYCODE_BUTTON_B
+        if (!isWheelNavKey) return false
+        if (action == KeyEvent.ACTION_UP) return true
+        if (action != KeyEvent.ACTION_DOWN || repeatCount > 0) return true
+
+        val cur = _actionWheelState.value
+        when (keyCode) {
+            KeyEvent.KEYCODE_DPAD_RIGHT, KeyEvent.KEYCODE_DPAD_DOWN -> {
+                val next = cur.highlightedSliceIndex?.let { (it + 1) % ACTION_WHEEL_SLICE_COUNT } ?: 0
+                setActionWheelHighlightedSlice(next)
+            }
+
+            KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_DPAD_UP -> {
+                val next = cur.highlightedSliceIndex?.let {
+                    (it + ACTION_WHEEL_SLICE_COUNT - 1) % ACTION_WHEEL_SLICE_COUNT
+                } ?: (ACTION_WHEEL_SLICE_COUNT - 1)
+                setActionWheelHighlightedSlice(next)
+            }
+
+            KeyEvent.KEYCODE_BUTTON_A -> {
+                val highlighted = cur.highlightedSliceIndex
+                if (highlighted != null) {
+                    val _ = _actionWheelEvents.tryEmit(
+                        ActionWheelEvent.Confirm(
+                            categoryIndex = cur.activeCategoryIndex,
+                            sliceIndex = highlighted,
+                            fromHoldRelease = false,
+                        ),
+                    )
+                }
+            }
+
+            KeyEvent.KEYCODE_BUTTON_B -> {
+                if (cur.isInSubRing) {
+                    exitActionWheelSubRing()
+                } else {
+                    closeActionWheel(emitDismissed = true)
+                }
+            }
+        }
+        return true
+    }
+
     fun clearHeld() {
         heldSources.clear()
         activeGestureHotkeyCodes.clear()
@@ -1462,6 +1537,10 @@ class WorldInputController(
         gamepadStates.clear()
         lastForwardTapDownMs = null
         forwardTapSprintLatched = false
+        actionWheelTriggerHeld = false
+        if (_actionWheelState.value.isOpen) {
+            _actionWheelState.value = ActionWheelState()
+        }
         recomputeAxes()
     }
 
@@ -1493,6 +1572,7 @@ class WorldInputController(
             val (heldAction, sources) = iterator.next()
             val removed = sources.removeAll { source ->
                 source is HeldInputSource.Keyboard &&
+                    source.deviceKey == keepSource.deviceKey &&
                     source.chord.keyCode == keyCode &&
                     (heldAction != keepAction || source != keepSource)
             }
@@ -1549,7 +1629,7 @@ class WorldInputController(
 
             if (replacement != null) {
                 val nextAction = replacement.first
-                val nextSource = HeldInputSource.Keyboard(replacement.second)
+                val nextSource = HeldInputSource.Keyboard(currentSource.deviceKey, replacement.second)
                 if (nextAction != currentAction || nextSource != currentSource) {
                     val _ = removeHeldSource(currentAction, currentSource)
                     val _ = addHeldSource(nextAction, nextSource)
@@ -1576,6 +1656,7 @@ class WorldInputController(
 
     private fun releaseAllHoldingKey(
         keyCode: Int,
+        deviceKey: Int,
         shift: Boolean = false,
         ctrl: Boolean = false,
         alt: Boolean = false,
@@ -1589,7 +1670,7 @@ class WorldInputController(
             val (_, sources) = iterator.next()
             val removed = sources.removeAll { source ->
                 source is HeldInputSource.Keyboard && (
-                    source.chord.keyCode == keyCode ||
+                    (source.deviceKey == deviceKey && source.chord.keyCode == keyCode) ||
                         (releasedShift && source.chord.shift) ||
                         (releasedCtrl && source.chord.ctrl) ||
                         (releasedAlt && source.chord.alt)
@@ -1645,8 +1726,9 @@ class WorldInputController(
         var turn = if (cfg.leftStickMode == LeftStickMode.SL_TURN) -aggregated.leftStickX else 0f
         val lookXSign = if (cfg.invertLookX) -1f else 1f
         val lookYSign = if (cfg.invertLookY) -1f else 1f
-        var lookYaw = aggregated.rightStickX * lookXSign * cfg.lookSensitivity
-        var lookPitch = -aggregated.rightStickY * lookYSign * cfg.lookSensitivity
+        val wheelOpen = _actionWheelState.value.isOpen
+        var lookYaw = if (wheelOpen) 0f else aggregated.rightStickX * lookXSign * cfg.lookSensitivity
+        var lookPitch = if (wheelOpen) 0f else -aggregated.rightStickY * lookYSign * cfg.lookSensitivity
 
         val l2Action = cfg.actionForGamepadButton(KeyEvent.KEYCODE_BUTTON_L2)
         val r2Action = cfg.actionForGamepadButton(KeyEvent.KEYCODE_BUTTON_R2)
@@ -1679,7 +1761,7 @@ class WorldInputController(
         val transientSprint = forwardTapSprintLatched && cfg.tapTapHoldRun && forwardHeld && fwd > 0.01f
         val rightTriggerPressed = cfg.gamepadEnabled &&
             r2Action == WorldAction.ZOOM_IN &&
-            (aggregated.anyR2AxisHeld || aggregated.anyDigitalR2Held || aggregated.rightTrigger >= 0.55f)
+            (aggregated.anyR2AxisHeld || aggregated.anyDigitalR2Held || aggregated.rawRightTrigger >= ANALOG_TRIGGER_PRESS_THRESHOLD)
         synchronized(hardwareActiveLock) {
             val isHardwareActive = computeHardwareActive()
             _hardwareActive.value = isHardwareActive

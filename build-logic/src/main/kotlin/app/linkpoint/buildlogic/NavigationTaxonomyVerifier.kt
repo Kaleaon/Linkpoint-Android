@@ -29,6 +29,7 @@ object NavigationTaxonomyVerifier {
         navigationTaxonomyFile: File,
         upstreamDesignRepoDir: File? = null,
         verifyUpstreamRemote: Boolean = false,
+        requireDesignHead: Boolean = false,
     ) {
         val errors = mutableListOf<String>()
 
@@ -107,24 +108,15 @@ object NavigationTaxonomyVerifier {
             declaredSourceHash != null &&
             contentHashRegex.matches(declaredSourceHash)
         ) {
-            val upstreamParsed =
-                SkinContractsVerifier.loadUpstreamDesignJson(
-                    repoRelativePath = "docs/navigation-taxonomy.v1.json",
-                    sourceCommit = sourceCommit,
-                    upstreamDesignRepoDir = upstreamDesignRepoDir,
-                    verifyUpstreamRemote = verifyUpstreamRemote,
-                    errors = errors,
-                )
-            if (upstreamParsed != null) {
-                val upstreamHash = SkinContractsVerifier.computeContentHash(upstreamParsed)
-                if (declaredSourceHash != upstreamHash) {
-                    errors +=
-                        "upstream provenance mismatch: sourceContentHash '$declaredSourceHash' does not match " +
-                        "canonical SHA-256 '$upstreamHash' of linkpoint-design@$sourceCommit " +
-                        "docs/navigation-taxonomy.v1.json. " +
-                        "Update linkpoint-design/docs/navigation-taxonomy.v1.json first and re-sync Android."
-                }
-            }
+            SkinContractsVerifier.verifyUpstreamDesignProvenance(
+                repoRelativePath = "docs/navigation-taxonomy.v1.json",
+                sourceCommit = sourceCommit,
+                declaredSourceHash = declaredSourceHash,
+                upstreamDesignRepoDir = upstreamDesignRepoDir,
+                verifyUpstreamRemote = verifyUpstreamRemote,
+                requireDesignHead = requireDesignHead,
+                errors = errors,
+            )
         }
 
         val wideRailIds = parsed["wideRailIds"] as? List<*>
@@ -172,10 +164,78 @@ object NavigationTaxonomyVerifier {
             }
         }
 
+        val moreCategories = parsed["moreCategories"] as? List<*>
+        val seenCategories = linkedSetOf<String>()
+        if (moreCategories == null || moreCategories.isEmpty()) {
+            errors += "'moreCategories' must be a non-empty JSON array"
+        } else {
+            for (entry in moreCategories) {
+                val categoryMap = entry as? Map<*, *>
+                if (categoryMap == null) {
+                    errors += "moreCategories entry must be a JSON object with 'id' and 'defaultExpanded' (found '$entry')"
+                    continue
+                }
+                val category = categoryMap["id"] as? String
+                val defaultExpanded = categoryMap["defaultExpanded"]
+                if (category.isNullOrBlank()) {
+                    errors += "moreCategories entry missing non-blank 'id'"
+                } else if (!seenCategories.add(category)) {
+                    errors += "duplicate moreCategories entry '$category'"
+                }
+                if (defaultExpanded !is Boolean) {
+                    errors += "moreCategories '$category' must declare boolean 'defaultExpanded'"
+                }
+            }
+        }
+
+        val moreHubDestinations = parsed["moreHubDestinations"] as? List<Map<String, Any?>>
+        val seenDestinationIds = linkedSetOf<String>()
+        if (moreHubDestinations == null || moreHubDestinations.isEmpty()) {
+            errors += "'moreHubDestinations' must be a non-empty JSON array"
+        } else {
+            for (entry in moreHubDestinations) {
+                val id = entry["id"] as? String
+                val label = entry["label"] as? String
+                val category = entry["category"] as? String
+                val platforms = entry["platforms"] as? List<*>
+                val requiresDeveloperMode = entry["requiresDeveloperMode"]
+                if (id.isNullOrBlank()) {
+                    errors += "moreHubDestinations entry missing non-blank 'id'"
+                } else {
+                    if (!seenDestinationIds.add(id)) {
+                        errors += "duplicate moreHubDestinations entry '$id'"
+                    }
+                    if (id in seenWideRail) {
+                        errors += "moreHubDestinations entry '$id' must not overlap with wideRailIds"
+                    }
+                }
+                if (label.isNullOrBlank()) {
+                    errors += "moreHubDestinations '$id' missing non-blank 'label'"
+                }
+                if (category.isNullOrBlank() || (seenCategories.isNotEmpty() && category !in seenCategories)) {
+                    errors += "moreHubDestinations '$id' references unknown category '$category'"
+                }
+                if (platforms == null || platforms.isEmpty()) {
+                    errors += "moreHubDestinations '$id' must declare non-empty 'platforms'"
+                } else {
+                    for (platformEntry in platforms) {
+                        val platform = platformEntry as? String
+                        if (platform == null || platform !in allowedPlatforms) {
+                            errors += "moreHubDestinations '$id' declares invalid platform '$platformEntry'"
+                        }
+                    }
+                }
+                if (requiresDeveloperMode !is Boolean) {
+                    errors += "moreHubDestinations '$id' must declare boolean 'requiresDeveloperMode'"
+                }
+            }
+        }
+
         val compactPivotSections = parsed["compactPivotSections"] as? List<Map<String, Any?>>
         if (compactPivotSections == null || compactPivotSections.isEmpty()) {
             errors += "'compactPivotSections' must be a non-empty JSON array"
         } else {
+            val validPivotScreens = seenWideRail + seenDestinationIds
             val seenPivotIds = linkedSetOf<String>()
             val seenPivotScreens = linkedSetOf<String>()
             for (entry in compactPivotSections) {
@@ -192,57 +252,9 @@ object NavigationTaxonomyVerifier {
                     if (!seenPivotScreens.add(screen)) {
                         errors += "duplicate compactPivotSections screen '$screen'"
                     }
-                    if (seenWideRail.isNotEmpty() && screen !in seenWideRail) {
-                        errors += "compactPivotSections '$id' references screen '$screen' not in wideRailIds"
-                    }
-                }
-            }
-        }
-
-        val moreCategories = parsed["moreCategories"] as? List<*>
-        val seenCategories = linkedSetOf<String>()
-        if (moreCategories == null || moreCategories.isEmpty()) {
-            errors += "'moreCategories' must be a non-empty JSON array"
-        } else {
-            for (entry in moreCategories) {
-                val category = entry as? String
-                if (category.isNullOrBlank()) {
-                    errors += "moreCategories contains blank or non-string entry '$entry'"
-                } else if (!seenCategories.add(category)) {
-                    errors += "duplicate moreCategories entry '$category'"
-                }
-            }
-        }
-
-        val moreHubDestinations = parsed["moreHubDestinations"] as? List<Map<String, Any?>>
-        if (moreHubDestinations == null || moreHubDestinations.isEmpty()) {
-            errors += "'moreHubDestinations' must be a non-empty JSON array"
-        } else {
-            val seenDestinationIds = linkedSetOf<String>()
-            for (entry in moreHubDestinations) {
-                val id = entry["id"] as? String
-                val label = entry["label"] as? String
-                val category = entry["category"] as? String
-                val platforms = entry["platforms"] as? List<*>
-                if (id.isNullOrBlank()) {
-                    errors += "moreHubDestinations entry missing non-blank 'id'"
-                } else if (!seenDestinationIds.add(id)) {
-                    errors += "duplicate moreHubDestinations entry '$id'"
-                }
-                if (label.isNullOrBlank()) {
-                    errors += "moreHubDestinations '$id' missing non-blank 'label'"
-                }
-                if (category.isNullOrBlank() || (seenCategories.isNotEmpty() && category !in seenCategories)) {
-                    errors += "moreHubDestinations '$id' references unknown category '$category'"
-                }
-                if (platforms == null || platforms.isEmpty()) {
-                    errors += "moreHubDestinations '$id' must declare non-empty 'platforms'"
-                } else {
-                    for (platformEntry in platforms) {
-                        val platform = platformEntry as? String
-                        if (platform == null || platform !in allowedPlatforms) {
-                            errors += "moreHubDestinations '$id' declares invalid platform '$platformEntry'"
-                        }
+                    if (validPivotScreens.isNotEmpty() && screen !in validPivotScreens) {
+                        errors +=
+                            "compactPivotSections '$id' references screen '$screen' not in wideRailIds or moreHubDestinations"
                     }
                 }
             }

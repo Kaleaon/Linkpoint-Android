@@ -185,15 +185,27 @@ internal fun ViewerHost.wireAudioAndVoiceCollectors() {
                 } else {
                     snap
                 }
-            val _ = syncVoiceAndMediaForegroundService(
+            val mediaActive = resolveForegroundServiceMediaActive(
+                mediaActive = effectiveSnap.mediaActive,
+                mediaContinuityActive = effectiveSnap.mediaContinuityActive,
+            )
+            val sessionActive = isEffectiveSessionActive(
+                connectionState = session.state.value,
+                loginInProgress = loginUi.value is LoginUi.Working,
+                autoReconnectActive = isAutoReconnectActive(),
+                companionState = companionSessionManager.effectiveConnectionState(),
+            )
+            val syncJob = syncVoiceAndMediaForegroundService(
                 snapshot = effectiveSnap,
                 foregroundEligible = appInForeground.value,
                 allowBackgroundMicrophonePromotion = telecomPromotionPending &&
                     !voiceEndedAfterTelecomAccept &&
                     !appInForeground.value,
-                startIfNotRunning = false,
+                startIfNotRunning = !sessionActive && mediaActive,
+                clearIncomingCallRinging = telecomPromotionPending && !voiceEndedAfterTelecomAccept,
             )
             if (snap.voiceState == VoiceSessionState.CONNECTED) {
+                syncJob?.join()
                 clearBackgroundTelecomPromotion()
             }
         }
@@ -330,7 +342,7 @@ internal fun ViewerHost.wireAudioAndVoiceCollectors() {
             )
             when (mode) {
                 IncomingCallAlertMode.FOREGROUND_RINGTONE -> {
-                    withContext(Dispatchers.IO) {
+                    withContext(notificationIoDispatcher) {
                         VoiceCallNotifications.dismissIncomingCall(app)
                         if (incoming != null) {
                             inventorySoundPreview.stop()
@@ -435,7 +447,7 @@ internal fun ViewerHost.wireAudioAndVoiceCollectors() {
                     withContext(Dispatchers.Main) {
                         incomingCallRingtone.stop()
                     }
-                    withContext(Dispatchers.IO) {
+                    withContext(notificationIoDispatcher) {
                         VoiceCallNotifications.dismissIncomingCall(app)
                     }
                 }

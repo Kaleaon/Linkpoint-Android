@@ -491,6 +491,7 @@ object AccessibleControlsDefaults {
         rawBorder: Color = tintSource,
         brutalist: Boolean = false,
         highContrast: Boolean = false,
+        backgroundEnvelope: List<Color> = emptyList(),
     ): StatusBadgeColors {
         val opaqueParent = parentSurface.copy(alpha = 1f)
         val clampedFraction = blendFraction.coerceIn(0f, 1f)
@@ -498,22 +499,68 @@ object AccessibleControlsDefaults {
         val textFloor = ColorContrast.textFloor(highContrast)
         val rawEffectiveBg = ColorContrast.blend(opaqueParent, tintSource, clampedFraction)
         val effectiveBg = ensureHighContrastBackgroundAnchor(rawEffectiveBg, textFloor)
-        val containerColor = if (brutalist || highContrast) effectiveBg else tintSource.copy(alpha = clampedFraction)
 
-        val safeBorder = ColorContrast.ensureMinContrastAgainstBoth(
+        if (backgroundEnvelope.isEmpty()) {
+            val containerColor = if (brutalist || highContrast) effectiveBg else tintSource.copy(alpha = clampedFraction)
+            val safeBorder = ColorContrast.ensureMinContrastAgainstBoth(
+                fg = rawBorder,
+                bg1 = opaqueParent,
+                bg2 = effectiveBg,
+                minRatio = chromeFloor,
+            )
+            val safeIcon = ColorContrast.ensureMinContrast(
+                fg = rawIcon,
+                bg = effectiveBg,
+                minRatio = chromeFloor,
+            )
+            val safeText = ColorContrast.ensureMinContrast(
+                fg = rawText,
+                bg = effectiveBg,
+                minRatio = textFloor,
+            )
+
+            return StatusBadgeColors(
+                effectiveBackground = effectiveBg,
+                containerColor = containerColor,
+                borderColor = safeBorder,
+                iconTint = safeIcon,
+                textTint = safeText,
+            )
+        }
+
+        val parentStops = backgroundEnvelope.map { it.copy(alpha = 1f) }
+        val containerColor: Color
+        val fillStops: List<Color>
+        val borderStops: List<Color>
+        if (brutalist || highContrast) {
+            containerColor = effectiveBg
+            fillStops = listOf(effectiveBg)
+            borderStops = parentStops + effectiveBg
+        } else {
+            val calibratedTintRgb = resolveFeasibleTranslucentTint(
+                parentStops = parentStops,
+                tintSource = tintSource,
+                alpha = clampedFraction,
+                textFloor = textFloor,
+            )
+            containerColor = calibratedTintRgb.copy(alpha = clampedFraction)
+            fillStops = parentStops.map { ColorContrast.compositeOver(containerColor, it) }
+            borderStops = parentStops + fillStops
+        }
+
+        val safeBorder = ColorContrast.ensureMinContrastAgainstAll(
             fg = rawBorder,
-            bg1 = opaqueParent,
-            bg2 = effectiveBg,
+            backgrounds = borderStops,
             minRatio = chromeFloor,
         )
-        val safeIcon = ColorContrast.ensureMinContrast(
+        val safeIcon = ColorContrast.ensureMinContrastAgainstAll(
             fg = rawIcon,
-            bg = effectiveBg,
+            backgrounds = fillStops,
             minRatio = chromeFloor,
         )
-        val safeText = ColorContrast.ensureMinContrast(
+        val safeText = ColorContrast.ensureMinContrastAgainstAll(
             fg = rawText,
-            bg = effectiveBg,
+            backgrounds = fillStops,
             minRatio = textFloor,
         )
 
@@ -546,6 +593,7 @@ object AccessibleControlsDefaults {
         blendFraction: Float? = null,
         brutalist: Boolean = false,
         highContrast: Boolean = false,
+        backgroundEnvelope: List<Color> = emptyList(),
     ): StatusBadgeColors {
         val accent = when (tone) {
             StatusBadgeTone.NEUTRAL -> onSurfaceVariant
@@ -568,6 +616,7 @@ object AccessibleControlsDefaults {
             rawBorder = rawBorder,
             brutalist = brutalist,
             highContrast = highContrast,
+            backgroundEnvelope = backgroundEnvelope,
         )
     }
 
@@ -593,6 +642,7 @@ object AccessibleControlsDefaults {
         rawTitleAccent: Color? = null,
         brutalist: Boolean = false,
         highContrast: Boolean = false,
+        backgroundEnvelope: List<Color> = emptyList(),
     ): StatusCardColors {
         val textFloor = ColorContrast.textFloor(highContrast)
         val badgeColors = resolveStatusBadgeColors(
@@ -609,27 +659,60 @@ object AccessibleControlsDefaults {
             blendFraction = blendFraction,
             brutalist = brutalist,
             highContrast = highContrast,
+            backgroundEnvelope = backgroundEnvelope,
         )
         val effectiveBg = badgeColors.effectiveBackground
-        val safePrimaryText = ColorContrast.ensureMinContrast(
-            fg = onSurface,
-            bg = effectiveBg,
-            minRatio = textFloor,
-        )
-        val safeTitleAccent = if (rawTitleAccent != null) {
-            ColorContrast.ensureMinContrast(
-                fg = rawTitleAccent,
-                bg = effectiveBg,
+        val useEnvelopeStops = backgroundEnvelope.isNotEmpty() && !brutalist && !highContrast
+        val fillStops = if (useEnvelopeStops) {
+            backgroundEnvelope.map { stop ->
+                ColorContrast.compositeOver(badgeColors.containerColor, stop.copy(alpha = 1f))
+            }
+        } else {
+            emptyList()
+        }
+        val safePrimaryText = if (useEnvelopeStops) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = onSurface,
+                backgrounds = fillStops,
                 minRatio = textFloor,
             )
         } else {
+            ColorContrast.ensureMinContrast(
+                fg = onSurface,
+                bg = effectiveBg,
+                minRatio = textFloor,
+            )
+        }
+        val safeTitleAccent = if (rawTitleAccent != null) {
+            if (useEnvelopeStops) {
+                ColorContrast.ensureMinContrastAgainstAll(
+                    fg = rawTitleAccent,
+                    backgrounds = fillStops,
+                    minRatio = textFloor,
+                )
+            } else {
+                ColorContrast.ensureMinContrast(
+                    fg = rawTitleAccent,
+                    bg = effectiveBg,
+                    minRatio = textFloor,
+                )
+            }
+        } else {
             badgeColors.textTint
         }
-        val safeSecondaryText = ColorContrast.ensureMinContrast(
-            fg = onSurfaceVariant,
-            bg = effectiveBg,
-            minRatio = textFloor,
-        )
+        val safeSecondaryText = if (useEnvelopeStops) {
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = onSurfaceVariant,
+                backgrounds = fillStops,
+                minRatio = textFloor,
+            )
+        } else {
+            ColorContrast.ensureMinContrast(
+                fg = onSurfaceVariant,
+                bg = effectiveBg,
+                minRatio = textFloor,
+            )
+        }
 
         return StatusCardColors(
             effectiveBackground = effectiveBg,
@@ -699,6 +782,7 @@ object AccessibleControlsDefaults {
         outlineVariant: Color,
         brutalist: Boolean = false,
         highContrast: Boolean = false,
+        backgroundEnvelope: List<Color> = emptyList(),
     ): MilestoneAccessibleColors {
         val textFloor = ColorContrast.textFloor(highContrast)
         val chromeFloor = ColorContrast.chromeFloor(highContrast)
@@ -712,30 +796,86 @@ object AccessibleControlsDefaults {
         } else {
             rawEffectiveBg
         }
-        val itemBg = when {
-            !reached -> Color.Transparent
-            brutalist || highContrast -> effectiveBg
-            else -> surfaceVariant.copy(alpha = 0.5f)
-        }
         val rawAccent = if (isFailed) error else primary
         val rawBorder = if (reached) rawAccent else outlineVariant
         val rawIcon = if (reached) rawAccent else onSurfaceVariant
         val rawText = if (reached) onSurface else onSurfaceVariant
 
-        val safeBorder = ColorContrast.ensureMinContrastAgainstBoth(
+        if (backgroundEnvelope.isEmpty()) {
+            val itemBg = when {
+                !reached -> Color.Transparent
+                brutalist || highContrast -> effectiveBg
+                else -> surfaceVariant.copy(alpha = 0.5f)
+            }
+            val safeBorder = ColorContrast.ensureMinContrastAgainstBoth(
+                fg = rawBorder,
+                bg1 = surface,
+                bg2 = effectiveBg,
+                minRatio = chromeFloor,
+            )
+            val safeIcon = ColorContrast.ensureMinContrast(
+                fg = rawIcon,
+                bg = effectiveBg,
+                minRatio = chromeFloor,
+            )
+            val safeText = ColorContrast.ensureMinContrast(
+                fg = rawText,
+                bg = effectiveBg,
+                minRatio = textFloor,
+            )
+
+            return MilestoneAccessibleColors(
+                effectiveBackground = effectiveBg,
+                itemBackground = itemBg,
+                borderColor = safeBorder,
+                iconTint = safeIcon,
+                textTint = safeText,
+            )
+        }
+
+        val parentStops = backgroundEnvelope.map { it.copy(alpha = 1f) }
+        val itemBg: Color
+        val fillStops: List<Color>
+        val borderStops: List<Color>
+        when {
+            !reached -> {
+                itemBg = Color.Transparent
+                fillStops = parentStops
+                borderStops = parentStops
+            }
+
+            brutalist || highContrast -> {
+                itemBg = effectiveBg
+                fillStops = listOf(effectiveBg)
+                borderStops = parentStops + effectiveBg
+            }
+
+            else -> {
+                val calibratedTintRgb = resolveFeasibleTranslucentTint(
+                    parentStops = parentStops,
+                    tintSource = surfaceVariant,
+                    alpha = 0.5f,
+                    textFloor = textFloor,
+                )
+                itemBg = calibratedTintRgb.copy(alpha = 0.5f)
+                fillStops = parentStops.map { ColorContrast.compositeOver(itemBg, it) }
+                borderStops = parentStops + fillStops
+            }
+        }
+
+        val safeBorder = ColorContrast.ensureMinContrastAgainstAll(
             fg = rawBorder,
-            bg1 = surface,
-            bg2 = effectiveBg,
+            backgrounds = borderStops,
             minRatio = chromeFloor,
         )
-        val safeIcon = ColorContrast.ensureMinContrast(
+        val safeIcon = ColorContrast.ensureMinContrastAgainstAll(
             fg = rawIcon,
-            bg = effectiveBg,
+            backgrounds = fillStops,
             minRatio = chromeFloor,
         )
-        val safeText = ColorContrast.ensureMinContrast(
+        val safeText = ColorContrast.ensureMinContrastAgainstAll(
             fg = rawText,
-            bg = effectiveBg,
+            backgrounds = fillStops,
             minRatio = textFloor,
         )
 
@@ -862,6 +1002,39 @@ object AccessibleControlsDefaults {
         )
     }
 
+    private fun resolveFeasibleTranslucentTint(
+        parentStops: List<Color>,
+        tintSource: Color,
+        alpha: Float,
+        textFloor: Double,
+    ): Color {
+        val opaqueTint = tintSource.copy(alpha = 1f)
+        fun isFeasible(candidateRgb: Color): Boolean {
+            val candidate = candidateRgb.copy(alpha = alpha)
+            val composited = parentStops.map { ColorContrast.compositeOver(candidate, it) }
+            val whiteOk = composited.all { ColorContrast.contrastRatio(ColorContrast.WHITE, it) >= textFloor }
+            val blackOk = composited.all { ColorContrast.contrastRatio(ColorContrast.BLACK, it) >= textFloor }
+            return whiteOk || blackOk
+        }
+        if (isFeasible(opaqueTint)) return opaqueTint
+        val avgLum = parentStops.sumOf { ColorContrast.relativeLuminance(it) } / parentStops.size.toDouble()
+        val primaryTarget = if (avgLum < 0.35) ColorContrast.BLACK else ColorContrast.WHITE
+        val fallbackTarget = if (avgLum < 0.35) ColorContrast.WHITE else ColorContrast.BLACK
+        for (target in arrayOf(primaryTarget, fallbackTarget)) {
+            if (isFeasible(target)) {
+                var lo = 0f
+                var hi = 1f
+                repeat(16) {
+                    val mid = (lo + hi) * 0.5f
+                    val candidate = ColorContrast.blend(opaqueTint, target, mid)
+                    if (isFeasible(candidate)) hi = mid else lo = mid
+                }
+                return ColorContrast.blend(opaqueTint, target, hi)
+            }
+        }
+        return opaqueTint
+    }
+
     private fun ensureHighContrastBackgroundAnchor(
         rawEffectiveBg: Color,
         textFloor: Double,
@@ -912,23 +1085,45 @@ object AccessibleControlsDefaults {
     fun formatChatSenderHeader(
         entry: ChatEntry,
         labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
-    ): String = formatChatSenderHeader(
-        fromName = entry.fromName,
-        outgoing = entry.outgoing,
-        labels = labels,
-    )
+    ): String {
+        val effectiveFromName = if (
+            entry.kind == ChatKind.SYSTEM &&
+            (entry.fromName.isBlank() || entry.fromName.equals("System", ignoreCase = true))
+        ) {
+            labels.systemSender
+        } else {
+            entry.fromName
+        }
+        return formatChatSenderHeader(
+            fromName = effectiveFromName,
+            outgoing = entry.outgoing,
+            labels = labels,
+        )
+    }
 
     fun formatChatBodyText(
         entry: ChatEntry,
         labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
-    ): String = when {
-        entry.kind == ChatKind.LOCAL && entry.chatType == 0 ->
-            labels.whispersBody.announceFormat(entry.text)
+        hideNames: Boolean = false,
+        residentFallback: String = "Resident",
+    ): String {
+        val reason = entry.systemReason
+        if (entry.kind == ChatKind.SYSTEM && reason != null) {
+            val effectiveReason = if (hideNames) reason.redactResidentNames(residentFallback) else reason
+            val resolver = labels.resolveSystemReason
+            if (resolver != null) return resolver(effectiveReason)
+            if (hideNames) return effectiveReason.toDiagnosticEnglish()
+            return entry.text
+        }
+        return when {
+            entry.kind == ChatKind.LOCAL && entry.chatType == 0 ->
+                labels.whispersBody.announceFormat(entry.text)
 
-        entry.kind == ChatKind.LOCAL && entry.chatType == 2 ->
-            labels.shoutsBody.announceFormat(entry.text)
+            entry.kind == ChatKind.LOCAL && entry.chatType == 2 ->
+                labels.shoutsBody.announceFormat(entry.text)
 
-        else -> entry.text
+            else -> entry.text
+        }
     }
 
     /**

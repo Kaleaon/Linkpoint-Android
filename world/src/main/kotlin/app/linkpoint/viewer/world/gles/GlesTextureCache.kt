@@ -20,6 +20,7 @@ import app.linkpoint.viewer.world.shared.PreparedFilamentTexture
 import app.linkpoint.viewer.world.shared.PriorityTextureLoadQueue
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedTextureCacheCoordinator
+import app.linkpoint.viewer.world.shared.SharedTextureCompressionPressurePolicy
 import app.linkpoint.viewer.world.shared.SharedTextureEntry
 import app.linkpoint.viewer.world.shared.TextureCacheBackend
 import app.linkpoint.viewer.world.shared.TextureColorSpace
@@ -506,6 +507,11 @@ class GlesTextureCache(
 
     fun beginFrame(budget: AdaptiveFrameGovernor.BudgetSnapshot? = null) {
         preferCompactOpaqueRgb565 = budget?.preferCompactOpaqueRgb565 ?: false
+        fetcher.compressionPressureElevated = SharedTextureCompressionPressurePolicy.isVramOrThermalPressureElevated(
+            textureBytesUsed = textureBytesUsed,
+            budgetBytes = budgetBytes,
+            budget = budget,
+        )
         sharedPool?.textureStreamer?.updateFilamentPreparationConfig(
             preferCompactOpaqueRgb565 = preferCompactOpaqueRgb565,
             supportsSrgb8A8 = isEs3,
@@ -701,6 +707,12 @@ class GlesTextureCache(
     ): Boolean = coordinator.updateMediaFrame(id, frameData, backgroundColorArgb, clearFirst)
 
     fun pruneMediaTextures(nowMs: Long) = coordinator.pruneMediaTextures(nowMs)
+
+    /** Returns `true` when a dynamic media texture for [id] is currently resident. */
+    fun hasResidentMedia(id: UUID): Boolean = coordinator.hasResidentMedia(id)
+
+    /** Evict only the dynamic media texture for [id] so static asset textures resume cleanly. */
+    fun evictMedia(id: UUID): Boolean = coordinator.evictMedia(id)
 
     /** Force-evict all resident media textures on the GL thread (e.g. explicit cache clear or grid switch). */
     fun clearMediaTextures() = coordinator.pruneMediaTextures(nowMs = 0L, forceAll = true)

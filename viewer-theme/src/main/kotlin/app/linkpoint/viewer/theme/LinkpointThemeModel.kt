@@ -44,7 +44,57 @@ class LinkpointColors(
     val mutedTabOnBackground: Color = Color(0xFF9EA8B3),
     val mutedOnSurface: Color = Color(0xFFB5BFC9),
     val metallic: MetallicEffect? = null,
-)
+) {
+    fun copy(
+        ok: Color = this.ok,
+        warn: Color = this.warn,
+        info: Color = this.info,
+        sky1: Color = this.sky1,
+        sky2: Color = this.sky2,
+        ground: Color = this.ground,
+        ground2: Color = this.ground2,
+        badge: Color = this.badge,
+        onBadge: Color = this.onBadge,
+        onOk: Color = this.onOk,
+        onWarn: Color = this.onWarn,
+        onInfo: Color = this.onInfo,
+        isLight: Boolean = this.isLight,
+        overlayScrim: Color = this.overlayScrim,
+        onOverlayScrim: Color = this.onOverlayScrim,
+        specularHighlight: Color = this.specularHighlight,
+        trackFill: Color = this.trackFill,
+        trackOutline: Color = this.trackOutline,
+        hudScrim: Color = this.hudScrim,
+        reticleHalo: Color = this.reticleHalo,
+        mutedTabOnBackground: Color = this.mutedTabOnBackground,
+        mutedOnSurface: Color = this.mutedOnSurface,
+        metallic: MetallicEffect? = this.metallic,
+    ): LinkpointColors = LinkpointColors(
+        ok = ok,
+        warn = warn,
+        info = info,
+        sky1 = sky1,
+        sky2 = sky2,
+        ground = ground,
+        ground2 = ground2,
+        badge = badge,
+        onBadge = onBadge,
+        onOk = onOk,
+        onWarn = onWarn,
+        onInfo = onInfo,
+        isLight = isLight,
+        overlayScrim = overlayScrim,
+        onOverlayScrim = onOverlayScrim,
+        specularHighlight = specularHighlight,
+        trackFill = trackFill,
+        trackOutline = trackOutline,
+        hudScrim = hudScrim,
+        reticleHalo = reticleHalo,
+        mutedTabOnBackground = mutedTabOnBackground,
+        mutedOnSurface = mutedOnSurface,
+        metallic = metallic,
+    )
+}
 
 val LocalLinkpoint = staticCompositionLocalOf {
     LinkpointColors(
@@ -101,6 +151,16 @@ val LocalHighContrastEnabled = staticCompositionLocalOf { false }
  * applies a frosted glass backdrop.
  */
 val LocalFrostedBackdropHost = staticCompositionLocalOf { false }
+
+/**
+ * Active frosted glass composite backdrop envelope (`emptyList()` when outside a frosted host).
+ *
+ * Provided alongside [LocalFrostedBackdropHost] by frosted containers so descendant status badges,
+ * cards, and milestone resolvers composite translucent fills against every worst-case backdrop stop
+ * rather than only an opaque surface token. Reset to `emptyList()` whenever a subtree resets
+ * [LocalFrostedBackdropHost] to `false`.
+ */
+val LocalFrostedCompositeEnvelope = staticCompositionLocalOf<List<Color>> { emptyList() }
 
 /**
  * Whether the current composition subtree is already hosted inside an active Frutiger Aero
@@ -233,19 +293,97 @@ fun resolveFrostedInsetContainerColor(
 ): Color = colorScheme.surfaceContainerLowest.copy(alpha = if (isLight) 0.20f else 0.18f)
 
 /**
- * Returns a single subtle hairline border for child tiles/cards nested inside an active frosted
- * glass host, avoiding a second rim shader while maintaining clear visual separation.
+ * Computes a contrast-verified color for a 1.dp hairline inset border rendered inside an active
+ * frosted glass host, ensuring at least [minChromeContrast] (WCAG 2.2 AA `>= 3.0:1`, or `>= 4.5:1`
+ * in high contrast) against every sample in the frosted composite envelope as well as the nested
+ * inset container fill composited over that envelope.
+ */
+fun resolveFrostedInsetBorderColor(
+    rawBorderColor: Color,
+    colorScheme: ColorScheme,
+    baseSurface: Color,
+    isLight: Boolean,
+    highlight: Color = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight),
+    overlayColor: Color = Color.Unspecified,
+    overlayOpacity: Float = 0f,
+    overlayBlendMode: String? = null,
+    minTextContrast: Double = ColorContrast.WCAG_AA_TEXT,
+    minChromeContrast: Double = ColorContrast.WCAG_AA_CHROME,
+): Color {
+    val opaqueBase = baseSurface.copy(alpha = 1f)
+    val insetFill = resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = isLight)
+    val baseEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+        baseSurface = opaqueBase,
+        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+        highlight = highlight,
+        isLight = isLight,
+        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+        minTextContrast = minTextContrast,
+    )
+    val surfaceHighOpaque = colorScheme.surfaceContainerHigh.copy(alpha = 1f)
+    val surfaceHighEnvelope = if (
+        surfaceHighOpaque != opaqueBase &&
+        ColorContrast.isLightSurface(surfaceHighOpaque) == isLight
+    ) {
+        ColorContrast.frostedControlCompositeEnvelope(
+            baseSurface = surfaceHighOpaque,
+            alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+            highlight = highlight,
+            isLight = isLight,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            overlayColor = overlayColor,
+            overlayOpacity = overlayOpacity,
+            overlayBlendMode = overlayBlendMode,
+            minTextContrast = minTextContrast,
+        )
+    } else {
+        emptyList()
+    }
+    val hostEnvelope = (baseEnvelope + surfaceHighEnvelope).distinct()
+    val insetEnvelope = hostEnvelope.map { bg -> ColorContrast.compositeOver(insetFill, bg) }
+    val allBackgrounds = (hostEnvelope + insetEnvelope).distinct()
+    val seedBorder = ColorContrast.blend(rawBorderColor.copy(alpha = 1f), opaqueBase, 0.35f)
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = seedBorder,
+        backgrounds = allBackgrounds,
+        minRatio = minChromeContrast,
+    )
+}
+
+/**
+ * Returns a single contrast-verified 1.dp hairline border for child tiles/cards nested inside an
+ * active frosted glass host, avoiding a second rim shader while guaranteeing WCAG 2.2 AA chrome
+ * contrast (`>= 3.0:1`, or `>= 4.5:1` in high contrast) against both the frosted composite
+ * envelope and the nested inset fill.
  */
 fun resolveFrostedInsetBorder(
     look: ResolvedLook,
     colorScheme: ColorScheme,
 ): BorderStroke {
-    val borderColor = if (look.liquidGlassRimBorder != Color.Unspecified) {
+    val rawBorderColor = if (look.liquidGlassRimBorder != Color.Unspecified) {
         look.liquidGlassRimBorder
     } else {
         colorScheme.outlineVariant
     }
-    return look.borderStroke(color = borderColor.copy(alpha = 0.42f), width = 1.dp)
+    val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+    val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+    val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+    val calibratedColor = resolveFrostedInsetBorderColor(
+        rawBorderColor = rawBorderColor,
+        colorScheme = colorScheme,
+        baseSurface = look.cardContrastSurface,
+        isLight = look.isLight,
+        highlight = look.specularHighlight,
+        overlayColor = overlayColor,
+        overlayOpacity = overlayOpacity,
+        overlayBlendMode = overlayBlendMode,
+        minTextContrast = look.textFloor,
+        minChromeContrast = look.chromeFloor,
+    )
+    return LookResolver.borderStroke(color = calibratedColor, width = 1.dp)
 }
 
 /**
@@ -1010,7 +1148,6 @@ fun buildLinkpointExtraColors(
     val surf2 = surfaces.surf2
     val rawInk = surfaces.rawInk
     val rawInk2 = surfaces.rawInk2
-    val panelSurfaces = surfaces.panelSurfaces
     val textSurfaces = surfaces.textSurfaces
     val textFloor = ColorContrast.textFloor(highContrast)
     val chromeFloor = ColorContrast.chromeFloor(highContrast)
@@ -1064,7 +1201,7 @@ fun buildLinkpointExtraColors(
     }
     val info = ColorContrast.ensureMinContrastAgainstAll(rawInfo, textSurfaces, textFloor)
     val badgeFloor = if (highContrast) textFloor else chromeFloor
-    val badge = ColorContrast.ensureMinContrastAgainstAll(palette.color("bdg"), panelSurfaces, badgeFloor)
+    val badge = ColorContrast.ensureMinContrastAgainstAll(palette.color("bdg"), textSurfaces, badgeFloor)
     val onBadge = ColorContrast.bestOnColor(badge, palette.color("onbdg"), ink, textFloor)
     val onOk = ColorContrast.bestOnColor(
         ok,
@@ -1130,9 +1267,9 @@ fun buildLinkpointExtraColors(
         minRatio = textFloor,
     )
 
-    val mutedTabOnBackground = ColorContrast.ensureMinContrast(
+    val mutedTabOnBackground = ColorContrast.ensureMinContrastAgainstAll(
         fg = ColorContrast.blend(ink, bg, 0.60f),
-        bg = bg,
+        backgrounds = listOf(bg, resolvedScheme.surfaceContainerLow),
         minRatio = textFloor,
     )
     val subtleTintedSurfaces = ContainerTone.entries.flatMap { tone ->
@@ -1631,7 +1768,6 @@ fun buildLinkpointExtraColors(
     val surf2 = surfaces.surf2
     val rawInk = surfaces.rawInk
     val rawInk2 = surfaces.rawInk2
-    val panelSurfaces = surfaces.panelSurfaces
     val textSurfaces = surfaces.textSurfaces
     val textFloor = ColorContrast.textFloor(highContrast)
     val chromeFloor = ColorContrast.chromeFloor(highContrast)
@@ -1721,7 +1857,7 @@ fun buildLinkpointExtraColors(
     val badgeFloor = if (highContrast) textFloor else chromeFloor
     val badge = ColorContrast.ensureMinContrastAgainstAll(
         dynamicScheme.secondary.copy(alpha = 1f),
-        panelSurfaces,
+        textSurfaces,
         badgeFloor,
     )
     val onBadge = ColorContrast.bestOnColor(
@@ -1789,9 +1925,9 @@ fun buildLinkpointExtraColors(
         minRatio = textFloor,
     )
 
-    val mutedTabOnBackground = ColorContrast.ensureMinContrast(
+    val mutedTabOnBackground = ColorContrast.ensureMinContrastAgainstAll(
         fg = ColorContrast.blend(ink, bg, 0.60f),
-        bg = bg,
+        backgrounds = listOf(bg, resolvedScheme.surfaceContainerLow),
         minRatio = textFloor,
     )
     val subtleTintedSurfaces = ContainerTone.entries.flatMap { tone ->

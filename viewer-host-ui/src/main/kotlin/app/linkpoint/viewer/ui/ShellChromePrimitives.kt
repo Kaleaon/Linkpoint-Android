@@ -765,20 +765,22 @@ fun resolveShellCompactHeightPolicy(
 }
 
 /**
- * Resolves whether `LiquidGlassShell` should promote compact-height narrow book foldables to its
- * floating start rail instead of a leading-pane bottom dock.
+ * Resolves whether floating-chrome shells (`LiquidGlassShell` and `OrbitalHudShell`) should
+ * promote compact-height narrow book foldables to their floating start rail instead of a
+ * leading-pane bottom dock.
  *
- * Shared between `Root` (when resolving [LocalRenderedNavChromeMode]) and `LiquidGlassShell` so
- * `MoreScreen` recovery tiles and `SettingsNavigationLayoutPanel` previews match the rendered
- * floating start rail without altering [resolveShellCompactHeightPolicy] for other layout shells.
+ * Shared between `RootMainShellHost` (when resolving [LocalRenderedNavChromeMode]),
+ * `LiquidGlassShell`, and `OrbitalHudShell` so `MoreScreen` recovery tiles and
+ * `SettingsNavigationLayoutPanel` previews match the rendered floating start rail without
+ * altering [resolveShellCompactHeightPolicy] for other layout shells.
  */
-fun shouldUseLiquidGlassBookCompactRail(
+fun shouldUseFloatingBookCompactRail(
     effectiveNavChrome: NavChrome,
     keypadActive: Boolean,
     hasBookLeadingPane: Boolean,
     isCompactHeight: Boolean,
     compactPolicy: ShellCompactHeightPolicy,
-): Boolean = effectiveNavChrome == NavChrome.LIQUID_GLASS &&
+): Boolean = (effectiveNavChrome == NavChrome.LIQUID_GLASS || effectiveNavChrome == NavChrome.ORBITAL_HUD) &&
     !keypadActive &&
     hasBookLeadingPane &&
     isCompactHeight &&
@@ -903,6 +905,15 @@ val LocalShellSubscreenHeaderController =
  */
 val LocalMoreSubscreenHeaderHost =
     compositionLocalOf<((ShellSubscreenHeader?) -> Unit)?> { null }
+
+/**
+ * Canonical [app.linkpoint.viewer.ScreenSubViewRegistry] key currently hosted by outer shell
+ * chrome (top/bottom [SubViewBarHost], LCARS spine rail, or split-cockpit header). Screens that
+ * also support standalone rendering (unit tests, previews, startup overlays) suppress their
+ * duplicate inline tab/chip bars whenever `LocalShellHostedSubViewKey.current` matches their key.
+ */
+val LocalShellHostedSubViewKey =
+    compositionLocalOf<String?> { null }
 
 /**
  * Shared navigation and chrome state passed from [Main] to all 21 Linkpoint layout-pack shells.

@@ -47,7 +47,7 @@ fun WorldWornHudSheet(
     wornHuds: List<HudOption>,
     visibleHudIds: List<Long>,
     detachedSessionHuds: List<HudOption>,
-    hudGlobalScale: Float,
+    hudScalePercent: Int,
     performHaptic: (HapticEffect) -> Unit,
     onDetachedSessionHudsChanged: (List<HudOption>) -> Unit,
     onSyncHudState: () -> Unit,
@@ -215,6 +215,9 @@ fun WorldWornHudSheet(
             }
         }
     }
+    val hudScaleFor = remember(renderer, hudScalePercent) {
+        { localId: Long -> renderer.hudTransformFor(localId).scaleFactor }
+    }
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         title = stringResource(ViewerResourceBridge.stringResByName("world_hud_panel_title", "Worn HUDs")),
@@ -234,7 +237,7 @@ fun WorldWornHudSheet(
             visibleHudIds = visibleHudIds,
             detachedHuds = detachedSessionHuds,
             viewportHeightPx = viewportHeightPx,
-            hudScaleFor = { hudGlobalScale },
+            hudScaleFor = hudScaleFor,
             canReattach = { option ->
                 evaluateAvailability(option) == HudReattachAvailability.Available
             },
@@ -395,7 +398,7 @@ fun WorldWornHudSheet(
                         onDetachedSessionHudsChanged(updatedDetached)
                         hudHydrator.hydrateMissing(newlyDetached)
                     }
-                    hudPanelStatusMessage = result.detail
+                    hudPanelStatusMessage = result.formatLocalizedDetail(ctx, result.detail.orEmpty())
                     hudPanelStatusIsError = false
                 } else {
                     hudPanelStatusMessage = formatHudOutfitActionError(ctx, result)

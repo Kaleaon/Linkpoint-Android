@@ -28,6 +28,12 @@ bool parse_format(jint wire_id, Format* out_format) {
         case 4:
             *out_format = Format::kRg8;
             return true;
+        case 5:
+            *out_format = Format::kAstc6x6;
+            return true;
+        case 6:
+            *out_format = Format::kAstc8x8;
+            return true;
         default:
             return false;
     }
@@ -51,6 +57,8 @@ bool parse_usage(jint wire_id, Usage* out_usage) {
 
 bool is_block_compressed(Format format) {
     return format == Format::kAstc4x4 ||
+           format == Format::kAstc6x6 ||
+           format == Format::kAstc8x8 ||
            format == Format::kEtc2EacRgba8 ||
            format == Format::kEtc2Rgb8;
 }

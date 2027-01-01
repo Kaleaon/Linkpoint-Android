@@ -121,6 +121,7 @@ class GestureInteractionAudioComposeTest {
         )
         val selfPos = mutableStateOf(Vec3(128f, 128f, 25f))
         val yaw = mutableFloatStateOf(0f)
+        val nearbyAvatarsState = mutableStateOf(listOf(pipAvatar))
 
         composeRule.setContent {
             CompositionLocalProvider(LocalUiAudioFeedback provides { played += it }) {
@@ -135,7 +136,7 @@ class GestureInteractionAudioComposeTest {
                         selfPosState = selfPos,
                         selfId = UUID(0L, 1L),
                         cameraYawRadState = yaw,
-                        nearbyAvatars = listOf(pipAvatar),
+                        nearbyAvatarsState = nearbyAvatarsState,
                         rlvaCanShowMinimap = true,
                         rlvaCanShowLocation = true,
                         onTapWalk = { x, y -> walkTargets += x to y },

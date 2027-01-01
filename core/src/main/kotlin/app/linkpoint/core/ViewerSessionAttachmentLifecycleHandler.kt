@@ -74,9 +74,11 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
                 return OutfitActionResult.Failed(msg)
             }
             if (!inFlightLinkTargetFetches.add(linkResolution.targetId)) {
+                val reason = SystemChatReason.AlreadyLoadingLinkedItem(item.name)
                 return OutfitActionResult.Success(
                     itemCount = 1,
-                    detail = "Already loading linked item \"${item.name}\"…",
+                    detail = reason.toDiagnosticEnglish(),
+                    systemReason = reason,
                 )
             }
             scope.launch {
@@ -118,8 +120,12 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
                     val _ = inFlightLinkTargetFetches.remove(linkResolution.targetId)
                 }
             }
-            val statusText = "Loading linked item \"${item.name}\"…"
-            return OutfitActionResult.Success(itemCount = 1, detail = statusText)
+            val loadReason = SystemChatReason.LoadingLinkedItem(item.name)
+            return OutfitActionResult.Success(
+                itemCount = 1,
+                detail = loadReason.toDiagnosticEnglish(),
+                systemReason = loadReason,
+            )
         }
 
         is WearingLinkResolution.Resolved -> linkResolution.targetItem to linkResolution.targetId
@@ -170,13 +176,13 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
     }
     val occupancy = attachmentOccupancySnapshot()
     val alreadyWorn = occupancy.slots.any { slot ->
-        slot.items.any { it.itemId == targetId || it.itemId == item.id || it.itemId == sourceItemId }
+        slot.items.any { !it.isTemporary && (it.itemId == targetId || it.itemId == item.id || it.itemId == sourceItemId) }
     } || occupancy.unknownPointItems.any {
-        it.itemId == targetId || it.itemId == item.id || it.itemId == sourceItemId
+        !it.isTemporary && (it.itemId == targetId || it.itemId == item.id || it.itemId == sourceItemId)
     }
     val displacedCount = if (!add && effectiveReplacePt > 0) {
         occupancy.slotsByPointId[effectiveReplacePt]?.items.orEmpty().count {
-            it.itemId != targetId && it.itemId != item.id && it.itemId != sourceItemId
+            it.isTemporary || (it.itemId != targetId && it.itemId != item.id && it.itemId != sourceItemId)
         }
     } else {
         0
@@ -232,9 +238,13 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
             attachmentStateReconciler.clearPendingOptimisticCofAdd(targetId)
         }
     }
-    val statusText = if (add) "Adding ${resolved.name}…" else "Attaching ${resolved.name}…"
-    system(statusText)
-    return OutfitActionResult.Success(itemCount = 1, detail = statusText)
+    val attachReason = SystemChatReason.AttachingItem(resolved.name, add = add)
+    system(attachReason)
+    return OutfitActionResult.Success(
+        itemCount = 1,
+        detail = attachReason.toDiagnosticEnglish(),
+        systemReason = attachReason,
+    )
 }
 
 /**
@@ -335,7 +345,12 @@ internal fun ViewerSession.detachInventoryItemInternal(
     )
     val releaseEffects = attachmentRlvaGate.releaseDetachedItem(itemId, targetId)
     dispatchRlvaReleaseEffects(releaseEffects, publishOnlyWhenEnabled = true)
-    return OutfitActionResult.Success(itemCount = 1, detail = "Detached attachment")
+    val detachReason = SystemChatReason.DetachedAttachment
+    return OutfitActionResult.Success(
+        itemCount = 1,
+        detail = detachReason.toDiagnosticEnglish(),
+        systemReason = detachReason,
+    )
 }
 
 internal fun ViewerSession.detachAttachmentsBatchResult(
@@ -648,49 +663,50 @@ internal fun ViewerSession.detachAttachmentsBatchResult(
         publishRlvaRestrictionsState()
     }
 
-    val itemWord = if (hudOnly) {
-        if (detachedCount == 1) "HUD" else "HUDs"
-    } else {
-        if (detachedCount == 1) "attachment" else "attachments"
-    }
-    val notes = buildList {
-        if (skippedRlvaCount > 0) add("$skippedRlvaCount locked by RLVa")
-        if (skippedUnknownCount > 0) {
-            val unresolvedWord = if (skippedUnknownCount == 1) "unresolved attachment" else "unresolved attachments"
-            add("$skippedUnknownCount $unresolvedWord skipped")
-        }
-    }
-    val detail =
-        if (notes.isNotEmpty()) {
-            "Detached $detachedCount $itemWord (${notes.joinToString(", ")})"
-        } else {
-            "Detached $detachedCount $itemWord"
-        }
-    system(detail)
+    val detachBatchReason = SystemChatReason.DetachedBatch(
+        detachedCount = detachedCount,
+        scope = if (hudOnly) DetachBatchKind.HUDS else DetachBatchKind.ALL_ATTACHMENTS,
+        skippedRlvaCount = skippedRlvaCount,
+        skippedUnknownCount = skippedUnknownCount,
+    )
+    val detail = detachBatchReason.toDiagnosticEnglish()
+    system(detachBatchReason)
     val detachedLocalIds = sceneLocalIdsToDetach.toSet()
     val detachedItemIds = (detachedTargetIds + tempSceneItemIds)
         .filterTo(LinkedHashSet()) { it != Messages.NULL_UUID }
     return OutfitActionResult.Success(
         itemCount = detachedCount,
         detail = detail,
+        systemReason = detachBatchReason,
         detachedLocalIds = detachedLocalIds,
         detachedItemIds = detachedItemIds,
     )
 }
 
 /**
- * Attach a rezzed world object by [localId] to [attachmentPt] via `ObjectAttach` (Low 112).
+ * Attach a rezzed world object by [localId] to [attachmentPt] via `ObjectAttach` (Low 112),
+ * returning a typed [OutfitActionResult].
+ * Enforces connection state, the outfit mutation busy lock, target validation (rejecting avatars
+ * and already-worn attachments), RLVa `@addoutfit` / `@detach` restrictions, and the
+ * [AttachmentOccupancySnapshot.MAX_ATTACHMENTS] (38) attachment cap before sending `ObjectAttach`.
  * When [add] is true, sets bit `0x80` ([Messages.ATTACHMENT_ADD_FLAG]) so existing items on the
- * target point remain worn. Respects RLVa `@addoutfit` / `@detach` restrictions.
+ * target point remain worn.
  */
-internal fun ViewerSession.attachWorldObjectImpl(
+internal fun ViewerSession.attachWorldObjectResultImpl(
     localId: Long,
     attachmentPt: Int = 0,
     add: Boolean = true,
     rotation: Quat = Quat.IDENTITY,
-): Boolean {
-    requireConnected()
-    val target = resolveWorldObjectTarget(localId, "attach") ?: return false
+): OutfitActionResult {
+    if (!isConnectedForOutfitAction()) {
+        val _ = _notices.tryEmit(ViewerNotice.Error("Not connected to Second Life", typedReason = SessionNoticeReason.NotConnected))
+        return OutfitActionResult.NotConnected
+    }
+    outfitMutationBusyResult()?.let { return it }
+    val target = when (val resolution = resolveWorldObjectTargetResult(localId, "attach")) {
+        is WorldObjectTargetResolution.Resolved -> resolution.target
+        is WorldObjectTargetResolution.Rejected -> return OutfitActionResult.Failed(resolution.reason).withNoticeAlreadyEmitted()
+    }
     val basePt = attachmentPt and 0x7F
     val worldObj = target.obj
     val targetLocalId = target.localId
@@ -700,8 +716,8 @@ internal fun ViewerSession.attachWorldObjectImpl(
         intent = AttachmentRlvaGate.AttachIntent.from(attachmentPt = basePt, add = add),
     )
     if (attachDecision is AttachmentRlvaGate.Decision.Blocked) {
-        _notices.tryEmit(ViewerNotice.Error(attachDecision.reason, typedReason = attachDecision.typedReason))
-        return false
+        val _ = _notices.tryEmit(ViewerNotice.Error(attachDecision.reason, typedReason = attachDecision.typedReason))
+        return OutfitActionResult.BlockedByRlva(attachDecision.reason).withNoticeAlreadyEmitted()
     }
     val effectiveReplacePt = if (!add) {
         if (basePt > 0) {
@@ -714,10 +730,43 @@ internal fun ViewerSession.attachWorldObjectImpl(
     } else {
         0
     }
-    val replacedIds = if (!add && effectiveReplacePt > 0) {
-        findDisplacedAttachmentItemIds(effectiveReplacePt, excludeIds = setOfNotNull(worldObj?.attachItemId))
+    val occupancy = attachmentOccupancySnapshot()
+    val worldAttachItemId = worldObj?.attachItemId
+    val alreadyWorn = worldAttachItemId != null && (
+        occupancy.slots.any { slot -> slot.items.any { !it.isTemporary && it.itemId == worldAttachItemId } } ||
+            occupancy.unknownPointItems.any { !it.isTemporary && it.itemId == worldAttachItemId }
+        )
+    val displacedCount = if (!add && effectiveReplacePt > 0) {
+        occupancy.slotsByPointId[effectiveReplacePt]?.items.orEmpty().count {
+            it.isTemporary || it.itemId != worldAttachItemId
+        }
     } else {
-        emptySet()
+        0
+    }
+    val projectedCount = if (alreadyWorn) {
+        occupancy.totalWorn - displacedCount
+    } else {
+        occupancy.totalWorn - displacedCount + 1
+    }
+    if (!alreadyWorn && projectedCount > AttachmentOccupancySnapshot.MAX_ATTACHMENTS) {
+        val displayLabel = worldObj?.let { obj ->
+            objectPropertiesFor(obj.localId, obj.fullId)?.name?.takeIf { it.isNotBlank() }
+        } ?: "world object #$targetLocalId"
+        val msg = "Attachment limit reached (${occupancy.totalWorn} / ${AttachmentOccupancySnapshot.MAX_ATTACHMENTS}). Detach an item before adding \"$displayLabel\"."
+        val _ = _notices.tryEmit(
+            ViewerNotice.Error(
+                msg,
+                typedReason = SessionNoticeReason.AttachmentLimitReached(
+                    currentCount = occupancy.totalWorn,
+                    maxCount = AttachmentOccupancySnapshot.MAX_ATTACHMENTS,
+                ),
+            ),
+        )
+        return OutfitActionResult.AttachmentLimitReached(
+            currentCount = occupancy.totalWorn,
+            maxCount = AttachmentOccupancySnapshot.MAX_ATTACHMENTS,
+            detail = msg,
+        ).withNoticeAlreadyEmitted()
     }
     val wirePt = if (add) (basePt or Messages.ATTACHMENT_ADD_FLAG) else basePt
     circuit!!.send(
@@ -734,28 +783,42 @@ internal fun ViewerSession.attachWorldObjectImpl(
     attachmentStateReconciler.recordWorldAttach(
         localId = targetLocalId,
         fullId = worldObj?.fullId,
-        replacedIds = replacedIds,
+        replace = !add,
     )
-    if (replacedIds.isNotEmpty()) {
-        appearanceBakeCoordinator.enqueueCofMutationAndSync(triggerSync = true) {
-            val _ = cofCoordinator.syncAddItems(
-                itemsToLink = emptyList(),
-                replacedItemIds = replacedIds,
-            )
-        }
-    }
-    system("Attaching world object #$targetLocalId…")
-    return true
+    val reason = SystemChatReason.AttachingWorldObject(targetLocalId)
+    system(reason)
+    return OutfitActionResult.Success(
+        itemCount = 1,
+        detail = reason.toDiagnosticEnglish(),
+        systemReason = reason,
+    )
+}
+
+/**
+ * Attach a rezzed world object by [localId] to [attachmentPt] via `ObjectAttach` (Low 112).
+ * When [add] is true, sets bit `0x80` ([Messages.ATTACHMENT_ADD_FLAG]) so existing items on the
+ * target point remain worn. Respects RLVa `@addoutfit` / `@detach` restrictions, the outfit
+ * mutation busy lock, and the 38-attachment cap via [attachWorldObjectResult].
+ */
+internal fun ViewerSession.attachWorldObjectImpl(
+    localId: Long,
+    attachmentPt: Int = 0,
+    add: Boolean = true,
+    rotation: Quat = Quat.IDENTITY,
+): Boolean {
+    requireConnected()
+    return attachWorldObjectResult(localId, attachmentPt, add, rotation).isSuccess
 }
 
 /**
  * Detach a worn scene attachment by [localId] via `ObjectDetach` (Low 113).
- * Resolves linkset child prims to their attachment root, enforces RLVa `@detach`, and removes
- * any matching Current Outfit Folder link when [SimObject.attachItemId] is present.
+ * Resolves linkset child prims to their attachment root, enforces the outfit mutation busy lock
+ * and RLVa `@detach` via [detachWornObjectResult], and removes any matching Current Outfit Folder
+ * link when [SimObject.attachItemId] is present.
  */
 internal fun ViewerSession.detachSceneObjectImpl(localId: Long): Boolean {
     requireConnected()
-    return detachSceneObjectInternal(localId, attachmentPointName = "").isSuccess
+    return detachWornObjectResult(localId, attachmentPointName = "").isSuccess
 }
 
 /**
@@ -907,8 +970,13 @@ private fun ViewerSession.dropSceneObjectInternal(localId: Long, attachmentPoint
         return OutfitActionResult.BlockedByRlva(msg)
     }
     circuit!!.send(Messages.objectDrop(agentId, sessionId, listOf(targetLocalId)))
-    system("Dropping scene object #$targetLocalId…")
-    return OutfitActionResult.Success(itemCount = 1, detail = "Drop requested for worn object #$targetLocalId")
+    system(SystemChatReason.DroppingSceneObject(targetLocalId))
+    val dropReason = SystemChatReason.DropRequestedForWornObject(targetLocalId)
+    return OutfitActionResult.Success(
+        itemCount = 1,
+        detail = dropReason.toDiagnosticEnglish(),
+        systemReason = dropReason,
+    )
 }
 
 internal fun ViewerSession.detachSceneObjectInternal(localId: Long, attachmentPointName: String): OutfitActionResult {
@@ -922,8 +990,8 @@ internal fun ViewerSession.detachSceneObjectInternal(localId: Long, attachmentPo
     val isTemporary = root?.isTemporaryOnRez == true || obj?.isTemporaryOnRez == true
     val detachDecision = attachmentRlvaGate.canDetachSceneObject(localId, attachmentPointName)
     if (detachDecision is AttachmentRlvaGate.Decision.Blocked) {
-        _notices.tryEmit(ViewerNotice.Error(detachDecision.reason, typedReason = detachDecision.typedReason))
-        return OutfitActionResult.BlockedByRlva(detachDecision.reason)
+        val _ = _notices.tryEmit(ViewerNotice.Error(detachDecision.reason, typedReason = detachDecision.typedReason))
+        return OutfitActionResult.BlockedByRlva(detachDecision.reason).withNoticeAlreadyEmitted()
     }
     circuit!!.send(Messages.objectDetach(agentId, sessionId, listOf(targetLocalId)))
     val attachItemId = root?.attachItemId ?: obj?.attachItemId
@@ -940,8 +1008,13 @@ internal fun ViewerSession.detachSceneObjectInternal(localId: Long, attachmentPo
     } else if (rlva.enabled) {
         publishRlvaRestrictionsState()
     }
-    system("Detaching scene object #$targetLocalId…")
-    return OutfitActionResult.Success(itemCount = 1, detail = "Detached worn object #$targetLocalId")
+    system(SystemChatReason.DetachingSceneObject(targetLocalId))
+    val detachedReason = SystemChatReason.DetachedWornObject(targetLocalId)
+    return OutfitActionResult.Success(
+        itemCount = 1,
+        detail = detachedReason.toDiagnosticEnglish(),
+        systemReason = detachedReason,
+    )
 }
 
 internal fun ViewerSession.recordDetachAndSyncCof(
@@ -1047,19 +1120,55 @@ fun ViewerSession.attachmentOccupancySnapshot(): AttachmentOccupancySnapshot {
         )
     }
 
-    val placedCanonicalIds = LinkedHashSet<UUID>()
+    fun syntheticTemporaryKey(localId: Long): UUID = UUID.nameUUIDFromBytes("temp-attachment:$localId".toByteArray(Charsets.UTF_8))
+
+    fun resolveTemporaryEntry(
+        obj: SimObject,
+        existingKeys: Set<UUID>,
+    ): OccupiedAttachmentEntry {
+        val rawAttachId = obj.attachItemId?.takeUnless { it == Messages.NULL_UUID }
+        val canonicalAttachId = rawAttachId?.let(::canonicalId)?.takeUnless { it == Messages.NULL_UUID }
+        val fullId = obj.fullId?.takeUnless { it == Messages.NULL_UUID }
+        val preferredKey = canonicalAttachId ?: fullId ?: syntheticTemporaryKey(obj.localId)
+        val entryKey = when {
+            preferredKey !in existingKeys -> preferredKey
+            fullId != null && fullId !in existingKeys -> fullId
+            else -> syntheticTemporaryKey(obj.localId)
+        }
+        val invName = canonicalAttachId?.let { cid ->
+            inv.findItem(cid)?.name?.takeIf { it.isNotBlank() }
+                ?: cofNameByTargetId[cid]?.takeIf { it.isNotBlank() }
+        }
+        val propName = fullId
+            ?.let { objectPropertiesBacking[it]?.name ?: _objectProperties.value[it]?.name }
+            ?.takeIf { it.isNotBlank() }
+        val name = invName ?: propName ?: "Temporary Attachment"
+        return OccupiedAttachmentEntry(
+            itemId = entryKey,
+            name = name,
+            localId = obj.localId,
+            isTemporary = true,
+        )
+    }
+
+    val placedEntryKeys = LinkedHashSet<UUID>()
     val slots = ArrayList<AttachmentSlotOccupancy>(AttachmentPoint.ALL.size)
     for (pt in AttachmentPoint.ALL) {
         val rawIds = attachmentStateReconciler.itemIdsAtPoint(pt.id, scene, selfId)
-        val entriesByCanonicalId = LinkedHashMap<UUID, OccupiedAttachmentEntry>()
+        val entriesByKey = LinkedHashMap<UUID, OccupiedAttachmentEntry>()
         for (rawId in rawIds) {
             if (rawId == Messages.NULL_UUID) continue
             val cid = canonicalId(rawId)
             if (cid == Messages.NULL_UUID || cid in temporaryCanonicalIds) continue
-            if (cid !in entriesByCanonicalId) {
-                entriesByCanonicalId[cid] = resolveEntry(cid)
-                val _ = placedCanonicalIds.add(cid)
+            if (cid !in entriesByKey) {
+                entriesByKey[cid] = resolveEntry(cid)
+                val _ = placedEntryKeys.add(cid)
             }
+        }
+        for (tempObj in attachmentStateReconciler.temporaryObjectsAtPoint(pt.id, scene, selfId)) {
+            val entry = resolveTemporaryEntry(tempObj, placedEntryKeys)
+            entriesByKey[entry.itemId] = entry
+            val _ = placedEntryKeys.add(entry.itemId)
         }
         val _ = slots.add(
             AttachmentSlotOccupancy(
@@ -1067,7 +1176,7 @@ fun ViewerSession.attachmentOccupancySnapshot(): AttachmentOccupancySnapshot {
                 pointName = AttachmentPoints.nameOf(pt.id),
                 isHud = pt.isHud,
                 region = AttachmentBodyRegion.forPointId(pt.id),
-                items = entriesByCanonicalId.values.toList(),
+                items = entriesByKey.values.toList(),
             ),
         )
     }
@@ -1076,15 +1185,15 @@ fun ViewerSession.attachmentOccupancySnapshot(): AttachmentOccupancySnapshot {
     for (rawId in attachmentStateReconciler.snapshotAttachedItemIds()) {
         if (rawId == Messages.NULL_UUID) continue
         val cid = canonicalId(rawId)
-        if (cid == Messages.NULL_UUID || cid in placedCanonicalIds || cid in temporaryCanonicalIds) continue
+        if (cid == Messages.NULL_UUID || cid in placedEntryKeys || cid in temporaryCanonicalIds) continue
         if (cid !in unknownByCanonicalId) {
             unknownByCanonicalId[cid] = resolveEntry(cid)
-            val _ = placedCanonicalIds.add(cid)
+            val _ = placedEntryKeys.add(cid)
         }
     }
 
     return AttachmentOccupancySnapshot(
-        totalWorn = placedCanonicalIds.size,
+        totalWorn = placedEntryKeys.size,
         maxAttachments = AttachmentOccupancySnapshot.MAX_ATTACHMENTS,
         slots = slots,
         unknownPointItems = unknownByCanonicalId.values.toList(),
@@ -1101,9 +1210,9 @@ fun ViewerSession.previewAttachConflict(
     val resolvedTargetId = inv.linkTargetId(item)
     val snapshot = attachmentOccupancySnapshot()
     val alreadyWorn = snapshot.slots.any { slot ->
-        slot.items.any { it.itemId == resolvedTargetId || it.itemId == item.id }
+        slot.items.any { !it.isTemporary && (it.itemId == resolvedTargetId || it.itemId == item.id) }
     } || snapshot.unknownPointItems.any {
-        it.itemId == resolvedTargetId || it.itemId == item.id
+        !it.isTemporary && (it.itemId == resolvedTargetId || it.itemId == item.id)
     }
     val basePt = attachmentPt and 0x7F
     val effectivePointId = if (basePt > 0) {
@@ -1114,7 +1223,7 @@ fun ViewerSession.previewAttachConflict(
     val targetPointName = effectivePointId.takeIf { it > 0 }?.let(AttachmentPoints::nameOf)
     val displacedItems = if (!add && effectivePointId > 0) {
         snapshot.slotsByPointId[effectivePointId]?.items.orEmpty().filterNot {
-            it.itemId == resolvedTargetId || it.itemId == item.id
+            !it.isTemporary && (it.itemId == resolvedTargetId || it.itemId == item.id)
         }
     } else {
         emptyList()
@@ -1276,17 +1385,41 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                         }
                     }
                 }
-                val matchedPendingWorldAttach =
+                val pendingWorldAttach =
                     attachmentStateReconciler.consumePendingWorldAttach(event.localId, event.fullId)
+                val matchedPendingWorldAttach = pendingWorldAttach != null
+                val fallbackReplacedIds = if (pendingWorldAttach?.replace == true && event.attachmentPoint > 0) {
+                    val expandedAttachedIds = expandAttachmentItemIds(setOf(attachItemId))
+                    val displaced = LinkedHashSet<UUID>()
+                    for (candidateId in attachmentStateReconciler.fallbackItemIdsAtPoint(event.attachmentPoint)) {
+                        if (candidateId in displaced) continue
+                        val expandedCandidate = expandAttachmentItemIds(setOf(candidateId))
+                        if (expandedCandidate.any { it in expandedAttachedIds }) continue
+                        val hasLiveSceneObject = expandedCandidate.any { id ->
+                            scene.findByAttachItemId(id, ownerLocalId = ownerLocalId)?.let { obj ->
+                                obj.parentId == ownerLocalId && obj.attachmentPoint > 0
+                            } == true
+                        }
+                        if (hasLiveSceneObject) continue
+                        val _ = displaced.addAll(expandedCandidate)
+                    }
+                    if (displaced.isNotEmpty()) {
+                        attachmentStateReconciler.onSimulatorDetached(displaced)
+                        val _ = rlvaReleaseIds.addAll(displaced)
+                        rlvaChanged = true
+                    }
+                    displaced
+                } else {
+                    emptySet()
+                }
                 val inv = _inventory.value
                 val allowSimulatorDrivenCofAdd = cofId != null && cofId in inv.loaded
-                if (
-                    canMutateCof &&
+                val needsCofAdd = canMutateCof &&
                     cofId != null &&
                     (matchedPendingWorldAttach || allowSimulatorDrivenCofAdd) &&
                     !attachmentStateReconciler.isPendingOptimisticCofAdd(attachItemId) &&
                     !isItemLinkedInCof(cofId, attachItemId)
-                ) {
+                if (needsCofAdd) {
                     val itemToLink = inv.findItem(attachItemId) ?: InventoryItem(
                         id = attachItemId,
                         parentId = inv.rootId ?: Messages.NULL_UUID,
@@ -1302,12 +1435,19 @@ internal fun ViewerSession.reconcileAttachmentLifecycle() {
                             var mutated = false
                             val _ = cofCoordinator.syncAddItems(
                                 itemsToLink = listOf(itemToLink),
+                                replacedItemIds = fallbackReplacedIds,
                                 onCofMutated = { mutated = true },
                             )
                             mutated
                         } finally {
                             attachmentStateReconciler.clearPendingOptimisticCofAdd(attachItemId)
                         }
+                    }
+                } else if (fallbackReplacedIds.isNotEmpty() && canMutateCof) {
+                    if (cofId != null) {
+                        pendingCofRemovals.add(cofId to fallbackReplacedIds)
+                    } else {
+                        attachmentStateReconciler.enqueueDeferredCofRemovals(fallbackReplacedIds)
                     }
                 }
             }

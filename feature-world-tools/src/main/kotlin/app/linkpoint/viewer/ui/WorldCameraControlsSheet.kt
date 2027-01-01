@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -14,6 +16,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -34,6 +41,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -156,8 +164,7 @@ fun WorldCameraControlsSheetContent(
         horizontalSpacing = 6.dp,
     ) {
         for (preset in CameraSnapPreset.entries) {
-            ThemedChip(
-                selected = false,
+            ThemedActionChip(
                 onClick = {
                     performHaptic(HapticEffect.CHIP_TAP)
                     renderer.cameraRig.snapToPreset(preset, host.session.bodyYawRadians)
@@ -174,8 +181,7 @@ fun WorldCameraControlsSheetContent(
             horizontalSpacing = 6.dp,
         ) {
             for (bookmark in savedCameraBookmarks) {
-                ThemedChip(
-                    selected = false,
+                ThemedActionChip(
                     onClick = {
                         performHaptic(HapticEffect.CHIP_TAP)
                         renderer.cameraRig.applyBookmark(bookmark)
@@ -242,12 +248,11 @@ fun WorldCameraControlsSheetContent(
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        ThemedFilledTonalIconButton(
-            onClick = { renderer.nudgeCameraPitch(CAMERA_PITCH_STEP_RADIANS) },
+        CameraSheetHoldStepButton(
             interactionSource = pitchUpInteraction,
+            onStepClick = { renderer.nudgeCameraPitch(CAMERA_PITCH_STEP_RADIANS) },
             modifier = Modifier
                 .weight(1f)
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("world_pitch_up"),
         ) {
             Icon(
@@ -255,12 +260,11 @@ fun WorldCameraControlsSheetContent(
                 contentDescription = stringResource(FeatureWorldToolsR.string.world_cam_pitch_up_cd),
             )
         }
-        ThemedFilledTonalIconButton(
-            onClick = { renderer.nudgeCameraPitch(-CAMERA_PITCH_STEP_RADIANS) },
+        CameraSheetHoldStepButton(
             interactionSource = pitchDownInteraction,
+            onStepClick = { renderer.nudgeCameraPitch(-CAMERA_PITCH_STEP_RADIANS) },
             modifier = Modifier
                 .weight(1f)
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("world_pitch_down"),
         ) {
             Icon(
@@ -268,26 +272,24 @@ fun WorldCameraControlsSheetContent(
                 contentDescription = stringResource(FeatureWorldToolsR.string.world_cam_pitch_down_cd),
             )
         }
-        ThemedFilledTonalIconButton(
-            onClick = {
+        CameraSheetHoldStepButton(
+            interactionSource = zoomOutInteraction,
+            onStepClick = {
                 renderer.cameraRig.zoom(CAMERA_ZOOM_STEP_METERS)
             },
-            interactionSource = zoomOutInteraction,
             modifier = Modifier
                 .weight(1f)
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("world_zoom_out"),
         ) {
             Icon(LinkpointIcons.Action.ZoomOut, contentDescription = stringResource(ViewerResourceBridge.stringResByName("world_map_action_zoom_out", "Zoom out")))
         }
-        ThemedFilledTonalIconButton(
-            onClick = {
+        CameraSheetHoldStepButton(
+            interactionSource = zoomInInteraction,
+            onStepClick = {
                 renderer.cameraRig.zoom(-CAMERA_ZOOM_STEP_METERS)
             },
-            interactionSource = zoomInInteraction,
             modifier = Modifier
                 .weight(1f)
-                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                 .testTag("world_zoom_in"),
         ) {
             Icon(LinkpointIcons.Action.ZoomIn, contentDescription = stringResource(ViewerResourceBridge.stringResByName("world_map_action_zoom_in", "Zoom in")))
@@ -373,4 +375,32 @@ fun WorldCameraControlsSheetContent(
         }
     }
     Spacer(Modifier.height(LocalLinkpointDensity.current.itemSpacing))
+}
+
+@Composable
+private fun CameraSheetHoldStepButton(
+    interactionSource: MutableInteractionSource,
+    onStepClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val isPressed by interactionSource.collectIsPressedAsState()
+    var pressStartedAtMs by remember(interactionSource) { mutableLongStateOf(0L) }
+    LaunchedEffect(interactionSource, isPressed) {
+        if (isPressed) {
+            pressStartedAtMs = SystemClock.uptimeMillis()
+        }
+    }
+    ThemedFilledTonalIconButton(
+        onClick = {
+            val started = pressStartedAtMs
+            pressStartedAtMs = 0L
+            if (shouldTriggerTapStepPulse(started, SystemClock.uptimeMillis())) {
+                onStepClick()
+            }
+        },
+        interactionSource = interactionSource,
+        modifier = modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
+        content = content,
+    )
 }

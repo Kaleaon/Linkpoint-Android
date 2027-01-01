@@ -13,6 +13,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.R
@@ -27,7 +28,7 @@ internal fun WorldActionObjectBuildInventorySection(
     host: ViewerHost,
     hit: PickHit,
     props: ObjectInspectInfo?,
-    propsMap: Map<UUID, ObjectInspectInfo>,
+    worldActionRootProps: ObjectInspectInfo?,
     ownerId: UUID?,
     attachRoot: SimObject?,
     worldActionRoot: SimObject,
@@ -56,7 +57,7 @@ internal fun WorldActionObjectBuildInventorySection(
     val canShowDrop = isWornAttachment && !isTempAttachment
     val canAttach = !isWornAttachment && canAttachWorldObject(obj, attachRoot, ownerId, session.selfId)
     val unpackTargetProps = if (worldActionRoot.localId != obj.localId) {
-        (worldActionRoot.fullId?.let { propsMap[it] })
+        worldActionRootProps
             ?: session.objectPropertiesFor(worldActionRoot.localId, worldActionRoot.fullId)
             ?: props
     } else {
@@ -142,16 +143,18 @@ internal fun WorldActionObjectBuildInventorySection(
                     label = stringResource(R.string.world_hud_action_detach),
                     icon = LinkpointIcons.Action.RemoveCircle,
                     accent = cs.secondary,
+                    enabled = isConnected && !isOutfitMutationBusy,
                     onClick = {
-                        var ok = false
+                        var result: OutfitActionResult? = null
                         if (runConnectedSessionAction(session, disconnectedMsg, { uiState.statusMsg = it }) {
-                                ok = session.detachSceneObject(attachRoot!!.localId)
+                                result = session.detachWornObjectResult(attachRoot!!.localId)
                             }
                         ) {
-                            if (ok) {
+                            val detachResult = result ?: return@ThemedChip
+                            if (detachResult.isSuccess) {
                                 onDismiss()
                             } else {
-                                uiState.statusMsg = context.getString(R.string.world_action_status_detach_blocked_rlva)
+                                uiState.statusMsg = InventoryActionLogic.formatOutfitActionResult(context, detachResult) { "" }
                             }
                         }
                     },
@@ -179,13 +182,17 @@ internal fun WorldActionObjectBuildInventorySection(
                 ThemedChip(
                     label = stringResource(R.string.notecard_attach_picker_attach),
                     icon = LinkpointIcons.Avatar.Outfit,
+                    enabled = isConnected && !isOutfitMutationBusy,
                     onClick = {
-                        var ok = false
+                        var result: OutfitActionResult? = null
                         if (runConnectedSessionAction(session, disconnectedMsg, { uiState.statusMsg = it }) {
-                                ok = session.attachWorldObject(worldActionRoot.localId, attachmentPt = 0, add = true)
+                                result = session.attachWorldObjectResult(worldActionRoot.localId, attachmentPt = 0, add = true)
                             }
                         ) {
-                            uiState.statusMsg = if (ok) context.getString(R.string.world_action_attached_object, displayName) else context.getString(R.string.world_action_attach_blocked_rlva)
+                            val attachResult = result ?: return@ThemedChip
+                            uiState.statusMsg = InventoryActionLogic.formatOutfitActionResult(context, attachResult) {
+                                context.getString(R.string.world_action_attached_object, displayName)
+                            }
                         }
                     },
                     modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("world_action_attach"),
@@ -200,7 +207,7 @@ internal fun WorldActionObjectBuildInventorySection(
                         if (runConnectedSessionAction(session, disconnectedMsg, { uiState.statusMsg = it }) {
                                 uiState.trackingUnpack = true
                                 val unpackDisplayName = if (worldActionRoot.localId != obj.localId) {
-                                    val rootProps = (worldActionRoot.fullId?.let { propsMap[it] })
+                                    val rootProps = worldActionRootProps
                                         ?: session.objectPropertiesFor(worldActionRoot.localId, worldActionRoot.fullId)
                                     rootProps?.name?.takeIf { it.isNotBlank() } ?: displayName
                                 } else {

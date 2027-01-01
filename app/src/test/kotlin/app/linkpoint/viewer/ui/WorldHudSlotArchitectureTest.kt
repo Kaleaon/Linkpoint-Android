@@ -231,12 +231,12 @@ class WorldHudSlotArchitectureTest {
         assertFalse(crowdedDpad800.actionClusterBounds.overlaps(crowdedChat800))
         assertTrue(crowdedDpad800.movementPadBounds.bottom <= crowdedChat800.top)
 
-        // True tablets (840x1200dp, 1280x800dp) preserve tablet top chips (with AudioMuteHudChip), 3-button toolbar, and 680dp chat bar.
+        // True tablets (840x1200dp, 1280x800dp) include the tablet-only SLT clock chip beyond compact phone essentials, 3-button toolbar, and 680dp chat bar.
         for ((w, h) in listOf(840f to 1200f, 1280f to 800f)) {
             val top = WorldHudSlotLayout.solveTopSlots(viewportWidthDp = w, viewportHeightDp = h)
             val phoneTop = WorldHudSlotLayout.solveTopSlots(viewportWidthDp = 844f, viewportHeightDp = 390f)
             assertTrue(
-                "Tablet ${w.toInt()}x${h.toInt()} top-start essentials width (${top.topStartContentWidthDp}) must include tablet AudioMuteHudChip beyond phone (${phoneTop.topStartContentWidthDp})",
+                "Tablet ${w.toInt()}x${h.toInt()} top-start essentials width (${top.topStartContentWidthDp}) must include tablet SLT_CLOCK chip beyond phone (${phoneTop.topStartContentWidthDp})",
                 top.topStartContentWidthDp > phoneTop.topStartContentWidthDp,
             )
             val bottom = WorldHudSlotLayout.solveBottomSlots(viewportWidthDp = w, viewportHeightDp = h)
@@ -542,8 +542,8 @@ class WorldHudSlotArchitectureTest {
             "QuickPrefsDrawer must expose Master Audio Mute toggle for 2-tap access",
             "quick_prefs_audio_master_mute" in quickPrefsSrc,
         )
-        assertTrue(
-            "VoiceControlsSheet must expose Master Audio Mute toggle for 2-tap access from Voice chip",
+        assertFalse(
+            "VoiceControlsSheet must not duplicate Master Audio Mute toggle (owned by UnifiedSoundSheet)",
             "voice_master_audio_mute" in voiceSrc,
         )
         assertTrue(
@@ -859,7 +859,7 @@ class WorldHudSlotArchitectureTest {
         val phoneChips = defaultTopEssentialsChips(isTabletViewport = false)
         assertEquals(
             listOf(
-                DefaultTopEssentialsChip.VOICE,
+                DefaultTopEssentialsChip.SOUND,
                 DefaultTopEssentialsChip.QUICK_PREFS,
                 DefaultTopEssentialsChip.TOOLS_MENU,
             ),
@@ -873,10 +873,10 @@ class WorldHudSlotArchitectureTest {
         val tabletChips = defaultTopEssentialsChips(isTabletViewport = true)
         assertEquals(
             listOf(
-                DefaultTopEssentialsChip.AUDIO_MUTE,
-                DefaultTopEssentialsChip.VOICE,
+                DefaultTopEssentialsChip.SOUND,
                 DefaultTopEssentialsChip.QUICK_PREFS,
                 DefaultTopEssentialsChip.TOOLS_MENU,
+                DefaultTopEssentialsChip.SLT_CLOCK,
             ),
             tabletChips,
         )

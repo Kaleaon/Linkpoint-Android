@@ -701,10 +701,6 @@ internal fun resolveInstancedTintMaterialNameImpl(baseName: String, deviceTier: 
 
     "prim_mask" -> Materials.MATERIAL_PRIM_MASK_INSTANCED
 
-    "prim_blend" -> Materials.MATERIAL_PRIM_BLEND_INSTANCED
-
-    RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS -> Materials.MATERIAL_PRIM_BLEND_2PASS_INSTANCED
-
     Materials.MATERIAL_PRIM_LIT -> if (Materials.usesLowTierLitMaterials(deviceTier)) {
         Materials.MATERIAL_PRIM_LIT_LOW_INSTANCED
     } else {
@@ -720,10 +716,6 @@ internal fun resolveInstancedTintMaterialNameImpl(baseName: String, deviceTier: 
     }
 
     Materials.MATERIAL_PRIM_LIT_MASK_LOW -> Materials.MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED
-
-    RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND -> Materials.MATERIAL_PRIM_LIT_BLEND_INSTANCED
-
-    RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS -> Materials.MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT -> Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED
 
@@ -747,18 +739,6 @@ internal fun resolveInstancedTintMaterialNameImpl(baseName: String, deviceTier: 
 internal fun resolveDisabledInstancedTintMaterialNames(disabledNames: Set<String>): Set<String> = buildSet {
     for (name in disabledNames) {
         when (name) {
-            RenderTierPolicy.MATERIAL_PRIM_BLEND_2PASS -> {
-                this += Materials.MATERIAL_PRIM_BLEND_2PASS_INSTANCED
-            }
-
-            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND -> {
-                this += Materials.MATERIAL_PRIM_LIT_BLEND_INSTANCED
-            }
-
-            RenderTierPolicy.MATERIAL_PRIM_LIT_BLEND_2PASS -> {
-                this += Materials.MATERIAL_PRIM_LIT_BLEND_2PASS_INSTANCED
-            }
-
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT -> {
                 this += Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED
                 this += Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED
@@ -1314,63 +1294,65 @@ internal class MaterialVariantWarmupCoordinator {
             val vsmBit = if (vsmEnabled && allowShadows) Material.UserVariantFilterBit.VSM else 0
             val baseMask = when (name) {
                 "prim_lit",
-                "prim_lit_instanced",
                 "prim_lit_mask",
-                "prim_lit_mask_instanced",
                 "prim_lit_blend",
-                "prim_lit_blend_instanced",
                 "prim_lit_blend_2pass",
-                "prim_lit_blend_2pass_instanced",
                 "prim_lit_ext",
-                Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED,
                 "prim_lit_ext_mask",
-                Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED,
                 "prim_lit_ext_blend",
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
-                Materials.MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK,
-                Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ,
-                Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK,
-                Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2,
+                RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
                 RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
                 -> SKINNED_SCENE_VARIANT_MASK or ssrBit or vsmBit
 
                 "prim_lit_low",
-                "prim_lit_low_instanced",
                 "prim_lit_mask_low",
-                "prim_lit_mask_low_instanced",
                 -> SKINNED_SCENE_VARIANT_MASK or vsmBit
 
                 "terrain",
                 "prim_mirror",
                 "water_lit",
+                Materials.MATERIAL_PRIM_LIT_INSTANCED,
+                Materials.MATERIAL_PRIM_LIT_MASK_INSTANCED,
+                Materials.MATERIAL_PRIM_LIT_EXT_INSTANCED,
+                Materials.MATERIAL_PRIM_LIT_EXT_MASK_INSTANCED,
+                Materials.MATERIAL_PRIM_LIT_EXT_PROBE_INSTANCED,
+                Materials.MATERIAL_PRIM_LIT_EXT_PROBE_MASK_INSTANCED,
+                Materials.MATERIAL_PRIM_LIT_EXT_PROJ_INSTANCED,
+                Materials.MATERIAL_PRIM_LIT_EXT_PROJ_MASK_INSTANCED,
+                MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
+                MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED,
                 -> SCENE_VARIANT_MASK or ssrBit or vsmBit
 
                 "terrain_low",
+                Materials.MATERIAL_PRIM_LIT_LOW_INSTANCED,
+                Materials.MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED,
                 -> SCENE_VARIANT_MASK or vsmBit
 
                 "prim",
-                "prim_instanced",
                 "prim_mask",
-                "prim_mask_instanced",
                 "prim_blend",
-                "prim_blend_instanced",
                 "prim_blend_2pass",
-                "prim_blend_2pass_instanced",
                 "avatar_silhouette",
                 // Unlit mesh paths may cast shadows even though they do not receive lighting.
                 // VSM includes the moments-depth permutation needed by Filament's shadow pass.
                 -> UNLIT_SKINNED_VARIANT_MASK or vsmBit
+
+                Materials.MATERIAL_PRIM_INSTANCED,
+                Materials.MATERIAL_PRIM_MASK_INSTANCED,
+                -> UNLIT_FOG_VARIANT_MASK or vsmBit
 
                 "sky",
                 "clouds",
@@ -1761,10 +1743,16 @@ internal fun Materials.retireDisabledOptionalMaterials(disabledNames: Set<String
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT in disabledNames) {
         primLitRefract?.let { retiredMaterials.add(it) }
         primLitRefract = null
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2)
+    } else if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2 in disabledNames) {
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2)
     }
     if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN in disabledNames) {
         primLitRefractThin?.let { retiredMaterials.add(it) }
         primLitRefractThin = null
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2)
+    } else if (RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2 in disabledNames) {
+        retireLazyProjectorMaterial(RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2)
     }
     if (RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS in disabledNames) {
         avatarSkinSss?.let { retiredMaterials.add(it) }

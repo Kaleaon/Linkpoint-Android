@@ -58,6 +58,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.util.UUID
 
@@ -113,7 +114,12 @@ interface ViewerHostInventoryAppearanceDomain {
         accountScope: String,
         block: suspend (OutfitLookbookStore.WriteEpoch) -> Unit,
     ): Job
-    fun openInventorySharePicker(recipientId: UUID, recipientName: String)
+    fun openInventorySharePicker(
+        recipientId: UUID,
+        recipientName: String,
+        initialFolderId: UUID? = null,
+        matchedListingFolderIds: List<UUID> = emptyList(),
+    )
     fun dismissInventorySharePicker()
     fun reportInventoryShareFeedback(
         recipientId: UUID,
@@ -426,7 +432,7 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
     override val rlvaOwnerVerificationMode = MutableStateFlow(prefs.rlvaOwnerVerificationMode)
 
     /** User-configured allowlist of trusted foreign owner UUIDs for [RlvaOwnerVerificationMode.TRUSTED_OWNERS]. */
-    override val rlvaTrustedOwners = MutableStateFlow(prefs.loadRlvaTrustedOwners())
+    override val rlvaTrustedOwners = MutableStateFlow(prefs.loadRlvaTrustedOwnersForAccount(prefs.defaultAccountScope()))
 
     /** Grid-scoped RLVa command category trust policy and preset profile. */
     override val rlvaTrustPolicy = MutableStateFlow(prefs.loadRlvaTrustPolicy())
@@ -549,6 +555,16 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
     override fun trackLookbookWriteJob(
         accountScope: String,
         block: suspend (OutfitLookbookStore.WriteEpoch) -> Unit,
+    ): Job = trackLookbookWriteJobInternal(
+        accountScope = accountScope,
+        trackWithGridCache = false,
+        block = block,
+    )
+
+    private fun trackLookbookWriteJobInternal(
+        accountScope: String,
+        trackWithGridCache: Boolean,
+        block: suspend (OutfitLookbookStore.WriteEpoch) -> Unit,
     ): Job {
         with(host) {
             val normalizedScope = accountScope.trim()
@@ -571,6 +587,9 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
                         }
                     }
                 }
+            }
+            if (trackWithGridCache) {
+                trackGridCacheJob(job)
             }
             val _ = job.start()
             return job
@@ -645,18 +664,28 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
         with(host) {
             val targetScope = (persistenceScope?.accountKey ?: accountScope)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
             if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return null
-            return trackLookbookWriteJob(targetScope) { epoch ->
-                if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@trackLookbookWriteJob
-                val merged = outfitLookbookStore.syncOutfitMetadataPreservingTagsOrNull(
-                    accountScope = targetScope,
-                    entries = entries,
-                    expectedEpoch = epoch,
-                    pruneMissing = pruneMissing,
-                    excludedFolderIds = excludedFolderIds,
-                ) ?: return@trackLookbookWriteJob
-                if (!currentCoroutineContext().isActive) return@trackLookbookWriteJob
-                if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@trackLookbookWriteJob
-                if (outfitLookbookStore.currentWriteEpoch(targetScope) != epoch) return@trackLookbookWriteJob
+            val capturedTopologyEpoch = currentCacheTopologyEpoch()
+            return trackLookbookWriteJobInternal(
+                accountScope = targetScope,
+                trackWithGridCache = true,
+            ) { epoch ->
+                if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@trackLookbookWriteJobInternal
+                if (currentCacheTopologyEpoch() != capturedTopologyEpoch) return@trackLookbookWriteJobInternal
+                val merged = gridCacheMutex.withLock {
+                    if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@withLock null
+                    if (currentCacheTopologyEpoch() != capturedTopologyEpoch) return@withLock null
+                    outfitLookbookStore.syncOutfitMetadataPreservingTagsOrNull(
+                        accountScope = targetScope,
+                        entries = entries,
+                        expectedEpoch = epoch,
+                        pruneMissing = pruneMissing,
+                        excludedFolderIds = excludedFolderIds,
+                    )
+                } ?: return@trackLookbookWriteJobInternal
+                if (!currentCoroutineContext().isActive) return@trackLookbookWriteJobInternal
+                if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@trackLookbookWriteJobInternal
+                if (currentCacheTopologyEpoch() != capturedTopologyEpoch) return@trackLookbookWriteJobInternal
+                if (outfitLookbookStore.currentWriteEpoch(targetScope) != epoch) return@trackLookbookWriteJobInternal
                 outfitTagsByFolder.value = merged
                     .asSequence()
                     .filter { it.tags.isNotEmpty() }
@@ -683,9 +712,16 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
     internal fun recordCachedNotecardAsync(
         assetId: UUID,
         accountScope: String?,
+        persistenceScope: SessionPersistenceScope? = null,
+        requireActiveCacheGridMatch: Boolean = false,
     ): Job? {
         with(host) {
-            val targetScope = accountScope?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            val targetScope = (persistenceScope?.accountKey ?: accountScope)?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return null
+            if (requireActiveCacheGridMatch && !OfflineInventorySnapshotStore.matchesGrid(targetScope, GridCacheKey.sanitize(caches.activeGridKey()))) {
+                return null
+            }
+            val capturedTopologyEpoch = currentCacheTopologyEpoch()
             val inv = session.inventory.value
             val matchingItem = inv.items.values
                 .asSequence()
@@ -702,11 +738,23 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
                 lastReadAtMs = System.currentTimeMillis(),
             )
             return trackInventorySnapshotWriteJob(targetScope) { epoch ->
-                val _ = offlineInventorySnapshotStore.recordCachedNotecard(
-                    accountScope = targetScope,
-                    entry = entry,
-                    expectedEpoch = epoch,
-                )
+                if (currentCacheTopologyEpoch() != capturedTopologyEpoch) return@trackInventorySnapshotWriteJob
+                if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@trackInventorySnapshotWriteJob
+                if (requireActiveCacheGridMatch && !OfflineInventorySnapshotStore.matchesGrid(targetScope, GridCacheKey.sanitize(caches.activeGridKey()))) {
+                    return@trackInventorySnapshotWriteJob
+                }
+                gridCacheMutex.withLock {
+                    if (currentCacheTopologyEpoch() != capturedTopologyEpoch) return@withLock
+                    if (persistenceScope != null && !isPersistenceScopeActive(persistenceScope)) return@withLock
+                    if (requireActiveCacheGridMatch && !OfflineInventorySnapshotStore.matchesGrid(targetScope, GridCacheKey.sanitize(caches.activeGridKey()))) {
+                        return@withLock
+                    }
+                    val _ = offlineInventorySnapshotStore.recordCachedNotecard(
+                        accountScope = targetScope,
+                        entry = entry,
+                        expectedEpoch = epoch,
+                    )
+                }
             }
         }
     }
@@ -715,7 +763,12 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
      * Open the shared inventory share picker sheet targeting [recipientId] when connected to a
      * simulator and targeting another resident (never self or `NULL_UUID`).
      */
-    override fun openInventorySharePicker(recipientId: UUID, recipientName: String) {
+    override fun openInventorySharePicker(
+        recipientId: UUID,
+        recipientName: String,
+        initialFolderId: UUID?,
+        matchedListingFolderIds: List<UUID>,
+    ) {
         with(host) {
             if (session.state.value != ConnectionState.CONNECTED) return
             if (recipientId == Messages.NULL_UUID || recipientId == session.selfId) return
@@ -739,6 +792,8 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
             inventoryShareTarget.value = InventoryShareTarget(
                 recipientId = recipientId,
                 recipientName = resolvedName,
+                initialFolderId = initialFolderId,
+                matchedListingFolderIds = matchedListingFolderIds,
             )
         }
     }
@@ -798,6 +853,7 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
      * `maps.secondlife.com/secondlife/`, or `secondlife:///app/...`).
      */
     override fun handleExternalSlurl(rawUri: String): Boolean = with(host) {
+        if (isGuestHandoffActive) return@with false
         uriRouter.route(rawUri, sourceLabel = null)
     }
 
@@ -843,7 +899,7 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
 
     override fun setRlvaEnabled(on: Boolean) {
         with(host) {
-            prefs.rlvaEnabled = on
+            prefs.setRlvaEnabledForAccount(activeAccountKey(), on)
             rlvaEnabled.value = on
             session.setRlvaEnabled(on)
         }
@@ -882,7 +938,7 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
 
     override fun setRlvaOwnerVerificationMode(mode: RlvaOwnerVerificationMode) {
         with(host) {
-            prefs.rlvaOwnerVerificationMode = mode
+            prefs.setRlvaOwnerVerificationModeForAccount(activeAccountKey(), mode)
             rlvaOwnerVerificationMode.value = mode
             session.setRlvaOwnerVerificationMode(mode)
         }
@@ -892,7 +948,7 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
         with(host) {
             if (ownerId == RlvaEngine.NULL_UUID) return false
             val updated = rlvaTrustedOwners.value + ownerId
-            prefs.saveRlvaTrustedOwners(updated)
+            prefs.saveRlvaTrustedOwnersForAccount(activeAccountKey(), updated)
             rlvaTrustedOwners.value = updated
             session.setRlvaTrustedOwners(updated)
             return true
@@ -902,7 +958,7 @@ internal class ViewerHostInventoryAppearanceDomainImpl(
     override fun removeRlvaTrustedOwner(ownerId: UUID) {
         with(host) {
             val updated = rlvaTrustedOwners.value - ownerId
-            prefs.saveRlvaTrustedOwners(updated)
+            prefs.saveRlvaTrustedOwnersForAccount(activeAccountKey(), updated)
             rlvaTrustedOwners.value = updated
             session.setRlvaTrustedOwners(updated)
         }

@@ -11,18 +11,21 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.systemGestureExclusion
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -32,6 +35,7 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.AbsoluteAlignment
@@ -54,6 +58,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -67,12 +72,15 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.CinematicLook
 import app.linkpoint.core.scene.CinematicLookComparisonState
+import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.LiveSplitWipeAvailability
 import app.linkpoint.core.scene.LiveSplitWipeFallbackReason
 import app.linkpoint.viewer.R
@@ -90,6 +98,7 @@ import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
 import app.linkpoint.viewer.theme.viewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.LinkpointUiAudio
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.SliderHapticTracker
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -104,6 +113,7 @@ import app.linkpoint.viewer.ui.components.linkpointFocusable
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.world.DisplayPowerTelemetry
 import app.linkpoint.viewer.world.FilamentBackendApi
 import app.linkpoint.viewer.world.RenderBackendProbe
@@ -114,6 +124,8 @@ import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -617,6 +629,17 @@ internal fun ViewportLookCompareOverlay(
     badgeInsetModifier: Modifier = Modifier,
 ) {
     if (!visible) return
+    val shellOverlayInsets = LocalShellOverlayInsets.current
+    val topLeadingClearance = LocalShellTopLeadingClearance.current
+    val density = LocalDensity.current
+    val topSafeAreaInsetDp = if (shellOverlayInsets.calculateTopPadding() <= 0.dp) {
+        with(density) { WindowInsets.safeDrawing.getTop(this).toDp() }
+    } else {
+        0.dp
+    }
+    val leadingBadgeExtraTopPadding = topLeadingClearance.resolveUnconsumedTopClearanceDp(
+        topSafeAreaInsetDp = topSafeAreaInsetDp,
+    )
     SplitWipeDividerChrome(
         splitRatio = splitRatio,
         beforeLabel = beforeLabel ?: stringResource(R.string.phototools_compare_before_badge),
@@ -628,8 +651,9 @@ internal fun ViewportLookCompareOverlay(
         afterBadgeTestTag = "viewport_look_compare_after_badge",
         modifier = modifier.fillMaxSize(),
         badgeInsetModifier = Modifier
-            .worldHudOverlayInsetPadding(LocalShellOverlayInsets.current)
+            .worldHudOverlayInsetPadding(shellOverlayInsets)
             .then(badgeInsetModifier),
+        leadingBadgeExtraTopPadding = leadingBadgeExtraTopPadding,
     )
 }
 
@@ -698,10 +722,12 @@ private fun SplitWipeDividerChrome(
     afterBadgeTestTag: String,
     modifier: Modifier = Modifier,
     badgeInsetModifier: Modifier = Modifier,
+    leadingBadgeExtraTopPadding: Dp = 0.dp,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalDensity.current
+    val layoutDirection = LocalLayoutDirection.current
     val posture = LocalWindowPosture.current
     var overlayOriginInWindow by remember { mutableStateOf<IntOffset?>(null) }
     val clampedRatio = CinematicLook.clampSplitRatio(splitRatio)
@@ -787,6 +813,16 @@ private fun SplitWipeDividerChrome(
 
         // Non-touch-intercepting Before / After badges pinned near the physical top-left / top-right corners
         // to match the physical left-to-right clipRect and Filament sub-viewport geometry in RTL locales.
+        val beforeBadgeExtraTopPadding = if (layoutDirection == LayoutDirection.Ltr) {
+            leadingBadgeExtraTopPadding
+        } else {
+            0.dp
+        }
+        val afterBadgeExtraTopPadding = if (layoutDirection == LayoutDirection.Rtl) {
+            leadingBadgeExtraTopPadding
+        } else {
+            0.dp
+        }
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -797,6 +833,7 @@ private fun SplitWipeDividerChrome(
                 text = beforeLabel,
                 modifier = Modifier
                     .align(AbsoluteAlignment.TopLeft)
+                    .padding(top = beforeBadgeExtraTopPadding)
                     .padding(8.dp)
                     .testTag(beforeBadgeTestTag),
             )
@@ -804,6 +841,7 @@ private fun SplitWipeDividerChrome(
                 text = afterLabel,
                 modifier = Modifier
                     .align(AbsoluteAlignment.TopRight)
+                    .padding(top = afterBadgeExtraTopPadding)
                     .padding(8.dp)
                     .testTag(afterBadgeTestTag),
             )
@@ -1051,8 +1089,11 @@ internal fun PhototoolsLookCompareBarHost(
     backendCapability: PhototoolsBackendCapability,
     liveSplitAvailability: LiveSplitWipeAvailability,
     currentFilterLabel: String,
+    snackbarHostState: SnackbarHostState? = LocalSnackbarHostState.current,
+    snackbarScope: CoroutineScope = rememberCoroutineScope(),
 ) {
     val comparison by host.cinematicLookComparison.collectAsStateWithLifecycle()
+    val ctx = LocalContext.current
     PhototoolsLookCompareBar(
         comparison = comparison,
         compareEnabled = backendCapability.mode != PhototoolsCapabilityMode.GLES2_DIRECT,
@@ -1067,8 +1108,18 @@ internal fun PhototoolsLookCompareBarHost(
             }
         },
         onResetLook = {
+            val previous = host.cinematicLook.value
             host.setCinematicLookBypass(false)
             host.auroraWeather.resetCinematicLook()
+            if (snackbarHostState != null && previous != CinematicLookSettings.DEFAULT) {
+                val msg = ctx.getString(R.string.world_phototools_reset_look_undo)
+                val undoLabel = ctx.getString(R.string.shell_undo_action)
+                val _ = snackbarScope.launch {
+                    val _ = showUndoSnackbar(snackbarHostState, msg, undoLabel) {
+                        host.auroraWeather.updateCinematicLook(previous)
+                    }
+                }
+            }
         },
     )
 }

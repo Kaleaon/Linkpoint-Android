@@ -787,36 +787,63 @@ private fun SlotPointHeaderRow(slot: AttachmentSlotOccupancy) {
     val localizedPointName = remember(slot.pointId) {
         attachmentPointLabelUiText(slot.pointId).asString(ctx)
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = densityTokens.microSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Text(
-            text = localizedPointName,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = FontWeight.Medium,
-            color = cs.onSurface,
-        )
+    AdaptiveCompactEntityHeader(
+        modifier = Modifier.padding(top = densityTokens.microSpacing),
+        title = {
+            Text(
+                text = localizedPointName,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = cs.onSurface,
+            )
+        },
+        trailing =
         if (slot.isStacked) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.BADGE,
-                containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
-                borderColor = cs.tertiary,
-                modifier = Modifier.testTag("slot_point_stack_badge_${slot.pointId}"),
-            ) {
-                val contentCs = MaterialTheme.colorScheme
-                Text(
-                    text = stringResource(UiComponentsR.string.outfits_slot_stacked_badge, slot.count),
-                    style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
-                    fontWeight = FontWeight.SemiBold,
-                    color = contentCs.tertiary,
-                    modifier = Modifier.padding(horizontal = densityTokens.compactSpacing, vertical = 2.dp),
-                )
+            {
+                ThemedSurface(
+                    role = ThemedSurfaceRole.BADGE,
+                    containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
+                    borderColor = cs.tertiary,
+                    modifier = Modifier.testTag("slot_point_stack_badge_${slot.pointId}"),
+                ) {
+                    val contentCs = MaterialTheme.colorScheme
+                    Text(
+                        text = stringResource(UiComponentsR.string.outfits_slot_stacked_badge, slot.count),
+                        style = MaterialTheme.typography.labelSmall.copy(fontFeatureSettings = "tnum"),
+                        fontWeight = FontWeight.SemiBold,
+                        color = contentCs.tertiary,
+                        modifier = Modifier.padding(horizontal = densityTokens.compactSpacing, vertical = 2.dp),
+                    )
+                }
             }
-        }
+        } else {
+            null
+        },
+    )
+}
+
+@Composable
+private fun TemporaryAttachmentBadge(
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val densityTokens = LocalLinkpointLook.current.densityTokens
+    ThemedSurface(
+        role = ThemedSurfaceRole.BADGE,
+        containerColor = cs.themedSubtleContainerTint(ContainerTone.TERTIARY),
+        borderColor = cs.tertiary,
+        modifier = modifier,
+    ) {
+        val contentCs = MaterialTheme.colorScheme
+        Text(
+            text = stringResource(UiComponentsR.string.outfits_slot_temporary_badge),
+            style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = contentCs.tertiary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.padding(horizontal = densityTokens.compactSpacing, vertical = 2.dp),
+        )
     }
 }
 
@@ -852,19 +879,30 @@ private fun SlotItemActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(densityTokens.microSpacing),
     ) {
-        Text(
-            text = entry.name,
-            style = MaterialTheme.typography.bodyMedium,
-            color = cs.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
+        Row(
             modifier = Modifier.weight(1f),
-        )
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+        ) {
+            Text(
+                text = entry.name,
+                style = MaterialTheme.typography.bodyMedium,
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            if (entry.isTemporary) {
+                TemporaryAttachmentBadge(
+                    modifier = Modifier.testTag("slot_item_temp_badge_${entry.itemId}"),
+                )
+            }
+        }
         ThemedEntityIconButton(
             icon = LinkpointIcons.Action.MoveObject,
             actionLabel = moveLabel,
             entityName = entry.name,
-            enabled = canMutate,
+            enabled = canMutate && !entry.isTemporary,
             onClick = onMove,
             modifier = Modifier
                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -988,6 +1026,7 @@ fun AttachmentConflictResolverSheet(
                     ) {
                         preview.displacedItems.forEach { displaced ->
                             Row(
+                                modifier = Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
                             ) {
@@ -1003,10 +1042,24 @@ fun AttachmentConflictResolverSheet(
                                     color = contentCs.onSurface,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false),
                                 )
+                                if (displaced.isTemporary) {
+                                    TemporaryAttachmentBadge(
+                                        modifier = Modifier.testTag("conflict_displaced_temp_badge_${displaced.itemId}"),
+                                    )
+                                }
                             }
                         }
                     }
+                }
+
+                if (preview.displacedItems.any { it.isTemporary }) {
+                    ThemedInlineStatusBanner(
+                        message = stringResource(UiComponentsR.string.conflict_resolver_temp_destroy_warning),
+                        tone = StatusBadgeTone.WARNING,
+                        modifier = Modifier.testTag("conflict_temp_destroy_warning"),
+                    )
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing)) {
@@ -1148,11 +1201,22 @@ fun AttachmentConflictResolverSheet(
                         val rowCanDetach = canMutate && lockReason == null
                         SafeListItem(
                             headlineContent = {
-                                Text(
-                                    text = entry.name,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                                ) {
+                                    Text(
+                                        text = entry.name,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    if (entry.isTemporary) {
+                                        TemporaryAttachmentBadge(
+                                            modifier = Modifier.testTag("conflict_cap_temp_badge_${entry.itemId}"),
+                                        )
+                                    }
+                                }
                             },
                             supportingContent = {
                                 Text(

@@ -19,6 +19,7 @@ import app.linkpoint.core.voice.VoiceException
 import app.linkpoint.core.voice.VoicePeerConnection
 import app.linkpoint.core.voice.VoicePeerListener
 import app.linkpoint.core.voice.VoiceProcessingSettings
+import app.linkpoint.core.voice.VoiceTransportStats
 import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -135,6 +136,10 @@ class AndroidWebRtcVoiceEngine internal constructor(
 
     @Volatile private var released: Boolean = false
     private val appliedTrimCounter = AtomicLong(0L)
+    private val completedPeerBytesReceived = AtomicLong(0L)
+    private val completedPeerBytesSent = AtomicLong(0L)
+
+    @Volatile private var maxAudioBitrateBps: Int? = null
     private var idleTimerGeneration: Long = 0L
     private var idleDisposalTask: VoiceIdleTaskHandle? = null
     private var ownedIdleExecutor: ScheduledExecutorService? = null
@@ -206,7 +211,7 @@ class AndroidWebRtcVoiceEngine internal constructor(
 
     /** Marks whether Android Telecom currently owns communication audio focus and device routing. */
     fun setTelecomManaged(managed: Boolean) {
-        audioLeaseManager.controller.setTelecomManaged(managed)
+        audioLeaseManager.setTelecomManaged(managed)
     }
 
     /** Registers the Telecom endpoint-selection delegate used while Telecom owns call routing. */
@@ -235,7 +240,7 @@ class AndroidWebRtcVoiceEngine internal constructor(
      * peers cleanly detach/reattach microphone capture and mute/unmute speaker output.
      */
     fun onTelecomHoldChanged(held: Boolean) {
-        audioLeaseManager.controller.onTelecomHoldChanged(held)
+        audioLeaseManager.onTelecomHoldChanged(held)
     }
 
     internal fun setSpeakerMute(muted: Boolean) {
@@ -484,7 +489,15 @@ class AndroidWebRtcVoiceEngine internal constructor(
 
     private fun onPeerClosed(peer: NativeVoicePeerHandle) {
         synchronized(this) {
-            val _ = activePeers.remove(peer)
+            if (activePeers.remove(peer)) {
+                val finalStats = peer.transportStatsSnapshot()
+                if (finalStats.bytesReceived > 0L) {
+                    val _ = completedPeerBytesReceived.addAndGet(finalStats.bytesReceived)
+                }
+                if (finalStats.bytesSent > 0L) {
+                    val _ = completedPeerBytesSent.addAndGet(finalStats.bytesSent)
+                }
+            }
             if (activePeers.isEmpty()) {
                 if (standaloneMicCapture == null) {
                     micCheckActive = false
@@ -527,7 +540,39 @@ class AndroidWebRtcVoiceEngine internal constructor(
                 throw e
             }
             activePeers.add(peer)
+            val activeCap = maxAudioBitrateBps
+            if (activeCap != null) {
+                peer.setMaxAudioBitrateBps(activeCap)
+            }
             peer
+        }
+    }
+
+    override fun transportStatsSnapshot(): VoiceTransportStats {
+        var rx = completedPeerBytesReceived.get()
+        var tx = completedPeerBytesSent.get()
+        for (peer in activePeers) {
+            val stats = peer.transportStatsSnapshot()
+            rx += stats.bytesReceived.coerceAtLeast(0L)
+            tx += stats.bytesSent.coerceAtLeast(0L)
+        }
+        return VoiceTransportStats(
+            bytesReceived = rx.coerceAtLeast(0L),
+            bytesSent = tx.coerceAtLeast(0L),
+        )
+    }
+
+    override fun refreshTransportStats() {
+        for (peer in activePeers) {
+            val _ = runCatching { peer.refreshTransportStats() }
+        }
+    }
+
+    override fun setMaxAudioBitrateBps(maxBitrateBps: Int?) {
+        val normalized = maxBitrateBps?.coerceAtLeast(6_000)
+        maxAudioBitrateBps = normalized
+        for (peer in activePeers) {
+            val _ = runCatching { peer.setMaxAudioBitrateBps(normalized) }
         }
     }
 
@@ -582,6 +627,9 @@ internal fun interface VoiceIdleScheduler {
 internal interface NativeVoicePeerHandle : VoicePeerConnection {
     val isEffectivelyUnmuted: Boolean
     fun updateVoiceProcessing(settings: VoiceProcessingSettings)
+    fun transportStatsSnapshot(): VoiceTransportStats = VoiceTransportStats()
+    fun refreshTransportStats() {}
+    fun setMaxAudioBitrateBps(maxBitrateBps: Int?) {}
 }
 
 /** Internal handle owning the native WebRTC factory, ADM, and optional APM resources. */
@@ -911,6 +959,18 @@ internal class VoiceAudioLeaseManager internal constructor(
         return token
     }
 
+    fun setTelecomManaged(managed: Boolean) {
+        synchronized(controllerLock) {
+            controller.setTelecomManaged(managed)
+        }
+    }
+
+    fun onTelecomHoldChanged(held: Boolean) {
+        synchronized(controllerLock) {
+            controller.onTelecomHoldChanged(held)
+        }
+    }
+
     fun releaseAll() {
         synchronized(controllerLock) {
             synchronized(listenersLock) {
@@ -1065,6 +1125,10 @@ private class AndroidPeerConnection(
     private var audioTrack: AudioTrack? = null
     private var audioSender: RtpSender? = null
     private var dataChannel: AndroidDataChannel? = null
+    private val lastBytesReceived = AtomicLong(0L)
+    private val lastBytesSent = AtomicLong(0L)
+
+    @Volatile private var maxAudioBitrateBps: Int? = null
     private val remoteAudioTracks = LinkedHashSet<AudioTrack>()
     private val remoteAudioTrackSink = AudioTrackSink {
             audioData,
@@ -1277,10 +1341,56 @@ private class AndroidPeerConnection(
             audioSender = sender
             audioSource = src
             audioTrack = track
+            applyMaxAudioBitrateLocked(sender, maxAudioBitrateBps)
             if (focusSuspended) {
                 detachMicrophoneCaptureLocked()
             }
             return true
+        }
+    }
+
+    override fun transportStatsSnapshot(): VoiceTransportStats = VoiceTransportStats(
+        bytesReceived = lastBytesReceived.get(),
+        bytesSent = lastBytesSent.get(),
+    )
+
+    override fun refreshTransportStats() {
+        if (closed.get()) return
+        synchronized(peerLock) {
+            if (closed.get()) return
+            val _ = runCatching {
+                pc.getStats { report ->
+                    if (report == null) return@getStats
+                    val records = report.statsMap.values.map { stat ->
+                        stat.type to stat.members
+                    }
+                    val extracted = extractWebRtcTransportBytes(records)
+                    updateMonotonicCounter(lastBytesReceived, extracted.bytesReceived)
+                    updateMonotonicCounter(lastBytesSent, extracted.bytesSent)
+                }
+            }
+        }
+    }
+
+    override fun setMaxAudioBitrateBps(maxBitrateBps: Int?) {
+        maxAudioBitrateBps = maxBitrateBps
+        if (closed.get()) return
+        synchronized(peerLock) {
+            if (closed.get()) return
+            val sender = audioSender ?: return
+            applyMaxAudioBitrateLocked(sender, maxBitrateBps)
+        }
+    }
+
+    private fun applyMaxAudioBitrateLocked(sender: RtpSender, maxBitrateBps: Int?) {
+        val _ = runCatching {
+            val params = sender.parameters ?: return
+            val encodings = params.encodings ?: return
+            if (encodings.isEmpty()) return
+            for (encoding in encodings) {
+                encoding.maxBitrateBps = maxBitrateBps
+            }
+            val _ = sender.setParameters(params)
         }
     }
 
@@ -1604,5 +1714,57 @@ private class AndroidDataChannel(
                 nativeDc.dispose()
             } catch (_: Exception) {}
         }
+    }
+}
+
+/**
+ * Extracts cumulative RX/TX bytes from WebRTC `RTCStatsReport` records.
+ * Prefers `"transport"` records when present, falling back to summing `"inbound-rtp"` and
+ * `"outbound-rtp"` byte counters.
+ */
+internal fun extractWebRtcTransportBytes(
+    records: List<Pair<String?, Map<String, Any?>>>,
+): VoiceTransportStats {
+    var transportRx = 0L
+    var transportTx = 0L
+    var hasTransport = false
+    var rtpRx = 0L
+    var rtpTx = 0L
+    for ((type, members) in records) {
+        when (type) {
+            "transport" -> {
+                hasTransport = true
+                transportRx += memberLong(members["bytesReceived"])
+                transportTx += memberLong(members["bytesSent"])
+            }
+
+            "inbound-rtp" -> {
+                rtpRx += memberLong(members["bytesReceived"])
+            }
+
+            "outbound-rtp" -> {
+                rtpTx += memberLong(members["bytesSent"])
+            }
+        }
+    }
+    return if (hasTransport) {
+        VoiceTransportStats(bytesReceived = transportRx, bytesSent = transportTx)
+    } else {
+        VoiceTransportStats(bytesReceived = rtpRx, bytesSent = rtpTx)
+    }
+}
+
+private fun memberLong(value: Any?): Long = when (value) {
+    is Number -> value.toLong().coerceAtLeast(0L)
+    is String -> value.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+    else -> 0L
+}
+
+private fun updateMonotonicCounter(target: AtomicLong, observed: Long) {
+    val safe = observed.coerceAtLeast(0L)
+    while (true) {
+        val current = target.get()
+        if (safe <= current) return
+        if (target.compareAndSet(current, safe)) return
     }
 }

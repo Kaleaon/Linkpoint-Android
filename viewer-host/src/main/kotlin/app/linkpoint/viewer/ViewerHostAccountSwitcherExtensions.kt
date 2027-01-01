@@ -39,9 +39,11 @@ import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.withLock
 import java.io.File
 import java.io.FileOutputStream
 import java.util.UUID
@@ -94,7 +96,6 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
         null
     }
     cancelPendingLookbookWritesForAccount(removedScope)
-    val _ = outfitLookbookStore.clearAccount(removedScope)
     val _ = snapshotJournalStore.clearAccount(removedScope)
     val _ = spatialPinStore.clearAccount(removedScope)
     val _ = scriptDialogShortcutsStore.clearAccount(removedScope)
@@ -103,9 +104,11 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     parcelAudio.clearInMemoryTrackJournalIfAccountMatches(removedScope)
     val _ = offlineOutboxStore.clearAccount(removedScope)
     lindenLedger.evictAccountInMemory(removedScope)
+    merchantReplyTemplates.clearAccount(removedScope)
     performanceDeckController.clearAccount(removedScope)
     val evictedWatchdogLeases = landWatchdog.evictAccountInMemory(removedScope)
     notecardDraftStore.clearAccount(removedScope)
+    scriptRevisionStore.clearAccount(removedScope)
     hopItineraryController.evictAccountInMemory(removedScope)
     regionTrackerController.evictAccountInMemory(removedScope)
     hypergridPassportController.evictAccountInMemory(removedScope)
@@ -113,7 +116,6 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     inventoryOrganizationController.evictAccountInMemory(removedScope)
     studioBuildSyncManifestStore.clearAccount(removedScope)
     cancelPendingInventorySnapshotWritesForAccount(removedScope)
-    offlineInventorySnapshotStore.clearAccount(removedScope)
     cancelPendingGroupNoticeDigestWritesForAccount(removedScope)
     val _ = groupNoticeDigestCacheStore.clearAccount(removedScope)
     clearInMemoryGroupNoticeDigestIfAccountMatches(removedScope)
@@ -123,8 +125,16 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     prefs.clearRecentPeople(removedScope)
     savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
     companionAlertFilterPolicy.invalidateVipFriends(profile.normalizedIdentity())
+    companionAlertFilterPolicy.invalidateKeywordMatcher(profile.normalizedIdentity())
     cachedFavoritesRevision.value += 1L
-    lastAccountCleanupJob = scope.launch(Dispatchers.IO) {
+    val cleanupJob = scope.launch(Dispatchers.IO, start = CoroutineStart.LAZY) {
+        gridCacheMutex.withLock {
+            val _ = advanceCacheTopologyEpoch()
+            cancelPendingLookbookWritesForAccount(removedScope)
+            val _ = outfitLookbookStore.clearAccount(removedScope)
+            cancelPendingInventorySnapshotWritesForAccount(removedScope)
+            offlineInventorySnapshotStore.clearAccount(removedScope)
+        }
         lindenLedger.clearAccountAndAwait(removedScope)
         landWatchdog.clearAccountAndAwait(removedScope, preEvictedLeases = evictedWatchdogLeases)
         hopItineraryController.clearAccountAndAwait(removedScope)
@@ -133,9 +143,12 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
         shoppingWishlistController.clearAccountAndAwait(removedScope)
         inventoryOrganizationController.clearAccountAndAwait(removedScope)
         chatLogStore.clear(removedScope, legacyAccountKey)
+        refreshOutfitLookbookState()
         val _ = runCatching { publishCacheOverview(caches.overview()) }
     }
-    refreshOutfitLookbookState()
+    lastAccountCleanupJob = cleanupJob
+    trackGridCacheJob(cleanupJob)
+    val _ = cleanupJob.start()
     if (removedScope == activeAccountKey()) {
         clearConnectedOutboxUiState()
         vipFriendIds.value = emptySet()
@@ -729,6 +742,7 @@ internal fun ViewerHost.switchToSavedAccountImpl(
         prefs.startLocation = profile.startLocation
         prefs.remember = true
         prefs.gridKey = profile.gridKey
+        reloadAccountScopedPreferencesFromStore()
         val allowSavedPasswordRelease = !biometricSavedAccountUnlockEnabled.value || biometricVerified
         val pwd = if (allowSavedPasswordRelease) {
             prefs.savedPassword(profile.gridKey, profile.residentName)
@@ -770,6 +784,7 @@ internal fun ViewerHost.switchToSavedAccountImpl(
         prefs.rememberedName = profile.residentName
         prefs.startLocation = profile.startLocation
         prefs.remember = true
+        reloadAccountScopedPreferencesFromStore()
         val allowSavedPasswordRelease = !biometricSavedAccountUnlockEnabled.value || biometricVerified
         val pwd = if (allowSavedPasswordRelease) {
             prefs.savedPassword(profile.gridKey, profile.residentName)

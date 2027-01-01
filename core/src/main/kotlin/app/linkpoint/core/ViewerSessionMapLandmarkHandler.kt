@@ -96,15 +96,16 @@ internal fun ViewerSession.teleportLocalImpl(x: Float, y: Float, z: Float, recor
     }
     val cur = _region.value ?: return false
     if (cur.handle == 0L) return false
+    val sanitized = sanitizeTeleportCoordinates(x, y, z, sameRegion = true) ?: return false
     if (recordHistory) recordDepartureForHistory()
     sendTeleportRequest(
         Messages.teleportLocationRequest(
             agentId,
             sessionId,
             cur.handle,
-            x.coerceIn(0f, 256f),
-            y.coerceIn(0f, 256f),
-            z.coerceIn(0f, 4096f),
+            sanitized.x,
+            sanitized.y,
+            sanitized.z,
         ),
     )
     return true
@@ -129,11 +130,10 @@ internal fun ViewerSession.teleportByRegionHandleImpl(
         return false
     }
     if (regionHandle == 0L) return false
-    val clampedX = x.coerceIn(0f, 256f)
-    val clampedY = y.coerceIn(0f, 256f)
-    val clampedZ = z.coerceIn(0f, 4096f)
-    if (_region.value?.handle == regionHandle) {
-        return teleportLocal(clampedX, clampedY, clampedZ, recordHistory = recordHistory)
+    val sameRegion = _region.value?.handle == regionHandle
+    val sanitized = sanitizeTeleportCoordinates(x, y, z, sameRegion = sameRegion) ?: return false
+    if (sameRegion) {
+        return teleportLocal(sanitized.x, sanitized.y, sanitized.z, recordHistory = recordHistory)
     }
     val (gridX, gridY) = MapTiles.regionHandleToGrid(regionHandle)
     val health = MapTiles.regionHealth(
@@ -160,9 +160,9 @@ internal fun ViewerSession.teleportByRegionHandleImpl(
                 agentId,
                 sessionId,
                 regionHandle,
-                clampedX,
-                clampedY,
-                clampedZ,
+                sanitized.x,
+                sanitized.y,
+                sanitized.z,
             ),
         )
     }
@@ -185,7 +185,8 @@ internal fun ViewerSession.forceTeleportByRegionHandle(
 ): Boolean {
     if (_state.value != ConnectionState.CONNECTED) return false
     if (regionHandle == 0L) return false
-    if (!localX.isFinite() || !localY.isFinite() || !localZ.isFinite()) return false
+    val sameRegion = _region.value?.handle == regionHandle
+    val sanitized = sanitizeTeleportCoordinates(localX, localY, localZ, sameRegion = sameRegion) ?: return false
     if (!bypassUnsitCheck) {
         val blockedByUnsit = synchronized(sitStateLock) {
             val parented = scene.findByFullId(agentId)?.let { it.parentId != 0L } == true
@@ -194,19 +195,16 @@ internal fun ViewerSession.forceTeleportByRegionHandle(
         }
         if (blockedByUnsit) return false
     }
-    val clampedX = localX.coerceIn(0f, 256f)
-    val clampedY = localY.coerceIn(0f, 256f)
-    val clampedZ = localZ.coerceIn(0f, 4096f)
-    if (_region.value?.handle == regionHandle) {
+    if (sameRegion) {
         recordDepartureForHistory()
         sendTeleportRequest(
             Messages.teleportLocationRequest(
                 agentId,
                 sessionId,
                 regionHandle,
-                clampedX,
-                clampedY,
-                clampedZ,
+                sanitized.x,
+                sanitized.y,
+                sanitized.z,
             ),
         )
         return true
@@ -220,9 +218,9 @@ internal fun ViewerSession.forceTeleportByRegionHandle(
                 agentId,
                 sessionId,
                 regionHandle,
-                clampedX,
-                clampedY,
-                clampedZ,
+                sanitized.x,
+                sanitized.y,
+                sanitized.z,
             ),
         )
     }
@@ -262,7 +260,7 @@ internal fun ViewerSession.teleportToAvatarImpl(targetId: UUID): Boolean {
     val ok = teleportLocal(destX, destY, destZ)
     if (ok) {
         val targetName = names[targetId] ?: coarseAv?.name ?: "resident"
-        system("Teleporting to $targetName (${destX.toInt()}, ${destY.toInt()}, ${destZ.toInt()})")
+        system(SystemChatReason.TeleportingTo(targetName, destX.toInt(), destY.toInt(), destZ.toInt()))
     }
     return ok
 }

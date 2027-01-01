@@ -771,21 +771,15 @@ class LitShaderContractTest {
             "prim_lit_blend",
             "prim_lit_blend_2pass",
             "prim_lit_ext",
-            "prim_lit_ext_instanced",
             "prim_lit_ext_mask",
-            "prim_lit_ext_mask_instanced",
             "prim_lit_ext_blend",
             "prim_lit_ext_blend_2pass",
             "prim_lit_ext_probe",
-            "prim_lit_ext_probe_instanced",
             "prim_lit_ext_probe_mask",
-            "prim_lit_ext_probe_mask_instanced",
             "prim_lit_ext_probe_blend",
             "prim_lit_ext_probe_blend_2pass",
             "prim_lit_ext_proj",
-            "prim_lit_ext_proj_instanced",
             "prim_lit_ext_proj_mask",
-            "prim_lit_ext_proj_mask_instanced",
             "prim_lit_ext_proj_blend",
             "prim_lit_ext_proj_blend_2pass",
             "prim_lit_refract",
@@ -797,6 +791,20 @@ class LitShaderContractTest {
             "prim_mirror",
             "terrain",
             "terrain_low",
+            "prim_instanced",
+            "prim_mask_instanced",
+            "prim_lit_instanced",
+            "prim_lit_low_instanced",
+            "prim_lit_mask_instanced",
+            "prim_lit_mask_low_instanced",
+            "prim_lit_ext_instanced",
+            "prim_lit_ext_mask_instanced",
+            "prim_lit_ext_probe_instanced",
+            "prim_lit_ext_probe_mask_instanced",
+            "prim_lit_ext_proj_instanced",
+            "prim_lit_ext_proj_mask_instanced",
+            "prim_lit_ext_fl2_instanced",
+            "prim_lit_ext_fl2_mask_instanced",
         )
         for (name in (skinnedShadowCasters + staticShadowCasters).sorted()) {
             val filamat = File(assetDir, "$name.filamat")
@@ -845,6 +853,15 @@ class LitShaderContractTest {
             if (name in skinnedShadowCasters) {
                 assertTrue(
                     "$name.filamat MAT_SPIR must contain vertex shader variant 0x2c (SKN | MNT | DEP) for skinned shadow casters (issue #3979)",
+                    hasVsSkinnedDepthMnt,
+                )
+            } else if (name.endsWith("_instanced")) {
+                assertTrue(
+                    "$name.filamat MAT_VFLT must filter UserVariantFilterBit.SKINNING for static instanced materials",
+                    (variantFilterMask and Material.UserVariantFilterBit.SKINNING) != 0,
+                )
+                assertFalse(
+                    "$name.filamat MAT_SPIR must omit vertex shader variant 0x2c (SKN | MNT | DEP) for static instanced materials",
                     hasVsSkinnedDepthMnt,
                 )
             }
@@ -1458,9 +1475,7 @@ class LitShaderContractTest {
             "prim_lit_mask.mat",
             "prim_lit_mask_instanced.mat",
             "prim_lit_blend.mat",
-            "prim_lit_blend_instanced.mat",
             "prim_lit_blend_2pass.mat",
-            "prim_lit_blend_2pass_instanced.mat",
         )
         val subsurfaceProbeVariants = listOf(
             "avatar_skin_sss.mat",
@@ -1474,10 +1489,10 @@ class LitShaderContractTest {
             "prim_lit_ext_probe_blend.mat",
             "prim_lit_ext_probe_blend_2pass.mat",
         )
-        val allSixteen = coreLitProbeVariants + subsurfaceProbeVariants + extProbeVariants
-        assertEquals("Expected 16 FL1 lit local-probe variants", 16, allSixteen.size)
+        val allFourteen = coreLitProbeVariants + subsurfaceProbeVariants + extProbeVariants
+        assertEquals("Expected 14 FL1 lit local-probe variants", 14, allFourteen.size)
 
-        for (fileName in allSixteen) {
+        for (fileName in allFourteen) {
             val expanded = mat(fileName)
             val parsed = MatFileParser.parse(expanded)
             val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
@@ -1574,15 +1589,14 @@ class LitShaderContractTest {
 
     @Test
     fun allLitShadersDeclareNativeDiffuseTransmissionWithinNineSamplers() {
-        val litMaterials = listOf(
+        val baseLitMaterials = listOf(
             "prim_lit.mat",
             "prim_lit_mask.mat",
             "prim_lit_blend.mat",
             "prim_lit_low.mat",
             "prim_lit_instanced.mat",
-            "prim_lit_ext.mat",
         )
-        for (fileName in litMaterials) {
+        for (fileName in baseLitMaterials) {
             val expanded = mat(fileName)
             val parsed = MatFileParser.parse(expanded)
             val paramsByName = parsed.parameters.associateBy { it.name }
@@ -1616,6 +1630,71 @@ class LitShaderContractTest {
             )
         }
 
+        val fl1ExtMaterials = listOf(
+            "prim_lit_ext.mat",
+            "prim_lit_ext_mask.mat",
+            "prim_lit_ext_blend.mat",
+            "prim_lit_ext_probe.mat",
+            "prim_lit_ext_probe_mask.mat",
+            "prim_lit_ext_probe_blend.mat",
+        )
+        val fl2ExtMaterials = listOf(
+            "prim_lit_ext_fl2.mat",
+            "prim_lit_ext_fl2_mask.mat",
+            "prim_lit_ext_fl2_blend.mat",
+        )
+        for (fileName in fl1ExtMaterials + fl2ExtMaterials) {
+            val expanded = mat(fileName)
+            val parsed = MatFileParser.parse(expanded)
+            val paramsByName = parsed.parameters.associateBy { it.name }
+            assertEquals(
+                "$fileName must declare uDiffuseTransmissionFactor as float",
+                "float",
+                paramsByName["uDiffuseTransmissionFactor"]?.type,
+            )
+            assertEquals(
+                "$fileName must declare uDiffuseTransmissionColor as float3",
+                "float3",
+                paramsByName["uDiffuseTransmissionColor"]?.type,
+            )
+            assertEquals(
+                "$fileName must declare uDiffuseTransmissionChannelMask as float",
+                "float",
+                paramsByName["uDiffuseTransmissionChannelMask"]?.type,
+            )
+            assertEquals(
+                "$fileName must declare uKhrDiffuseTransmissionXform as float4",
+                "float4",
+                paramsByName["uKhrDiffuseTransmissionXform"]?.type,
+            )
+            assertEquals(
+                "$fileName must declare uKhrDiffuseTransmissionRotation as float",
+                "float",
+                paramsByName["uKhrDiffuseTransmissionRotation"]?.type,
+            )
+            if (fileName in fl1ExtMaterials) {
+                val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+                assertTrue(
+                    "$fileName must remain within Filament FL1 9-sampler budget (got $samplerCount)",
+                    samplerCount <= 9,
+                )
+            }
+            assertTrue(
+                "$fileName must sample diffuse transmission factor (A) and color (RGB) from materialParams_uSheenMap",
+                expanded.contains("materialParams.uDiffuseTransmissionChannelMask > 0.5") &&
+                    expanded.contains("texture(materialParams_uSheenMap, dtUv)") &&
+                    expanded.contains("dtFactor *= dtTex.a;") &&
+                    expanded.contains("dtColor *= dtTex.rgb;") &&
+                    expanded.contains("material.diffuseTransmission = clamp(dtFactor, 0.0, 1.0);") &&
+                    expanded.contains("material.diffuseTransmissionColor = clamp(dtColor, vec3(0.0), vec3(1.0));"),
+            )
+            assertTrue(
+                "$fileName must zero material.diffuseTransmission on the legacy specular path",
+                expanded.contains("material.diffuseTransmission = 0.0;") &&
+                    expanded.contains("material.diffuseTransmissionColor = vec3(0.0);"),
+            )
+        }
+
         for (sssFile in listOf("avatar_skin_sss.mat", "avatar_skin_sss_mask.mat")) {
             val expanded = mat(sssFile)
             assertTrue(
@@ -1623,6 +1702,53 @@ class LitShaderContractTest {
                 expanded.contains("#define PBR_LIT_SUBSURFACE 1") &&
                     expanded.contains("#ifndef PBR_LIT_SUBSURFACE"),
             )
+        }
+    }
+
+    @Test
+    fun fl2RefractiveShadersEnableLocalProbePostLightingWithinTenSamplers() {
+        for ((fileName, expectedRefractionType) in listOf(
+            "prim_lit_refract_fl2.mat" to "solid",
+            "prim_lit_refract_thin_fl2.mat" to "thin",
+        )) {
+            val src = mat(fileName)
+            val parsed = MatFileParser.parse(src)
+            val parameterNames = parsed.parameters.map { it.name }.toSet()
+            assertEquals("$fileName must declare featureLevel : 2", 2, parsed.featureLevel)
+            assertEquals(
+                "$fileName must declare exactly 10 user samplers (9 refractive + uLocalProbeMap)",
+                10,
+                Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(src).count(),
+            )
+            assertTrue(
+                "$fileName must declare transmission/thickness, local probe, and 2-band diffuse SH uniforms",
+                "uTransmissionThicknessMap" in parameterNames &&
+                    "uLocalProbeMap" in parameterNames &&
+                    "uLocalProbeWeight" in parameterNames &&
+                    "uIblDiffuseSh0" in parameterNames &&
+                    "uIblDiffuseSh1" in parameterNames &&
+                    "uIblDiffuseSh2" in parameterNames &&
+                    "uIblDiffuseSh3" in parameterNames,
+            )
+            assertFalse(
+                "$fileName must not define PBR_LIT_SKIP_LOCAL_BOX_PROBE",
+                "#define PBR_LIT_SKIP_LOCAL_BOX_PROBE 1" in src,
+            )
+            assertTrue(
+                "$fileName must evaluate local probe specular + diffuse SH using refractive IOR F0",
+                Regex("""refractionMode\s*:\s*screenspace\b""").containsMatchIn(src) &&
+                    Regex("""refractionType\s*:\s*$expectedRefractionType\b""").containsMatchIn(src) &&
+                    src.contains("#define PBR_LIT_REFRACTIVE 1") &&
+                    src.contains("vec3 evalShDiffuse(") &&
+                    src.contains("float probeIor = max(materialParams.uIor, 1.0);") &&
+                    src.contains("vec3 probeDiffuseSh = (probeDiffuseColor / 3.14159265) * evalShDiffuse(worldNormal) * pbrGtaoMultiBounce(surfaceAo, probeDiffuseColor) * probeBlend;") &&
+                    src.contains("material.ambientOcclusion *= max(1.0 - probeBlend, 0.0);"),
+            )
+            if (expectedRefractionType == "thin") {
+                assertFalse("$fileName must omit material.dispersion", src.contains("material.dispersion"))
+            } else {
+                assertTrue("$fileName must keep material.dispersion", src.contains("material.dispersion = max(materialParams.uDispersion, 0.0);"))
+            }
         }
     }
 }

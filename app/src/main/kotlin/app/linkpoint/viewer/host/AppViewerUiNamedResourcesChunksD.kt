@@ -222,14 +222,10 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_oxp_backup_badge_blocked" -> R.string.world_oxp_backup_badge_blocked
     "world_oxp_backup_badge_full" -> R.string.world_oxp_backup_badge_full
     "world_oxp_backup_badge_partial" -> R.string.world_oxp_backup_badge_partial
-    "world_oxp_backup_cancelled_summary" -> R.string.world_oxp_backup_cancelled_summary
     "world_oxp_backup_completed_summary" -> R.string.world_oxp_backup_completed_summary
     "world_oxp_backup_completed_with_skips" -> R.string.world_oxp_backup_completed_with_skips
     "world_oxp_backup_deny_not_creator" -> R.string.world_oxp_backup_deny_not_creator
     "world_oxp_backup_failed_downloads_detail" -> R.string.world_oxp_backup_failed_downloads_detail
-    "world_oxp_backup_failed_summary" -> R.string.world_oxp_backup_failed_summary
-    "world_oxp_backup_interrupted_summary" -> R.string.world_oxp_backup_interrupted_summary
-    "world_oxp_backup_limit_exceeded_summary" -> R.string.world_oxp_backup_limit_exceeded_summary
     "world_oxp_backup_summary_counts" -> R.string.world_oxp_backup_summary_counts
     "world_oxp_import_badge_full_permitted" -> R.string.world_oxp_import_badge_full_permitted
     "world_oxp_import_cancelled_summary" -> R.string.world_oxp_import_cancelled_summary
@@ -301,5 +297,46 @@ internal fun resolveStringResChunk21(name: String): Int = when (name) {
     "world_tp_history_clear_search_cd" -> R.string.world_tp_history_clear_search_cd
     "world_wireframe_mode_summary" -> R.string.world_wireframe_mode_summary
     "world_wireframe_mode_title" -> R.string.world_wireframe_mode_title
+    "group_notice_attachment_blocked_current_outfit_item" -> R.string.group_notice_attachment_blocked_current_outfit_item
+    "group_notice_attachment_blocked_library_item" -> R.string.group_notice_attachment_blocked_library_item
+    "group_notice_attachment_blocked_link_item" -> R.string.group_notice_attachment_blocked_link_item
+    "group_notice_attachment_blocked_trash_item" -> R.string.group_notice_attachment_blocked_trash_item
+    "group_scheduled_notice_error_attachment_unavailable" -> R.string.group_scheduled_notice_error_attachment_unavailable
+    "group_scheduled_notice_error_invalid_attachment" -> R.string.group_scheduled_notice_error_invalid_attachment
+    "group_scheduled_notice_error_invalid_group" -> R.string.group_scheduled_notice_error_invalid_group
+    "group_scheduled_notice_error_send_failed" -> R.string.group_scheduled_notice_error_send_failed
+    "land_watchdog_action_calendar_cd" -> R.string.land_watchdog_action_calendar_cd
+    "land_watchdog_action_delete_cd" -> R.string.land_watchdog_action_delete_cd
+    "land_watchdog_action_edit_cd" -> R.string.land_watchdog_action_edit_cd
+    "land_watchdog_action_teleport_cd" -> R.string.land_watchdog_action_teleport_cd
+    "land_watchdog_urgent_badge" -> R.string.land_watchdog_urgent_badge
+    "outfits_tag_editor_facet_label" -> R.string.outfits_tag_editor_facet_label
+    "outfits_tag_filter_group_cd" -> R.string.outfits_tag_filter_group_cd
+    "phototools_scene_preset_notice_applied_with_clamps" -> R.string.phototools_scene_preset_notice_applied_with_clamps
+    "phototools_scene_preset_notice_applied_with_clamps_and_skips" -> R.string.phototools_scene_preset_notice_applied_with_clamps_and_skips
+    "phototools_scene_preset_skip_constrained_tier" -> R.string.phototools_scene_preset_skip_constrained_tier
+    "phototools_scene_preset_skip_gles" -> R.string.phototools_scene_preset_skip_gles
+    "phototools_scene_preset_skip_thermal_pre_throttle" -> R.string.phototools_scene_preset_skip_thermal_pre_throttle
+    "privacy_shield_topbar_recording_locked_snackbar" -> R.string.privacy_shield_topbar_recording_locked_snackbar
+    "settings_parcel_admin_hide_owner_cd" -> R.string.settings_parcel_admin_hide_owner_cd
+    "settings_parcel_admin_highlight_selected" -> R.string.settings_parcel_admin_highlight_selected
+    "settings_parcel_admin_show_group" -> R.string.settings_parcel_admin_show_group
+    "settings_parcel_admin_show_others" -> R.string.settings_parcel_admin_show_others
+    "settings_parcel_admin_show_owner" -> R.string.settings_parcel_admin_show_owner
+    "settings_parcel_admin_show_owner_cd" -> R.string.settings_parcel_admin_show_owner_cd
+    "shell_root_account_menu" -> R.string.shell_root_account_menu
+    "try_on_notice_crowd_diet_active" -> R.string.try_on_notice_crowd_diet_active
+    "world_cam_reset_pill_flycam" -> R.string.world_cam_reset_pill_flycam
+    "world_cam_state_flycam" -> R.string.world_cam_state_flycam
+    "world_chat_error_rez_platform_failed" -> R.string.world_chat_error_rez_platform_failed
+    "world_chat_error_usage_rezplat" -> R.string.world_chat_error_usage_rezplat
+    "world_chat_status_rez_platform" -> R.string.world_chat_status_rez_platform
+    "world_inline_gfx_battery_disabled_cd" -> R.string.world_inline_gfx_battery_disabled_cd
+    "world_inline_gfx_disabled_cd" -> R.string.world_inline_gfx_disabled_cd
+    "world_inline_gfx_policy_capped_cd" -> R.string.world_inline_gfx_policy_capped_cd
+    "world_inline_gfx_shadows_disabled_cd" -> R.string.world_inline_gfx_shadows_disabled_cd
+    "world_parcel_highlight_banner_clear" -> R.string.world_parcel_highlight_banner_clear
+    "world_parcel_highlight_banner_clear_cd" -> R.string.world_parcel_highlight_banner_clear_cd
+    "world_parcel_highlight_banner_label_only" -> R.string.world_parcel_highlight_banner_label_only
     else -> 0
 }

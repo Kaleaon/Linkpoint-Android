@@ -18,19 +18,38 @@ internal suspend fun ViewerSession.readNotecardImpl(assetId: UUID): Pair<String,
     if (isSentinelTextAssetId(assetId)) throw java.io.IOException("This notecard has no readable asset ID.")
     val cacheKey = "notecard_$assetId"
     val cached = withContext(Dispatchers.IO) { assetDiskCache?.get(cacheKey) }
-    val bytes = cached ?: run {
-        requireConnected()
-        val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
-            ?: throw java.io.IOException("This region does not advertise ViewerAsset")
-        val expectedDirGen = assetDiskCache?.dirGeneration()
-        val url = viewerAssetUrl(cap, "notecard_id", assetId)
-        val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
-        if (!r.ok) throw java.io.IOException("Notecard download failed (HTTP ${r.status})")
-        withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen) }
-        r.body
+    if (cached != null) {
+        val text = ToolsNotecardParser.parseText(cached)
+        onNotecardCached?.invoke(
+            NotecardCachedEvent(
+                assetId = assetId,
+                originScope = activeConnectedOriginScopeOrNull(),
+                fromLocalCache = true,
+            ),
+        )
+        return text to ToolsNotecardParser.extractSlurls(text)
     }
-    val text = ToolsNotecardParser.parseText(bytes)
-    onNotecardCached?.invoke(assetId)
+    requireConnected()
+    val cap = _capabilities.value["ViewerAsset"]?.takeIf { it.isNotBlank() }
+        ?: throw java.io.IOException("This region does not advertise ViewerAsset")
+    val expectedIdentity = snapshotSessionIdentity()
+    val expectedGeneration = groupNoticeDigestConnectionGeneration.get()
+    val expectedDirGen = assetDiskCache?.dirGeneration()
+    val expectedOrigin = snapshotCurrentOriginScope()
+    val url = viewerAssetUrl(cap, "notecard_id", assetId)
+    val r = http.get(url, mapOf("Accept" to "application/octet-stream"), 20_000)
+    if (!r.ok) throw java.io.IOException("Notecard download failed (HTTP ${r.status})")
+    val text = ToolsNotecardParser.parseText(r.body)
+    if (isSameNotecardSession(expectedIdentity, expectedGeneration, expectedDirGen)) {
+        withContext(Dispatchers.IO) { assetDiskCache?.put(cacheKey, r.body, expectedDirGeneration = expectedDirGen) }
+        onNotecardCached?.invoke(
+            NotecardCachedEvent(
+                assetId = assetId,
+                originScope = expectedOrigin,
+                fromLocalCache = false,
+            ),
+        )
+    }
     return text to ToolsNotecardParser.extractSlurls(text)
 }
 
@@ -50,7 +69,7 @@ internal fun ViewerSession.activateGroupImpl(groupId: UUID?): Boolean {
     _activeGroupId.value = groupId
     circuit!!.send(Messages.activateGroup(agentId, sessionId, groupId ?: UUID(0L, 0L)))
     val label = _groups.value.firstOrNull { it.id == groupId }?.name ?: "None"
-    system("Active group: $label")
+    system(SystemChatReason.ActiveGroupChanged(label))
     return true
 }
 
@@ -359,7 +378,7 @@ internal fun ViewerSession.sendGroupNoticeImpl(
             fromGroup = false,
         ),
     )
-    system("Sent group notice: $cleanSubject")
+    system(SystemChatReason.SentGroupNotice(cleanSubject))
 }
 
 /** Request the paginated member roster of [groupId] (`GroupMembersRequest`, Low 366). */
@@ -414,7 +433,7 @@ internal fun ViewerSession.inviteGroupMemberImpl(groupId: UUID, inviteeId: UUID,
         ),
     )
     val targetName = names[inviteeId] ?: "resident"
-    system("Invited $targetName to group")
+    system(SystemChatReason.InvitedResidentToGroup(targetName))
 }
 
 /** Outcome of a batch member eject operation (`EjectGroupMemberRequest` -> `EjectGroupMemberReply`). */
@@ -504,9 +523,9 @@ internal suspend fun ViewerSession.ejectGroupMembersImpl(
 
     if (ejected.size == 1) {
         val targetName = names[ejected.first()] ?: "member"
-        system("Ejected $targetName from group")
+        system(SystemChatReason.EjectedResidentFromGroup(targetName))
     } else if (ejected.isNotEmpty()) {
-        system("Ejected ${ejected.size} member(s) from group")
+        system(SystemChatReason.EjectedMembersFromGroup(ejected.size))
     }
 
     return BatchEjectResult(
@@ -797,7 +816,8 @@ internal fun ViewerSession.createGroupAdmin(): GroupAdminController = run {
                 }
             }
         },
-        onSystemMessage = { msg -> system(msg) },
+        onSystemMessage = { msg -> systemRaw(msg) },
+        onTypedSystemMessage = ::system,
         onTypedErrorNotice = { reason, msg -> val _ = _notices.tryEmit(ViewerNotice.Error(msg, typedReason = reason)) },
         scope = scope,
         roleMembersFlushWindowMs = groupRosterFlushWindowMs,

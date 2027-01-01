@@ -26,10 +26,17 @@ internal class AttachmentStateReconciler(
     private val unknownPointReplaceWindowMs: Long = DEFAULT_UNKNOWN_POINT_REPLACE_WINDOW_MS,
     private val onBeforePublishTransitionPrune: (Set<UUID>) -> Unit = {},
 ) {
+    data class PendingWorldAttachMatch(
+        val localId: Long,
+        val fullId: UUID?,
+        val replace: Boolean,
+    )
+
     private data class PendingWorldAttach(
         val localId: Long,
         val fullId: UUID?,
         val requestedAtMs: Long,
+        val replace: Boolean = false,
     )
 
     data class PreBatchAttachmentSnapshot(
@@ -274,12 +281,22 @@ internal class AttachmentStateReconciler(
         return null
     }
 
-    /** Return all attachment item IDs currently worn on [pointId] (`1..55`) for our own avatar. */
+    /** Return all persistent attachment item IDs currently worn on [pointId] (`1..55`) for our own avatar. */
     fun itemIdsAtPoint(
         pointId: Int,
         scene: SceneStore,
         selfId: UUID?,
     ): Set<UUID> = tracker.itemIdsAtPoint(pointId, scene, selfId)
+
+    /** Return all live temporary attachment root [SimObject]s currently worn on [pointId] (`1..55`) for our own avatar. */
+    fun temporaryObjectsAtPoint(
+        pointId: Int,
+        scene: SceneStore,
+        selfId: UUID?,
+    ): List<SimObject> = tracker.temporaryObjectsAtPoint(pointId, scene, selfId)
+
+    /** Return all fallback-tracked item IDs recorded at [pointId] (`1..55`). */
+    fun fallbackItemIdsAtPoint(pointId: Int): Set<UUID> = tracker.fallbackItemIdsAtPoint(pointId)
 
     /**
      * Record a local attach or replace request (inventory attach, RLVa shared attach, etc.).
@@ -528,33 +545,41 @@ internal class AttachmentStateReconciler(
         syncWornAttachmentIds()
     }
 
-    /** Record an outgoing `ObjectAttach` for a rezzed world object and clean up any displaced items. */
+    /** Record an outgoing `ObjectAttach` for a rezzed world object until simulator confirmation. */
     fun recordWorldAttach(
         localId: Long,
         fullId: UUID?,
-        replacedIds: Set<UUID> = emptySet(),
+        replace: Boolean = false,
     ) {
-        pendingWorldAttaches.add(
+        val _ = pendingWorldAttaches.add(
             PendingWorldAttach(
                 localId = localId,
                 fullId = fullId,
                 requestedAtMs = clock(),
+                replace = replace,
             ),
         )
-        if (replacedIds.isNotEmpty()) {
-            recordDetach(replacedIds, recordOptimisticCofRemoval = true)
-        }
     }
 
-    fun consumePendingWorldAttach(localId: Long, fullId: UUID?): Boolean {
-        if (pendingWorldAttaches.isEmpty()) return false
+    fun consumePendingWorldAttach(localId: Long, fullId: UUID?): PendingWorldAttachMatch? {
+        if (pendingWorldAttaches.isEmpty()) return null
         val now = clock()
         val expired = pendingWorldAttaches.filter { now - it.requestedAtMs > worldAttachMatchWindowMs }
-        if (expired.isNotEmpty()) pendingWorldAttaches.removeAll(expired.toSet())
+        if (expired.isNotEmpty()) {
+            val _ = pendingWorldAttaches.removeAll(expired.toSet())
+        }
         val exact = pendingWorldAttaches.firstOrNull {
             it.localId == localId || (fullId != null && it.fullId == fullId)
-        } ?: return false
-        return pendingWorldAttaches.remove(exact)
+        } ?: return null
+        return if (pendingWorldAttaches.remove(exact)) {
+            PendingWorldAttachMatch(
+                localId = exact.localId,
+                fullId = exact.fullId,
+                replace = exact.replace,
+            )
+        } else {
+            null
+        }
     }
 
     /**

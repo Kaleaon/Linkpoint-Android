@@ -69,6 +69,10 @@
     <string name="enum_action_category_interaction">操作・インタラクション</string>
     <string name="enum_action_category_interface">インターフェース</string>
     <string name="enum_action_category_movement">移動</string>
+    <string name="enum_action_wheel_mode_hold">長押しで開く</string>
+    <string name="enum_action_wheel_mode_hold_summary">トリガーボタンを長押しして開き、右スティックで選択して離すと確定します。</string>
+    <string name="enum_action_wheel_mode_toggle">タップで切替</string>
+    <string name="enum_action_wheel_mode_toggle_summary">1回押して開き、右スティックまたは十字キーで選び、Aで確定・Bでキャンセルします。</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -194,6 +198,7 @@
     <string name="enum_world_action_jump_fly_up">ジャンプ / 上昇飛行</string>
     <string name="enum_world_action_move_backward">後退</string>
     <string name="enum_world_action_move_forward">前進</string>
+    <string name="enum_world_action_open_action_wheel">アクションホイール</string>
     <string name="enum_world_action_open_quick_menu">クイックメニューを開く</string>
     <string name="enum_world_action_orbit_down">カメラを下に回転</string>
     <string name="enum_world_action_orbit_left">カメラを左に回転</string>
@@ -250,7 +255,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] エラー: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— %1$s に移動 —</string>
     <string name="region_debug_console_error_badge">エラー</string>
-    <string name="region_debug_console_error_capability_unavailable">シミュレーターは SimConsoleAsync または SimConsole を提供していません。</string>
+    <string name="region_debug_console_error_capability_unavailable">このリージョンはデバッグコンソールに対応していません。</string>
     <string name="region_debug_console_error_http">%1$s に失敗しました（HTTP %2$d）。</string>
     <string name="region_debug_console_error_not_connected">シミュレーターに接続されていません。</string>
     <string name="region_debug_console_error_permission_denied">エステート管理者またはリージョン所有者の権限が必要です。</string>
@@ -577,7 +582,13 @@
     <string name="settings_graphics_god_rays_summary_constrained">制約端末で任意ポストエフェクトが制限されているため無効です</string>
     <string name="settings_graphics_god_rays_summary_thermal">GPU の発熱を抑えるため熱保護が有効な間は一時停止しています</string>
     <string name="settings_graphics_governor_priority_title">負荷優先度</string>
+    <string name="settings_graphics_local_attached_lights_synced">クイック設定およびフォトツールと同期</string>
+    <string name="settings_graphics_local_attached_lights_title">ローカルライトと装着ライト</string>
     <string name="settings_graphics_max_attachments_per_avatar_label">アバターごとの最大装着品数</string>
+    <string name="settings_graphics_max_local_lights_auto">自動</string>
+    <string name="settings_graphics_max_local_lights_label">最大ローカルライト数</string>
+    <string name="settings_graphics_max_local_lights_off">オフ (0)</string>
+    <string name="settings_graphics_max_local_lights_summary">近くのワールドライト数を制限します。オフ (0) にするとフォトツールのスタジオライトを維持したままワールドライトを無効にします。</string>
     <string name="settings_graphics_max_non_impostor_avatars_label">最大フル詳細アバター数</string>
     <string name="settings_graphics_max_non_impostor_avatars_unlimited">無制限</string>
     <plurals name="settings_graphics_panel_subtitle">
@@ -594,6 +605,8 @@
     <string name="settings_graphics_preset_high">高</string>
     <string name="settings_graphics_preset_low">低</string>
     <string name="settings_graphics_preset_mid">中</string>
+    <string name="settings_graphics_render_attached_lights_summary">フェイスライトや手持ちランプなど、アバターに装着されたライトを描画します。HUDライトは常に除外されます。</string>
+    <string name="settings_graphics_render_attached_lights_title">装着ライト（フェイスライト）</string>
     <string name="settings_graphics_sky_aurora_summary_battery_saver">バッテリー保護のためバッテリーセーバー有効中は一時停止しています</string>
     <string name="settings_graphics_sky_aurora_summary_constrained">制約端末で任意ポストエフェクトが制限されているため無効です</string>
     <string name="settings_graphics_sky_aurora_summary_thermal">GPU の発熱を抑えるため熱保護が有効な間は一時停止しています</string>
@@ -749,6 +762,7 @@
     <string name="settings_mcp_control_center_approval_timeout_summary">エージェント操作プロンプトが安全にタイムアウトするまで開いたままになる既定の時間です。アクティブなプロンプトは最大10回まで45秒ずつ延長できます。</string>
     <string name="settings_mcp_control_center_approval_timeout_title">承認プロンプトのタイムアウト</string>
     <string name="settings_mcp_control_center_bearer_token_android_keystore">ベアラートークン(Androidキーストア)</string>
+    <string name="settings_mcp_control_center_bearer_token_hidden_cd">Bearerトークンは非表示です</string>
     <string name="settings_mcp_control_center_bearer_token_rotated_notice">Bearerトークンをローテーションしました</string>
     <string name="settings_mcp_control_center_clipboard_label_bearer_token">Bearerトークン</string>
     <string name="settings_mcp_control_center_clipboard_label_client_json">MCPクライアントJSON</string>
@@ -774,6 +788,7 @@
     <string name="settings_mcp_control_center_quick_permission_profiles">迅速な許可プロファイル</string>
     <string name="settings_mcp_control_center_re_arm_mcp_server">MCPサーバー</string>
     <string name="settings_mcp_control_center_relay_registration_token">リレー登録トークン(WSSハンドシェイク)</string>
+    <string name="settings_mcp_control_center_relay_token_hidden_cd">リレー登録トークンは非表示です</string>
     <string name="settings_mcp_control_center_relay_token_rotated_notice">リレー登録トークンをローテーションしました</string>
     <string name="settings_mcp_control_center_relay_token_separation_note">wss:// リレーハンドシェイク中にのみ送信します。クライアントのエンベロップ内でフレームごとに検証されるローカル MCP ベアラートークンから分離します。</string>
     <string name="settings_mcp_control_center_rotate_relay_token">リレートークンを回転させる</string>
@@ -844,6 +859,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">下部バーとレール</string>
     <string name="settings_nav_layout_status_bottom_bar_only">下部バーのみ</string>
     <string name="settings_nav_layout_status_compact_bar">コンパクトバーとレール</string>
+    <string name="settings_nav_layout_status_compact_bar_only">コンパクトバーのみ</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">上部ピボット・下部バーとレール</string>
     <string name="settings_nav_layout_status_dual_bars_only">上部ピボットと下部バー</string>
     <string name="settings_nav_layout_status_more_hub">その他ハブ</string>
@@ -853,6 +869,7 @@
     <string name="settings_nav_layout_status_protected">必須 · 常にアクセス可能</string>
     <string name="settings_nav_layout_status_rail_only">ワイドレールとオーバーフロー</string>
     <string name="settings_nav_layout_status_saved_compact_bar">保存済み・コンパクトとレール</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">保存済み・コンパクトバーのみ</string>
     <string name="settings_nav_layout_status_saved_more_hub">保存済み・その他ハブ</string>
     <string name="settings_nav_layout_status_saved_wide_rail">保存済み・ワイドレール</string>
     <string name="settings_nav_layout_status_swap_source">入れ替え元として選択中 · 別の移動先を選択</string>
@@ -1000,9 +1017,10 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">有効な住人UUIDを入力してください（例: 00000000-0000-0000-0000-000000000000）。</string>
     <string name="settings_parcel_admin_error_select_resident">先に住人を検索して選択してください。</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">高度なUUIDエントリを隠す</string>
-    <string name="settings_parcel_admin_hide_owner_cd">%1$s の3Dハイライトを解除</string>
+    <string name="settings_parcel_admin_hide_owner_cd">表示: %1$s の3Dハイライトを解除</string>
     <string name="settings_parcel_admin_highlight_group_label">グループ</string>
     <string name="settings_parcel_admin_highlight_others_label">その他</string>
+    <string name="settings_parcel_admin_highlight_owner_label">所有者</string>
     <string name="settings_parcel_admin_highlight_selected">選択中をハイライト (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
         <item quantity="other">%1$d人の所有者</item>
@@ -1083,7 +1101,7 @@
     <string name="settings_parcel_admin_show_group">グループを表示</string>
     <string name="settings_parcel_admin_show_others">その他を表示</string>
     <string name="settings_parcel_admin_show_owner">表示</string>
-    <string name="settings_parcel_admin_show_owner_cd">%1$s のオブジェクトを3Dでハイライト</string>
+    <string name="settings_parcel_admin_show_owner_cd">表示: %1$s のオブジェクトを3Dでハイライト</string>
     <string name="settings_parcel_admin_sound_local_summary">ジェスチャーやオブジェクトの音をパーセル境界内に限定します</string>
     <string name="settings_parcel_admin_sound_local_title">サウンドをこのパーセルに制限</string>
     <string name="settings_parcel_admin_subtitle">リージョン: %1$s · %2$d m² · プリム %3$s/%4$s</string>

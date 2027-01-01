@@ -9,6 +9,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -53,37 +54,51 @@ class InventoryUngroupFolderTest {
             loaded = baseState().loaded + wrapperId,
         )
 
-        val withMessage = InventoryActionLogic.executeUngroupFolder(
+        val withFormattedError = InventoryActionLogic.executeUngroupFolder(
             folder = wrapperFolder,
             currentState = { state },
             fetchFolder = { error("Already loaded") },
-            moveTargetsBulk = { _, _, _, _ -> BulkInventoryResult(succeeded = 2, failed = 0) },
+            moveTargetsBulk = { _, _, _, _ ->
+                BulkInventoryResult(
+                    succeeded = 2,
+                    failed = 0,
+                    succeededIds = setOf(childFolderId, childItem.id),
+                )
+            },
             trashFolder = { throw IllegalStateException("Trash folder unavailable") },
+            formatError = { "Localized trash failure" },
         ) as InventoryActionLogic.UngroupFolderOutcome.Completed
-        assertFalse(withMessage.wrapperTrashed)
-        assertTrue(withMessage.moveResult.hasFailures)
-        assertEquals(2, withMessage.moveResult.succeeded)
-        assertEquals(1, withMessage.moveResult.failed)
-        assertEquals(setOf(wrapperId), withMessage.moveResult.failedIds)
-        assertEquals(listOf("Trash folder unavailable"), withMessage.moveResult.errors)
-        val preservedMoveUndo = withMessage.undoCommand as InventoryUndoCommand.Move
+        assertFalse(withFormattedError.wrapperTrashed)
+        assertTrue(withFormattedError.moveResult.hasFailures)
+        assertEquals(2, withFormattedError.moveResult.succeeded)
+        assertEquals(1, withFormattedError.moveResult.failed)
+        assertEquals(setOf(wrapperId), withFormattedError.moveResult.failedIds)
+        assertEquals(listOf("Localized trash failure"), withFormattedError.moveResult.errors)
+        val preservedMoveUndo = withFormattedError.undoCommand as InventoryUndoCommand.Move
         assertEquals(setOf(childFolderId, childItem.id), preservedMoveUndo.entries.map { it.id }.toSet())
         assertEquals(parentFolderId, preservedMoveUndo.destinationFolderId)
 
-        val withBlankMessage = InventoryActionLogic.executeUngroupFolder(
+        val withDefaultFallback = InventoryActionLogic.executeUngroupFolder(
             folder = wrapperFolder,
             currentState = { state },
             fetchFolder = { error("Already loaded") },
-            moveTargetsBulk = { _, _, _, _ -> BulkInventoryResult(succeeded = 2, failed = 0) },
-            trashFolder = { throw IllegalStateException("   ") },
+            moveTargetsBulk = { _, _, _, _ ->
+                BulkInventoryResult(
+                    succeeded = 2,
+                    failed = 0,
+                    succeededIds = setOf(childFolderId, childItem.id),
+                )
+            },
+            trashFolder = { throw IllegalStateException("internal stack detail") },
         ) as InventoryActionLogic.UngroupFolderOutcome.Completed
-        assertFalse(withBlankMessage.wrapperTrashed)
-        assertTrue(withBlankMessage.moveResult.hasFailures)
-        assertEquals(2, withBlankMessage.moveResult.succeeded)
-        assertEquals(1, withBlankMessage.moveResult.failed)
-        assertEquals(setOf(wrapperId), withBlankMessage.moveResult.failedIds)
-        assertTrue(withBlankMessage.moveResult.errors.any { it.isNotBlank() })
-        val fallbackMoveUndo = withBlankMessage.undoCommand as InventoryUndoCommand.Move
+        assertFalse(withDefaultFallback.wrapperTrashed)
+        assertTrue(withDefaultFallback.moveResult.hasFailures)
+        assertEquals(2, withDefaultFallback.moveResult.succeeded)
+        assertEquals(1, withDefaultFallback.moveResult.failed)
+        assertEquals(setOf(wrapperId), withDefaultFallback.moveResult.failedIds)
+        assertEquals(listOf("Could not move folder to Trash."), withDefaultFallback.moveResult.errors)
+        assertTrue(withDefaultFallback.moveResult.errors.none { it.contains("internal stack detail") })
+        val fallbackMoveUndo = withDefaultFallback.undoCommand as InventoryUndoCommand.Move
         assertEquals(setOf(childFolderId, childItem.id), fallbackMoveUndo.entries.map { it.id }.toSet())
     }
 
@@ -104,7 +119,13 @@ class InventoryUngroupFolderTest {
                 folder = wrapperFolder,
                 currentState = { state },
                 fetchFolder = { error("Already loaded") },
-                moveTargetsBulk = { _, _, _, _ -> BulkInventoryResult(succeeded = 1, failed = 0) },
+                moveTargetsBulk = { _, _, _, _ ->
+                    BulkInventoryResult(
+                        succeeded = 1,
+                        failed = 0,
+                        succeededIds = setOf(childItem.id),
+                    )
+                },
                 trashFolder = { throw CancellationException("cancelled") },
             )
         } catch (e: CancellationException) {
@@ -155,6 +176,7 @@ class InventoryUngroupFolderTest {
                     failed = 1,
                     errors = listOf("child folder locked"),
                     failedIds = setOf(childFolderId),
+                    succeededIds = setOf(childItem.id),
                 )
             },
             trashFolder = { trashed += it },
@@ -168,7 +190,13 @@ class InventoryUngroupFolderTest {
             folder = wrapperFolder,
             currentState = { state },
             fetchFolder = { error("Already loaded") },
-            moveTargetsBulk = { _, _, _, _ -> BulkInventoryResult(succeeded = 2, failed = 0) },
+            moveTargetsBulk = { _, _, _, _ ->
+                BulkInventoryResult(
+                    succeeded = 2,
+                    failed = 0,
+                    succeededIds = setOf(childFolderId, childItem.id),
+                )
+            },
             trashFolder = { trashed += it },
         ) as InventoryActionLogic.UngroupFolderOutcome.Completed
         assertTrue(fullOutcome.wrapperTrashed)
@@ -177,5 +205,82 @@ class InventoryUngroupFolderTest {
         assertEquals(2, batch.commands.size)
         assertTrue(batch.commands[0] is InventoryUndoCommand.Move)
         assertTrue(batch.commands[1] is InventoryUndoCommand.Trash)
+    }
+
+    @Test
+    fun executeUngroupFolderFiltersMoveUndoBySucceededIdsAcrossPrunedPartialAndZeroSuccess() = runBlocking {
+        val wrapperId = UUID.randomUUID()
+        val skippedChildFolderId = UUID.randomUUID()
+        val failedChildFolderId = UUID.randomUUID()
+        val succeededChildItem = sampleItem(UUID.randomUUID(), wrapperId, "Succeeded Item")
+        val wrapperFolder = InventoryFolder(wrapperId, parentFolderId, "Cyber Jacket Box", -1, 1)
+        val skippedChildFolder = InventoryFolder(skippedChildFolderId, wrapperId, "Pruned Child", -1, 1)
+        val failedChildFolder = InventoryFolder(failedChildFolderId, wrapperId, "Locked Child", -1, 1)
+        val state = baseState().copy(
+            folders = baseState().folders +
+                (wrapperId to wrapperFolder) +
+                (skippedChildFolderId to skippedChildFolder) +
+                (failedChildFolderId to failedChildFolder),
+            items = mapOf(wrapperId to listOf(succeededChildItem)),
+            loaded = baseState().loaded + wrapperId,
+        )
+
+        val partialOutcome = InventoryActionLogic.executeUngroupFolder(
+            folder = wrapperFolder,
+            currentState = { state },
+            fetchFolder = { error("Already loaded") },
+            moveTargetsBulk = { _, _, _, _ ->
+                // skippedChildFolderId is neither failed nor succeeded (e.g. skipped/pruned).
+                BulkInventoryResult(
+                    succeeded = 1,
+                    failed = 1,
+                    errors = listOf("locked child"),
+                    failedIds = setOf(failedChildFolderId),
+                    succeededIds = setOf(succeededChildItem.id),
+                )
+            },
+            trashFolder = { error("Wrapper must not be trashed on partial failure") },
+        ) as InventoryActionLogic.UngroupFolderOutcome.Completed
+        assertFalse(partialOutcome.wrapperTrashed)
+        val partialMoveUndo = partialOutcome.undoCommand as InventoryUndoCommand.Move
+        assertEquals(listOf(succeededChildItem.id), partialMoveUndo.entries.map { it.id })
+
+        val zeroSuccessFailedOutcome = InventoryActionLogic.executeUngroupFolder(
+            folder = wrapperFolder,
+            currentState = { state },
+            fetchFolder = { error("Already loaded") },
+            moveTargetsBulk = { _, _, _, _ ->
+                BulkInventoryResult(
+                    succeeded = 0,
+                    failed = 1,
+                    errors = listOf("region busy"),
+                    failedIds = emptySet(),
+                    succeededIds = emptySet(),
+                )
+            },
+            trashFolder = { error("Wrapper must not be trashed when move fails") },
+        ) as InventoryActionLogic.UngroupFolderOutcome.Completed
+        assertFalse(zeroSuccessFailedOutcome.wrapperTrashed)
+        assertNull(zeroSuccessFailedOutcome.undoCommand)
+
+        val trashed = mutableListOf<UUID>()
+        val zeroSuccessNoFailureOutcome = InventoryActionLogic.executeUngroupFolder(
+            folder = wrapperFolder,
+            currentState = { state },
+            fetchFolder = { error("Already loaded") },
+            moveTargetsBulk = { _, _, _, _ ->
+                BulkInventoryResult(
+                    succeeded = 0,
+                    failed = 0,
+                    failedIds = emptySet(),
+                    succeededIds = emptySet(),
+                )
+            },
+            trashFolder = { trashed += it },
+        ) as InventoryActionLogic.UngroupFolderOutcome.Completed
+        assertTrue(zeroSuccessNoFailureOutcome.wrapperTrashed)
+        assertEquals(listOf(wrapperId), trashed)
+        val wrapperOnlyUndo = zeroSuccessNoFailureOutcome.undoCommand as InventoryUndoCommand.Trash
+        assertEquals(listOf(wrapperId), wrapperOnlyUndo.entries.map { it.id })
     }
 }

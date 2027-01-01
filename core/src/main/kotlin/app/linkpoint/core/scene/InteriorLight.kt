@@ -3,6 +3,7 @@ package app.linkpoint.core.scene
 import kotlin.math.exp
 import kotlin.math.ln
 import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
  * Cheap interior bounce light + adaptive exposure (Afterlight study,
@@ -141,6 +142,184 @@ class BounceLight {
  */
 fun exposureLuminanceProxy(ambient: FloatArray, lightColor: FloatArray): Float = luminance709(ambient[0], ambient[1], ambient[2]) +
     0.5f * luminance709(lightColor[0], lightColor[1], lightColor[2])
+
+/**
+ * Calibration scale aligning linear band-0 DC spherical-harmonic irradiance (`sh[0..2]` from
+ * `DynamicSH`) with [exposureLuminanceProxy] and [AdaptiveExposure.REFERENCE_LUMINANCE].
+ * Matches `DynamicSH.IBL_INTENSITY_FACTOR` so outdoor noon SH (~0.26 linear luminance) maps
+ * near `REFERENCE_LUMINANCE` (~0.55).
+ */
+const val PROBE_SH_LUMINANCE_SCALE = 2.0f
+
+/** Analytic irradiance scale for nearby punctual local lights relative to sky proxy luminance. */
+const val LOCAL_LIGHT_EXPOSURE_WEIGHT = 0.55f
+
+/** Minimum directional weight for local lights behind the camera (still illuminate nearby surfaces). */
+const val LOCAL_LIGHT_REAR_WEIGHT = 0.35f
+
+/** Upper clamp for individual local-light intensity inputs in exposure metering. */
+const val MAX_LOCAL_LIGHT_EXPOSURE_INTENSITY = 10f
+
+/** Upper clamp for accumulated local-light irradiance proxy across all budgeted lights. */
+const val MAX_LOCAL_LIGHT_LUMINANCE = 16f
+
+/** Upper clamp for the combined local scene luminance proxy. */
+const val MAX_EXPOSURE_LUMINANCE_PROXY = 32f
+
+/**
+ * Extracts diffuse irradiance luminance from the band-0 DC term (`sh[0..2]`) of a pre-scaled
+ * 27-float 3-band SH irradiance array (`DynamicSH.SH_COEFFS`), scaled to match
+ * [exposureLuminanceProxy]. Returns `null` when [shIrradiance] is absent, truncated, or contains
+ * no finite RGB channels so callers fall back cleanly to sky luminance.
+ */
+fun probeLuminanceFromSh(shIrradiance: FloatArray?): Float? {
+    if (shIrradiance == null || shIrradiance.size < 3) return null
+    val r = shIrradiance[0]
+    val g = shIrradiance[1]
+    val b = shIrradiance[2]
+    if (!r.isFinite() && !g.isFinite() && !b.isFinite()) return null
+    return luminance709(r, g, b) * PROBE_SH_LUMINANCE_SCALE
+}
+
+/**
+ * Zero-allocation analytic irradiance contribution at the camera position from a single nearby
+ * local light, using SL deferred distance attenuation ([legacyDistanceAttenuation] over
+ * `radius * DEFERRED_LIGHT_SIZE_SCALE`) and forward view weighting. Guards against `NaN`,
+ * infinity, non-positive radius/intensity, and zero-distance lights.
+ */
+fun localLightExposureContribution(
+    camX: Float,
+    camY: Float,
+    camZ: Float,
+    fwdX: Float,
+    fwdY: Float,
+    fwdZ: Float,
+    lightX: Float,
+    lightY: Float,
+    lightZ: Float,
+    radius: Float,
+    colorR: Float,
+    colorG: Float,
+    colorB: Float,
+    intensity: Float,
+    falloff: Float = 0f,
+): Float {
+    if (!radius.isFinite() || radius <= 1e-3f) return 0f
+    if (!intensity.isFinite() || intensity <= 0f) return 0f
+    if (!camX.isFinite() || !camY.isFinite() || !camZ.isFinite()) return 0f
+    if (!lightX.isFinite() || !lightY.isFinite() || !lightZ.isFinite()) return 0f
+    val colorLum = luminance709(colorR, colorG, colorB)
+    if (colorLum <= 0f) return 0f
+    val dx = lightX - camX
+    val dy = lightY - camY
+    val dz = lightZ - camZ
+    val distSq = dx * dx + dy * dy + dz * dz
+    if (!distSq.isFinite()) return 0f
+    val size = radius * DEFERRED_LIGHT_SIZE_SCALE
+    if (!size.isFinite() || size <= 1e-3f) return 0f
+    val dist = sqrt(distSq)
+    if (dist >= size) return 0f
+    val normDist = (dist / size).coerceIn(0f, 1f)
+    val safeFalloff = if (falloff.isFinite()) falloff.coerceIn(0f, 2f) else 0f
+    val atten = legacyDistanceAttenuation(normDist, safeFalloff * DEFERRED_LIGHT_FALLOFF)
+    if (!atten.isFinite() || atten <= 0f) return 0f
+    val viewWeight = if (dist <= 1e-4f || !fwdX.isFinite() || !fwdY.isFinite() || !fwdZ.isFinite()) {
+        1f
+    } else {
+        val fwdLenSq = fwdX * fwdX + fwdY * fwdY + fwdZ * fwdZ
+        if (!fwdLenSq.isFinite() || fwdLenSq <= 1e-6f) {
+            1f
+        } else {
+            val dot = ((dx * fwdX + dy * fwdY + dz * fwdZ) / (dist * sqrt(fwdLenSq))).coerceIn(-1f, 1f)
+            LOCAL_LIGHT_REAR_WEIGHT + (1f - LOCAL_LIGHT_REAR_WEIGHT) * (dot * 0.5f + 0.5f)
+        }
+    }
+    val safeIntensity = intensity.coerceIn(0f, MAX_LOCAL_LIGHT_EXPOSURE_INTENSITY)
+    val contribution = colorLum * safeIntensity * atten * viewWeight * LOCAL_LIGHT_EXPOSURE_WEIGHT
+    return if (contribution.isFinite() && contribution > 0f) contribution else 0f
+}
+
+/**
+ * Zero-allocation accumulator for budgeted Filament local lights ([FilamentLightSpec]).
+ */
+fun localLightsExposureLuminance(
+    lights: List<FilamentLightSpec>,
+    camX: Float,
+    camY: Float,
+    camZ: Float,
+    fwdX: Float,
+    fwdY: Float,
+    fwdZ: Float,
+): Float {
+    var total = 0f
+    for (i in 0 until lights.size) {
+        val spec = lights[i]
+        total += localLightExposureContribution(
+            camX = camX,
+            camY = camY,
+            camZ = camZ,
+            fwdX = fwdX,
+            fwdY = fwdY,
+            fwdZ = fwdZ,
+            lightX = spec.position.x,
+            lightY = spec.position.y,
+            lightZ = spec.position.z,
+            radius = spec.radius,
+            colorR = spec.colorR,
+            colorG = spec.colorG,
+            colorB = spec.colorB,
+            intensity = spec.colorA,
+            falloff = spec.lightFalloff / DEFERRED_LIGHT_FALLOFF,
+        )
+        if (total >= MAX_LOCAL_LIGHT_LUMINANCE) return MAX_LOCAL_LIGHT_LUMINANCE
+    }
+    return if (total.isFinite()) total.coerceIn(0f, MAX_LOCAL_LIGHT_LUMINANCE) else 0f
+}
+
+/**
+ * Combined local scene luminance proxy for [AdaptiveExposure].
+ *
+ * Blends the global EEP sky baseline ([exposureLuminanceProxy]) with the camera-enclosing local
+ * reflection probe's band-0 diffuse irradiance ([probeLuminanceFromSh]) weighted by
+ * [localProbeAmbiance], and adds the analytic irradiance from nearby active local lights
+ * ([localLightLuminance]).
+ *
+ * - Outdoors (`localProbeAmbiance == 1f`, `probeSh == null`, `localLightLuminance == 0f`):
+ *   reduces identically to [exposureLuminanceProxy].
+ * - Inside an enclosing probe with ready SH: blends smoothly from sky (`ambiance = 1f`) toward
+ *   the probe's diffuse irradiance (`ambiance = 0f`) plus [localLightLuminance].
+ * - Inside an enclosing probe without ready SH: scales the sky baseline by
+ *   `localProbeAmbiance.coerceIn(0f, 1f)` plus [localLightLuminance].
+ */
+fun localExposureLuminanceProxy(
+    ambient: FloatArray,
+    lightColor: FloatArray,
+    probeSh: FloatArray? = null,
+    localProbeAmbiance: Float = LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE,
+    localLightLuminance: Float = 0f,
+): Float {
+    val skyAmbientLum = if (ambient.size >= 3) luminance709(ambient[0], ambient[1], ambient[2]) else 0f
+    val skyLightLum = if (lightColor.size >= 3) luminance709(lightColor[0], lightColor[1], lightColor[2]) else 0f
+    val skyLum = skyAmbientLum + 0.5f * skyLightLum
+    val safeAmbiance = if (localProbeAmbiance.isFinite()) {
+        localProbeAmbiance.coerceIn(0f, 1f)
+    } else {
+        LocalReflectionProbeAmbiance.OUTDOOR_AMBIANCE
+    }
+    val probeLum = probeLuminanceFromSh(probeSh)
+    val baseLum = if (probeLum != null) {
+        skyLum * safeAmbiance + probeLum * (1f - safeAmbiance)
+    } else {
+        skyLum * safeAmbiance
+    }
+    val safeLocalLights = if (localLightLuminance.isFinite()) {
+        localLightLuminance.coerceIn(0f, MAX_LOCAL_LIGHT_LUMINANCE)
+    } else {
+        0f
+    }
+    val combined = baseLum + safeLocalLights
+    return if (combined.isFinite()) combined.coerceIn(0f, MAX_EXPOSURE_LUMINANCE_PROXY) else 0f
+}
 
 /**
  * Eye-adaptation state machine. Target EV is log2(reference / proxy)

@@ -617,4 +617,103 @@ class SharedEffectsBudgetResolverTest {
         assertTrue(batterySaver.textureAnimStepDivisor >= standardConserve.textureAnimStepDivisor)
         assertTrue(batterySaver.hudTextureAnimStepDivisor >= standardConserve.hudTextureAnimStepDivisor)
     }
+
+    @Test
+    fun `CONSTRAINED caps maxLightRangeMeters at 64m for ULTRA and CLUB_ARRIVAL without altering STANDARD or HIGH_END`() {
+        val fullGov = governorSnapshotFor(AdaptiveFrameGovernor.BudgetTier.FULL)
+
+        val constrainedUltra = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.ULTRA,
+            deviceTier = DeviceTier.CONSTRAINED,
+            drawDistanceMeters = GraphicsPreset.ULTRA.drawDistanceMeters,
+            governorBudget = fullGov,
+        )
+        assertEquals(DeviceTierDefaults.CONSTRAINED.drawDistanceMeters, constrainedUltra.maxLightRangeMeters, 1e-4f)
+
+        val constrainedClubArrival = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.MID,
+            deviceTier = DeviceTier.CONSTRAINED,
+            drawDistanceMeters = 96f,
+            governorBudget = fullGov,
+        )
+        assertEquals(DeviceTierDefaults.CONSTRAINED.drawDistanceMeters, constrainedClubArrival.maxLightRangeMeters, 1e-4f)
+
+        val standardUltra = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.ULTRA,
+            deviceTier = DeviceTier.STANDARD,
+            drawDistanceMeters = GraphicsPreset.ULTRA.drawDistanceMeters,
+            governorBudget = fullGov,
+        )
+        val highEndUltra = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.ULTRA,
+            deviceTier = DeviceTier.HIGH_END,
+            drawDistanceMeters = GraphicsPreset.ULTRA.drawDistanceMeters,
+            governorBudget = fullGov,
+        )
+        assertEquals(SharedEffectsBudgetResolver.DEFAULT_LIGHT_FAR_CLIP_METERS, standardUltra.maxLightRangeMeters, 1e-4f)
+        assertEquals(SharedEffectsBudgetResolver.DEFAULT_LIGHT_FAR_CLIP_METERS, highEndUltra.maxLightRangeMeters, 1e-4f)
+    }
+
+    @Test
+    fun `userMaxLocalLights supports off zero, explicit cap clamped to hardware ceiling, and auto scaling`() {
+        val fullGov = governorSnapshotFor(AdaptiveFrameGovernor.BudgetTier.FULL)
+
+        val autoBudget = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.ULTRA,
+            deviceTier = DeviceTier.HIGH_END,
+            drawDistanceMeters = GraphicsPreset.ULTRA.drawDistanceMeters,
+            governorBudget = fullGov,
+            userMaxLocalLights = app.linkpoint.viewer.world.RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO,
+        )
+        assertEquals(GraphicsPreset.ULTRA.maxFilamentLocalLights, autoBudget.maxFilamentLocalLights)
+        assertEquals(GraphicsPreset.ULTRA.maxGlesLocalLights, autoBudget.maxGlesLocalLights)
+        assertEquals(autoBudget.maxFilamentLocalLights, autoBudget.maxFilamentStudioLocalLights)
+        assertEquals(autoBudget.maxGlesLocalLights, autoBudget.maxGlesStudioLocalLights)
+
+        // Setting 0 disables all world local lights (no MIN_LOCAL_LIGHTS clamp) while keeping studio light hardware budget.
+        val offBudget = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.ULTRA,
+            deviceTier = DeviceTier.HIGH_END,
+            drawDistanceMeters = GraphicsPreset.ULTRA.drawDistanceMeters,
+            governorBudget = fullGov,
+            userMaxLocalLights = app.linkpoint.viewer.world.RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF,
+        )
+        assertEquals(0, offBudget.maxFilamentLocalLights)
+        assertEquals(0, offBudget.maxGlesLocalLights)
+        assertEquals(autoBudget.maxFilamentLocalLights, offBudget.maxFilamentStudioLocalLights)
+        assertEquals(autoBudget.maxGlesLocalLights, offBudget.maxGlesStudioLocalLights)
+
+        // Explicit user cap below hardware ceiling clamps both Filament and GLES.
+        val cappedBudget = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.ULTRA,
+            deviceTier = DeviceTier.HIGH_END,
+            drawDistanceMeters = GraphicsPreset.ULTRA.drawDistanceMeters,
+            governorBudget = fullGov,
+            userMaxLocalLights = 3,
+        )
+        assertEquals(3, cappedBudget.maxFilamentLocalLights)
+        assertEquals(3, cappedBudget.maxGlesLocalLights)
+
+        // Explicit user cap above constrained/thermal ceiling never exceeds hardware/thermal budget.
+        val throttledHighCap = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.MID,
+            deviceTier = DeviceTier.CONSTRAINED,
+            drawDistanceMeters = GraphicsPreset.MID.drawDistanceMeters,
+            governorBudget = fullGov,
+            batterySaverEnabled = true,
+            thermalPressure = ThermalPressure.THROTTLING,
+            userMaxLocalLights = 24,
+        )
+        val throttledAuto = SharedEffectsBudgetResolver.resolve(
+            preset = GraphicsPreset.MID,
+            deviceTier = DeviceTier.CONSTRAINED,
+            drawDistanceMeters = GraphicsPreset.MID.drawDistanceMeters,
+            governorBudget = fullGov,
+            batterySaverEnabled = true,
+            thermalPressure = ThermalPressure.THROTTLING,
+            userMaxLocalLights = app.linkpoint.viewer.world.RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO,
+        )
+        assertEquals(throttledAuto.maxFilamentLocalLights, throttledHighCap.maxFilamentLocalLights)
+        assertEquals(throttledAuto.maxGlesLocalLights, throttledHighCap.maxGlesLocalLights)
+    }
 }

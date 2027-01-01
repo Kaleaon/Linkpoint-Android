@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -16,12 +17,15 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.MiniMapNavigation
+import app.linkpoint.core.scene.MiniMapObjectDot
 import app.linkpoint.core.scene.MiniMapSpatialPin
 import app.linkpoint.core.scene.MiniMapState
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
 import app.linkpoint.feature.social.R as FeatureSocialR
 
 @Composable
@@ -64,7 +68,8 @@ fun BoxScope.WorldMinimapHud(
         }
     }
     if (!showMinimap || !miniMapState.visible || !rlvaCanShowMinimap) return
-    val nearbyAvatars by host.visibleNearby.collectAsStateWithLifecycle()
+    LocalMinimapPerfProbe.current?.let { it.hudCompositions++ }
+    val nearbyAvatarsState = host.visibleNearby.collectAsStateWithLifecycle()
     val agentPosState = host.session.agentPosition.collectAsStateWithLifecycle()
     val selfPosState = remember(agentPosState) {
         derivedStateOf { agentPosState.value ?: Vec3(128f, 128f, 25f) }
@@ -84,16 +89,25 @@ fun BoxScope.WorldMinimapHud(
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val capabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
     val parcelOverlay by host.session.parcelOverlay.collectAsStateWithLifecycle()
-    val sceneStructuralRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
     val friendIds = remember(friends) { friends.mapTo(HashSet()) { it.id } }
     val chatRanges = remember(capabilityProfile.serverLimits) {
         MiniMapNavigation.resolveChatRanges(capabilityProfile.serverLimits)
     }
-    val sceneObjects = remember(sceneStructuralRevision, miniMapState.showObjects) {
-        if (miniMapState.showObjects) {
-            MiniMapNavigation.extractSceneObjectDots(host.session.scene.snapshot())
-        } else {
-            emptyList()
+    val scene = host.session.scene
+    val sceneObjectsState = produceState<List<MiniMapObjectDot>>(
+        initialValue = emptyList(),
+        key1 = scene,
+        key2 = miniMapState.showObjects,
+    ) {
+        if (!miniMapState.showObjects) {
+            value = emptyList()
+            return@produceState
+        }
+        // StateFlow is inherently conflated, coalescing rapid structuralRevision bursts.
+        scene.structuralRevision.collect {
+            value = withContext(Dispatchers.Default) {
+                MiniMapNavigation.extractSceneObjectDots(scene)
+            }
         }
     }
     val regionHandle = region?.handle
@@ -103,32 +117,39 @@ fun BoxScope.WorldMinimapHud(
     val miniMapWaypointLabel = stringResource(FeatureSocialR.string.world_minimap_waypoint_label)
     val residentFallbackLabel = stringResource(ViewerResourceBridge.stringResByName("world_minimap_resident_fallback", "Resident"))
     val trackedAvatarId = miniMapState.trackedAvatarId
-    val trackedAvatar = remember(nearbyAvatars, trackedAvatarId) {
-        trackedAvatarId?.let { id -> nearbyAvatars.firstOrNull { it.id == id } }
-    }
-    val trackedAvatarX = trackedAvatar?.x
-    val trackedAvatarY = trackedAvatar?.y
-    val trackedAvatarZ = trackedAvatar?.z
-    LaunchedEffect(trackedAvatarId, trackedAvatarX, trackedAvatarY, trackedAvatarZ, rlvaCanShowNames, canShowNearby) {
-        if (!canShowNearby) return@LaunchedEffect
-        val av = trackedAvatar ?: return@LaunchedEffect
-        val label = if (!rlvaCanShowNames) {
-            MinimapAccessibility.MASKED_RESIDENT_NAME
-        } else {
-            av.name?.takeIf { it.isNotBlank() } ?: residentFallbackLabel
+    LaunchedEffect(trackedAvatarId, canShowNearby, rlvaCanShowNames, residentFallbackLabel, host) {
+        if (trackedAvatarId == null || !canShowNearby) return@LaunchedEffect
+        var lastSyncedPosition: Vec3? = null
+        var lastSyncedLabel: String? = null
+        host.visibleNearby.collect { nearby ->
+            val av = nearby.firstOrNull { it.id == trackedAvatarId }
+            if (av == null) {
+                lastSyncedPosition = null
+                lastSyncedLabel = null
+                return@collect
+            }
+            val label = if (!rlvaCanShowNames) {
+                MinimapAccessibility.MASKED_RESIDENT_NAME
+            } else {
+                av.name?.takeIf { it.isNotBlank() } ?: residentFallbackLabel
+            }
+            val position = Vec3(av.x.toFloat(), av.y.toFloat(), av.z.toFloat())
+            if (position == lastSyncedPosition && label == lastSyncedLabel) return@collect
+            lastSyncedPosition = position
+            lastSyncedLabel = label
+            host.syncTrackedMiniMapAvatarBeacon(
+                avatarId = av.id,
+                displayLabel = label,
+                position = position,
+            )
         }
-        host.syncTrackedMiniMapAvatarBeacon(
-            avatarId = av.id,
-            displayLabel = label,
-            position = Vec3(av.x.toFloat(), av.y.toFloat(), av.z.toFloat()),
-        )
     }
     WorldMinimapOverlay(
         state = miniMapState,
         selfPosState = selfPosState,
         selfId = host.session.selfId,
         cameraYawRadState = cameraYawRadState,
-        nearbyAvatars = nearbyAvatars,
+        nearbyAvatarsState = nearbyAvatarsState,
         rlvaCanShowMinimap = rlvaCanShowMinimap,
         rlvaCanShowLocation = rlvaCanShowLocation,
         rlvaCanShowNames = rlvaCanShowNames,
@@ -148,7 +169,7 @@ fun BoxScope.WorldMinimapHud(
         onClearAllAvatarMarkColors = host::clearAllAvatarMarkColors,
         chatRanges = chatRanges,
         parcelOverlay = parcelOverlay,
-        sceneObjects = sceneObjects,
+        sceneObjectsState = sceneObjectsState,
         onTapWalk = { x, y ->
             if (host.session.state.value == ConnectionState.CONNECTED) {
                 host.startWalkToWaypoint(x, y, z = null, label = miniMapWaypointLabel)

@@ -227,6 +227,7 @@ fun TryOnSandboxBannerHost(
                                 undoCoordinator = host.inventoryUndoCoordinator,
                                 context = context,
                             )
+                            if (result.scopeChanged) return@launch
                             val failureUiText = result.toHandoffErrorUiText()
                             if (result.movedFolderCount > 0) {
                                 host.reportTryOnHandoffResult(
@@ -286,6 +287,7 @@ fun TryOnSandboxBannerHost(
                                 undoCoordinator = host.inventoryUndoCoordinator,
                                 context = context,
                             )
+                            if (result.scopeChanged) return@launch
                             val failureUiText = result.toHandoffErrorUiText()
                             if (result.trashedCount > 0) {
                                 host.reportTryOnHandoffResult(
@@ -586,12 +588,13 @@ fun TryOnDiffBottomSheet(
                     .fillMaxWidth()
                     .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
                 Text(
                     text = stringResource(FeatureInventoryR.string.try_on_diff_sheet_title),
                     style = MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.SemiBold),
                     color = contentCs.onSurface,
+                    modifier = Modifier.weight(1f),
                 )
                 ThemedIconButton(
                     onClick = {

@@ -91,6 +91,7 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
 import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
 import app.linkpoint.viewer.ui.components.StargateTacticalColors
+import app.linkpoint.viewer.ui.components.StargateTelemetryCardColors
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_CYBERPUNK_FOOTER_DIVIDER_TAG
 import app.linkpoint.viewer.ui.components.THEMED_DIALOG_FOOTER_ACTION_ROW_TAG
@@ -106,6 +107,7 @@ import app.linkpoint.viewer.ui.components.ThemedHudSurface
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.ThemedTelemetryCard
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedViewportOverlay
 import app.linkpoint.viewer.ui.components.chromeSurfaceFrame
@@ -119,6 +121,7 @@ import app.linkpoint.viewer.ui.components.resolveSheetShaderCornerRadii
 import app.linkpoint.viewer.ui.components.resolveStargateChevronSegments
 import app.linkpoint.viewer.ui.components.resolveStargateCornerChamfers
 import app.linkpoint.viewer.ui.components.resolveStargateTacticalFrameColors
+import app.linkpoint.viewer.ui.components.resolveStargateTelemetryCardColors
 import app.linkpoint.viewer.ui.components.resolveThemedSurfacePolicy
 import app.linkpoint.viewer.ui.components.sheetDragHandleShapeFor
 import app.linkpoint.viewer.ui.components.sheetDragHandleStyleFor
@@ -951,7 +954,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("places_drawer_stargate_chevron_accent").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("places_tab_strip").assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("tool_panel_close")
+            val _ = composeRule.onNodeWithTag("places_drawer_close")
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
                 .assertHeightIsAtLeast(48.dp)
@@ -964,7 +967,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("places_drawer_stargate_chevron_accent").assertDoesNotExist()
             val _ = composeRule.onNodeWithTag("places_tab_strip").assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("tool_panel_close")
+            val _ = composeRule.onNodeWithTag("places_drawer_close")
                 .assertIsDisplayed()
                 .assertWidthIsAtLeast(48.dp)
                 .assertHeightIsAtLeast(48.dp)
@@ -2142,11 +2145,29 @@ class StargateTacticalFramingComposeRobolectricTest {
                 colorScheme = cs,
                 containerColor = cs.surfaceContainerLow,
             )
-            assertSame(
-                "Expected chromeSurfaceFrame to be a no-op for ${nonStargatePack.key}",
-                baseModifier,
-                resultModifier,
-            )
+            if (nonStargatePack == LayoutPacks.PIP_BOY) {
+                assertNotEquals(
+                    "Expected chromeSurfaceFrame to attach Pip-Boy CRT brackets by default for ${nonStargatePack.key}",
+                    baseModifier,
+                    resultModifier,
+                )
+                assertSame(
+                    "Expected chromeSurfaceFrame to be a no-op for ${nonStargatePack.key} when includePipBoyBrackets=false",
+                    baseModifier,
+                    baseModifier.chromeSurfaceFrame(
+                        pack = nonStargatePack,
+                        colorScheme = cs,
+                        containerColor = cs.surfaceContainerLow,
+                        includePipBoyBrackets = false,
+                    ),
+                )
+            } else {
+                assertSame(
+                    "Expected chromeSurfaceFrame to be a no-op for ${nonStargatePack.key}",
+                    baseModifier,
+                    resultModifier,
+                )
+            }
             if (nonStargatePack == LayoutPacks.METRO || nonStargatePack == LayoutPacks.ORBITAL) {
                 val snackbarStyle = resolveLinkpointSnackbarStyle(look, cs, nonStargatePack)
                 assertNotNull(
@@ -3569,5 +3590,449 @@ class StargateTacticalFramingComposeRobolectricTest {
         }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(THEMED_DIALOG_STARGATE_FOOTER_DIVIDER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun stargateThemedTelemetryCardRendersCornerBracketsWithoutChevronsAndPreservesBounds() {
+        var palette by mutableStateOf(stargatePalettes.first())
+        var layout by mutableStateOf(LayoutPacks.STARGATE)
+        var highContrast by mutableStateOf(false)
+        var rootView: View? = null
+        var density: Density? = null
+        var expectedStandardColors: StargateTelemetryCardColors? = null
+        var expectedBadgeColors: StargateTelemetryCardColors? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = layout,
+                highContrastOverride = highContrast,
+            ) {
+                rootView = LocalView.current
+                density = LocalDensity.current
+                val cs = MaterialTheme.colorScheme
+                val look = LocalLinkpointLook.current
+                val effectiveHc = highContrast || look.highContrast
+                expectedStandardColors = resolveStargateTelemetryCardColors(
+                    colorScheme = cs,
+                    containerColor = cs.surfaceContainerLow,
+                    backdropColor = look.cardContrastSurface,
+                    accentColor = cs.primary,
+                    highContrast = effectiveHc,
+                )
+                expectedBadgeColors = resolveStargateTelemetryCardColors(
+                    colorScheme = cs,
+                    containerColor = cs.surfaceContainer,
+                    backdropColor = cs.surfaceContainerLow,
+                    accentColor = cs.onSurfaceVariant,
+                    highContrast = effectiveHc,
+                )
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    ThemedTelemetryCard(
+                        modifier = Modifier
+                            .size(width = 180.dp, height = 64.dp)
+                            .testTag("stargate_telemetry_card_probe"),
+                        containerColor = cs.surfaceContainerLow,
+                        accentColor = cs.primary,
+                    ) {
+                        Text("Telemetry Probe")
+                    }
+                    ThemedTelemetryCard(
+                        useBadgeShape = true,
+                        showBorder = false,
+                        containerColor = cs.surfaceContainer,
+                        backdropColor = cs.surfaceContainerLow,
+                        accentColor = cs.onSurfaceVariant,
+                        modifier = Modifier
+                            .size(width = 120.dp, height = 40.dp)
+                            .testTag("stargate_telemetry_badge_probe"),
+                    ) {
+                        Text("Metric Tile")
+                    }
+                }
+            }
+        }
+
+        val chamferSize = LayoutPacks.STARGATE.cornerSmall.coerceAtLeast(4.dp)
+        val strokeWidth = LayoutPacks.STARGATE.borderWidth.coerceAtLeast(1.dp)
+
+        for (targetPalette in stargatePalettes) {
+            composeRule.runOnIdle {
+                palette = targetPalette
+                layout = LayoutPacks.STARGATE
+                highContrast = false
+            }
+            composeRule.waitForIdle()
+
+            val stargateCardBounds = composeRule.onNodeWithTag("stargate_telemetry_card_probe")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val stargateBadgeBounds = composeRule.onNodeWithTag("stargate_telemetry_badge_probe")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertEquals(180f, stargateCardBounds.width.value, 1f)
+            assertEquals(64f, stargateCardBounds.height.value, 1f)
+            assertEquals(120f, stargateBadgeBounds.width.value, 1f)
+            assertEquals(40f, stargateBadgeBounds.height.value, 1f)
+
+            val currentDensity = requireNotNull(density)
+            val stdColors = requireNotNull(expectedStandardColors)
+            val badgeColors = requireNotNull(expectedBadgeColors)
+            val bitmap = captureRootBitmap(requireNotNull(rootView))
+            assertStargateTacticalFramePixels(
+                bitmap = bitmap,
+                nodeTag = "stargate_telemetry_card_probe",
+                density = currentDensity,
+                expectedBorderColor = stdColors.bracket,
+                expectedChevronColor = null,
+                chamferSize = chamferSize,
+                strokeWidth = strokeWidth,
+                label = "stargate_telemetry_card_probe (${targetPalette.key})",
+            )
+            assertStargateTacticalFramePixels(
+                bitmap = bitmap,
+                nodeTag = "stargate_telemetry_badge_probe",
+                density = currentDensity,
+                expectedBorderColor = badgeColors.bracket,
+                expectedChevronColor = null,
+                chamferSize = chamferSize,
+                strokeWidth = strokeWidth,
+                label = "stargate_telemetry_badge_probe (${targetPalette.key})",
+            )
+
+            // Confirm showChevronNotches = false (top-center pixel below border does not draw a chevron notch)
+            val cardPixelBounds = composeRule.onNodeWithTag("stargate_telemetry_card_probe")
+                .fetchSemanticsNode().boundsInRoot
+            val swPx = with(currentDensity) { strokeWidth.toPx() }.coerceAtLeast(1f)
+            val chevronX = ((cardPixelBounds.left + cardPixelBounds.right) * 0.5f).roundToInt()
+            val chevronY = (cardPixelBounds.top + swPx + with(currentDensity) { 1.25.dp.toPx() }).roundToInt()
+            val topCenterPixel = bitmap.getPixel(chevronX, chevronY)
+            assertNotEquals(
+                "Telemetry card must not draw top-center chevron notches (${targetPalette.key})",
+                stdColors.bracket.toArgb(),
+                topCenterPixel,
+            )
+            assertNotEquals(
+                "Telemetry card top-center interior must not match border color (${targetPalette.key})",
+                stdColors.border.toArgb(),
+                topCenterPixel,
+            )
+
+            // High Contrast preserves bounds and updates corner brackets to HC-clamped color
+            composeRule.runOnIdle { highContrast = true }
+            composeRule.waitForIdle()
+            val hcCardBounds = composeRule.onNodeWithTag("stargate_telemetry_card_probe")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertEquals(stargateCardBounds.width, hcCardBounds.width)
+            assertEquals(stargateCardBounds.height, hcCardBounds.height)
+            val hcBitmap = captureRootBitmap(requireNotNull(rootView))
+            assertStargateTacticalFramePixels(
+                bitmap = hcBitmap,
+                nodeTag = "stargate_telemetry_card_probe",
+                density = currentDensity,
+                expectedBorderColor = requireNotNull(expectedStandardColors).bracket,
+                expectedChevronColor = null,
+                chamferSize = chamferSize,
+                strokeWidth = strokeWidth,
+                label = "stargate_telemetry_card_probe HC (${targetPalette.key})",
+            )
+
+            // Default pack preserves identical bounds
+            composeRule.runOnIdle {
+                highContrast = false
+                layout = LayoutPacks.DEFAULT
+            }
+            composeRule.waitForIdle()
+            val defaultCardBounds = composeRule.onNodeWithTag("stargate_telemetry_card_probe")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            val defaultBadgeBounds = composeRule.onNodeWithTag("stargate_telemetry_badge_probe")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
+            assertEquals(stargateCardBounds.width, defaultCardBounds.width)
+            assertEquals(stargateCardBounds.height, defaultCardBounds.height)
+            assertEquals(stargateBadgeBounds.width, defaultBadgeBounds.width)
+            assertEquals(stargateBadgeBounds.height, defaultBadgeBounds.height)
+        }
+    }
+
+    @Test
+    fun stargateWorldLagMeterAndAvatarHealthCardsPreserveBoundsAndTouchTargets() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val worldStats = WorldStats(fps = 60, targetFps = 60, drawn = 120, objectsInRegion = 240, vramUsedMb = 128)
+        val simTelemetry = SimTelemetry(
+            simFps = 45f,
+            timeDilation = 1f,
+            updatedAtMs = 10_000L,
+        )
+        var layout by mutableStateOf(LayoutPacks.STARGATE)
+        var highContrast by mutableStateOf(false)
+        var showAvatarSheet by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = stargatePalettes.first(),
+                layout = layout,
+                highContrastOverride = highContrast,
+            ) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (!showAvatarSheet) {
+                        WorldLagMeterOverlay(
+                            worldStats = worldStats,
+                            simTelemetry = simTelemetry,
+                            regionName = "Cheyenne Mountain",
+                            vramBudgetMb = 512,
+                            onDisableOverlay = {},
+                            initialExpanded = true,
+                            nowMsOverride = 11_000L,
+                            circuitPingRttMs = 42L,
+                            circuitPacketLossRatio = 0f,
+                            scale = 1f,
+                        )
+                    } else {
+                        AvatarHealthSheet(
+                            host = app.host,
+                            onResetSkeleton = {},
+                            onClose = {},
+                            embeddedInSheet = true,
+                        )
+                    }
+                }
+            }
+        }
+
+        val stargateWithoutTacticalChrome = LayoutPacks.STARGATE.copy(navChrome = LayoutPacks.DEFAULT.navChrome)
+
+        // 1. WorldLagMeterOverlay causes card & collapsible headers under Stargate vs HC vs non-tactical same-density pack
+        composeRule.waitForIdle()
+        val stargateCausesBounds = composeRule.onNodeWithTag("world_lag_meter_causes_section")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("Causes card must have positive bounds", stargateCausesBounds.width > 0.dp && stargateCausesBounds.height > 0.dp)
+
+        composeRule.runOnIdle { highContrast = true }
+        composeRule.waitForIdle()
+        val hcCausesBounds = composeRule.onNodeWithTag("world_lag_meter_causes_section")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(stargateCausesBounds.width, hcCausesBounds.width)
+        assertEquals(stargateCausesBounds.height, hcCausesBounds.height)
+
+        composeRule.runOnIdle {
+            highContrast = false
+            layout = stargateWithoutTacticalChrome
+        }
+        composeRule.waitForIdle()
+        val unframedCausesBounds = composeRule.onNodeWithTag("world_lag_meter_causes_section")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(stargateCausesBounds.width, unframedCausesBounds.width)
+        assertEquals(stargateCausesBounds.height, unframedCausesBounds.height)
+
+        // 2. AvatarHealthSheet diagnostic strip & >= 48dp action targets under Stargate vs HC vs non-tactical same-density pack
+        composeRule.runOnIdle {
+            layout = LayoutPacks.STARGATE
+            showAvatarSheet = true
+        }
+        composeRule.waitForIdle()
+        val stargateDiagBounds = composeRule.onNodeWithTag("avatar_health_diagnostic_strip")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("Diagnostic strip must have positive bounds", stargateDiagBounds.width > 0.dp && stargateDiagBounds.height > 0.dp)
+        val _ = composeRule.onNodeWithTag("avatar_health_reset_skeleton")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+
+        composeRule.runOnIdle { highContrast = true }
+        composeRule.waitForIdle()
+        val hcDiagBounds = composeRule.onNodeWithTag("avatar_health_diagnostic_strip")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(stargateDiagBounds.width, hcDiagBounds.width)
+        assertEquals(stargateDiagBounds.height, hcDiagBounds.height)
+
+        composeRule.runOnIdle {
+            highContrast = false
+            layout = stargateWithoutTacticalChrome
+        }
+        composeRule.waitForIdle()
+        val unframedDiagBounds = composeRule.onNodeWithTag("avatar_health_diagnostic_strip")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(stargateDiagBounds.width, unframedDiagBounds.width)
+        assertEquals(stargateDiagBounds.height, unframedDiagBounds.height)
+    }
+
+    @Test
+    fun themedToolPanelStargateChevronSlotRendersBelowHeaderAndPreservesNonStargateAndOmittedLayout() {
+        var activePack by mutableStateOf(LayoutPacks.STARGATE)
+        var chevronIndex by mutableStateOf<Int?>(2)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = stargatePalettes.first(), layout = activePack) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    ThemedToolPanel(
+                        title = "Telemetry Panel",
+                        subtitle = "Active channel",
+                        embeddedInSheet = true,
+                        stargateChevronIndex = chevronIndex,
+                        modifier = Modifier.testTag("telemetry_tool_panel"),
+                    ) {
+                        Text(
+                            text = "Body content",
+                            modifier = Modifier.testTag("telemetry_tool_panel_body"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 1. Stargate Command with stargateChevronIndex renders chevron strip directly below header.
+        val headerBounds = composeRule
+            .onNodeWithTag("tool_panel_chrome_header")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val chevronBounds = composeRule
+            .onNodeWithTag("tool_panel_stargate_chevron_accent")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val bodyBounds = composeRule
+            .onNodeWithTag("telemetry_tool_panel_body")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Chevron strip top (${chevronBounds.top}) must sit below header bottom (${headerBounds.bottom})",
+            chevronBounds.top >= headerBounds.bottom - 0.5.dp,
+        )
+        assertTrue(
+            "Chevron strip bottom (${chevronBounds.bottom}) must sit above body top (${bodyBounds.top})",
+            chevronBounds.bottom <= bodyBounds.top + 0.5.dp,
+        )
+
+        // 2. Non-Stargate layout pack omits chevron strip and has identical height with/without index.
+        composeRule.runOnIdle { activePack = LayoutPacks.DEFAULT }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tool_panel_stargate_chevron_accent").assertDoesNotExist()
+        val defaultHeightWithIndex = composeRule
+            .onNodeWithTag("telemetry_tool_panel")
+            .getUnclippedBoundsInRoot()
+            .height
+
+        composeRule.runOnIdle { chevronIndex = null }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tool_panel_stargate_chevron_accent").assertDoesNotExist()
+        val defaultHeightWithoutIndex = composeRule
+            .onNodeWithTag("telemetry_tool_panel")
+            .getUnclippedBoundsInRoot()
+            .height
+        assertEquals(
+            "Non-Stargate layout pack height must not change when stargateChevronIndex is set",
+            defaultHeightWithoutIndex.value,
+            defaultHeightWithIndex.value,
+            0.5f,
+        )
+
+        // 3. Stargate Command with stargateChevronIndex == null omits chevron strip.
+        composeRule.runOnIdle { activePack = LayoutPacks.STARGATE }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("tool_panel_stargate_chevron_accent").assertDoesNotExist()
+    }
+
+    @Test
+    fun allSixDockedWorldDrawersRenderStargateChevronTelemetryAccentViaThemedToolPanel() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        host.openPlacesDrawer(PlacesTab.FAVORITES)
+        var activePack by mutableStateOf(LayoutPacks.STARGATE)
+        var activeDrawer by mutableStateOf("places")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = stargatePalettes.first(), layout = activePack) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    ThemedDockedSheetSurface(
+                        showDragHandle = false,
+                        applyNavigationBarsPadding = false,
+                        applyImePadding = false,
+                        accentColor = if (activeDrawer == "phototools" || activeDrawer == "poser") {
+                            MaterialTheme.colorScheme.secondary
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        },
+                    ) {
+                        when (activeDrawer) {
+                            "places" -> PlacesDrawer(
+                                host = host,
+                                onDismiss = {},
+                                embeddedInSheet = true,
+                            )
+
+                            "phototools" -> PhototoolsDrawer(
+                                host = host,
+                                cameraRig = CameraRig(),
+                                onClose = {},
+                                embeddedInSheet = true,
+                            )
+
+                            "quick_prefs" -> QuickPrefsDrawer(
+                                host = host,
+                                onClose = {},
+                                embeddedInSheet = true,
+                            )
+
+                            "poser" -> PoserDrawer(
+                                host = host,
+                                onClose = {},
+                                embeddedInSheet = true,
+                            )
+
+                            "world_ao" -> WorldAoDrawer(
+                                host = host,
+                                onClose = {},
+                                embeddedInSheet = true,
+                            )
+
+                            "build_studio" -> BuildStudioSheet(
+                                host = host,
+                                selectedObject = null,
+                                onClose = {},
+                                embeddedInSheet = true,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val drawerCases = listOf(
+            "places" to "places_drawer_stargate_chevron_accent",
+            "phototools" to "tool_panel_stargate_chevron_accent",
+            "quick_prefs" to "tool_panel_stargate_chevron_accent",
+            "poser" to "tool_panel_stargate_chevron_accent",
+            "world_ao" to "tool_panel_stargate_chevron_accent",
+            "build_studio" to "tool_panel_stargate_chevron_accent",
+        )
+
+        for ((drawerKey, chevronTag) in drawerCases) {
+            composeRule.runOnIdle {
+                activePack = LayoutPacks.STARGATE
+                activeDrawer = drawerKey
+            }
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag(chevronTag).assertIsDisplayed()
+
+            composeRule.runOnIdle {
+                activePack = LayoutPacks.DEFAULT
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(chevronTag).assertDoesNotExist()
+        }
     }
 }

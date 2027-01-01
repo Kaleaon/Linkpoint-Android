@@ -24,6 +24,7 @@ import app.linkpoint.viewer.world.GeneratedPlanetMeshes
 import app.linkpoint.viewer.world.PendingDeviceTierSignal
 import app.linkpoint.viewer.world.PendingTrimSignal
 import app.linkpoint.viewer.world.PlanetMeshLoader
+import app.linkpoint.viewer.world.PlanetMeshResolution
 import app.linkpoint.viewer.world.PlanetRenderProfile
 import app.linkpoint.viewer.world.PlanetRenderSettings
 import app.linkpoint.viewer.world.PlanetRenderSurface
@@ -36,6 +37,7 @@ import app.linkpoint.viewer.world.VSyncDecision
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedSurfaceFrameRateApplier
 import app.linkpoint.viewer.world.writeAvatarTransform
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -43,6 +45,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.atomic.AtomicLong
 
 internal interface GlesPlanetContext {
     val isInitialized: Boolean
@@ -50,11 +53,11 @@ internal interface GlesPlanetContext {
     val supportsPresentationTime: Boolean
     val lastError: String?
 
-    fun initialize(): Boolean
+    fun initialize(allowEs2WindowMsaa: Boolean = false): Boolean
 
-    fun attachWindowSurfaceStatus(surface: Surface): GlesEglStatus
+    fun attachWindowSurfaceStatus(surface: Surface, allowEs2WindowMsaa: Boolean = false): GlesEglStatus
 
-    fun attachWindowSurface(surface: Surface): Boolean
+    fun attachWindowSurface(surface: Surface, allowEs2WindowMsaa: Boolean = false): Boolean
 
     fun detachWindowSurface()
 
@@ -81,11 +84,23 @@ private class GlesContextManagerAdapter(
     override val supportsPresentationTime: Boolean get() = delegate.supportsPresentationTime
     override val lastError: String? get() = delegate.lastError
 
-    override fun initialize(): Boolean = delegate.initialize()
+    override fun initialize(allowEs2WindowMsaa: Boolean): Boolean = delegate.initialize(allowEs2WindowMsaa = allowEs2WindowMsaa)
 
-    override fun attachWindowSurfaceStatus(surface: Surface): GlesEglStatus = delegate.attachWindowSurfaceStatus(surface)
+    override fun attachWindowSurfaceStatus(
+        surface: Surface,
+        allowEs2WindowMsaa: Boolean,
+    ): GlesEglStatus = delegate.attachWindowSurfaceStatus(
+        surface = surface,
+        allowEs2WindowMsaa = allowEs2WindowMsaa,
+    )
 
-    override fun attachWindowSurface(surface: Surface): Boolean = delegate.attachWindowSurface(surface)
+    override fun attachWindowSurface(
+        surface: Surface,
+        allowEs2WindowMsaa: Boolean,
+    ): Boolean = delegate.attachWindowSurface(
+        surface = surface,
+        allowEs2WindowMsaa = allowEs2WindowMsaa,
+    )
 
     override fun detachWindowSurface() = delegate.detachWindowSurface()
 
@@ -230,8 +245,10 @@ class GlesPlanetRenderer internal constructor(
     val input: () -> MoveInput,
     private val glContext: GlesPlanetContext,
     private val glOps: GlesPlanetGlOps,
-    autoLoadMeshes: Boolean,
+    private val autoLoadMeshes: Boolean,
     internal val performanceHintController: RenderPerformanceHintController = RenderPerformanceHintController.create(context),
+    private val meshComputeDispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val meshUploadDispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) : PlanetRenderSurface,
     Choreographer.FrameCallback {
     constructor(
@@ -341,7 +358,13 @@ class GlesPlanetRenderer internal constructor(
     private val avatarTransform = FloatArray(16)
 
     private val meshScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val meshLoadJob: Job?
+    private var meshLoadJob: Job? = null
+    private val meshLoadGeneration = AtomicLong(0L)
+    internal var requestedMeshResolution: PlanetMeshResolution? = null
+        private set
+
+    @Volatile
+    private var meshesUploadDirty = false
 
     init {
         displayPowerMonitor.updateAppBatterySaver(settings.batterySaverEnabled)
@@ -352,23 +375,54 @@ class GlesPlanetRenderer internal constructor(
             powerConstrained = initialTelemetry.powerState.isPowerConstrained,
             deviceTier = deviceTier,
         )
-        meshLoadJob = if (autoLoadMeshes) {
-            PlanetMeshLoader.launchLoad(
-                scope = meshScope,
-                session = session,
-                terrainResolution = meshResolution.terrain,
-                seaResolution = meshResolution.sea,
-                isDestroyed = { destroyed },
-                onReady = ::onMeshesLoaded,
-            )
-        } else {
-            null
+        requestedMeshResolution = meshResolution
+        if (autoLoadMeshes) {
+            launchMeshLoad(meshResolution)
         }
     }
 
+    private fun launchMeshLoad(resolution: PlanetMeshResolution) {
+        meshLoadJob?.cancel()
+        val generation = meshLoadGeneration.incrementAndGet()
+        meshLoadJob = PlanetMeshLoader.launchLoad(
+            scope = meshScope,
+            session = session,
+            computeDispatcher = meshComputeDispatcher,
+            uploadDispatcher = meshUploadDispatcher,
+            terrainResolution = resolution.terrain,
+            seaResolution = resolution.sea,
+            isDestroyed = { destroyed || meshLoadGeneration.get() != generation },
+            onReady = { generated -> onMeshesLoaded(generated, generation) },
+        )
+    }
+
+    private fun reloadMeshesIfNeeded(
+        telemetry: DisplayPowerTelemetry = displayPowerMonitor.telemetry.value,
+    ) {
+        if (!autoLoadMeshes || destroyed) return
+        val nextResolution = PlanetRendererConfig.resolveMeshResolution(
+            settings = currentSettings,
+            powerConstrained = telemetry.powerState.isPowerConstrained,
+            deviceTier = deviceTier,
+        )
+        if (nextResolution == requestedMeshResolution) return
+        requestedMeshResolution = nextResolution
+        launchMeshLoad(nextResolution)
+    }
+
     internal fun onMeshesLoaded(meshes: GeneratedPlanetMeshes) {
+        applyLoadedMeshes(meshes)
+    }
+
+    private fun onMeshesLoaded(meshes: GeneratedPlanetMeshes, generation: Long) {
+        if (destroyed || meshLoadGeneration.get() != generation) return
+        applyLoadedMeshes(meshes)
+    }
+
+    private fun applyLoadedMeshes(meshes: GeneratedPlanetMeshes) {
         if (destroyed) return
         retainedMeshes = meshes
+        meshesUploadDirty = true
         if (glContext.isInitialized && glContext.hasWindowSurface) {
             when (glContext.makeCurrentWindowStatus()) {
                 GlesEglStatus.OK -> {
@@ -399,6 +453,7 @@ class GlesPlanetRenderer internal constructor(
         if (scaleChanged) {
             surfaceScaleDirty = true
         }
+        reloadMeshesIfNeeded()
     }
 
     override fun updatePictureInPictureMode(inPip: Boolean) {
@@ -485,7 +540,7 @@ class GlesPlanetRenderer internal constructor(
     override fun surfaceCreated(holder: SurfaceHolder) {
         if (!SurfaceCallbackPolicy.shouldHandleCallback(destroyed, holder, attachedSurface?.holder)) return
         if (!holder.surface.isValid) return
-        when (val status = glContext.attachWindowSurfaceStatus(holder.surface)) {
+        when (val status = glContext.attachWindowSurfaceStatus(holder.surface, allowEs2WindowMsaa = false)) {
             GlesEglStatus.OK -> {
                 attachedHolder = holder
                 started = true
@@ -592,6 +647,7 @@ class GlesPlanetRenderer internal constructor(
         surfaceScaleDirty = true
         vsyncController.resetLoadState()
         vsyncDirty = true
+        reloadMeshesIfNeeded()
     }
 
     override fun doFrame(frameTimeNs: Long) {
@@ -767,7 +823,9 @@ class GlesPlanetRenderer internal constructor(
         destroyed = true
         started = false
         trimDispatcher.cancel()
+        val _ = meshLoadGeneration.incrementAndGet()
         meshLoadJob?.cancel()
+        meshLoadJob = null
         meshScope.cancel()
         displayPowerMonitor.stop()
         performanceHintController.close()
@@ -780,6 +838,7 @@ class GlesPlanetRenderer internal constructor(
         attachedSurface?.holder?.removeCallback(this)
         attachedSurface = null
         retainedMeshes = null
+        meshesUploadDirty = false
         if (glContext.isInitialized && (glContext.makeCurrentOffscreen() || glContext.makeCurrentWindow())) {
             deleteMeshBuffers(terrainBuffers)
             deleteMeshBuffers(seaBuffers)
@@ -809,7 +868,7 @@ class GlesPlanetRenderer internal constructor(
             recoverySurface?.takeIf { it.isValid }
                 ?: attachedHolder?.surface?.takeIf { it.isValid }
         if (surface != null) {
-            if (glContext.attachWindowSurface(surface)) {
+            if (glContext.attachWindowSurface(surface, allowEs2WindowMsaa = false)) {
                 ensureGlResourcesLocked()
                 uploadRetainedMeshesIfNeededLocked()
                 surfaceFrameRateApplier.reset()
@@ -818,7 +877,7 @@ class GlesPlanetRenderer internal constructor(
             } else {
                 Log.w(TAG, "GLES planet context recovery surface attach failed: ${glContext.lastError}")
             }
-        } else if (glContext.initialize()) {
+        } else if (glContext.initialize(allowEs2WindowMsaa = false)) {
             ensureGlResourcesLocked()
             uploadRetainedMeshesIfNeededLocked()
         } else {
@@ -844,7 +903,12 @@ class GlesPlanetRenderer internal constructor(
                 swapIntervalDirty = true
             },
             detachWindowSurface = { glContext.detachWindowSurface() },
-            attachWindowSurface = { glContext.attachWindowSurfaceStatus(checkNotNull(surface)) },
+            attachWindowSurface = {
+                glContext.attachWindowSurfaceStatus(
+                    checkNotNull(surface),
+                    allowEs2WindowMsaa = false,
+                )
+            },
             onRecovered = {
                 surfaceFrameRateApplier.reset()
                 vsyncDirty = true
@@ -891,6 +955,7 @@ class GlesPlanetRenderer internal constructor(
         if (!telemetryChanged && !vsyncDirty && !surfaceScaleDirty) return
         if (telemetryChanged) {
             appliedDisplayTelemetry = telemetry
+            reloadMeshesIfNeeded(telemetry)
         }
         val powerState = telemetry.powerState
         val effectiveBatterySaver = powerState.isEffectiveBatterySaver(currentSettings.batterySaverEnabled)
@@ -975,11 +1040,12 @@ class GlesPlanetRenderer internal constructor(
 
     private fun uploadRetainedMeshesIfNeededLocked(forceReupload: Boolean = false) {
         val meshes = retainedMeshes ?: return
-        if (!forceReupload && terrainBuffers != null && seaBuffers != null) return
+        if (!forceReupload && !meshesUploadDirty && terrainBuffers != null && seaBuffers != null) return
         deleteMeshBuffers(terrainBuffers)
         deleteMeshBuffers(seaBuffers)
         terrainBuffers = uploadPlanetMesh(meshes.terrain)
         seaBuffers = uploadPlanetMesh(meshes.sea)
+        meshesUploadDirty = false
     }
 
     private fun uploadPlanetMesh(mesh: PlanetMesh): GlesPlanetMeshBuffers = glOps.uploadMesh(mesh.positions, mesh.normals, mesh.indices)

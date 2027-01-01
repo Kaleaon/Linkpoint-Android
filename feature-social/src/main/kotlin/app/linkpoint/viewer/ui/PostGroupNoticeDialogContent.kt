@@ -15,6 +15,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
+import app.linkpoint.core.tools.SecondLifeTime
 import app.linkpoint.viewer.data.GroupNoticeDraft
 import app.linkpoint.viewer.data.GroupNoticeTemplate
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -23,6 +24,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -35,9 +37,29 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.nextHalfHourLocalDateTime
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
+
+/**
+ * Converts a user-selected [scheduledDateTime] into UTC epoch milliseconds using either
+ * [SecondLifeTime.ZONE] (`America/Los_Angeles`) when [useSltZone] is `true`, or [localZone]
+ * otherwise.
+ */
+fun resolveScheduledNoticeEpochMs(
+    scheduledDateTime: LocalDateTime,
+    useSltZone: Boolean,
+    localZone: ZoneId = ZoneId.systemDefault(),
+): Long = scheduledDateTime
+    .atZone(if (useSltZone) SecondLifeTime.ZONE else localZone)
+    .toInstant()
+    .toEpochMilli()
+
+const val GROUP_NOTICE_DRAFT_SAVE_DEBOUNCE_MS = 400L
 
 @Composable
 fun PostGroupNoticeDialogContent(
@@ -53,12 +75,14 @@ fun PostGroupNoticeDialogContent(
     isConnected: Boolean = true,
     rlvaAllowsShare: Boolean = true,
     initialDraft: GroupNoticeDraft? = null,
+    draftLoaded: Boolean = true,
     templates: List<GroupNoticeTemplate> = emptyList(),
     onSaveDraft: ((subject: String, body: String, attachmentItemId: String?, attachmentName: String?) -> Unit)? = null,
     onClearDraft: (() -> Unit)? = null,
     onSaveTemplate: ((name: String, subject: String, body: String, attachmentItemId: String?, attachmentName: String?) -> Unit)? = null,
     onDeleteTemplate: ((templateId: String) -> Unit)? = null,
-    onScheduleNotice: ((subject: String, body: String, attachment: InventoryItem?, scheduledAtMs: Long) -> Result<Unit>)? = null,
+    onScheduleNotice: (suspend (subject: String, body: String, attachment: InventoryItem?, scheduledAtMs: Long) -> Result<Unit>)? = null,
+    clock: Clock = Clock.systemDefaultZone(),
 ) {
     val hasAttachableItems = remember(inv.rootId, inv.folders, inv.items) {
         inv.rootId != null || inv.folders.isNotEmpty() || inv.items.any { (_, folderItems) -> folderItems.isNotEmpty() }
@@ -67,6 +91,8 @@ fun PostGroupNoticeDialogContent(
     var body by rememberSaveable { mutableStateOf(initialDraft?.body.orEmpty()) }
     var selectedItemId by rememberSaveable { mutableStateOf(initialDraft?.attachmentItemId) }
     var persistedAttachmentName by rememberSaveable { mutableStateOf(initialDraft?.attachmentName) }
+    var userModifiedDraft by rememberSaveable { mutableStateOf(false) }
+    var hydratedFromDraft by rememberSaveable { mutableStateOf(initialDraft != null) }
     var fallbackSelectedItem by remember { mutableStateOf<InventoryItem?>(null) }
     val selectedItem = remember(selectedItemId, inv.items, fallbackSelectedItem) {
         val parsedId = selectedItemId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
@@ -77,10 +103,15 @@ fun PostGroupNoticeDialogContent(
     var pickerExpanded by remember { mutableStateOf(false) }
     var templatesMenuExpanded by remember { mutableStateOf(false) }
     var scheduleEnabled by rememberSaveable { mutableStateOf(false) }
-    var scheduledDateTime by remember { mutableStateOf(nextHalfHourLocalDateTime()) }
+    var scheduleInSlt by rememberSaveable { mutableStateOf(false) }
+    var scheduledDateTime by remember(clock) {
+        mutableStateOf(nextHalfHourLocalDateTime(nowMs = clock.millis(), zoneId = clock.zone))
+    }
     var templateSavedNotice by remember { mutableStateOf(false) }
     var validationError by remember { mutableStateOf<String?>(null) }
     var showDiscardConfirm by remember { mutableStateOf(false) }
+    var scheduling by remember { mutableStateOf(false) }
+    val uiScope = rememberCoroutineScope()
     val hasUnsavedDraft = subject.isNotEmpty() || body.isNotEmpty() || selectedItemId != null
     val autoPersistDrafts = onSaveDraft != null
     val emptySubjectMsg = stringResource(FeatureSocialR.string.group_post_notice_empty_subject)
@@ -91,26 +122,41 @@ fun PostGroupNoticeDialogContent(
     val schedulePastErrorMsg = stringResource(FeatureSocialR.string.group_notice_schedule_must_be_future)
     val ctx = LocalContext.current
 
-    val selectedItemName = selectedItem?.name
-    LaunchedEffect(subject, body, selectedItemId, selectedItemName, persistedAttachmentName, autoPersistDrafts) {
-        if (autoPersistDrafts) {
-            onSaveDraft.invoke(
-                subject,
-                body,
-                selectedItemId,
-                selectedItemName ?: persistedAttachmentName,
-            )
+    LaunchedEffect(draftLoaded, initialDraft) {
+        if (draftLoaded && !hydratedFromDraft) {
+            hydratedFromDraft = true
+            val draft = initialDraft
+            if (draft != null && !userModifiedDraft && subject.isEmpty() && body.isEmpty() && selectedItemId == null) {
+                subject = draft.subject
+                body = draft.body
+                selectedItemId = draft.attachmentItemId
+                persistedAttachmentName = draft.attachmentName
+            }
         }
+    }
+
+    val selectedItemName = selectedItem?.name
+    LaunchedEffect(subject, body, selectedItemId, selectedItemName, persistedAttachmentName, autoPersistDrafts, draftLoaded) {
+        if (!autoPersistDrafts || !draftLoaded) return@LaunchedEffect
+        delay(GROUP_NOTICE_DRAFT_SAVE_DEBOUNCE_MS)
+        onSaveDraft.invoke(
+            subject,
+            body,
+            selectedItemId,
+            selectedItemName ?: persistedAttachmentName,
+        )
     }
 
     fun dismissSavingDraftIfEnabled() {
         if (autoPersistDrafts) {
-            onSaveDraft.invoke(
-                subject,
-                body,
-                selectedItemId,
-                selectedItem?.name ?: persistedAttachmentName,
-            )
+            if (draftLoaded || userModifiedDraft) {
+                onSaveDraft.invoke(
+                    subject,
+                    body,
+                    selectedItemId,
+                    selectedItem?.name ?: persistedAttachmentName,
+                )
+            }
             onDismiss()
         } else if (hasUnsavedDraft) {
             showDiscardConfirm = true
@@ -137,17 +183,31 @@ fun PostGroupNoticeDialogContent(
                     } else if (selectedItem != null && (selectedItem.isLink || !selectedItem.canOwnerCopy || !selectedItem.canOwnerTransfer)) {
                         validationError = attachmentPermsErrorMsg
                     } else if (scheduleEnabled && onScheduleNotice != null) {
-                        val targetEpochMs = scheduledDateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
-                        if (targetEpochMs <= System.currentTimeMillis()) {
+                        val targetEpochMs = resolveScheduledNoticeEpochMs(
+                            scheduledDateTime = scheduledDateTime,
+                            useSltZone = scheduleInSlt,
+                            localZone = clock.zone,
+                        )
+                        if (targetEpochMs <= clock.millis()) {
                             validationError = schedulePastErrorMsg
-                        } else {
+                        } else if (!scheduling) {
                             validationError = null
-                            onScheduleNotice(subject, body, selectedItem, targetEpochMs).fold(
-                                onSuccess = { onDismiss() },
-                                onFailure = { error ->
-                                    validationError = error.toUserFacingError(ctx, fallbackMessage = sendFailedMsg)
-                                },
-                            )
+                            scheduling = true
+                            val scheduleSubject = subject
+                            val scheduleBody = body
+                            val scheduleItem = selectedItem
+                            uiScope.launch {
+                                try {
+                                    onScheduleNotice(scheduleSubject, scheduleBody, scheduleItem, targetEpochMs).fold(
+                                        onSuccess = { onDismiss() },
+                                        onFailure = { error ->
+                                            validationError = error.toUserFacingError(ctx, fallbackMessage = sendFailedMsg)
+                                        },
+                                    )
+                                } finally {
+                                    scheduling = false
+                                }
+                            }
                         }
                     } else if (!isConnected) {
                         // Preserve the draft and surface the reconnecting copy directly;
@@ -215,8 +275,7 @@ fun PostGroupNoticeDialogContent(
                 ThemedFlowActionRow(itemVerticalAlignment = Alignment.CenterVertically) {
                     if (onSaveTemplate != null) {
                         Box {
-                            ThemedChip(
-                                selected = false,
+                            ThemedActionChip(
                                 onClick = { templatesMenuExpanded = true },
                                 leadingIcon = {
                                     Icon(
@@ -252,6 +311,7 @@ fun PostGroupNoticeDialogContent(
                                         ThemedDropdownMenuItem(
                                             text = { Text(tpl.name) },
                                             onClick = {
+                                                userModifiedDraft = true
                                                 subject = tpl.subject
                                                 body = tpl.body
                                                 selectedItemId = tpl.attachmentItemId
@@ -308,6 +368,7 @@ fun PostGroupNoticeDialogContent(
                     if (onClearDraft != null && hasUnsavedDraft) {
                         ThemedButton(
                             onClick = {
+                                userModifiedDraft = true
                                 subject = ""
                                 body = ""
                                 selectedItemId = null
@@ -339,6 +400,7 @@ fun PostGroupNoticeDialogContent(
             ThemedTextField(
                 value = subject,
                 onValueChange = {
+                    userModifiedDraft = true
                     subject = it
                     validationError = null
                     templateSavedNotice = false
@@ -353,6 +415,7 @@ fun PostGroupNoticeDialogContent(
             ThemedTextField(
                 value = body,
                 onValueChange = {
+                    userModifiedDraft = true
                     body = it
                     validationError = null
                     templateSavedNotice = false
@@ -400,6 +463,30 @@ fun PostGroupNoticeDialogContent(
                         dateTestTag = "group_post_notice_schedule_date",
                         timeTestTag = "group_post_notice_schedule_time",
                     )
+                    ThemedFlowActionRow(itemVerticalAlignment = Alignment.CenterVertically) {
+                        ThemedChip(
+                            selected = !scheduleInSlt,
+                            onClick = {
+                                scheduleInSlt = false
+                                validationError = null
+                            },
+                            label = { Text(stringResource(FeatureSocialR.string.group_notice_schedule_zone_local)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("group_post_notice_schedule_zone_local"),
+                        )
+                        ThemedChip(
+                            selected = scheduleInSlt,
+                            onClick = {
+                                scheduleInSlt = true
+                                validationError = null
+                            },
+                            label = { Text(stringResource(FeatureSocialR.string.group_notice_schedule_zone_slt)) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("group_post_notice_schedule_zone_slt"),
+                        )
+                    }
                     Text(
                         text = stringResource(FeatureSocialR.string.group_notice_schedule_offline_hint),
                         style = MaterialTheme.typography.labelSmall,
@@ -443,6 +530,7 @@ fun PostGroupNoticeDialogContent(
                     if (selectedItem != null || !selectedItemId.isNullOrBlank()) {
                         ThemedButton(
                             onClick = {
+                                userModifiedDraft = true
                                 selectedItemId = null
                                 persistedAttachmentName = null
                                 fallbackSelectedItem = null
@@ -500,6 +588,7 @@ fun PostGroupNoticeDialogContent(
     if (pickerExpanded) {
         attachmentPickerSheet(
             { item ->
+                userModifiedDraft = true
                 selectedItemId = item.id.toString()
                 persistedAttachmentName = item.name
                 fallbackSelectedItem = item

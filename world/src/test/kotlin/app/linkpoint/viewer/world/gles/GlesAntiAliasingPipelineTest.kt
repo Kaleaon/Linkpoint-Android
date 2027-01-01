@@ -1,0 +1,525 @@
+package app.linkpoint.viewer.world.gles
+
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.diagnostics.MaterialCompileRecord
+import app.linkpoint.viewer.world.AntiAliasingMode
+import org.junit.Assert.assertArrayEquals
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+
+/**
+ * Pure-JVM unit tests for the hybrid OpenGL ES 3.0 MSAA resolve and FXAA post-process pipeline:
+ * - [GlesAntiAliasingPolicy] mode resolution, sample clamping, and fallback gates
+ * - [GlesOffscreenAllocationPlan] transitions and reallocation detection
+ * - [GlesFramebufferInvalidationPolicy.msaaPostResolveAttachments] TBDR discard behavior
+ * - [GlesEglConfigPolicy] ES 3.0 single-sample vs ES 2.0 MSAA-with-fallback attribute lists
+ * - [resolveGlesOffscreenPostProgram] FXAA shader gating
+ * - [GlesShaderCatalog] FXAA shader invariants across ES 3.0 and ES 2.0 dialects
+ */
+class GlesAntiAliasingPipelineTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @Test
+    fun `policy disables AA when NONE is requested`() {
+        val plan = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.NONE,
+            isEs3 = true,
+            maxSamples = 4,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.NONE, plan.effectiveMode)
+        assertFalse(plan.useFxaa)
+        assertFalse(plan.useMsaaFbo)
+        assertEquals(0, plan.msaaSamples)
+        assertFalse(plan.requiresOffscreenScene)
+    }
+
+    @Test
+    fun `policy maps FXAA and TAA to FXAA on ES 3_0`() {
+        for (mode in listOf(AntiAliasingMode.FXAA, AntiAliasingMode.TAA)) {
+            val plan = GlesAntiAliasingPolicy.resolve(
+                requestedMode = mode,
+                isEs3 = true,
+                maxSamples = 4,
+            )
+            assertEquals(mode, plan.requestedMode)
+            assertEquals(GlesEffectiveAntiAliasing.FXAA, plan.effectiveMode)
+            assertTrue(plan.useFxaa)
+            assertFalse(plan.useMsaaFbo)
+            assertEquals(0, plan.msaaSamples)
+            assertTrue(plan.requiresOffscreenScene)
+        }
+    }
+
+    @Test
+    fun `policy resolves MSAA_4X clamped to driver GL_MAX_SAMPLES on ES 3_0`() {
+        val clampedTo4 = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = true,
+            maxSamples = 8,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.MSAA, clampedTo4.effectiveMode)
+        assertFalse(clampedTo4.useFxaa)
+        assertTrue(clampedTo4.useMsaaFbo)
+        assertEquals(4, clampedTo4.msaaSamples)
+        assertTrue(clampedTo4.requiresOffscreenScene)
+
+        val clampedTo2 = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = true,
+            maxSamples = 2,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.MSAA, clampedTo2.effectiveMode)
+        assertTrue(clampedTo2.useMsaaFbo)
+        assertEquals(2, clampedTo2.msaaSamples)
+    }
+
+    @Test
+    fun `policy falls back from MSAA_4X to FXAA on low maxSamples, msaaUnsupported, DoF, or depth texture conflict`() {
+        val lowSamples = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = true,
+            maxSamples = 1,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.FXAA, lowSamples.effectiveMode)
+        assertTrue(lowSamples.useFxaa)
+        assertFalse(lowSamples.useMsaaFbo)
+        assertEquals(0, lowSamples.msaaSamples)
+
+        val unsupported = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = true,
+            maxSamples = 4,
+            msaaUnsupported = true,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.FXAA, unsupported.effectiveMode)
+        assertTrue(unsupported.useFxaa)
+        assertFalse(unsupported.useMsaaFbo)
+
+        val dofConflict = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = true,
+            maxSamples = 4,
+            dofActive = true,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.FXAA, dofConflict.effectiveMode)
+        assertTrue(dofConflict.useFxaa)
+        assertFalse(dofConflict.useMsaaFbo)
+
+        val depthConflict = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = true,
+            maxSamples = 4,
+            dofActive = false,
+            depthTextureRequired = true,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.FXAA, depthConflict.effectiveMode)
+        assertTrue(depthConflict.useFxaa)
+        assertFalse(depthConflict.useMsaaFbo)
+    }
+
+    @Test
+    fun `policy disables optional AA on software renderer, disallowed optional post, or broken FBO`() {
+        for (mode in listOf(AntiAliasingMode.FXAA, AntiAliasingMode.TAA, AntiAliasingMode.MSAA_4X)) {
+            val software = GlesAntiAliasingPolicy.resolve(
+                requestedMode = mode,
+                isEs3 = true,
+                maxSamples = 4,
+                isSoftwareRenderer = true,
+            )
+            assertEquals(GlesEffectiveAntiAliasing.NONE, software.effectiveMode)
+            assertFalse(software.requiresOffscreenScene)
+
+            val constrained = GlesAntiAliasingPolicy.resolve(
+                requestedMode = mode,
+                isEs3 = true,
+                maxSamples = 4,
+                allowOptionalPost = false,
+            )
+            assertEquals(GlesEffectiveAntiAliasing.NONE, constrained.effectiveMode)
+            assertFalse(constrained.requiresOffscreenScene)
+
+            val brokenFbo = GlesAntiAliasingPolicy.resolve(
+                requestedMode = mode,
+                isEs3 = true,
+                maxSamples = 4,
+                fboBroken = true,
+            )
+            assertEquals(GlesEffectiveAntiAliasing.NONE, brokenFbo.effectiveMode)
+            assertFalse(brokenFbo.requiresOffscreenScene)
+        }
+    }
+
+    @Test
+    fun `policy keeps ES 2_0 offscreen disabled and reports EGL MSAA only when available`() {
+        val es2Fxaa = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.FXAA,
+            isEs3 = false,
+            maxSamples = 0,
+            es2EglMsaaSamples = 4,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.NONE, es2Fxaa.effectiveMode)
+        assertFalse(es2Fxaa.requiresOffscreenScene)
+        assertFalse(es2Fxaa.useFxaa)
+        assertFalse(es2Fxaa.useMsaaFbo)
+
+        val es2MsaaSupported = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = false,
+            maxSamples = 0,
+            es2EglMsaaSamples = 4,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.ES2_EGL_MSAA, es2MsaaSupported.effectiveMode)
+        assertEquals(4, es2MsaaSupported.msaaSamples)
+        assertFalse(es2MsaaSupported.useMsaaFbo)
+        assertFalse(es2MsaaSupported.requiresOffscreenScene)
+
+        val es2MsaaUnavailable = GlesAntiAliasingPolicy.resolve(
+            requestedMode = AntiAliasingMode.MSAA_4X,
+            isEs3 = false,
+            maxSamples = 0,
+            es2EglMsaaSamples = 0,
+        )
+        assertEquals(GlesEffectiveAntiAliasing.NONE, es2MsaaUnavailable.effectiveMode)
+        assertEquals(0, es2MsaaUnavailable.msaaSamples)
+        assertFalse(es2MsaaUnavailable.requiresOffscreenScene)
+    }
+
+    @Test
+    fun `allocation plan handles NONE, FXAA-only, FXAA-with-post, direct MSAA, and MSAA-with-post transitions`() {
+        val nonePlan = GlesPostBloomPass.resolveAllocationPlan(
+            isEs3 = true,
+            fboBroken = false,
+            sceneWidth = 1080,
+            sceneHeight = 1920,
+            wantOffscreenScene = false,
+            wantBloom = false,
+            wantDofDepth = false,
+        )
+        assertFalse(nonePlan.allocateAnyTarget)
+        assertFalse(nonePlan.allocateSceneFbo)
+        assertFalse(nonePlan.allocateMsaaFbo)
+        assertFalse(nonePlan.allocateFxaaLdrFbo)
+
+        val fxaaOnlyPlan = GlesPostBloomPass.resolveAllocationPlan(
+            isEs3 = true,
+            fboBroken = false,
+            sceneWidth = 1080,
+            sceneHeight = 1920,
+            wantOffscreenScene = true,
+            wantBloom = false,
+            wantDofDepth = false,
+            preferHdrColorTarget = false,
+            wantFxaaLdrTarget = false,
+        )
+        assertTrue(fxaaOnlyPlan.allocateSceneFbo)
+        assertFalse(fxaaOnlyPlan.preferHdrColorTarget)
+        assertFalse(fxaaOnlyPlan.allocateFxaaLdrFbo)
+        assertFalse(fxaaOnlyPlan.allocateMsaaFbo)
+
+        val fxaaPostPlan = GlesPostBloomPass.resolveAllocationPlan(
+            isEs3 = true,
+            fboBroken = false,
+            sceneWidth = 1080,
+            sceneHeight = 1920,
+            wantOffscreenScene = true,
+            wantBloom = true,
+            wantDofDepth = false,
+            preferHdrColorTarget = true,
+            wantFxaaLdrTarget = true,
+        )
+        assertTrue(fxaaPostPlan.allocateSceneFbo)
+        assertTrue(fxaaPostPlan.preferHdrColorTarget)
+        assertTrue(fxaaPostPlan.allocateFxaaLdrFbo)
+        assertFalse(fxaaPostPlan.allocateMsaaFbo)
+
+        val msaaDirectPlan = GlesPostBloomPass.resolveAllocationPlan(
+            isEs3 = true,
+            fboBroken = false,
+            sceneWidth = 1080,
+            sceneHeight = 1920,
+            wantOffscreenScene = true,
+            wantBloom = false,
+            wantDofDepth = false,
+            preferHdrColorTarget = false,
+            wantMsaaSamples = 4,
+            needSceneResolveTarget = false,
+        )
+        assertTrue(msaaDirectPlan.allocateAnyTarget)
+        assertTrue(msaaDirectPlan.allocateMsaaFbo)
+        assertEquals(4, msaaDirectPlan.msaaSamples)
+        assertFalse(msaaDirectPlan.allocateSceneFbo)
+        assertFalse(msaaDirectPlan.allocateFxaaLdrFbo)
+
+        val msaaPostPlan = GlesPostBloomPass.resolveAllocationPlan(
+            isEs3 = true,
+            fboBroken = false,
+            sceneWidth = 1080,
+            sceneHeight = 1920,
+            wantOffscreenScene = true,
+            wantBloom = true,
+            wantDofDepth = false,
+            preferHdrColorTarget = true,
+            wantMsaaSamples = 4,
+            needSceneResolveTarget = true,
+        )
+        assertTrue(msaaPostPlan.allocateMsaaFbo)
+        assertEquals(4, msaaPostPlan.msaaSamples)
+        assertTrue(msaaPostPlan.allocateSceneFbo)
+        assertFalse(msaaPostPlan.allocateFxaaLdrFbo)
+
+        // DoF depth requirement disables MSAA FBO cleanly in favor of single-sample depth texture.
+        val msaaDofConflictPlan = GlesPostBloomPass.resolveAllocationPlan(
+            isEs3 = true,
+            fboBroken = false,
+            sceneWidth = 1080,
+            sceneHeight = 1920,
+            wantOffscreenScene = true,
+            wantBloom = false,
+            wantDofDepth = true,
+            wantMsaaSamples = 4,
+            wantFxaaLdrTarget = true,
+        )
+        assertFalse(msaaDofConflictPlan.allocateMsaaFbo)
+        assertEquals(0, msaaDofConflictPlan.msaaSamples)
+        assertTrue(msaaDofConflictPlan.allocateSceneFbo)
+        assertTrue(msaaDofConflictPlan.allocateDepthTexture)
+        assertTrue(msaaDofConflictPlan.allocateFxaaLdrFbo)
+
+        // Transitioning between FXAA and MSAA triggers reallocation without needing EGL teardown.
+        assertTrue(
+            GlesPostBloomPass.needsSceneFboReallocation(
+                hasSceneFbo = true,
+                allocatedWidth = 1080,
+                allocatedHeight = 1920,
+                allocatedHdrRequested = false,
+                depthTexAllocated = false,
+                plan = msaaDirectPlan,
+                hasMsaaFbo = false,
+                allocatedMsaaSamples = 0,
+            ),
+        )
+        assertFalse(
+            GlesPostBloomPass.needsSceneFboReallocation(
+                hasSceneFbo = false,
+                allocatedWidth = 1080,
+                allocatedHeight = 1920,
+                allocatedHdrRequested = false,
+                depthTexAllocated = false,
+                plan = msaaDirectPlan,
+                hasMsaaFbo = true,
+                allocatedMsaaSamples = 4,
+            ),
+        )
+    }
+
+    @Test
+    fun `allocated target byte accounting includes MSAA renderbuffers and FXAA LDR target`() {
+        val msaaBytes = GlesPostBloomPass.computeAllocatedTargetBytes(
+            fboWidth = 100,
+            fboHeight = 200,
+            hasSceneColor = false,
+            colorBytesPerPixel = 4,
+            hasSceneDepth = false,
+            sceneDepthBytesPerPixel = 0,
+            msaaSamples = 4,
+            hasMsaaColor = true,
+            msaaColorBytesPerPixel = 4,
+            hasMsaaDepth = true,
+            msaaDepthBytesPerPixel = 3,
+        )
+        // 100 * 200 * (4 + 3) * 4 samples = 560_000 bytes
+        assertEquals(560_000L, msaaBytes)
+
+        val fxaaLdrBytes = GlesPostBloomPass.computeAllocatedTargetBytes(
+            fboWidth = 100,
+            fboHeight = 200,
+            hasSceneColor = true,
+            colorBytesPerPixel = 4,
+            hasSceneDepth = true,
+            sceneDepthBytesPerPixel = 3,
+            hasFxaaLdrColor = true,
+        )
+        // 100 * 200 * (4 + 3 + 4) = 220_000 bytes
+        assertEquals(220_000L, fxaaLdrBytes)
+    }
+
+    @Test
+    fun `framebuffer invalidation policy discards MSAA color and depth on ES 3_0 only`() {
+        val es3Attachments = GlesFramebufferInvalidationPolicy.msaaPostResolveAttachments(isEs3 = true)
+        assertArrayEquals(
+            intArrayOf(
+                GlesFramebufferInvalidationPolicy.GL_COLOR_ATTACHMENT0,
+                GlesFramebufferInvalidationPolicy.GL_DEPTH_ATTACHMENT,
+            ),
+            es3Attachments,
+        )
+        assertSame(
+            es3Attachments,
+            GlesFramebufferInvalidationPolicy.msaaPostResolveAttachments(isEs3 = true),
+        )
+        assertArrayEquals(
+            intArrayOf(),
+            GlesFramebufferInvalidationPolicy.msaaPostResolveAttachments(isEs3 = false),
+        )
+    }
+
+    @Test
+    fun `ES 2_0 window MSAA gate allows MSAA only for MSAA_4X on non-constrained devices without battery saver`() {
+        for (tier in DeviceTier.entries) {
+            for (mode in AntiAliasingMode.entries) {
+                for (batterySaver in listOf(false, true)) {
+                    val expected = mode == AntiAliasingMode.MSAA_4X &&
+                        tier != DeviceTier.CONSTRAINED &&
+                        !batterySaver
+                    assertEquals(
+                        "mode=$mode tier=$tier batterySaver=$batterySaver",
+                        expected,
+                        GlesAntiAliasingPolicy.shouldAllowEs2WindowMsaa(
+                            requestedMode = mode,
+                            deviceTier = tier,
+                            batterySaverEnabled = batterySaver,
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `EGL config policy keeps ES 3_0 single-sample and gates ES 2_0 MSAA probing on allowEs2WindowMsaa`() {
+        for (allowMsaa in listOf(false, true)) {
+            val es3Candidates = GlesEglConfigPolicy.buildConfigCandidates(
+                preferEs3 = true,
+                allowEs2WindowMsaa = allowMsaa,
+            )
+            assertEquals(2, es3Candidates.size)
+            assertEquals(listOf(0, 0), es3Candidates.map { it.msaaSamples })
+            assertEquals(listOf(24, 16), es3Candidates.map { it.depthBits })
+            assertTrue(
+                es3Candidates.none { candidate ->
+                    candidate.attribs.any {
+                        it == GlesEglConfigPolicy.EGL_SAMPLE_BUFFERS || it == GlesEglConfigPolicy.EGL_SAMPLES
+                    }
+                },
+            )
+        }
+
+        val es2DefaultCandidates = GlesEglConfigPolicy.buildConfigCandidates(preferEs3 = false)
+        assertEquals(2, es2DefaultCandidates.size)
+        assertEquals(listOf(0, 0), es2DefaultCandidates.map { it.msaaSamples })
+        assertEquals(listOf(24, 16), es2DefaultCandidates.map { it.depthBits })
+        assertTrue(
+            es2DefaultCandidates.none { candidate ->
+                candidate.attribs.any {
+                    it == GlesEglConfigPolicy.EGL_SAMPLE_BUFFERS || it == GlesEglConfigPolicy.EGL_SAMPLES
+                }
+            },
+        )
+
+        val es2SingleSampleCandidates = GlesEglConfigPolicy.buildConfigCandidates(
+            preferEs3 = false,
+            allowEs2WindowMsaa = false,
+        )
+        assertEquals(es2DefaultCandidates, es2SingleSampleCandidates)
+
+        val es2MsaaCandidates = GlesEglConfigPolicy.buildConfigCandidates(
+            preferEs3 = false,
+            allowEs2WindowMsaa = true,
+        )
+        assertEquals(6, es2MsaaCandidates.size)
+        assertEquals(listOf(4, 4, 2, 2, 0, 0), es2MsaaCandidates.map { it.msaaSamples })
+        assertEquals(listOf(24, 16, 24, 16, 24, 16), es2MsaaCandidates.map { it.depthBits })
+        for (candidate in es2MsaaCandidates.take(4)) {
+            assertTrue(candidate.attribs.contains(GlesEglConfigPolicy.EGL_SAMPLE_BUFFERS))
+            assertTrue(candidate.attribs.contains(GlesEglConfigPolicy.EGL_SAMPLES))
+        }
+        for (candidate in es2MsaaCandidates.drop(4)) {
+            assertFalse(candidate.attribs.contains(GlesEglConfigPolicy.EGL_SAMPLE_BUFFERS))
+            assertFalse(candidate.attribs.contains(GlesEglConfigPolicy.EGL_SAMPLES))
+        }
+    }
+
+    @Test
+    fun `resolveGlesOffscreenPostProgram enables POST_BLOOM for FXAA-only on ES 3_0`() {
+        val lib = GlesShaderLibrary(
+            preferEs3 = true,
+            compilerDelegate = { id ->
+                GlesProgram(
+                    id = id,
+                    handle = 42,
+                    glslVersionLabel = "gles30",
+                    maxBones = 0,
+                ) to MaterialCompileRecord(
+                    name = id.programName,
+                    source = "gles30",
+                    sizeBytes = 128,
+                    compileMs = 0L,
+                    error = null,
+                )
+            },
+        )
+
+        assertNotNull(
+            resolveGlesOffscreenPostProgram(
+                lib = lib,
+                isEs3 = true,
+                bloomEnabled = false,
+                gradeActive = false,
+                allowOptionalPost = true,
+                fxaaActive = true,
+            ),
+        )
+        assertNull(
+            resolveGlesOffscreenPostProgram(
+                lib = lib,
+                isEs3 = true,
+                bloomEnabled = false,
+                gradeActive = false,
+                allowOptionalPost = false,
+                fxaaActive = true,
+            ),
+        )
+        assertNull(
+            resolveGlesOffscreenPostProgram(
+                lib = lib,
+                isEs3 = false,
+                bloomEnabled = false,
+                gradeActive = false,
+                allowOptionalPost = true,
+                fxaaActive = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `POST_BLOOM shader contains portable FXAA luminance edge-smoothing stage for ES 3_0 and ES 2_0`() {
+        for (useEs3 in listOf(true, false)) {
+            val pair = GlesShaderCatalog.shaderPair(GlesShaderProgramId.POST_BLOOM, useEs3 = useEs3)
+            val frag = pair.fragmentSource
+            assertTrue("Expected uPassMode == 9 branch for useEs3=$useEs3", frag.contains("uPassMode == 9"))
+            assertTrue("Expected fxaaLuma helper for useEs3=$useEs3", frag.contains("float fxaaLuma(vec3 rgb)"))
+            assertTrue(
+                "Expected perceptual sRGB luma weights for useEs3=$useEs3",
+                frag.contains("vec3(0.299, 0.587, 0.114)"),
+            )
+            assertFalse("Must not use ES 3.1+ texelFetch in FXAA", frag.contains("texelFetch"))
+            assertFalse("Must not use sampler2DMS", frag.contains("sampler2DMS"))
+            if (useEs3) {
+                assertTrue(frag.contains("#version 300 es"))
+                assertTrue(frag.contains("texture(uSceneTex,"))
+                assertFalse(frag.contains("texture2D("))
+            } else {
+                assertTrue(frag.contains("texture2D(uSceneTex,"))
+                assertFalse(frag.contains("#version 300 es"))
+            }
+        }
+    }
+}

@@ -67,6 +67,8 @@ import java.util.UUID
  */
 private const val UPLOAD_CAMERA_ACTION_CAPTURE = "capture_camera"
 private const val UPLOAD_CAMERA_ACTION_SCAN_PBR = "scan_pbr_material"
+private const val CUSTOM_MESH_TARGET_PHYSICS = "PHYSICS"
+private const val CUSTOM_MESH_TARGET_LOD_PREFIX = "LOD:"
 
 /**
  * Returns `true` when [AssetUploadScreen] is leaving composition due to a true exit
@@ -232,12 +234,25 @@ fun AssetUploadScreen(
         uiState.handlePendingInboundUpload(pending)
     }
 
-    val customMeshSlotPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        uiState.handleCustomMeshSlotPicked(uri)
+    val customMeshSlotPicker = rememberSafPendingOpenDocumentLauncher { uri, target ->
+        val targetPhysics = target == CUSTOM_MESH_TARGET_PHYSICS
+        val targetTier = if (!targetPhysics && target != null && target.startsWith(CUSTOM_MESH_TARGET_LOD_PREFIX)) {
+            val tierName = target.removePrefix(CUSTOM_MESH_TARGET_LOD_PREFIX)
+            MeshLodTier.entries.firstOrNull { it.name == tierName }
+        } else {
+            null
+        }
+        uiState.handleCustomMeshSlotPicked(
+            uri = uri,
+            targetTier = targetTier,
+            targetPhysics = targetPhysics,
+        )
     }
 
-    val glbSaver = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("model/gltf-binary")) { uri ->
-        uiState.handleGlbExportUri(uri)
+    val glbSaver = rememberSafPendingCreateDocumentLauncher(
+        mimeType = "model/gltf-binary",
+    ) { uri, token, _ ->
+        uiState.handleGlbExportUri(uri = uri, token = token)
     }
 
     val targetFolderId: UUID? = if (uiState.useCurrentFolder) initialFolderId else null
@@ -310,6 +325,7 @@ fun AssetUploadScreen(
                 onClose = onClose,
                 applyReadingMeasure = !useWideSplit,
                 compactHeightScrollAdaptive = true,
+                fillHeight = true,
                 headerActions = {
                     UploadStudioHeaderBalancePill(
                         connected = connState == ConnectionState.CONNECTED,
@@ -494,25 +510,42 @@ fun AssetUploadScreen(
                                         }
                                     },
                                     onPickCustomLodFile = { tier: MeshLodTier ->
-                                        uiState.pendingCustomPhysicsPick = false
-                                        uiState.pendingCustomLodTier = tier
-                                        val _ = customMeshSlotPicker.safeLaunch(mimeFilterForKind(UploadAssetKind.MESH)) {
-                                            uiState.pendingCustomLodTier = null
+                                        val _ = customMeshSlotPicker.launch(
+                                            mimeTypes = mimeFilterForKind(UploadAssetKind.MESH),
+                                            target = "$CUSTOM_MESH_TARGET_LOD_PREFIX${tier.name}",
+                                        ) {
                                             uiState.parseError = ctx.getString(R.string.picker_file_unavailable)
                                         }
                                     },
                                     onPickCustomPhysicsFile = {
-                                        uiState.pendingCustomLodTier = null
-                                        uiState.pendingCustomPhysicsPick = true
-                                        val _ = customMeshSlotPicker.safeLaunch(mimeFilterForKind(UploadAssetKind.MESH)) {
-                                            uiState.pendingCustomPhysicsPick = false
+                                        val _ = customMeshSlotPicker.launch(
+                                            mimeTypes = mimeFilterForKind(UploadAssetKind.MESH),
+                                            target = CUSTOM_MESH_TARGET_PHYSICS,
+                                        ) {
                                             uiState.parseError = ctx.getString(R.string.picker_file_unavailable)
                                         }
                                     },
                                     onExportGlb = {
-                                        val suggested = (uiState.assetName.ifBlank { "converted_mesh" }) + ".glb"
-                                        val _ = glbSaver.safeLaunch(suggested) {
-                                            uiState.uploadError = ctx.getString(R.string.picker_file_unavailable)
+                                        val glb = (uiState.inspection as? AssetInspection.Mesh)?.glbBytes
+                                        if (glb != null) {
+                                            val suggested = (uiState.assetName.ifBlank { "converted_mesh" }) + ".glb"
+                                            glbSaver.launchWithStagedBytes(
+                                                suggestedFileName = suggested,
+                                                bytes = glb,
+                                                onStageFailed = { err ->
+                                                    uiState.uploadError = ctx.getString(
+                                                        R.string.commerce_upload_error_save_glb,
+                                                        err.toUserFacingError(
+                                                            context = ctx,
+                                                            fallbackResId = R.string.commerce_upload_error_write_failed,
+                                                            logTag = "MeshUploadDialog",
+                                                        ),
+                                                    )
+                                                },
+                                                onUnavailable = {
+                                                    uiState.uploadError = ctx.getString(R.string.picker_file_unavailable)
+                                                },
+                                            )
                                         }
                                     },
                                 )

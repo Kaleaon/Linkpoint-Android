@@ -1,24 +1,35 @@
 package app.linkpoint.viewer.ui
 
+import android.view.View
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalInputModeManager
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
@@ -34,8 +45,12 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.model.ScriptControlState
+import app.linkpoint.core.scene.CameraMode
+import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
@@ -47,6 +62,7 @@ import app.linkpoint.viewer.data.KEY_HUD_TOOLBAR_LAYOUT
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.PrefsKeyRegistry
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.data.hudToolbarLayoutSettings
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -54,7 +70,22 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LocalLcarsRailHostedSubViewKey
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
+import app.linkpoint.viewer.world.CustomSnapshotSize
+import app.linkpoint.viewer.world.FakeWorldRenderEngine
+import app.linkpoint.viewer.world.GyroCameraController
+import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderEngineBackend
+import app.linkpoint.viewer.world.SnapshotFormat
+import app.linkpoint.viewer.world.SnapshotResolution
+import app.linkpoint.viewer.world.VideoAudioMode
+import app.linkpoint.viewer.world.VideoResolution
+import app.linkpoint.viewer.world.WorldRenderEngine
+import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
+import app.linkpoint.viewer.xr.OpenXrSessionManager
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -693,5 +724,554 @@ class HudToolbarCustomizerComposeRobolectricTest {
             "Increasing sideToolbarScale must increase rendered chip height (${largeBounds.bottom - largeBounds.top} vs ${compactBounds.bottom - compactBounds.top})",
             (largeBounds.bottom - largeBounds.top) > (compactBounds.bottom - compactBounds.top),
         )
+    }
+
+    @Test
+    fun sideDockedPostureSharesHoistedStateWithBottomClusterAcrossLeftAndRightRails() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val fakeRenderer = FakeWorldRenderEngine()
+        var postureExpanded by mutableStateOf(false)
+        var postureHaptics = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val up = remember { MutableInteractionSource() }
+                val down = remember { MutableInteractionSource() }
+                val movementState = HudMovementActionState(
+                    isConnected = true,
+                    isSeated = false,
+                    isFlying = false,
+                    postureExpanded = postureExpanded,
+                )
+                val indicators = HudToolbarActiveIndicators(
+                    postureExpanded = postureExpanded,
+                )
+                val dispatcher = HudMovementActionDispatcher(
+                    stateProvider = { movementState },
+                    onSetPostureExpanded = { postureExpanded = it },
+                    onSitOnGround = { true },
+                    onStandUp = { true },
+                    onSetFlying = {},
+                    currentIsFlying = { false },
+                    onPostureHaptic = { postureHaptics++ },
+                )
+                val dispatchAction: (String) -> Unit = { actionId ->
+                    dispatchHudToolbarCatalogAction(
+                        actionId = actionId,
+                        host = app.host,
+                        onOpenMoreDestination = {},
+                        onOpenWorldMap = {},
+                        onToggleWorldTool = {},
+                        onTogglePosture = {
+                            val _ = dispatcher.togglePosture()
+                        },
+                        onToggleSit = {
+                            val _ = dispatcher.toggleSit()
+                        },
+                        onToggleFly = {
+                            val _ = dispatcher.toggleFly()
+                        },
+                    )
+                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    WorldHudSideToolbarDockRail(
+                        edge = HudToolbarDockEdge.LEFT,
+                        buttonIds = listOf(HudToolbarActionIds.CORE_POSTURE),
+                        displayMode = HudToolbarDisplayMode.ICONS_AND_LABELS,
+                        activeIndicators = indicators,
+                        enabled = true,
+                        recessed = false,
+                        maxRailHeightDp = 400.dp,
+                        maxRailWidthDp = 160.dp,
+                        onDispatchAction = dispatchAction,
+                        onRemoveButton = {},
+                        onOpenToolbarButtons = {},
+                        onSelectDisplayMode = {},
+                        movementActionState = movementState,
+                        modifier = Modifier.align(Alignment.CenterStart),
+                    )
+                    WorldHudSideToolbarDockRail(
+                        edge = HudToolbarDockEdge.RIGHT,
+                        buttonIds = listOf(HudToolbarActionIds.CORE_POSTURE),
+                        displayMode = HudToolbarDisplayMode.ICONS_AND_LABELS,
+                        activeIndicators = indicators,
+                        enabled = true,
+                        recessed = false,
+                        maxRailHeightDp = 400.dp,
+                        maxRailWidthDp = 160.dp,
+                        onDispatchAction = dispatchAction,
+                        onRemoveButton = {},
+                        onOpenToolbarButtons = {},
+                        onSelectDisplayMode = {},
+                        movementActionState = movementState,
+                        modifier = Modifier.align(Alignment.CenterEnd),
+                    )
+                    WorldCamFlyActionCluster(
+                        host = app.host,
+                        renderer = fakeRenderer,
+                        bottomSlots = WorldHudSlotLayout.resolve(ThumbstickPlacement.LEFT),
+                        extraHudPadH = 0.dp,
+                        trailingDrawerClearance = 0.dp,
+                        hudBottomClearance = 0.dp,
+                        chatMiniFeedExpanded = false,
+                        displayedHud = null,
+                        rlvaCanShowHud = true,
+                        hudPanExpanded = false,
+                        onHudPanExpandedChange = {},
+                        hudEditLayoutMode = false,
+                        onHudEditLayoutModeChange = {},
+                        onHudScalePercentChange = {},
+                        isNarrowActionStack = false,
+                        actionChipMinHeight = HUD_MIN_TOUCH_TARGET,
+                        isSeated = false,
+                        isFlying = false,
+                        isConnected = true,
+                        isGroundSitting = false,
+                        parcelAllowsFly = true,
+                        rlvaCanFly = true,
+                        rlvaCanSitGround = true,
+                        rlvaCanUnsit = true,
+                        hapticsEnabled = false,
+                        scriptControls = ScriptControlState(),
+                        upInteraction = up,
+                        downInteraction = down,
+                        onPulseVerticalStep = {},
+                        onCancelVerticalStep = {},
+                        camMode = CameraMode.ORBIT,
+                        touchFirePressed = false,
+                        onTouchFirePressedChange = {},
+                        camControlsExpanded = false,
+                        onToggleCameraControls = {},
+                        isCameraDecoupled = false,
+                        localHoverHeight = 0f,
+                        visibleHudIds = emptyList(),
+                        wornHuds = emptyList(),
+                        detachedSessionHuds = emptyList(),
+                        onOpenHudMenu = {},
+                        onSizeChanged = { _, _ -> },
+                        toolbarLayout = HudToolbarLayoutSettings(
+                            bottomButtons = listOf(HudToolbarActionIds.CORE_CAM, HudToolbarActionIds.CORE_FLY),
+                            leftButtons = listOf(HudToolbarActionIds.CORE_POSTURE),
+                            rightButtons = listOf(HudToolbarActionIds.CORE_POSTURE),
+                        ),
+                        toolbarActiveIndicators = indicators,
+                        onDispatchToolbarAction = dispatchAction,
+                        postureExpanded = postureExpanded,
+                        onPostureExpandedChange = { postureExpanded = it },
+                        movementActionDispatcher = dispatcher,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val collapsedState = app.getString(R.string.a11y_state_collapsed)
+        val expandedState = app.getString(R.string.a11y_state_expanded)
+        val leftPosture = composeRule.onNodeWithTag("world_toolbar_left_${HudToolbarActionIds.CORE_POSTURE}")
+        val rightPosture = composeRule.onNodeWithTag("world_toolbar_right_${HudToolbarActionIds.CORE_POSTURE}")
+
+        leftPosture.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+        rightPosture.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+        assertFalse(HudToolbarActionCatalog.isActionActive(HudToolbarActionIds.CORE_POSTURE, HudToolbarActiveIndicators(postureExpanded = postureExpanded)))
+        assertEquals(collapsedState, leftPosture.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        composeRule.onNodeWithTag("world_fly_up").assertDoesNotExist()
+
+        // Tap left rail Posture -> expands Jump/Crouch in bottom cluster and updates both side rails.
+        leftPosture.performClick()
+        composeRule.waitForIdle()
+        assertTrue(postureExpanded)
+        assertEquals(1, postureHaptics)
+        assertTrue(HudToolbarActionCatalog.isActionActive(HudToolbarActionIds.CORE_POSTURE, HudToolbarActiveIndicators(postureExpanded = postureExpanded)))
+        assertEquals(expandedState, leftPosture.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        assertEquals(expandedState, rightPosture.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        composeRule.onNodeWithTag("world_fly_up").assertIsDisplayed()
+        composeRule.onNodeWithTag("world_fly_down").assertIsDisplayed()
+
+        // Tap right rail Posture -> collapses Jump/Crouch and clears active highlight on both rails.
+        rightPosture.performClick()
+        composeRule.waitForIdle()
+        assertFalse(postureExpanded)
+        assertEquals(2, postureHaptics)
+        assertFalse(HudToolbarActionCatalog.isActionActive(HudToolbarActionIds.CORE_POSTURE, HudToolbarActiveIndicators(postureExpanded = postureExpanded)))
+        assertEquals(collapsedState, rightPosture.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        composeRule.onNodeWithTag("world_fly_up").assertDoesNotExist()
+    }
+
+    @Test
+    fun sideDockedSitAndFlyHonorSeatedStateRlvaLocksParcelCdHapticsAndLandingCleanup() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var isSeated by mutableStateOf(false)
+        var isFlying by mutableStateOf(false)
+        var parcelAllowsFly by mutableStateOf(true)
+        var rlvaCanFly by mutableStateOf(true)
+        var rlvaCanSitGround by mutableStateOf(true)
+        var rlvaCanUnsit by mutableStateOf(true)
+        var sitGroundCalls = 0
+        var standUpCalls = 0
+        val flyHaptics = mutableListOf<Boolean>()
+        var cancelVerticalSteps = 0
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val movementState = HudMovementActionState(
+                    isConnected = true,
+                    isSeated = isSeated,
+                    isFlying = isFlying,
+                    parcelAllowsFly = parcelAllowsFly,
+                    rlvaCanFly = rlvaCanFly,
+                    rlvaCanSitGround = rlvaCanSitGround,
+                    rlvaCanUnsit = rlvaCanUnsit,
+                )
+                val indicators = HudToolbarActiveIndicators(
+                    isSeated = isSeated,
+                    isFlying = isFlying,
+                )
+                val dispatcher = HudMovementActionDispatcher(
+                    stateProvider = { movementState },
+                    onSetPostureExpanded = {},
+                    onSitOnGround = {
+                        sitGroundCalls++
+                        isSeated = true
+                        true
+                    },
+                    onStandUp = {
+                        standUpCalls++
+                        isSeated = false
+                        true
+                    },
+                    onSetFlying = { next -> isFlying = next },
+                    currentIsFlying = { isFlying },
+                    onFlyToggleHaptic = { flyHaptics += it },
+                    onCancelVerticalStep = { cancelVerticalSteps++ },
+                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    WorldHudSideToolbarDockRail(
+                        edge = HudToolbarDockEdge.LEFT,
+                        buttonIds = listOf(
+                            HudToolbarActionIds.CORE_POSTURE,
+                            HudToolbarActionIds.CORE_SIT,
+                            HudToolbarActionIds.CORE_FLY,
+                        ),
+                        displayMode = HudToolbarDisplayMode.ICONS_AND_LABELS,
+                        activeIndicators = indicators,
+                        enabled = true,
+                        recessed = false,
+                        maxRailHeightDp = 420.dp,
+                        maxRailWidthDp = 180.dp,
+                        onDispatchAction = { actionId ->
+                            dispatchHudToolbarCatalogAction(
+                                actionId = actionId,
+                                host = app.host,
+                                onOpenMoreDestination = {},
+                                onOpenWorldMap = {},
+                                onToggleWorldTool = {},
+                                onTogglePosture = {
+                                    val _ = dispatcher.togglePosture()
+                                },
+                                onToggleSit = {
+                                    val _ = dispatcher.toggleSit()
+                                },
+                                onToggleFly = {
+                                    val _ = dispatcher.toggleFly()
+                                },
+                            )
+                        },
+                        onRemoveButton = {},
+                        onOpenToolbarButtons = {},
+                        onSelectDisplayMode = {},
+                        movementActionState = movementState,
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val lockedState = app.getString(R.string.world_rlva_locked_state)
+        val parcelRestrictedFlyCd = app.getString(R.string.world_fly_parcel_restricted_cd)
+        val postureChip = composeRule.onNodeWithTag("world_toolbar_left_${HudToolbarActionIds.CORE_POSTURE}")
+        val sitChip = composeRule.onNodeWithTag("world_toolbar_left_${HudToolbarActionIds.CORE_SIT}")
+        val flyChip = composeRule.onNodeWithTag("world_toolbar_left_${HudToolbarActionIds.CORE_FLY}")
+
+        // Standing: Fly toggles on and off with toggle haptics and landing vertical-step cancellation.
+        flyChip.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+        flyChip.performClick()
+        composeRule.waitForIdle()
+        assertTrue(isFlying)
+        assertEquals(listOf(true), flyHaptics)
+        assertEquals(0, cancelVerticalSteps)
+
+        flyChip.performClick()
+        composeRule.waitForIdle()
+        assertFalse(isFlying)
+        assertEquals(listOf(true, false), flyHaptics)
+        assertEquals(1, cancelVerticalSteps)
+
+        // Parcel fly restriction updates TalkBack contentDescription on side-docked Fly chip.
+        composeRule.runOnUiThread { parcelAllowsFly = false }
+        composeRule.waitForIdle()
+        flyChip.assertContentDescriptionEquals(parcelRestrictedFlyCd)
+
+        // RLVa @sit=n and @fly=n disable chips and expose RLVa locked stateDescription.
+        composeRule.runOnUiThread {
+            rlvaCanSitGround = false
+            rlvaCanFly = false
+        }
+        composeRule.waitForIdle()
+        sitChip.assertIsNotEnabled()
+        flyChip.assertIsNotEnabled()
+        assertEquals(lockedState, sitChip.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+        assertEquals(lockedState, flyChip.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+
+        // Re-enable RLVa: tapping Sit sits on ground; seated hides Fly, disables Posture, and tapping Sit stands up.
+        composeRule.runOnUiThread {
+            rlvaCanSitGround = true
+            rlvaCanFly = true
+        }
+        composeRule.waitForIdle()
+        sitChip.assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, sitGroundCalls)
+        assertEquals(0, standUpCalls)
+        assertTrue(isSeated)
+        flyChip.assertDoesNotExist()
+        postureChip.assertIsNotEnabled()
+        assertTrue(HudToolbarActionCatalog.isActionActive(HudToolbarActionIds.CORE_SIT, HudToolbarActiveIndicators(isSeated = isSeated)))
+        sitChip.assertIsEnabled()
+
+        // @unsit=n while seated disables Sit chip with RLVa locked stateDescription.
+        composeRule.runOnUiThread { rlvaCanUnsit = false }
+        composeRule.waitForIdle()
+        sitChip.assertIsNotEnabled()
+        assertEquals(lockedState, sitChip.fetchSemanticsNode().config[SemanticsProperties.StateDescription])
+
+        // Clearing @unsit=n lets tapping side-docked Sit stand up cleanly.
+        composeRule.runOnUiThread { rlvaCanUnsit = true }
+        composeRule.waitForIdle()
+        sitChip.assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, sitGroundCalls)
+        assertEquals(1, standUpCalls)
+        assertFalse(isSeated)
+        flyChip.assertIsDisplayed()
+    }
+
+    @Test
+    fun toolbarButtonsPickerSuppressesWorldInputHaltsMovementCancelsTouchAndReleasesPointerCapture() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val renderer = object : FakeWorldRenderEngine() {
+            var cancelActiveTouchGesturesCount: Int = 0
+                private set
+
+            override fun cancelActiveTouchGestures() {
+                cancelActiveTouchGesturesCount++
+            }
+        }
+        val snackbarHostState = SnackbarHostState()
+        lateinit var worldState: WorldScreenState
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalSnackbarHostState provides snackbarHostState) {
+                    worldState = rememberTestWorldScreenState(app = app, renderer = renderer)
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        with(worldState) {
+                            WorldInputHandlerEffects()
+                            val activeToolbarPickerEdge = toolbarButtonsPickerEdge
+                            if (activeToolbarPickerEdge != null) {
+                                HudToolbarToyboxSheet(
+                                    host = host,
+                                    initialEdge = activeToolbarPickerEdge,
+                                    onDismiss = { toolbarButtonsPickerEdge = null },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Establish active world input, mouselook pointer capture, and in-progress avatar movement.
+        composeRule.runOnUiThread {
+            app.host.worldInput.setWindowHasFocus(true)
+            worldState.windowHasFocus = true
+            worldState.surfaceHasViewFocus = true
+            worldState.composeHudFocused = false
+            renderer.cameraRig.selectMode(CameraMode.MOUSELOOK, app.host.session.bodyYawRadians)
+            worldState.camMode = CameraMode.MOUSELOOK
+            worldState.handlePointerCaptureChanged(hasCapture = true)
+            worldState.stepFwd = 1
+            worldState.touchFirePressed = true
+            worldState.touchJoystickState = TouchJoystickState(forwardDir = 1, strafeDir = 1, active = true)
+        }
+        composeRule.waitForIdle()
+
+        assertFalse(worldState.anyNon2dEditOverlayOpen)
+        assertFalse(worldState.anyOverlayOpen)
+        assertFalse(worldState.worldInputOverlaySuppressed)
+        assertTrue(worldState.isWorldInputActive)
+        assertTrue(worldState.viewportHoldsFocus)
+        assertTrue(worldState.evaluatePointerCapturePolicy())
+        val cancelCallsBeforeOpen = renderer.cancelActiveTouchGesturesCount
+
+        // Opening the Toolbar Buttons picker from a side rail must suppress world input and stay hosted.
+        composeRule.runOnUiThread {
+            worldState.toolbarButtonsPickerEdge = HudToolbarDockEdge.LEFT
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("anyNon2dEditOverlayOpen must be true while Toolbar Buttons picker is open", worldState.anyNon2dEditOverlayOpen)
+        assertTrue("anyOverlayOpen must be true while Toolbar Buttons picker is open", worldState.anyOverlayOpen)
+        assertTrue("worldInputOverlaySuppressed must be true while Toolbar Buttons picker is open", worldState.worldInputOverlaySuppressed)
+        assertFalse("isWorldInputActive must be false while Toolbar Buttons picker is open", worldState.isWorldInputActive)
+        assertFalse(
+            "Theater cockpit viewportHoldsFocus must be false while Toolbar Buttons picker is open",
+            resolveViewportHoldsFocus(
+                theaterCockpitActive = true,
+                theaterCockpitTab = TouchCockpitTab.TRACKPAD,
+                composeHudFocused = false,
+                surfaceHasViewFocus = true,
+                anyOverlayOpen = worldState.anyOverlayOpen,
+                textInputFocused = false,
+                imeVisible = false,
+                windowHasFocus = true,
+            ),
+        )
+        assertFalse("Pointer capture policy must release capture while Toolbar Buttons picker is open", worldState.evaluatePointerCapturePolicy())
+        assertTrue(
+            "Active viewport touch gestures must be cancelled when Toolbar Buttons picker opens",
+            shouldCancelActiveTouchGestures(
+                isActive = worldState.isActive,
+                isInPip = worldState.isInPip,
+                anyOverlayOpen = worldState.anyOverlayOpen,
+                hudLoupeActive = worldState.hudLoupeActive,
+            ),
+        )
+        assertEquals("WorldInputHandlerEffects must halt stepFwd when picker opens", 0, worldState.stepFwd)
+        assertFalse("WorldInputHandlerEffects must clear touchFirePressed when picker opens", worldState.touchFirePressed)
+        assertEquals(
+            "WorldInputHandlerEffects must reset touchJoystickState when picker opens",
+            TouchJoystickState.NEUTRAL,
+            worldState.touchJoystickState,
+        )
+        assertTrue(
+            "haltWorldInputs() must cancel active touch gestures on the renderer",
+            renderer.cancelActiveTouchGesturesCount > cancelCallsBeforeOpen,
+        )
+        assertFalse(
+            "Side toolbar dock rails must hide while anyOverlayOpen is true",
+            shouldShowWorldSideToolbarDockRails(
+                zenMode = false,
+                hasSelectedPick = false,
+                isOneHandedActive = false,
+                hud2dEditLayoutMode = false,
+                showArPassthroughHud = false,
+                anyOverlayOpen = worldState.anyOverlayOpen,
+                dockedViewportHostActive = false,
+            ),
+        )
+
+        // Losing pointer capture because the picker opened must not force-exit mouselook.
+        composeRule.runOnUiThread {
+            worldState.handlePointerCaptureChanged(hasCapture = false)
+        }
+        composeRule.waitForIdle()
+        assertEquals(
+            "Releasing pointer capture for Toolbar Buttons picker must preserve mouselook mode",
+            CameraMode.MOUSELOOK,
+            renderer.cameraRig.mode,
+        )
+
+        // The modal sheet remains displayed while anyOverlayOpen is true and restores input on dismiss.
+        val _ = composeRule.onNodeWithTag("hud_toolbar_toybox_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("hud_toolbar_toybox_close").performClick()
+        composeRule.waitForIdle()
+
+        assertNull("Dismissing Toolbar Buttons sheet must clear toolbarButtonsPickerEdge", worldState.toolbarButtonsPickerEdge)
+        assertFalse(worldState.anyNon2dEditOverlayOpen)
+        assertFalse(worldState.anyOverlayOpen)
+        assertFalse(worldState.worldInputOverlaySuppressed)
+        assertTrue("isWorldInputActive must resume after dismissing Toolbar Buttons sheet", worldState.isWorldInputActive)
+        assertTrue(
+            "Pointer capture policy must allow recapture after dismissing Toolbar Buttons sheet",
+            worldState.evaluatePointerCapturePolicy(),
+        )
+        assertTrue(
+            "PointerCaptureStateTracker must allow viewport click recapture after sheet dismissal",
+            worldState.pointerCaptureTracker.shouldRecaptureOnViewportClick(
+                shouldCapture = worldState.evaluatePointerCapturePolicy(),
+                pointerCaptured = false,
+            ),
+        )
+
+        // Verify all dock edges (BOTTOM, LEFT, RIGHT) consistently engage overlay suppression.
+        for (edge in HudToolbarDockEdge.entries) {
+            composeRule.runOnUiThread { worldState.toolbarButtonsPickerEdge = edge }
+            composeRule.waitForIdle()
+            assertTrue("anyOverlayOpen must be true for edge $edge", worldState.anyOverlayOpen)
+            assertFalse("isWorldInputActive must be false for edge $edge", worldState.isWorldInputActive)
+
+            composeRule.runOnUiThread { worldState.toolbarButtonsPickerEdge = null }
+            composeRule.waitForIdle()
+            assertFalse("anyOverlayOpen must be false after clearing edge $edge", worldState.anyOverlayOpen)
+            assertTrue("isWorldInputActive must be true after clearing edge $edge", worldState.isWorldInputActive)
+        }
+    }
+
+    @Composable
+    private fun rememberTestWorldScreenState(
+        app: TestLinkpointApp,
+        renderer: WorldRenderEngine,
+    ): WorldScreenState {
+        val owner = LocalLifecycleOwner.current
+        val density = LocalDensity.current
+        val focusManager = LocalFocusManager.current
+        val inputModeManager = LocalInputModeManager.current
+        val windowInfo = LocalWindowInfo.current
+        val scope = rememberCoroutineScope()
+        val hostWindowView = remember { View(app) }
+        val backPreviewState = rememberPredictiveBackPreviewState()
+        val status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+        )
+        val state = remember(renderer, app.host) {
+            WorldScreenState(
+                host = app.host,
+                renderer = renderer,
+                selection = renderer to status,
+                engineHolder = arrayOf(renderer),
+                composedRendererHolder = arrayOf(renderer),
+                ctx = app,
+                focusManager = focusManager,
+                hostWindowView = hostWindowView,
+                scope = scope,
+                isActiveFlow = MutableStateFlow(true),
+                xrManager = OpenXrSessionManager(context = app, displayRotationProvider = { 0 }),
+                gyroViewfinder = HandheldGyroViewfinderController(context = app, displayRotationProvider = { 0 }),
+                gyroController = GyroCameraController(context = app, displayRotationProvider = { 0 }),
+                decoupledYawState = DecoupledYawAccumulator(0f),
+                dragAndStylusState = WorldDragAndStylusState(),
+                worldBackPreviewState = backPreviewState,
+                selectedSnapshotFormatState = mutableStateOf(SnapshotFormat.JPEG),
+                selectedSnapshotResolutionState = mutableStateOf(SnapshotResolution.NATIVE),
+                compositionGuideModeState = mutableStateOf(CompositionGuideMode.OFF),
+                showAspectFrameMaskState = mutableStateOf(false),
+                customSnapshotSizeState = mutableStateOf(CustomSnapshotSize()),
+                phototoolsCaptureModeState = mutableStateOf(PhototoolsCaptureMode.PHOTO),
+                selectedVideoResolutionState = mutableStateOf(VideoResolution.HD_720P),
+                selectedVideoAudioModeState = mutableStateOf(VideoAudioMode.WORLD_AUDIO),
+                selectedReplayWindowSecondsState = mutableIntStateOf(VideoRecordingPolicy.DEFAULT_REPLAY_WINDOW_SECONDS),
+                dockedDetentState = mutableStateOf(DockedViewportDetent.EXPANDED),
+                lastNonPeekDetentState = mutableStateOf(DockedViewportDetent.EXPANDED),
+                initialIsActive = true,
+                initialLifecycleResumed = true,
+            )
+        }
+        state.owner = owner
+        state.density = density
+        state.inputModeManager = inputModeManager
+        state.windowInfo = windowInfo
+        return state
     }
 }

@@ -8,6 +8,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.provider.OpenableColumns
+import androidx.compose.runtime.mutableStateOf
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
@@ -17,13 +18,23 @@ import app.linkpoint.core.audio.TranscodedAudioResult
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kEncodeOptions
 import app.linkpoint.core.image.J2kEncoder
+import app.linkpoint.core.image.PbrSynthesisParams
+import app.linkpoint.core.image.SynthesizedPbrMaps
 import app.linkpoint.core.model.AssetUploadQuote
 import app.linkpoint.core.scene.BvhEncodeOptions
 import app.linkpoint.viewer.InboundShareParser
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -689,6 +700,93 @@ class AssetUploadIngestionTest {
             beforeDecodeCount,
             J2kDecoder.telemetrySnapshot().decodeCount,
         )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun ingestSynthesizedPbrMapsResetsTranscodingBusyOnCancellation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = ViewerHost(app)
+        val scheduler = TestCoroutineScheduler()
+        val uiScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+        val transcodeDispatcher = StandardTestDispatcher(scheduler)
+        val noopTranscoder = object : AudioUploadTranscoder {
+            override suspend fun transcodeToVorbis(rawBytes: ByteArray, fileName: String): TranscodedAudioResult = error("Not used in PBR cancellation test")
+        }
+        val state = AssetUploadUiState(
+            host = host,
+            ctx = app,
+            scope = uiScope,
+            audioTranscoder = noopTranscoder,
+            bulkController = BulkUploadController(
+                host = host,
+                ctx = app,
+                scope = uiScope,
+                audioTranscoder = noopTranscoder,
+            ),
+            bulkPickerAutoLaunchedState = mutableStateOf(false),
+            initialAssetDesc = "",
+            initialPermModify = true,
+            initialPermCopy = true,
+            initialPermTransfer = false,
+            useCurrentFolderState = mutableStateOf(false),
+            transcodeDispatcher = transcodeDispatcher,
+        )
+        val maps = SynthesizedPbrMaps(
+            size = 2,
+            baseColorRgbaBottomUp = ByteArray(2 * 2 * 4),
+            normalRgbaBottomUp = ByteArray(2 * 2 * 4),
+            ormRgbaBottomUp = ByteArray(2 * 2 * 4),
+            params = PbrSynthesisParams(),
+        )
+
+        state.ingestSynthesizedPbrMaps(maps, "Brick Wall")
+        assertTrue("Expected transcodingBusy to be true while suspended in withContext", state.transcodingBusy)
+
+        uiScope.cancel()
+        scheduler.advanceUntilIdle()
+        assertFalse("Expected transcodingBusy to reset to false on cancellation", state.transcodingBusy)
+        assertNull("Expected parseError to remain null on cancellation", state.parseError)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun ingestCapturedImageBytesResetsTranscodingBusyOnCancellation() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = ViewerHost(app)
+        val scheduler = TestCoroutineScheduler()
+        val uiScope = CoroutineScope(SupervisorJob() + UnconfinedTestDispatcher(scheduler))
+        val transcodeDispatcher = StandardTestDispatcher(scheduler)
+        val noopTranscoder = object : AudioUploadTranscoder {
+            override suspend fun transcodeToVorbis(rawBytes: ByteArray, fileName: String): TranscodedAudioResult = error("Not used in captured image cancellation test")
+        }
+        val state = AssetUploadUiState(
+            host = host,
+            ctx = app,
+            scope = uiScope,
+            audioTranscoder = noopTranscoder,
+            bulkController = BulkUploadController(
+                host = host,
+                ctx = app,
+                scope = uiScope,
+                audioTranscoder = noopTranscoder,
+            ),
+            bulkPickerAutoLaunchedState = mutableStateOf(false),
+            initialAssetDesc = "",
+            initialPermModify = true,
+            initialPermCopy = true,
+            initialPermTransfer = false,
+            useCurrentFolderState = mutableStateOf(false),
+            transcodeDispatcher = transcodeDispatcher,
+        )
+
+        state.ingestCapturedImageBytes(byteArrayOf(1, 2, 3, 4), "snapshot.png")
+        assertTrue("Expected transcodingBusy to be true while suspended in withContext", state.transcodingBusy)
+
+        uiScope.cancel()
+        scheduler.advanceUntilIdle()
+        assertFalse("Expected transcodingBusy to reset to false on cancellation", state.transcodingBusy)
+        assertNull("Expected parseError to remain null on cancellation", state.parseError)
     }
 
     private data class Tuple5<A, B, C, D, E>(

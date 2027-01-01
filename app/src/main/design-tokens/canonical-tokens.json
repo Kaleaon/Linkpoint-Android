@@ -1,9 +1,9 @@
 {
-  "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v6.json",
+  "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v7.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
-  "schemaVersion": 6,
-  "sourceCommit": "35d58ac46f9933f95f5c26339f3203cc692b5765",
-  "contentHash": "sha256:28ccde5d6310793cd9cc3d3a4f5b7c9af38972688b2409dc67e50a7edfed4840",
+  "schemaVersion": 7,
+  "sourceCommit": "35617e794f0e59e721aa9e4d888f4266fefcd711",
+  "contentHash": "sha256:8c67ec6c9e4b8973b6d6306d374ddb164869cd52c703bbcba3175296acc3ffa5",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -56,6 +56,325 @@
       "titleCapRadiusDp": 10,
       "accentBand": "PRIMARY",
       "showElbowBar": false
+    }
+  },
+  "densityTokens": {
+    "minTouchTarget": 48,
+    "compactGapClamp": {
+      "min": 4,
+      "max": 6
+    },
+    "tiers": {
+      "COMPACT": {
+        "controlHorizontalPadding": 12,
+        "controlVerticalPadding": 6,
+        "textButtonHorizontalPadding": 6,
+        "menuItemHorizontalPadding": 10,
+        "menuItemVerticalPadding": 6,
+        "rowVerticalPadding": 6,
+        "microSpacing": 2,
+        "compactSpacing": 4,
+        "listSpacing": 6,
+        "screenPadding": 8,
+        "cardPadding": 8,
+        "sectionSpacing": 12,
+        "minTouchTarget": 48,
+        "hudChipHorizontalPadding": 5,
+        "hudChipIconGap": 3
+      },
+      "STANDARD": {
+        "controlHorizontalPadding": 18,
+        "controlVerticalPadding": 10,
+        "textButtonHorizontalPadding": 8,
+        "menuItemHorizontalPadding": 14,
+        "menuItemVerticalPadding": 8,
+        "rowVerticalPadding": 10,
+        "microSpacing": 4,
+        "compactSpacing": 6,
+        "listSpacing": 10,
+        "screenPadding": 12,
+        "cardPadding": 12,
+        "sectionSpacing": 16,
+        "minTouchTarget": 48,
+        "hudChipHorizontalPadding": 6,
+        "hudChipIconGap": 4
+      },
+      "COMFORTABLE": {
+        "controlHorizontalPadding": 24,
+        "controlVerticalPadding": 12,
+        "textButtonHorizontalPadding": 10,
+        "menuItemHorizontalPadding": 18,
+        "menuItemVerticalPadding": 12,
+        "rowVerticalPadding": 14,
+        "microSpacing": 6,
+        "compactSpacing": 8,
+        "listSpacing": 14,
+        "screenPadding": 16,
+        "cardPadding": 16,
+        "sectionSpacing": 20,
+        "minTouchTarget": 48,
+        "hudChipHorizontalPadding": 7,
+        "hudChipIconGap": 5
+      }
+    },
+    "layoutOverrides": {
+      "SWISS_GRID": {
+        "rowVerticalPadding": 16,
+        "microSpacing": 4,
+        "compactSpacing": 8,
+        "listSpacing": 16,
+        "screenPadding": 16,
+        "cardPadding": 16,
+        "sectionSpacing": 24
+      },
+      "FRUTIGER_AERO": {
+        "microSpacing": 4,
+        "compactSpacing": 8,
+        "inheritListSpacingFromGap": true,
+        "inheritScreenAndCardPaddingFromSpacingUnit": true
+      },
+      "BOTTOM_TERMINAL": {
+        "microSpacing": 3,
+        "compactSpacing": 6,
+        "inheritListSpacingFromGap": true
+      }
+    }
+  },
+  "tactileBevel": {
+    "disabledAlphaScale": 0.38,
+    "highContrastAlphaScale": 0,
+    "normalRimWidth": 1,
+    "highContrastRimWidthFloor": 2,
+    "raised": {
+      "light": {
+        "topSheen": 0.14,
+        "bottomSheen": 0.08,
+        "topArc": 0.42,
+        "bottomArc": 0.24
+      },
+      "dark": {
+        "topSheen": 0.08,
+        "bottomSheen": 0.12,
+        "topArc": 0.22,
+        "bottomArc": 0.34
+      }
+    },
+    "sunken": {
+      "light": {
+        "topSheen": 0.14,
+        "bottomSheen": 0.08,
+        "topArc": 0.28,
+        "bottomArc": 0.24
+      },
+      "dark": {
+        "topSheen": 0.22,
+        "bottomSheen": 0.06,
+        "topArc": 0.4,
+        "bottomArc": 0.14
+      }
+    }
+  },
+  "motionContracts": {
+    "$schema": "https://kaleaon.github.io/linkpoint-design/motion-contracts-schema.v1.json",
+    "schemaVersion": 1,
+    "id": "linkpoint-motion-contracts-v1",
+    "description": "Canonical cross-platform motion timings, cubic-bezier curves, spring physics parameters, and WCAG 2.2 C39/SCR40 reduced-motion transition rules shared by Web, Android, and Apple Linkpoint clients.",
+    "systemReserved": {
+      "screenTransitions": "PLATFORM_RESERVED"
+    },
+    "springBounds": {
+      "dampingRatio": {
+        "min": 0.5,
+        "max": 1
+      },
+      "stiffness": {
+        "min": 50,
+        "max": 10000
+      },
+      "swiftUiResponseSec": {
+        "min": 0,
+        "max": 0.6
+      },
+      "swiftUiDampingFraction": {
+        "min": 0.5,
+        "max": 1
+      }
+    },
+    "profiles": {
+      "STANDARD": {
+        "settleMs": 280,
+        "pressMs": 120,
+        "reflowMs": 200,
+        "toggleSlideMs": 180,
+        "overlayMs": 200,
+        "pressRangeMs": [
+          80,
+          150
+        ],
+        "curves": {
+          "settle": [
+            0.1,
+            0.9,
+            0.2,
+            1
+          ],
+          "press": [
+            0.4,
+            0,
+            0.2,
+            1
+          ],
+          "reflow": [
+            0.4,
+            0,
+            0.2,
+            1
+          ],
+          "toggleSlide": [
+            0.4,
+            0,
+            0.2,
+            1
+          ],
+          "overlay": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
+        },
+        "spring": {
+          "enabled": false,
+          "dampingRatio": 1,
+          "stiffness": 400,
+          "swiftUiResponseSec": 0.28,
+          "swiftUiDampingFraction": 1
+        }
+      },
+      "EXPRESSIVE": {
+        "settleMs": 340,
+        "pressMs": 100,
+        "reflowMs": 240,
+        "toggleSlideMs": 220,
+        "overlayMs": 240,
+        "pressRangeMs": [
+          80,
+          150
+        ],
+        "curves": {
+          "settle": [
+            0.1,
+            0.9,
+            0.2,
+            1
+          ],
+          "press": [
+            0.4,
+            0,
+            0.2,
+            1
+          ],
+          "reflow": [
+            0.4,
+            0,
+            0.2,
+            1
+          ],
+          "toggleSlide": [
+            0.4,
+            0,
+            0.2,
+            1
+          ],
+          "overlay": [
+            0.4,
+            0,
+            0.2,
+            1
+          ]
+        },
+        "spring": {
+          "enabled": true,
+          "dampingRatio": 0.75,
+          "stiffness": 400,
+          "swiftUiResponseSec": 0.32,
+          "swiftUiDampingFraction": 0.75
+        }
+      },
+      "REDUCED": {
+        "settleMs": 0,
+        "pressMs": 0,
+        "reflowMs": 0,
+        "toggleSlideMs": 0,
+        "overlayMs": 0,
+        "pressRangeMs": [
+          0,
+          0
+        ],
+        "curves": {
+          "settle": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "press": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "reflow": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "toggleSlide": [
+            0,
+            0,
+            1,
+            1
+          ],
+          "overlay": [
+            0,
+            0,
+            1,
+            1
+          ]
+        },
+        "spring": {
+          "enabled": false,
+          "dampingRatio": 1,
+          "stiffness": 1500,
+          "swiftUiResponseSec": 0,
+          "swiftUiDampingFraction": 1
+        }
+      }
+    },
+    "reducedMotionPolicy": {
+      "imperative": {
+        "mode": "INSTANT",
+        "durationMs": 0
+      },
+      "spatial": {
+        "mode": "INSTANT",
+        "durationMs": 0
+      },
+      "infinite": {
+        "mode": "DISABLED",
+        "durationMs": 0
+      },
+      "overlay": {
+        "mode": "CROSSFADE",
+        "durationMs": 150,
+        "curve": [
+          0.4,
+          0,
+          0.2,
+          1
+        ]
+      }
     }
   },
   "layoutAliases": {
@@ -679,7 +998,7 @@
       "name": "Polished / Glass",
       "canonicalName": "Polished / Glass",
       "subtitle": "Rounded glass dock, soft surfaces, and airy comfortable spacing",
-      "navChrome": "POLISHED",
+      "navChrome": "BOTTOM_DOCK",
       "cornerSmallDp": 10,
       "cornerMediumDp": 16,
       "cornerLargeDp": 22,
@@ -822,7 +1141,101 @@
       "cornerProfile": "SHARP",
       "densityProfile": "COMPACT",
       "motionProfile": "EXPRESSIVE",
-      "shadowPolicy": "ELEVATED"
+      "shadowPolicy": "ELEVATED",
+      "desktopAdaptation": {
+        "windowChrome": {
+          "titleBarHeightDp": 26,
+          "headerStyle": "STARGATE_TACTICAL",
+          "cornerStyle": "SHARP",
+          "panelRadiusDp": 6,
+          "controlRadiusDp": 4,
+          "borderWidthDp": 1,
+          "shadow": {
+            "enabled": true,
+            "offsetXDp": 0,
+            "offsetYDp": 14,
+            "blurRadiusDp": 36,
+            "color": "#00000080"
+          }
+        },
+        "menuBar": {
+          "heightDp": 28,
+          "fontSizeSp": 11,
+          "letterSpacingEm": 0.08,
+          "textTransform": "UPPERCASE",
+          "dropdownRadiusDp": 6,
+          "dropdownShadow": {
+            "enabled": true,
+            "offsetXDp": 0,
+            "offsetYDp": 12,
+            "blurRadiusDp": 28,
+            "color": "#00000066"
+          }
+        },
+        "taskbar": {
+          "heightDp": 40,
+          "buttonRadiusDp": 4,
+          "dockAlignment": "LEFT",
+          "quickChatBorderRadiusDp": 4
+        },
+        "cameraHud": {
+          "panelRadiusDp": 6,
+          "buttonRadiusDp": 4,
+          "shadow": {
+            "enabled": true,
+            "offsetXDp": 0,
+            "offsetYDp": 8,
+            "blurRadiusDp": 20,
+            "color": "#0000004D"
+          }
+        },
+        "sweep": {
+          "elbowWidthDp": 30,
+          "titleCapRadiusDp": 4,
+          "accentBand": "PRIMARY",
+          "showElbowBar": false
+        }
+      },
+      "stargateTelemetry": {
+        "chevronCount": 7,
+        "chevronNarrowWidthThresholdDp": 140,
+        "chevronFullPreferredGapDp": 6,
+        "chevronNarrowMinGapDp": 2,
+        "chevronNarrowMaxGapDp": 3,
+        "chevronTipMaxWidthRatio": 0.22,
+        "chevronTipMaxHeightRatio": 0.4,
+        "chevronMaxTipDp": 4,
+        "chevronMinStripHeightDp": 10,
+        "chevronAccentPreferredGapDp": 4,
+        "chevronAccentMaxTipDp": 2.5,
+        "chevronAccentTipMaxWidthRatio": 0.25,
+        "notchCount": 3,
+        "notchMinSurfaceWidthDp": 64,
+        "notchMinSurfaceHeightDp": 20,
+        "notchWidthDp": 8,
+        "notchHeightDp": 2.5,
+        "notchGapDp": 4,
+        "notchTipInsetDp": 2,
+        "notchCenterAlpha": 1.0,
+        "notchSideAlpha": 0.72,
+        "headerCompactInlineMinWidthDp": 480,
+        "headerCompactInlineWideWidthDp": 600,
+        "headerCompactInlineStripWideWidthDp": 112,
+        "headerCompactInlineStripCompactWidthDp": 92,
+        "headerCompactInlineStripHeightDp": 10,
+        "headerCompactInlineReadoutMaxWidthDp": 56,
+        "headerCompactHairlineStripMaxWidthDp": 112,
+        "headerCompactHairlineStripHeightDp": 6,
+        "headerFullStripMaxWidthDp": 168,
+        "headerFullStripHeightDp": 10,
+        "desktopMenuStripWideWidthDp": 96,
+        "desktopMenuReadoutBreakpointDp": 960,
+        "desktopMenuMediumBreakpointDp": 700,
+        "desktopMenuStripMinBreakpointDp": 560,
+        "desktopMenuStripMediumWidthDp": 76,
+        "desktopMenuStripCompactWidthDp": 64,
+        "desktopMenuReadoutMaxWidthDp": 224
+      }
     },
     {
       "canonicalId": "winamp",
@@ -1083,18 +1496,18 @@
         "ink": "#A8FFBE",
         "ink2": "#6FE38C",
         "muted": "#4AC96B",
-        "pri": "#2BFF6A",
+        "pri": "#00FF69",
         "onpri": "#02150A",
         "priC": "#14532D",
         "onpriC": "#C9FFD6",
         "sec": "#256B41",
         "onsec": "#D9FFE2",
         "sec2": "#6FE38C",
-        "bdg": "#2BFF6A",
+        "bdg": "#00FF69",
         "onbdg": "#02150A",
         "info": "#6FE38C",
         "outv": "#348A56",
-        "ok": "#2BFF6A",
+        "ok": "#00FF69",
         "onok": "#02150A",
         "err": "#FF8577",
         "onerr": "#1F0500",
@@ -1596,16 +2009,16 @@
         "bg": "#D8CDB8",
         "surf": "#EDE6D6",
         "surf2": "#E0D6BE",
-        "ink": "#2B2118",
+        "ink": "#201B0F",
         "ink2": "#5C4A38",
         "muted": "#68533F",
         "pri": "#9A3700",
         "onpri": "#FFF4E0",
         "priC": "#7A4A21",
         "onpriC": "#FFEFD5",
-        "sec": "#5A604C",
+        "sec": "#635D4C",
         "onsec": "#F5F2E4",
-        "sec2": "#6E5230",
+        "sec2": "#6E5234",
         "bdg": "#9A3700",
         "onbdg": "#FFF4E0",
         "info": "#6E5230",
@@ -3272,19 +3685,19 @@
       "note": "neo-noir-neon, violet and cyan glow",
       "family": "METAL_JEWEL",
       "colors": {
-        "bg": "#090A10",
-        "surf": "#111420",
-        "surf2": "#1C2130",
-        "ink": "#E7EAF7",
+        "bg": "#0A090D",
+        "surf": "#111621",
+        "surf2": "#1C202B",
+        "ink": "#EDF2FF",
         "ink2": "#B9C0D8",
         "muted": "#6A79AC",
-        "pri": "#B65DFF",
+        "pri": "#B25BFF",
         "onpri": "#090A10",
         "priC": "#4B1D73",
         "onpriC": "#E7CBFF",
         "sec": "#00D1FF",
         "onsec": "#00222B",
-        "sec2": "#FF3D9E",
+        "sec2": "#FF339C",
         "bdg": "#00D1FF",
         "onbdg": "#00222B",
         "info": "#00D1FF",
@@ -3794,19 +4207,19 @@
       "note": "art-nouveau, organic curves, botanical accents, and decorative linework with a warm natural palette",
       "family": "DAYLIGHT",
       "colors": {
-        "bg": "#F6F0E6",
-        "surf": "#FFF8EE",
+        "bg": "#EDF2E7",
+        "surf": "#FFF3E7",
         "surf2": "#E7D8C7",
         "ink": "#2C2218",
         "ink2": "#584638",
         "muted": "#826753",
-        "pri": "#7B5737",
+        "pri": "#775838",
         "onpri": "#FFF7EE",
         "priC": "#D9C2A9",
         "onpriC": "#352214",
-        "sec": "#71915D",
+        "sec": "#7B975F",
         "onsec": "#0D2500",
-        "sec2": "#8C502F",
+        "sec2": "#8A4E35",
         "bdg": "#71915D",
         "onbdg": "#0D2500",
         "info": "#8C502F",
@@ -3918,19 +4331,19 @@
       "note": "aurora-glass-night, night-first glass aesthetic with aurora accents and disciplined blur",
       "family": "TERMINAL_NEON",
       "colors": {
-        "bg": "#0A1224",
-        "surf": "#101C33",
-        "surf2": "#1D2B4A",
-        "ink": "#E7F0FF",
+        "bg": "#071428",
+        "surf": "#0B182F",
+        "surf2": "#00294E",
+        "ink": "#DDE4F7",
         "ink2": "#B5C7E9",
         "muted": "#A3B9E3",
         "pri": "#6DE8FF",
         "onpri": "#03212A",
         "priC": "#2A6F85",
         "onpriC": "#EEFCFF",
-        "sec": "#B9AFFF",
+        "sec": "#8376FF",
         "onsec": "#1A133C",
-        "sec2": "#7CFFD8",
+        "sec2": "#88F6D4",
         "bdg": "#8C7CFF",
         "onbdg": "#1A133C",
         "info": "#7CFFD8",
@@ -5096,7 +5509,7 @@
         "ink": "#E6F7FF",
         "ink2": "#B3D4E4",
         "muted": "#658CA6",
-        "pri": "#00D9FF",
+        "pri": "#00D8FF",
         "onpri": "#0C1821",
         "priC": "#0099B8",
         "onpriC": "#00161C",
@@ -5219,8 +5632,8 @@
       "note": "slate-gunmetal, industrial slate gray with gunmetal metallic accents",
       "family": "METAL_JEWEL",
       "colors": {
-        "bg": "#1C2424",
-        "surf": "#273232",
+        "bg": "#1A2525",
+        "surf": "#293434",
         "surf2": "#354444",
         "ink": "#EBF4F4",
         "ink2": "#C1D4D2",
@@ -5229,9 +5642,9 @@
         "onpri": "#141D1D",
         "priC": "#6D8080",
         "onpriC": "#090F0F",
-        "sec": "#A2C2BD",
+        "sec": "#A5BEBB",
         "onsec": "#101E1C",
-        "sec2": "#B8CEC8",
+        "sec2": "#B3CBC7",
         "bdg": "#A2C2BD",
         "onbdg": "#101E1C",
         "info": "#B8CEC8",
@@ -5348,19 +5761,19 @@
       "note": "solarpunk-civic, optimistic civic palette with daylight greens and trust-building clarity",
       "family": "DAYLIGHT",
       "colors": {
-        "bg": "#F2FBF4",
-        "surf": "#FBFFFC",
-        "surf2": "#E2F2E8",
+        "bg": "#EDFAF6",
+        "surf": "#F1F9FF",
+        "surf2": "#DDF5EE",
         "ink": "#224231",
         "ink2": "#456355",
         "muted": "#557968",
-        "pri": "#1D7B43",
+        "pri": "#1F7D40",
         "onpri": "#FFFFFF",
         "priC": "#BFEFD0",
         "onpriC": "#0E3F20",
-        "sec": "#3595D2",
+        "sec": "#00B1FF",
         "onsec": "#05253A",
-        "sec2": "#90630D",
+        "sec2": "#8C6309",
         "bdg": "#3595D2",
         "onbdg": "#05253A",
         "info": "#90630D",
@@ -5764,7 +6177,7 @@
     {
       "canonicalId": "lcars_tng",
       "androidKey": "lcars_tng",
-      "name": "LCARS — TNG",
+      "name": "LCARS \u2014 TNG",
       "light": false,
       "note": "lcars-tng, canonical TNG Okuda palette on pure black",
       "family": "CONSOLE_AMBER",
@@ -6006,12 +6419,12 @@
       "family": "CONSOLE_AMBER",
       "colors": {
         "bg": "#0B1B2E",
-        "surf": "#133355",
-        "surf2": "#1A4068",
+        "surf": "#123356",
+        "surf2": "#133F69",
         "ink": "#E8EFF7",
         "ink2": "#8FB0CC",
         "muted": "#5788B2",
-        "pri": "#C7A56A",
+        "pri": "#C5A368",
         "onpri": "#0B1B2E",
         "priC": "#8A6E3D",
         "onpriC": "#FFF9ED",
@@ -6063,10 +6476,10 @@
       "desktopAdaptation": {
         "windowChrome": {
           "titleBarHeightDp": 26,
-          "headerStyle": "GLASS",
-          "cornerStyle": "ROUNDED",
-          "panelRadiusDp": 16,
-          "controlRadiusDp": 14,
+          "headerStyle": "STANDARD",
+          "cornerStyle": "SHARP",
+          "panelRadiusDp": 6,
+          "controlRadiusDp": 4,
           "borderWidthDp": 1,
           "shadow": {
             "enabled": true,
@@ -6182,9 +6595,9 @@
         "windowChrome": {
           "titleBarHeightDp": 26,
           "headerStyle": "STANDARD",
-          "cornerStyle": "ROUNDED",
-          "panelRadiusDp": 10,
-          "controlRadiusDp": 8,
+          "cornerStyle": "SHARP",
+          "panelRadiusDp": 6,
+          "controlRadiusDp": 4,
           "borderWidthDp": 1,
           "shadow": {
             "enabled": true,
@@ -6254,7 +6667,7 @@
         "bg": "#FEF7FF",
         "surf": "#FEF7FF",
         "surf2": "#E7E0EC",
-        "ink": "#1D1B20",
+        "ink": "#1D1C1E",
         "ink2": "#49454F",
         "muted": "#756F7F",
         "pri": "#6750A4",
@@ -6263,7 +6676,7 @@
         "onpriC": "#21005D",
         "sec": "#625B71",
         "onsec": "#FFFFFF",
-        "sec2": "#7D5260",
+        "sec2": "#7F515F",
         "bdg": "#625B71",
         "onbdg": "#FFFFFF",
         "info": "#7D5260",
@@ -6744,18 +7157,18 @@
       "family": "TERMINAL_NEON",
       "colors": {
         "bg": "#0A0914",
-        "surf": "#131124",
-        "surf2": "#211E3A",
-        "ink": "#EDE8FF",
+        "surf": "#110C21",
+        "surf2": "#26213F",
+        "ink": "#ECE6FE",
         "ink2": "#C0B8E8",
         "muted": "#958EB7",
-        "pri": "#D278FF",
+        "pri": "#DB77ED",
         "onpri": "#0A0914",
         "priC": "#53287A",
         "onpriC": "#EDE8FF",
-        "sec": "#5CE1E6",
+        "sec": "#5EE4E8",
         "onsec": "#0A0914",
-        "sec2": "#FF6EC7",
+        "sec2": "#FF71CB",
         "bdg": "#5CE1E6",
         "onbdg": "#0A0914",
         "info": "#5CE1E6",
@@ -6979,19 +7392,19 @@
       "note": "obsidian-copper, warm burnished copper and titanium on dark obsidian",
       "family": "CONSOLE_AMBER",
       "colors": {
-        "bg": "#0E0C0C",
+        "bg": "#0D0800",
         "surf": "#1A1616",
         "surf2": "#2B2422",
-        "ink": "#F7ECE6",
+        "ink": "#FFEDE3",
         "ink2": "#D2C0B8",
         "muted": "#A49690",
         "pri": "#E59866",
         "onpri": "#0E0C0C",
         "priC": "#6F3E22",
         "onpriC": "#F7ECE6",
-        "sec": "#AEC0CC",
+        "sec": "#B3BECD",
         "onsec": "#0E0C0C",
-        "sec2": "#F2C17E",
+        "sec2": "#F9C781",
         "bdg": "#E59866",
         "onbdg": "#0E0C0C",
         "info": "#AEC0CC",
@@ -7097,19 +7510,19 @@
       "note": "celestial-sapphire, ice-blue and pale amethyst on midnight sapphire",
       "family": "METAL_JEWEL",
       "colors": {
-        "bg": "#08111E",
-        "surf": "#101C30",
-        "surf2": "#1C2D49",
+        "bg": "#001119",
+        "surf": "#111C2B",
+        "surf2": "#1F3048",
         "ink": "#EAF3FF",
         "ink2": "#B6CAE6",
         "muted": "#8D9FB9",
-        "pri": "#6EC1FF",
+        "pri": "#5CB7FF",
         "onpri": "#08111E",
         "priC": "#1E4F7D",
         "onpriC": "#EAF3FF",
-        "sec": "#B8A4FF",
+        "sec": "#B69CFF",
         "onsec": "#08111E",
-        "sec2": "#7BE8D8",
+        "sec2": "#A4FFF4",
         "bdg": "#6EC1FF",
         "onbdg": "#08111E",
         "info": "#7BE8D8",
@@ -7226,19 +7639,19 @@
       "note": "nordic-frost, crisp glacial daylight surfaces with fjord cobalt and spruce",
       "family": "DAYLIGHT",
       "colors": {
-        "bg": "#EEF4FA",
-        "surf": "#FAFCFF",
-        "surf2": "#DDE8F3",
-        "ink": "#172A3A",
+        "bg": "#EAF1F8",
+        "surf": "#FFF6FC",
+        "surf2": "#DEE9F1",
+        "ink": "#172C3E",
         "ink2": "#3F586E",
         "muted": "#6E8192",
-        "pri": "#1D63B8",
+        "pri": "#2461B0",
         "onpri": "#FAFCFF",
         "priC": "#CFE2F7",
         "onpriC": "#172A3A",
-        "sec": "#267A62",
+        "sec": "#007960",
         "onsec": "#FAFCFF",
-        "sec2": "#4C7C9E",
+        "sec2": "#3B6B8C",
         "bdg": "#1D63B8",
         "onbdg": "#FAFCFF",
         "info": "#25688C",
@@ -7344,19 +7757,19 @@
       "note": "parchment-warm, archival linen paper with sepia ink and terracotta accents",
       "family": "DAYLIGHT",
       "colors": {
-        "bg": "#F8F3E8",
-        "surf": "#FFFBF2",
-        "surf2": "#EBE1CE",
-        "ink": "#2A1F18",
+        "bg": "#FFF6EB",
+        "surf": "#FAFAF4",
+        "surf2": "#F4EBD8",
+        "ink": "#2D201B",
         "ink2": "#5A483B",
         "muted": "#837569",
-        "pri": "#9A4A28",
+        "pri": "#9F4725",
         "onpri": "#FFFBF2",
         "priC": "#F0D4C2",
         "onpriC": "#2A1F18",
-        "sec": "#3F6E4A",
+        "sec": "#2D6849",
         "onsec": "#FFFBF2",
-        "sec2": "#8C6A32",
+        "sec2": "#735C00",
         "bdg": "#9A4A28",
         "onbdg": "#FFFBF2",
         "info": "#47697E",
@@ -7464,18 +7877,18 @@
       "colors": {
         "bg": "#040C14",
         "surf": "#081726",
-        "surf2": "#112A40",
+        "surf2": "#00273D",
         "ink": "#D8F5FF",
         "ink2": "#95C9E0",
         "muted": "#729DB2",
-        "pri": "#4CE0FF",
+        "pri": "#00E0FF",
         "onpri": "#040C14",
         "priC": "#10526B",
         "onpriC": "#E3F8FF",
-        "sec": "#6DA8FF",
+        "sec": "#5CA8FF",
         "onsec": "#040C14",
-        "sec2": "#5CFFE0",
-        "bdg": "#4CE0FF",
+        "sec2": "#00FFE4",
+        "bdg": "#00E0FF",
         "onbdg": "#040C14",
         "info": "#5CFFE0",
         "outv": "#327098",
@@ -7580,19 +7993,19 @@
       "note": "pipboy-white, crisp P4 white-silver CRT phosphor on pure black",
       "family": "TERMINAL_NEON",
       "colors": {
-        "bg": "#060807",
+        "bg": "#080704",
         "surf": "#0F1412",
-        "surf2": "#1D2622",
-        "ink": "#F2FAF5",
+        "surf2": "#0B1300",
+        "ink": "#F4FBF0",
         "ink2": "#B4C7BE",
         "muted": "#8B9A93",
-        "pri": "#E6F2EB",
+        "pri": "#F2FCF3",
         "onpri": "#060807",
         "priC": "#3D4F47",
         "onpriC": "#F2FAF5",
-        "sec": "#9AD9C2",
+        "sec": "#97DDC8",
         "onsec": "#060807",
-        "sec2": "#C2D6CC",
+        "sec2": "#CADBD0",
         "bdg": "#9AD9C2",
         "onbdg": "#060807",
         "info": "#9AD9C2",
@@ -7929,7 +8342,7 @@
     {
       "canonicalId": "lcars_picard",
       "androidKey": "lcars_picard",
-      "name": "LCARS — Picard",
+      "name": "LCARS \u2014 Picard",
       "light": false,
       "note": "lcars-picard, warm Starfleet coral-gold and periwinkle on pure black",
       "family": "CONSOLE_AMBER",
@@ -8052,19 +8465,19 @@
       "note": "stargate-destiny, weathered Ancient hull bronze and starlight cyan",
       "family": "CONSOLE_AMBER",
       "colors": {
-        "bg": "#0A0E14",
-        "surf": "#131A24",
-        "surf2": "#222E3D",
-        "ink": "#EDF3FA",
+        "bg": "#0A0B0C",
+        "surf": "#121924",
+        "surf2": "#212E3C",
+        "ink": "#F4F6FF",
         "ink2": "#B3C2D4",
         "muted": "#8B98A8",
-        "pri": "#E0B46C",
+        "pri": "#EBBB71",
         "onpri": "#0A0E14",
         "priC": "#6B4F24",
         "onpriC": "#FFF5E6",
-        "sec": "#74D4F0",
+        "sec": "#6ED7F4",
         "onsec": "#0A0E14",
-        "sec2": "#D99A6C",
+        "sec2": "#DB9468",
         "bdg": "#74D4F0",
         "onbdg": "#0A0E14",
         "info": "#74D4F0",
@@ -8101,9 +8514,9 @@
         "windowChrome": {
           "titleBarHeightDp": 28,
           "headerStyle": "STANDARD",
-          "cornerStyle": "ROUNDED",
-          "panelRadiusDp": 10,
-          "controlRadiusDp": 8,
+          "cornerStyle": "SHARP",
+          "panelRadiusDp": 6,
+          "controlRadiusDp": 4,
           "borderWidthDp": 1,
           "shadow": {
             "enabled": true,
@@ -8170,19 +8583,19 @@
       "note": "pipboy-manual, vintage technical blueprint cream with forest phosphor ink",
       "family": "DAYLIGHT",
       "colors": {
-        "bg": "#F5F2E6",
+        "bg": "#FFF5E7",
         "surf": "#FCFBF5",
         "surf2": "#E6E2CE",
-        "ink": "#1B2B20",
+        "ink": "#182922",
         "ink2": "#44594B",
         "muted": "#728276",
-        "pri": "#166B3B",
+        "pri": "#0F6438",
         "onpri": "#FFFFFF",
         "priC": "#C5E8D2",
         "onpriC": "#102B1B",
-        "sec": "#1F688A",
+        "sec": "#00607D",
         "onsec": "#FFFFFF",
-        "sec2": "#8A5A12",
+        "sec2": "#86510D",
         "bdg": "#1F688A",
         "onbdg": "#FFFFFF",
         "info": "#1F688A",
@@ -8290,17 +8703,17 @@
       "colors": {
         "bg": "#F2F7FC",
         "surf": "#FFFFFF",
-        "surf2": "#E2ECF7",
+        "surf2": "#E5F1FF",
         "ink": "#10243B",
         "ink2": "#3E5570",
         "muted": "#6E8094",
-        "pri": "#0E66D4",
+        "pri": "#0067DA",
         "onpri": "#FFFFFF",
         "priC": "#D4E7FF",
         "onpriC": "#0B2547",
-        "sec": "#147A74",
+        "sec": "#2B7975",
         "onsec": "#FFFFFF",
-        "sec2": "#8F4A9E",
+        "sec2": "#94469F",
         "bdg": "#0E66D4",
         "onbdg": "#FFFFFF",
         "info": "#147A74",
@@ -8422,7 +8835,7 @@
         "ink": "#E8FFF0",
         "ink2": "#A9C7B6",
         "muted": "#859D93",
-        "pri": "#42FF68",
+        "pri": "#00F160",
         "onpri": "#07140A",
         "priC": "#1A572A",
         "onpriC": "#E8FFF0",
@@ -8433,7 +8846,7 @@
         "onbdg": "#07121C",
         "info": "#6EC6FF",
         "outv": "#6B7E9C",
-        "ok": "#42FF68",
+        "ok": "#00F160",
         "onok": "#000000",
         "err": "#FF6B72",
         "onerr": "#000000",
@@ -8663,18 +9076,18 @@
       "family": "METAL_JEWEL",
       "colors": {
         "bg": "#0B1121",
-        "surf": "#131D36",
-        "surf2": "#1F2E52",
-        "ink": "#F0F5FF",
+        "surf": "#161F3B",
+        "surf2": "#242D50",
+        "ink": "#E1F8FF",
         "ink2": "#B3C3E6",
         "muted": "#8B9ABA",
-        "pri": "#7FD4FF",
+        "pri": "#A5DCFF",
         "onpri": "#081426",
         "priC": "#1D4D7A",
         "onpriC": "#F0F5FF",
-        "sec": "#C0B0FF",
+        "sec": "#C5B8FF",
         "onsec": "#110D26",
-        "sec2": "#6CE6B8",
+        "sec2": "#5CDFA4",
         "bdg": "#7FD4FF",
         "onbdg": "#081426",
         "info": "#7FD4FF",
@@ -8846,7 +9259,7 @@
           "borderWidthDp": 2,
           "shadow": {
             "enabled": true,
-            "offsetXDp": 1,
+            "offsetXDp": 2,
             "offsetYDp": 2,
             "blurRadiusDp": 0,
             "color": "#00000073"
@@ -8911,17 +9324,17 @@
       "colors": {
         "bg": "#EDF1F7",
         "surf": "#F8FAFD",
-        "surf2": "#DEE5F0",
-        "ink": "#141B26",
+        "surf2": "#E1EAF8",
+        "ink": "#121926",
         "ink2": "#3E4B5E",
         "muted": "#6D7786",
-        "pri": "#095CC2",
+        "pri": "#005EC6",
         "onpri": "#FFFFFF",
         "priC": "#D1E5FF",
         "onpriC": "#092347",
-        "sec": "#3E5673",
+        "sec": "#3C5270",
         "onsec": "#FFFFFF",
-        "sec2": "#13706B",
+        "sec2": "#006E68",
         "bdg": "#095CC2",
         "onbdg": "#FFFFFF",
         "info": "#13706B",

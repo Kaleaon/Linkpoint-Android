@@ -17,7 +17,10 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.isOrbitalHudLayout
 import app.linkpoint.viewer.theme.opaqueContainerColors
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import app.linkpoint.viewer.ui.components.calibrateFrostedControlLook
 import app.linkpoint.viewer.ui.components.frostedPanelCompositeEnvelope
@@ -38,6 +41,9 @@ import app.linkpoint.viewer.ui.components.resolveOrbitalSwitchColors
 import app.linkpoint.viewer.ui.components.resolveThemedBorderSpec
 import app.linkpoint.viewer.ui.components.resolveThemedTabRowStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -2726,6 +2732,361 @@ class OrbitalHudFrostedContrastTest {
                         "${palette.key} Orbital outerRing effective contrast ${"%.2f".format(outerEffective)}:1 < ${"%.1f".format(minRatio)}:1 vs $label (highContrast=$highContrast)",
                         outerEffective >= minRatio - CONTRAST_EPSILON,
                     )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun frostedSurfaceTreatment_calibratesLinkpointTokensAndOutlinesAcrossAll64PalettesInAaAndHighContrast() {
+        assertEquals(64, Palettes.ALL.size)
+        val frostedPacks = listOf(
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.POLISHED,
+            LayoutPacks.ORBITAL,
+            LayoutPacks.PSP_XMB,
+        )
+        for (highContrast in listOf(false, true)) {
+            val textFloor = ColorContrast.textFloor(highContrast)
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            for (palette in Palettes.ALL) {
+                for (pack in frostedPacks) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, cs, extra, palette.effects, highContrast = highContrast)
+                    val spec = resolveFrostedSurfaceTreatment(
+                        resolvedContainer = look.cardSurface,
+                        isLight = extra.isLight,
+                        colorScheme = cs,
+                        rawContentColor = cs.onSurface,
+                        overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                        overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                        overlayBlendMode = look.paletteOverlayBlendMode,
+                        linkpointColors = extra,
+                        highContrast = highContrast,
+                    )
+                    val calibratedLp = requireNotNull(spec.linkpointColors) {
+                        "${palette.key}/${pack.key} must return calibrated LinkpointColors"
+                    }
+                    val envelope = spec.compositeEnvelope
+                    assertEquals(5, envelope.size)
+
+                    envelope.forEachIndexed { idx, bg ->
+                        val tag = "${palette.key}/${pack.key} (hc=$highContrast) env[$idx]"
+                        assertMinContrast("$tag outline", spec.outline, bg, chromeFloor)
+                        assertMinContrast("$tag outlineVariant", spec.outlineVariant, bg, chromeFloor)
+                        assertMinContrast("$tag LocalLinkpoint.ok", calibratedLp.ok, bg, textFloor)
+                        assertMinContrast("$tag LocalLinkpoint.warn", calibratedLp.warn, bg, textFloor)
+                        assertMinContrast("$tag LocalLinkpoint.info", calibratedLp.info, bg, textFloor)
+                        assertMinContrast("$tag LocalLinkpoint.mutedOnSurface", calibratedLp.mutedOnSurface, bg, textFloor)
+                        assertMinContrast("$tag LocalLinkpoint.mutedTabOnBackground", calibratedLp.mutedTabOnBackground, bg, textFloor)
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun frostedStatusBadgeCardAndTeleportMilestones_meetWcagAaAndHighContrastAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        for (highContrast in listOf(false, true)) {
+            val textFloor = ColorContrast.textFloor(highContrast)
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.LIQUID_GLASS, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.LIQUID_GLASS, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.LIQUID_GLASS, cs, extra, palette.effects, highContrast = highContrast)
+                val spec = resolveFrostedSurfaceTreatment(
+                    resolvedContainer = look.cardSurface,
+                    isLight = extra.isLight,
+                    colorScheme = cs,
+                    rawContentColor = cs.onSurface,
+                    overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified,
+                    overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f,
+                    overlayBlendMode = look.paletteOverlayBlendMode,
+                    linkpointColors = extra,
+                    highContrast = highContrast,
+                )
+                val calibratedLp = requireNotNull(spec.linkpointColors)
+                val envelope = spec.compositeEnvelope
+
+                for (tone in StatusBadgeTone.entries) {
+                    val expectedAlpha = when {
+                        highContrast -> 1f
+                        tone == StatusBadgeTone.NEUTRAL -> 0.35f
+                        else -> 0.16f
+                    }
+                    val badge = AccessibleControlsDefaults.resolveStatusBadgeColors(
+                        tone = tone,
+                        surface = cs.surface,
+                        surfaceVariant = cs.surfaceVariant,
+                        onSurface = spec.onSurface,
+                        onSurfaceVariant = spec.onSurfaceVariant,
+                        primary = spec.primary,
+                        error = spec.error,
+                        ok = calibratedLp.ok,
+                        warn = calibratedLp.warn,
+                        outlineVariant = spec.outlineVariant,
+                        highContrast = highContrast,
+                        backgroundEnvelope = envelope,
+                    )
+                    assertEquals(
+                        "${palette.key} badge $tone alpha (hc=$highContrast)",
+                        expectedAlpha,
+                        badge.containerColor.alpha,
+                        0.001f,
+                    )
+                    val badgeFillStops = if (highContrast) {
+                        listOf(badge.containerColor.copy(alpha = 1f))
+                    } else {
+                        envelope.map { ColorContrast.compositeOver(badge.containerColor, it) }
+                    }
+                    badgeFillStops.forEachIndexed { idx, bg ->
+                        val tag = "${palette.key} badge/$tone (hc=$highContrast) fill[$idx]"
+                        assertMinContrast("$tag text", badge.textTint, bg, textFloor)
+                        assertMinContrast("$tag icon", badge.iconTint, bg, chromeFloor)
+                        assertMinContrast("$tag border vs fill", badge.borderColor, bg, chromeFloor)
+                    }
+                    envelope.forEachIndexed { idx, bg ->
+                        assertMinContrast(
+                            "${palette.key} badge/$tone (hc=$highContrast) border vs env[$idx]",
+                            badge.borderColor,
+                            bg,
+                            chromeFloor,
+                        )
+                    }
+
+                    val card = AccessibleControlsDefaults.resolveStatusCardColors(
+                        tone = tone,
+                        parentSurface = cs.surfaceContainerHigh,
+                        surfaceVariant = cs.surfaceVariant,
+                        onSurface = spec.onSurface,
+                        onSurfaceVariant = spec.onSurfaceVariant,
+                        primary = spec.primary,
+                        error = spec.error,
+                        ok = calibratedLp.ok,
+                        warn = calibratedLp.warn,
+                        outlineVariant = spec.outlineVariant,
+                        highContrast = highContrast,
+                        backgroundEnvelope = envelope,
+                    )
+                    assertEquals(
+                        "${palette.key} card $tone alpha (hc=$highContrast)",
+                        expectedAlpha,
+                        card.containerColor.alpha,
+                        0.001f,
+                    )
+                    val cardFillStops = if (highContrast) {
+                        listOf(card.containerColor.copy(alpha = 1f))
+                    } else {
+                        envelope.map { ColorContrast.compositeOver(card.containerColor, it) }
+                    }
+                    cardFillStops.forEachIndexed { idx, bg ->
+                        val tag = "${palette.key} card/$tone (hc=$highContrast) fill[$idx]"
+                        assertMinContrast("$tag primaryText", card.primaryTextColor, bg, textFloor)
+                        assertMinContrast("$tag titleAccent", card.titleAccentColor, bg, textFloor)
+                        assertMinContrast("$tag secondaryText", card.secondaryTextColor, bg, textFloor)
+                        assertMinContrast("$tag icon", card.iconTint, bg, chromeFloor)
+                        assertMinContrast("$tag border vs fill", card.borderColor, bg, chromeFloor)
+                    }
+                    envelope.forEachIndexed { idx, bg ->
+                        assertMinContrast(
+                            "${palette.key} card/$tone (hc=$highContrast) border vs env[$idx]",
+                            card.borderColor,
+                            bg,
+                            chromeFloor,
+                        )
+                    }
+                }
+
+                for (reached in listOf(false, true)) {
+                    for (isFailed in listOf(false, true)) {
+                        val milestone = AccessibleControlsDefaults.resolveTeleportMilestoneColors(
+                            reached = reached,
+                            isFailed = isFailed,
+                            surface = cs.surface,
+                            surfaceVariant = cs.surfaceVariant,
+                            onSurface = spec.onSurface,
+                            onSurfaceVariant = spec.onSurfaceVariant,
+                            primary = spec.primary,
+                            error = spec.error,
+                            outlineVariant = spec.outlineVariant,
+                            highContrast = highContrast,
+                            backgroundEnvelope = envelope,
+                        )
+                        val expectedItemAlpha = when {
+                            !reached -> 0f
+                            highContrast -> 1f
+                            else -> 0.5f
+                        }
+                        assertEquals(
+                            "${palette.key} milestone reached=$reached failed=$isFailed alpha (hc=$highContrast)",
+                            expectedItemAlpha,
+                            milestone.itemBackground.alpha,
+                            0.005f,
+                        )
+                        val milestoneFillStops = when {
+                            !reached -> envelope
+                            highContrast -> listOf(milestone.itemBackground.copy(alpha = 1f))
+                            else -> envelope.map { ColorContrast.compositeOver(milestone.itemBackground, it) }
+                        }
+                        milestoneFillStops.forEachIndexed { idx, bg ->
+                            val tag = "${palette.key} milestone(reached=$reached,failed=$isFailed,hc=$highContrast) fill[$idx]"
+                            assertMinContrast("$tag text", milestone.textTint, bg, textFloor)
+                            assertMinContrast("$tag icon", milestone.iconTint, bg, chromeFloor)
+                            assertMinContrast("$tag border vs fill", milestone.borderColor, bg, chromeFloor)
+                        }
+                        envelope.forEachIndexed { idx, bg ->
+                            assertMinContrast(
+                                "${palette.key} milestone(reached=$reached,failed=$isFailed,hc=$highContrast) border vs env[$idx]",
+                                milestone.borderColor,
+                                bg,
+                                chromeFloor,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    @Test
+    fun orbitalFloaterBorderAndBeacon_meetChromeFloorAndStayDistinctAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        assertTrue(isOrbitalHudLayout(LayoutPacks.ORBITAL))
+        for (pack in LayoutPacks.ALL) {
+            if (pack != LayoutPacks.ORBITAL) {
+                assertFalse("${pack.key} must not match isOrbitalHudLayout", isOrbitalHudLayout(pack))
+            }
+        }
+
+        // Verify non-Orbital packs do not set isOrbitalHudChrome or orbitalBeaconColor.
+        val nonOrbitalPalette = Palettes.byKey("liquid_glass")
+        for (pack in listOf(LayoutPacks.LIQUID_GLASS, LayoutPacks.POLISHED, LayoutPacks.PSP_XMB, LayoutPacks.STARGATE, LayoutPacks.DEFAULT)) {
+            val scheme = buildLinkpointColorScheme(nonOrbitalPalette, pack)
+            val extra = buildLinkpointExtraColors(nonOrbitalPalette, pack)
+            val look = LookResolver.resolve(pack, scheme, extra)
+            val chrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
+            assertFalse("${pack.key} must not enable isOrbitalHudChrome", chrome.isOrbitalHudChrome)
+            assertEquals("${pack.key} must keep orbitalBeaconColor unspecified", Color.Unspecified, chrome.orbitalBeaconColor)
+        }
+
+        for (highContrast in listOf(false, true)) {
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            val textFloor = ColorContrast.textFloor(highContrast)
+            for (palette in Palettes.ALL) {
+                val scheme = buildLinkpointColorScheme(palette, LayoutPacks.ORBITAL)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.ORBITAL)
+                val look = LookResolver.resolve(
+                    layout = LayoutPacks.ORBITAL,
+                    colorScheme = scheme,
+                    extra = extra,
+                    highContrast = highContrast,
+                )
+                for (isShaded in listOf(false, true)) {
+                    val activeChrome = look.resolveFloaterChrome(isActive = true, isShaded = isShaded)
+                    val inactiveChrome = look.resolveFloaterChrome(isActive = false, isShaded = isShaded)
+                    val label = "${palette.key}(hc=$highContrast,shaded=$isShaded)"
+
+                    assertTrue("$label active must enable isOrbitalHudChrome", activeChrome.isOrbitalHudChrome)
+                    assertTrue("$label inactive must enable isOrbitalHudChrome", inactiveChrome.isOrbitalHudChrome)
+                    assertNotEquals(
+                        "$label active orbitalBeaconColor must be specified",
+                        Color.Unspecified,
+                        activeChrome.orbitalBeaconColor,
+                    )
+                    assertNotEquals(
+                        "$label inactive orbitalBeaconColor must be specified",
+                        Color.Unspecified,
+                        inactiveChrome.orbitalBeaconColor,
+                    )
+
+                    val activeBorderColor = (activeChrome.border?.brush as? SolidColor)?.value
+                    val inactiveBorderColor = (inactiveChrome.border?.brush as? SolidColor)?.value
+                    assertNotNull("$label active border must use SolidColor", activeBorderColor)
+                    assertNotNull("$label inactive border must use SolidColor", inactiveBorderColor)
+                    assertNotEquals(
+                        "$label active and inactive Orbital floater borders must be distinct",
+                        activeBorderColor,
+                        inactiveBorderColor,
+                    )
+
+                    val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
+                    val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
+                    val overlayBlendMode = if (look.paletteOverlayEnabled) look.paletteOverlayBlendMode else null
+                    val cardEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                        baseSurface = activeChrome.windowSurface,
+                        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                        highlight = extra.specularHighlight,
+                        isLight = extra.isLight,
+                        refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                        overlayColor = overlayColor,
+                        overlayOpacity = overlayOpacity,
+                        overlayBlendMode = overlayBlendMode,
+                        minTextContrast = textFloor,
+                    )
+                    val panelEnvelope = ColorContrast.frostedControlCompositeEnvelope(
+                        baseSurface = activeChrome.windowSurface,
+                        alpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
+                        highlight = extra.specularHighlight,
+                        isLight = extra.isLight,
+                        refractionStrength = ORBITAL_GLASS_REFRACTION,
+                        overlayColor = overlayColor,
+                        overlayOpacity = overlayOpacity,
+                        overlayBlendMode = overlayBlendMode,
+                        minTextContrast = textFloor,
+                    )
+                    val borderBackgrounds = listOf(activeChrome.windowSurface.copy(alpha = 1f)) + cardEnvelope + panelEnvelope
+
+                    for ((stateName, borderColor, chrome) in listOf(
+                        Triple("active", requireNotNull(activeBorderColor), activeChrome),
+                        Triple("inactive", requireNotNull(inactiveBorderColor), inactiveChrome),
+                    )) {
+                        borderBackgrounds.forEachIndexed { idx, bg ->
+                            assertMinContrast(
+                                "$label $stateName border vs windowBg[$idx]",
+                                borderColor,
+                                bg,
+                                chromeFloor,
+                            )
+                        }
+
+                        val opaqueTitleBg = ColorContrast.compositeOver(chrome.titleBarBackground, chrome.windowSurface)
+                        val opaqueTitleTint = chrome.titleBarBackground.copy(alpha = 1f)
+                        val beaconBackgrounds = buildList {
+                            add(opaqueTitleBg)
+                            add(opaqueTitleTint)
+                            if (!highContrast) {
+                                val frostedTitleAlpha = chrome.titleBarBackground.alpha.coerceIn(0.72f, 0.90f)
+                                addAll(
+                                    ColorContrast.frostedControlCompositeEnvelope(
+                                        baseSurface = opaqueTitleTint,
+                                        alpha = frostedTitleAlpha,
+                                        highlight = extra.specularHighlight,
+                                        isLight = extra.isLight,
+                                        refractionStrength = ColorContrast.LIQUID_GLASS_TOPBAR_REFRACTION,
+                                        overlayColor = overlayColor,
+                                        overlayOpacity = overlayOpacity,
+                                        overlayBlendMode = overlayBlendMode,
+                                        minTextContrast = textFloor,
+                                    ),
+                                )
+                                if (chrome.titleBarBackground.alpha < 0.999f) {
+                                    borderBackgrounds.forEach { bg ->
+                                        add(ColorContrast.compositeOver(chrome.titleBarBackground, bg))
+                                    }
+                                }
+                            }
+                        }
+                        beaconBackgrounds.forEachIndexed { idx, bg ->
+                            assertMinContrast(
+                                "$label $stateName orbitalBeaconColor vs titleBg[$idx]",
+                                chrome.orbitalBeaconColor,
+                                bg,
+                                chromeFloor,
+                            )
+                        }
+                    }
                 }
             }
         }

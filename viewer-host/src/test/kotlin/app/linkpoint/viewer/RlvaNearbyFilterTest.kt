@@ -5,6 +5,7 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.awaitState
 import app.linkpoint.core.mcp.BuiltInRoutines
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
@@ -29,6 +30,7 @@ import app.linkpoint.viewer.wear.handleWearSavedOutfit
 import com.google.android.gms.wearable.DataMap
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.buildJsonObject
@@ -46,6 +48,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import java.util.Collections
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -326,13 +329,17 @@ class RlvaNearbyFilterTest {
         host.saveCustomRoutine(wearRoutine)
         host.saveCustomRoutine(summaryRoutine)
 
-        val dispatched = mutableListOf<Pair<String, DataMap>>()
+        // The host wear collector publishes from its own scope when the privacy
+        // policy changes, so gateway callbacks arrive off the test thread.
+        val dispatched = Collections.synchronizedList(mutableListOf<Pair<String, DataMap>>())
+        val dispatchedVersion = MutableStateFlow(0)
         try {
             WearPresencePublisher.resetForTesting()
             WearCompanionPublisher.resetForTesting()
             WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
             WearPresencePublisher.dataGateway = WearableDataGateway { _, path, dataMap, _ ->
                 dispatched += path to dataMap
+                dispatchedVersion.update { it + 1 }
             }
             WearPresencePublisher.markWatchConnected()
 
@@ -340,6 +347,7 @@ class RlvaNearbyFilterTest {
             assertTrue(host.currentWearCompanionPrivacyPolicy().hideInventory)
 
             // 1. handleWearSavedOutfit must reject and republish empty outfits.
+            val beforeHandler = synchronized(dispatched) { dispatched.size }
             var outfitCallbackCalled = false
             val outfitHandled = handleWearSavedOutfit(
                 context = app,
@@ -350,16 +358,42 @@ class RlvaNearbyFilterTest {
             )
             assertFalse(outfitHandled)
             assertFalse(outfitCallbackCalled)
-            val publishedFromHandler = dispatched.filter { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
-            assertEquals(1, publishedFromHandler.size)
-            val emptySnapFromHandler = WearCompanionDataMapCodec.outfitsFromDataMap(publishedFromHandler.single().second)
-            assertTrue(emptySnapFromHandler.connected)
-            assertNull(emptySnapFromHandler.activeOutfitId)
-            assertNull(emptySnapFromHandler.activeOutfitTitle)
-            assertTrue(emptySnapFromHandler.outfits.isEmpty())
+            val _ = dispatchedVersion.awaitState(
+                timeoutMs = 3_000L,
+                what = "handler republishes empty outfits",
+            ) {
+                synchronized(dispatched) {
+                    dispatched.drop(beforeHandler)
+                        .any { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
+                }
+            }
+            // Applying @showinv=n makes the host wear collector proactively
+            // republish redacted (empty) outfits when the privacy policy
+            // changes, and the handler republishes again on rejection, so the
+            // exact count is timing-dependent. Every publish must be the
+            // empty, no-active-outfit snapshot: fail closed. A disconnected
+            // EMPTY publish (e.g. a still-draining collector from a previous
+            // host publishing into this static gateway) is also fail-closed,
+            // so `connected` is asserted only on the handler's own publish
+            // below, not on every publish in the window.
+            val publishedFromHandler = synchronized(dispatched) {
+                dispatched.filter { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
+            }
+            assertTrue(publishedFromHandler.isNotEmpty())
+            for ((_, dataMap) in publishedFromHandler) {
+                val emptySnapFromHandler = WearCompanionDataMapCodec.outfitsFromDataMap(dataMap)
+                assertNull(emptySnapFromHandler.activeOutfitId)
+                assertNull(emptySnapFromHandler.activeOutfitTitle)
+                assertTrue(emptySnapFromHandler.outfits.isEmpty())
+            }
+            val handlerPublish = synchronized(dispatched) {
+                dispatched.drop(beforeHandler)
+                    .last { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
+            }
+            assertTrue(WearCompanionDataMapCodec.outfitsFromDataMap(handlerPublish.second).connected)
 
             // 2. executeRemoteWearOutfit (triggerRemoteWearOutfit path) must reject and republish empty outfits.
-            dispatched.clear()
+            val beforeRemote = synchronized(dispatched) { dispatched.size }
             var remoteWearCalled = false
             val remoteExecuted = executeRemoteWearOutfit(
                 context = app,
@@ -373,11 +407,34 @@ class RlvaNearbyFilterTest {
             )
             assertFalse(remoteExecuted)
             assertFalse(remoteWearCalled)
-            val publishedFromRemote = dispatched.filter { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
-            assertEquals(1, publishedFromRemote.size)
-            val emptySnapFromRemote = WearCompanionDataMapCodec.outfitsFromDataMap(publishedFromRemote.single().second)
-            assertTrue(emptySnapFromRemote.connected)
-            assertTrue(emptySnapFromRemote.outfits.isEmpty())
+            val _ = dispatchedVersion.awaitState(
+                timeoutMs = 3_000L,
+                what = "remote wear outfit republishes empty outfits",
+            ) {
+                synchronized(dispatched) {
+                    dispatched.drop(beforeRemote)
+                        .any { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
+                }
+            }
+            // As above, a late collector republish may join the handler's own
+            // republish; every published snapshot must stay empty/redacted,
+            // and `connected` is scoped to this handler's own (last new)
+            // publish rather than every static-gateway publish in the window.
+            val publishedFromRemote = synchronized(dispatched) {
+                dispatched.filter { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
+            }
+            assertTrue(publishedFromRemote.isNotEmpty())
+            for ((_, dataMap) in publishedFromRemote) {
+                val emptySnapFromRemote = WearCompanionDataMapCodec.outfitsFromDataMap(dataMap)
+                assertNull(emptySnapFromRemote.activeOutfitId)
+                assertNull(emptySnapFromRemote.activeOutfitTitle)
+                assertTrue(emptySnapFromRemote.outfits.isEmpty())
+            }
+            val remotePublish = synchronized(dispatched) {
+                dispatched.drop(beforeRemote)
+                    .last { it.first == WearDataLayerPaths.OUTFITS_SAVED_DATA_PATH }
+            }
+            assertTrue(WearCompanionDataMapCodec.outfitsFromDataMap(remotePublish.second).connected)
 
             // 3. handleWearRunQuickRoutine must block inventory-touching routines but allow non-inventory routines.
             val startedRoutineIds = mutableListOf<String>()

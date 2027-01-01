@@ -1,5 +1,6 @@
 package app.linkpoint.core.image
 
+import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.scene.FaceAppearance
 import kotlinx.coroutines.Deferred
 import java.util.UUID
@@ -129,6 +130,8 @@ object TextureEviction {
      * - [TexturePixelFormat.RGBA8]: 4.0 B/px
      * - [TexturePixelFormat.RG8]: 2.0 B/px
      * - [TexturePixelFormat.ASTC_4X4]: 1.0 B/px (16 bytes per 4x4 block)
+     * - [TexturePixelFormat.ASTC_6X6]: ~0.44 B/px (16 bytes per 6x6 block)
+     * - [TexturePixelFormat.ASTC_8X8]: 0.25 B/px (16 bytes per 8x8 block)
      * - [TexturePixelFormat.ETC2_EAC_RGBA8]: 1.0 B/px (16 bytes per 4x4 block)
      * - [TexturePixelFormat.ETC2_RGB8]: 0.5 B/px (8 bytes per 4x4 block)
      */
@@ -458,22 +461,31 @@ fun TextureFetcher.evictTextures(ids: Collection<UUID>): Int {
                 val _ = candidateDims.add(requestedDim)
             }
         }
-        inFlightRaw.remove(id)?.let { d ->
-            if (!d.isCompleted) jobsToCancel.add(d)
+        inFlightRaw.remove(id)?.let { entry ->
+            if (!entry.deferred.isCompleted) jobsToCancel.add(entry.deferred)
         }
         synchronized(rawMemLock) {
             val _ = rawMemLru.remove(id)
+            val _ = rawPartialMemLru.remove(id)
         }
         val _ = diskKeysToRemove.add(cacheKeyFor(id))
+        val _ = diskKeysToRemove.add(DiskByteCache.partialKey(id, "texture"))
         compressedDiskKeysByTexture.remove(id)?.let { tracked ->
             val _ = diskKeysToRemove.addAll(tracked)
         }
         if (diskCache != null) {
+            val tierTags = if (profile.hasAdaptiveDiffuseTiers) listOf("", "hp", "dp") else listOf("")
             for (usage in TextureUsage.entries) {
                 if (!profile.isEnabled && !usage.isTangentNormalMap) continue
                 for (dim in candidateDims) {
-                    val _ = diskKeysToRemove.add(formatCompressedCacheKey(id, dim, isPreview = false, profile = profile, usage = usage))
-                    val _ = diskKeysToRemove.add(formatCompressedCacheKey(id, dim, isPreview = true, profile = profile, usage = usage))
+                    for (tierTag in tierTags) {
+                        val _ = diskKeysToRemove.add(
+                            formatCompressedCacheKey(id, dim, isPreview = false, profile = profile, usage = usage, tierTag = tierTag),
+                        )
+                        val _ = diskKeysToRemove.add(
+                            formatCompressedCacheKey(id, dim, isPreview = true, profile = profile, usage = usage, tierTag = tierTag),
+                        )
+                    }
                 }
             }
         }
@@ -494,8 +506,9 @@ internal fun TextureFetcher.formatAndTrackCompressedCacheKey(
     isPreview: Boolean,
     profile: TextureCompressionProfile,
     usage: TextureUsage = TextureUsage.LINEAR_DATA,
+    tierTag: String = "",
 ): String {
-    val key = formatCompressedCacheKey(id, targetMaxDimension, isPreview, profile, usage)
+    val key = formatCompressedCacheKey(id, targetMaxDimension, isPreview, profile, usage, tierTag)
     if (diskCache != null) {
         val _ = compressedDiskKeysByTexture.computeIfAbsent(id) { ConcurrentHashMap.newKeySet() }.add(key)
     }
@@ -508,7 +521,9 @@ internal fun formatCompressedCacheKey(
     isPreview: Boolean,
     profile: TextureCompressionProfile,
     usage: TextureUsage,
+    tierTag: String = "",
 ): String {
     val kind = if (isPreview) "texcm" else "texc"
-    return "${kind}_${CompressedTextureCacheCodec.CACHE_VERSION_TAG}_${usage.cacheTag}_${id}_${targetMaxDimension}_${profile.cacheKeySuffix}"
+    val suffix = if (tierTag.isEmpty()) profile.cacheKeySuffix else "${profile.cacheKeySuffix}_$tierTag"
+    return "${kind}_${CompressedTextureCacheCodec.CACHE_VERSION_TAG}_${usage.cacheTag}_${id}_${targetMaxDimension}_$suffix"
 }

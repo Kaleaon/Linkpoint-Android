@@ -4,6 +4,8 @@ import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.util.XmlSupport
+import org.w3c.dom.Document
+import org.w3c.dom.Element
 import java.io.InputStream
 import java.io.OutputStream
 import java.util.Locale
@@ -35,6 +37,10 @@ data class IarArchiveItem(
     val everyoneMask: Long = 0L,
     val nextOwnerMask: Long = InventoryPermissions.PERM_ALL,
     val path: String = "",
+    val flags: Int = 0,
+    val creationDate: Int = 0,
+    val saleType: Int = 0,
+    val salePrice: Int = 0,
 )
 
 /** Raw asset payload stored under `assets/` inside an OpenSim `.iar` inventory archive. */
@@ -88,6 +94,40 @@ data class IarInspectResult(
     fun childFolders(folderId: UUID): List<IarArchiveFolder> = folders
         .filter { it.parentId == folderId }
         .sortedBy { it.name.lowercase(Locale.ROOT) }
+
+    /**
+     * Returns the recursive item count (direct items plus items in all descendant folders)
+     * for every folder in [folders], matching [LocalGridServer.importParsedIar] inclusion
+     * semantics while guarding against cyclic [IarArchiveFolder.parentId] references.
+     */
+    fun subtreeItemCounts(): Map<UUID, Int> {
+        if (folders.isEmpty()) return emptyMap()
+        val childrenByParent = HashMap<UUID, MutableList<UUID>>()
+        for (folder in folders) {
+            val parentId = folder.parentId ?: continue
+            childrenByParent.getOrPut(parentId) { ArrayList() }.add(folder.id)
+        }
+        val directCounts = items.groupingBy { it.parentFolderId }.eachCount()
+        val counts = LinkedHashMap<UUID, Int>(folders.size)
+        val visited = HashSet<UUID>()
+        val queue = ArrayDeque<UUID>()
+        for (folder in folders) {
+            if (folder.id in counts) continue
+            visited.clear()
+            queue.clear()
+            queue.add(folder.id)
+            var total = 0
+            while (queue.isNotEmpty()) {
+                val current = queue.removeFirst()
+                if (visited.add(current)) {
+                    total += directCounts[current] ?: 0
+                    childrenByParent[current]?.forEach { childId -> queue.add(childId) }
+                }
+            }
+            counts[folder.id] = total
+        }
+        return counts
+    }
 }
 
 /** Summary returned when importing an `.iar` archive into [LocalGridServer]. */
@@ -156,14 +196,12 @@ data class IarReadLimits(
 object LocalGridIarCodec {
     const val MAX_ENTRY_BYTES: Long = 16L * 1024L * 1024L
     const val MAX_TOTAL_DECOMPRESSED_BYTES: Long = 64L * 1024L * 1024L
+    const val MAX_EXTENDED_HEADER_BYTES: Long = OpenSimTarArchive.DEFAULT_MAX_EXTENDED_HEADER_BYTES
     const val MAX_TAR_ENTRIES: Int = 10_000
     const val MAX_IMPORT_FOLDERS: Int = 2_048
     const val MAX_IMPORT_ITEMS: Int = 8_192
 
-    private val ARCHIVE_VERSION_REGEX =
-        Regex("""<archive\b[^>]*major_version="(\d+)"[^>]*minor_version="(\d+)"""")
-    private val DATETIME_REGEX = Regex("""<datetime>(\d+)</datetime>""")
-    private val CREATOR_REGEX = Regex("""<creator>([^<]+)</creator>""")
+    private val ZERO_UUID = UUID(0L, 0L)
     private val UUID_SUFFIX_REGEX =
         Regex("""^(.+?)__([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})$""")
     private val ASSET_PREFIX_UUID_REGEX =
@@ -222,6 +260,7 @@ object LocalGridIarCodec {
             return parentId
         }
 
+        val effectiveMaxExtendedHeaderBytes = minOf(MAX_EXTENDED_HEADER_BYTES, limits.maxEntryBytes)
         OpenSimTarArchive.forEachGzipEntry(
             input = input,
             maxEntries = limits.maxEntries,
@@ -243,6 +282,14 @@ object LocalGridIarCodec {
                 )
             },
             onMalformedPath = ::IarMalformedPathException,
+            maxExtendedHeaderBytes = effectiveMaxExtendedHeaderBytes,
+            onMaxExtendedHeaderBytesExceeded = { maxBytes ->
+                IarLimitExceededException(
+                    limitType = IarLimitType.MAX_ENTRY_BYTES,
+                    limitValue = maxBytes,
+                    message = "IAR archive extended header exceeds maximum size ($maxBytes bytes)",
+                )
+            },
         ) { entry ->
             val entryName = entry.name
             if (entry.size > limits.maxEntryBytes) {
@@ -278,16 +325,16 @@ object LocalGridIarCodec {
 
             when {
                 isArchiveXml && data.isNotEmpty() -> {
-                    val xml = XmlSupport.decodeXmlBytes(data)
-                    ARCHIVE_VERSION_REGEX.find(xml)?.let { match ->
-                        majorVersion = match.groupValues[1].toIntOrNull() ?: majorVersion
-                        minorVersion = match.groupValues[2].toIntOrNull() ?: minorVersion
-                    }
-                    DATETIME_REGEX.find(xml)?.groupValues?.get(1)?.toLongOrNull()?.let {
-                        createdAtEpochSec = it
-                    }
-                    CREATOR_REGEX.find(xml)?.groupValues?.get(1)?.trim()?.takeIf { it.isNotEmpty() }?.let {
-                        creatorName = it
+                    val doc = parseSafeXml(data, entryName)
+                    val root = doc.documentElement
+                    if (root != null) {
+                        root.getAttribute("major_version").trim().toIntOrNull()?.let { majorVersion = it }
+                        root.getAttribute("minor_version").trim().toIntOrNull()?.let { minorVersion = it }
+                        val creationInfo = XmlSupport.firstChildByTag(root, "creation_info")
+                        (XmlSupport.firstChildByTag(creationInfo, "datetime") ?: XmlSupport.firstChildByTag(root, "datetime"))
+                            ?.textContent?.trim()?.toLongOrNull()?.let { createdAtEpochSec = it }
+                        (XmlSupport.firstChildByTag(creationInfo, "creator") ?: XmlSupport.firstChildByTag(root, "creator"))
+                            ?.textContent?.trim()?.takeIf { it.isNotEmpty() }?.let { creatorName = it }
                     }
                 }
 
@@ -307,9 +354,8 @@ object LocalGridIarCodec {
                         rootFolderId
                     }
                     val fileBase = parts.lastOrNull()?.removeSuffix(".xml") ?: "item"
-                    val xml = if (data.isNotEmpty()) XmlSupport.decodeXmlBytes(data) else ""
                     items += parseInventoryItemXml(
-                        xml = xml,
+                        data = data,
                         fallbackFileBase = fileBase,
                         parentFolderId = parentFolderId,
                         entryPath = entryName,
@@ -418,6 +464,10 @@ object LocalGridIarCodec {
                 append("<GroupPermissions>${item.groupMask}</GroupPermissions>")
                 append("<EveryOnePermissions>${item.everyoneMask}</EveryOnePermissions>")
                 append("<NextPermissions>${item.nextOwnerMask}</NextPermissions>")
+                append("<Flags>${item.flags.toLong() and 0xFFFFFFFFL}</Flags>")
+                append("<CreationDate>${item.creationDate}</CreationDate>")
+                append("<SaleType>${item.saleType}</SaleType>")
+                append("<SalePrice>${item.salePrice}</SalePrice>")
                 append("</InventoryItem>")
             }
             tar.add(filePath, itemXml.toByteArray(Charsets.UTF_8))
@@ -452,6 +502,7 @@ object LocalGridIarCodec {
         invType = item.invType,
         description = item.description,
         assetId = item.assetId,
+        flags = item.flags,
         creatorId = item.creatorId.takeIf { it != UUID(0L, 0L) } ?: ownerId,
         ownerId = ownerId,
         baseMask = item.baseMask,
@@ -459,6 +510,9 @@ object LocalGridIarCodec {
         groupMask = item.groupMask,
         everyoneMask = item.everyoneMask,
         nextOwnerMask = item.nextOwnerMask,
+        saleType = item.saleType,
+        salePrice = item.salePrice,
+        creationDate = item.creationDate,
     )
 
     internal fun validateAndNormalizeEntryPath(rawPath: String): String = OpenSimTarArchive.validateAndNormalizeEntryPath(
@@ -468,28 +522,39 @@ object LocalGridIarCodec {
     )
 
     private fun parseInventoryItemXml(
-        xml: String,
+        data: ByteArray,
         fallbackFileBase: String,
         parentFolderId: UUID,
         entryPath: String,
     ): IarArchiveItem {
         val (fallbackName, fallbackId) = parseNamedUuid(fallbackFileBase)
-        val itemId = extractXmlUuid(xml, "ID")
-            ?: extractXmlUuid(xml, "ItemID")
+        val root = if (data.isNotEmpty()) parseSafeXml(data, entryPath).documentElement else null
+        val itemEl = root?.let { el ->
+            if (el.tagName == "InventoryItem") el else XmlSupport.firstChildByTag(el, "InventoryItem") ?: el
+        }
+        val itemId = extractXmlUuid(itemEl, "ID")
+            ?: extractXmlUuid(itemEl, "ItemID")
             ?: fallbackId
             ?: UUID.nameUUIDFromBytes("iar-item:$entryPath".toByteArray(Charsets.UTF_8))
-        val name = extractXmlTag(xml, "Name")?.takeIf { it.isNotBlank() } ?: fallbackName.ifBlank { fallbackFileBase }
-        val description = extractXmlTag(xml, "Description").orEmpty()
-        val assetId = extractXmlUuid(xml, "AssetID")
-        val assetType = extractXmlTag(xml, "AssetType")?.toIntOrNull() ?: 0
-        val invType = extractXmlTag(xml, "InvType")?.toIntOrNull() ?: assetType
-        val creatorId = extractXmlUuid(xml, "CreatorID") ?: UUID(0L, 0L)
-        val ownerId = extractXmlUuid(xml, "Owner") ?: UUID(0L, 0L)
-        val baseMask = extractXmlTag(xml, "BasePermissions")?.toLongOrNull() ?: InventoryPermissions.PERM_ALL
-        val ownerMask = extractXmlTag(xml, "CurrentPermissions")?.toLongOrNull() ?: InventoryPermissions.PERM_ALL
-        val groupMask = extractXmlTag(xml, "GroupPermissions")?.toLongOrNull() ?: 0L
-        val everyoneMask = extractXmlTag(xml, "EveryOnePermissions")?.toLongOrNull() ?: 0L
-        val nextOwnerMask = extractXmlTag(xml, "NextPermissions")?.toLongOrNull() ?: InventoryPermissions.PERM_ALL
+        val name = extractXmlTag(itemEl, "Name")?.takeIf { it.isNotBlank() } ?: fallbackName.ifBlank { fallbackFileBase }
+        val description = extractXmlTag(itemEl, "Description").orEmpty()
+        val assetId = extractXmlUuid(itemEl, "AssetID")
+        val assetType = extractXmlTag(itemEl, "AssetType")?.toIntOrNull() ?: 0
+        val invType = extractXmlTag(itemEl, "InvType")?.toIntOrNull() ?: assetType
+        val creatorId = extractXmlUuid(itemEl, "CreatorID")?.takeIf { it != ZERO_UUID }
+            ?: extractXmlUuid(itemEl, "CreatorUUID")?.takeIf { it != ZERO_UUID }
+            ?: extractXmlUuid(itemEl, "CreatorId")?.takeIf { it != ZERO_UUID }
+            ?: ZERO_UUID
+        val ownerId = extractXmlUuid(itemEl, "Owner") ?: ZERO_UUID
+        val baseMask = extractXmlTag(itemEl, "BasePermissions")?.toLongOrNull() ?: InventoryPermissions.PERM_ALL
+        val ownerMask = extractXmlTag(itemEl, "CurrentPermissions")?.toLongOrNull() ?: InventoryPermissions.PERM_ALL
+        val groupMask = extractXmlTag(itemEl, "GroupPermissions")?.toLongOrNull() ?: 0L
+        val everyoneMask = extractXmlTag(itemEl, "EveryOnePermissions")?.toLongOrNull() ?: 0L
+        val nextOwnerMask = extractXmlTag(itemEl, "NextPermissions")?.toLongOrNull() ?: InventoryPermissions.PERM_ALL
+        val flags = extractXmlTag(itemEl, "Flags")?.toLongOrNull()?.toInt() ?: 0
+        val creationDate = extractXmlTag(itemEl, "CreationDate")?.toIntOrNull() ?: 0
+        val saleType = extractXmlTag(itemEl, "SaleType")?.toIntOrNull() ?: 0
+        val salePrice = extractXmlTag(itemEl, "SalePrice")?.toIntOrNull() ?: 0
 
         return IarArchiveItem(
             id = itemId,
@@ -507,7 +572,17 @@ object LocalGridIarCodec {
             everyoneMask = everyoneMask,
             nextOwnerMask = nextOwnerMask,
             path = entryPath,
+            flags = flags,
+            creationDate = creationDate,
+            saleType = saleType,
+            salePrice = salePrice,
         )
+    }
+
+    private fun parseSafeXml(data: ByteArray, entryName: String): Document = try {
+        XmlSupport.parseDocument(data)
+    } catch (e: Exception) {
+        throw IllegalArgumentException("Invalid or unsafe XML in IAR entry '$entryName': ${e.message}", e)
     }
 
     private fun parseNamedUuid(segment: String): Pair<String, UUID?> {
@@ -518,17 +593,13 @@ object LocalGridIarCodec {
         return segment to null
     }
 
-    private fun extractXmlTag(xml: String, tag: String): String? {
-        val regex = Regex("""<$tag>([^<]*)</$tag>""")
-        return regex.find(xml)?.groupValues?.get(1)?.let(::unescapeXml)?.trim()
-    }
+    private fun extractXmlTag(parent: Element?, tag: String): String? = XmlSupport.firstChildByTag(parent, tag)?.textContent?.trim()
 
-    private fun extractXmlUuid(xml: String, tag: String): UUID? {
-        val nested = Regex("""<$tag>\s*<Guid>([^<]+)</Guid>\s*</$tag>""", RegexOption.DOT_MATCHES_ALL)
-            .find(xml)?.groupValues?.get(1)?.trim()
-        if (nested != null) return OpenSimTarArchive.parseUuidOrNull(nested)
-        val direct = extractXmlTag(xml, tag) ?: return null
-        return OpenSimTarArchive.parseUuidOrNull(direct)
+    private fun extractXmlUuid(parent: Element?, tag: String): UUID? {
+        val wrapper = XmlSupport.firstChildByTag(parent, tag) ?: return null
+        XmlSupport.firstChildByTag(wrapper, "Guid")?.textContent?.let(OpenSimTarArchive::parseUuidOrNull)?.let { return it }
+        XmlSupport.firstChildByTag(wrapper, "UUID")?.textContent?.let(OpenSimTarArchive::parseUuidOrNull)?.let { return it }
+        return OpenSimTarArchive.parseUuidOrNull(wrapper.textContent.orEmpty())
     }
 
     private fun inferAssetTypeFromFileSuffix(suffix: String): Int = when {
@@ -561,17 +632,7 @@ object LocalGridIarCodec {
         else -> "asset.bin"
     }
 
-    private fun escapeXml(value: String): String = value
-        .replace("&", "&amp;")
-        .replace("<", "&lt;")
-        .replace(">", "&gt;")
-        .replace("\"", "&quot;")
-
-    private fun unescapeXml(value: String): String = value
-        .replace("&quot;", "\"")
-        .replace("&gt;", ">")
-        .replace("&lt;", "<")
-        .replace("&amp;", "&")
+    private fun escapeXml(value: String): String = XmlSupport.escapeXml(value, escapeQuotes = true)
 
     private fun sanitizeFileName(value: String): String = value
         .trim()

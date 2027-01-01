@@ -48,6 +48,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalFrostedCompositeEnvelope
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -439,10 +440,16 @@ fun FrostedSurfaceContentTheme(
         return
     }
     val look = LocalLinkpointLook.current
+    val lp = LocalLinkpoint.current
     val calibratedLook = calibrateFrostedControlLook(
         look = look,
         frostedSpec = frostedSpec,
         colorScheme = colorScheme,
+    )
+    val calibratedLp = frostedSpec.linkpointColors ?: calibrateFrostedLinkpointColors(
+        linkpointColors = lp,
+        compositeEnvelope = frostedSpec.compositeEnvelope,
+        minTextContrast = look.textFloor,
     )
     val needsColorSchemeOverride =
         frostedSpec.onSurface != colorScheme.onSurface ||
@@ -450,8 +457,9 @@ fun FrostedSurfaceContentTheme(
             frostedSpec.primary != colorScheme.primary ||
             frostedSpec.secondary != colorScheme.secondary ||
             frostedSpec.tertiary != colorScheme.tertiary ||
-            frostedSpec.error != colorScheme.error
-    val needsLookOverride = calibratedLook != look
+            frostedSpec.error != colorScheme.error ||
+            frostedSpec.outline != colorScheme.outline ||
+            frostedSpec.outlineVariant != colorScheme.outlineVariant
 
     if (needsColorSchemeOverride) {
         val calibratedColorScheme = colorScheme.copy(
@@ -461,21 +469,27 @@ fun FrostedSurfaceContentTheme(
             error = frostedSpec.error,
             onSurface = frostedSpec.onSurface,
             onSurfaceVariant = frostedSpec.onSurfaceVariant,
+            outline = frostedSpec.outline,
+            outlineVariant = frostedSpec.outlineVariant,
         )
         MaterialTheme(colorScheme = calibratedColorScheme) {
             CompositionLocalProvider(
                 LocalLinkpointColorScheme provides calibratedColorScheme,
                 LocalLinkpointLook provides calibratedLook,
+                LocalLinkpoint provides calibratedLp,
+                LocalFrostedCompositeEnvelope provides frostedSpec.compositeEnvelope,
             ) {
                 content()
             }
         }
-    } else if (needsLookOverride) {
-        CompositionLocalProvider(LocalLinkpointLook provides calibratedLook) {
+    } else {
+        CompositionLocalProvider(
+            LocalLinkpointLook provides calibratedLook,
+            LocalLinkpoint provides calibratedLp,
+            LocalFrostedCompositeEnvelope provides frostedSpec.compositeEnvelope,
+        ) {
             content()
         }
-    } else {
-        content()
     }
 }
 
@@ -528,6 +542,8 @@ fun FrostedBackdropScope(
         refractionStrength = refractionStrength,
         minTextContrast = look.textFloor,
         minChromeContrast = look.chromeFloor,
+        linkpointColors = lp,
+        highContrast = look.highContrast,
     )
     FrostedSurfaceContentTheme(frostedSpec = frostedSpec, colorScheme = cs) {
         CompositionLocalProvider(
@@ -651,30 +667,47 @@ private fun Modifier.themedViewportOverlayTacticalFrame(
     cornerGeometry: ResolvedSurfaceCornerGeometry,
     highContrast: Boolean,
 ): Modifier {
-    if (!shouldUseStargateViewportOverlayTacticalFrame(
+    val effectiveHighContrast = highContrast || look.highContrast
+    if (shouldUseStargateViewportOverlayTacticalFrame(
             look = look,
             role = role,
             allowTacticalFrame = allowTacticalFrame,
             containerColor = containerColor,
         )
     ) {
-        return this
+        return stargateTacticalFrameForSurface(
+            accentColor = colorScheme.primary,
+            containerColor = containerColor,
+            colorScheme = colorScheme,
+            chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
+            strokeWidth = if (effectiveHighContrast) 2.dp else 1.5.dp,
+            showChevronNotches = showTacticalChevronNotches,
+            cornerRadii = resolveStargateChromeCornerRadii(
+                cornerRadii = cornerGeometry.asymmetricCornerRadii,
+                cornerRadius = cornerGeometry.effectiveCornerRadius,
+                bottomCornerRadius = cornerGeometry.effectiveBottomCornerRadius,
+            ),
+            highContrast = effectiveHighContrast,
+        )
     }
-    val effectiveHighContrast = highContrast || look.highContrast
-    return stargateTacticalFrameForSurface(
-        accentColor = colorScheme.primary,
-        containerColor = containerColor,
-        colorScheme = colorScheme,
-        chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
-        strokeWidth = if (effectiveHighContrast) 2.dp else 1.5.dp,
-        showChevronNotches = showTacticalChevronNotches,
-        cornerRadii = resolveStargateChromeCornerRadii(
-            cornerRadii = cornerGeometry.asymmetricCornerRadii,
-            cornerRadius = cornerGeometry.effectiveCornerRadius,
-            bottomCornerRadius = cornerGeometry.effectiveBottomCornerRadius,
-        ),
-        highContrast = effectiveHighContrast,
-    )
+    if (shouldUsePipBoyViewportOverlayBrackets(
+            look = look,
+            role = role,
+            allowTacticalFrame = allowTacticalFrame,
+            containerColor = containerColor,
+        )
+    ) {
+        return pipBoyCornerBrackets(
+            color = resolvePipBoyTacticalAccentColor(
+                accentColor = colorScheme.primary,
+                surfaceBackground = containerColor,
+                highContrast = effectiveHighContrast,
+            ),
+            armLength = 8.dp,
+            strokeWidth = if (effectiveHighContrast) 2.dp else 1.5.dp,
+        )
+    }
+    return this
 }
 
 /**
@@ -895,6 +928,8 @@ fun ThemedSurface(
             overlayBlendMode = look.paletteOverlayBlendMode,
             minTextContrast = look.textFloor,
             minChromeContrast = look.chromeFloor,
+            linkpointColors = lp,
+            highContrast = look.highContrast,
         )
     } else {
         null
@@ -1397,6 +1432,8 @@ fun ThemedCard(
             overlayBlendMode = look.paletteOverlayBlendMode,
             minTextContrast = look.textFloor,
             minChromeContrast = look.chromeFloor,
+            linkpointColors = lp,
+            highContrast = look.highContrast,
         )
     } else {
         null
@@ -1763,6 +1800,8 @@ fun ThemedClickableSurface(
             overlayBlendMode = look.paletteOverlayBlendMode,
             minTextContrast = look.textFloor,
             minChromeContrast = look.chromeFloor,
+            linkpointColors = lp,
+            highContrast = look.highContrast,
         )
     } else {
         null

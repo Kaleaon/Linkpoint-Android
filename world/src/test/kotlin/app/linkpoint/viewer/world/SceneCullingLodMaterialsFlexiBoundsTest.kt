@@ -1,9 +1,12 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FlexibleParams
+import app.linkpoint.core.scene.FoliageMeshGenerator
 import app.linkpoint.core.scene.MeshLod
 import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.PrimParams
@@ -11,11 +14,16 @@ import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SculptInfo
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.SharedGeometryKey
+import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.SharedSceneCuller
+import app.linkpoint.viewer.world.shared.SharedWorldPickingSupport
 import com.google.android.filament.Box
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -165,7 +173,7 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
         val hudLod = resolveWorldMeshLod(0f, radius, lodFactor, preferredLod = null)
         assertEquals(MeshLod.selectLodName(0f, radius, lodFactor), hudLod)
 
-        // Verify source wiring in WorldRenderer and HudRenderer.
+        // Verify source wiring in BaseWorldRenderEngine, WorldRenderer, HudRenderer, and GlesWorldRenderer.
         val worldRendererSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "WorldRenderer.facesFor must accept optional lodOverride: String? = null",
@@ -175,11 +183,119 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
             "WorldRenderer.syncObjects must pass lodOverride = meshLod into facesFor",
             worldRendererSrc.contains("facesFor(o, dist, lodOverride = meshLod)"),
         )
-        val hudRendererSrc = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue(
             "HudRenderer must keep its existing facesFor(p.obj, 0f) call",
-            hudRendererSrc.contains("host.facesFor(p.obj, 0f)"),
+            worldRendererSrc.contains("host.facesFor(p.obj, 0f)"),
         )
+        assertTrue(
+            "BaseWorldRenderEngine must wire pickingSupport with effectiveLodFactor()",
+            worldRendererSrc.contains("lodFactorProvider = { effectiveLodFactor() }"),
+        )
+        assertTrue(
+            "WorldRenderer must implement effectiveLodFactor() using currentBudget.lodScaleMultiplier and deviceTier",
+            worldRendererSrc.contains("override fun effectiveLodFactor(): Float = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)"),
+        )
+        assertTrue(
+            "WorldRenderer water prim sync must pass effectiveLodFactor() to waterPrimSyncCache.reconcile",
+            worldRendererSrc.contains("lodFactor = effectiveLodFactor()"),
+        )
+        val glesWorldSrc = loadPackage("world", "app.linkpoint.viewer.world.gles")
+        assertTrue(
+            "GlesWorldRenderer must implement effectiveLodFactor() using currentBudget.lodScaleMultiplier and deviceTier",
+            glesWorldSrc.contains("override fun effectiveLodFactor(): Float = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)"),
+        )
+        assertTrue(
+            "GlesWorldRenderer water prim sync must pass effectiveLodFactor() to waterPrimSyncCache.reconcile",
+            glesWorldSrc.contains("lodFactor = effectiveLodFactor()"),
+        )
+    }
+
+    @Test
+    fun pickingSupportUsesGovernorScaledLodForMeshRequestsAndFoliageCacheKeys() {
+        val fullBudget = AdaptiveFrameGovernor.previewBudgetSnapshot(AdaptiveFrameGovernor.BudgetTier.FULL)
+        val balancedBudget = AdaptiveFrameGovernor.previewBudgetSnapshot(AdaptiveFrameGovernor.BudgetTier.BALANCED)
+        val conserveBudget = AdaptiveFrameGovernor.previewBudgetSnapshot(AdaptiveFrameGovernor.BudgetTier.CONSERVE)
+        assertEquals(1.0f, fullBudget.lodScaleMultiplier, 1e-5f)
+        assertEquals(0.84f, balancedBudget.lodScaleMultiplier, 1e-5f)
+        assertEquals(0.68f, conserveBudget.lodScaleMultiplier, 1e-5f)
+        assertEquals(0.25f, effectiveWorldLodFactor(1.0f, 0.0f), 1e-5f)
+        assertEquals(0.25f, effectiveWorldLodFactor(0.2f, 0.68f), 1e-5f)
+
+        val scene = SceneStore()
+        val pool = SharedRenderResourcePool()
+        val meshAssetId = UUID.randomUUID()
+        val meshObj = SimObject(
+            localId = 301L,
+            fullId = UUID(0L, 301L),
+            parentId = 0L,
+            pcode = PCode.PRIM,
+            position = Vec3(100f, 100f, 25f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(4f, 4f, 2f),
+            params = PrimParams(),
+            sculpt = SculptInfo(meshAssetId, 5),
+        )
+        val treeObj = SimObject(
+            localId = 302L,
+            fullId = UUID(0L, 302L),
+            parentId = 0L,
+            pcode = PCode.TREE,
+            position = Vec3(100f, 100f, 25f),
+            rotation = Quat.IDENTITY,
+            scale = Vec3(4f, 4f, 2f),
+            params = PrimParams(),
+            treeSpecies = 0,
+        )
+        scene.putForTest(meshObj)
+        scene.putForTest(treeObj)
+
+        var activeBudget = fullBudget
+        val rawLodFactor = 1.0f
+        val peekedLods = ArrayList<String?>()
+        val requestedLods = ArrayList<String>()
+        val pickingSupport = SharedWorldPickingSupport(
+            scene = scene,
+            sharedPool = pool,
+            lodFactorProvider = { effectiveWorldLodFactor(rawLodFactor, activeBudget.lodScaleMultiplier) },
+            peekMesh = { _, lod ->
+                peekedLods += lod
+                null
+            },
+            requestMesh = {},
+            requestSculpt = { false },
+            peekSculpt = { null },
+            requestMeshForLod = { _, lod -> requestedLods += lod },
+        )
+
+        // At 11.5m with radius 3.0m: FULL -> high_lod (tier 3), BALANCED -> medium_lod (tier 2).
+        val nearBoundaryDist = 11.5f
+        activeBudget = fullBudget
+        assertNull(pickingSupport.cpuFacesForPick(meshObj, nearBoundaryDist))
+        assertEquals("high_lod", requestedLods.last())
+        assertEquals("high_lod", peekedLods.last())
+
+        activeBudget = balancedBudget
+        assertNull(pickingSupport.cpuFacesForPick(meshObj, nearBoundaryDist))
+        assertEquals("medium_lod", requestedLods.last())
+        assertEquals("medium_lod", peekedLods.last())
+
+        // At 36m with radius 3.0m: FULL/BALANCED -> medium_lod (tier 2), CONSERVE -> low_lod (tier 1).
+        val midBoundaryDist = 36f
+        activeBudget = conserveBudget
+        assertNull(pickingSupport.cpuFacesForPick(meshObj, midBoundaryDist))
+        assertEquals("low_lod", requestedLods.last())
+        assertEquals("low_lod", peekedLods.last())
+
+        // Foliage picking under BALANCED caches only the scaled detail tier (2), not unscaled tier (3).
+        activeBudget = balancedBudget
+        val foliageFaces = pickingSupport.cpuFacesForPick(treeObj, nearBoundaryDist)
+        assertNotNull(foliageFaces)
+        val species = FoliageMeshGenerator.normalizedSpeciesId(treeObj.pcode, treeObj.treeSpecies)
+        val terrainKey = FoliageMeshGenerator.terrainConformanceKey(treeObj, null)
+        val scaledKey = SharedGeometryKey.Foliage(treeObj.pcode, species, detailTier = 2, mirrorMask = 0, terrainKey = terrainKey)
+        val unscaledKey = SharedGeometryKey.Foliage(treeObj.pcode, species, detailTier = 3, mirrorMask = 0, terrainKey = terrainKey)
+        assertNotNull("BALANCED picking must populate scaled foliage detailTier=2", pool.getGeometry(scaledKey))
+        assertNull("BALANCED picking must not duplicate unscaled foliage detailTier=3", pool.getGeometry(unscaledKey))
     }
 
     // ---- 3. MaterialCacheKeys & Materials isolationKey isolation -------------------------------
@@ -438,6 +554,53 @@ class SceneCullingLodMaterialsFlexiBoundsTest {
         assertTrue(
             "WorldRenderer.stepDynamicEffects must update Filament AABB for deformed flexi prims",
             worldRendererSrc.contains("rm.setAxisAlignedBoundingBox(ri, buildClampedFlexiAabb(minX, minY, minZ, maxX, maxY, maxZ))"),
+        )
+    }
+
+    @Test
+    fun effectiveWorldLodFactorEnforcesConstrainedCeilingBeforeGovernorScalingAndPreservesFloor() {
+        val ultraLod = GraphicsPreset.ULTRA.lodFactor
+        val clubArrivalLod = GraphicsPreset.MID.lodFactor
+
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED.lodFactor,
+            effectiveWorldLodFactor(ultraLod, 1.0f, DeviceTier.CONSTRAINED),
+            1e-4f,
+        )
+        assertEquals(
+            DeviceTierDefaults.CONSTRAINED.lodFactor,
+            effectiveWorldLodFactor(clubArrivalLod, 1.0f, DeviceTier.CONSTRAINED),
+            1e-4f,
+        )
+        // Governor scaling applies after capping at 0.75f.
+        assertEquals(
+            0.375f,
+            effectiveWorldLodFactor(ultraLod, 0.5f, DeviceTier.CONSTRAINED),
+            1e-4f,
+        )
+        // 0.25f floor is preserved even under aggressive governor throttling.
+        assertEquals(
+            0.25f,
+            effectiveWorldLodFactor(ultraLod, 0.2f, DeviceTier.CONSTRAINED),
+            1e-4f,
+        )
+        // Lower user LOD values are preserved on CONSTRAINED.
+        assertEquals(
+            0.5f,
+            effectiveWorldLodFactor(0.5f, 1.0f, DeviceTier.CONSTRAINED),
+            1e-4f,
+        )
+
+        // STANDARD and HIGH_END remain uncapped and match the default signature.
+        assertEquals(
+            effectiveWorldLodFactor(ultraLod, 0.8f),
+            effectiveWorldLodFactor(ultraLod, 0.8f, DeviceTier.STANDARD),
+            1e-4f,
+        )
+        assertEquals(
+            ultraLod,
+            effectiveWorldLodFactor(ultraLod, 1.0f, DeviceTier.HIGH_END),
+            1e-4f,
         )
     }
 }

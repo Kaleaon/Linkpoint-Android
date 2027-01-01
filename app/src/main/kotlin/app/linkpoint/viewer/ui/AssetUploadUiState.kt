@@ -26,14 +26,16 @@ import app.linkpoint.core.scene.MeshLodSourceMode
 import app.linkpoint.core.scene.MeshLodTier
 import app.linkpoint.core.scene.MeshPhysicsSource
 import app.linkpoint.core.scene.MeshUploadOptions
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.PendingInboundUpload
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
-import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.world.ArSpatialInspectorSubject
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -55,6 +57,7 @@ internal class AssetUploadUiState(
     initialPermCopy: Boolean,
     initialPermTransfer: Boolean,
     useCurrentFolderState: MutableState<Boolean>,
+    private val transcodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     var kind by mutableStateOf(UploadAssetKind.MESH)
     var fileName by mutableStateOf("")
@@ -65,8 +68,6 @@ internal class AssetUploadUiState(
     var colladaOptions by mutableStateOf(ColladaToGltfOptions())
     var meshUploadOptions by mutableStateOf(MeshUploadOptions())
     var meshReencodeJob by mutableStateOf<Job?>(null)
-    var pendingCustomLodTier by mutableStateOf<MeshLodTier?>(null)
-    var pendingCustomPhysicsPick by mutableStateOf(false)
     var meshStage by mutableStateOf(MeshConversionStage.NO_FILE)
 
     var bvhOptions by mutableStateOf(BvhEncodeOptions())
@@ -346,7 +347,7 @@ internal class AssetUploadUiState(
                     )
                 } finally {
                     deleteFileAfterRead?.let { staged ->
-                        val _ = runCatching { staged.delete() }
+                        val _ = runCatchingCancellable { staged.delete() }
                     }
                 }
             }
@@ -465,7 +466,7 @@ internal class AssetUploadUiState(
                         UploadAssetKind.MATERIAL -> {
                             meshStage = MeshConversionStage.NO_FILE
                             val res = withContext(Dispatchers.Default) {
-                                runCatching { AssetUploadLogic.inspectMaterial(bytes) }
+                                runCatchingCancellable { AssetUploadLogic.inspectMaterial(bytes) }
                             }
                             res.onSuccess { inspection = it }
                                 .onFailure { err ->
@@ -549,17 +550,20 @@ internal class AssetUploadUiState(
         resetBeforePbrStaging()
         scope.launch {
             transcodingBusy = true
-            val maxDim = host.session.localTextures.maxDimension
-            val staged = withContext(Dispatchers.Default) {
-                runCatching {
-                    PbrPackUploadSession.fromSynthesizedMaps(
-                        packName = displayName,
-                        maps = maps,
-                        maxDimension = maxDim,
-                    )
+            val staged = try {
+                val maxDim = host.session.localTextures.maxDimension
+                withContext(transcodeDispatcher) {
+                    runCatchingCancellable {
+                        PbrPackUploadSession.fromSynthesizedMaps(
+                            packName = displayName,
+                            maps = maps,
+                            maxDimension = maxDim,
+                        )
+                    }
                 }
+            } finally {
+                transcodingBusy = false
             }
-            transcodingBusy = false
             applyStagedPbrPack(staged)
         }
     }
@@ -581,20 +585,23 @@ internal class AssetUploadUiState(
         invalidateQuote()
         scope.launch {
             transcodingBusy = true
-            val imageOpts = J2kEncodeOptions(maxDimension = host.session.localTextures.maxDimension)
-            val encodedResult = withContext(Dispatchers.Default) {
-                runCatching {
-                    decodeAndEncodeImageForUpload(
-                        pngBytes,
-                        displayName,
-                        options = imageOpts,
-                        decodeImageError = { name ->
-                            ctx.getString(R.string.commerce_upload_error_decode_image_file, name)
-                        },
-                    )
+            val encodedResult = try {
+                val imageOpts = J2kEncodeOptions(maxDimension = host.session.localTextures.maxDimension)
+                withContext(transcodeDispatcher) {
+                    runCatchingCancellable {
+                        decodeAndEncodeImageForUpload(
+                            pngBytes,
+                            displayName,
+                            options = imageOpts,
+                            decodeImageError = { name ->
+                                ctx.getString(R.string.commerce_upload_error_decode_image_file, name)
+                            },
+                        )
+                    }
                 }
+            } finally {
+                transcodingBusy = false
             }
-            transcodingBusy = false
             encodedResult.onSuccess { (info, preview) ->
                 kind = UploadAssetKind.IMAGE
                 fileName = displayName
@@ -718,10 +725,13 @@ internal class AssetUploadUiState(
             is PendingInboundUpload.LocalPbrMaterialPromotion -> {
                 resetBeforePbrStaging()
                 transcodingBusy = true
-                val encodedPack = withContext(Dispatchers.Default) {
-                    runCatching { PbrPackUploadCoordinator.stageLocalPbrMaterial(host, pending.localMaterialId) }
+                val encodedPack = try {
+                    withContext(transcodeDispatcher) {
+                        runCatchingCancellable { PbrPackUploadCoordinator.stageLocalPbrMaterial(host, pending.localMaterialId) }
+                    }
+                } finally {
+                    transcodingBusy = false
                 }
-                transcodingBusy = false
                 applyStagedPbrPack(encodedPack)
             }
 
@@ -797,11 +807,11 @@ internal class AssetUploadUiState(
         }
     }
 
-    fun handleCustomMeshSlotPicked(uri: Uri?) {
-        val targetTier = pendingCustomLodTier
-        val targetPhysics = pendingCustomPhysicsPick
-        pendingCustomLodTier = null
-        pendingCustomPhysicsPick = false
+    fun handleCustomMeshSlotPicked(
+        uri: Uri?,
+        targetTier: MeshLodTier?,
+        targetPhysics: Boolean,
+    ) {
         if (uri == null || (targetTier == null && !targetPhysics)) return
         parseError = null
         scope.launch {
@@ -906,20 +916,24 @@ internal class AssetUploadUiState(
         }
     }
 
-    fun handleGlbExportUri(uri: Uri?) {
-        val glb = (inspection as? AssetInspection.Mesh)?.glbBytes
-        if (uri == null || glb == null) return
-        scope.launch {
+    fun handleGlbExportUri(
+        uri: Uri,
+        token: String?,
+    ) {
+        val _ = scope.launch {
             val saved = withContext(Dispatchers.IO) {
-                SafDocumentWriter.writeBytes(
+                SafPendingActionStore.writeStagedPayloadToUri(
                     context = ctx,
                     uri = uri,
-                    bytes = glb,
+                    token = token,
                     openErrorMessage = ctx.getString(R.string.commerce_upload_error_open_output_stream),
                 )
             }
-            saved.onSuccess {
-                statusNotice = ctx.getString(R.string.commerce_upload_notice_saved_glb, AssetUploadLogic.formatByteSize(glb.size))
+            saved.onSuccess { bytesWritten ->
+                statusNotice = ctx.getString(
+                    R.string.commerce_upload_notice_saved_glb,
+                    AssetUploadLogic.formatByteSize(bytesWritten.coerceAtMost(Int.MAX_VALUE.toLong()).toInt()),
+                )
             }.onFailure { err ->
                 uploadError = ctx.getString(
                     R.string.commerce_upload_error_save_glb,

@@ -7,6 +7,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
@@ -19,6 +21,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
@@ -28,6 +31,7 @@ import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
+import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Circuit
 import app.linkpoint.core.net.EndpointPolicy
@@ -159,20 +163,16 @@ class EepEditorDialogRobolectricTest {
         val skyTab = composeRule.onNodeWithTag("eep_tab_sky")
         val waterTab = composeRule.onNodeWithTag("eep_tab_water")
         val dayCycleTab = composeRule.onNodeWithTag("eep_tab_day_cycle")
-        val loadButton = composeRule.onNodeWithTag("eep_load_inventory_button")
+        val applyButton = composeRule.onNodeWithTag("eep_apply_primary")
         val saveTrigger = composeRule.onNodeWithTag("eep_open_save_dialog_button")
-        val revertButton = composeRule.onNodeWithTag("eep_revert_local")
-        val parcelButton = composeRule.onNodeWithTag("eep_apply_parcel")
-        val regionButton = composeRule.onNodeWithTag("eep_apply_region")
+        val overflowButton = composeRule.onNodeWithTag("eep_footer_overflow_button")
 
         val _ = skyTab.assertIsDisplayed().assertIsSelected()
         val _ = waterTab.assertIsDisplayed()
         val _ = dayCycleTab.assertIsDisplayed()
-        val _ = loadButton.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = applyButton.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         val _ = saveTrigger.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        val _ = revertButton.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        val _ = parcelButton.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        val _ = regionButton.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val _ = overflowButton.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
 
         val tabBoundsBefore = skyTab.getUnclippedBoundsInRoot()
         val footerBoundsBefore = composeRule.onNodeWithTag("eep_pinned_footer").getUnclippedBoundsInRoot()
@@ -182,7 +182,8 @@ class EepEditorDialogRobolectricTest {
             footerBoundsBefore.top >= bodyBounds.bottom - 2.dp,
         )
 
-        // Scroll all the way down to the last Sky slider (17th slider).
+        // Expand Atmosphere, Clouds & IBL and scroll all the way down to the last Sky slider (17th slider).
+        val _ = composeRule.onNodeWithTag("eep_accordion_atmosphere_clouds_ibl").performScrollTo().performClick()
         val _ = composeRule.onNodeWithTag("eep_probe_amb").performScrollTo().assertIsDisplayed()
 
         // Tabs and footer must remain pinned at the exact same vertical coordinates.
@@ -190,16 +191,119 @@ class EepEditorDialogRobolectricTest {
         val footerBoundsAfter = composeRule.onNodeWithTag("eep_pinned_footer").getUnclippedBoundsInRoot()
         assertEquals(tabBoundsBefore.top.value, tabBoundsAfter.top.value, 1f)
         assertEquals(footerBoundsBefore.top.value, footerBoundsAfter.top.value, 1f)
-        val _ = loadButton.assertIsDisplayed()
+        val _ = applyButton.assertIsDisplayed()
         val _ = saveTrigger.assertIsDisplayed()
-        val _ = revertButton.assertIsDisplayed()
+        val _ = overflowButton.assertIsDisplayed()
 
         // Switching to Day Cycle resets scroll so Day Cycle controls are immediately visible.
         val _ = dayCycleTab.performClick()
         val _ = composeRule.onNodeWithTag("eep_mode_fixed").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("eep_day_scrub").assertIsDisplayed()
-        val _ = loadButton.assertIsDisplayed()
+        val _ = applyButton.assertIsDisplayed()
         val _ = saveTrigger.assertIsDisplayed()
+        val _ = overflowButton.assertIsDisplayed()
+    }
+
+    @Test
+    fun skyAndWaterTabsApplyCanonicalDefaultAccordionExpansionAndCounts() {
+        mountConstrainedEepEditor(heightDp = 480)
+
+        // Sky tab: Sun & Moon Geometry expanded (12 controls), Sunlight & Horizon (7) and Atmosphere (13) collapsed.
+        val _ = composeRule.onNodeWithTag("eep_accordion_sun_moon_geometry").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_accordion_count_sun_moon_geometry", useUnmergedTree = true).assertContentDescriptionEquals("12 items")
+        val _ = composeRule.onNodeWithTag("eep_sun_az").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_sun_el").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_moon_bright").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_star_bright").performScrollTo().assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("eep_accordion_sunlight_horizon").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_accordion_count_sunlight_horizon", useUnmergedTree = true).assertContentDescriptionEquals("7 items")
+        composeRule.onNodeWithTag("eep_sun_r").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("eep_accordion_atmosphere_clouds_ibl").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_accordion_count_atmosphere_clouds_ibl", useUnmergedTree = true).assertContentDescriptionEquals("13 items")
+        composeRule.onNodeWithTag("eep_probe_amb").assertDoesNotExist()
+
+        // Water tab: Water Absorption & Fog expanded (5 sliders), Surface Reflections collapsed (13 controls).
+        val _ = composeRule.onNodeWithTag("eep_tab_water").performClick()
+        val _ = composeRule.onNodeWithTag("eep_accordion_water_absorption_fog").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_accordion_count_water_absorption_fog", useUnmergedTree = true).assertContentDescriptionEquals("5 items")
+        val _ = composeRule.onNodeWithTag("eep_water_r").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_underwater_mod").performScrollTo().assertIsDisplayed()
+
+        val _ = composeRule.onNodeWithTag("eep_accordion_surface_reflections").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_accordion_count_surface_reflections", useUnmergedTree = true).assertContentDescriptionEquals("13 items")
+        composeRule.onNodeWithTag("eep_fresnel_scale").assertDoesNotExist()
+
+        // Day Cycle tab remains uncollapsed.
+        val _ = composeRule.onNodeWithTag("eep_tab_day_cycle").performClick()
+        val _ = composeRule.onNodeWithTag("eep_mode_fixed").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_mode_daycycle").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_day_scrub").performScrollTo().assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_day_length").performScrollTo().assertIsDisplayed()
+    }
+
+    @Test
+    fun editingCollapsedGroupSliderShowsActiveOverrideBadgeAfterCollapsing() {
+        mountConstrainedEepEditor(heightDp = 480)
+
+        // Collapsed Sunlight & Horizon initially has no active override badge.
+        composeRule.onNodeWithTag("eep_accordion_active_sunlight_horizon", useUnmergedTree = true).assertDoesNotExist()
+
+        // Expand Sunlight & Horizon, edit Sunlight Red, then collapse again.
+        val _ = composeRule.onNodeWithTag("eep_accordion_sunlight_horizon").performScrollTo().performClick()
+        val _ = composeRule.onNodeWithTag("eep_sun_r")
+            .performScrollTo()
+            .performSemanticsAction(SemanticsActions.SetProgress) { val _ = it(1.45f) }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("eep_accordion_sunlight_horizon").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Active override badge must now appear on the collapsed header.
+        val _ = composeRule.onNodeWithTag("eep_accordion_active_sunlight_horizon", useUnmergedTree = true).assertIsDisplayed()
+
+        // Reverting via footer overflow clears the active override badge.
+        val _ = composeRule.onNodeWithTag("eep_footer_overflow_button").performClick()
+        val _ = composeRule.onNodeWithTag("eep_revert_local").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("eep_accordion_active_sunlight_horizon", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun compactFooterRendersSingleRowWithOverflowMenuAt480dp() {
+        mountConstrainedEepEditor(heightDp = 480)
+
+        val applyBounds = composeRule.onNodeWithTag("eep_apply_primary")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val saveBounds = composeRule.onNodeWithTag("eep_open_save_dialog_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        val overflowBounds = composeRule.onNodeWithTag("eep_footer_overflow_button")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+
+        // Single compact row: all three controls align horizontally on the same vertical centerline.
+        assertEquals(applyBounds.top.value, saveBounds.top.value, 4f)
+        val applyCenterY = (applyBounds.top.value + applyBounds.bottom.value) / 2f
+        val overflowCenterY = (overflowBounds.top.value + overflowBounds.bottom.value) / 2f
+        assertEquals(applyCenterY, overflowCenterY, 4f)
+        assertTrue(overflowBounds.left >= saveBounds.right)
+
+        // Secondary actions live inside the overflow menu.
+        composeRule.onNodeWithTag("eep_load_inventory_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("eep_revert_local").assertDoesNotExist()
+
+        val _ = composeRule.onNodeWithTag("eep_footer_overflow_button").performClick()
+        val _ = composeRule.onNodeWithTag("eep_footer_overflow_menu").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_apply_parcel").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_apply_region").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_load_inventory_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_revert_local").assertIsDisplayed()
     }
 
     @Test
@@ -218,7 +322,7 @@ class EepEditorDialogRobolectricTest {
 
         // Water tab -> Save dialog defaults to Water target
         val _ = composeRule.onNodeWithTag("eep_tab_water").performClick()
-        val _ = composeRule.onNodeWithTag("eep_load_inventory_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_footer_overflow_button").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("eep_open_save_dialog_button").assertIsDisplayed().performClick()
         val _ = composeRule.onNodeWithTag("eep_save_target_water").assertIsSelected()
         val _ = composeRule.onNodeWithTag("eep_save_target_sky").assertIsNotSelected()
@@ -226,7 +330,7 @@ class EepEditorDialogRobolectricTest {
 
         // Day Cycle tab -> Save dialog defaults to Day Cycle target
         val _ = composeRule.onNodeWithTag("eep_tab_day_cycle").performClick()
-        val _ = composeRule.onNodeWithTag("eep_load_inventory_button").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("eep_footer_overflow_button").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("eep_open_save_dialog_button").assertIsDisplayed().performClick()
         val _ = composeRule.onNodeWithTag("eep_save_target_day_cycle").assertIsSelected()
         val _ = composeRule.onNodeWithTag("eep_save_target_sky").assertIsNotSelected()
@@ -244,6 +348,7 @@ class EepEditorDialogRobolectricTest {
             mountConstrainedEepEditor(heightDp = 560)
 
             // Missing ExtEnvironment capability -> localized capability unavailable copy.
+            val _ = composeRule.onNodeWithTag("eep_footer_overflow_button").performClick()
             val _ = composeRule.onNodeWithTag("eep_apply_region").performClick()
             val _ = composeRule.onNodeWithTag("eep_confirm_apply").performClick()
             composeRule.waitForIdle()
@@ -270,6 +375,7 @@ class EepEditorDialogRobolectricTest {
             fakeHttp = http503,
         )
         try {
+            val _ = composeRule.onNodeWithTag("eep_footer_overflow_button").performClick()
             val _ = composeRule.onNodeWithTag("eep_apply_region").performClick()
             val _ = composeRule.onNodeWithTag("eep_confirm_apply").performClick()
             composeRule.waitForIdle()
@@ -303,13 +409,14 @@ class EepEditorDialogRobolectricTest {
         try {
             mountConstrainedEepEditor(heightDp = 560)
 
+            val _ = composeRule.onNodeWithTag("eep_footer_overflow_button").performClick()
             val _ = composeRule.onNodeWithTag("eep_apply_region").performClick()
             val _ = composeRule.onNodeWithTag("eep_confirm_apply").performClick()
             composeRule.waitForIdle()
 
             // CancellationException must not be swallowed into errorText, and finally must clear working.
             composeRule.onNodeWithTag("eep_editor_error").assertDoesNotExist()
-            val _ = composeRule.onNodeWithTag("eep_apply_region").assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("eep_apply_primary").assertIsEnabled()
         } finally {
             restore()
         }
@@ -423,5 +530,99 @@ class EepEditorDialogRobolectricTest {
         val _ = composeRule.onNodeWithTag("eep_save_cancel").assertIsEnabled().performClick()
         composeRule.waitForIdle()
         assertEquals(1, dismissCount)
+    }
+
+    @Test
+    fun texturePickersAndCollapsibleFixedControlsWorkAcrossSkyAndWaterTabs() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val customTexId = UUID.fromString("12345678-1234-4123-8123-123456789abc")
+        val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
+        val texturesFolderId = UUID.fromString("00000000-0000-4000-8000-000000000002")
+        val invField = ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }
+
+        @Suppress("UNCHECKED_CAST")
+        val invFlow = invField.get(app.host.session) as MutableStateFlow<InventoryState>
+        val prevInv = invFlow.value
+        val prevEnv = app.host.session.environment.value
+        val textureItem = InventoryItem(
+            id = UUID.fromString("22222222-2222-4222-8222-222222222222"),
+            parentId = texturesFolderId,
+            name = "Full Moon HD",
+            assetType = InventoryActionLogic.ASSET_TEXTURE,
+            invType = 0,
+            description = "",
+            assetId = customTexId,
+        )
+        invFlow.value = InventoryState(
+            rootId = rootId,
+            folders = linkedMapOf(
+                rootId to InventoryFolder(rootId, null, "My Inventory", 8, 1),
+                texturesFolderId to InventoryFolder(texturesFolderId, rootId, "Textures", 0, 1),
+            ),
+            items = linkedMapOf(texturesFolderId to listOf(textureItem)),
+            loaded = setOf(rootId, texturesFolderId),
+        )
+        try {
+            mountConstrainedEepEditor(heightDp = 640)
+
+            // Sky tab shows Sun Disc and Moon Disc texture picker rows with >= 48dp touch targets.
+            val _ = composeRule.onNodeWithTag("eep_tex_sun").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_tex_sun_pick").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("eep_tex_sun_reset").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("eep_tex_moon").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_sun_scale").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_moon_scale").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_glow_size").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_glow_focus").performScrollTo().assertIsDisplayed()
+
+            // Independent Moon Position accordion expands to reveal moon azimuth/elevation sliders.
+            composeRule.onNodeWithTag("eep_moon_az").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("eep_section_moon_position").performScrollTo().performClick()
+            val _ = composeRule.onNodeWithTag("eep_moon_az").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_moon_el").performScrollTo().assertIsDisplayed()
+
+            // Cloud Noise texture picker + Advanced Cloud Controls accordion live inside Atmosphere, Clouds & IBL.
+            val _ = composeRule.onNodeWithTag("eep_accordion_atmosphere_clouds_ibl").performScrollTo().performClick()
+            val _ = composeRule.onNodeWithTag("eep_tex_cloud").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("eep_cloud_variance").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("eep_section_cloud_advanced").performScrollTo().performClick()
+            val _ = composeRule.onNodeWithTag("eep_cloud_r").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_cloud_scroll_x").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_cloud_variance").performScrollTo().assertIsDisplayed()
+
+            // Picking a Sun Disc texture opens InventoryAssetPickerSheet, updates preview, and Reset restores null.
+            val _ = composeRule.onNodeWithTag("eep_tex_sun_pick").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("inventory_asset_picker_sheet").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("inventory_picker_item_${textureItem.id}").performClick()
+            composeRule.waitForIdle()
+
+            assertEquals(customTexId, app.host.session.environment.value.sample(0.0).sky.sunId)
+            val _ = composeRule.onNodeWithTag("eep_tex_sun_value").assertTextEquals("Full Moon HD")
+
+            val _ = composeRule.onNodeWithTag("eep_tex_sun_reset").performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertEquals(null, app.host.session.environment.value.sample(0.0).sky.sunId)
+
+            // Water tab exposes Water Normal texture picker, independent 2D wave sliders, and Normal/Refraction accordion inside Surface Reflections.
+            val _ = composeRule.onNodeWithTag("eep_tab_water").performClick()
+            val _ = composeRule.onNodeWithTag("eep_accordion_surface_reflections").performScrollTo().performClick()
+            val _ = composeRule.onNodeWithTag("eep_tex_water_normal").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_tex_water_normal_pick").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("eep_tex_water_normal_reset").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = composeRule.onNodeWithTag("eep_wave1_x").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_wave1_y").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_wave2_x").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_wave2_y").performScrollTo().assertIsDisplayed()
+            composeRule.onNodeWithTag("eep_scale_above").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("eep_section_water_advanced").performScrollTo().performClick()
+            val _ = composeRule.onNodeWithTag("eep_normal_scale_x").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_scale_above").performScrollTo().assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("eep_scale_below").performScrollTo().assertIsDisplayed()
+        } finally {
+            invFlow.value = prevInv
+            val prevSample = prevEnv.sample(0.0)
+            app.host.session.setFixedEnvironment(prevSample.sky, prevSample.water, null)
+        }
     }
 }

@@ -130,6 +130,11 @@ import app.linkpoint.feature.social.R as FeatureSocialR
 
 val MINIMAP_PAN_EXCLUSION_MAX_HEIGHT = 200.dp
 
+private val EmptySceneObjectsState: State<List<MiniMapObjectDot>> =
+    object : State<List<MiniMapObjectDot>> {
+        override val value: List<MiniMapObjectDot> get() = emptyList()
+    }
+
 fun resolveMinimapPanExclusionRect(
     canvasSize: IntSize,
     maxVerticalHeightPx: Float,
@@ -229,12 +234,14 @@ fun WorldMinimapOverlay(
 ) {
     val selfPosState = rememberUpdatedState(selfPos)
     val cameraYawRadState = rememberUpdatedState(cameraYawRad)
+    val nearbyAvatarsState = rememberUpdatedState(nearbyAvatars)
+    val sceneObjectsState = rememberUpdatedState(sceneObjects)
     WorldMinimapOverlay(
         state = state,
         selfPosState = selfPosState,
         selfId = selfId,
         cameraYawRadState = cameraYawRadState,
-        nearbyAvatars = nearbyAvatars,
+        nearbyAvatarsState = nearbyAvatarsState,
         rlvaCanShowMinimap = rlvaCanShowMinimap,
         rlvaCanShowLocation = rlvaCanShowLocation,
         onTapWalk = onTapWalk,
@@ -271,7 +278,7 @@ fun WorldMinimapOverlay(
         onStartIm = onStartIm,
         chatRanges = chatRanges,
         parcelOverlay = parcelOverlay,
-        sceneObjects = sceneObjects,
+        sceneObjectsState = sceneObjectsState,
         onPan = onPan,
         onRecenter = onRecenter,
         onToggleAutoCenter = onToggleAutoCenter,
@@ -294,9 +301,10 @@ fun WorldMinimapOverlay(
 }
 
 /**
- * Floating 3D Mini-Map HUD overlay accepting [State] holders for [selfPosState] and
- * [cameraYawRadState] so high-frequency pose and yaw updates stay in the draw/graphics-layer
- * and pointer-input phases without recomposing the surrounding HUD chrome.
+ * Floating 3D Mini-Map HUD overlay accepting [State] holders for [selfPosState],
+ * [cameraYawRadState], [nearbyAvatarsState], and [sceneObjectsState] so high-frequency pose, yaw,
+ * nearby avatar, and scene-object dot updates stay in the draw/graphics-layer and pointer-input
+ * phases without recomposing the surrounding HUD chrome.
  */
 @Composable
 fun WorldMinimapOverlay(
@@ -304,7 +312,7 @@ fun WorldMinimapOverlay(
     selfPosState: State<Vec3>,
     selfId: UUID?,
     cameraYawRadState: State<Float>,
-    nearbyAvatars: List<NearbyAvatar>,
+    nearbyAvatarsState: State<List<NearbyAvatar>>,
     rlvaCanShowMinimap: Boolean,
     rlvaCanShowLocation: Boolean,
     onTapWalk: (x: Float, y: Float) -> Unit,
@@ -341,7 +349,7 @@ fun WorldMinimapOverlay(
     onStartIm: (MiniMapAvatarPip) -> Unit = {},
     chatRanges: MiniMapChatRanges = MiniMapChatRanges(),
     parcelOverlay: ParcelOverlayGrid = ParcelOverlayGrid.EMPTY,
-    sceneObjects: List<MiniMapObjectDot> = emptyList(),
+    sceneObjectsState: State<List<MiniMapObjectDot>> = EmptySceneObjectsState,
     onPan: (panOffsetX: Float, panOffsetY: Float) -> Unit = { _, _ -> },
     onRecenter: () -> Unit = {},
     onToggleAutoCenter: (Boolean) -> Unit = {},
@@ -404,7 +412,7 @@ fun WorldMinimapOverlay(
         }
     }
     val pipsState = remember(
-        nearbyAvatars,
+        nearbyAvatarsState,
         selfId,
         friendIds,
         mutedIds,
@@ -414,7 +422,7 @@ fun WorldMinimapOverlay(
     ) {
         derivedStateOf {
             MiniMapNavigation.buildAvatarPips(
-                nearby = nearbyAvatars,
+                nearby = nearbyAvatarsState.value,
                 selfId = selfId,
                 selfZ = quantizedSelfZState.value.toFloat(),
                 friendIds = friendIds,
@@ -959,7 +967,7 @@ fun WorldMinimapOverlay(
                         pipsState = pipsState,
                         selectedPipId = selectedPipId,
                         parcelOverlay = parcelOverlay,
-                        sceneObjects = sceneObjects,
+                        sceneObjectsState = sceneObjectsState,
                         chatRanges = chatRanges,
                         isPipBoyRings = isPipBoyRings,
                         navChrome = navChrome,
@@ -1143,7 +1151,7 @@ private fun WorldMinimapRadarCanvas(
     pipsState: State<List<MiniMapAvatarPip>>,
     selectedPipId: UUID?,
     parcelOverlay: ParcelOverlayGrid,
-    sceneObjects: List<MiniMapObjectDot>,
+    sceneObjectsState: State<List<MiniMapObjectDot>>,
     chatRanges: MiniMapChatRanges,
     isPipBoyRings: Boolean,
     navChrome: app.linkpoint.viewer.theme.NavChrome,
@@ -1349,7 +1357,9 @@ private fun WorldMinimapRadarCanvas(
         }
 
         // 2D Scene Objects overlay (culled to visible canvas bounds)
-        if (state.showObjects && sceneObjects.isNotEmpty()) {
+        var drawnObjectDots = 0
+        if (state.showObjects) {
+            val sceneObjects = sceneObjectsState.value
             for (obj in sceneObjects) {
                 val (ou, ov) = MiniMapNavigation.projectToNormalized(
                     worldX = obj.x,
@@ -1364,8 +1374,10 @@ private fun WorldMinimapRadarCanvas(
                 val dotCenter = Offset(ou * w, ov * h)
                 drawCircle(color = radarColors.objectDotHalo, radius = 3.0f, center = dotCenter)
                 drawCircle(color = radarColors.objectDotColor, radius = 1.8f, center = dotCenter)
+                drawnObjectDots++
             }
         }
+        perfProbe?.let { it.lastDrawnObjectDotCount = drawnObjectDots }
 
         // Shared RadarChromeProfile crosshairs and tactical perimeter accents
         drawMinimapRadarChrome(
