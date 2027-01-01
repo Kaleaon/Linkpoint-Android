@@ -59,7 +59,10 @@ fun StargateTacticalRuleDivider(
         val w = size.width
         val h = size.height
         if (w <= 2f || h <= 0f) return@Canvas
-        val ruleStroke = 1.25.dp.toPx().coerceIn(1f, h)
+        val ruleStroke = resolveStargateTacticalStrokeWidth(
+            highContrast = highContrast,
+            baseWidth = 1.25.dp,
+        ).toPx().coerceIn(1f, h)
         val centerY = h * 0.5f
         val anchorWidth = 14.dp.toPx().coerceAtMost(w * 0.22f)
         val gap = 3.dp.toPx().coerceAtMost(w * 0.08f)

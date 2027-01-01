@@ -6169,28 +6169,53 @@ class UiSemanticTokenGuardrailTest {
     @Test
     fun noRawTopAppBarOutsideUiComponentsAndAllLayoutPacksResolveHeadStyle() {
         val legacyRawTopAppBarAllowlist = emptyMap<String, Int>()
+        val legacyEditorialHeadStyleAllowlist = emptyMap<String, Int>()
         val rawTopAppBarRegex = Regex("""(?<![A-Za-z0-9_])TopAppBar\s*\(""")
+        val editorialHeadStyleRegex = Regex("""(?<![A-Za-z0-9_])HeadStyle\.EDITORIAL(?![A-Za-z0-9_])""")
         val uiDir = resolveUiDir()
+        val repoRootPath = resolveRepoRoot().canonicalFile.toPath()
         val violations = mutableListOf<String>()
+        val editorialViolations = mutableListOf<String>()
 
         for ((relPath, file) in listUiKotlinFiles(uiDir)) {
-            if (relPath.startsWith("components/")) continue
+            val repoRelPath = repoRootPath.relativize(file.canonicalFile.toPath()).toString().replace('\\', '/')
+            val isThemeOrUiComponents = repoRelPath.startsWith("viewer-theme/") ||
+                repoRelPath.startsWith("viewer-ui-components/")
+            val skipRawTopAppBar = relPath.startsWith("components/") || isThemeOrUiComponents
+            if (skipRawTopAppBar && isThemeOrUiComponents) continue
+
             val lines = readSourceLines(file)
-            var count = 0
+            var rawTopAppBarCount = 0
+            var editorialHeadStyleCount = 0
             for (line in lines) {
                 val code = line.substringBefore("//")
-                if (rawTopAppBarRegex.containsMatchIn(code)) {
-                    count += 1
+                if (!skipRawTopAppBar && rawTopAppBarRegex.containsMatchIn(code)) {
+                    rawTopAppBarCount += 1
+                }
+                if (!isThemeOrUiComponents && editorialHeadStyleRegex.containsMatchIn(code)) {
+                    editorialHeadStyleCount += 1
                 }
             }
-            val allowed = legacyRawTopAppBarAllowlist[relPath] ?: 0
-            if (count > allowed) {
-                violations += "$relPath: $count raw TopAppBar( call(s) (allowed=$allowed); use ThemedScreenHeader instead"
+            if (!skipRawTopAppBar) {
+                val allowed = legacyRawTopAppBarAllowlist[relPath] ?: 0
+                if (rawTopAppBarCount > allowed) {
+                    violations += "$repoRelPath: $rawTopAppBarCount raw TopAppBar( call(s) (allowed=$allowed); use ThemedScreenHeader instead"
+                }
+            }
+            if (!isThemeOrUiComponents) {
+                val allowedEditorial = legacyEditorialHeadStyleAllowlist[repoRelPath] ?: 0
+                if (editorialHeadStyleCount > allowedEditorial) {
+                    editorialViolations += "$repoRelPath: $editorialHeadStyleCount HeadStyle.EDITORIAL check(s) (allowed=$allowedEditorial); use ThemedScreenHeader or LookResolver.resolveScreenHeaderStyle instead"
+                }
             }
         }
         assertTrue(
             "Raw Material 3 TopAppBar( calls found outside ui/components/:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
+        )
+        assertTrue(
+            "Raw HeadStyle.EDITORIAL checks found outside viewer-theme/ and viewer-ui-components/:\n${editorialViolations.joinToString("\n")}",
+            editorialViolations.isEmpty(),
         )
 
         val typography = androidx.compose.material3.Typography()

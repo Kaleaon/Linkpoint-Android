@@ -354,6 +354,8 @@ class ResponsiveShellBreakpointsAndFocusRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("win95_start_button").performClick()
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("win95_start_menu_item_more").performClick()
+        composeRule.waitForIdle()
         assertEquals(NavDestination.MORE, selected)
 
         // Wide (840dp): bottom Start taskbar stays visible with Start button + 12 primary tabs; no left rail

@@ -462,6 +462,7 @@ fun NearbyChatOverlayStrip(
                             chamferSize = resolveChamferCutSize(pack, ChamferSurfaceRole.FEED),
                             strokeWidth = 1.25.dp,
                             showChevronNotches = false,
+                            highContrast = effectiveHighContrast,
                         )
                     }
 
