@@ -1325,6 +1325,8 @@
     <string name="core_syschat_requested_parcel_object_return">已请求退回地块上的对象</string>
     <string name="core_syschat_requested_sim_wide_return">已请求为 %1$s 退回全区对象</string>
     <string name="core_syschat_requested_terrain_undo">已请求撤销上次地形编辑</string>
+    <string name="core_syschat_reset_eep_parcel">已将地块 EEP 环境重置为区域默认值</string>
+    <string name="core_syschat_reset_eep_region">已将区域 EEP 环境重置为模拟器默认值</string>
     <string name="core_syschat_reset_script">已重置脚本</string>
     <string name="core_syschat_restored_item_last_pos">已将 %1$s 恢复到上次位置</string>
     <string name="core_syschat_restoring_item_last_pos">正在将 %1$s 恢复到上次位置…</string>
