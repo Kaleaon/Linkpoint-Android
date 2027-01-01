@@ -434,6 +434,7 @@ fun RoleEditorDialog(
                                         shape = LocalLinkpointLook.current.tileShape,
                                         containerColor = badgeColors?.container ?: contentCs.surfaceContainerHigh,
                                         useDefaultBorder = false,
+                                        allowBorderlessInBrutalist = false,
                                         modifier = Modifier.testTag("group_role_category_count_${category.id.key}"),
                                     ) {
                                         Text(
