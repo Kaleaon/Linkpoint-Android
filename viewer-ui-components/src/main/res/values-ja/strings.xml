@@ -2279,6 +2279,7 @@
     <string name="parcel_video_bar_status_playing">区画メディア · 再生中</string>
     <string name="parcel_video_bar_status_stopped">区画メディア · 準備完了</string>
     <string name="parcel_video_bar_title_fallback">区画ビデオ</string>
+    <string name="post_unpack_triage_error_invalid_destination">フォルダ「%1$s」を選択した移動先へ移動できません。</string>
     <string name="quick_reply_channel_group_im">グループ</string>
     <string name="quick_reply_channel_private_im">ダイレクトIM</string>
     <string name="quick_reply_dismiss">閉じる</string>
@@ -3286,6 +3287,7 @@
     <string name="world_chat_error_invalid_slash_command">無効なスラッシュコマンド: %1$s</string>
     <string name="world_chat_error_no_nearby_resident">「%1$s」に一致する近くの住人が見つかりません</string>
     <string name="world_chat_error_region_lookup_failed">リージョンの検索に失敗しました</string>
+    <string name="world_chat_error_resident_lookup_rlva">RLVaにより住人の検索が制限されています</string>
     <string name="world_chat_error_teleport_altitude_not_started">高度へのテレポートを開始できませんでした</string>
     <string name="world_chat_error_teleport_camera_not_started">カメラへのテレポートを開始できませんでした</string>
     <string name="world_chat_error_teleport_ground_not_started">地面へのテレポートを開始できませんでした</string>
@@ -3323,8 +3325,10 @@
     <string name="world_chat_status_looking_at">%1$s を見ています</string>
     <string name="world_chat_status_teleport_altitude">高度 %1$d m へテレポート中</string>
     <string name="world_chat_status_teleport_camera">カメラ (%1$d, %2$d, %3$d) へテレポート中</string>
+    <string name="world_chat_status_teleport_camera_redacted">カメラへテレポート中</string>
     <string name="world_chat_status_teleport_coords">%1$d, %2$d, %3$d へテレポート中</string>
     <string name="world_chat_status_teleport_ground">地面 (%1$d m) へテレポート中</string>
+    <string name="world_chat_status_teleport_ground_redacted">地面へテレポート中</string>
     <string name="world_chat_status_teleport_home">ホームへテレポート中</string>
     <string name="world_chat_status_teleport_target">%1$s へテレポート中</string>
     <string name="world_drop_action_apply_texture">%1$s を %2$s に適用</string>
