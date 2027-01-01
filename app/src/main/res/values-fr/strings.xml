@@ -2,6 +2,10 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_state_collapsed">Replié</string>
     <string name="a11y_state_expanded">Déplié</string>
+    <string name="a11y_state_not_selected">Non sélectionné</string>
+    <string name="a11y_state_off">Désactivé</string>
+    <string name="a11y_state_on">Activé</string>
+    <string name="a11y_state_selected">Sélectionné</string>
     <string name="action_cancel">Annuler</string>
     <string name="action_close">Fermer</string>
     <string name="action_retry">Réessayer</string>
@@ -1069,6 +1073,7 @@
     <string name="enum_palette_family_daylight">Lumière du jour</string>
     <string name="enum_palette_family_dynamic">Dynamique</string>
     <string name="enum_palette_family_metal_jewel">Métal et joyau</string>
+    <string name="enum_palette_family_modern_dark">Moderne et sombre</string>
     <string name="enum_palette_family_terminal_neon">Terminal et néon</string>
     <string name="enum_parcel_admin_tab_access">Accès et retour</string>
     <string name="enum_parcel_admin_tab_environment">Environnement</string>
@@ -4038,6 +4043,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">Palier d’appareil limité actif — les réglages de rayons solaires, d’aurore et de bloom sont désactivés pour préserver la fluidité.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">Protection thermique active — les réglages de rayons solaires, d\'aurore et de bloom sont en pause jusqu\'au refroidissement de l\'appareil.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Palier d’appareil limité actif — TAA, 4x MSAA, SSAO et SSR sont désactivés ; Aucun et FXAA restent disponibles avec Filament.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">Économie d’énergie active — les réglages de précipitations, vent, éclairs et abri sont en pause jusqu’à sa désactivation.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">Palier d’appareil limité actif — les contrôles météo restent actifs avec les précipitations limitées à %1$d gouttes pour préserver la fluidité.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Mode Jeu (Batterie) actif — les réglages de précipitations, vent, éclairs et abri sont en pause jusqu’à la sortie du mode Batterie.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">Économie d’énergie du système active — les réglages de précipitations, vent, éclairs et abri sont en pause jusqu’à sa désactivation.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">Protection thermique active — les réglages de précipitations, vent, éclairs et abri sont en pause jusqu’au refroidissement de l’appareil.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="one">" · %1$d mip d\'aperçu préchargé, %2$d améliorés"</item>
         <item quantity="many">" · %1$d mips d\'aperçu préchargés, %2$d améliorés"</item>
@@ -4930,10 +4940,14 @@
     <string name="shell_desktop_floater_settings">Paramètres</string>
     <string name="shell_desktop_floater_teleport">Téléportation</string>
     <string name="shell_desktop_floater_transactions">Transactions</string>
+    <string name="shell_desktop_menu_avatar">Avatar</string>
     <string name="shell_desktop_menu_build">Construire</string>
     <string name="shell_desktop_menu_edit">Modifier</string>
     <string name="shell_desktop_menu_file">Fichier</string>
     <string name="shell_desktop_menu_help">Aide</string>
+    <string name="shell_desktop_menu_item_avatar_appearance">Apparence…</string>
+    <string name="shell_desktop_menu_item_avatar_force_rebake">Forcer la mise à jour de l\'apparence (Rebake)</string>
+    <string name="shell_desktop_menu_item_avatar_reset_skeleton">Réinitialiser le squelette</string>
     <string name="shell_desktop_menu_item_build_area_search">Recherche de zone</string>
     <string name="shell_desktop_menu_item_build_focus">Focaliser / Sélectionner</string>
     <string name="shell_desktop_menu_item_build_move">Déplacer</string>

@@ -2,6 +2,10 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_state_collapsed">접힘</string>
     <string name="a11y_state_expanded">펼쳐짐</string>
+    <string name="a11y_state_not_selected">선택되지 않음</string>
+    <string name="a11y_state_off">꺼짐</string>
+    <string name="a11y_state_on">켜짐</string>
+    <string name="a11y_state_selected">선택됨</string>
     <string name="action_cancel">취소</string>
     <string name="action_close">닫기</string>
     <string name="action_retry">다시 시도</string>
@@ -991,6 +995,7 @@
     <string name="enum_palette_family_daylight">주광</string>
     <string name="enum_palette_family_dynamic">다이내믹</string>
     <string name="enum_palette_family_metal_jewel">메탈 및 주얼</string>
+    <string name="enum_palette_family_modern_dark">모던 및 다크</string>
     <string name="enum_palette_family_terminal_neon">터미널 및 네온</string>
     <string name="enum_parcel_admin_tab_access">접근 및 반환</string>
     <string name="enum_parcel_admin_tab_environment">환경</string>
@@ -3716,6 +3721,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">제한 기기 등급이 활성화되어 있습니다 — 프레임 보호를 위해 빛줄기, 하늘 오로라, 블룸 조절이 비활성화됩니다.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">발열 보호 활성화됨 — 기기가 식을 때까지 빛줄기, 하늘 오로라, 블룸 조절이 일시 중지됩니다.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">제한 기기 등급이 활성화되어 있습니다 — TAA, 4x MSAA, SSAO, SSR은 비활성화되며 Filament에서 없음 및 FXAA는 계속 선택할 수 있습니다.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">배터리 절약 모드가 활성화되어 있습니다 — 해제할 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">제한 기기 등급이 활성화되어 있습니다 — 날씨 조절은 계속 사용할 수 있으며 프레임 보호를 위해 강수량이 최대 %1$d방울로 제한됩니다.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">게임 모드(배터리)가 활성화되어 있습니다 — 배터리 모드를 해제할 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">OS 절전 모드가 활성화되어 있습니다 — 해제할 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">발열 보호 활성화됨 — 기기가 식을 때까지 강수, 바람, 번개 및 실내 가림 조절이 일시 중지됩니다.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="other">" · 미리보기 밉 %1$d개 선로드, %2$d개 업그레이드"</item>
     </plurals>
@@ -4530,10 +4540,14 @@
     <string name="shell_desktop_floater_settings">설정</string>
     <string name="shell_desktop_floater_teleport">텔레포트</string>
     <string name="shell_desktop_floater_transactions">거래 내역</string>
+    <string name="shell_desktop_menu_avatar">아바타</string>
     <string name="shell_desktop_menu_build">빌드</string>
     <string name="shell_desktop_menu_edit">편집</string>
     <string name="shell_desktop_menu_file">파일</string>
     <string name="shell_desktop_menu_help">도움말</string>
+    <string name="shell_desktop_menu_item_avatar_appearance">외모…</string>
+    <string name="shell_desktop_menu_item_avatar_force_rebake">외모 업데이트 강제 (리베이크)</string>
+    <string name="shell_desktop_menu_item_avatar_reset_skeleton">스켈레톤 초기화</string>
     <string name="shell_desktop_menu_item_build_area_search">영역 검색</string>
     <string name="shell_desktop_menu_item_build_focus">포커스 / 선택</string>
     <string name="shell_desktop_menu_item_build_move">이동</string>

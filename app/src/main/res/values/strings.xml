@@ -2,6 +2,10 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_state_collapsed">Collapsed</string>
     <string name="a11y_state_expanded">Expanded</string>
+    <string name="a11y_state_not_selected">Not selected</string>
+    <string name="a11y_state_off">Off</string>
+    <string name="a11y_state_on">On</string>
+    <string name="a11y_state_selected">Selected</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_close">Close</string>
     <string name="action_retry">Retry</string>
@@ -1033,6 +1037,7 @@
     <string name="enum_palette_family_daylight">Daylight</string>
     <string name="enum_palette_family_dynamic">Dynamic</string>
     <string name="enum_palette_family_metal_jewel">Metal &amp; Jewel</string>
+    <string name="enum_palette_family_modern_dark">Modern &amp; Dark</string>
     <string name="enum_palette_family_terminal_neon">Terminal &amp; Neon</string>
     <string name="enum_parcel_admin_tab_access">Access &amp; Return</string>
     <string name="enum_parcel_admin_tab_environment">Environment</string>
@@ -3891,6 +3896,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">Constrained device tier active — God Rays, Sky Aurora, and Bloom controls are disabled to protect framerate.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">Thermal protection active — God Rays, Sky Aurora, and Bloom controls are paused until the device cools down.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Constrained device tier active — TAA, 4x MSAA, SSAO, and SSR are disabled; None and FXAA remain available on Filament.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">Battery Saver active — weather precipitation, wind, lightning, and shelter controls are paused until Battery Saver is turned off.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">Constrained device tier active — weather controls remain available with precipitation capped at %1$d drops to protect framerate.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Game Mode (Battery) active — weather precipitation, wind, lightning, and shelter controls are paused until Game Mode switches out of Battery.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">OS Power Saver active — weather precipitation, wind, lightning, and shelter controls are paused until OS Power Saver is turned off.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">Thermal protection active — weather precipitation, wind, lightning, and shelter controls are paused until the device cools down.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="one">" · %1$d preview mip preloaded, %2$d upgraded"</item>
         <item quantity="other">" · %1$d preview mips preloaded, %2$d upgraded"</item>
@@ -4747,10 +4757,14 @@
     <string name="shell_desktop_floater_settings">Settings</string>
     <string name="shell_desktop_floater_teleport">Teleport</string>
     <string name="shell_desktop_floater_transactions">Transactions</string>
+    <string name="shell_desktop_menu_avatar">Avatar</string>
     <string name="shell_desktop_menu_build">Build</string>
     <string name="shell_desktop_menu_edit">Edit</string>
     <string name="shell_desktop_menu_file">File</string>
     <string name="shell_desktop_menu_help">Help</string>
+    <string name="shell_desktop_menu_item_avatar_appearance">Appearance…</string>
+    <string name="shell_desktop_menu_item_avatar_force_rebake">Force Appearance Update (Rebake)</string>
+    <string name="shell_desktop_menu_item_avatar_reset_skeleton">Reset Skeleton</string>
     <string name="shell_desktop_menu_item_build_area_search">Area Search</string>
     <string name="shell_desktop_menu_item_build_focus">Focus / Select</string>
     <string name="shell_desktop_menu_item_build_move">Move</string>

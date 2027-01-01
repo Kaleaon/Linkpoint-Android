@@ -2,6 +2,10 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_state_collapsed">Eingeklappt</string>
     <string name="a11y_state_expanded">Ausgeklappt</string>
+    <string name="a11y_state_not_selected">Nicht ausgewählt</string>
+    <string name="a11y_state_off">Aus</string>
+    <string name="a11y_state_on">Ein</string>
+    <string name="a11y_state_selected">Ausgewählt</string>
     <string name="action_cancel">Abbrechen</string>
     <string name="action_close">Schließen</string>
     <string name="action_retry">Erneut versuchen</string>
@@ -1030,6 +1034,7 @@
     <string name="enum_palette_family_daylight">Tageslicht</string>
     <string name="enum_palette_family_dynamic">Dynamisch</string>
     <string name="enum_palette_family_metal_jewel">Metall &amp; Juwel</string>
+    <string name="enum_palette_family_modern_dark">Modern &amp; Dunkel</string>
     <string name="enum_palette_family_terminal_neon">Terminal &amp; Neon</string>
     <string name="enum_parcel_admin_tab_access">Zugriff &amp; Rückgabe</string>
     <string name="enum_parcel_admin_tab_environment">Umgebung</string>
@@ -3877,6 +3882,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">Eingeschränkte Geräteklasse aktiv — Lichtstrahlen, Polarlicht und Bloom sind zum Schutz der Bildrate deaktiviert.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">Überhitzungsschutz aktiv — Lichtstrahlen, Polarlicht und Bloom sind pausiert, bis das Gerät abgekühlt ist.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Eingeschränkte Geräteklasse aktiv — TAA, 4x MSAA, SSAO und SSR sind deaktiviert; Aus und FXAA bleiben mit Filament verfügbar.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">Energiesparmodus aktiv — Niederschlag, Wind, Blitze und Unterstand-Optionen sind pausiert, bis der Energiesparmodus deaktiviert wird.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">Eingeschränkte Geräteklasse aktiv — Wettersteuerungen bleiben verfügbar, der Niederschlag ist zum Schutz der Bildrate auf %1$d Tropfen begrenzt.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Spielmodus (Akku) aktiv — Niederschlag, Wind, Blitze und Unterstand-Optionen sind pausiert, bis der Spielmodus den Akkumodus verlässt.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">System-Energiesparmodus aktiv — Niederschlag, Wind, Blitze und Unterstand-Optionen sind pausiert, bis der System-Energiesparmodus deaktiviert wird.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">Überhitzungsschutz aktiv — Niederschlag, Wind, Blitze und Unterstand-Optionen sind pausiert, bis das Gerät abgekühlt ist.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="one">" · %1$d Vorschau-Mip vorgeladen, %2$d aktualisiert"</item>
         <item quantity="other">" · %1$d Vorschau-Mips vorgeladen, %2$d aktualisiert"</item>
@@ -4730,10 +4740,14 @@
     <string name="shell_desktop_floater_settings">Einstellungen</string>
     <string name="shell_desktop_floater_teleport">Teleport</string>
     <string name="shell_desktop_floater_transactions">Transaktionen</string>
+    <string name="shell_desktop_menu_avatar">Avatar</string>
     <string name="shell_desktop_menu_build">Bauen</string>
     <string name="shell_desktop_menu_edit">Bearbeiten</string>
     <string name="shell_desktop_menu_file">Datei</string>
     <string name="shell_desktop_menu_help">Hilfe</string>
+    <string name="shell_desktop_menu_item_avatar_appearance">Aussehen…</string>
+    <string name="shell_desktop_menu_item_avatar_force_rebake">Aussehen-Aktualisierung erzwingen (Rebake)</string>
+    <string name="shell_desktop_menu_item_avatar_reset_skeleton">Skelett zurücksetzen</string>
     <string name="shell_desktop_menu_item_build_area_search">Bereichssuche</string>
     <string name="shell_desktop_menu_item_build_focus">Fokussieren / Auswählen</string>
     <string name="shell_desktop_menu_item_build_move">Verschieben</string>

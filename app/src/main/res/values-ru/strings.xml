@@ -2,6 +2,10 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_state_collapsed">Свёрнуто</string>
     <string name="a11y_state_expanded">Развёрнуто</string>
+    <string name="a11y_state_not_selected">Не выбрано</string>
+    <string name="a11y_state_off">Выкл.</string>
+    <string name="a11y_state_on">Вкл.</string>
+    <string name="a11y_state_selected">Выбрано</string>
     <string name="action_cancel">Отмена</string>
     <string name="action_close">Закрыть</string>
     <string name="action_retry">Повторить</string>
@@ -1108,6 +1112,7 @@
     <string name="enum_palette_family_daylight">Дневной свет</string>
     <string name="enum_palette_family_dynamic">Динамическая</string>
     <string name="enum_palette_family_metal_jewel">Металл и самоцвет</string>
+    <string name="enum_palette_family_modern_dark">Современный и тёмный</string>
     <string name="enum_palette_family_terminal_neon">Терминал и неон</string>
     <string name="enum_parcel_admin_tab_access">Доступ и возврат</string>
     <string name="enum_parcel_admin_tab_environment">Окружение</string>
@@ -4199,6 +4204,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">Активен ограниченный уровень устройства — управление лучами, полярным сиянием и свечением отключено для защиты частоты кадров.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">Активна тепловая защита — управление лучами, полярным сиянием и свечением приостановлено до остывания устройства.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Активен ограниченный уровень устройства — TAA, 4x MSAA, SSAO и SSR отключены; Без сглаживания и FXAA доступны в Filament.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">Включена экономия заряда — управление осадками, ветром, молниями и укрытием приостановлено до её отключения.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">Активен ограниченный уровень устройства — настройки погоды доступны, но число капель осадков ограничено до %1$d для защиты FPS.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Активен игровой режим (экономия заряда) — управление осадками, ветром, молниями и укрытием приостановлено до смены режима.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">Включено системное энергосбережение — управление осадками, ветром, молниями и укрытием приостановлено до его отключения.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">Активна тепловая защита — управление осадками, ветром, молниями и укрытием приостановлено до остывания устройства.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="one">" · предзагружено %1$d мип, улучшено %2$d"</item>
         <item quantity="few">" · предзагружено %1$d мипа, улучшено %2$d"</item>
@@ -5130,10 +5140,14 @@
     <string name="shell_desktop_floater_settings">Настройки</string>
     <string name="shell_desktop_floater_teleport">Телепорт</string>
     <string name="shell_desktop_floater_transactions">Транзакции</string>
+    <string name="shell_desktop_menu_avatar">Аватар</string>
     <string name="shell_desktop_menu_build">Строительство</string>
     <string name="shell_desktop_menu_edit">Правка</string>
     <string name="shell_desktop_menu_file">Файл</string>
     <string name="shell_desktop_menu_help">Справка</string>
+    <string name="shell_desktop_menu_item_avatar_appearance">Внешность…</string>
+    <string name="shell_desktop_menu_item_avatar_force_rebake">Принудительно обновить внешность (Rebake)</string>
+    <string name="shell_desktop_menu_item_avatar_reset_skeleton">Сбросить скелет</string>
     <string name="shell_desktop_menu_item_build_area_search">Поиск по области</string>
     <string name="shell_desktop_menu_item_build_focus">Фокус / Выбрать</string>
     <string name="shell_desktop_menu_item_build_move">Переместить</string>

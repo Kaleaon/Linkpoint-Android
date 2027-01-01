@@ -2,6 +2,10 @@
 <resources xmlns:tools="http://schemas.android.com/tools">
     <string name="a11y_state_collapsed">折りたたみ</string>
     <string name="a11y_state_expanded">展開中</string>
+    <string name="a11y_state_not_selected">未選択</string>
+    <string name="a11y_state_off">オフ</string>
+    <string name="a11y_state_on">オン</string>
+    <string name="a11y_state_selected">選択中</string>
     <string name="action_cancel">キャンセル</string>
     <string name="action_close">閉じる</string>
     <string name="action_retry">再試行</string>
@@ -991,6 +995,7 @@
     <string name="enum_palette_family_daylight">昼光</string>
     <string name="enum_palette_family_dynamic">ダイナミック</string>
     <string name="enum_palette_family_metal_jewel">メタル＆ジュエル</string>
+    <string name="enum_palette_family_modern_dark">モダン＆ダーク</string>
     <string name="enum_palette_family_terminal_neon">ターミナル＆ネオン</string>
     <string name="enum_parcel_admin_tab_access">アクセスと返却</string>
     <string name="enum_parcel_admin_tab_environment">環境</string>
@@ -3716,6 +3721,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">制約端末ティアが有効です — フレームレート保護のためゴッドレイ、オーロラ、ブルーム操作は無効です。</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">熱保護が有効です — 端末が冷めるまでゴッドレイ、オーロラ、ブルーム操作は一時停止します。</string>
     <string name="settings_graphics_phototools_quality_constrained_note">制約端末ティアが有効です — TAA、4x MSAA、SSAO、SSR は無効ですが、Filament ではなしと FXAA を選択できます。</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">バッテリーセーバーが有効です — 無効にするまで降水・風・雷・屋内シェルター操作は一時停止します。</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">制約端末ティアが有効です — 天候操作は利用可能ですが、フレームレート保護のため降水は最大 %1$d 滴に制限されます。</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">ゲームモード（バッテリー）が有効です — バッテリーモードを解除するまで降水・風・雷・屋内シェルター操作は一時停止します。</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">OS省電力モードが有効です — 無効にするまで降水・風・雷・屋内シェルター操作は一時停止します。</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">熱保護が有効です — 端末が冷めるまで降水・風・雷・屋内シェルター操作は一時停止します。</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="other">" · プレビューミップ%1$d件先読み、%2$d件高解像度化"</item>
     </plurals>
@@ -4530,10 +4540,14 @@
     <string name="shell_desktop_floater_settings">設定</string>
     <string name="shell_desktop_floater_teleport">テレポート</string>
     <string name="shell_desktop_floater_transactions">取引履歴</string>
+    <string name="shell_desktop_menu_avatar">アバター</string>
     <string name="shell_desktop_menu_build">構築</string>
     <string name="shell_desktop_menu_edit">編集</string>
     <string name="shell_desktop_menu_file">ファイル</string>
     <string name="shell_desktop_menu_help">ヘルプ</string>
+    <string name="shell_desktop_menu_item_avatar_appearance">外見…</string>
+    <string name="shell_desktop_menu_item_avatar_force_rebake">外見の更新を強制 (リベイク)</string>
+    <string name="shell_desktop_menu_item_avatar_reset_skeleton">スケルトンをリセット</string>
     <string name="shell_desktop_menu_item_build_area_search">エリア検索</string>
     <string name="shell_desktop_menu_item_build_focus">フォーカス / 選択</string>
     <string name="shell_desktop_menu_item_build_move">移動</string>
