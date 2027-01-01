@@ -24,6 +24,7 @@ import app.linkpoint.viewer.world.gles.rebindOrClearDrawItemsTexture
 import app.linkpoint.viewer.world.gles.resolveGlesExtendedPbrTextures
 import app.linkpoint.viewer.world.gles.resolveGlesFaceMaterial
 import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
+import app.linkpoint.viewer.world.shared.DiffuseTransmissionChannelMask
 import app.linkpoint.viewer.world.shared.SheenChannelMask
 import app.linkpoint.viewer.world.shared.SplitClearcoatKey
 import app.linkpoint.viewer.world.shared.SplitClearcoatPackCache
@@ -97,6 +98,7 @@ class GlesExtendedPbrTest {
         mesh: String = "meshA",
         isPbr: Boolean = true,
         isRigged: Boolean = false,
+        isTransparent: Boolean = false,
         fullbright: Boolean = false,
         legacySpecularMode: Boolean = false,
         transmissionFactor: Float = 0f,
@@ -115,6 +117,7 @@ class GlesExtendedPbrTest {
         hasSheenMap: Boolean = false,
         sheenTexGlId: Int = 0,
         sheenChannelMask: Float = SheenChannelMask.NONE,
+        diffuseTransmissionChannelMask: Float = DiffuseTransmissionChannelMask.NONE,
         hasAnisotropyMap: Boolean = false,
         anisotropyTexGlId: Int = 0,
         clearcoatTextureId: UUID? = null,
@@ -123,6 +126,7 @@ class GlesExtendedPbrTest {
         anisotropyTextureId: UUID? = null,
         pendingClearcoatChannelMask: Float = ClearcoatChannelMask.NONE,
         pendingSheenChannelMask: Float = SheenChannelMask.NONE,
+        pendingDiffuseTransmissionChannelMask: Float = DiffuseTransmissionChannelMask.NONE,
     ): GlesDrawItem<String> = GlesDrawItem(
         localId = localId,
         mesh = mesh,
@@ -134,6 +138,7 @@ class GlesExtendedPbrTest {
         colorA = 1f,
         isPbr = isPbr,
         isRigged = isRigged,
+        isTransparent = isTransparent,
         boneMatrices = if (isRigged) FloatArray(16) else null,
         boneCount = if (isRigged) 1 else 0,
         fullbright = fullbright,
@@ -156,6 +161,8 @@ class GlesExtendedPbrTest {
         sheenTexGlId = sheenTexGlId,
         sheenChannelMask = sheenChannelMask,
         pendingSheenChannelMask = pendingSheenChannelMask,
+        diffuseTransmissionChannelMask = diffuseTransmissionChannelMask,
+        pendingDiffuseTransmissionChannelMask = pendingDiffuseTransmissionChannelMask,
         hasAnisotropyMap = hasAnisotropyMap,
         anisotropyTexGlId = anisotropyTexGlId,
         clearcoatTextureId = clearcoatTextureId,
@@ -578,5 +585,122 @@ class GlesExtendedPbrTest {
         assertTrue(afterRebind.hasSheenMap)
         assertEquals(603, afterRebind.sheenTexGlId)
         assertFalse(afterRebind.sheenTexIsSrgb)
+    }
+
+    @Test
+    fun diffuseTransmissionMaterialsRoutingShadersAndDrawListRebindWork() {
+        val dtFactorId = UUID.randomUUID()
+        val dtColorId = UUID.randomUUID()
+        val dtFactorXform = TextureTransform(offsetU = 0.1f, offsetV = 0.2f, scaleU = 2f, scaleV = 2f)
+        val dtColorXform = TextureTransform(offsetU = 0.3f, offsetV = 0.4f, scaleU = 1.5f, scaleV = 1.5f)
+        val pbr = basePbr(
+            textures = mapOf(
+                TextureSlot.DIFFUSE_TRANSMISSION to dtFactorId,
+                TextureSlot.DIFFUSE_TRANSMISSION_COLOR to dtColorId,
+            ),
+            transforms = mapOf(
+                TextureSlot.DIFFUSE_TRANSMISSION to dtFactorXform,
+                TextureSlot.DIFFUSE_TRANSMISSION_COLOR to dtColorXform,
+            ),
+        )
+
+        val resolved = resolveGlesFaceMaterial(pbr = pbr, legacyMaterial = null, isJelly = false, allowClearcoatSheen = true)
+        assertEquals(dtFactorXform, resolved.diffuseTransmissionKhr)
+        assertEquals(dtColorXform, resolved.diffuseTransmissionColorKhr)
+
+        val extTex = resolveGlesExtendedPbrTextures(isEs3 = true, isJelly = false, pbr = pbr, allowClearcoatSheen = true)
+        assertEquals(dtFactorId, extTex.diffuseTransmissionTextureId)
+        assertEquals(dtColorId, extTex.diffuseTransmissionColorTextureId)
+
+        // Suppressed on ES 2.0, jelly, unlit, or allowClearcoatSheen = false.
+        assertNull(resolveGlesExtendedPbrTextures(isEs3 = false, isJelly = false, pbr = pbr).diffuseTransmissionTextureId)
+        assertNull(resolveGlesExtendedPbrTextures(isEs3 = true, isJelly = true, pbr = pbr).diffuseTransmissionColorTextureId)
+        assertNull(resolveGlesExtendedPbrTextures(isEs3 = true, isJelly = false, pbr = pbr.copy(unlit = true)).diffuseTransmissionTextureId)
+        assertNull(resolveGlesFaceMaterial(pbr = pbr, legacyMaterial = null, isJelly = false, allowClearcoatSheen = false).diffuseTransmissionKhr)
+
+        // Planner routes opaque/masked & rigged diffuse transmission faces to PRIM_LIT_EXT / RIGGED_MESH_EXT on ES 3.0 STANDARD.
+        val opaqueDt = drawItem(
+            localId = 101L,
+            mesh = "leaf",
+            hasSheenMap = true,
+            sheenTexGlId = 71,
+            diffuseTransmissionChannelMask = DiffuseTransmissionChannelMask.FACTOR_AND_COLOR,
+        )
+        assertTrue(GlesDrawListPlanner.isExtendedPbrDrawItem(opaqueDt))
+        assertEquals(GlesShaderProgramId.PRIM_LIT_EXT, GlesDrawListPlanner.resolveProgramId(opaqueDt, allowExtendedPbr = true))
+        assertEquals(GlesShaderProgramId.PRIM_LIT, GlesDrawListPlanner.resolveProgramId(opaqueDt, allowExtendedPbr = false))
+
+        val riggedDt = drawItem(
+            localId = 102L,
+            mesh = "avatarCloth",
+            isRigged = true,
+            hasSheenMap = true,
+            sheenTexGlId = 72,
+            diffuseTransmissionChannelMask = DiffuseTransmissionChannelMask.FACTOR,
+        )
+        assertTrue(GlesDrawListPlanner.isExtendedPbrDrawItem(riggedDt))
+        assertEquals(GlesShaderProgramId.RIGGED_MESH_EXT, GlesDrawListPlanner.resolveProgramId(riggedDt, allowExtendedPbr = true))
+        assertEquals(GlesShaderProgramId.RIGGED_MESH, GlesDrawListPlanner.resolveProgramId(riggedDt, allowExtendedPbr = false))
+
+        // Transparent faces never route to PRIM_LIT_EXT for diffuse transmission alone.
+        val transparentDt = drawItem(
+            localId = 103L,
+            isTransparent = true,
+            hasSheenMap = true,
+            sheenTexGlId = 73,
+            diffuseTransmissionChannelMask = DiffuseTransmissionChannelMask.COLOR,
+        )
+        assertFalse(GlesDrawListPlanner.isExtendedPbrDrawItem(transparentDt))
+        assertEquals(GlesShaderProgramId.PRIM_LIT, GlesDrawListPlanner.resolveProgramId(transparentDt, allowExtendedPbr = true))
+
+        // Static instancing batches identical diffuseTransmissionChannelMask and splits mismatched masks.
+        val dtBatch1 = drawItem(localId = 110L, mesh = "foliage", hasSheenMap = true, sheenTexGlId = 74, diffuseTransmissionChannelMask = DiffuseTransmissionChannelMask.FACTOR_AND_COLOR)
+        val dtBatch2 = drawItem(localId = 111L, mesh = "foliage", hasSheenMap = true, sheenTexGlId = 74, diffuseTransmissionChannelMask = DiffuseTransmissionChannelMask.FACTOR_AND_COLOR)
+        val dtBatchDiff = drawItem(localId = 112L, mesh = "foliage", hasSheenMap = true, sheenTexGlId = 74, diffuseTransmissionChannelMask = DiffuseTransmissionChannelMask.FACTOR)
+        val batches = GlesDrawListPlanner.planOpaqueInstanceBatches(listOf(dtBatch1, dtBatch2, dtBatchDiff))
+        assertEquals(2, batches.size)
+        val instBatch = batches.first { it.isInstanced }
+        assertEquals(GlesShaderProgramId.PRIM_LIT_EXT, instBatch.programId)
+        assertEquals(2, instBatch.instanceCount)
+
+        // GlesLitExtShaders samples uSheenMap for diffuse transmission masks 1, 2, 3 when uExtChannelParams.w > 0.5 && uExtChannelParams.y <= 0.5.
+        val extShader = GlesShaderCatalog.shaderPair(GlesShaderProgramId.PRIM_LIT_EXT, useEs3 = true, profile = GlesShaderProfile.STANDARD)
+        assertTrue(extShader.fragmentSource.contains("uExtChannelParams.y <= 0.5 && uExtChannelParams.w > 0.5"))
+        assertTrue(extShader.fragmentSource.contains("float dtMask = floor(uExtChannelParams.w + 0.5);"))
+        assertTrue(extShader.fragmentSource.contains("if (mod(dtMask, 2.0) > 0.5)"))
+        assertTrue(extShader.fragmentSource.contains("if (dtMask >= 1.5)"))
+        assertTrue(extShader.fragmentSource.contains("sssThickness *= clamp(dtTex.a, 0.0, 1.0);"))
+        assertTrue(extShader.fragmentSource.contains("sssColor *= dtRgb;"))
+        assertTrue(extShader.fragmentSource.contains("uExtChannelParams.y > 0.5"))
+
+        // DrawListTextures binds pendingDiffuseTransmissionChannelMask on shared sheen slot and scrubs on eviction.
+        val pendingDtItem = drawItem(
+            localId = 200L,
+            sheenTextureId = dtColorId,
+            pendingDiffuseTransmissionChannelMask = DiffuseTransmissionChannelMask.COLOR,
+        )
+        val dtItems = mutableListOf(pendingDtItem)
+        val dtApply = applyUploadedTexturesToDrawItems(
+            items = dtItems,
+            uploadedIds = setOf(dtColorId),
+            whiteTextureId = 1,
+            resolveBinding = { id, slot ->
+                if (slot == GlesTextureSlot.SHEEN && id == dtColorId) {
+                    GlesResolvedTextureBinding(glId = 811, isTopDown = true, isSrgb = true)
+                } else {
+                    null
+                }
+            },
+        )
+        assertEquals(1, dtApply.updatedCount)
+        assertTrue(dtItems[0].hasSheenMap)
+        assertEquals(811, dtItems[0].sheenTexGlId)
+        assertEquals(DiffuseTransmissionChannelMask.COLOR, dtItems[0].diffuseTransmissionChannelMask)
+        assertEquals(SheenChannelMask.NONE, dtItems[0].sheenChannelMask)
+
+        assertTrue(rebindOrClearDrawItemsTexture(dtItems, oldGlId = 811, replacementGlId = null, whiteTextureId = 1))
+        assertFalse(dtItems[0].hasSheenMap)
+        assertEquals(0, dtItems[0].sheenTexGlId)
+        assertEquals(DiffuseTransmissionChannelMask.NONE, dtItems[0].diffuseTransmissionChannelMask)
     }
 }

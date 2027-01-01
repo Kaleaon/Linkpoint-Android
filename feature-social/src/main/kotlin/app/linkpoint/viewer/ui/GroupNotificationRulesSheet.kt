@@ -49,6 +49,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -809,12 +810,15 @@ private fun KeywordChipEditorSection(
     }
 }
 
-fun formatQuietHoursRange(window: AutomationScheduleWindow): String {
+fun formatQuietHoursRange(
+    window: AutomationScheduleWindow,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): String {
     val startHour = (window.startMinuteOfDay / 60).coerceIn(0, 23)
     val startMin = (window.startMinuteOfDay % 60).coerceIn(0, 59)
     val endHour = (window.endMinuteOfDay / 60).coerceIn(0, 23)
     val endMin = (window.endMinuteOfDay % 60).coerceIn(0, 59)
-    return String.format(Locale.ROOT, "%02d:%02d–%02d:%02d", startHour, startMin, endHour, endMin)
+    return LocaleFormatters.format("%02d:%02d–%02d:%02d", startHour, startMin, endHour, endMin, locale = locale)
 }
 
 private fun mergeKeywordChips(

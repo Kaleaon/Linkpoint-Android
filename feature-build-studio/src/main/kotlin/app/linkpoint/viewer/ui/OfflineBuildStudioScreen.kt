@@ -534,6 +534,7 @@ fun OfflineBuildStudioScreen(
             else -> {
                 runGuardedAction {
                     screenState.statusBanner = null
+                    screenState.pendingOutboxProject = null
                     screenState.showOutboxQueueDialog = true
                 }
             }
@@ -804,191 +805,23 @@ private fun OfflineBuildStudioDialogs(
     val ctx = LocalContext.current
     val resources = ctx.resources
 
-    if (screenState.showFloorplanEditor) {
-        FloorplanEditorDialog(
-            mode = FloorplanEditorMode.OFFLINE,
-            gridSettings = state.gridSettings,
-            onDismiss = { screenState.showFloorplanEditor = false },
-            onStatus = screenState::setStatus,
-            targetParcelBudget = state.targetParcelBudget,
-            onInsertOfflineProject = { compiledProject ->
-                val result = state.insertPrimforgeProject(
-                    project = compiledProject,
-                    label = "Insert ${compiledProject.manifest.projectName}",
-                )
-                if (result.isSuccess) {
-                    val (center, radius) = state.computeFocusTargetAndRadius(useSelectionOnly = true)
-                    screenState.cameraState = screenState.cameraState.focusOn(center, radius)
-                    screenState.setStatus(
-                        "Inserted ${result.insertedLocalIds.size} floorplan prims into offline scene.",
-                        false,
-                    )
-                    screenState.showFloorplanEditor = false
-                } else {
-                    screenState.setStatus(
-                        result.errorMessage ?: "Failed to insert floorplan.",
-                        true,
-                    )
-                }
-            },
-            onQueueOfflineProject = if (normalizedAccountScope != null && outboxStore != null) {
-                { compiledProject ->
-                    val result = state.insertPrimforgeProject(
-                        project = compiledProject,
-                        label = "Insert ${compiledProject.manifest.projectName}",
-                    )
-                    if (result.isSuccess) {
-                        screenState.showFloorplanEditor = false
-                        screenState.showOutboxQueueDialog = true
-                    } else {
-                        screenState.setStatus(
-                            result.errorMessage ?: "Failed to insert floorplan.",
-                            true,
-                        )
-                    }
-                }
-            } else {
-                null
-            },
-        )
-    }
-
-    if (screenState.showOutboxQueueDialog) {
-        OfflineStudioOutboxQueueDialog(
-            initialProjectName = controller?.currentProjectName()
-                ?: OfflineBuildStudioController.DEFAULT_PROJECT_NAME,
-            primCount = prims.size,
-            isQueueing = screenState.isQueueingToOutbox,
-            onDismiss = { screenState.showOutboxQueueDialog = false },
-            onConfirm = { request ->
-                val scopeKey = normalizedAccountScope
-                val store = outboxStore
-                if (scopeKey == null || store == null) {
-                    screenState.showOutboxQueueDialog = false
-                    screenState.statusBanner = BuildStudioStatus(
-                        message = ctx.getString(ViewerResourceBridge.stringResByName("offline_build_outbox_no_account_notice", "Select a saved account in Offline Companion Hub before queueing builds to the Outbox.")),
-                        isError = true,
-                    )
-                } else {
-                    screenState.showOutboxQueueDialog = false
-                    screenState.isQueueingToOutbox = true
-                    screenState.statusBanner = null
-                    val _ = scope.launch {
-                        try {
-                            val project = withContext(Dispatchers.IO) {
-                                if (controller != null) {
-                                    controller.snapshotProject(request.projectName)
-                                } else {
-                                    buildFallbackPrimforgeProject(
-                                        projectName = request.projectName,
-                                        state = state,
-                                        textureStore = effectiveTextureStore,
-                                        retainedPbrMaterials = currentFallbackPbrMaterialsProvider(),
-                                        retainedBundledAssets = currentFallbackBundledAssetsProvider(),
-                                        baseMaterialLookup = resolvedOfflineBaseMaterialLookup,
-                                    )
-                                }
-                            }
-                            if (project.prims.isEmpty()) {
-                                screenState.statusBanner = BuildStudioStatus(
-                                    message = ctx.getString(ViewerResourceBridge.stringResByName("offline_build_outbox_error_empty_scene", "Add at least one prim before queueing to the Offline Outbox.")),
-                                    isError = true,
-                                )
-                                return@launch
-                            }
-                            val resolvedOutboxTierDefaults = outboxTierDefaults
-                                ?: host?.prefs?.deviceTierDefaults
-                                ?: tierDefaults
-                            val freeSpaceProvider: (File) -> Long = outboxStagingFreeSpaceBytesProvider
-                                ?: { dir -> allocatableSpaceBytesForStaging(ctx, dir) }
-                            val enqueueResult = withContext(Dispatchers.IO) {
-                                val writeArchive = prepareBoundedOfflineOutboxArchiveWriter(
-                                    filesDir = ctx.filesDir,
-                                    project = project,
-                                    outboxStore = store,
-                                    maxTotalBytes = resolvedOutboxTierDefaults.offlineOutboxStagedBuildsMaxBytes,
-                                    minFreeSpaceBytes = resolvedOutboxTierDefaults.offlineOutboxBuildsMinFreeDiskBytes,
-                                    freeSpaceProvider = freeSpaceProvider,
-                                )
-                                store.stageAndEnqueueStudioBuild(
-                                    accountScope = scopeKey,
-                                    projectId = project.manifest.projectId,
-                                    projectName = request.projectName,
-                                    targetRegionName = request.targetRegionName,
-                                    targetRegionHandle = null,
-                                    targetParcelName = null,
-                                    uploadBundledAssets = request.uploadBundledAssets,
-                                    approvedUploadFeeLinden = null,
-                                    conflictResolution = request.conflictResolution,
-                                    writeArchive = writeArchive,
-                                )
-                            }
-                            when (enqueueResult) {
-                                is OfflineOutboxResult.Ok -> {
-                                    if (
-                                        host != null &&
-                                        store === host.offlineOutboxStore &&
-                                        OfflineOutboxStore.sanitizeScope(host.activeAccountKey()) ==
-                                        OfflineOutboxStore.sanitizeScope(scopeKey)
-                                    ) {
-                                        val refreshed = withContext(Dispatchers.IO) {
-                                            store.loadItems(scopeKey)
-                                        }
-                                        host.pendingOutboxItems.value = refreshed
-                                    }
-                                    screenState.statusBanner = BuildStudioStatus(
-                                        message = ctx.getString(
-                                            BuildStudioR.string.world_build_rez_studio_plan_queued_offline_status,
-                                            request.projectName,
-                                        ),
-                                        isError = false,
-                                    )
-                                }
-
-                                is OfflineOutboxResult.Error -> {
-                                    screenState.statusBanner = BuildStudioStatus(
-                                        message = formatOfflineOutboxError(
-                                            context = ctx,
-                                            code = enqueueResult.code,
-                                            detail = enqueueResult.detail,
-                                        ),
-                                        isError = true,
-                                    )
-                                }
-                            }
-                        } catch (ce: CancellationException) {
-                            throw ce
-                        } catch (stagingFailure: OfflineOutboxBuildStagingException) {
-                            val errMsg = when (stagingFailure.reason) {
-                                OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE ->
-                                    resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_queue_insufficient_space", "Not enough free device storage to queue this studio build offline."))
-
-                                OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED ->
-                                    resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_queue_quota_exceeded", "Queued studio build storage limit reached. Sync or discard queued builds to free space."))
-
-                                OfflineOutboxBuildStagingFailureReason.IO_ERROR ->
-                                    resources.getString(BuildStudioR.string.world_build_rez_studio_plan_queue_stage_failed)
-                            }
-                            screenState.statusBanner = BuildStudioStatus(
-                                message = errMsg,
-                                isError = true,
-                            )
-                        } catch (e: Exception) {
-                            screenState.statusBanner = BuildStudioStatus(
-                                message = ctx.getString(
-                                    ViewerResourceBridge.stringResByName("shell_dest_pfs_failed", "Project operation failed: %1\$s"),
-                                    e.toUserFacingError(ctx),
-                                ),
-                                isError = true,
-                            )
-                        } finally {
-                            screenState.isQueueingToOutbox = false
-                        }
-                    }
-                }
-            },
-        )
-    }
+    OfflineBuildStudioFloorplanOutboxDialogs(
+        screenState = screenState,
+        controller = controller,
+        state = state,
+        host = host,
+        prims = prims,
+        tierDefaults = tierDefaults,
+        outboxTierDefaults = outboxTierDefaults,
+        outboxStore = outboxStore,
+        normalizedAccountScope = normalizedAccountScope,
+        effectiveTextureStore = effectiveTextureStore,
+        resolvedOfflineBaseMaterialLookup = resolvedOfflineBaseMaterialLookup,
+        currentFallbackPbrMaterialsProvider = currentFallbackPbrMaterialsProvider,
+        currentFallbackBundledAssetsProvider = currentFallbackBundledAssetsProvider,
+        outboxStagingFreeSpaceBytesProvider = outboxStagingFreeSpaceBytesProvider,
+        scope = scope,
+    )
 
     if (screenState.showLinearArray) {
         OfflineLinearArrayDialog(state, onDismiss = { screenState.showLinearArray = false })
@@ -1153,6 +986,219 @@ private fun OfflineBuildStudioDialogs(
             memoryBudgetProfile = memoryBudgetProfile,
             gridKey = gridKey,
             filamentApiPreference = filamentApiPreference,
+        )
+    }
+}
+
+@Composable
+internal fun OfflineBuildStudioFloorplanOutboxDialogs(
+    screenState: OfflineBuildStudioScreenState,
+    controller: OfflineBuildStudioController?,
+    state: OfflineBuildStudioState,
+    host: ViewerHost?,
+    prims: List<SimObject>,
+    tierDefaults: DeviceTierDefaults,
+    outboxTierDefaults: DeviceTierDefaults?,
+    outboxStore: OfflineOutboxStore?,
+    normalizedAccountScope: String?,
+    effectiveTextureStore: LocalTextureStore,
+    resolvedOfflineBaseMaterialLookup: suspend (UUID) -> GltfMaterial?,
+    currentFallbackPbrMaterialsProvider: () -> Map<UUID, GltfMaterial>,
+    currentFallbackBundledAssetsProvider: () -> Map<UUID, PfsBundledAsset>,
+    outboxStagingFreeSpaceBytesProvider: ((File) -> Long)?,
+    scope: CoroutineScope,
+) {
+    val ctx = LocalContext.current
+    val resources = ctx.resources
+
+    if (screenState.showFloorplanEditor) {
+        FloorplanEditorDialog(
+            mode = FloorplanEditorMode.OFFLINE,
+            gridSettings = state.gridSettings,
+            onDismiss = { screenState.showFloorplanEditor = false },
+            onStatus = screenState::setStatus,
+            targetParcelBudget = state.targetParcelBudget,
+            onInsertOfflineProject = { compiledProject ->
+                val result = state.insertPrimforgeProject(
+                    project = compiledProject,
+                    label = "Insert ${compiledProject.manifest.projectName}",
+                )
+                if (result.isSuccess) {
+                    val (center, radius) = state.computeFocusTargetAndRadius(useSelectionOnly = true)
+                    screenState.cameraState = screenState.cameraState.focusOn(center, radius)
+                    screenState.setStatus(
+                        "Inserted ${result.insertedLocalIds.size} floorplan prims into offline scene.",
+                        false,
+                    )
+                    screenState.showFloorplanEditor = false
+                } else {
+                    screenState.setStatus(
+                        result.errorMessage ?: "Failed to insert floorplan.",
+                        true,
+                    )
+                }
+            },
+            onQueueOfflineProject = if (normalizedAccountScope != null && outboxStore != null) {
+                { compiledProject ->
+                    screenState.pendingOutboxProject = compiledProject
+                    screenState.showFloorplanEditor = false
+                    screenState.showOutboxQueueDialog = true
+                }
+            } else {
+                null
+            },
+        )
+    }
+
+    if (screenState.showOutboxQueueDialog) {
+        val pendingProject = screenState.pendingOutboxProject
+        val initialProjectName = pendingProject?.manifest?.projectName?.takeIf { it.isNotBlank() }
+            ?: controller?.currentProjectName()
+            ?: OfflineBuildStudioController.DEFAULT_PROJECT_NAME
+        val outboxPrimCount = pendingProject?.prims?.size ?: prims.size
+        OfflineStudioOutboxQueueDialog(
+            initialProjectName = initialProjectName,
+            primCount = outboxPrimCount,
+            isQueueing = screenState.isQueueingToOutbox,
+            onDismiss = {
+                screenState.showOutboxQueueDialog = false
+                screenState.pendingOutboxProject = null
+            },
+            onConfirm = { request ->
+                val projectToQueue = screenState.pendingOutboxProject
+                screenState.showOutboxQueueDialog = false
+                screenState.pendingOutboxProject = null
+                val scopeKey = normalizedAccountScope
+                val store = outboxStore
+                if (scopeKey == null || store == null) {
+                    screenState.statusBanner = BuildStudioStatus(
+                        message = ctx.getString(ViewerResourceBridge.stringResByName("offline_build_outbox_no_account_notice", "Select a saved account in Offline Companion Hub before queueing builds to the Outbox.")),
+                        isError = true,
+                    )
+                } else {
+                    screenState.isQueueingToOutbox = true
+                    screenState.statusBanner = null
+                    val _ = scope.launch {
+                        try {
+                            val project = withContext(Dispatchers.IO) {
+                                if (projectToQueue != null) {
+                                    projectToQueue.copy(
+                                        manifest = projectToQueue.manifest.copy(
+                                            projectName = request.projectName,
+                                        ),
+                                        regionName = request.projectName,
+                                    )
+                                } else if (controller != null) {
+                                    controller.snapshotProject(request.projectName)
+                                } else {
+                                    buildFallbackPrimforgeProject(
+                                        projectName = request.projectName,
+                                        state = state,
+                                        textureStore = effectiveTextureStore,
+                                        retainedPbrMaterials = currentFallbackPbrMaterialsProvider(),
+                                        retainedBundledAssets = currentFallbackBundledAssetsProvider(),
+                                        baseMaterialLookup = resolvedOfflineBaseMaterialLookup,
+                                    )
+                                }
+                            }
+                            if (project.prims.isEmpty()) {
+                                screenState.statusBanner = BuildStudioStatus(
+                                    message = ctx.getString(ViewerResourceBridge.stringResByName("offline_build_outbox_error_empty_scene", "Add at least one prim before queueing to the Offline Outbox.")),
+                                    isError = true,
+                                )
+                                return@launch
+                            }
+                            val resolvedOutboxTierDefaults = outboxTierDefaults
+                                ?: host?.prefs?.deviceTierDefaults
+                                ?: tierDefaults
+                            val freeSpaceProvider: (File) -> Long = outboxStagingFreeSpaceBytesProvider
+                                ?: { dir -> allocatableSpaceBytesForStaging(ctx, dir) }
+                            val enqueueResult = withContext(Dispatchers.IO) {
+                                val writeArchive = prepareBoundedOfflineOutboxArchiveWriter(
+                                    filesDir = ctx.filesDir,
+                                    project = project,
+                                    outboxStore = store,
+                                    maxTotalBytes = resolvedOutboxTierDefaults.offlineOutboxStagedBuildsMaxBytes,
+                                    minFreeSpaceBytes = resolvedOutboxTierDefaults.offlineOutboxBuildsMinFreeDiskBytes,
+                                    freeSpaceProvider = freeSpaceProvider,
+                                )
+                                store.stageAndEnqueueStudioBuild(
+                                    accountScope = scopeKey,
+                                    projectId = project.manifest.projectId,
+                                    projectName = request.projectName,
+                                    targetRegionName = request.targetRegionName,
+                                    targetRegionHandle = null,
+                                    targetParcelName = null,
+                                    uploadBundledAssets = request.uploadBundledAssets,
+                                    approvedUploadFeeLinden = null,
+                                    conflictResolution = request.conflictResolution,
+                                    writeArchive = writeArchive,
+                                )
+                            }
+                            when (enqueueResult) {
+                                is OfflineOutboxResult.Ok -> {
+                                    if (
+                                        host != null &&
+                                        store === host.offlineOutboxStore &&
+                                        OfflineOutboxStore.sanitizeScope(host.activeAccountKey()) ==
+                                        OfflineOutboxStore.sanitizeScope(scopeKey)
+                                    ) {
+                                        val refreshed = withContext(Dispatchers.IO) {
+                                            store.loadItems(scopeKey)
+                                        }
+                                        host.pendingOutboxItems.value = refreshed
+                                    }
+                                    screenState.statusBanner = BuildStudioStatus(
+                                        message = ctx.getString(
+                                            BuildStudioR.string.world_build_rez_studio_plan_queued_offline_status,
+                                            request.projectName,
+                                        ),
+                                        isError = false,
+                                    )
+                                }
+
+                                is OfflineOutboxResult.Error -> {
+                                    screenState.statusBanner = BuildStudioStatus(
+                                        message = formatOfflineOutboxError(
+                                            context = ctx,
+                                            code = enqueueResult.code,
+                                            detail = enqueueResult.detail,
+                                        ),
+                                        isError = true,
+                                    )
+                                }
+                            }
+                        } catch (ce: CancellationException) {
+                            throw ce
+                        } catch (stagingFailure: OfflineOutboxBuildStagingException) {
+                            val errMsg = when (stagingFailure.reason) {
+                                OfflineOutboxBuildStagingFailureReason.INSUFFICIENT_FREE_SPACE ->
+                                    resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_queue_insufficient_space", "Not enough free device storage to queue this studio build offline."))
+
+                                OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED ->
+                                    resources.getString(ViewerResourceBridge.stringResByName("world_build_rez_studio_plan_queue_quota_exceeded", "Queued studio build storage limit reached. Sync or discard queued builds to free space."))
+
+                                OfflineOutboxBuildStagingFailureReason.IO_ERROR ->
+                                    resources.getString(BuildStudioR.string.world_build_rez_studio_plan_queue_stage_failed)
+                            }
+                            screenState.statusBanner = BuildStudioStatus(
+                                message = errMsg,
+                                isError = true,
+                            )
+                        } catch (e: Exception) {
+                            screenState.statusBanner = BuildStudioStatus(
+                                message = ctx.getString(
+                                    ViewerResourceBridge.stringResByName("shell_dest_pfs_failed", "Project operation failed: %1\$s"),
+                                    e.toUserFacingError(ctx),
+                                ),
+                                isError = true,
+                            )
+                        } finally {
+                            screenState.isQueueingToOutbox = false
+                        }
+                    }
+                }
+            },
         )
     }
 }

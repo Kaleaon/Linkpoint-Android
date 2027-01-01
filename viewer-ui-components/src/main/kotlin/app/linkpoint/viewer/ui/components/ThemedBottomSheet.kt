@@ -99,7 +99,7 @@ import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
 import app.linkpoint.viewer.ui.ModalSoftKeyBar
 import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
-import app.linkpoint.viewer.ui.rememberImeVisible
+import app.linkpoint.viewer.ui.rememberEffectiveImeVisible
 import app.linkpoint.viewer.ui.safeAreaChromeInsets
 import app.linkpoint.viewer.ui.safeAreaChromePadding
 import app.linkpoint.viewer.ui.safeBottomBarOrImePadding
@@ -1324,6 +1324,7 @@ private fun ThemedBottomSheetImpl(
     val currentSheetCloseSoftKeyLabel by rememberUpdatedState(sheetCloseSoftKeyLabel)
     val currentResolvedLook by rememberUpdatedState(resolvedLook)
     val currentTokens by rememberUpdatedState(tokens)
+    val currentHostImeVisible by rememberUpdatedState(rememberEffectiveImeVisible())
 
     val movableSheetSurfaceContent = remember {
         movableContentOf<SheetSurfaceSlotParams> { params ->
@@ -1347,6 +1348,7 @@ private fun ThemedBottomSheetImpl(
             )
             CompositionLocalProvider(
                 LocalAdaptiveSheetSpec provides currentAdaptiveSpec,
+                app.linkpoint.viewer.ui.LocalHostImeVisible provides currentHostImeVisible,
                 LocalInsideModalWindow provides true,
                 LocalEmbeddedInFloater provides false,
                 LocalEmbeddedInPanelSpine provides false,
@@ -1364,7 +1366,7 @@ private fun ThemedBottomSheetImpl(
 
                 val dpadCaptureCoordinator = LocalDpadCaptureCoordinator.current
                 val sheetView = LocalView.current
-                val imeVisible = rememberImeVisible()
+                val imeVisible = rememberEffectiveImeVisible()
                 ThemedDockedSheetSurface(
                     modifier = params.surfaceModifier
                         .onFocusChanged { panelHasFocus = it.hasFocus }

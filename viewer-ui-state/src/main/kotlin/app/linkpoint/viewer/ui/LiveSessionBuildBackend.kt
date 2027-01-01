@@ -13,6 +13,7 @@ import app.linkpoint.core.model.PathfindingLinkset
 import app.linkpoint.core.model.PathfindingLinksetUseType
 import app.linkpoint.core.model.PathfindingWalkability
 import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.model.ScriptTarget
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.Messages
@@ -51,6 +52,9 @@ import app.linkpoint.core.scene.ViewerSessionStudioPlanAdapter
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 
 /**
@@ -933,6 +937,78 @@ class LiveSessionBuildBackend(
         onError: (String) -> Unit,
     ): Boolean = runConnectedTaskAction(onError = onError) {
         session.createTaskScript(localId, name = name)
+    }
+
+    override suspend fun deployTaskScript(
+        localId: Long,
+        objectId: UUID?,
+        name: String,
+        source: String,
+        onError: (String) -> Unit,
+    ): ParticleScriptDeployResult {
+        if (!canMutate) {
+            onError(disconnectedMessage)
+            return ParticleScriptDeployResult(success = false, errorMessage = disconnectedMessage)
+        }
+        val targetObjectId = objectId ?: scene.get(localId)?.fullId
+        if (targetObjectId == null) {
+            val msg = "Selected prim is no longer available."
+            onError(msg)
+            return ParticleScriptDeployResult(success = false, errorMessage = msg)
+        }
+        val existingIds = session.taskInventories.value[targetObjectId]
+            ?.map { it.itemId }
+            ?.toSet()
+            .orEmpty()
+        var createError: String? = null
+        val created = createTaskScript(localId = localId, name = name) { err ->
+            createError = err
+            onError(err)
+        }
+        if (!created) {
+            return ParticleScriptDeployResult(
+                success = false,
+                errorMessage = createError ?: disconnectedMessage,
+            )
+        }
+        return try {
+            val newScript = withTimeoutOrNull(6_000L) {
+                session.taskInventories
+                    .mapNotNull { inventories ->
+                        val items = inventories[targetObjectId].orEmpty()
+                        val candidates = items.filter { it.isScript && it.itemId !in existingIds }
+                        candidates.firstOrNull { it.name == name } ?: candidates.lastOrNull()
+                    }
+                    .firstOrNull()
+            }
+            if (newScript == null) {
+                val msg = "Script created, but prim contents did not refresh in time."
+                onError(msg)
+                return ParticleScriptDeployResult(success = false, errorMessage = msg)
+            }
+            val compileResult = session.saveTaskScript(
+                taskId = targetObjectId,
+                itemId = newScript.itemId,
+                source = source,
+                target = ScriptTarget.MONO,
+                running = true,
+            )
+            if (!compileResult.success) {
+                val msg = compileResult.errors.joinToString("\n").ifBlank {
+                    "Script failed to compile on the simulator."
+                }
+                onError(msg)
+                ParticleScriptDeployResult(success = false, errorMessage = msg)
+            } else {
+                ParticleScriptDeployResult(success = true)
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to deploy particle script."
+            onError(msg)
+            ParticleScriptDeployResult(success = false, errorMessage = msg)
+        }
     }
 
     override fun createTaskNotecard(

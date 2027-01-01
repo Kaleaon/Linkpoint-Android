@@ -528,7 +528,7 @@ private fun GroupAccountingCard(
         ) {
             val contentCs = MaterialTheme.colorScheme
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.microSpacing),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

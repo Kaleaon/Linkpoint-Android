@@ -32,8 +32,12 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
@@ -60,6 +64,7 @@ import app.linkpoint.viewer.ui.components.ThemedTab
 import app.linkpoint.viewer.ui.components.ThemedTabRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Before
 import org.junit.Rule
@@ -84,9 +89,13 @@ object WinampVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
         "compactPhone360dpWinampDropdownOverlay",
         "compactPhone360dpWinampLoginDeck",
         "compactPhone360dpWinampShell",
+        "compactPhone360dpWinampShellActiveEq",
+        "compactPhone360dpWinampShellHighContrast",
         "compactPhone360dpWinampShellLight",
+        "compactPhone360dpWinampShellLightHighContrast",
         "compactPhone360dpWinampSnackbarOverlay",
         "desktop1440dpWinampShell",
+        "tablet1024dpWideRailWinampShellActiveEq",
         "tablet1024dpWideRailWinampShellAndPanelChrome",
     ),
 )
@@ -186,13 +195,18 @@ class WinampVisualSnapshotTest {
         app: TestLinkpointApp,
         isWide: Boolean,
         palette: PaletteDef = winampPalette,
+        highContrastOverride: Boolean? = null,
         selectedDestination: NavDestination = NavDestination.WORLD,
         title: String = "World",
         subtitle: String = "Ahern (128, 128)",
         desktopChrome: DesktopChromeState = DesktopChromeState(),
         content: @Composable () -> Unit,
     ) {
-        LinkpointTheme(palette = palette, layout = winampPack) {
+        LinkpointTheme(
+            palette = palette,
+            layout = winampPack,
+            highContrastOverride = highContrastOverride,
+        ) {
             val layout = LocalLinkpointLayout.current
             val look = LocalLinkpointLook.current
             LinkpointNavChromeShell(
@@ -218,6 +232,36 @@ class WinampVisualSnapshotTest {
                 ),
                 content = content,
             )
+        }
+    }
+
+    private fun setStateFlow(target: Any, fieldName: String, value: Any?) {
+        val field = target.javaClass.getDeclaredField(fieldName)
+        field.isAccessible = true
+        @Suppress("UNCHECKED_CAST")
+        (field.get(target) as MutableStateFlow<Any?>).value = value
+    }
+
+    private fun withConnectedActiveAudio(
+        host: ViewerHost,
+        block: () -> Unit,
+    ) {
+        val previousConnectionState = host.session.state.value
+        val previousParcelAudioState = host.parcelAudio.state.value
+        val wasMasterMuted = host.audioSettings.value.masterMuted
+        if (wasMasterMuted) {
+            host.toggleMasterMute()
+        }
+        setStateFlow(host.session, "_state", ConnectionState.CONNECTED)
+        setStateFlow(host.parcelAudio, "_state", ParcelAudioState(music = StreamStatus.PLAYING))
+        try {
+            block()
+        } finally {
+            setStateFlow(host.parcelAudio, "_state", previousParcelAudioState)
+            setStateFlow(host.session, "_state", previousConnectionState)
+            if (wasMasterMuted && !host.audioSettings.value.masterMuted) {
+                host.toggleMasterMute()
+            }
         }
     }
 
@@ -867,5 +911,185 @@ class WinampVisualSnapshotTest {
             }
         }
         captureRootSnapshot()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpWinampShellHighContrast() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        withConnectedActiveAudio(app.host) {
+            composeRule.setContent {
+                WinampDeterministicFixture {
+                    WinampShellFixture(
+                        app = app,
+                        isWide = false,
+                        palette = winampPalette,
+                        highContrastOverride = true,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ThemedToolPanel(
+                                title = "Now Playing",
+                                subtitle = "High Contrast Dark // Active EQ",
+                                onClose = {},
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "Station: SomaFM Groove Salad",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "Bitrate: 128 kbps · High Contrast Enabled",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            captureRootSnapshot()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpWinampShellLightHighContrast() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        withConnectedActiveAudio(app.host) {
+            composeRule.setContent {
+                WinampDeterministicFixture {
+                    WinampShellFixture(
+                        app = app,
+                        isWide = false,
+                        palette = lightPalette,
+                        highContrastOverride = true,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ThemedToolPanel(
+                                title = "Now Playing",
+                                subtitle = "High Contrast Light // Active EQ",
+                                onClose = {},
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "Station: SomaFM Groove Salad",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "Bitrate: 128 kbps · High Contrast Enabled",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            captureRootSnapshot()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpWinampShellActiveEq() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        withConnectedActiveAudio(app.host) {
+            composeRule.setContent {
+                WinampDeterministicFixture {
+                    WinampShellFixture(
+                        app = app,
+                        isWide = false,
+                        palette = winampPalette,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            ThemedToolPanel(
+                                title = "Now Playing",
+                                subtitle = "Connected 4-Band Live EQ",
+                                onClose = {},
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "Station: SomaFM Groove Salad",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "Bitrate: 128 kbps · Live Spectrum Active",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            captureRootSnapshot()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpWideRailWinampShellActiveEq() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        composeRule.mainClock.autoAdvance = false
+        withConnectedActiveAudio(app.host) {
+            composeRule.setContent {
+                WinampDeterministicFixture {
+                    WinampShellFixture(
+                        app = app,
+                        isWide = true,
+                        selectedDestination = NavDestination.INVENTORY,
+                        title = "Inventory",
+                        subtitle = "Ahern (128, 128)",
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            ThemedToolPanel(
+                                title = "Winamp Deck Chrome",
+                                subtitle = "Connected 8-Band Live EQ",
+                                onClose = {},
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Text(
+                                    text = "Channel A: World Viewport & Spatial Audio",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "Channel B: Live Parcel Audio Spectrum Active",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+            captureRootSnapshot()
+        }
     }
 }

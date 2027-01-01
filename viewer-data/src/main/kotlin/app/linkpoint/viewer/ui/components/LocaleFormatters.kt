@@ -8,6 +8,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.DecimalStyle
 import java.time.format.FormatStyle
 import java.util.Locale
 import kotlin.math.abs
@@ -307,6 +308,18 @@ object LocaleFormatters {
     ): String = Instant.ofEpochMilli(timestampMs)
         .atZone(zoneId)
         .format(DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale))
+
+    /** Format an [Instant] as a 24-hour `HH:mm` clock readout in [zoneId] using [locale] digits and symbols. */
+    fun format24HourClock(
+        instant: Instant,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
+    ): String = instant
+        .atZone(zoneId)
+        .format(
+            DateTimeFormatter.ofPattern("HH:mm", locale)
+                .withDecimalStyle(DecimalStyle.of(locale)),
+        )
 
     /**
      * Format an epoch-millisecond timestamp using locale-appropriate date and time styles
