@@ -131,7 +131,6 @@ jobs:
             :app:testSkinContractsVerifier \
             -Plinkpoint.skipNativeBuild=true \
             -Plinkpoint.skipFilamentMaterials=true \
-            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --no-daemon
           ./gradlew \
@@ -192,6 +191,7 @@ jobs:
           git checkout -B "${SYNC_BRANCH}"
           git add \
             app/src/main/design-tokens/ \
+            app/src/test/resources/navigation/declutter-contracts.v1.json \
             app/src/test/resources/navigation/navigation-taxonomy.v1.json \
             app/src/test/resources/screen-catalog.json \
             viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/ \
