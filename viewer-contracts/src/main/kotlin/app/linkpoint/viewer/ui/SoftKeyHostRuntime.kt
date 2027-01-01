@@ -171,11 +171,13 @@ class SoftKeyHost(
         }
     }
 
-    /** Clears all registered entries. */
+    /** Clears all registered entries and text-input focus leases. */
     fun clear() {
         synchronized(lock) {
             stack.clear()
             consumedDownKeyCodes.clear()
+            textInputFocusCount = 0
+            _isTextInputFocused.value = false
             publishActiveEntryLocked()
         }
     }
@@ -196,14 +198,13 @@ class SoftKeyHost(
     ): Boolean {
         if (!isSoftKeyCode(keyCode)) return false
         if (action == KeyEvent.ACTION_UP) {
-            val wasConsumedDown = synchronized(lock) { consumedDownKeyCodes.remove(keyCode) }
-            if (wasConsumedDown) return true
+            return synchronized(lock) { consumedDownKeyCodes.remove(keyCode) }
         }
         if (action == KeyEvent.ACTION_DOWN && repeatCount > 0) {
             val wasConsumedDown = synchronized(lock) { keyCode in consumedDownKeyCodes }
             if (wasConsumedDown) return true
         }
-        if (isInterceptBlocked() || isImeVisible) return false
+        if (isInterceptBlocked()) return false
         val targetAction = synchronized(lock) {
             val top = topEntryLocked() ?: return false
             when (keyCode) {
@@ -219,7 +220,8 @@ class SoftKeyHost(
         if (!targetAction.enabled || targetAction.legendOnly) return false
         val hasTextInputFocus =
             (!ignoreTextInputLock && (_isTextInputFocused.value || isExternalTextInputFocused())) ||
-                isTextEditorFocused
+                isTextEditorFocused ||
+                isImeVisible
         if (hasTextInputFocus && !targetAction.allowDuringTextInput) return false
         return when (action) {
             KeyEvent.ACTION_DOWN -> {
@@ -229,8 +231,6 @@ class SoftKeyHost(
                 }
                 true
             }
-
-            KeyEvent.ACTION_UP -> true
 
             else -> false
         }
@@ -243,8 +243,9 @@ fun isSoftKeyCode(keyCode: Int): Boolean = keyCode == KeyEvent.KEYCODE_SOFT_LEFT
     keyCode == KeyEvent.KEYCODE_MENU
 
 /**
- * Pure guard ensuring soft-key interception never steals events from active IME composition,
- * key-rebind capture, or actions that opt out during text-input focus.
+ * Pure guard ensuring soft-key interception never steals events from key-rebind capture,
+ * or from active IME composition / text-input focus unless the action opts in via
+ * [allowDuringTextInput].
  */
 fun shouldInterceptSoftKeyEvent(
     keyCode: Int,
@@ -255,7 +256,7 @@ fun shouldInterceptSoftKeyEvent(
     allowDuringTextInput: Boolean = false,
 ): Boolean {
     if (!isSoftKeyCode(keyCode)) return false
-    if (rebindCaptureActive || isImeVisible) return false
-    if ((textInputFocused || isTextEditorFocused) && !allowDuringTextInput) return false
+    if (rebindCaptureActive) return false
+    if ((textInputFocused || isTextEditorFocused || isImeVisible) && !allowDuringTextInput) return false
     return true
 }

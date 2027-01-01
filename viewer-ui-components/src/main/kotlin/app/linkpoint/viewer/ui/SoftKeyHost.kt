@@ -335,8 +335,11 @@ fun SoftKeyBar(
     val externalTextInputFocusedFlow =
         registry?.externalTextInputFocusedState ?: LocalWorldInputController.current?.textInputFocusedState
     val externalTextInputFocusedState = externalTextInputFocusedFlow?.collectAsStateWithLifecycle()
+    val imeVisible = rememberImeVisible()
     val textInputFocused =
-        textInputFocusedState?.value == true || externalTextInputFocusedState?.value == true
+        textInputFocusedState?.value == true ||
+            externalTextInputFocusedState?.value == true ||
+            imeVisible
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
     val highContrast = LocalHighContrastEnabled.current

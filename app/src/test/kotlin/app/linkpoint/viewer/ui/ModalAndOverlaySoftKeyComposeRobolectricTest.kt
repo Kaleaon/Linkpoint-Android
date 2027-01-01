@@ -2239,11 +2239,11 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         var leftCount = 0
         var rightCount = 0
 
-        fun slotTextAlpha(tag: String): Float {
+        fun slotTextColor(tag: String): androidx.compose.ui.graphics.Color {
             val layouts = mutableListOf<TextLayoutResult>()
             val action = composeRule.onNodeWithTag(tag).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult]
             assertTrue("Expected GetTextLayoutResult on $tag", action.action?.invoke(layouts) == true)
-            return layouts.first().layoutInput.style.color.alpha
+            return layouts.first().layoutInput.style.color
         }
 
         composeRule.setContent {
@@ -2258,14 +2258,16 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         }
 
         composeRule.waitForIdle()
-        assertEquals(1f, slotTextAlpha("soft_key_left"), 0.02f)
-        assertEquals(1f, slotTextAlpha("soft_key_right"), 0.02f)
+        val activeLeftColor = slotTextColor("soft_key_left")
+        val activeRightColor = slotTextColor("soft_key_right")
+        assertEquals(activeLeftColor, activeRightColor)
 
         // Internal Compose text-input focus dims default left action and blocks it, while keeping opted-in right active.
         composeRule.runOnUiThread { softKeyHost.acquireTextInputFocus() }
         composeRule.waitForIdle()
-        assertEquals(0.5f, slotTextAlpha("soft_key_left"), 0.02f)
-        assertEquals(1f, slotTextAlpha("soft_key_right"), 0.02f)
+        val disabledLeftColor = slotTextColor("soft_key_left")
+        assertTrue("Expected default left action to switch to disabled color", disabledLeftColor != activeLeftColor)
+        assertEquals(activeRightColor, slotTextColor("soft_key_right"))
         assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, isImeVisible = false))
         assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_MENU, KeyEvent.ACTION_DOWN, isImeVisible = false))
         assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN, isImeVisible = false))
@@ -2274,15 +2276,15 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
 
         composeRule.runOnUiThread { softKeyHost.releaseTextInputFocus() }
         composeRule.waitForIdle()
-        assertEquals(1f, slotTextAlpha("soft_key_left"), 0.02f)
-        assertEquals(1f, slotTextAlpha("soft_key_right"), 0.02f)
+        assertEquals(activeLeftColor, slotTextColor("soft_key_left"))
+        assertEquals(activeRightColor, slotTextColor("soft_key_right"))
 
         // External WorldInputController focus also dims default left action in SoftKeyBar and blocks it.
         var externalFocusLease: WorldInputController.TextInputFocusLease? = null
         composeRule.runOnUiThread { externalFocusLease = worldInput.acquireTextInputFocus() }
         composeRule.waitForIdle()
-        assertEquals(0.5f, slotTextAlpha("soft_key_left"), 0.02f)
-        assertEquals(1f, slotTextAlpha("soft_key_right"), 0.02f)
+        assertEquals(disabledLeftColor, slotTextColor("soft_key_left"))
+        assertEquals(activeRightColor, slotTextColor("soft_key_right"))
         assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, isImeVisible = false))
         assertFalse(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_MENU, KeyEvent.ACTION_DOWN, isImeVisible = false))
         assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_RIGHT, KeyEvent.ACTION_DOWN, isImeVisible = false))
@@ -2291,7 +2293,7 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
 
         composeRule.runOnUiThread { externalFocusLease?.release() }
         composeRule.waitForIdle()
-        assertEquals(1f, slotTextAlpha("soft_key_left"), 0.02f)
+        assertEquals(activeLeftColor, slotTextColor("soft_key_left"))
         assertTrue(softKeyHost.dispatchKeyEvent(KeyEvent.KEYCODE_SOFT_LEFT, KeyEvent.ACTION_DOWN, isImeVisible = false))
         assertEquals(1, leftCount)
     }
@@ -2397,8 +2399,17 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
         assertEquals(0, leftInvoked)
         assertEquals(1, rightInvoked)
 
-        // Visible IME still blocks opted-in right-soft-key dispatch.
+        // Visible IME blocks default left/menu actions while allowing opted-in right-soft-key dispatch.
         assertFalse(
+            dispatchSoftKeyIfEligible(
+                event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT),
+                softKeyHost = softKeyHost,
+                worldInput = worldInput,
+                currentFocus = null,
+                isImeVisible = true,
+            ),
+        )
+        assertTrue(
             dispatchSoftKeyIfEligible(
                 event = KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT),
                 softKeyHost = softKeyHost,
@@ -2407,7 +2418,8 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
                 isImeVisible = true,
             ),
         )
-        assertEquals(1, rightInvoked)
+        assertEquals(0, leftInvoked)
+        assertEquals(2, rightInvoked)
 
         // Releasing focus restores default left/menu dispatch.
         focusLease.release()
@@ -2421,6 +2433,91 @@ class ModalAndOverlaySoftKeyComposeRobolectricTest {
             ),
         )
         assertEquals(1, leftInvoked)
+    }
+
+    @Test
+    fun popupHonorsTextInputLeaseForNonOptInSoftKeysWhileOptInCloseStillFires() {
+        RuntimeEnvironment.setQualifiers("w320dp-h533dp")
+        val softKeyHost = SoftKeyHost()
+        var popupOpen by mutableStateOf(true)
+        var nonOptInLeftCount = 0
+        var popupDismissed = 0
+
+        composeRule.setContent {
+            KeypadTestShell(softKeyHost = softKeyHost) {
+                if (popupOpen) {
+                    ThemedPopup(
+                        onDismissRequest = {
+                            popupDismissed++
+                            popupOpen = false
+                        },
+                    ) {
+                        RegisterSoftKeys(
+                            left = SoftKeyAction("Options", allowDuringTextInput = false) { nonOptInLeftCount++ },
+                            right = SoftKeyAction("Close", allowDuringTextInput = true) {
+                                popupDismissed++
+                                popupOpen = false
+                            },
+                            priority = SoftKeyPriority.MODAL,
+                        )
+                        Text(
+                            text = "Popup Input",
+                            modifier = Modifier
+                                .linkpointFocusable()
+                                .testTag("popup_lease_target"),
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("popup_lease_target").requestFocus()
+        composeRule.waitForIdle()
+
+        // Active text-input lease with IME hidden blocks non-opt-in left soft key inside popup.
+        composeRule.runOnUiThread { softKeyHost.acquireTextInputFocus() }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("popup_lease_target").performKeyPress(
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)),
+        )
+        composeRule.waitForIdle()
+        assertEquals("Non-opt-in soft key must not fire inside popup during text-input lease", 0, nonOptInLeftCount)
+        assertTrue(popupOpen)
+
+        // Opt-in Close action still fires and dismisses the popup.
+        val _ = composeRule.onNodeWithTag("popup_lease_target").performKeyPress(
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+        )
+        composeRule.waitForIdle()
+        assertEquals("Opt-in Close action must still fire inside popup during text-input lease", 1, popupDismissed)
+        assertFalse(popupOpen)
+    }
+
+    @Test
+    fun mainActivityImeVisibilityHelperMatchesRememberImeVisibleForDockedFloatingAndBottomInset() {
+        val hidden = androidx.core.view.WindowInsetsCompat.Builder()
+            .setInsets(androidx.core.view.WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.NONE)
+            .setVisible(androidx.core.view.WindowInsetsCompat.Type.ime(), false)
+            .build()
+        val floating = androidx.core.view.WindowInsetsCompat.Builder()
+            .setInsets(androidx.core.view.WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.NONE)
+            .setVisible(androidx.core.view.WindowInsetsCompat.Type.ime(), true)
+            .build()
+        val bottomInsetOnly = androidx.core.view.WindowInsetsCompat.Builder()
+            .setInsets(androidx.core.view.WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.of(0, 0, 0, 240))
+            .setVisible(androidx.core.view.WindowInsetsCompat.Type.ime(), false)
+            .build()
+        val docked = androidx.core.view.WindowInsetsCompat.Builder()
+            .setInsets(androidx.core.view.WindowInsetsCompat.Type.ime(), androidx.core.graphics.Insets.of(0, 0, 0, 280))
+            .setVisible(androidx.core.view.WindowInsetsCompat.Type.ime(), true)
+            .build()
+
+        assertFalse(app.linkpoint.viewer.isImeVisibleFromWindowInsets(null))
+        assertFalse(app.linkpoint.viewer.isImeVisibleFromWindowInsets(hidden))
+        assertTrue(app.linkpoint.viewer.isImeVisibleFromWindowInsets(floating))
+        assertTrue(app.linkpoint.viewer.isImeVisibleFromWindowInsets(bottomInsetOnly))
+        assertTrue(app.linkpoint.viewer.isImeVisibleFromWindowInsets(docked))
     }
 
     @Test

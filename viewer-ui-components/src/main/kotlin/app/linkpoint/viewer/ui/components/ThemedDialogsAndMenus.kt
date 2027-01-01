@@ -414,7 +414,6 @@ private fun Modifier.popupOverlayPreviewKeyEvent(
         softKeyRegistry?.dispatchComposeKeyEvent(
             keyEvent,
             focusedView = focusedView,
-            ignoreTextInputLock = true,
             isImeVisible = isImeVisible,
         ) == true
     ) {

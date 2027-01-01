@@ -272,7 +272,7 @@ class MainActivity :
 
     private fun isImeVisible(): Boolean {
         val decor = window?.decorView ?: return false
-        return ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        return isImeVisibleFromWindowInsets(ViewCompat.getRootWindowInsets(decor))
     }
 
     override fun onStart() {
@@ -1255,3 +1255,14 @@ internal fun wrapKeyInterceptingWindowCallback(
  * build-mode tools, and floater window toggles dispatched by `Root.kt`.
  */
 internal fun buildDesktopKeyboardShortcutGroups(context: Context): List<KeyboardShortcutGroup> = app.linkpoint.viewer.ui.DesktopShortcutCatalog.buildKeyboardShortcutGroups(context)
+
+/**
+ * Returns `true` when [insets] indicates an active software IME either via explicit visibility
+ * (covering floating/undocked keyboards) or a positive bottom IME inset (matching
+ * `rememberImeVisible()`).
+ */
+internal fun isImeVisibleFromWindowInsets(insets: WindowInsetsCompat?): Boolean {
+    if (insets == null) return false
+    return insets.isVisible(WindowInsetsCompat.Type.ime()) ||
+        insets.getInsets(WindowInsetsCompat.Type.ime()).bottom > 0
+}

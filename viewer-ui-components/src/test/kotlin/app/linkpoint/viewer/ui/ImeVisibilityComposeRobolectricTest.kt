@@ -174,10 +174,11 @@ class ImeVisibilityComposeRobolectricTest {
     }
 
     @Test
-    fun themedDialogBlocksHardwareSoftKeyWhenFloatingKeyboardIsOpen() {
+    fun themedDialogBlocksNonOptInSoftKeyAndAllowsOptInCloseWhenFloatingKeyboardIsOpen() {
         RuntimeEnvironment.setQualifiers("w320dp-h533dp")
         val softKeyHost = SoftKeyHost()
         var showDialog by mutableStateOf(true)
+        var leftInvoked = 0
         var dialogDismissed = 0
         var dialogView: View? = null
 
@@ -186,6 +187,7 @@ class ImeVisibilityComposeRobolectricTest {
                 if (showDialog) {
                     ThemedDialog(
                         title = "Floating IME Modal",
+                        softKeyLeft = SoftKeyAction("Options") { leftInvoked++ },
                         onDismissRequest = {
                             dialogDismissed++
                             showDialog = false
@@ -214,15 +216,13 @@ class ImeVisibilityComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("floating_ime_dialog_body").requestFocus()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("floating_ime_dialog_body").performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)),
         )
         composeRule.waitForIdle()
-        assertEquals("Floating keyboard must block hardware soft-key dismissal", 0, dialogDismissed)
+        assertEquals("Floating keyboard must block non-opt-in left soft key", 0, leftInvoked)
         assertTrue(showDialog)
 
-        // Hide floating keyboard -> soft-key bar returns and right soft key dismisses the dialog.
-        dispatchImeInsets(view = modalView, visible = false, bottomPx = 0)
-        val _ = composeRule.onNodeWithTag("modal_soft_key_bar").assertIsDisplayed()
+        // Opt-in Close action (allowDuringTextInput = true) still dismisses while floating keyboard is open.
         val _ = composeRule.onNodeWithTag("floating_ime_dialog_body").performKeyPress(
             ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
         )
@@ -233,7 +233,7 @@ class ImeVisibilityComposeRobolectricTest {
 
     @OptIn(ExperimentalMaterial3Api::class)
     @Test
-    fun themedDropdownMenuPopupAndExposedDropdownBlockSoftKeysWhenDockedOrFloatingKeyboardIsOpen() {
+    fun themedDropdownMenuPopupAndExposedDropdownAllowOptInCloseWhenDockedOrFloatingKeyboardIsOpen() {
         RuntimeEnvironment.setQualifiers("w320dp-h533dp")
         val softKeyHost = SoftKeyHost()
         var hostView: View? = null
@@ -312,22 +312,8 @@ class ImeVisibilityComposeRobolectricTest {
         val view = checkNotNull(hostView)
         assertNotNull(softKeyHost.activeEntry.value)
 
-        // 1. ThemedDropdownMenu: blocked for floating and docked IME, dismissed once IME hides.
+        // 1. ThemedDropdownMenu: opt-in Close dismisses cleanly during floating keyboard.
         dispatchImeInsets(view = view, visible = true, bottomPx = 0)
-        val _ = composeRule.onNodeWithTag("ime_dropdown_item").performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
-        )
-        composeRule.waitForIdle()
-        assertEquals("Floating keyboard must block ThemedDropdownMenu soft-key dismissal", 0, dropdownDismissed)
-
-        dispatchImeInsets(view = view, visible = true, bottomPx = 280)
-        val _ = composeRule.onNodeWithTag("ime_dropdown_item").performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
-        )
-        composeRule.waitForIdle()
-        assertEquals("Docked keyboard must block ThemedDropdownMenu soft-key dismissal", 0, dropdownDismissed)
-
-        dispatchImeInsets(view = view, visible = false, bottomPx = 0)
         val _ = composeRule.onNodeWithTag("ime_dropdown_item").performKeyPress(
             ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
         )
@@ -336,27 +322,13 @@ class ImeVisibilityComposeRobolectricTest {
         assertEquals(0, parentBackCount)
         assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
 
-        // 2. ThemedPopup: blocked for floating and docked IME, dismissed once IME hides.
+        // 2. ThemedPopup: opt-in Close dismisses cleanly during docked keyboard.
         composeRule.runOnUiThread { popupOpen = true }
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("ime_popup_item").requestFocus()
         composeRule.waitForIdle()
 
-        dispatchImeInsets(view = view, visible = true, bottomPx = 0)
-        val _ = composeRule.onNodeWithTag("ime_popup_item").performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
-        )
-        composeRule.waitForIdle()
-        assertEquals("Floating keyboard must block ThemedPopup soft-key dismissal", 0, popupDismissed)
-
         dispatchImeInsets(view = view, visible = true, bottomPx = 280)
-        val _ = composeRule.onNodeWithTag("ime_popup_item").performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
-        )
-        composeRule.waitForIdle()
-        assertEquals("Docked keyboard must block ThemedPopup soft-key dismissal", 0, popupDismissed)
-
-        dispatchImeInsets(view = view, visible = false, bottomPx = 0)
         val _ = composeRule.onNodeWithTag("ime_popup_item").performKeyPress(
             ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
         )
@@ -365,25 +337,11 @@ class ImeVisibilityComposeRobolectricTest {
         assertEquals(0, parentBackCount)
         assertEquals("Back", softKeyHost.activeEntry.value?.right?.label)
 
-        // 3. ThemedExposedDropdownMenu: blocked for floating and docked IME, dismissed once IME hides.
+        // 3. ThemedExposedDropdownMenu: opt-in Close dismisses cleanly during floating keyboard.
         composeRule.runOnUiThread { exposedExpanded = true }
         composeRule.waitForIdle()
 
         dispatchImeInsets(view = view, visible = true, bottomPx = 0)
-        val _ = composeRule.onNodeWithTag("ime_exposed_item").performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
-        )
-        composeRule.waitForIdle()
-        assertEquals("Floating keyboard must block ThemedExposedDropdownMenu soft-key dismissal", 0, exposedDismissed)
-
-        dispatchImeInsets(view = view, visible = true, bottomPx = 280)
-        val _ = composeRule.onNodeWithTag("ime_exposed_item").performKeyPress(
-            ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
-        )
-        composeRule.waitForIdle()
-        assertEquals("Docked keyboard must block ThemedExposedDropdownMenu soft-key dismissal", 0, exposedDismissed)
-
-        dispatchImeInsets(view = view, visible = false, bottomPx = 0)
         val _ = composeRule.onNodeWithTag("ime_exposed_item").performKeyPress(
             ComposeKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
         )
