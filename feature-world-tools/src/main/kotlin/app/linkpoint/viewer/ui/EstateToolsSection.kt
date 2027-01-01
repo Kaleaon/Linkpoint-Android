@@ -709,7 +709,7 @@ private fun EstateToolsConfirmActionDialog(
         },
     ) {
         Text(body)
-        if (buyPassRlvaBlocked && buyPassRlvaBlockMessage != null) {
+        if (buyPassRlvaBlocked) {
             ThemedInlineStatusBanner(
                 message = buyPassRlvaBlockMessage,
                 tone = StatusBadgeTone.WARNING,

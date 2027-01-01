@@ -4,7 +4,9 @@ import android.app.NotificationManager
 import android.content.Context
 import android.service.notification.StatusBarNotification
 import app.linkpoint.viewer.data.Prefs
+import app.linkpoint.viewer.data.retiredNotificationChannelGroupIds
 import app.linkpoint.viewer.data.retiredNotificationChannelIds
+import app.linkpoint.viewer.data.setRetiredNotificationChannelGroupIds
 import app.linkpoint.viewer.data.setRetiredNotificationChannelIds
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -129,6 +131,113 @@ object RetiredNotificationChannelCleanupQueue {
     fun pendingChannelIds(context: Context, prefs: Prefs? = null): Set<String> = synchronized(queueLock) {
         val resolvedPrefs = prefs ?: runCatching { Prefs(context) }.getOrNull()
         resolvedPrefs?.retiredNotificationChannelIds().orEmpty()
+    }
+
+    /**
+     * Enqueues a retired Android `NotificationChannelGroup` [groupId] for deferred deletion and
+     * immediately runs a best-effort cleanup pass while protecting [protectedGroupIds].
+     */
+    fun retireChannelGroup(
+        context: Context,
+        groupId: String,
+        protectedGroupIds: Set<String> = emptySet(),
+        prefs: Prefs? = null,
+    ) {
+        val trimmed = groupId.trim()
+        val cleanedProtected = protectedGroupIds.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        if (trimmed.isEmpty() || trimmed in cleanedProtected) return
+        val resolvedPrefs = prefs ?: runCatching { Prefs(context) }.getOrNull()
+        synchronized(queueLock) {
+            if (resolvedPrefs != null) {
+                val updated = LinkedHashSet(resolvedPrefs.retiredNotificationChannelGroupIds())
+                for (protectedId in cleanedProtected) {
+                    val _ = updated.remove(protectedId)
+                }
+                val _ = updated.add(trimmed)
+                resolvedPrefs.setRetiredNotificationChannelGroupIds(updated)
+            }
+        }
+        val _ = drainGroups(
+            context = context,
+            protectedGroupIds = cleanedProtected,
+            prefs = resolvedPrefs,
+            extraCandidateGroupIds = if (resolvedPrefs == null) setOf(trimmed) else emptySet(),
+        )
+    }
+
+    /**
+     * Attempts to delete all queued retired `NotificationChannelGroup` IDs that have no active
+     * notifications referencing any channel in that group. Returns the set of group IDs deleted
+     * during this pass.
+     */
+    fun drainGroups(
+        context: Context,
+        protectedGroupIds: Set<String> = emptySet(),
+        prefs: Prefs? = null,
+        extraCandidateGroupIds: Set<String> = emptySet(),
+        activeNotificationsProvider: (NotificationManager) -> Array<StatusBarNotification>? = { nm ->
+            nm.activeNotifications
+        },
+    ): Set<String> = synchronized(queueLock) {
+        val resolvedPrefs = prefs ?: runCatching { Prefs(context) }.getOrNull()
+        val queued = LinkedHashSet<String>()
+        if (resolvedPrefs != null) {
+            val _ = queued.addAll(resolvedPrefs.retiredNotificationChannelGroupIds())
+        }
+        val _ = queued.addAll(extraCandidateGroupIds.map { it.trim() }.filter { it.isNotEmpty() })
+        if (queued.isEmpty()) return@synchronized emptySet()
+
+        val cleanedProtected = protectedGroupIds.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+
+        val nm = runCatching { context.getSystemService(NotificationManager::class.java) }.getOrNull()
+            ?: return@synchronized emptySet()
+        val activeNotifications = runCatching { activeNotificationsProvider(nm) }.getOrNull()
+            ?: return@synchronized emptySet()
+
+        val activeGroupIds = activeNotifications.asSequence()
+            .mapNotNull { sbn -> sbn.notification?.channelId?.trim()?.takeIf { it.isNotEmpty() } }
+            .mapNotNull { channelId ->
+                runCatching { nm.getNotificationChannel(channelId)?.group?.trim() }.getOrNull()
+            }
+            .filter { it.isNotEmpty() }
+            .toSet()
+
+        val remaining = LinkedHashSet<String>()
+        val deleted = LinkedHashSet<String>()
+        for (retiredGroupId in queued) {
+            when {
+                retiredGroupId in cleanedProtected -> {
+                    // Never delete an actively protected group ID; drop stale queue entry.
+                }
+
+                retiredGroupId in activeGroupIds -> {
+                    val _ = remaining.add(retiredGroupId)
+                }
+
+                else -> {
+                    val deleteResult = runCatching { nm.deleteNotificationChannelGroup(retiredGroupId) }
+                    if (deleteResult.isSuccess) {
+                        val _ = deleted.add(retiredGroupId)
+                    } else {
+                        val _ = remaining.add(retiredGroupId)
+                    }
+                }
+            }
+        }
+        resolvedPrefs?.setRetiredNotificationChannelGroupIds(remaining)
+        deleted
+    }
+
+    /** Returns the currently queued retired channel group IDs (for diagnostics and tests). */
+    fun pendingChannelGroupIds(context: Context, prefs: Prefs? = null): Set<String> = synchronized(queueLock) {
+        val resolvedPrefs = prefs ?: runCatching { Prefs(context) }.getOrNull()
+        resolvedPrefs?.retiredNotificationChannelGroupIds().orEmpty()
     }
 }
 

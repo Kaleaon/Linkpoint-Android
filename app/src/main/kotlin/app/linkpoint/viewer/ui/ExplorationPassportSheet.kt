@@ -348,6 +348,7 @@ internal fun ExplorationPassportSheet(
                                 containerColor = cs.secondaryContainer,
                                 contentColor = cs.onSecondaryContainer,
                                 useDefaultBorder = false,
+                                allowBorderlessInBrutalist = false,
                             ) {
                                 Text(
                                     text = stringResource(R.string.world_map_sim_visited_count, record.visitCount),
