@@ -616,10 +616,9 @@ fun BuyLandModal(
 
             // 3. Estate Covenant section
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
+                ThemedFlowActionRow(
                     horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                    itemVerticalAlignment = Alignment.CenterVertically,
                 ) {
                     ThemedSectionTitle(
                         title = stringResource(FeatureWorldToolsR.string.commerce_buy_land_estate_covenant),

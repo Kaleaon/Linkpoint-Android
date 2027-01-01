@@ -466,6 +466,109 @@ class CyberpunkChromeContrastGuardrailTest {
     }
 
     @Test
+    fun standardModeChamferPanelHeadersMeetWcagAaOverBlackAndWhiteViewportsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val typography = Typography()
+        val failures = mutableListOf<String>()
+        val chamferLayouts = listOf(LayoutPacks.CYBERPUNK, LayoutPacks.STARGATE)
+
+        for (baseLayout in chamferLayouts) {
+            for (palette in Palettes.ALL) {
+                for (oledVoid in listOf(false, true)) {
+                    val layout = baseLayout.copy(useVoidBackground = oledVoid)
+                    val cs = buildLinkpointColorScheme(palette, layout, highContrast = false)
+                    val extra = buildLinkpointExtraColors(palette, layout, cs, highContrast = false)
+                    val resolved = LookResolver.resolve(layout, cs, extra, highContrast = false)
+                    val mode = if (oledVoid) "void" else "std"
+                    val tag = "${layout.key}/${palette.key}[$mode]"
+
+                    val panelAccents = listOf(
+                        "primary" to cs.primary,
+                        "secondary" to cs.secondary,
+                        "tertiary" to cs.tertiary,
+                        "error" to cs.error,
+                        "ok" to extra.ok,
+                        "warn" to extra.warn,
+                        "info" to extra.info,
+                    )
+
+                    for ((accentName, accentColor) in panelAccents) {
+                        val (headerFg, headerBg) = LookResolver.headerColorsFor(
+                            layout = layout,
+                            accentColor = accentColor,
+                            colorScheme = cs,
+                            extra = extra,
+                            highContrast = false,
+                        )
+                        val expectedOpaqueBg = ColorContrast.blend(cs.surfaceContainerLow, accentColor, 0.14f)
+                        assertEquals("$tag headerColorsFor($accentName) opaque bg ref must remain unchanged", expectedOpaqueBg, headerBg)
+
+                        val panel = panelChromeStyle(
+                            pack = layout,
+                            accentColor = accentColor,
+                            colorScheme = cs,
+                            typography = typography,
+                            extra = extra,
+                            resolvedLook = resolved,
+                        )
+                        val panelSurface = cs.surfaceContainerLow.copy(alpha = 0.95f)
+                        val headerTint = accentColor.copy(alpha = 0.14f)
+                        val headerOverBlack = ColorContrast.compositeOver(
+                            foreground = headerTint,
+                            background = ColorContrast.compositeOver(panelSurface, Color.Black),
+                        )
+                        val headerOverWhite = ColorContrast.compositeOver(
+                            foreground = headerTint,
+                            background = ColorContrast.compositeOver(panelSurface, Color.White),
+                        )
+
+                        for ((backdropName, backdrop) in listOf(
+                            "opaque" to headerBg,
+                            "black" to headerOverBlack,
+                            "white" to headerOverWhite,
+                        )) {
+                            checkContrast(
+                                failures,
+                                "$tag headerColorsFor($accentName) vs $backdropName",
+                                headerFg,
+                                backdrop,
+                                ColorContrast.WCAG_AA_TEXT,
+                            )
+                            checkContrast(
+                                failures,
+                                "$tag panel titleColor($accentName) vs $backdropName",
+                                panel.titleColor,
+                                backdrop,
+                                ColorContrast.WCAG_AA_TEXT,
+                            )
+                            checkContrast(
+                                failures,
+                                "$tag panel headerSubtitleColor($accentName) vs $backdropName",
+                                panel.headerSubtitleColor,
+                                backdrop,
+                                ColorContrast.WCAG_AA_TEXT,
+                            )
+                            checkContrast(
+                                failures,
+                                "$tag panel closeIconTint($accentName) vs $backdropName",
+                                panel.closeIconTint,
+                                backdrop,
+                                ColorContrast.WCAG_AA_TEXT,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Standard-mode chamfered panel headers failed WCAG 2.1 AA contrast over black/white viewports:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun previouslyFailingRegressionPalettesNowExceedChromeFloor() {
         val layout = LayoutPacks.CYBERPUNK
         val typography = Typography()

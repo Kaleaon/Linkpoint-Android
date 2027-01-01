@@ -75,6 +75,15 @@ internal suspend fun ViewerSession.applyEnvironmentToGridImpl(
     dayOffset: Double = 0.0,
     trackAltitudes: List<Double> = RegionEnvironment.DEFAULT_TRACK_ALTITUDES,
 ) {
+    if (!rlva.canSetEnvironment()) {
+        _notices.tryEmit(
+            ViewerNotice.Error(
+                text = "Environment changes are restricted by RLVa",
+                typedReason = SessionNoticeReason.RlvaEnvironmentRestricted,
+            ),
+        )
+        return
+    }
     requireConnected()
     val cap = _capabilities.value["ExtEnvironment"]
         ?: throw java.io.IOException("This region does not advertise ExtEnvironment")
@@ -152,13 +161,33 @@ internal suspend fun ViewerSession.applySettingsAssetLocallyImpl(assetId: UUID):
 /**
  * Fetch and push an inventory EEP Settings asset (`AssetType = 56`) to the current parcel
  * (when [parcelLocalId] is non-null) or region via HTTP `PUT` to `ExtEnvironment`.
+ *
+ * Respects RLVa environment locks (`rlva.canSetEnvironment()`); returns `null` when restricted.
  */
 internal suspend fun ViewerSession.applySettingsAssetToGridImpl(
     assetId: UUID,
     parcelLocalId: Int? = null,
-): ParsedEnvironmentSettings {
+): ParsedEnvironmentSettings? {
+    if (!rlva.canSetEnvironment()) {
+        _notices.tryEmit(
+            ViewerNotice.Error(
+                text = "Environment changes are restricted by RLVa",
+                typedReason = SessionNoticeReason.RlvaEnvironmentRestricted,
+            ),
+        )
+        return null
+    }
     requireConnected()
     val parsed = settingsAssets.fetch(assetId)
+    if (!rlva.canSetEnvironment()) {
+        _notices.tryEmit(
+            ViewerNotice.Error(
+                text = "Environment changes are restricted by RLVa",
+                typedReason = SessionNoticeReason.RlvaEnvironmentRestricted,
+            ),
+        )
+        return null
+    }
     val currentSample = _environment.value.sample(System.currentTimeMillis() / 1000.0)
     when (parsed) {
         is ParsedEnvironmentSettings.SkySettings -> {

@@ -143,8 +143,8 @@ class ThermalPresetCoordinator(
             val pressure = telemetry.thermalPressure.trim().uppercase()
             return when {
                 pressure == "CRITICAL" || pressure == "EMERGENCY" || pressure == "SHUTDOWN" -> ThermalHealthLevel.CRITICAL
-                pressure == "SEVERE" -> ThermalHealthLevel.HOT
-                pressure == "MODERATE" || telemetry.gpuOverloaded -> ThermalHealthLevel.WARM
+                pressure == "SEVERE" || pressure == "THROTTLING" -> ThermalHealthLevel.HOT
+                pressure == "MODERATE" || pressure == "ELEVATED" || telemetry.gpuOverloaded -> ThermalHealthLevel.WARM
                 pressure == "LIGHT" || pressure == "NONE" || pressure == "NORMAL" -> ThermalHealthLevel.COOL
                 else -> ThermalHealthLevel.UNKNOWN
             }
@@ -153,7 +153,9 @@ class ThermalPresetCoordinator(
         internal fun detectPressureReason(telemetry: ThermalGovernorTelemetry?): ThermalStepDownReason {
             if (telemetry == null) return ThermalStepDownReason.NONE
             val pressure = telemetry.thermalPressure.trim().uppercase()
-            val thermalHigh = pressure == "MODERATE" ||
+            val thermalHigh = pressure == "ELEVATED" ||
+                pressure == "THROTTLING" ||
+                pressure == "MODERATE" ||
                 pressure == "SEVERE" ||
                 pressure == "CRITICAL" ||
                 pressure == "EMERGENCY" ||

@@ -31,6 +31,7 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.Density
@@ -1973,6 +1974,103 @@ class WorldHudFoldableHingeSafeComposeRobolectricTest {
         composeRule.runOnUiThread { posture = WindowPostureState() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("world_top_center_banner_slot").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun worldChatBarOnFoldableBook840dpKeeps48dpRangeToggleAndNonCollapsedLabels() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val bookHinge = HingeBoundsPx(left = 408, top = 0, right = 432, bottom = 1200)
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHinge,
+            isSeparating = true,
+            occlusionType = FoldingFeature.OcclusionType.FULL,
+        )
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            val focusRequester = remember { FocusRequester() }
+            CompositionLocalProvider(
+                LocalWindowPosture provides bookPosture,
+                LocalLayoutDirection provides LayoutDirection.Ltr,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        HingeSafeOverlayFrame(
+                            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+                            paneContentAlignment = Alignment.BottomCenter,
+                            modifier = Modifier.fillMaxSize(),
+                        ) { overlayMetrics ->
+                            val chatBarMaxWidth = computeChatBarMaxWidthDp(
+                                viewportWidthDp = 840.dp,
+                                viewportHeightDp = 1200.dp,
+                                hasDesktopTaskbar = false,
+                                safePaneWidthDp = overlayMetrics.paneWidthDp,
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .widthIn(max = chatBarMaxWidth)
+                                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                            ) {
+                                WorldChatBar(
+                                    host = app.host,
+                                    focusRequester = focusRequester,
+                                    onOpenFullChat = {},
+                                    compactLayout = true,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val chatBarBounds = composeRule.onNodeWithTag("world_chat_bar")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertDisjointFromBookHinge(
+            label = "WorldChatBar BOOK 840dp LTR",
+            boundsDp = chatBarBounds,
+            density = density,
+            hingeBoundsPx = bookHinge,
+            posture = bookPosture,
+            expectedSide = LayoutDirection.Ltr,
+        )
+
+        val rangeToggleBounds = composeRule.onNodeWithTag("world_chat_range_toggle")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val rangeToggleWidth = rangeToggleBounds.right - rangeToggleBounds.left
+        val rangeToggleHeight = rangeToggleBounds.bottom - rangeToggleBounds.top
+        assertTrue(
+            "world_chat_range_toggle width must be >= 48dp (got $rangeToggleWidth)",
+            rangeToggleWidth >= 48.dp,
+        )
+        assertTrue(
+            "world_chat_range_toggle height must be >= 48dp (got $rangeToggleHeight)",
+            rangeToggleHeight >= 48.dp,
+        )
+
+        val sayBounds = composeRule.onNodeWithText("Say", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue("Say label must not collapse horizontally (bounds=$sayBounds)", (sayBounds.right - sayBounds.left) > 0.dp)
+        assertTrue("Say label must not collapse vertically (bounds=$sayBounds)", (sayBounds.bottom - sayBounds.top) > 0.dp)
+
+        val channelBounds = composeRule.onNodeWithTag("world_chat_channel_label", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "world_chat_channel_label must not collapse horizontally (bounds=$channelBounds)",
+            (channelBounds.right - channelBounds.left) > 0.dp,
+        )
+        assertTrue(
+            "world_chat_channel_label must not collapse vertically (bounds=$channelBounds)",
+            (channelBounds.bottom - channelBounds.top) > 0.dp,
+        )
     }
 
     private fun assertNonOverlapping(label: String, first: DpRect, second: DpRect) {
