@@ -218,6 +218,9 @@ internal class WorldScreenState(
     var selectedTimelapseOutputFps by selectedTimelapseOutputFpsState
     var dimScreenDuringTimelapse by dimScreenDuringTimelapseState
     var timelapseDimScreenDismissed by mutableStateOf(false)
+    var isTimelapseRecordingActive by mutableStateOf(false)
+    val timelapseDimScreenActive: Boolean
+        get() = dimScreenDuringTimelapse && !timelapseDimScreenDismissed && isTimelapseRecordingActive
     var skyHyperlapseStartPreset by skyHyperlapseStartPresetState
     var skyHyperlapseEndPreset by skyHyperlapseEndPresetState
     var skyHyperlapseDurationSeconds by skyHyperlapseDurationSecondsState
@@ -266,28 +269,7 @@ internal class WorldScreenState(
     var activeRegionSpatialPins by mutableStateOf<List<SpatialPin>>(emptyList())
     var inspectedSpatialPinId by mutableStateOf<UUID?>(null)
     var editorSpatialPinDraft by mutableStateOf<SpatialPinEditorDraft?>(null)
-
-    fun openInspectSpatialPin(pinId: UUID) {
-        selectedPick = null
-        editorSpatialPinDraft = null
-        inspectedSpatialPinId = pinId
-    }
-
-    fun openDropSpatialPinAt(x: Float, y: Float, z: Float) {
-        val regionName = host.session.region.value?.name?.trim()?.takeIf { it.isNotEmpty() } ?: return
-        selectedPick = null
-        inspectedSpatialPinId = null
-        activeTool = ActiveWorldTool.NONE
-        editorSpatialPinDraft = SpatialPinEditorDraft(
-            existingPin = null,
-            regionName = regionName,
-            x = x,
-            y = y,
-            z = z,
-            gridKey = host.activeSpatialPinGridKey(),
-        )
-    }
-
+    var showTextureConsoleSheet by mutableStateOf(false)
     var quickBuyTarget by mutableStateOf<PickHit?>(null)
     var buildStudioTarget by buildStudioTargetState
     var selectedScriptDebugObjectId by mutableStateOf<UUID?>(null)
@@ -595,7 +577,7 @@ internal class WorldScreenState(
     var mcpStatus by mutableStateOf(host.mcpStatus.value)
     var mcpPendingApprovals by mutableStateOf(host.mcpPendingApprovals.value)
     var mcpKillSwitchEngaged by mutableStateOf(host.mcpKillSwitchEngaged.value)
-    var vramBudgetMb by mutableIntStateOf(host.vramBudgetMb.value)
+    var effectiveVramBudgetMb by mutableIntStateOf(host.effectiveVramBudgetMb.value)
     var stereoEnabled by mutableStateOf(host.stereoPreviewEnabled.value)
     var batterySaver by mutableStateOf(host.batterySaverEnabled.value)
     var effectiveBatterySaver by mutableStateOf(
@@ -659,6 +641,7 @@ internal class WorldScreenState(
     var lovenseConfig by mutableStateOf(host.lovenseConfig.value)
     var lovenseStatus by mutableStateOf(host.lovenseStatus.value)
     var pendingTeleportPrompt by mutableStateOf(host.pendingTeleportPrompt.value)
+    var pendingLeasePrompt by mutableStateOf(host.landWatchdog.pendingLeasePrompt.value)
     var pendingChatCommandPrompt by mutableStateOf(host.pendingChatCommandPrompt.value)
     var pendingRoutineTrigger by mutableStateOf(host.pendingRoutineTrigger.value)
     var groupInspectorState by mutableStateOf(host.groupInspectorState.value)
@@ -753,22 +736,16 @@ internal class WorldScreenState(
         measuredTopEndWidth = with(density) { topEndHudWidthPx.toDp() },
     )
     val anyNon2dEditOverlayOpen: Boolean get() = selectedPick != null ||
-        sharedMediaTarget != null ||
-        visualLensTarget != null ||
-        inspectAvatarAttachmentsTarget != null ||
-        arSpatialInspectorSubject != null ||
-        inspectedSpatialPinId != null ||
-        editorSpatialPinDraft != null ||
-        quickBuyTarget != null ||
+        hasVisibleViewportModalSheet ||
         activeTool.presentationMode == WorldToolPresentationMode.MODAL_SHEET ||
         hudMenuOpen ||
-        toolbarButtonsPickerEdge != null ||
         hudLoupeActive ||
         hudEditLayoutMode ||
         chatMiniFeedExpanded ||
         cameraPassthroughState.active ||
         showSnapshotPreview ||
         showContactSheetStudio ||
+        timelapseDimScreenActive ||
         capturing360 ||
         capturingTurnaround ||
         pendingMacroDraftHit != null ||
@@ -926,6 +903,7 @@ internal class WorldScreenState(
 
     fun enterHud2dEditLayoutMode() {
         clearHudLoupeSession()
+        dismissTransientViewportModalSheets()
         applyOverlayState(currentOverlayState().enterHud2dEditLayoutMode(), nextPick = null)
     }
 

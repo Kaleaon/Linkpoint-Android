@@ -11,6 +11,17 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 
 /**
+ * Lightweight, UI-module-independent width policy reported by active screens through
+ * [ScreenSubViewRegistry] so shell chrome (`SubViewBarHost`) aligns with wide tablet
+ * workspaces without adding a UI-module dependency to `viewer-host`.
+ */
+enum class SubViewBarWidthPolicy {
+    READING,
+    WIDE_GRID,
+    FULL_WORKSPACE,
+}
+
+/**
  * Shared sub-view registry (`CSUB`) driving both indented LCARS spine sub-segments
  * and [app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar] across all
  * 17 [app.linkpoint.viewer.theme.NavChrome] layout packs without desynchronization.
@@ -32,6 +43,32 @@ class ScreenSubViewRegistry(
 
     private val _friendsTwoPaneActive = MutableStateFlow(false)
     val friendsTwoPaneActive: StateFlow<Boolean> = _friendsTwoPaneActive.asStateFlow()
+
+    private val _activeWidthPolicies = MutableStateFlow<Map<String, SubViewBarWidthPolicy>>(emptyMap())
+    val activeWidthPolicies: StateFlow<Map<String, SubViewBarWidthPolicy>> = _activeWidthPolicies.asStateFlow()
+
+    fun activeWidthPolicy(screenKey: String): SubViewBarWidthPolicy? = _activeWidthPolicies.value[screenKey.uppercase()]
+
+    fun activeWidthPolicyFlow(screenKey: String): Flow<SubViewBarWidthPolicy?> {
+        val key = screenKey.uppercase()
+        return _activeWidthPolicies
+            .map { policies -> policies[key] }
+            .distinctUntilChanged()
+    }
+
+    fun setActiveWidthPolicy(screenKey: String, policy: SubViewBarWidthPolicy) {
+        val key = screenKey.uppercase()
+        _activeWidthPolicies.update { current ->
+            if (current[key] == policy) current else current + (key to policy)
+        }
+    }
+
+    fun clearActiveWidthPolicy(screenKey: String) {
+        val key = screenKey.uppercase()
+        _activeWidthPolicies.update { current ->
+            if (key !in current) current else current - key
+        }
+    }
 
     fun setParcelTerraformBoundsActive(active: Boolean) {
         _parcelTerraformBoundsActive.value = active
@@ -93,6 +130,7 @@ class ScreenSubViewRegistry(
         _outfitsGridModes.value = emptyMap()
         _radarTwoPaneActive.value = false
         _friendsTwoPaneActive.value = false
+        _activeWidthPolicies.value = emptyMap()
     }
 
     companion object {
@@ -533,6 +571,12 @@ class ScreenSubViewRegistry(
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_EXPERIENCES),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_PARCEL_EXPERIENCES_SHORT),
                     code = "08",
+                ),
+                SubViewEntry(
+                    id = "environment",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_ENVIRONMENT),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_SUBVIEW_PARCEL_ENVIRONMENT_SHORT),
+                    code = "09",
                 ),
             ),
             SCREEN_TRANSACTIONS to listOf(

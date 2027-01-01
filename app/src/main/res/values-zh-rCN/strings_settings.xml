@@ -153,8 +153,10 @@
     <string name="enum_palette_family_daylight">日光</string>
     <string name="enum_palette_family_dynamic">动态</string>
     <string name="enum_palette_family_metal_jewel">金属与宝石</string>
+    <string name="enum_palette_family_modern_dark">现代与暗色</string>
     <string name="enum_palette_family_terminal_neon">终端与霓虹</string>
     <string name="enum_parcel_admin_tab_access">访问与归还</string>
+    <string name="enum_parcel_admin_tab_environment">环境</string>
     <string name="enum_parcel_admin_tab_estate">土地与领地</string>
     <string name="enum_parcel_admin_tab_experiences">体验</string>
     <string name="enum_parcel_admin_tab_general">通用</string>
@@ -599,6 +601,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">当前处于受限设备档位 — 为保障帧率，光束、极光与泛光调节已禁用。</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">温控保护已生效 — 设备降温前，光束、极光与泛光调节已暂停。</string>
     <string name="settings_graphics_phototools_quality_constrained_note">当前处于受限设备档位 — TAA、4x MSAA、SSAO 与 SSR 已禁用；Filament 下仍可选择无和 FXAA。</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">省电模式已开启 — 关闭省电模式前，降水、风力、闪电与室内遮蔽调节已暂停。</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">当前处于受限设备档位 — 天气控制仍可使用，但降水上限限制为 %1$d 滴以保障帧率。</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">游戏模式（省电）已开启 — 退出省电游戏模式前，降水、风力、闪电与室内遮蔽调节已暂停。</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">系统省电模式已开启 — 关闭系统省电模式前，降水、风力、闪电与室内遮蔽调节已暂停。</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">温控保护已生效 — 设备降温前，降水、风力、闪电与室内遮蔽调节已暂停。</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="other">" · 已预加载 %1$d 个预览分级，已升级 %2$d 个"</item>
     </plurals>
@@ -1200,6 +1207,7 @@
         <item quantity="other">%1$d 个预设</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">高可读性的纸张、Aero、市政与冰川浅色主题</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">现代深色玻璃、Metro 与表现力主题</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">3D 对象与环境音效</string>
     <string name="settings_sound_parcel_media">地块媒体音频与视频</string>

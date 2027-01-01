@@ -38,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -64,6 +65,9 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.NotecardFindReplaceBar
+import app.linkpoint.viewer.ui.components.NotecardFindReplaceState
+import app.linkpoint.viewer.ui.components.NotecardSearchHeaderButton
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -76,7 +80,11 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSectionHeaderRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.buildNotecardHighlightedText
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
+import app.linkpoint.viewer.ui.components.computeNotecardParagraphMatches
+import app.linkpoint.viewer.ui.components.findNotecardMatchRanges
+import app.linkpoint.viewer.ui.components.transcriptSearchKeyShortcuts
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -198,6 +206,7 @@ fun NotecardReaderBottomSheet(
     var copyingAll by remember(notecardKey) { mutableStateOf(false) }
     var statusMessage by remember(notecardKey) { mutableStateOf<String?>(null) }
     var statusIsError by remember(notecardKey) { mutableStateOf(false) }
+    val findState = remember(notecardKey) { NotecardFindReplaceState() }
 
     val allCopied = embeddedItems.isNotEmpty() && embeddedItems.all {
         itemCopyStates[it.itemId] is NotecardAttachmentCopyState.Copied
@@ -296,10 +305,28 @@ fun NotecardReaderBottomSheet(
         onClose = onDismiss,
         closeTestTag = "inventory_notecard_close_icon_button",
         closeContentDescription = stringResource(ViewerResourceBridge.stringResByName("notecard_close_cd", "Close notecard")),
+        headerActions = if (!loading && error == null) {
+            {
+                NotecardSearchHeaderButton(
+                    isOpen = findState.isOpen,
+                    onClick = { findState.toggle() },
+                    testTag = "notecard_reader_search_button",
+                    supportsReplace = false,
+                )
+            }
+        } else {
+            null
+        },
         enableReaderTypographyToggle = true,
         scrollableBody = false,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
-        modifier = Modifier.testTag("inventory_notecard_reader_modal"),
+        modifier = Modifier
+            .testTag("inventory_notecard_reader_modal")
+            .transcriptSearchKeyShortcuts(
+                isOpen = findState.isOpen,
+                onOpen = { if (!loading && error == null) findState.open() },
+                onClose = { findState.close() },
+            ),
         footer = {
             ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -377,6 +404,46 @@ fun NotecardReaderBottomSheet(
         }
 
         val unifiedScroll = LocalCompactChromeUnifiedScroll.current
+        val useParagraphBlocks = documentAudioReader != null && paragraphs.isNotEmpty()
+        val paragraphMatches = remember(paragraphs, findState.query, findState.matchCase, findState.isOpen, useParagraphBlocks) {
+            if (findState.isOpen && useParagraphBlocks) {
+                computeNotecardParagraphMatches(
+                    paragraphs = paragraphs,
+                    query = findState.query,
+                    matchCase = findState.matchCase,
+                )
+            } else {
+                emptyList()
+            }
+        }
+        val flatMatches = remember(effectiveBody, findState.query, findState.matchCase, findState.isOpen, useParagraphBlocks) {
+            if (findState.isOpen && !useParagraphBlocks) {
+                findNotecardMatchRanges(
+                    text = effectiveBody,
+                    query = findState.query,
+                    matchCase = findState.matchCase,
+                    protectEmbeddedTokens = false,
+                )
+            } else {
+                emptyList()
+            }
+        }
+        val totalFindMatches = if (useParagraphBlocks) paragraphMatches.size else flatMatches.size
+        LaunchedEffect(findState.isOpen, findState.query, findState.matchCase, totalFindMatches) {
+            findState.syncMatches(totalFindMatches)
+        }
+        val activeFindIndex = findState.activeMatchIndex.takeIf { it in 0 until totalFindMatches } ?: -1
+        val activeParagraphMatch = if (useParagraphBlocks && activeFindIndex >= 0) {
+            paragraphMatches[activeFindIndex]
+        } else {
+            null
+        }
+        val activeFlatMatch = if (!useParagraphBlocks && activeFindIndex >= 0) {
+            flatMatches[activeFindIndex]
+        } else {
+            null
+        }
+
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -394,6 +461,23 @@ fun NotecardReaderBottomSheet(
                 .testTag("notecard_reader_content_column"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
+            if (!loading && error == null) {
+                NotecardFindReplaceBar(
+                    visible = findState.isOpen,
+                    query = findState.query,
+                    onQueryChange = { findState.updateQuery(it) },
+                    matchCase = findState.matchCase,
+                    onToggleMatchCase = { findState.toggleMatchCase() },
+                    activeMatchIndex = activeFindIndex,
+                    totalMatches = totalFindMatches,
+                    onPrevious = { findState.previousMatch(totalFindMatches) },
+                    onNext = { findState.nextMatch(totalFindMatches) },
+                    onClose = { findState.close() },
+                    testTagPrefix = "notecard_reader",
+                    showReplace = false,
+                )
+            }
+
             if (!loading && error == null && documentAudioReader != null && readerState != null && paragraphs.isNotEmpty()) {
                 DocumentAudioReaderControlBar(
                     documentId = documentId,
@@ -450,6 +534,7 @@ fun NotecardReaderBottomSheet(
                         val embeddedSlurls = remember(rawBody) { ToolsNotecardParser.extractSlurls(rawBody) }
                         val bodyScrollState = rememberScrollState()
                         val paragraphOffsets = remember(notecardKey, paragraphs) { mutableStateMapOf<Int, Int>() }
+                        var bodyTextLayout by remember(notecardKey, effectiveBody) { mutableStateOf<TextLayoutResult?>(null) }
                         val isThisDocActive = readerState?.isDocumentActive(documentId) == true
                         val activeParagraphIndex = if (isThisDocActive) readerState.currentParagraphIndex else -1
 
@@ -463,13 +548,37 @@ fun NotecardReaderBottomSheet(
                             }
                         }
 
+                        LaunchedEffect(
+                            findState.isOpen,
+                            activeFindIndex,
+                            findState.navigationRevision,
+                            useParagraphBlocks,
+                            bodyTextLayout,
+                        ) {
+                            if (!findState.isOpen || activeFindIndex < 0) return@LaunchedEffect
+                            if (useParagraphBlocks) {
+                                val targetParagraph = activeParagraphMatch?.paragraphIndex ?: return@LaunchedEffect
+                                val targetY = paragraphOffsets[targetParagraph]
+                                if (targetY != null) {
+                                    bodyScrollState.animateScrollTo(targetY.coerceAtLeast(0))
+                                }
+                            } else {
+                                val matchRange = activeFlatMatch ?: return@LaunchedEffect
+                                val layout = bodyTextLayout ?: return@LaunchedEffect
+                                if (matchRange.first in 0 until layout.layoutInput.text.length) {
+                                    val targetY = layout.getBoundingBox(matchRange.first).top.toInt().coerceAtLeast(0)
+                                    bodyScrollState.animateScrollTo(targetY)
+                                }
+                            }
+                        }
+
                         Column(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .compactChromeAdaptiveVerticalScroll(state = bodyScrollState),
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         ) {
-                            if (documentAudioReader != null && paragraphs.isNotEmpty()) {
+                            if (useParagraphBlocks) {
                                 val canTranslate = remember(displayBody) {
                                     !TranslationExclusionPolicy.shouldExclude(displayBody, excludeSlashCommands = false)
                                 }
@@ -486,12 +595,28 @@ fun NotecardReaderBottomSheet(
                                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                                         ) {
                                             paragraphs.forEachIndexed { index, paragraphText ->
+                                                val highlightedParagraph = if (findState.isOpen && findState.query.isNotBlank()) {
+                                                    buildNotecardHighlightedText(
+                                                        text = paragraphText,
+                                                        searchQuery = findState.query,
+                                                        matchCase = findState.matchCase,
+                                                        activeOccurrenceIndex = if (activeParagraphMatch?.paragraphIndex == index) {
+                                                            activeParagraphMatch.occurrenceInParagraph
+                                                        } else {
+                                                            null
+                                                        },
+                                                        protectEmbeddedTokens = false,
+                                                    )
+                                                } else {
+                                                    null
+                                                }
                                                 DocumentAudioParagraphBlock(
                                                     index = index,
                                                     text = paragraphText,
                                                     isActiveParagraph = index == activeParagraphIndex,
                                                     isPastParagraph = activeParagraphIndex in 0 until paragraphs.size && index < activeParagraphIndex,
                                                     textStyle = MaterialTheme.typography.bodyMedium,
+                                                    highlightedText = highlightedParagraph,
                                                     modifier = Modifier.onGloballyPositioned { coords ->
                                                         paragraphOffsets[index] = coords.positionInParent().y.toInt()
                                                     },
@@ -540,249 +665,65 @@ fun NotecardReaderBottomSheet(
                                     textColor = contentCs.onSurface,
                                     textModifier = Modifier.testTag("notecard_reader_body_text"),
                                     selectable = true,
-                                )
-                            } else {
-                                SelectionContainer {
-                                    Text(
-                                        text = displayBody.ifEmpty { stringResource(UiComponentsR.string.notecard_empty_body) },
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        color = if (displayBody.isEmpty()) contentCs.onSurfaceVariant else contentCs.onSurface,
-                                        modifier = Modifier.testTag("notecard_reader_body_text"),
-                                    )
-                                }
-                            }
-
-                            if (embeddedItems.isNotEmpty()) {
-                                if (LocalLinkpointLook.current.sectionTitleChrome.dividerKind != SectionTitleDividerKind.DOUBLE_EDITORIAL) {
-                                    ThemedHorizontalDivider()
-                                }
-                                ThemedSectionHeaderRow(
-                                    title = stringResource(ViewerResourceBridge.stringResByName("notecard_embedded_items_header", "Embedded Items (%1\$d)"), embeddedItems.size),
-                                    titleModifier = Modifier.testTag("notecard_embedded_items_header"),
-                                    trailingAction = if (embeddedItems.size >= 2) {
-                                        {
-                                            ThemedButton(
-                                                onClick = { copyAllItems() },
-                                                enabled = !copyingAll && !allCopied,
-                                                variant = ThemedButtonVariant.OUTLINED,
-                                                modifier = Modifier
-                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                    .testTag("notecard_copy_all_button"),
-                                            ) {
-                                                Text(
-                                                    text = stringResource(
-                                                        if (copyingAll) {
-                                                            UiComponentsR.string.notecard_copy_all_copying
-                                                        } else {
-                                                            UiComponentsR.string.notecard_copy_all
-                                                        },
-                                                    ),
-                                                )
-                                            }
+                                    textTransform = if (findState.isOpen && findState.query.isNotBlank()) {
+                                        { textToRender ->
+                                            buildNotecardHighlightedText(
+                                                text = textToRender,
+                                                searchQuery = findState.query,
+                                                matchCase = findState.matchCase,
+                                                activeOccurrenceIndex = activeFindIndex.takeIf { it >= 0 },
+                                                protectEmbeddedTokens = false,
+                                            )
                                         }
                                     } else {
                                         null
                                     },
+                                    onTextLayout = { bodyTextLayout = it },
                                 )
-
-                                statusMessage?.let { feedback ->
-                                    // Mirror c1179 / iOS s2113 (40f09687):
-                                    // notecard copy status migrates to
-                                    // ThemedInline banner -- error
-                                    // assertive, neutral polite, no
-                                    // bottom/trailing action, explicit
-                                    // bodySmall (footnote analog),
-                                    // notecard_copy_status_banner kept.
-                                    ThemedInlineStatusBanner(
-                                        message = feedback,
-                                        tone = if (statusIsError) {
-                                            StatusBadgeTone.ERROR
-                                        } else {
-                                            StatusBadgeTone.NEUTRAL
-                                        },
-                                        textStyle = MaterialTheme.typography.bodySmall,
-                                        liveRegionMode = if (statusIsError) {
-                                            LiveRegionMode.Assertive
-                                        } else {
-                                            LiveRegionMode.Polite
-                                        },
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .testTag("notecard_copy_status_banner"),
-                                    )
-                                }
-
-                                Column(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
-                                ) {
-                                    embeddedItems.forEachIndexed { index, item ->
-                                        val copyState = itemCopyStates[item.itemId] ?: NotecardAttachmentCopyState.Idle
-                                        val directAction = NotecardReaderLogic.directActionFor(item)
-                                        val directHandler: (() -> Unit)? = when (directAction) {
-                                            NotecardReaderLogic.DirectActionKind.TELEPORT ->
-                                                onTeleportLandmark?.let { cb -> { cb(item) } }
-
-                                            NotecardReaderLogic.DirectActionKind.PREVIEW_TEXTURE ->
-                                                onPreviewTexture?.let { cb -> { cb(item) } }
-
-                                            NotecardReaderLogic.DirectActionKind.PREVIEW_SOUND ->
-                                                onPreviewSound?.let { cb -> { cb(item) } }
-
-                                            NotecardReaderLogic.DirectActionKind.OPEN_NOTECARD ->
-                                                onOpenNotecard?.let { cb -> { cb(item) } }
-
-                                            null -> null
-                                        }
-                                        ThemedCard(
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .testTag("notecard_attachment_row_$index"),
-                                        ) {
-                                            Column(
-                                                modifier = Modifier.fillMaxWidth(),
-                                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                            ) {
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                                    verticalAlignment = Alignment.CenterVertically,
-                                                ) {
-                                                    ThemedSurface(
-                                                        shape = look.cardShape,
-                                                        containerColor = contentCs.surfaceContainerHigh,
-                                                        modifier = Modifier.size(40.dp),
-                                                    ) {
-                                                        Box(contentAlignment = Alignment.Center) {
-                                                            Icon(
-                                                                imageVector = NotecardReaderLogic.iconForAssetType(item.assetType),
-                                                                contentDescription = null,
-                                                                tint = contentCs.onSurfaceVariant,
-                                                            )
-                                                        }
-                                                    }
-                                                    Column(
-                                                        modifier = Modifier.weight(1f),
-                                                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                                                    ) {
-                                                        Text(
-                                                            text = item.name,
-                                                            style = MaterialTheme.typography.bodyMedium,
-                                                            fontWeight = FontWeight.Medium,
-                                                            color = contentCs.onSurface,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                        )
-                                                        Text(
-                                                            text = stringResource(NotecardReaderLogic.typeLabelResForAssetType(item.assetType)),
-                                                            style = MaterialTheme.typography.bodySmall,
-                                                            color = contentCs.onSurfaceVariant,
-                                                            maxLines = 1,
-                                                            overflow = TextOverflow.Ellipsis,
-                                                        )
-                                                    }
-                                                }
-                                                FlowRow(
-                                                    modifier = Modifier.fillMaxWidth(),
-                                                    horizontalArrangement = Arrangement.spacedBy(
-                                                        look.densityTokens.listSpacing,
-                                                        Alignment.End,
-                                                    ),
-                                                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                                                    itemVerticalAlignment = Alignment.CenterVertically,
-                                                ) {
-                                                    if (directAction != null && directHandler != null) {
-                                                        ThemedButton(
-                                                            onClick = directHandler,
-                                                            variant = ThemedButtonVariant.OUTLINED,
-                                                            modifier = Modifier
-                                                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                .testTag("notecard_attachment_direct_action_button_$index"),
-                                                        ) {
-                                                            Text(stringResource(NotecardReaderLogic.directActionLabelRes(directAction)))
-                                                        }
-                                                    }
-                                                    when (copyState) {
-                                                        NotecardAttachmentCopyState.Idle -> {
-                                                            ThemedButton(
-                                                                onClick = { copySingle(item) },
-                                                                enabled = !copyingAll,
-                                                                colors = ButtonDefaults.buttonColors(
-                                                                    containerColor = contentCs.primaryContainer,
-                                                                    contentColor = contentCs.onPrimaryContainer,
-                                                                ),
-                                                                modifier = Modifier
-                                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                    .testTag("notecard_attachment_copy_button_$index"),
-                                                            ) {
-                                                                Text(stringResource(UiComponentsR.string.notecard_copy_item))
-                                                            }
-                                                        }
-
-                                                        NotecardAttachmentCopyState.Copying -> {
-                                                            ThemedButton(
-                                                                onClick = {},
-                                                                enabled = false,
-                                                                variant = ThemedButtonVariant.TONAL,
-                                                                modifier = Modifier
-                                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                    .testTag("notecard_attachment_copy_button_$index"),
-                                                            ) {
-                                                                LinkpointLoadingState(
-                                                                    layout = LinkpointLoadingLayout.Inline,
-                                                                    size = 16.dp,
-                                                                    label = stringResource(UiComponentsR.string.notecard_copying_item),
-                                                                )
-                                                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                                                                Text(stringResource(UiComponentsR.string.notecard_copying_item))
-                                                            }
-                                                        }
-
-                                                        NotecardAttachmentCopyState.Copied -> {
-                                                            ThemedButton(
-                                                                onClick = {},
-                                                                enabled = false,
-                                                                colors = ButtonDefaults.buttonColors(
-                                                                    containerColor = contentCs.secondaryContainer,
-                                                                    contentColor = contentCs.onSecondaryContainer,
-                                                                    disabledContainerColor = contentCs.secondaryContainer,
-                                                                    disabledContentColor = contentCs.onSecondaryContainer,
-                                                                ),
-                                                                modifier = Modifier
-                                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                    .testTag("notecard_attachment_copy_button_$index"),
-                                                            ) {
-                                                                Icon(
-                                                                    imageVector = LinkpointIcons.Status.Confirm,
-                                                                    contentDescription = null,
-                                                                    modifier = Modifier.size(18.dp),
-                                                                )
-                                                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                                                                Text(stringResource(UiComponentsR.string.notecard_copied_item))
-                                                            }
-                                                        }
-
-                                                        is NotecardAttachmentCopyState.Failed -> {
-                                                            ThemedButton(
-                                                                onClick = { copySingle(item) },
-                                                                enabled = !copyingAll,
-                                                                colors = ButtonDefaults.buttonColors(
-                                                                    containerColor = contentCs.errorContainer,
-                                                                    contentColor = contentCs.onErrorContainer,
-                                                                ),
-                                                                modifier = Modifier
-                                                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                                                    .testTag("notecard_attachment_copy_button_$index"),
-                                                            ) {
-                                                                Text(stringResource(UiComponentsR.string.notecard_copy_retry))
-                                                            }
-                                                        }
-                                                    }
-                                                }
-                                            }
-                                        }
+                            } else {
+                                SelectionContainer {
+                                    if (displayBody.isNotEmpty() && findState.isOpen && findState.query.isNotBlank()) {
+                                        val highlightedBody = buildNotecardHighlightedText(
+                                            text = effectiveBody,
+                                            searchQuery = findState.query,
+                                            matchCase = findState.matchCase,
+                                            activeOccurrenceIndex = activeFindIndex.takeIf { it >= 0 },
+                                            protectEmbeddedTokens = false,
+                                        )
+                                        Text(
+                                            text = highlightedBody,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = contentCs.onSurface,
+                                            onTextLayout = { bodyTextLayout = it },
+                                            modifier = Modifier.testTag("notecard_reader_body_text"),
+                                        )
+                                    } else {
+                                        Text(
+                                            text = displayBody.ifEmpty { stringResource(UiComponentsR.string.notecard_empty_body) },
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = if (displayBody.isEmpty()) contentCs.onSurfaceVariant else contentCs.onSurface,
+                                            onTextLayout = { bodyTextLayout = it },
+                                            modifier = Modifier.testTag("notecard_reader_body_text"),
+                                        )
                                     }
                                 }
+                            }
+
+                            if (embeddedItems.isNotEmpty()) {
+                                NotecardReaderEmbeddedItemsSection(
+                                    embeddedItems = embeddedItems,
+                                    itemCopyStates = itemCopyStates,
+                                    copyingAll = copyingAll,
+                                    allCopied = allCopied,
+                                    statusMessage = statusMessage,
+                                    statusIsError = statusIsError,
+                                    onCopyAll = { copyAllItems() },
+                                    onCopySingle = { copySingle(it) },
+                                    onTeleportLandmark = onTeleportLandmark,
+                                    onPreviewTexture = onPreviewTexture,
+                                    onPreviewSound = onPreviewSound,
+                                    onOpenNotecard = onOpenNotecard,
+                                )
                             }
 
                             if (embeddedSlurls.isNotEmpty()) {
@@ -797,6 +738,257 @@ fun NotecardReaderBottomSheet(
                                         active = true,
                                         onClick = { onTeleportSlurl(dest) },
                                     )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun NotecardReaderEmbeddedItemsSection(
+    embeddedItems: List<NotecardEmbeddedItem>,
+    itemCopyStates: Map<UUID, NotecardAttachmentCopyState>,
+    copyingAll: Boolean,
+    allCopied: Boolean,
+    statusMessage: String?,
+    statusIsError: Boolean,
+    onCopyAll: () -> Unit,
+    onCopySingle: (NotecardEmbeddedItem) -> Unit,
+    onTeleportLandmark: ((NotecardEmbeddedItem) -> Unit)?,
+    onPreviewTexture: ((NotecardEmbeddedItem) -> Unit)?,
+    onPreviewSound: ((NotecardEmbeddedItem) -> Unit)?,
+    onOpenNotecard: ((NotecardEmbeddedItem) -> Unit)?,
+) {
+    val look = LocalLinkpointLook.current
+    val contentCs = MaterialTheme.colorScheme
+    if (look.sectionTitleChrome.dividerKind != SectionTitleDividerKind.DOUBLE_EDITORIAL) {
+        ThemedHorizontalDivider()
+    }
+    ThemedSectionHeaderRow(
+        title = stringResource(ViewerResourceBridge.stringResByName("notecard_embedded_items_header", "Embedded Items (%1\$d)"), embeddedItems.size),
+        titleModifier = Modifier.testTag("notecard_embedded_items_header"),
+        trailingAction = if (embeddedItems.size >= 2) {
+            {
+                ThemedButton(
+                    onClick = onCopyAll,
+                    enabled = !copyingAll && !allCopied,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("notecard_copy_all_button"),
+                ) {
+                    Text(
+                        text = stringResource(
+                            if (copyingAll) {
+                                UiComponentsR.string.notecard_copy_all_copying
+                            } else {
+                                UiComponentsR.string.notecard_copy_all
+                            },
+                        ),
+                    )
+                }
+            }
+        } else {
+            null
+        },
+    )
+
+    statusMessage?.let { feedback ->
+        // Mirror c1179 / iOS s2113 (40f09687):
+        // notecard copy status migrates to
+        // ThemedInline banner -- error
+        // assertive, neutral polite, no
+        // bottom/trailing action, explicit
+        // bodySmall (footnote analog),
+        // notecard_copy_status_banner kept.
+        ThemedInlineStatusBanner(
+            message = feedback,
+            tone = if (statusIsError) {
+                StatusBadgeTone.ERROR
+            } else {
+                StatusBadgeTone.NEUTRAL
+            },
+            textStyle = MaterialTheme.typography.bodySmall,
+            liveRegionMode = if (statusIsError) {
+                LiveRegionMode.Assertive
+            } else {
+                LiveRegionMode.Polite
+            },
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("notecard_copy_status_banner"),
+        )
+    }
+
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+    ) {
+        embeddedItems.forEachIndexed { index, item ->
+            val copyState = itemCopyStates[item.itemId] ?: NotecardAttachmentCopyState.Idle
+            val directAction = NotecardReaderLogic.directActionFor(item)
+            val directHandler: (() -> Unit)? = when (directAction) {
+                NotecardReaderLogic.DirectActionKind.TELEPORT ->
+                    onTeleportLandmark?.let { cb -> { cb(item) } }
+
+                NotecardReaderLogic.DirectActionKind.PREVIEW_TEXTURE ->
+                    onPreviewTexture?.let { cb -> { cb(item) } }
+
+                NotecardReaderLogic.DirectActionKind.PREVIEW_SOUND ->
+                    onPreviewSound?.let { cb -> { cb(item) } }
+
+                NotecardReaderLogic.DirectActionKind.OPEN_NOTECARD ->
+                    onOpenNotecard?.let { cb -> { cb(item) } }
+
+                null -> null
+            }
+            ThemedCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("notecard_attachment_row_$index"),
+            ) {
+                val cardCs = MaterialTheme.colorScheme
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        ThemedSurface(
+                            shape = look.cardShape,
+                            containerColor = cardCs.surfaceContainerHigh,
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            val iconCs = MaterialTheme.colorScheme
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = NotecardReaderLogic.iconForAssetType(item.assetType),
+                                    contentDescription = null,
+                                    tint = iconCs.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+                        ) {
+                            Text(
+                                text = item.name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = FontWeight.Medium,
+                                color = cardCs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Text(
+                                text = stringResource(NotecardReaderLogic.typeLabelResForAssetType(item.assetType)),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cardCs.onSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            look.densityTokens.listSpacing,
+                            Alignment.End,
+                        ),
+                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (directAction != null && directHandler != null) {
+                            ThemedButton(
+                                onClick = directHandler,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("notecard_attachment_direct_action_button_$index"),
+                            ) {
+                                Text(stringResource(NotecardReaderLogic.directActionLabelRes(directAction)))
+                            }
+                        }
+                        when (copyState) {
+                            NotecardAttachmentCopyState.Idle -> {
+                                ThemedButton(
+                                    onClick = { onCopySingle(item) },
+                                    enabled = !copyingAll,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = contentCs.primaryContainer,
+                                        contentColor = contentCs.onPrimaryContainer,
+                                    ),
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("notecard_attachment_copy_button_$index"),
+                                ) {
+                                    Text(stringResource(UiComponentsR.string.notecard_copy_item))
+                                }
+                            }
+
+                            NotecardAttachmentCopyState.Copying -> {
+                                ThemedButton(
+                                    onClick = {},
+                                    enabled = false,
+                                    variant = ThemedButtonVariant.TONAL,
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("notecard_attachment_copy_button_$index"),
+                                ) {
+                                    LinkpointLoadingState(
+                                        layout = LinkpointLoadingLayout.Inline,
+                                        size = 16.dp,
+                                        label = stringResource(UiComponentsR.string.notecard_copying_item),
+                                    )
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                                    Text(stringResource(UiComponentsR.string.notecard_copying_item))
+                                }
+                            }
+
+                            NotecardAttachmentCopyState.Copied -> {
+                                ThemedButton(
+                                    onClick = {},
+                                    enabled = false,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = contentCs.secondaryContainer,
+                                        contentColor = contentCs.onSecondaryContainer,
+                                        disabledContainerColor = contentCs.secondaryContainer,
+                                        disabledContentColor = contentCs.onSecondaryContainer,
+                                    ),
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("notecard_attachment_copy_button_$index"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Status.Confirm,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                                    Text(stringResource(UiComponentsR.string.notecard_copied_item))
+                                }
+                            }
+
+                            is NotecardAttachmentCopyState.Failed -> {
+                                ThemedButton(
+                                    onClick = { onCopySingle(item) },
+                                    enabled = !copyingAll,
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = contentCs.errorContainer,
+                                        contentColor = contentCs.onErrorContainer,
+                                    ),
+                                    modifier = Modifier
+                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                        .testTag("notecard_attachment_copy_button_$index"),
+                                ) {
+                                    Text(stringResource(UiComponentsR.string.notecard_copy_retry))
                                 }
                             }
                         }

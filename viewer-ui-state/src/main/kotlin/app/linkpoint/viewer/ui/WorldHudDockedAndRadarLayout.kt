@@ -44,6 +44,7 @@ object DockedViewportDetentMath {
     const val MIN_COMPACT_HEIGHT_DP: Float = 180f
     const val MIN_EXPANDED_HEIGHT_DP: Float = 240f
     const val COMPACT_LANDSCAPE_MAX_HEIGHT_DP: Float = 480f
+    const val MIN_COMPACT_LANDSCAPE_PEEK_HEIGHT_DP: Float = 72f
     const val MIN_COMPACT_LANDSCAPE_COMPACT_HEIGHT_DP: Float = 112f
     const val MIN_COMPACT_LANDSCAPE_EXPANDED_HEIGHT_DP: Float = 160f
     const val FLING_VELOCITY_THRESHOLD_PX_PER_SEC: Float = 600f
@@ -55,7 +56,7 @@ object DockedViewportDetentMath {
         viewportHeight: Dp,
         peekHeight: Dp = DEFAULT_PEEK_HEIGHT_DP.dp,
     ): Dp {
-        val safePeek = peekHeight.coerceAtLeast(72.dp)
+        val safePeek = peekHeight.coerceAtLeast(MIN_COMPACT_LANDSCAPE_PEEK_HEIGHT_DP.dp)
         val expanded = if (viewportHeight > 0.dp) {
             val expandedFloor = if (viewportHeight < COMPACT_LANDSCAPE_MAX_HEIGHT_DP.dp) {
                 val scale = (viewportHeight.value / COMPACT_LANDSCAPE_MAX_HEIGHT_DP).coerceIn(0f, 1f)
@@ -82,8 +83,14 @@ object DockedViewportDetentMath {
         } else {
             280.dp
         }
+        val effectivePeek = if (viewportHeight > 0.dp && viewportHeight < COMPACT_LANDSCAPE_MAX_HEIGHT_DP.dp) {
+            val scale = (viewportHeight.value / COMPACT_LANDSCAPE_MAX_HEIGHT_DP).coerceIn(0f, 1f)
+            (safePeek.value * scale).coerceAtLeast(MIN_COMPACT_LANDSCAPE_PEEK_HEIGHT_DP).dp
+        } else {
+            safePeek
+        }
         return when (detent) {
-            DockedViewportDetent.PEEK -> safePeek.coerceAtMost(compact)
+            DockedViewportDetent.PEEK -> effectivePeek.coerceAtMost(compact)
             DockedViewportDetent.COMPACT -> compact
             DockedViewportDetent.EXPANDED -> expanded
         }
@@ -381,13 +388,18 @@ private fun resolveDockedTrailingDrawerTargetWidthDp(
     }
 }
 
+const val WORLD_ACTION_SHEET_VERTICAL_MARGIN_DP: Float = 16f
+
 /**
  * Computes a viewport-proportional max-height cap for [WorldActionSheet] so long object/avatar
- * action lists scroll internally without obscuring the upper 3D scene.
+ * action lists scroll internally without obscuring the upper 3D scene or overflowing short
+ * viewports.
  */
 fun computeWorldActionSheetMaxHeight(windowHeight: Dp): Dp = if (windowHeight > 0.dp) {
+    val maxAllowed = (windowHeight - (WORLD_ACTION_SHEET_VERTICAL_MARGIN_DP * 2f).dp).coerceAtLeast(0.dp)
     (windowHeight * DockedViewportDetentMath.EXPANDED_HEIGHT_FRACTION)
         .coerceAtLeast(DockedViewportDetentMath.MIN_EXPANDED_HEIGHT_DP.dp)
+        .coerceAtMost(maxAllowed)
 } else {
     420.dp
 }
@@ -602,6 +614,7 @@ fun collectSoundRadarHudObstacles(
     measuredBannerHeightDp: Float = 0f,
     topBannerLayout: TopBannerSlotLayout? = null,
     voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout? = null,
+    isRtl: Boolean = false,
 ): List<HudRect> {
     if (!viewportWidthDp.isFinite() || !viewportHeightDp.isFinite() || viewportWidthDp <= 0f || viewportHeightDp <= 0f) {
         return emptyList()
@@ -647,6 +660,7 @@ fun collectSoundRadarHudObstacles(
                     trailingDrawerClearanceDp = trailingDrawerClearanceDp,
                     sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
                     sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+                    isRtl = isRtl,
                 ),
             )
         }
@@ -681,6 +695,7 @@ fun collectSoundRadarHudObstacles(
                 voiceCaptionsBottomLayout = voiceCaptionsBottomLayout,
                 sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
                 sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+                isRtl = isRtl,
             )
             val safeOffsetY = voiceCaptionsOffsetYDp.takeIf { it.isFinite() } ?: 0f
             val finalRect = if (safeOffsetY != 0f) {
@@ -768,6 +783,7 @@ fun collectSoundRadarHudObstacles(
                 trailingDrawerClearanceDp = trailingDrawerClearanceDp,
                 sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
                 sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+                isRtl = isRtl,
             ),
         )
     }
@@ -796,6 +812,7 @@ fun collectSoundRadarHudObstacles(
                 trailingDrawerClearanceDp = trailingDrawerClearanceDp,
                 sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
                 sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+                isRtl = isRtl,
             ),
         )
     }
@@ -829,6 +846,7 @@ fun collectSoundRadarHudObstacles(
                 topBannerLayout = topBannerLayout,
                 sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
                 sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+                isRtl = isRtl,
             ),
         )
     }

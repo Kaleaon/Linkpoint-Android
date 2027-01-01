@@ -23,6 +23,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -37,13 +39,15 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.NavChrome
-import app.linkpoint.viewer.theme.RadialHudStyle
+import app.linkpoint.viewer.theme.RadialHudCenterReticleStyle
+import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.drawPipBoyViewportReticle
+import app.linkpoint.viewer.ui.components.drawStargatePeripheralChevronTicks
+import app.linkpoint.viewer.ui.components.resolveStargateRadialChevronColors
 import app.linkpoint.viewer.ui.components.themedBorder
 import kotlinx.coroutines.flow.StateFlow
 
@@ -377,15 +381,16 @@ internal fun BoxScope.WorldCenterReticleVisual() {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val look = LocalLinkpointLook.current
-    when {
-        look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON -> {
+    val tacticalStrokes = remember(look.highContrast) { resolveTacticalStrokeTokens(look.highContrast) }
+    when (look.radialHudChrome.centerReticleStyle) {
+        RadialHudCenterReticleStyle.CYBERPUNK_OCTAGON -> {
             Canvas(
                 modifier = Modifier
                     .align(Alignment.Center)
                     .size(20.dp)
                     .testTag("world_mouselook_reticle"),
             ) {
-                val strokeWidthPx = 1.5.dp.toPx()
+                val strokeWidthPx = tacticalStrokes.viewportReticle.toPx()
                 val haloPadPx = 2.dp.toPx()
                 val radius = (size.minDimension * 0.5f - (strokeWidthPx + haloPadPx) * 0.5f)
                     .coerceAtLeast(1f)
@@ -400,7 +405,7 @@ internal fun BoxScope.WorldCenterReticleVisual() {
             }
         }
 
-        look.navChrome == NavChrome.PIP_BOY -> {
+        RadialHudCenterReticleStyle.PIP_BOY_CROSSHAIR -> {
             val haloColor = resolveViewportDualToneStrokeColors(
                 strokeColor = cs.primary,
                 preferredHalo = lp.reticleHalo,
@@ -413,7 +418,7 @@ internal fun BoxScope.WorldCenterReticleVisual() {
                     .size(20.dp)
                     .testTag("world_mouselook_reticle"),
             ) {
-                val strokeWidthPx = 1.5.dp.toPx()
+                val strokeWidthPx = tacticalStrokes.viewportReticle.toPx()
                 val haloPadPx = 2.dp.toPx()
                 val tickOverhangPx = 2.dp.toPx()
                 val outerInsetPx = (strokeWidthPx + haloPadPx) * 0.5f
@@ -432,7 +437,187 @@ internal fun BoxScope.WorldCenterReticleVisual() {
             }
         }
 
-        else -> {
+        RadialHudCenterReticleStyle.STARGATE_TACTICAL -> {
+            val density = LocalDensity.current
+            val chevronColors = remember(cs, lp, look.highContrast) {
+                resolveStargateRadialChevronColors(
+                    primary = cs.primary,
+                    secondary = cs.secondary,
+                    tertiary = cs.tertiary,
+                    reticleHalo = lp.reticleHalo,
+                    highContrast = look.highContrast,
+                )
+            }
+            val strokeWidthPx = with(density) { 1.5.dp.toPx() }
+            val haloPadPx = with(density) { 1.75.dp.toPx() }
+            val ringHaloStroke = remember(strokeWidthPx, haloPadPx) {
+                Stroke(width = strokeWidthPx + haloPadPx)
+            }
+            val ringStroke = remember(strokeWidthPx) { Stroke(width = strokeWidthPx) }
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(20.dp)
+                    .testTag("world_mouselook_reticle"),
+            ) {
+                val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                val tickOverhangPx = 1.75.dp.toPx()
+                val outerInsetPx = (strokeWidthPx + haloPadPx) * 0.5f
+                val radius = (size.minDimension * 0.5f - outerInsetPx - tickOverhangPx)
+                    .coerceAtLeast(3.dp.toPx())
+                drawCircle(
+                    color = chevronColors.chevronHalo,
+                    radius = radius,
+                    center = center,
+                    style = ringHaloStroke,
+                )
+                drawCircle(
+                    color = chevronColors.secondaryChevron,
+                    radius = radius,
+                    center = center,
+                    style = ringStroke,
+                )
+                drawStargatePeripheralChevronTicks(
+                    center = center,
+                    radius = radius,
+                    innerOffsetPx = 1.25.dp.toPx(),
+                    outerOffsetPx = tickOverhangPx,
+                    primaryChevronColor = chevronColors.primaryChevron,
+                    secondaryChevronColor = chevronColors.secondaryChevron,
+                    haloColor = chevronColors.chevronHalo,
+                    primaryStrokePx = 1.5.dp.toPx(),
+                    secondaryStrokePx = 1.1.dp.toPx(),
+                    haloPadPx = 1.25.dp.toPx(),
+                )
+                val pipRadius = 1.5.dp.toPx()
+                drawCircle(
+                    color = chevronColors.chevronHalo,
+                    radius = pipRadius + 0.75.dp.toPx(),
+                    center = center,
+                )
+                drawCircle(
+                    color = chevronColors.primaryChevron,
+                    radius = pipRadius,
+                    center = center,
+                )
+            }
+        }
+
+        RadialHudCenterReticleStyle.TERMINAL_CROSSHAIR -> {
+            val dualTone = resolveViewportDualToneStrokeColors(
+                strokeColor = cs.primary,
+                preferredHalo = lp.reticleHalo,
+                alternateHalo = cs.onSurface,
+                highContrast = look.highContrast,
+            )
+            val strokeWidthDp = look.controlBorderWidth
+            Canvas(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(20.dp)
+                    .testTag("world_mouselook_reticle"),
+            ) {
+                val strokeWidthPx = strokeWidthDp.toPx()
+                val haloPadPx = 2.dp.toPx()
+                val haloStrokeWidthPx = strokeWidthPx + haloPadPx
+                val cx = size.width * 0.5f
+                val cy = size.height * 0.5f
+                val halfHaloStrokePx = haloStrokeWidthPx * 0.5f
+                val outerReachPx = (size.minDimension * 0.5f - halfHaloStrokePx)
+                    .coerceAtLeast(3.dp.toPx())
+                val innerGapPx = (halfHaloStrokePx + 1.5.dp.toPx())
+                    .coerceAtMost(outerReachPx * 0.5f)
+
+                if (dualTone.halo.alpha > 0f) {
+                    drawLine(
+                        color = dualTone.halo,
+                        start = Offset(cx - outerReachPx, cy),
+                        end = Offset(cx - innerGapPx, cy),
+                        strokeWidth = haloStrokeWidthPx,
+                        cap = StrokeCap.Square,
+                    )
+                    drawLine(
+                        color = dualTone.halo,
+                        start = Offset(cx + innerGapPx, cy),
+                        end = Offset(cx + outerReachPx, cy),
+                        strokeWidth = haloStrokeWidthPx,
+                        cap = StrokeCap.Square,
+                    )
+                    drawLine(
+                        color = dualTone.halo,
+                        start = Offset(cx, cy - outerReachPx),
+                        end = Offset(cx, cy - innerGapPx),
+                        strokeWidth = haloStrokeWidthPx,
+                        cap = StrokeCap.Square,
+                    )
+                    drawLine(
+                        color = dualTone.halo,
+                        start = Offset(cx, cy + innerGapPx),
+                        end = Offset(cx, cy + outerReachPx),
+                        strokeWidth = haloStrokeWidthPx,
+                        cap = StrokeCap.Square,
+                    )
+                }
+
+                drawLine(
+                    color = dualTone.stroke,
+                    start = Offset(cx - outerReachPx, cy),
+                    end = Offset(cx - innerGapPx, cy),
+                    strokeWidth = strokeWidthPx,
+                    cap = StrokeCap.Square,
+                )
+                drawLine(
+                    color = dualTone.stroke,
+                    start = Offset(cx + innerGapPx, cy),
+                    end = Offset(cx + outerReachPx, cy),
+                    strokeWidth = strokeWidthPx,
+                    cap = StrokeCap.Square,
+                )
+                drawLine(
+                    color = dualTone.stroke,
+                    start = Offset(cx, cy - outerReachPx),
+                    end = Offset(cx, cy - innerGapPx),
+                    strokeWidth = strokeWidthPx,
+                    cap = StrokeCap.Square,
+                )
+                drawLine(
+                    color = dualTone.stroke,
+                    start = Offset(cx, cy + innerGapPx),
+                    end = Offset(cx, cy + outerReachPx),
+                    strokeWidth = strokeWidthPx,
+                    cap = StrokeCap.Square,
+                )
+            }
+        }
+
+        RadialHudCenterReticleStyle.SHARP_BUTTON_BORDER -> {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.Center)
+                    .size(20.dp)
+                    .themedBorder(
+                        color = lp.reticleHalo,
+                        width = 2.dp,
+                        shape = look.buttonShape,
+                        allowOnTonal = true,
+                    )
+                    .testTag("world_mouselook_reticle"),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(16.dp)
+                        .themedBorder(
+                            color = cs.primary,
+                            width = 1.5.dp,
+                            shape = look.buttonShape,
+                            allowOnTonal = true,
+                        ),
+                )
+            }
+        }
+
+        RadialHudCenterReticleStyle.CIRCLE -> {
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)

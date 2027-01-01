@@ -72,6 +72,7 @@ import app.linkpoint.viewer.audio.StreamMeta
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -86,6 +87,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.resolveChamferCutSize
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
@@ -3602,6 +3604,7 @@ class StargateTacticalFramingComposeRobolectricTest {
         var density: Density? = null
         var expectedStandardColors: StargateTelemetryCardColors? = null
         var expectedBadgeColors: StargateTelemetryCardColors? = null
+        var expectedStrokeWidth: Dp? = null
 
         composeRule.setContent {
             LinkpointTheme(
@@ -3614,6 +3617,10 @@ class StargateTacticalFramingComposeRobolectricTest {
                 val cs = MaterialTheme.colorScheme
                 val look = LocalLinkpointLook.current
                 val effectiveHc = highContrast || look.highContrast
+                expectedStrokeWidth = look.cornerTickStrokeWidth(
+                    baseWidth = LayoutPacks.STARGATE.borderWidth.coerceAtLeast(1.dp),
+                    highContrast = effectiveHc,
+                )
                 expectedStandardColors = resolveStargateTelemetryCardColors(
                     colorScheme = cs,
                     containerColor = cs.surfaceContainerLow,
@@ -3659,8 +3666,10 @@ class StargateTacticalFramingComposeRobolectricTest {
             }
         }
 
-        val chamferSize = LayoutPacks.STARGATE.cornerSmall.coerceAtLeast(4.dp)
-        val strokeWidth = LayoutPacks.STARGATE.borderWidth.coerceAtLeast(1.dp)
+        val cardChamferSize = resolveChamferCutSize(LayoutPacks.STARGATE, ChamferSurfaceRole.CARD)
+        val badgeChamferSize = resolveChamferCutSize(LayoutPacks.STARGATE, ChamferSurfaceRole.BADGE)
+        assertEquals(6.dp, cardChamferSize)
+        assertEquals(4.dp, badgeChamferSize)
 
         for (targetPalette in stargatePalettes) {
             composeRule.runOnIdle {
@@ -3684,6 +3693,7 @@ class StargateTacticalFramingComposeRobolectricTest {
             val currentDensity = requireNotNull(density)
             val stdColors = requireNotNull(expectedStandardColors)
             val badgeColors = requireNotNull(expectedBadgeColors)
+            val strokeWidth = requireNotNull(expectedStrokeWidth)
             val bitmap = captureRootBitmap(requireNotNull(rootView))
             assertStargateTacticalFramePixels(
                 bitmap = bitmap,
@@ -3691,7 +3701,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                 density = currentDensity,
                 expectedBorderColor = stdColors.bracket,
                 expectedChevronColor = null,
-                chamferSize = chamferSize,
+                chamferSize = cardChamferSize,
                 strokeWidth = strokeWidth,
                 label = "stargate_telemetry_card_probe (${targetPalette.key})",
             )
@@ -3701,7 +3711,7 @@ class StargateTacticalFramingComposeRobolectricTest {
                 density = currentDensity,
                 expectedBorderColor = badgeColors.bracket,
                 expectedChevronColor = null,
-                chamferSize = chamferSize,
+                chamferSize = badgeChamferSize,
                 strokeWidth = strokeWidth,
                 label = "stargate_telemetry_badge_probe (${targetPalette.key})",
             )
@@ -3724,14 +3734,24 @@ class StargateTacticalFramingComposeRobolectricTest {
                 topCenterPixel,
             )
 
-            // High Contrast preserves bounds and updates corner brackets to HC-clamped color
+            // High Contrast preserves bounds and updates corner brackets to HC-clamped color and >= 2.dp stroke
             composeRule.runOnIdle { highContrast = true }
             composeRule.waitForIdle()
             val hcCardBounds = composeRule.onNodeWithTag("stargate_telemetry_card_probe")
                 .assertIsDisplayed()
                 .getUnclippedBoundsInRoot()
+            val hcBadgeBounds = composeRule.onNodeWithTag("stargate_telemetry_badge_probe")
+                .assertIsDisplayed()
+                .getUnclippedBoundsInRoot()
             assertEquals(stargateCardBounds.width, hcCardBounds.width)
             assertEquals(stargateCardBounds.height, hcCardBounds.height)
+            assertEquals(stargateBadgeBounds.width, hcBadgeBounds.width)
+            assertEquals(stargateBadgeBounds.height, hcBadgeBounds.height)
+            val hcStrokeWidth = requireNotNull(expectedStrokeWidth)
+            assertTrue(
+                "Expected Stargate high-contrast stroke >= 2.dp (${targetPalette.key}), got $hcStrokeWidth",
+                hcStrokeWidth >= 2.dp,
+            )
             val hcBitmap = captureRootBitmap(requireNotNull(rootView))
             assertStargateTacticalFramePixels(
                 bitmap = hcBitmap,
@@ -3739,9 +3759,19 @@ class StargateTacticalFramingComposeRobolectricTest {
                 density = currentDensity,
                 expectedBorderColor = requireNotNull(expectedStandardColors).bracket,
                 expectedChevronColor = null,
-                chamferSize = chamferSize,
-                strokeWidth = strokeWidth,
+                chamferSize = cardChamferSize,
+                strokeWidth = hcStrokeWidth,
                 label = "stargate_telemetry_card_probe HC (${targetPalette.key})",
+            )
+            assertStargateTacticalFramePixels(
+                bitmap = hcBitmap,
+                nodeTag = "stargate_telemetry_badge_probe",
+                density = currentDensity,
+                expectedBorderColor = requireNotNull(expectedBadgeColors).bracket,
+                expectedChevronColor = null,
+                chamferSize = badgeChamferSize,
+                strokeWidth = hcStrokeWidth,
+                label = "stargate_telemetry_badge_probe HC (${targetPalette.key})",
             )
 
             // Default pack preserves identical bounds

@@ -126,6 +126,11 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
  29. Untyped system chat string literals under core/src/main/kotlin/:
      rejects system("..."), onSystemMessage("..."), and logSystem("...") calls
      so all :core system chat emissions use typed SystemChatReason values.
+ 30. LocalFrostedBackdropHost / LocalAeroGlossHost boundary-reset parity across
+     configured UI Kotlin source roots: every CompositionLocalProvider(...) that
+     resets LocalFrostedBackdropHost provides false must also reset
+     LocalAeroGlossHost provides false so standalone popups, dialogs, sheets,
+     and previews do not inherit nested Aero gloss suppression.
 """
 
 from __future__ import annotations
@@ -2529,6 +2534,12 @@ def check_repo(
         violations.extend(find_material_icon_family_and_direction_violations(source, rel_ui))
         violations.extend(find_local_config_screen_dimension_violations(source, rel_ui))
         violations.extend(find_unconfigured_search_text_field_violations(source, rel_repo))
+        violations.extend(
+            find_frosted_host_reset_missing_aero_gloss_reset_violations(source, rel_repo)
+        )
+        violations.extend(find_double_scaled_compact_header_reserve_violations(source, rel_repo))
+        violations.extend(find_unguarded_sheet_state_with_can_dismiss_violations(source, rel_repo))
+        violations.extend(find_adaptive_dialog_list_without_reserve_violations(source, rel_repo))
         if ui_rel_path.as_posix() in RAW_RUN_CATCHING_UI_COROUTINE_ROOTS:
             violations.extend(
                 find_raw_run_catching_in_ui_coroutines_violations(source, rel_repo)
@@ -2584,6 +2595,7 @@ def check_repo(
         violations.extend(find_obsolete_compose_opt_in_violations(source, rel_repo))
         violations.extend(find_unguarded_compose_focus_requester_violations(source, rel_repo))
         violations.extend(find_collect_as_state_violations(source, rel_repo))
+        violations.extend(find_wear_non_voice_live_token_violations(source, rel_repo))
 
     effective_native_graphics_allowlist: frozenset[str]
     if robolectric_native_graphics_allowlist is not None:
@@ -2693,7 +2705,7 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file()
     )
     print(
-        f"[check_kotlin_source_invariants] OK: all 29 static Kotlin source invariant groups passed "
+        f"[check_kotlin_source_invariants] OK: all 30 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0
@@ -3239,6 +3251,311 @@ def find_raw_run_catching_in_ui_coroutines_violations(
                 f"{rel_repo}:{line_no}: raw runCatching inside coroutine launch/withContext block "
                 "swallows CancellationException (use app.linkpoint.core.util.runCatchingCancellable instead)"
             )
+    return violations
+
+
+_COMPOSITION_LOCAL_PROVIDER_CALL_RE = re.compile(
+    r"(?<!fun )(?<![A-Za-z0-9_])CompositionLocalProvider\s*\("
+)
+_FROSTED_HOST_RESET_RE = re.compile(r"\bLocalFrostedBackdropHost\s+provides\s+false\b")
+_AERO_GLOSS_HOST_RESET_RE = re.compile(r"\bLocalAeroGlossHost\s+provides\s+false\b")
+
+
+def find_frosted_host_reset_missing_aero_gloss_reset_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Flag CompositionLocalProvider calls that reset LocalFrostedBackdropHost without LocalAeroGlossHost."""
+    if "LocalFrostedBackdropHost" not in source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if not _FROSTED_HOST_RESET_RE.search(masked):
+        return []
+    violations: list[str] = []
+    for match in _COMPOSITION_LOCAL_PROVIDER_CALL_RE.finditer(masked):
+        open_idx = masked.find("(", match.start())
+        if open_idx < 0:
+            continue
+        end_idx = _skip_balanced_parens(masked, open_idx)
+        if end_idx < 0:
+            continue
+        call_args = masked[open_idx:end_idx]
+        if not _FROSTED_HOST_RESET_RE.search(call_args):
+            continue
+        if _AERO_GLOSS_HOST_RESET_RE.search(call_args):
+            continue
+        line_no = source.count("\n", 0, match.start()) + 1
+        violations.append(
+            f"{rel_repo}:{line_no}: CompositionLocalProvider resets "
+            "LocalFrostedBackdropHost provides false without also resetting "
+            "LocalAeroGlossHost provides false"
+        )
+    return violations
+
+
+DOUBLE_SCALED_COMPACT_HEADER_RESERVE_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryBulkPermissionsSheet.kt",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerPickerSheet.kt",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ProtectedFoldersSheet.kt",
+        "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/LanguagePicker.kt",
+        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatEmojiPickerSheet.kt",
+        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt",
+        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupNotificationRulesSheet.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/RegionDebugConsoleSheet.kt",
+        "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventoryAssetPickerSheet.kt",
+        "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventorySharePickerSheet.kt",
+        "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/ProfileInventoryTexturePicker.kt",
+        "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
+    }
+)
+
+UNGUARDED_SHEET_STATE_WITH_CAN_DISMISS_ALLOWLIST: frozenset[str] = frozenset()
+
+ADAPTIVE_DIALOG_LIST_WITHOUT_RESERVE_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt",
+        "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AltAccountSwitcherDialog.kt",
+        "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt",
+    }
+)
+
+_COMPACT_BODY_HEADER_RESERVE_ARG_RE = re.compile(r"\bcompactBodyHeaderReserve\s*=")
+_CURRENT_EFFECTIVE_FONT_SCALE_RE = re.compile(r"\bcurrentEffectiveFontScale\s*\(")
+_THEMED_BOTTOM_SHEET_CALL_RE = re.compile(r"\bThemedBottomSheet\s*\(")
+_THEMED_DIALOG_CALL_RE = re.compile(r"\bThemedDialog\s*\(")
+_CAN_DISMISS_NAMED_ARG_RE = re.compile(r"^\s*canDismiss\s*=")
+_SHEET_STATE_NAMED_ARG_RE = re.compile(r"^\s*sheetState\s*=\s*(.+?)\s*$", re.DOTALL)
+_SCROLLABLE_BODY_FALSE_ARG_RE = re.compile(r"^\s*scrollableBody\s*=\s*false\b")
+_COMPACT_RESERVE_NAMED_ARG_RE = re.compile(r"^\s*compactBodyHeaderReserve\s*=")
+_REMEMBER_MODAL_SHEET_STATE_RE = re.compile(r"\brememberModalBottomSheetState\s*\(")
+_CONFIRM_VALUE_CHANGE_ARG_RE = re.compile(r"\bconfirmValueChange\s*=")
+_SIMPLE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_FUN_NAME_CALL_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+
+
+def _extract_named_arg_value_end(text: str, value_start: int) -> int:
+    """Return index of the top-level comma or closing paren ending a named argument value."""
+    paren_depth = 0
+    brace_depth = 0
+    bracket_depth = 0
+    idx = value_start
+    length = len(text)
+    while idx < length:
+        ch = text[idx]
+        if ch == "(":
+            paren_depth += 1
+        elif ch == ")":
+            if paren_depth == 0 and brace_depth == 0 and bracket_depth == 0:
+                return idx
+            paren_depth -= 1
+        elif ch == "{":
+            brace_depth += 1
+        elif ch == "}":
+            brace_depth = max(0, brace_depth - 1)
+        elif ch == "[":
+            bracket_depth += 1
+        elif ch == "]":
+            bracket_depth = max(0, bracket_depth - 1)
+        elif ch == "," and paren_depth == 0 and brace_depth == 0 and bracket_depth == 0:
+            return idx
+        idx += 1
+    return length
+
+
+def find_double_scaled_compact_header_reserve_violations(
+    source: str,
+    rel_repo: str,
+    allowlist: Collection[str] = DOUBLE_SCALED_COMPACT_HEADER_RESERVE_ALLOWLIST,
+) -> list[str]:
+    """Flag compactBodyHeaderReserve arguments multiplied by currentEffectiveFontScale()."""
+    if rel_repo in allowlist:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "compactBodyHeaderReserve" not in masked or "currentEffectiveFontScale" not in masked:
+        return []
+    violations: list[str] = []
+    for match in _COMPACT_BODY_HEADER_RESERVE_ARG_RE.finditer(masked):
+        value_end = _extract_named_arg_value_end(masked, match.end())
+        expr = masked[match.end() : value_end]
+        if _CURRENT_EFFECTIVE_FONT_SCALE_RE.search(expr):
+            line_no = source.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{rel_repo}:{line_no}: compactBodyHeaderReserve must not be multiplied by "
+                "currentEffectiveFontScale() (resolveEffectiveCompactMinBodyHeight already scales by fontScale)"
+            )
+    return violations
+
+
+def _is_guarded_remember_modal_sheet_state_call(masked: str, call_match: re.Match[str]) -> bool:
+    """Return True if a rememberModalBottomSheetState(...) call supplies confirmValueChange."""
+    open_paren = call_match.end() - 1
+    extracted = _extract_balanced_call_args(masked, open_paren)
+    if extracted is None:
+        return True
+    call_args, call_end = extracted
+    if _CONFIRM_VALUE_CHANGE_ARG_RE.search(call_args):
+        return True
+    # Also allow trailing lambda confirmValueChange: rememberModalBottomSheetState(...) { ... }
+    pos = call_end
+    while pos < len(masked) and masked[pos].isspace():
+        pos += 1
+    return pos < len(masked) and masked[pos] == "{"
+
+
+def find_unguarded_sheet_state_with_can_dismiss_violations(
+    source: str,
+    rel_repo: str,
+    allowlist: Collection[str] = UNGUARDED_SHEET_STATE_WITH_CAN_DISMISS_ALLOWLIST,
+) -> list[str]:
+    """Flag unguarded rememberModalBottomSheetState passed into ThemedBottomSheet when canDismiss is present."""
+    if rel_repo in allowlist:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if (
+        "ThemedBottomSheet" not in masked
+        or "canDismiss" not in masked
+        or "rememberModalBottomSheetState" not in masked
+    ):
+        return []
+    violations: list[str] = []
+    for match in _THEMED_BOTTOM_SHEET_CALL_RE.finditer(masked):
+        extracted = _extract_balanced_call_args(masked, match.end() - 1)
+        if extracted is None:
+            continue
+        call_args_wrapped, _ = extracted
+        args_inner = call_args_wrapped[1:-1]
+        top_args = [seg for _, seg in _split_top_level_commas(args_inner)]
+        has_can_dismiss = any(_CAN_DISMISS_NAMED_ARG_RE.match(arg) for arg in top_args)
+        if not has_can_dismiss:
+            continue
+        sheet_state_expr: str | None = None
+        for arg in top_args:
+            ss_match = _SHEET_STATE_NAMED_ARG_RE.match(arg)
+            if ss_match:
+                sheet_state_expr = ss_match.group(1).strip()
+                break
+        if not sheet_state_expr or sheet_state_expr == "null":
+            continue
+        inline_match = _REMEMBER_MODAL_SHEET_STATE_RE.search(sheet_state_expr)
+        if inline_match is not None:
+            if not _is_guarded_remember_modal_sheet_state_call(sheet_state_expr, inline_match):
+                line_no = source.count("\n", 0, match.start()) + 1
+                violations.append(
+                    f"{rel_repo}:{line_no}: unguarded rememberModalBottomSheetState passed to "
+                    "ThemedBottomSheet alongside canDismiss (omit sheetState or use "
+                    "rememberGuardedThemedBottomSheetState)"
+                )
+            continue
+        if _SIMPLE_IDENT_RE.match(sheet_state_expr):
+            decl_re = re.compile(
+                rf"\b(?:val|var)\s+{re.escape(sheet_state_expr)}\s*(?::[^=]+)?=\s*"
+                r"rememberModalBottomSheetState\s*\("
+            )
+            decl_matches = list(decl_re.finditer(masked, 0, match.start()))
+            if not decl_matches:
+                continue
+            latest_decl = decl_matches[-1]
+            call_match = _REMEMBER_MODAL_SHEET_STATE_RE.search(masked, latest_decl.start())
+            if call_match is not None and not _is_guarded_remember_modal_sheet_state_call(
+                masked, call_match
+            ):
+                line_no = source.count("\n", 0, match.start()) + 1
+                violations.append(
+                    f"{rel_repo}:{line_no}: unguarded rememberModalBottomSheetState '{sheet_state_expr}' "
+                    "passed to ThemedBottomSheet alongside canDismiss (omit sheetState or use "
+                    "rememberGuardedThemedBottomSheetState)"
+                )
+    return violations
+
+
+def find_adaptive_dialog_list_without_reserve_violations(
+    source: str,
+    rel_repo: str,
+    allowlist: Collection[str] = ADAPTIVE_DIALOG_LIST_WITHOUT_RESERVE_ALLOWLIST,
+) -> list[str]:
+    """Flag scrollableBody = false ThemedDialog calls using adaptiveDialogListHeight without compactBodyHeaderReserve."""
+    if rel_repo in allowlist:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "ThemedDialog" not in masked or "adaptiveDialogListHeight" not in masked:
+        return []
+
+    # Collect local function bodies in this file that reference adaptiveDialogListHeight
+    # so delegated dialog content composables (e.g. UiSoundInventoryPickerUnlockedContent) are covered.
+    helper_funs_using_adaptive_height: set[str] = set()
+    for fun_match in re.finditer(r"\bfun\s+(?:<[^>]+>\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(", masked):
+        fun_name = fun_match.group(1)
+        extracted_fun = _extract_kotlin_fun_body(masked, fun_name)
+        if extracted_fun is not None and "adaptiveDialogListHeight" in extracted_fun[0]:
+            helper_funs_using_adaptive_height.add(fun_name)
+
+    violations: list[str] = []
+    for match in _THEMED_DIALOG_CALL_RE.finditer(masked):
+        extracted = _extract_balanced_call_args(masked, match.end() - 1)
+        if extracted is None:
+            continue
+        call_args_wrapped, call_end = extracted
+        args_inner = call_args_wrapped[1:-1]
+        top_args = [seg for _, seg in _split_top_level_commas(args_inner)]
+        if not any(_SCROLLABLE_BODY_FALSE_ARG_RE.match(arg) for arg in top_args):
+            continue
+        if any(_COMPACT_RESERVE_NAMED_ARG_RE.match(arg) for arg in top_args):
+            continue
+        body_region = args_inner
+        pos = call_end
+        while pos < len(masked) and masked[pos].isspace():
+            pos += 1
+        if pos < len(masked) and masked[pos] == "{":
+            brace_end = _skip_balanced_braces(masked, pos)
+            if brace_end >= 0:
+                body_region += "\n" + masked[pos:brace_end]
+        uses_adaptive_height = "adaptiveDialogListHeight" in body_region or any(
+            called_match.group(1) in helper_funs_using_adaptive_height
+            for called_match in _FUN_NAME_CALL_RE.finditer(body_region)
+        )
+        if uses_adaptive_height:
+            line_no = source.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{rel_repo}:{line_no}: ThemedDialog(scrollableBody = false) calling "
+                "adaptiveDialogListHeight must declare compactBodyHeaderReserve so pinned chrome "
+                "unpins before lists starve on compact or IME viewports"
+            )
+    return violations
+
+
+WEAR_VOICE_LIVE_ALLOWED_FILES: frozenset[str] = frozenset(
+    {
+        "wear/src/main/kotlin/app/linkpoint/wear/ui/WearStatusPalette.kt",
+        "wear/src/main/kotlin/app/linkpoint/wear/ui/WearOverviewScreen.kt",
+        "wear/src/main/kotlin/app/linkpoint/wear/tile/LinkpointTileService.kt",
+    }
+)
+
+_WEAR_VOICE_LIVE_TOKEN_RE = re.compile(
+    r"\b(?:voiceLive|onVoiceLive|voiceLiveArgb|onVoiceLiveArgb|VOICE_LIVE_ARGB|ON_VOICE_LIVE_ARGB)\b"
+)
+
+
+def find_wear_non_voice_live_token_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Forbid voiceLive/onVoiceLive token usage in Wear production files outside voice-control surfaces."""
+    if not rel_repo.startswith("wear/src/main/kotlin/"):
+        return []
+    if rel_repo in WEAR_VOICE_LIVE_ALLOWED_FILES:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    violations: list[str] = []
+    for match in _WEAR_VOICE_LIVE_TOKEN_RE.finditer(masked):
+        line_no = source.count("\n", 0, match.start()) + 1
+        token = match.group(0)
+        violations.append(
+            f"{rel_repo}:{line_no}: non-voice Wear surface must not reference `{token}` "
+            "(use semantic `positive`/`confirm`/`active` palette roles instead)"
+        )
     return violations
 
 

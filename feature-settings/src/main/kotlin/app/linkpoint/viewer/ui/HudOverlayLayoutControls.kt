@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -1073,15 +1074,9 @@ fun computeHudOverlayPreviewBlocks(
     }
 
     fun projectRectToBlock(clusterId: Hud2dClusterId, rectDp: HudRect): HudOverlayPreviewBlock {
-        // Remap solver x-coordinates into the rail-inset cluster band so
-        // standard clusters clear active side toolbar rails (identity when
-        // no rails are active).
-        val xScale = if (safeWidth > 0f) clusterInnerWidth / safeWidth else 1f
-        val left = (clusterInnerLeft + (rectDp.left * scaleX - safeLeft) * xScale)
-            .coerceIn(clusterInnerLeft, clusterInnerRight)
+        val left = (rectDp.left * scaleX).coerceIn(clusterInnerLeft, clusterInnerRight)
         val top = (rectDp.top * scaleY).coerceIn(safeTop, safeBottom)
-        val right = (clusterInnerLeft + (rectDp.right * scaleX - safeLeft) * xScale)
-            .coerceIn(left, clusterInnerRight)
+        val right = (rectDp.right * scaleX).coerceIn(left, clusterInnerRight)
         val bottom = (rectDp.bottom * scaleY).coerceIn(top, safeBottom)
         return HudOverlayPreviewBlock(
             clusterId = clusterId,
@@ -1106,13 +1101,30 @@ fun computeHudOverlayPreviewBlocks(
     )
 
     if (!applyOneHandedStacking) {
+        val sideToolbarStartClearanceDp = if (leftRailButtons.isNotEmpty() && scaleX > 0f) {
+            (clusterInnerLeft / scaleX).coerceAtLeast(0f)
+        } else {
+            0f
+        }
+        val sideToolbarEndClearanceDp = if (rightRailButtons.isNotEmpty() && scaleX > 0f) {
+            ((canvasWidthPx - clusterInnerRight) / scaleX).coerceAtLeast(0f)
+        } else {
+            0f
+        }
+        val solverSafeAreaDp = WorldHudSlotLayout.compute2dSafeArea(
+            viewportWidthDp = vpW,
+            viewportHeightDp = vpH,
+            layoutSettings = normalized,
+            sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+            sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+        )
         val customPositions = normalized.clusterPositionsFor(orientation)
         val specs = ArrayList<WorldHudSlotLayout.Hud2dClusterLayoutSpec>(renderOrder.size)
         for (clusterId in renderOrder) {
             if (!isPreviewClusterVisible(clusterId, visibility, isDesktopViewport = effectiveDesktopViewport)) continue
             val (wPx, hPx) = clusterSizePx(clusterId)
-            val widthDp = (wPx / scaleX).coerceIn(0f, safeAreaDp.width)
-            val heightDp = (hPx / scaleY).coerceIn(0f, safeAreaDp.height)
+            val widthDp = (wPx / scaleX).coerceIn(0f, solverSafeAreaDp.width)
+            val heightDp = (hPx / scaleY).coerceIn(0f, solverSafeAreaDp.height)
             specs += WorldHudSlotLayout.Hud2dClusterLayoutSpec(
                 clusterId = clusterId,
                 widthDp = widthDp,
@@ -1126,6 +1138,8 @@ fun computeHudOverlayPreviewBlocks(
             clusters = specs,
             layoutSettings = normalized,
             thumbstickPlacement = thumbstickPlacement,
+            sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
+            sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
         )
         return railBlocks + specs.mapNotNull { spec ->
             solved[spec.clusterId]?.let { placement ->
@@ -1241,6 +1255,23 @@ private fun HudOverlayLayoutPreview(
         )
     }
     val shapePath = remember { Path() }
+    val localDensity = LocalDensity.current
+    val safeAreaStroke = remember(localDensity, previewStyle.safeAreaStrokeWidth) {
+        with(localDensity) {
+            Stroke(
+                width = previewStyle.safeAreaStrokeWidth.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
+            )
+        }
+    }
+    val indicatorStroke = remember(localDensity, previewStyle.indicatorStrokeWidth) {
+        with(localDensity) {
+            Stroke(
+                width = previewStyle.indicatorStrokeWidth.toPx(),
+                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 4f), 0f),
+            )
+        }
+    }
     val (resolvedViewportWidthDp, resolvedViewportHeightDp) = resolvePreviewViewportDp(
         orientation = previewOrientation,
         viewportWidthDp = viewportWidthDp,
@@ -1289,14 +1320,6 @@ private fun HudOverlayLayoutPreview(
                 canvasHeightPx = size.height,
                 viewportWidthDp = viewportWidthDp,
                 viewportHeightDp = viewportHeightDp,
-            )
-            val safeAreaStroke = Stroke(
-                width = 1.25.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(8f, 6f), 0f),
-            )
-            val indicatorStroke = Stroke(
-                width = 1.dp.toPx(),
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(5f, 4f), 0f),
             )
 
             // Outer viewport frame

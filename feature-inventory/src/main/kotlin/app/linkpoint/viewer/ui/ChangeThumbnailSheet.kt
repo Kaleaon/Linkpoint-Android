@@ -29,7 +29,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -501,7 +500,7 @@ sealed interface ChangeThumbnailTarget {
     }
 }
 
-private data class PendingThumbnailUpload(
+internal data class PendingThumbnailUpload(
     val previewBitmap: Bitmap,
     val j2cBytes: ByteArray,
     val quote: AssetUploadQuote,
@@ -568,7 +567,6 @@ fun ChangeThumbnailSheet(
         }
     }
 
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val accountScope = host.activeAccountKey()
     val inv by host.session.inventory.collectAsStateWithLifecycle()
     val outfitFolder = when (target) {
@@ -750,10 +748,11 @@ fun ChangeThumbnailSheet(
         }
     }
 
+    val isSheetBusy = busy || quotingUpload
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         paneTitleText = stringResource(FeatureInventoryR.string.thumbnail_sheet_title, target.name),
-        sheetState = sheetState,
+        canDismiss = !isSheetBusy,
         compactHeightScrollAdaptive = false,
         modifier = Modifier.testTag("change_thumbnail_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -788,9 +787,12 @@ fun ChangeThumbnailSheet(
                 )
                 ThemedIconButton(
                     onClick = {
-                        emitModalCloseAudio?.invoke()
-                        onDismiss()
+                        if (!isSheetBusy) {
+                            emitModalCloseAudio?.invoke()
+                            onDismiss()
+                        }
                     },
+                    enabled = !isSheetBusy,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("change_thumbnail_close"),
@@ -929,25 +931,10 @@ fun ChangeThumbnailSheet(
             val hasThumbnail = normalizeThumbnailTextureId(target.currentThumbnailId) != null ||
                 previewBitmap?.takeIf { !it.isRecycled } != null
             val clearEnabled = !busy && !quotingUpload && hasThumbnail
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                ThemedButton(
-                    variant = ThemedButtonVariant.TEXT,
-                    enabled = clearEnabled,
-                    onClick = { showClearConfirmation = true },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("change_thumbnail_clear"),
-                ) {
-                    Text(
-                        text = stringResource(FeatureInventoryR.string.thumbnail_sheet_clear_action),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (clearEnabled) contentCs.error else contentCs.onSurfaceVariant,
-                    )
-                }
-            }
+            ChangeThumbnailClearButton(
+                enabled = clearEnabled,
+                onClick = { showClearConfirmation = true },
+            )
         }
     }
 
@@ -1119,6 +1106,33 @@ fun ChangeThumbnailSheet(
 }
 
 @Composable
+private fun ChangeThumbnailClearButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        ThemedButton(
+            variant = ThemedButtonVariant.TEXT,
+            enabled = enabled,
+            onClick = onClick,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("change_thumbnail_clear"),
+        ) {
+            Text(
+                text = stringResource(FeatureInventoryR.string.thumbnail_sheet_clear_action),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (enabled) contentCs.error else contentCs.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+@Composable
 private fun ChangeThumbnailPreviewHeader(
     target: ChangeThumbnailTarget,
     previewBitmap: Bitmap?,
@@ -1231,7 +1245,7 @@ private fun ChangeThumbnailSourceChooserDialog(
 }
 
 @Composable
-private fun ChangeThumbnailFeeConfirmDialog(
+internal fun ChangeThumbnailFeeConfirmDialog(
     targetName: String,
     upload: PendingThumbnailUpload,
     balanceLinden: Int?,
@@ -1246,6 +1260,7 @@ private fun ChangeThumbnailFeeConfirmDialog(
     ThemedDialog(
         title = stringResource(FeatureInventoryR.string.thumbnail_upload_confirm_title),
         onDismissRequest = onDismiss,
+        canDismiss = !busy,
         modifier = Modifier.testTag("change_thumbnail_fee_confirm_dialog"),
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -1347,6 +1362,7 @@ fun ChangeThumbnailActionRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
     ) {
+        // guardrail-allow-unforwarded-enabled: parent Row applies Modifier.themedEnabledState(enabled); forwarding would double-dim
         ThemedSurface(
             shape = look.badgeShape,
             containerColor = cs.surfaceContainer,

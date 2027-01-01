@@ -1,15 +1,11 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.LocalIndication
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
@@ -28,9 +24,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
@@ -42,11 +35,9 @@ import app.linkpoint.core.model.GroupProfile
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -55,14 +46,12 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
-import app.linkpoint.viewer.ui.components.themedInteractiveState
 import kotlinx.coroutines.CancellationException
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
@@ -93,6 +82,7 @@ fun FriendPermissionsSection(
     onToggleRight: (Int) -> Unit,
     modifier: Modifier = Modifier,
     residentDisplayName: String? = friend.name,
+    showSectionHeader: Boolean = true,
     showReceivedSubtitle: Boolean = true,
     onlineSwitchTestTag: String = "friend_right_online_${friend.id}",
     mapSwitchTestTag: String = "friend_right_map_${friend.id}",
@@ -126,7 +116,9 @@ fun FriendPermissionsSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
     ) {
-        ThemedSectionTitle(title = stringResource(FeatureSocialR.string.social_people_permissions))
+        if (showSectionHeader) {
+            ThemedSectionTitle(title = stringResource(FeatureSocialR.string.social_people_permissions))
+        }
         Text(
             text = stringResource(FeatureSocialR.string.social_people_permissions_granted_by_you),
             style = MaterialTheme.typography.labelMedium,
@@ -552,64 +544,27 @@ fun InviteResidentToGroupDialog(
                 ) {
                     invitableGroups.forEach { group ->
                         val isSelected = selectedGroupId == group.id
-                        val groupInteractionSource = remember { MutableInteractionSource() }
-                        ThemedSurface(
-                            shape = LocalLinkpointLook.current.tileShape,
-                            containerColor = if (isSelected) contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY) else contentCs.surfaceContainerLow,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .themedInteractiveState(
-                                    interactionSource = groupInteractionSource,
-                                    shape = MaterialTheme.shapes.small,
-                                )
-                                .audioSelectable(
-                                    selected = isSelected,
-                                    interactionSource = groupInteractionSource,
-                                    indication = LocalIndication.current,
-                                    role = Role.RadioButton,
-                                    onClick = {
-                                        selectedGroupId = group.id
-                                        selectedRoleId = Messages.NULL_UUID
-                                        roleMenuExpanded = false
-                                        if (isConnected) {
-                                            val _ = runCatching { host.session.requestGroupRoles(group.id) }
-                                        }
-                                    },
-                                )
-                                .testTagForGroupId("profile_group_invite_group", group.id),
-                        ) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
+                        ThemedRadioRow(
+                            title = group.name.ifBlank { "—" },
+                            selected = isSelected,
+                            onClick = {
+                                selectedGroupId = group.id
+                                selectedRoleId = Messages.NULL_UUID
+                                roleMenuExpanded = false
+                                if (isConnected) {
+                                    val _ = runCatching { host.session.requestGroupRoles(group.id) }
+                                }
+                            },
+                            leadingPreview = {
                                 Icon(
                                     imageVector = LinkpointIcons.Avatar.NearbyGroup,
                                     contentDescription = null,
                                     tint = if (isSelected) contentCs.primary else contentCs.onSurfaceVariant,
                                     modifier = Modifier.size(18.dp),
                                 )
-                                Text(
-                                    text = group.name.ifBlank { "—" },
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                if (isSelected) {
-                                    Icon(
-                                        imageVector = LinkpointIcons.Status.CheckCircle,
-                                        contentDescription = null,
-                                        tint = contentCs.primary,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                            }
-                        }
+                            },
+                            modifier = Modifier.testTagForGroupId("profile_group_invite_group", group.id),
+                        )
                     }
                 }
 

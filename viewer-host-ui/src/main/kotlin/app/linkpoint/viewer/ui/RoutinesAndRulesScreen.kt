@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.mcp.AutomationBatteryThreshold
 import app.linkpoint.core.mcp.AutomationCondition
 import app.linkpoint.core.mcp.AutomationConditionMatchMode
 import app.linkpoint.core.mcp.AutomationConditionType
@@ -81,6 +82,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveScreenContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -816,7 +818,7 @@ fun RoutinesAndRulesContent(
     pendingDeleteRoutine?.let { target ->
         ThemedAlertDialog(
             onDismissRequest = { pendingDeleteRoutine = null },
-            title = { Text(stringResource(UiComponentsR.string.automation_delete_routine_title)) },
+            title = stringResource(UiComponentsR.string.automation_delete_routine_title),
             text = {
                 Text(stringResource(UiComponentsR.string.automation_delete_routine_body, target.name))
             },
@@ -849,7 +851,7 @@ fun RoutinesAndRulesContent(
     pendingDeleteRule?.let { target ->
         ThemedAlertDialog(
             onDismissRequest = { pendingDeleteRule = null },
-            title = { Text(stringResource(UiComponentsR.string.automation_delete_rule_title)) },
+            title = stringResource(UiComponentsR.string.automation_delete_rule_title),
             text = {
                 Text(stringResource(UiComponentsR.string.automation_delete_rule_body, target.name))
             },
@@ -902,6 +904,10 @@ private data class AutomationRuleEditorDefaults(
 val CROWD_HIGH_PRESETS = listOf(10, 20, 35)
 val CROWD_LOW_PRESETS = listOf(3, 5, 10)
 private val GUARD_COMPOSER_TYPES = listOf(
+    AutomationConditionType.ON_BATTERY,
+    AutomationConditionType.CHARGING,
+    AutomationConditionType.BATTERY_BELOW,
+    AutomationConditionType.BATTERY_AT_LEAST,
     AutomationConditionType.LOCAL_SCHEDULE,
     AutomationConditionType.REGION_MATURITY,
     AutomationConditionType.FRIEND_NEARBY,
@@ -917,6 +923,8 @@ private fun defaultMatchValueForTrigger(type: AutomationTriggerType): String = w
     AutomationTriggerType.CROWD_COUNT_LOW -> AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD.toString()
     AutomationTriggerType.REGION_MATURITY_ENTER -> RegionRatingKind.MODERATE.name
     AutomationTriggerType.SCHEDULE_WINDOW_START -> AutomationScheduleWindow.DEFAULT_ENCODED
+    AutomationTriggerType.BATTERY_BELOW -> AutomationBatteryThreshold.DEFAULT_BELOW_PERCENT.toString()
+    AutomationTriggerType.BATTERY_AT_LEAST -> AutomationBatteryThreshold.DEFAULT_AT_LEAST_PERCENT.toString()
     else -> ""
 }
 
@@ -925,6 +933,8 @@ private fun defaultMatchValueForCondition(type: AutomationConditionType): String
     AutomationConditionType.REGION_MATURITY -> "${RegionRatingKind.MODERATE.name},${RegionRatingKind.ADULT.name}"
     AutomationConditionType.CROWD_AT_LEAST -> AutomationCrowdThreshold.DEFAULT_HIGH_THRESHOLD.toString()
     AutomationConditionType.CROWD_AT_MOST -> AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD.toString()
+    AutomationConditionType.BATTERY_BELOW -> AutomationBatteryThreshold.DEFAULT_BELOW_PERCENT.toString()
+    AutomationConditionType.BATTERY_AT_LEAST -> AutomationBatteryThreshold.DEFAULT_AT_LEAST_PERCENT.toString()
     else -> ""
 }
 
@@ -1127,175 +1137,47 @@ private fun AutomationRuleEditorSheet(
                 editorKey = Pair(initialRule, triggerEditorRevision),
             )
 
-            // Guard conditions (Optional)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                ThemedSectionTitle(
-                    title = stringResource(UiComponentsR.string.automation_guards_section_title),
-                    modifier = Modifier.weight(1f),
-                )
-                ThemedChip(
-                    selected = conditionMatchMode == AutomationConditionMatchMode.ANY,
-                    onClick = {
-                        conditionMatchMode = if (conditionMatchMode == AutomationConditionMatchMode.ALL) {
-                            AutomationConditionMatchMode.ANY
-                        } else {
-                            AutomationConditionMatchMode.ALL
-                        }
-                    },
-                    label = {
-                        Text(
-                            stringResource(
-                                if (conditionMatchMode == AutomationConditionMatchMode.ALL) {
-                                    UiComponentsR.string.automation_guards_match_all
-                                } else {
-                                    UiComponentsR.string.automation_guards_match_any
-                                },
-                            ),
-                        )
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("rule_guard_match_mode_toggle"),
-                )
-            }
-
-            ThemedCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("rule_guards_card"),
-            ) {
-                val guardListSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    conditions.forEachIndexed { idx, condition ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("rule_guard_row_$idx"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = formatGuardConditionDescription(condition, availableContactSets),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = contentCs.onSurface,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f),
-                            )
-                            ThemedIconButton(
-                                onClick = {
-                                    conditions = conditions.filterIndexed { i, _ -> i != idx }
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                    .testTag("rule_guard_remove_$idx"),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Action.Close,
-                                    contentDescription = stringResource(UiComponentsR.string.automation_guards_remove_cd),
-                                )
-                            }
-                        }
+            // Guard conditions (Optional, collapsed by default)
+            RuleGuardConditionsAccordion(
+                conditions = conditions,
+                conditionMatchMode = conditionMatchMode,
+                showGuardComposer = showGuardComposer,
+                draftGuardType = draftGuardType,
+                draftGuardMatchValue = draftGuardMatchValue,
+                guardEditorRevision = guardEditorRevision,
+                availableContactSets = availableContactSets,
+                onToggleMatchMode = {
+                    conditionMatchMode = if (conditionMatchMode == AutomationConditionMatchMode.ALL) {
+                        AutomationConditionMatchMode.ANY
+                    } else {
+                        AutomationConditionMatchMode.ALL
                     }
-
-                    if (showGuardComposer) {
-                        Column(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("rule_guard_composer"),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            ThemedFlowActionRow(horizontalSpacing = 6.dp) {
-                                for (condType in GUARD_COMPOSER_TYPES) {
-                                    ThemedChip(
-                                        selected = draftGuardType == condType,
-                                        onClick = {
-                                            draftGuardType = condType
-                                            draftGuardMatchValue = defaultMatchValueForCondition(condType)
-                                            guardEditorRevision += 1
-                                        },
-                                        label = { Text(conditionTypeLabel(condType)) },
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("rule_guard_type_${condType.name.lowercase()}"),
-                                    )
-                                }
-                            }
-
-                            GuardConditionParameterEditor(
-                                conditionType = draftGuardType,
-                                matchValue = draftGuardMatchValue,
-                                onMatchValueChange = { draftGuardMatchValue = it },
-                                availableContactSets = availableContactSets,
-                                editorKey = Pair(draftGuardType, guardEditorRevision),
-                            )
-
-                            val draftGuardValid = draftGuardType != AutomationConditionType.LOCAL_SCHEDULE ||
-                                AutomationScheduleWindow.parse(draftGuardMatchValue) != null
-
-                            AdaptiveCardActionBar(
-                                actions = listOf(
-                                    AdaptiveCardButtonAction(
-                                        label = stringResource(ViewerResourceBridge.stringResByName("automation_cancel_button")),
-                                        onClick = { showGuardComposer = false },
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                        testTag = "rule_guard_cancel_add",
-                                    ),
-                                    AdaptiveCardButtonAction(
-                                        label = stringResource(UiComponentsR.string.automation_guards_confirm_add),
-                                        onClick = {
-                                            val nextCondition = AutomationCondition(
-                                                type = draftGuardType,
-                                                matchValue = draftGuardMatchValue.trim(),
-                                            ).sanitized()
-                                            conditions = (conditions + nextCondition).take(AutomationRule.MAX_CONDITIONS)
-                                            showGuardComposer = false
-                                        },
-                                        enabled = draftGuardValid && conditions.size < AutomationRule.MAX_CONDITIONS,
-                                        testTag = "rule_guard_confirm_add",
-                                    ),
-                                ),
-                                strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
-                                horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                                verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
-                            )
-                        }
-                    } else if (conditions.size < AutomationRule.MAX_CONDITIONS) {
-                        ThemedButton(
-                            onClick = {
-                                draftGuardType = AutomationConditionType.LOCAL_SCHEDULE
-                                draftGuardMatchValue = defaultMatchValueForCondition(AutomationConditionType.LOCAL_SCHEDULE)
-                                guardEditorRevision += 1
-                                showGuardComposer = true
-                            },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("rule_guard_add_button"),
-                        ) {
-                            Text(
-                                text = stringResource(UiComponentsR.string.automation_guards_add_button),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-                        Text(
-                            text = stringResource(UiComponentsR.string.automation_guards_helper_caption),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = contentCs.onSurfaceVariant,
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                    }
-                }
-            }
+                },
+                onRemoveCondition = { idx ->
+                    conditions = conditions.filterIndexed { i, _ -> i != idx }
+                },
+                onSelectDraftGuardType = { condType ->
+                    draftGuardType = condType
+                    draftGuardMatchValue = defaultMatchValueForCondition(condType)
+                    guardEditorRevision += 1
+                },
+                onDraftGuardMatchValueChange = { draftGuardMatchValue = it },
+                onCancelAddGuard = { showGuardComposer = false },
+                onConfirmAddGuard = {
+                    val nextCondition = AutomationCondition(
+                        type = draftGuardType,
+                        matchValue = draftGuardMatchValue.trim(),
+                    ).sanitized()
+                    conditions = (conditions + nextCondition).take(AutomationRule.MAX_CONDITIONS)
+                    showGuardComposer = false
+                },
+                onStartAddGuard = {
+                    draftGuardType = AutomationConditionType.LOCAL_SCHEDULE
+                    draftGuardMatchValue = defaultMatchValueForCondition(AutomationConditionType.LOCAL_SCHEDULE)
+                    guardEditorRevision += 1
+                    showGuardComposer = true
+                },
+            )
 
             ThemedSectionTitle(stringResource(UiComponentsR.string.automation_target_routine_section_title))
             ThemedFlowActionRow(
@@ -1322,161 +1204,59 @@ private fun AutomationRuleEditorSheet(
                 )
             }
 
-            ThemedSectionTitle(stringResource(UiComponentsR.string.automation_debounce_section_title))
-            ThemedFlowActionRow(
-                horizontalSpacing = 6.dp,
-            ) {
-                for (sec in DEBOUNCE_PRESET_SECONDS) {
-                    val ms = sec * 1_000L
-                    ThemedChip(
-                        selected = !showCustomDebounceInput && debounceMs == ms,
-                        onClick = {
-                            debounceMs = ms
-                            showCustomDebounceInput = false
-                            customDebounceText = sec.toString()
-                        },
-                        label = { Text(stringResource(UiComponentsR.string.automation_seconds_short, sec.toInt())) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    )
-                }
-                ThemedChip(
-                    selected = isCustomDebounce || showCustomDebounceInput,
-                    onClick = {
-                        if (!showCustomDebounceInput) {
-                            customDebounceText = debounceSec.toString()
-                        }
-                        showCustomDebounceInput = !showCustomDebounceInput
-                    },
-                    label = {
-                        Text(
-                            if (isCustomDebounce) {
-                                stringResource(UiComponentsR.string.automation_custom_seconds_chip, debounceSec)
-                            } else {
-                                stringResource(UiComponentsR.string.automation_custom_chip)
-                            },
-                        )
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("rule_debounce_custom_chip"),
-                )
-            }
-            if (showCustomDebounceInput) {
-                ThemedTextField(
-                    value = customDebounceText,
-                    onValueChange = { raw ->
-                        val digits = raw.filter { it.isDigit() }.take(4)
-                        customDebounceText = digits
-                        val parsed = digits.toIntOrNull()
-                        if (parsed != null && parsed in MIN_DEBOUNCE_SEC..MAX_DEBOUNCE_SEC) {
-                            debounceMs = parsed * 1_000L
-                        }
-                    },
-                    label = {
-                        Text(
-                            stringResource(
-                                UiComponentsR.string.automation_custom_debounce_label,
-                                MIN_DEBOUNCE_SEC,
-                                MAX_DEBOUNCE_SEC,
-                            ),
-                        )
-                    },
-                    isError = customDebounceInvalid,
-                    errorMessage = if (customDebounceInvalid) {
-                        pluralStringResource(
-                            UiComponentsR.plurals.automation_custom_range_error,
-                            MAX_DEBOUNCE_SEC,
-                            MIN_DEBOUNCE_SEC,
-                            MAX_DEBOUNCE_SEC,
-                        )
-                    } else {
-                        null
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("rule_debounce_custom_input"),
-                )
-            }
-
-            ThemedSectionTitle(stringResource(UiComponentsR.string.automation_cooldown_section_title))
-            ThemedFlowActionRow(
-                horizontalSpacing = 6.dp,
-            ) {
-                for (sec in COOLDOWN_PRESET_SECONDS) {
-                    val ms = sec * 1_000L
-                    ThemedChip(
-                        selected = !showCustomCooldownInput && cooldownMs == ms,
-                        onClick = {
-                            cooldownMs = ms
-                            showCustomCooldownInput = false
-                            customCooldownText = sec.toString()
-                        },
-                        label = { Text(stringResource(UiComponentsR.string.automation_seconds_short, sec.toInt())) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    )
-                }
-                ThemedChip(
-                    selected = isCustomCooldown || showCustomCooldownInput,
-                    onClick = {
-                        if (!showCustomCooldownInput) {
-                            customCooldownText = cooldownSec.toString()
-                        }
-                        showCustomCooldownInput = !showCustomCooldownInput
-                    },
-                    label = {
-                        Text(
-                            if (isCustomCooldown) {
-                                stringResource(UiComponentsR.string.automation_custom_seconds_chip, cooldownSec)
-                            } else {
-                                stringResource(UiComponentsR.string.automation_custom_chip)
-                            },
-                        )
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("rule_cooldown_custom_chip"),
-                )
-            }
-            if (showCustomCooldownInput) {
-                ThemedTextField(
-                    value = customCooldownText,
-                    onValueChange = { raw ->
-                        val digits = raw.filter { it.isDigit() }.take(4)
-                        customCooldownText = digits
-                        val parsed = digits.toIntOrNull()
-                        if (parsed != null && parsed in MIN_COOLDOWN_SEC..MAX_COOLDOWN_SEC) {
-                            cooldownMs = parsed * 1_000L
-                        }
-                    },
-                    label = {
-                        Text(
-                            stringResource(
-                                UiComponentsR.string.automation_custom_cooldown_label,
-                                MIN_COOLDOWN_SEC,
-                                MAX_COOLDOWN_SEC,
-                            ),
-                        )
-                    },
-                    isError = customCooldownInvalid,
-                    errorMessage = if (customCooldownInvalid) {
-                        pluralStringResource(
-                            UiComponentsR.plurals.automation_custom_range_error,
-                            MAX_COOLDOWN_SEC,
-                            MIN_COOLDOWN_SEC,
-                            MAX_COOLDOWN_SEC,
-                        )
-                    } else {
-                        null
-                    },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("rule_cooldown_custom_input"),
-                )
-            }
+            RuleDebounceCooldownAccordion(
+                triggerType = triggerType,
+                debounceMs = debounceMs,
+                debounceSec = debounceSec,
+                isCustomDebounce = isCustomDebounce,
+                showCustomDebounceInput = showCustomDebounceInput,
+                customDebounceText = customDebounceText,
+                customDebounceInvalid = customDebounceInvalid,
+                cooldownMs = cooldownMs,
+                cooldownSec = cooldownSec,
+                isCustomCooldown = isCustomCooldown,
+                showCustomCooldownInput = showCustomCooldownInput,
+                customCooldownText = customCooldownText,
+                customCooldownInvalid = customCooldownInvalid,
+                onSelectDebouncePreset = { sec ->
+                    debounceMs = sec * 1_000L
+                    showCustomDebounceInput = false
+                    customDebounceText = sec.toString()
+                },
+                onToggleCustomDebounce = {
+                    if (!showCustomDebounceInput) {
+                        customDebounceText = debounceSec.toString()
+                    }
+                    showCustomDebounceInput = !showCustomDebounceInput
+                },
+                onCustomDebounceTextChange = { raw ->
+                    val digits = raw.filter { it.isDigit() }.take(4)
+                    customDebounceText = digits
+                    val parsed = digits.toIntOrNull()
+                    if (parsed != null && parsed in MIN_DEBOUNCE_SEC..MAX_DEBOUNCE_SEC) {
+                        debounceMs = parsed * 1_000L
+                    }
+                },
+                onSelectCooldownPreset = { sec ->
+                    cooldownMs = sec * 1_000L
+                    showCustomCooldownInput = false
+                    customCooldownText = sec.toString()
+                },
+                onToggleCustomCooldown = {
+                    if (!showCustomCooldownInput) {
+                        customCooldownText = cooldownSec.toString()
+                    }
+                    showCustomCooldownInput = !showCustomCooldownInput
+                },
+                onCustomCooldownTextChange = { raw ->
+                    val digits = raw.filter { it.isDigit() }.take(4)
+                    customCooldownText = digits
+                    val parsed = digits.toIntOrNull()
+                    if (parsed != null && parsed in MIN_COOLDOWN_SEC..MAX_COOLDOWN_SEC) {
+                        cooldownMs = parsed * 1_000L
+                    }
+                },
+            )
 
             val enabledLabel = stringResource(UiComponentsR.string.automation_rule_enabled_label)
             AdaptiveCompactEntityHeader(
@@ -1541,6 +1321,334 @@ private fun AutomationRuleEditorSheet(
                         .testTag("rule_editor_save_hint"),
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun RuleGuardConditionsAccordion(
+    conditions: List<AutomationCondition>,
+    conditionMatchMode: AutomationConditionMatchMode,
+    showGuardComposer: Boolean,
+    draftGuardType: AutomationConditionType,
+    draftGuardMatchValue: String,
+    guardEditorRevision: Int,
+    availableContactSets: List<ContactSet>,
+    onToggleMatchMode: () -> Unit,
+    onRemoveCondition: (Int) -> Unit,
+    onSelectDraftGuardType: (AutomationConditionType) -> Unit,
+    onDraftGuardMatchValueChange: (String) -> Unit,
+    onCancelAddGuard: () -> Unit,
+    onConfirmAddGuard: () -> Unit,
+    onStartAddGuard: () -> Unit,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    var expanded by remember { mutableStateOf(false) }
+    ThemedAccordionSection(
+        title = stringResource(UiComponentsR.string.automation_guards_section_title),
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        modifier = Modifier.testTag("rule_guard_conditions_accordion_header"),
+        containerModifier = Modifier.testTag("rule_guards_card"),
+        count = conditions.size.takeIf { it > 0 },
+        hasActiveOverride = conditions.isNotEmpty() || conditionMatchMode != AutomationConditionMatchMode.ALL,
+        activeBadgeTestTag = "rule_guard_conditions_accordion_override_badge",
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.End,
+            ) {
+                ThemedChip(
+                    selected = conditionMatchMode == AutomationConditionMatchMode.ANY,
+                    onClick = onToggleMatchMode,
+                    label = {
+                        Text(
+                            stringResource(
+                                if (conditionMatchMode == AutomationConditionMatchMode.ALL) {
+                                    UiComponentsR.string.automation_guards_match_all
+                                } else {
+                                    UiComponentsR.string.automation_guards_match_any
+                                },
+                            ),
+                        )
+                    },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("rule_guard_match_mode_toggle"),
+                )
+            }
+
+            conditions.forEachIndexed { idx, condition ->
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("rule_guard_row_$idx"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = formatGuardConditionDescription(condition, availableContactSets),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = contentCs.onSurface,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ThemedIconButton(
+                        onClick = { onRemoveCondition(idx) },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("rule_guard_remove_$idx"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Close,
+                            contentDescription = stringResource(UiComponentsR.string.automation_guards_remove_cd),
+                        )
+                    }
+                }
+            }
+
+            if (showGuardComposer) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("rule_guard_composer"),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    ThemedFlowActionRow(horizontalSpacing = 6.dp) {
+                        for (condType in GUARD_COMPOSER_TYPES) {
+                            ThemedChip(
+                                selected = draftGuardType == condType,
+                                onClick = { onSelectDraftGuardType(condType) },
+                                label = { Text(conditionTypeLabel(condType)) },
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("rule_guard_type_${condType.name.lowercase()}"),
+                            )
+                        }
+                    }
+
+                    GuardConditionParameterEditor(
+                        conditionType = draftGuardType,
+                        matchValue = draftGuardMatchValue,
+                        onMatchValueChange = onDraftGuardMatchValueChange,
+                        availableContactSets = availableContactSets,
+                        editorKey = Pair(draftGuardType, guardEditorRevision),
+                    )
+
+                    val draftGuardValid = draftGuardType != AutomationConditionType.LOCAL_SCHEDULE ||
+                        AutomationScheduleWindow.parse(draftGuardMatchValue) != null
+
+                    AdaptiveCardActionBar(
+                        actions = listOf(
+                            AdaptiveCardButtonAction(
+                                label = stringResource(ViewerResourceBridge.stringResByName("automation_cancel_button")),
+                                onClick = onCancelAddGuard,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                testTag = "rule_guard_cancel_add",
+                            ),
+                            AdaptiveCardButtonAction(
+                                label = stringResource(UiComponentsR.string.automation_guards_confirm_add),
+                                onClick = onConfirmAddGuard,
+                                enabled = draftGuardValid && conditions.size < AutomationRule.MAX_CONDITIONS,
+                                testTag = "rule_guard_confirm_add",
+                            ),
+                        ),
+                        strategy = AdaptiveCardActionStrategy.STACKED_ROWS,
+                        horizontalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                        verticalSpacing = LocalLinkpointLook.current.densityTokens.listSpacing,
+                    )
+                }
+            } else if (conditions.size < AutomationRule.MAX_CONDITIONS) {
+                ThemedButton(
+                    onClick = onStartAddGuard,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("rule_guard_add_button"),
+                ) {
+                    Text(
+                        text = stringResource(UiComponentsR.string.automation_guards_add_button),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                Text(
+                    text = stringResource(UiComponentsR.string.automation_guards_helper_caption),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentCs.onSurfaceVariant,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun RuleDebounceCooldownAccordion(
+    triggerType: AutomationTriggerType,
+    debounceMs: Long,
+    debounceSec: Int,
+    isCustomDebounce: Boolean,
+    showCustomDebounceInput: Boolean,
+    customDebounceText: String,
+    customDebounceInvalid: Boolean,
+    cooldownMs: Long,
+    cooldownSec: Int,
+    isCustomCooldown: Boolean,
+    showCustomCooldownInput: Boolean,
+    customCooldownText: String,
+    customCooldownInvalid: Boolean,
+    onSelectDebouncePreset: (Long) -> Unit,
+    onToggleCustomDebounce: () -> Unit,
+    onCustomDebounceTextChange: (String) -> Unit,
+    onSelectCooldownPreset: (Long) -> Unit,
+    onToggleCustomCooldown: () -> Unit,
+    onCustomCooldownTextChange: (String) -> Unit,
+) {
+    val debounceTitle = stringResource(UiComponentsR.string.automation_debounce_section_title)
+    val cooldownTitle = stringResource(UiComponentsR.string.automation_cooldown_section_title)
+    var expanded by remember { mutableStateOf(false) }
+    ThemedAccordionSection(
+        title = "$debounceTitle / $cooldownTitle",
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        modifier = Modifier.testTag("rule_debounce_cooldown_accordion_header"),
+        containerModifier = Modifier.testTag("rule_debounce_cooldown_accordion"),
+        hasActiveOverride = debounceMs != triggerType.defaultDebounceMs ||
+            cooldownMs != AutomationTriggerType.DEFAULT_COOLDOWN_MS ||
+            showCustomDebounceInput ||
+            showCustomCooldownInput,
+        activeBadgeTestTag = "rule_debounce_cooldown_accordion_override_badge",
+    ) {
+        ThemedSectionTitle(debounceTitle)
+        ThemedFlowActionRow(
+            horizontalSpacing = 6.dp,
+        ) {
+            for (sec in DEBOUNCE_PRESET_SECONDS) {
+                val ms = sec * 1_000L
+                ThemedChip(
+                    selected = !showCustomDebounceInput && debounceMs == ms,
+                    onClick = { onSelectDebouncePreset(sec) },
+                    label = { Text(stringResource(UiComponentsR.string.automation_seconds_short, sec.toInt())) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                )
+            }
+            ThemedChip(
+                selected = isCustomDebounce || showCustomDebounceInput,
+                onClick = onToggleCustomDebounce,
+                label = {
+                    Text(
+                        if (isCustomDebounce) {
+                            stringResource(UiComponentsR.string.automation_custom_seconds_chip, debounceSec)
+                        } else {
+                            stringResource(UiComponentsR.string.automation_custom_chip)
+                        },
+                    )
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("rule_debounce_custom_chip"),
+            )
+        }
+        if (showCustomDebounceInput) {
+            ThemedTextField(
+                value = customDebounceText,
+                onValueChange = onCustomDebounceTextChange,
+                label = {
+                    Text(
+                        stringResource(
+                            UiComponentsR.string.automation_custom_debounce_label,
+                            MIN_DEBOUNCE_SEC,
+                            MAX_DEBOUNCE_SEC,
+                        ),
+                    )
+                },
+                isError = customDebounceInvalid,
+                errorMessage = if (customDebounceInvalid) {
+                    pluralStringResource(
+                        UiComponentsR.plurals.automation_custom_range_error,
+                        MAX_DEBOUNCE_SEC,
+                        MIN_DEBOUNCE_SEC,
+                        MAX_DEBOUNCE_SEC,
+                    )
+                } else {
+                    null
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("rule_debounce_custom_input"),
+            )
+        }
+
+        ThemedSectionTitle(cooldownTitle)
+        ThemedFlowActionRow(
+            horizontalSpacing = 6.dp,
+        ) {
+            for (sec in COOLDOWN_PRESET_SECONDS) {
+                val ms = sec * 1_000L
+                ThemedChip(
+                    selected = !showCustomCooldownInput && cooldownMs == ms,
+                    onClick = { onSelectCooldownPreset(sec) },
+                    label = { Text(stringResource(UiComponentsR.string.automation_seconds_short, sec.toInt())) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                )
+            }
+            ThemedChip(
+                selected = isCustomCooldown || showCustomCooldownInput,
+                onClick = onToggleCustomCooldown,
+                label = {
+                    Text(
+                        if (isCustomCooldown) {
+                            stringResource(UiComponentsR.string.automation_custom_seconds_chip, cooldownSec)
+                        } else {
+                            stringResource(UiComponentsR.string.automation_custom_chip)
+                        },
+                    )
+                },
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("rule_cooldown_custom_chip"),
+            )
+        }
+        if (showCustomCooldownInput) {
+            ThemedTextField(
+                value = customCooldownText,
+                onValueChange = onCustomCooldownTextChange,
+                label = {
+                    Text(
+                        stringResource(
+                            UiComponentsR.string.automation_custom_cooldown_label,
+                            MIN_COOLDOWN_SEC,
+                            MAX_COOLDOWN_SEC,
+                        ),
+                    )
+                },
+                isError = customCooldownInvalid,
+                errorMessage = if (customCooldownInvalid) {
+                    pluralStringResource(
+                        UiComponentsR.plurals.automation_custom_range_error,
+                        MAX_COOLDOWN_SEC,
+                        MIN_COOLDOWN_SEC,
+                        MAX_COOLDOWN_SEC,
+                    )
+                } else {
+                    null
+                },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("rule_cooldown_custom_input"),
+            )
         }
     }
 }
@@ -1625,6 +1733,10 @@ private fun conditionTypeLabel(type: AutomationConditionType): String = when (ty
     AutomationConditionType.FRIEND_ONLINE -> stringResource(UiComponentsR.string.automation_cond_type_friend_online)
     AutomationConditionType.CROWD_AT_LEAST -> stringResource(UiComponentsR.string.automation_cond_type_crowd_at_least)
     AutomationConditionType.CROWD_AT_MOST -> stringResource(UiComponentsR.string.automation_cond_type_crowd_at_most)
+    AutomationConditionType.BATTERY_BELOW -> stringResource(UiComponentsR.string.automation_trigger_battery_below)
+    AutomationConditionType.BATTERY_AT_LEAST -> stringResource(UiComponentsR.string.automation_trigger_battery_at_least)
+    AutomationConditionType.CHARGING -> stringResource(UiComponentsR.string.automation_cond_type_charging)
+    AutomationConditionType.ON_BATTERY -> stringResource(UiComponentsR.string.automation_cond_type_on_battery)
     AutomationConditionType.BATTERY_SAVER_ACTIVE -> stringResource(UiComponentsR.string.automation_cond_type_battery_saver)
     AutomationConditionType.THERMAL_THROTTLE_ACTIVE -> stringResource(UiComponentsR.string.automation_trigger_thermal)
     AutomationConditionType.NETWORK_WIFI -> stringResource(ViewerResourceBridge.stringResByName("automation_cond_type_wifi"))
@@ -1644,6 +1756,10 @@ private fun triggerTypeLabel(type: AutomationTriggerType): String = when (type) 
     AutomationTriggerType.FRIEND_NEARBY -> stringResource(UiComponentsR.string.automation_trigger_friend_nearby)
     AutomationTriggerType.FRIEND_ONLINE -> stringResource(UiComponentsR.string.automation_trigger_friend_online)
     AutomationTriggerType.SCHEDULE_WINDOW_START -> stringResource(UiComponentsR.string.automation_trigger_schedule)
+    AutomationTriggerType.BATTERY_BELOW -> stringResource(UiComponentsR.string.automation_trigger_battery_below)
+    AutomationTriggerType.BATTERY_AT_LEAST -> stringResource(UiComponentsR.string.automation_trigger_battery_at_least)
+    AutomationTriggerType.CHARGER_CONNECTED -> stringResource(UiComponentsR.string.automation_trigger_charger_connected)
+    AutomationTriggerType.CHARGER_DISCONNECTED -> stringResource(UiComponentsR.string.automation_trigger_charger_disconnected)
     AutomationTriggerType.BATTERY_SAVER -> stringResource(UiComponentsR.string.automation_trigger_battery)
     AutomationTriggerType.THERMAL_THROTTLE -> stringResource(UiComponentsR.string.automation_trigger_thermal)
     AutomationTriggerType.BATTERY_OR_THERMAL -> stringResource(UiComponentsR.string.automation_trigger_battery_thermal)

@@ -118,6 +118,7 @@ data class SpokenReadoutItem(
     val onCompleted: (() -> Unit)? = null,
     val onInterrupted: (() -> Unit)? = null,
     val accountScope: String? = null,
+    val senderNameRedacted: Boolean = false,
 )
 
 /** Resolved speech text and optional BCP-47 locale tag after querying [ChatTranslationController]. */
@@ -714,6 +715,8 @@ class SpokenReadoutCoordinator(
     private val maxUtteranceChars: Int = SpokenReadoutFormatter.DEFAULT_MAX_UTTERANCE_CHARS,
     private val isDoNotDisturbForAccount: (String) -> Boolean = { isDoNotDisturb() },
     private val mutedIdsForAccount: (String) -> Set<UUID> = { mutedIdsProvider() },
+    private val canShowNameFor: (UUID?) -> Boolean = { canShowRadarNames() },
+    private val redactedResidentNameProvider: () -> String = { PrivacyShieldPolicy.DEFAULT_REDACTED_RESIDENT_NAME },
 ) {
     private data class QueuedUtterance(
         val id: String,
@@ -745,6 +748,24 @@ class SpokenReadoutCoordinator(
         mutedIdsForAccount(accountScope)
     } else {
         mutedIdsProvider()
+    }
+
+    private fun resolveRedactedResidentName(): String = redactedResidentNameProvider().trim().ifEmpty { PrivacyShieldPolicy.DEFAULT_REDACTED_RESIDENT_NAME }
+
+    private fun resolveSpokenSenderName(
+        rawSenderName: String?,
+        senderId: UUID?,
+        isExempt: Boolean,
+    ): Pair<String?, Boolean> {
+        if (isExempt) {
+            return rawSenderName to false
+        }
+        val normalizedId = senderId?.takeUnless { it == NULL_UUID }
+        if (canShowNameFor(normalizedId)) {
+            return rawSenderName to false
+        }
+        val redactedLabel = if (rawSenderName.isNullOrBlank()) null else resolveRedactedResidentName()
+        return redactedLabel to true
     }
 
     private val lock = Any()
@@ -831,51 +852,74 @@ class SpokenReadoutCoordinator(
 
                     ChatKind.SYSTEM -> null
                 }
+                val (resolvedSenderName, senderNameRedacted) = resolveSpokenSenderName(
+                    rawSenderName = event.entry.fromName,
+                    senderId = event.entry.fromId,
+                    isExempt = event.entry.kind == ChatKind.OBJECT_IM || event.entry.outgoing,
+                )
                 SpokenReadoutItem(
                     channel = channel,
                     priority = event.classification.priority,
                     rawText = event.entry.text,
                     senderId = event.entry.fromId,
-                    senderName = event.entry.fromName,
+                    senderName = resolvedSenderName,
                     messageId = event.entry.id,
                     conversationId = convId,
                     soundEffect = event.classification.soundEffect,
                     respectDoNotDisturb = event.classification.respectDoNotDisturb,
                     enqueuedAtMs = now,
                     accountScope = event.accountScope,
+                    senderNameRedacted = senderNameRedacted,
                 )
             }
 
-            is SpokenAlertEvent.GroupChat -> SpokenReadoutItem(
-                channel = SpokenReadoutChannel.GROUP_CHAT,
-                priority = event.classification.priority,
-                rawText = event.entry.text,
-                senderId = event.entry.fromId,
-                senderName = event.entry.fromName,
-                messageId = event.entry.id,
-                conversationId = ChatTranslationConversationIds.groupConversationId(event.entry.groupId.toString()),
-                soundEffect = event.classification.soundEffect,
-                respectDoNotDisturb = event.classification.respectDoNotDisturb,
-                enqueuedAtMs = now,
-            )
+            is SpokenAlertEvent.GroupChat -> {
+                val (resolvedSenderName, senderNameRedacted) = resolveSpokenSenderName(
+                    rawSenderName = event.entry.fromName,
+                    senderId = event.entry.fromId,
+                    isExempt = event.entry.outgoing,
+                )
+                SpokenReadoutItem(
+                    channel = SpokenReadoutChannel.GROUP_CHAT,
+                    priority = event.classification.priority,
+                    rawText = event.entry.text,
+                    senderId = event.entry.fromId,
+                    senderName = resolvedSenderName,
+                    messageId = event.entry.id,
+                    conversationId = ChatTranslationConversationIds.groupConversationId(event.entry.groupId.toString()),
+                    soundEffect = event.classification.soundEffect,
+                    respectDoNotDisturb = event.classification.respectDoNotDisturb,
+                    enqueuedAtMs = now,
+                    senderNameRedacted = senderNameRedacted,
+                )
+            }
 
-            is SpokenAlertEvent.ConferenceChat -> SpokenReadoutItem(
-                channel = SpokenReadoutChannel.PRIVATE_IM,
-                priority = event.classification.priority,
-                rawText = event.entry.text,
-                senderId = event.entry.fromId,
-                senderName = event.entry.fromName,
-                messageId = event.entry.id,
-                conversationId = ChatTranslationConversationIds.imConversationId(event.entry.sessionId.toString()),
-                soundEffect = event.classification.soundEffect,
-                respectDoNotDisturb = event.classification.respectDoNotDisturb,
-                enqueuedAtMs = now,
-            )
+            is SpokenAlertEvent.ConferenceChat -> {
+                val (resolvedSenderName, senderNameRedacted) = resolveSpokenSenderName(
+                    rawSenderName = event.entry.fromName,
+                    senderId = event.entry.fromId,
+                    isExempt = event.entry.outgoing,
+                )
+                SpokenReadoutItem(
+                    channel = SpokenReadoutChannel.PRIVATE_IM,
+                    priority = event.classification.priority,
+                    rawText = event.entry.text,
+                    senderId = event.entry.fromId,
+                    senderName = resolvedSenderName,
+                    messageId = event.entry.id,
+                    conversationId = ChatTranslationConversationIds.imConversationId(event.entry.sessionId.toString()),
+                    soundEffect = event.classification.soundEffect,
+                    respectDoNotDisturb = event.classification.respectDoNotDisturb,
+                    enqueuedAtMs = now,
+                    senderNameRedacted = senderNameRedacted,
+                )
+            }
 
             is SpokenAlertEvent.RadarPresence -> {
+                val avatarId = event.event.avatarId.takeUnless { it == NULL_UUID }
                 val formatted = RadarAlertFormatter.formatMessage(
                     event = event.event,
-                    canShowNames = canShowRadarNames(),
+                    canShowNames = canShowNameFor(avatarId),
                     canShowLocation = canShowRadarLocation(),
                     strings = radarStringsProvider(),
                 )
@@ -1023,9 +1067,10 @@ class SpokenReadoutCoordinator(
             if (spokenText.isEmpty()) return false
             localeTag = resolved.localeTag
             senderName = item.senderName?.let(SpokenReadoutFormatter::normalize)?.takeIf { it.isNotEmpty() }
+            val normalizedSenderId = item.senderId?.takeUnless { it == NULL_UUID }
             senderKey = when {
-                item.senderId != null -> "${item.channel.name}:${item.senderId}"
-                senderName != null -> "${item.channel.name}:$senderName"
+                normalizedSenderId != null -> "${item.channel.name}:$normalizedSenderId"
+                !item.senderNameRedacted && senderName != null -> "${item.channel.name}:$senderName"
                 else -> null
             }
         }
@@ -1055,6 +1100,7 @@ class SpokenReadoutCoordinator(
                     senderKey = senderKey,
                     accountScope = item.accountScope,
                     channel = item.channel,
+                    incomingSenderName = senderName,
                     incomingBody = bodyText,
                     incomingPriority = item.priority,
                     incomingLocaleTag = localeTag,
@@ -1746,6 +1792,7 @@ class SpokenReadoutCoordinator(
         senderKey: String,
         accountScope: String?,
         channel: SpokenReadoutChannel,
+        incomingSenderName: String?,
         incomingBody: String,
         incomingPriority: AlertPriority,
         incomingLocaleTag: String?,
@@ -1759,6 +1806,7 @@ class SpokenReadoutCoordinator(
             if (existing.senderKey == senderKey &&
                 existing.accountScope == accountScope &&
                 existing.channel == channel &&
+                existing.senderName == incomingSenderName &&
                 nowMs - existing.enqueuedAtMs <= coalesceWindowMs
             ) {
                 val mergedBody = "${existing.bodyText}. $incomingBody"
@@ -1838,5 +1886,6 @@ class SpokenReadoutCoordinator(
         const val DEFAULT_COALESCE_WINDOW_MS: Long = 4_000L
         const val DEFAULT_STALE_LOW_PRIORITY_AGE_MS: Long = 15_000L
         const val DEFAULT_COLD_POLICY_WARMUP_TIMEOUT_MS: Long = 5_000L
+        private val NULL_UUID: UUID = UUID(0L, 0L)
     }
 }

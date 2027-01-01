@@ -39,6 +39,12 @@ data class WearResolvedPalette(
     @param:ColorInt val textSecondaryArgb: Int,
     @param:ColorInt val voiceLiveArgb: Int,
     @param:ColorInt val onVoiceLiveArgb: Int,
+    @param:ColorInt val positiveArgb: Int,
+    @param:ColorInt val onPositiveArgb: Int,
+    @param:ColorInt val confirmArgb: Int,
+    @param:ColorInt val onConfirmArgb: Int,
+    @param:ColorInt val activeArgb: Int,
+    @param:ColorInt val onActiveArgb: Int,
     @param:ColorInt val voiceMutedArgb: Int,
     @param:ColorInt val onVoiceMutedArgb: Int,
     @param:ColorInt val dangerArgb: Int,
@@ -66,6 +72,12 @@ data class WearResolvedPalette(
     val textSecondary: Color get() = Color(textSecondaryArgb)
     val voiceLive: Color get() = Color(voiceLiveArgb)
     val onVoiceLive: Color get() = Color(onVoiceLiveArgb)
+    val positive: Color get() = Color(positiveArgb)
+    val onPositive: Color get() = Color(onPositiveArgb)
+    val confirm: Color get() = Color(confirmArgb)
+    val onConfirm: Color get() = Color(onConfirmArgb)
+    val active: Color get() = Color(activeArgb)
+    val onActive: Color get() = Color(onActiveArgb)
     val voiceMuted: Color get() = Color(voiceMutedArgb)
     val onVoiceMuted: Color get() = Color(onVoiceMutedArgb)
     val danger: Color get() = Color(dangerArgb)
@@ -129,6 +141,18 @@ object WearStatusPalette {
 
     @ColorInt val ON_VOICE_LIVE_ARGB: Int = DEFAULT.onVoiceLiveArgb
 
+    @ColorInt val POSITIVE_ARGB: Int = DEFAULT.positiveArgb
+
+    @ColorInt val ON_POSITIVE_ARGB: Int = DEFAULT.onPositiveArgb
+
+    @ColorInt val CONFIRM_ARGB: Int = DEFAULT.confirmArgb
+
+    @ColorInt val ON_CONFIRM_ARGB: Int = DEFAULT.onConfirmArgb
+
+    @ColorInt val ACTIVE_ARGB: Int = DEFAULT.activeArgb
+
+    @ColorInt val ON_ACTIVE_ARGB: Int = DEFAULT.onActiveArgb
+
     @ColorInt val VOICE_MUTED_ARGB: Int = DEFAULT.voiceMutedArgb
 
     @ColorInt val ON_VOICE_MUTED_ARGB: Int = DEFAULT.onVoiceMutedArgb
@@ -151,6 +175,9 @@ object WearStatusPalette {
     val TextSecondary: Color = DEFAULT.textSecondary
     val TextOnAmber: Color = DEFAULT.onAway
     val VoiceLive: Color = DEFAULT.voiceLive
+    val Positive: Color = DEFAULT.positive
+    val Confirm: Color = DEFAULT.confirm
+    val Active: Color = DEFAULT.active
     val VoiceMuted: Color = DEFAULT.voiceMuted
     val Danger: Color = DEFAULT.danger
 
@@ -197,6 +224,15 @@ object WearStatusPalette {
         val voiceLive = ensureMinContrastOnDarkArgb(canonical.okArgb, brightestDarkSurface)
         val onVoiceLive = pickAccessibleOnColorArgb(voiceLive, canonical.onOkArgb)
 
+        val positive = ensureMinContrastOnDarkArgb(canonical.okArgb, brightestDarkSurface)
+        val onPositive = pickAccessibleOnColorArgb(positive, canonical.onOkArgb)
+
+        val confirm = ensureMinContrastOnDarkArgb(canonical.okArgb, brightestDarkSurface)
+        val onConfirm = pickAccessibleOnColorArgb(confirm, canonical.onOkArgb)
+
+        val active = ensureMinContrastOnDarkArgb(canonical.okArgb, brightestDarkSurface)
+        val onActive = pickAccessibleOnColorArgb(active, canonical.onOkArgb)
+
         val voiceMuted = ensureDarkSurfaceArgb(canonical.surfaceVariantArgb, MAX_MUTED_LUMINANCE)
         val onVoiceMuted = pickAccessibleOnColorArgb(voiceMuted, textPrimary)
 
@@ -227,6 +263,12 @@ object WearStatusPalette {
             textSecondaryArgb = textSecondary,
             voiceLiveArgb = voiceLive,
             onVoiceLiveArgb = onVoiceLive,
+            positiveArgb = positive,
+            onPositiveArgb = onPositive,
+            confirmArgb = confirm,
+            onConfirmArgb = onConfirm,
+            activeArgb = active,
+            onActiveArgb = onActive,
             voiceMutedArgb = voiceMuted,
             onVoiceMutedArgb = onVoiceMuted,
             dangerArgb = danger,

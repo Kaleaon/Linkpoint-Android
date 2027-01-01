@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.AvatarComplexitySeverity
 import app.linkpoint.core.scene.ParcelBudgetSeverity
@@ -2164,12 +2165,41 @@ class HudOverlayContrastAndSafeAreaTest {
             for (selected in listOf(false, true)) {
                 val pinWidth = resolveProjectedSpatialPinBorderWidth(look, isSelected = selected)
                 val pinAlpha = resolveProjectedSpatialPinBorderAlpha(look, isSelected = selected)
+                val pinStemAlpha = resolveProjectedSpatialPinStemAlpha(look, isSelected = selected)
                 if (pinWidth != 1.dp) {
                     failures += "$tag/spatialPin(selected=$selected): borderWidth $pinWidth != 1.dp"
                 }
                 if (pinAlpha != 1f) {
                     failures += "$tag/spatialPin(selected=$selected): borderAlpha $pinAlpha != 1f"
                 }
+                if (pinStemAlpha != 1f) {
+                    failures += "$tag/spatialPin(selected=$selected): stemAlpha $pinStemAlpha != 1f"
+                }
+            }
+            if (resolveProjectedSpatialPinStemCap(look) != StrokeCap.Butt) {
+                failures += "$tag/spatialPin: stemCap ${resolveProjectedSpatialPinStemCap(look)} != StrokeCap.Butt"
+            }
+            if (shouldDrawProjectedSpatialPinShadowRing(look)) {
+                failures += "$tag/spatialPin: shadowRing should be disabled in Brutalist mode"
+            }
+            val metadataBorderAlpha = resolveProjectedMetadataBorderAlpha(look)
+            if (metadataBorderAlpha != 1f) {
+                failures += "$tag/renderMetadata: borderAlpha $metadataBorderAlpha != 1f"
+            }
+            val clampedSharpBorder = resolveSharpProjectedLabelBorderColor(
+                frameStyle = frameStyle,
+                borderColor = cs.primary.copy(alpha = 0.85f),
+            )
+            if (clampedSharpBorder.alpha != 1f) {
+                failures += "$tag/sharpBorderClamp: alpha ${clampedSharpBorder.alpha} != 1f"
+            }
+            val fadedSharpBorder = resolveSharpProjectedLabelBorderColor(
+                frameStyle = frameStyle,
+                borderColor = cs.primary.copy(alpha = 0.4f),
+                alphaScale = 0.4f,
+            )
+            if (fadedSharpBorder.alpha != 0.4f) {
+                failures += "$tag/sharpBorderFade: alpha ${fadedSharpBorder.alpha} != 0.4f"
             }
             val emphasisWidth = resolveProjectedEmphasisBorderWidth(look, preferredWidth = 1.5.dp)
             if (emphasisWidth != 1.dp) {
@@ -2264,6 +2294,33 @@ class HudOverlayContrastAndSafeAreaTest {
                 0.0001f,
             )
             assertEquals(
+                "${pack.key}: metadata border alpha should remain 0.85f",
+                0.85f,
+                resolveProjectedMetadataBorderAlpha(look),
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key}: selected spatial pin stem alpha should remain 0.95f",
+                0.95f,
+                resolveProjectedSpatialPinStemAlpha(look, isSelected = true),
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key}: unselected spatial pin stem alpha should remain 0.72f",
+                0.72f,
+                resolveProjectedSpatialPinStemAlpha(look, isSelected = false),
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key}: spatial pin stem cap should remain StrokeCap.Round",
+                StrokeCap.Round,
+                resolveProjectedSpatialPinStemCap(look),
+            )
+            assertTrue(
+                "${pack.key}: spatial pin shadow ring should remain enabled",
+                shouldDrawProjectedSpatialPinShadowRing(look),
+            )
+            assertEquals(
                 "${pack.key}: emphasis border width should remain 1.5.dp",
                 1.5.dp,
                 resolveProjectedEmphasisBorderWidth(look, preferredWidth = 1.5.dp),
@@ -2293,6 +2350,89 @@ class HudOverlayContrastAndSafeAreaTest {
                 0.28f,
                 budgetContainer.alpha,
                 0.0001f,
+            )
+        }
+    }
+
+    @Test
+    fun projectedMetadataAndSpatialPinTokensRespectBrutalistAndNonBrutalistContracts() {
+        val palette = Palettes.ALL.first()
+        val brutalistPack = LayoutPacks.BRUTALIST
+        val brutalistCs = buildLinkpointColorScheme(palette, brutalistPack)
+        val brutalistExtra = buildLinkpointExtraColors(palette, brutalistPack, brutalistCs)
+        val brutalistLook = LookResolver.resolve(brutalistPack, brutalistCs, brutalistExtra)
+        val brutalistFrameStyle = resolveProjectedWorldLabelFrameStyle(
+            layout = brutalistPack,
+            look = brutalistLook,
+            colorScheme = brutalistCs,
+            extraColors = brutalistExtra,
+            glassEnabled = true,
+        )
+
+        assertEquals(1f, resolveProjectedMetadataBorderAlpha(brutalistLook), 0.0001f)
+        assertEquals(1f, resolveProjectedSpatialPinStemAlpha(brutalistLook, isSelected = true), 0.0001f)
+        assertEquals(1f, resolveProjectedSpatialPinStemAlpha(brutalistLook, isSelected = false), 0.0001f)
+        assertEquals(StrokeCap.Butt, resolveProjectedSpatialPinStemCap(brutalistLook))
+        assertFalse(shouldDrawProjectedSpatialPinShadowRing(brutalistLook))
+
+        val clampedFull = resolveSharpProjectedLabelBorderColor(
+            frameStyle = brutalistFrameStyle,
+            borderColor = brutalistCs.primary.copy(alpha = 0.85f),
+            alphaScale = 1f,
+        )
+        assertEquals(1f, clampedFull.alpha, 0.0001f)
+
+        val fadedPreserved = resolveSharpProjectedLabelBorderColor(
+            frameStyle = brutalistFrameStyle,
+            borderColor = brutalistCs.primary.copy(alpha = 0.4f),
+            alphaScale = 0.4f,
+        )
+        assertEquals(0.4f, fadedPreserved.alpha, 0.005f)
+
+        val fadedSubOpaqueClamped = resolveSharpProjectedLabelBorderColor(
+            frameStyle = brutalistFrameStyle,
+            borderColor = brutalistCs.primary.copy(alpha = 0.2f),
+            alphaScale = 0.4f,
+        )
+        assertEquals(0.4f, fadedSubOpaqueClamped.alpha, 0.005f)
+
+        for (pack in listOf(
+            LayoutPacks.DEFAULT,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.FRUTIGER_AERO,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.CYBERPUNK,
+        )) {
+            val cs = buildLinkpointColorScheme(palette, pack)
+            val extra = buildLinkpointExtraColors(palette, pack, cs)
+            val look = LookResolver.resolve(pack, cs, extra)
+
+            assertEquals(
+                "${pack.key}: metadata border alpha should remain 0.85f",
+                0.85f,
+                resolveProjectedMetadataBorderAlpha(look),
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key}: selected spatial pin stem alpha should remain 0.95f",
+                0.95f,
+                resolveProjectedSpatialPinStemAlpha(look, isSelected = true),
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key}: unselected spatial pin stem alpha should remain 0.72f",
+                0.72f,
+                resolveProjectedSpatialPinStemAlpha(look, isSelected = false),
+                0.0001f,
+            )
+            assertEquals(
+                "${pack.key}: spatial pin stem cap should remain StrokeCap.Round",
+                StrokeCap.Round,
+                resolveProjectedSpatialPinStemCap(look),
+            )
+            assertTrue(
+                "${pack.key}: spatial pin shadow ring should remain enabled",
+                shouldDrawProjectedSpatialPinShadowRing(look),
             )
         }
     }
@@ -3154,6 +3294,165 @@ class HudOverlayContrastAndSafeAreaTest {
 
         assertTrue(
             "Cyberpunk HUD loupe crosshair contrast/stroke failures (${failures.size}):\n" +
+                failures.take(25).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun terminalAndPipBoyProjectedBubblesPreservePrimaryWireframeBordersAcrossModes() {
+        val terminalPacks = listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)
+        val failures = mutableListOf<String>()
+        var distinctHighContrastChatCount = 0
+        var distinctRecentVoiceCount = 0
+
+        for (pack in terminalPacks) {
+            for (palette in Palettes.ALL) {
+                for (highContrast in listOf(false, true)) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    assertTrue("${pack.key} must resolve as command prompt chrome", look.isCommandPromptChrome)
+                    val expectedFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else ColorContrast.WCAG_AA_CHROME
+
+                    for (glassEnabled in listOf(true, false)) {
+                        val effectiveGlassEnabled = glassEnabled && !highContrast
+                        val expectedBorderAlpha = if (effectiveGlassEnabled) {
+                            look.hudOverlayBorderAlpha.coerceIn(0f, 1f)
+                        } else {
+                            1f
+                        }
+                        val frameStyle = resolveProjectedWorldLabelFrameStyle(
+                            layout = pack,
+                            look = look,
+                            colorScheme = cs,
+                            extraColors = extra,
+                            glassEnabled = glassEnabled,
+                        )
+
+                        for (bubbleOpacity in listOf(0.80f, 0.40f)) {
+                            val tag = "${pack.key}/${palette.key}(hc=$highContrast,glass=$glassEnabled,op=$bubbleOpacity)"
+                            val bubbleChrome = resolveProjectedBubbleChromeColors(
+                                frameStyle = frameStyle,
+                                colorScheme = cs,
+                                extraColors = extra,
+                                look = look,
+                                clampedBubbleOpacity = bubbleOpacity,
+                                glassEnabled = glassEnabled,
+                            )
+
+                            val expectedChatBorder = resolveProjectedOverlayBorderColor(
+                                rawBorder = frameStyle.borderColor.copy(alpha = 1f),
+                                fillColor = bubbleChrome.chatBubbleBaseFill,
+                                minRatio = look.chromeFloor,
+                                borderAlpha = expectedBorderAlpha,
+                            )
+                            if (bubbleChrome.chatBubbleBorderBaseColor != expectedChatBorder) {
+                                failures += "$tag/chat: expected wireframe border $expectedChatBorder, got ${bubbleChrome.chatBubbleBorderBaseColor}"
+                            }
+                            if (!effectiveGlassEnabled && bubbleChrome.chatBubbleBorderBaseColor.alpha != 1f) {
+                                failures += "$tag/chat: expected opaque 1.0f border, got alpha=${bubbleChrome.chatBubbleBorderBaseColor.alpha}"
+                            }
+                            val chatBackdrops = resolveProjectedOverlayBackdropEnvelope(bubbleChrome.chatBubbleBaseFill)
+                            val maxAchievableChatContrast = maxOf(
+                                chatBackdrops.minOf { ColorContrast.contrastRatio(ColorContrast.BLACK, it) },
+                                chatBackdrops.minOf { ColorContrast.contrastRatio(ColorContrast.WHITE, it) },
+                            )
+                            val chatContrastTarget = if (!effectiveGlassEnabled || palette.key.startsWith("terminal_") || palette.key.startsWith("pipboy_")) {
+                                expectedFloor
+                            } else {
+                                minOf(expectedFloor, maxAchievableChatContrast)
+                            }
+                            for (bg in chatBackdrops) {
+                                val ratio = ColorContrast.compositedContrastRatio(bubbleChrome.chatBubbleBorderBaseColor, bg)
+                                if (ratio < chatContrastTarget - 0.01) {
+                                    failures += "$tag/chat: border contrast ${"%.2f".format(ratio)}:1 < ${"%.2f".format(chatContrastTarget)}:1"
+                                }
+                            }
+                            if (highContrast) {
+                                val trackOutlineChatBorder = resolveProjectedOverlayBorderColor(
+                                    rawBorder = extra.trackOutline,
+                                    fillColor = bubbleChrome.chatBubbleBaseFill,
+                                    minRatio = look.chromeFloor,
+                                ).copy(alpha = expectedBorderAlpha)
+                                if (bubbleChrome.chatBubbleBorderBaseColor != trackOutlineChatBorder) {
+                                    distinctHighContrastChatCount++
+                                }
+                            }
+
+                            val voiceBackdrops = resolveProjectedOverlayBackdropEnvelope(bubbleChrome.voiceBubbleBaseFill)
+                            val expectedVoiceRecentBorder = resolveProjectedOverlayBorderColor(
+                                rawBorder = frameStyle.borderColor.copy(alpha = 1f),
+                                backgrounds = voiceBackdrops,
+                                minRatio = look.chromeFloor,
+                            )
+                            if (bubbleChrome.voiceBubbleRecentBorderColor != expectedVoiceRecentBorder) {
+                                failures += "$tag/voiceRecent: expected wireframe border $expectedVoiceRecentBorder, got ${bubbleChrome.voiceBubbleRecentBorderColor}"
+                            }
+                            for (bg in voiceBackdrops) {
+                                val ratio = ColorContrast.compositedContrastRatio(bubbleChrome.voiceBubbleRecentBorderColor, bg)
+                                if (ratio < expectedFloor - 0.01) {
+                                    failures += "$tag/voiceRecent: border contrast ${"%.2f".format(ratio)}:1 < ${"%.2f".format(expectedFloor)}:1"
+                                }
+                            }
+                            val trackOutlineVoiceBorder = resolveProjectedOverlayBorderColor(
+                                rawBorder = extra.trackOutline,
+                                backgrounds = voiceBackdrops,
+                                minRatio = look.chromeFloor,
+                            )
+                            if (bubbleChrome.voiceBubbleRecentBorderColor != trackOutlineVoiceBorder) {
+                                distinctRecentVoiceCount++
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Verify non-terminal packs continue using extra.trackOutline in High Contrast mode.
+        val defaultPack = LayoutPacks.DEFAULT
+        val defaultPalette = Palettes.ALL.first()
+        val defaultCs = buildLinkpointColorScheme(defaultPalette, defaultPack, highContrast = true)
+        val defaultExtra = buildLinkpointExtraColors(defaultPalette, defaultPack, defaultCs, highContrast = true)
+        val defaultLook = LookResolver.resolve(defaultPack, defaultCs, defaultExtra, highContrast = true)
+        val defaultFrame = resolveProjectedWorldLabelFrameStyle(
+            layout = defaultPack,
+            look = defaultLook,
+            colorScheme = defaultCs,
+            extraColors = defaultExtra,
+            glassEnabled = true,
+        )
+        val defaultBubble = resolveProjectedBubbleChromeColors(
+            frameStyle = defaultFrame,
+            colorScheme = defaultCs,
+            extraColors = defaultExtra,
+            look = defaultLook,
+            clampedBubbleOpacity = 0.80f,
+            glassEnabled = true,
+        )
+        val expectedDefaultChatBorder = resolveProjectedOverlayBorderColor(
+            rawBorder = defaultExtra.trackOutline,
+            fillColor = defaultBubble.chatBubbleBaseFill,
+            minRatio = defaultLook.chromeFloor,
+        ).copy(alpha = 1f)
+        assertEquals(expectedDefaultChatBorder, defaultBubble.chatBubbleBorderBaseColor)
+        val expectedDefaultVoiceRecent = resolveProjectedOverlayBorderColor(
+            rawBorder = defaultExtra.trackOutline,
+            backgrounds = resolveProjectedOverlayBackdropEnvelope(defaultBubble.voiceBubbleBaseFill),
+            minRatio = defaultLook.chromeFloor,
+        )
+        assertEquals(expectedDefaultVoiceRecent, defaultBubble.voiceBubbleRecentBorderColor)
+
+        assertTrue(
+            "Expected High Contrast Terminal/Pip-Boy chat borders to differ from trackOutline",
+            distinctHighContrastChatCount > 0,
+        )
+        assertTrue(
+            "Expected Terminal/Pip-Boy recent voice borders to differ from trackOutline",
+            distinctRecentVoiceCount > 0,
+        )
+        assertTrue(
+            "Terminal/Pip-Boy projected bubble wireframe border failures (${failures.size}):\n" +
                 failures.take(25).joinToString("\n"),
             failures.isEmpty(),
         )

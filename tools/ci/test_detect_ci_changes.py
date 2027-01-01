@@ -921,6 +921,7 @@ class ClassifyChangedFilesTest(unittest.TestCase):
             "tools/ci/thermal_stability_baseline.json",
             "tools/ci/thermal_stability_baseline_physical.json",
             "tools/ci/verify_thermal_stability_report.py",
+            "tools/ci/capture_gmd_logcat_diagnostics.py",
             *refresh_workflows,
             "tools/ci/report_benchmarks.py",
         ):
@@ -3072,10 +3073,19 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             "cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}",
             ci_text,
         )
+        verify_if = " ".join(str(((ci_workflow.get("jobs") or {}).get("verify") or {}).get("if") or "").split())
+        self.assertIn("!cancelled()", verify_if)
         self.assertIn(
-            "if: github.event_name != 'pull_request' || (!github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)",
-            ci_text,
+            "(github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.action != 'closed' && github.event.pull_request.state != 'closed' && !github.event.pull_request.merged)",
+            verify_if,
         )
+        self.assertIn("github.event_name == 'merge_group'", verify_if)
+        self.assertIn("github.event_name == 'workflow_dispatch'", verify_if)
+        self.assertIn(
+            "(github.event_name == 'schedule' && github.ref == 'refs/heads/main' && needs.scheduled-main-check.result == 'success' && needs.scheduled-main-check.outputs.should_verify == 'true')",
+            verify_if,
+        )
+        self.assertNotIn("github.event_name != 'pull_request'", verify_if)
         self.assertIn("assemble_apks: ${{ github.event_name != 'pull_request' }}", ci_text)
         self.assertNotIn("\n    paths:\n", ci_text)
 
@@ -3515,19 +3525,19 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             f"(needs.{job_id}.result == 'success' || needs.{job_id}.result == 'skipped')"
             for job_id in fast_wave_needs
         )
-        self.assertIn("app-lint-release", jobs, "Expected dedicated Stage 2 'app-lint-release' job in reusable-verify.yml")
-        self.assertIn("lib-lint-release", jobs, "Expected dedicated Stage 2 'lib-lint-release' job in reusable-verify.yml")
+        self.assertIn("app-lint-release", jobs, "Expected dedicated Stage 1b 'app-lint-release' job in reusable-verify.yml")
+        self.assertIn("lib-lint-release", jobs, "Expected dedicated Stage 1b 'lib-lint-release' job in reusable-verify.yml")
         self.assertEqual(
             jobs["app-lint-release"].get("needs"),
-            ["detect-changes", *fast_wave_needs, "app-build"],
+            ["detect-changes", "app-compile-debug"],
         )
         self.assertEqual(
             jobs["lib-lint-release"].get("needs"),
-            ["detect-changes", *fast_wave_needs, "app-build"],
+            ["detect-changes", "app-compile-debug"],
         )
         self.assertEqual(
             jobs["app-lint-release"].get("if"),
-            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && {fast_wave_if} && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}}}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}",
         )
         self.assertEqual(
             jobs["lib-lint-release"].get("if"),
@@ -3538,11 +3548,11 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
         self.assertNotIn("./.github/actions/setup-filament-matc", release_lint_uses)
         self.assertEqual(
             jobs["app-build"].get("needs"),
-            ["detect-changes", *fast_wave_needs],
+            ["detect-changes", "app-compile-debug"],
         )
         self.assertEqual(
             jobs["app-build"].get("if"),
-            f"${{{{ !cancelled() && needs.detect-changes.result == 'success' && {fast_wave_if} && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}}}",
+            "${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}",
         )
         self.assertEqual(
             jobs["app-instrumentation"].get("needs"),
@@ -4068,6 +4078,7 @@ class WorkflowOptimizationContractsTest(_StubPrFilesServerMixin, unittest.TestCa
             ("tools/ci/report_pss_soak.py", r"|tools/ci/report_pss_soak\.py$"),
             ("tools/ci/thermal_stability_baseline.json", r"|tools/ci/thermal_stability_baseline\.json$"),
             ("tools/ci/verify_thermal_stability_report.py", r"|tools/ci/verify_thermal_stability_report\.py$"),
+            ("tools/ci/capture_gmd_logcat_diagnostics.py", r"|tools/ci/capture_gmd_logcat_diagnostics\.py$"),
             ("tools/ci/report_benchmarks.py", r"|tools/ci/report_benchmarks\.py$"),
         )
         for rel_path, rule_fragment in blocking_rules:

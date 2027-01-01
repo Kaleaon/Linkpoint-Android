@@ -82,6 +82,37 @@ data class EffectiveUnifiedQualityPolicy(
 )
 
 /**
+ * Shared post-FX block policy used by Unified Scene Presets, Saved Look presets, and the
+ * Phototools Look tab capability resolver.
+ *
+ * Precedence order:
+ * 1. [UnifiedPresetSkipReason.POSTFX_BATTERY_SAVER]
+ * 2. [UnifiedPresetSkipReason.POSTFX_THERMAL_THROTTLING]
+ * 3. [UnifiedPresetSkipReason.POSTFX_THERMAL_PRE_THROTTLE]
+ * 4. [UnifiedPresetSkipReason.POSTFX_CONSTRAINED_TIER]
+ * 5. [UnifiedPresetSkipReason.POSTFX_GLES2_UNSUPPORTED]
+ */
+fun resolvePostFxBlockReason(
+    renderBackendStatus: RenderBackendStatus,
+    deviceTier: DeviceTier,
+    effectiveBatterySaver: Boolean,
+    thermalProtectionActive: Boolean,
+    thermalPreThrottle: Boolean = false,
+): UnifiedPresetSkipReason? {
+    if (effectiveBatterySaver) return UnifiedPresetSkipReason.POSTFX_BATTERY_SAVER
+    if (thermalProtectionActive) return UnifiedPresetSkipReason.POSTFX_THERMAL_THROTTLING
+    if (thermalPreThrottle) return UnifiedPresetSkipReason.POSTFX_THERMAL_PRE_THROTTLE
+    if (RenderTierPolicy.forTier(deviceTier).capOptionalPostFx) {
+        return UnifiedPresetSkipReason.POSTFX_CONSTRAINED_TIER
+    }
+    val isFilament = renderBackendStatus.activeBackend == RenderEngineBackend.FILAMENT
+    if (!isFilament && renderBackendStatus.detectedGlesMajor in 1..2) {
+        return UnifiedPresetSkipReason.POSTFX_GLES2_UNSUPPORTED
+    }
+    return null
+}
+
+/**
  * Pure quality-clamping policy function for [UnifiedPresetDomain.QUALITY].
  *
  * Keeps all eight quality fields unchanged when [deviceTier] is not [DeviceTier.CONSTRAINED],
@@ -545,6 +576,7 @@ object PhototoolsSkyStateCodec {
             put("sunAzimuthDeg", clean.sunAzimuthDeg.toDouble())
             put("sunElevationDeg", clean.sunElevationDeg.toDouble())
             clean.activeAssetId?.let { put("activeAssetId", it.toString()) }
+            put("activeWaterPreset", clean.activeWaterPreset)
         }.toString()
     }
 
@@ -562,6 +594,7 @@ object PhototoolsSkyStateCodec {
                 activeAssetId = obj.stringOrNull("activeAssetId")?.let { rawId ->
                     runCatching { UUID.fromString(rawId.trim()) }.getOrNull()
                 },
+                activeWaterPreset = obj.stringOrNull("activeWaterPreset").orEmpty().ifBlank { "Region" },
             ),
         )
     }
@@ -575,6 +608,7 @@ object PhototoolsSkyStateCodec {
             .finiteOr(UnifiedSkySnapshot.DEFAULT_SUN_ELEVATION_DEG)
             .coerceIn(UnifiedSkySnapshot.MIN_SUN_ELEVATION_DEG, UnifiedSkySnapshot.MAX_SUN_ELEVATION_DEG),
         activeAssetId = state.activeAssetId,
+        activeWaterPreset = state.activeWaterPreset.trim().take(UnifiedSkySnapshot.MAX_SKY_PRESET_NAME_LENGTH).ifEmpty { "Region" },
     )
 }
 

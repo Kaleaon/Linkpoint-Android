@@ -4,7 +4,6 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -13,7 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,7 +27,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalContext
@@ -37,12 +34,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.model.BuyObjectResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventorySaleType
 import app.linkpoint.core.model.ObjectInspectInfo
@@ -77,7 +71,6 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.rememberFrozenOrderList
 import kotlinx.coroutines.CancellationException
@@ -129,7 +122,6 @@ data class AreaSearchActionCallbacks(
     val onReturnObject: (Long) -> Unit,
     val onDeleteObject: (Long) -> Unit,
     val onTakeObject: (Long) -> Unit,
-    val onBuyObject: suspend (AreaSearchItem) -> BuyObjectResult,
     val onBlacklistObject: (UUID, String) -> Boolean,
     val onMuteObject: (UUID, String) -> Unit,
     val onRequestObjectProperties: (Long, UUID?, Boolean) -> Unit,
@@ -146,15 +138,6 @@ data class AreaSearchActionCallbacks(
             },
             onTakeObject = { localId ->
                 val _ = host.session.takeObject(localId)
-            },
-            onBuyObject = { item ->
-                host.session.buyObjectAsync(
-                    localId = item.localId,
-                    saleType = item.saleType,
-                    salePrice = item.salePrice,
-                    objectName = item.name,
-                    objectId = item.fullId,
-                )
             },
             onBlacklistObject = { id, name ->
                 host.derenderPermanent(id = id, name = name, type = AssetBlacklistType.OBJECT)
@@ -1443,149 +1426,6 @@ fun AreaSearchPanel(
         onEditStudioLocalIdsChange = { editStudioLocalIds = it },
         onDismissDetailsHit = { detailsHit = null },
     )
-}
-
-@Composable
-private fun AreaSearchFilterStrip(
-    isAllPrimarySelected: Boolean,
-    onlyScripted: Boolean,
-    filterDraft: AreaSearchFilterDraft,
-    activeFilterCount: Int,
-    selectMode: Boolean,
-    controlExtraSpacing: Dp,
-    onSelectAllPrimary: () -> Unit,
-    onToggleScripted: () -> Unit,
-    onToggleMine: () -> Unit,
-    onTogglePhysical: () -> Unit,
-    onTogglePhantom: () -> Unit,
-    onToggleTemporary: () -> Unit,
-    onOpenFilterSheet: () -> Unit,
-    onToggleSelectMode: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val look = LocalLinkpointLook.current
-    FocusableHorizontalStrip(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(bottom = controlExtraSpacing)
-            .testTag("area_search_filter_row"),
-        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        ThemedChip(
-            selected = isAllPrimarySelected,
-            onClick = onSelectAllPrimary,
-            label = { Text(stringResource(R.string.world_area_search_filter_all)) },
-            modifier = Modifier
-                .stripFocusableItem()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("area_filter_all"),
-        )
-        ThemedChip(
-            selected = onlyScripted,
-            onClick = onToggleScripted,
-            label = { Text(stringResource(R.string.world_area_search_scripted)) },
-            modifier = Modifier
-                .stripFocusableItem()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("area_filter_scripted"),
-        )
-        ThemedChip(
-            selected = filterDraft.onlyMine,
-            onClick = onToggleMine,
-            label = { Text(stringResource(R.string.world_area_search_filter_mine)) },
-            modifier = Modifier
-                .stripFocusableItem()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("area_filter_mine"),
-        )
-        ThemedChip(
-            selected = filterDraft.onlyPhysical,
-            onClick = onTogglePhysical,
-            label = { Text(stringResource(R.string.world_build_studio_flag_physical)) },
-            modifier = Modifier
-                .stripFocusableItem()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("area_filter_physical"),
-        )
-        ThemedChip(
-            selected = filterDraft.onlyPhantom,
-            onClick = onTogglePhantom,
-            label = { Text(stringResource(R.string.world_build_studio_flag_phantom)) },
-            modifier = Modifier
-                .stripFocusableItem()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("area_filter_phantom"),
-        )
-        ThemedChip(
-            selected = filterDraft.onlyTemporary,
-            onClick = onToggleTemporary,
-            label = { Text(stringResource(R.string.world_area_search_filter_temp)) },
-            modifier = Modifier
-                .stripFocusableItem()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("area_filter_temp"),
-        )
-        ThemedChip(
-            selected = activeFilterCount > 0,
-            onClick = onOpenFilterSheet,
-            leadingIcon = {
-                Icon(
-                    imageVector = LinkpointIcons.Action.FilterList,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-            },
-            label = {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    Text(stringResource(R.string.commerce_grid_search_filters))
-                    if (activeFilterCount > 0) {
-                        ThemedSurface(
-                            shape = LocalLinkpointLook.current.tileShape,
-                            containerColor = cs.primary,
-                            modifier = Modifier.testTag("area_search_filter_badge"),
-                        ) {
-                            Text(
-                                text = activeFilterCount.toString(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.onPrimary,
-                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 1.dp),
-                            )
-                        }
-                    }
-                }
-            },
-            modifier = Modifier
-                .stripFocusableItem()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("area_search_filter_button"),
-        )
-        ThemedChip(
-            selected = selectMode,
-            onClick = onToggleSelectMode,
-            leadingIcon = {
-                Icon(
-                    imageVector = LinkpointIcons.Action.Checklist,
-                    contentDescription = null,
-                    modifier = Modifier.size(18.dp),
-                )
-            },
-            label = {
-                Text(
-                    stringResource(
-                        if (selectMode) R.string.world_world_ao_done else R.string.settings_parcel_bounds_select_mode,
-                    ),
-                )
-            },
-            modifier = Modifier
-                .stripFocusableItem()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("area_search_select_toggle"),
-        )
-    }
 }
 
 /**

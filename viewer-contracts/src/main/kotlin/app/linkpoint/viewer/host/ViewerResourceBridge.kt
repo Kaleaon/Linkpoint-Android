@@ -24,6 +24,8 @@ object ViewerResourceBridge {
     private const val FALLBACK_NAMED_DRAWABLE_ID_BASE: Int = 0x7FA00000
     private const val FALLBACK_NAMED_MIPMAP_ID_BASE: Int = 0x7FA10000
 
+    fun isSyntheticFallbackId(resId: Int): Boolean = resId in FALLBACK_STRING_RES_ID_BASE..(FALLBACK_NAMED_MIPMAP_ID_BASE + 0xFFFF)
+
     private val namedStringFallbackIds = java.util.concurrent.ConcurrentHashMap<String, Int>()
     private val namedStringFallbackTextById = java.util.concurrent.ConcurrentHashMap<Int, String>()
     private val namedStringNextId = java.util.concurrent.atomic.AtomicInteger(0)
@@ -367,15 +369,6 @@ object ViewerResourceBridge {
             context.resources.getQuantityString(resId, quantity, *args)
         }
     }
-
-    fun isSyntheticFallbackId(resId: Int): Boolean = resId in FALLBACK_STRING_RES_ID_BASE until (FALLBACK_STRING_RES_ID_BASE + 0x10000) ||
-        resId in FALLBACK_PLURAL_RES_ID_BASE until (FALLBACK_PLURAL_RES_ID_BASE + 0x10000) ||
-        resId in FALLBACK_DRAWABLE_RES_ID_BASE until (FALLBACK_DRAWABLE_RES_ID_BASE + 0x10000) ||
-        resId in FALLBACK_MIPMAP_RES_ID_BASE until (FALLBACK_MIPMAP_RES_ID_BASE + 0x10000) ||
-        resId in FALLBACK_NAMED_STRING_ID_BASE until (FALLBACK_NAMED_STRING_ID_BASE + 0x10000) ||
-        resId in FALLBACK_NAMED_PLURAL_ID_BASE until (FALLBACK_NAMED_PLURAL_ID_BASE + 0x10000) ||
-        resId in FALLBACK_NAMED_DRAWABLE_ID_BASE until (FALLBACK_NAMED_DRAWABLE_ID_BASE + 0x10000) ||
-        resId in FALLBACK_NAMED_MIPMAP_ID_BASE until (FALLBACK_NAMED_MIPMAP_ID_BASE + 0x10000)
 
     fun isKnownPaletteKey(key: String): Boolean {
         ensureDiscovered()

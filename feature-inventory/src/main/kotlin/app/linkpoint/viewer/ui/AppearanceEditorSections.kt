@@ -18,7 +18,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryItem
@@ -34,9 +33,9 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
@@ -200,105 +199,45 @@ internal fun AppearancePhysicsGroupCard(
     onStatusChanged: (String?) -> Unit,
     onErrorCleared: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        shape = LocalLinkpointLook.current.tileShape,
-        containerColor = cs.surfaceContainer,
-        modifier = Modifier
+    val modifiedCount = sliders.count { editorState.isSliderModifiedFromBaseline(it) }
+    ThemedAccordionSection(
+        title = shapeCategoryLabel(category),
+        expanded = isExpanded,
+        onToggle = onToggleExpand,
+        summary = pluralStringResource(
+            FeatureInventoryR.plurals.settings_outfits_appearance_physics_slider_count,
+            sliders.size,
+            sliders.size,
+        ),
+        count = sliders.size,
+        activeCount = modifiedCount,
+        activeBadgeText = if (modifiedCount > 0) {
+            stringResource(
+                ViewerResourceBridge.stringResByName("world_poser_modified_badge_legend", "%1\$d modified"),
+                modifiedCount,
+            )
+        } else {
+            null
+        },
+        containerModifier = Modifier
             .fillMaxWidth()
             .testTag("appearance_physics_group_$category"),
+        modifier = Modifier.testTag("appearance_physics_group_header_$category"),
     ) {
-        val frostedCs = MaterialTheme.colorScheme
-        Column(modifier = Modifier.fillMaxWidth()) {
-            ThemedClickableSurface(
-                onClick = onToggleExpand,
-                shape = LocalLinkpointLook.current.tileShape,
-                color = frostedCs.surfaceContainer,
-                contentColor = frostedCs.onSurface,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("appearance_physics_group_header_$category"),
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(
-                            horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
-                            vertical = LocalLinkpointDensity.current.rowVerticalPadding,
-                        ),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(
-                            LocalLinkpointLook.current.densityTokens.microSpacing,
-                        ),
-                    ) {
-                        Text(
-                            text = shapeCategoryLabel(category),
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = frostedCs.onSurface,
-                        )
-                        Text(
-                            text = pluralStringResource(
-                                FeatureInventoryR.plurals.settings_outfits_appearance_physics_slider_count,
-                                sliders.size,
-                                sliders.size,
-                            ),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = frostedCs.onSurfaceVariant,
-                        )
-                    }
-                    Icon(
-                        imageVector = if (isExpanded) {
-                            LinkpointIcons.Nav.ChevronUp
-                        } else {
-                            LinkpointIcons.Nav.ChevronDown
-                        },
-                        contentDescription = stringResource(
-                            if (isExpanded) {
-                                FeatureInventoryR.string.settings_outfits_appearance_physics_collapse_cd
-                            } else {
-                                FeatureInventoryR.string.settings_outfits_appearance_physics_expand_cd
-                            },
-                            shapeCategoryLabel(category),
-                        ),
-                        tint = frostedCs.onSurfaceVariant,
-                        modifier = Modifier.size(20.dp),
-                    )
-                }
-            }
-            if (isExpanded) {
-                ThemedHorizontalDivider()
-                Column(
-                    modifier = Modifier.padding(
-                        horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
-                        vertical = LocalLinkpointDensity.current.rowVerticalPadding,
-                    ),
-                    verticalArrangement = Arrangement.spacedBy(
-                        LocalLinkpointLook.current.densityTokens.listSpacing,
-                    ),
-                ) {
-                    for (spec in sliders) {
-                        AppearanceVisualParamSlider(
-                            host = host,
-                            selfId = selfId,
-                            selectedSlot = selectedSlot,
-                            wornItemId = wornItemId,
-                            editorState = editorState,
-                            activeWearable = activeWearable,
-                            params = params,
-                            spec = spec,
-                            enabled = canEditSliders,
-                            onStatusChanged = onStatusChanged,
-                            onErrorCleared = onErrorCleared,
-                        )
-                    }
-                }
-            }
+        for (spec in sliders) {
+            AppearanceVisualParamSlider(
+                host = host,
+                selfId = selfId,
+                selectedSlot = selectedSlot,
+                wornItemId = wornItemId,
+                editorState = editorState,
+                activeWearable = activeWearable,
+                params = params,
+                spec = spec,
+                enabled = canEditSliders,
+                onStatusChanged = onStatusChanged,
+                onErrorCleared = onErrorCleared,
+            )
         }
     }
 }

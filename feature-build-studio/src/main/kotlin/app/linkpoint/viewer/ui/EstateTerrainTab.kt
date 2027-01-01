@@ -58,6 +58,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.WorldInputController
@@ -91,6 +92,7 @@ import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.text.DecimalFormatSymbols
@@ -304,12 +306,18 @@ fun EstateTerrainTabContent(
     ) { uri: Uri? ->
         if (uri == null) return@rememberLauncherForActivityResult
         if (!isConnected) {
+            val _ = scope.launch {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    val _ = SafPendingActionStore.deleteOrphanDocument(context, uri)
+                }
+            }
             onStatus(disconnectedMsg)
             return@rememberLauncherForActivityResult
         }
         val _ = scope.launch {
             rawTransferProgress = 0f
             rawTransferLabel = context.getString(BuildStudioR.string.settings_estate_admin_terrain_status_downloading, 0)
+            var writeCompleted = false
             try {
                 val result = host.session.downloadRawTerrain(
                     filename = defaultRawName,
@@ -338,6 +346,7 @@ fun EstateTerrainTabContent(
                                 ),
                             )
                         } else {
+                            writeCompleted = true
                             val savedName = queryDisplayName(context, uri) ?: defaultRawName
                             onStatus(context.getString(BuildStudioR.string.settings_estate_admin_terrain_status_downloaded, savedName))
                         }
@@ -351,7 +360,14 @@ fun EstateTerrainTabContent(
                         )
                     },
                 )
+            } catch (ce: CancellationException) {
+                throw ce
             } finally {
+                if (!writeCompleted) {
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        val _ = SafPendingActionStore.deleteOrphanDocument(context, uri)
+                    }
+                }
                 rawTransferProgress = null
                 rawTransferLabel = null
             }
@@ -764,7 +780,7 @@ private fun TerrainGroundSurfacesCard(
 
             if (surfaceMode == TerrainSurfaceMode.PBR && !hasModifyRegionCap) {
                 ThemedSurface(
-                    role = ThemedSurfaceRole.BADGE,
+                    role = ThemedSurfaceRole.TILE,
                     containerColor = contentCs.surfaceContainerHigh,
                     contentPadding = PaddingValues(LocalLinkpointLook.current.densityTokens.rowVerticalPadding),
                     modifier = Modifier
@@ -1212,6 +1228,7 @@ private fun TerrainSurfaceSwatch(
             if (enabled) {
                 ThemedSurface(
                     onClick = onEditClick,
+                    enabled = enabled,
                     role = ThemedSurfaceRole.BADGE,
                     containerColor = contentCs.hudOverlaySurface(look),
                     borderColor = if (isSelected) contentCs.primary else null,
@@ -1377,6 +1394,7 @@ fun InventoryMaterialPickerDialog(
         title = title,
         onDismissRequest = onDismiss,
         scrollableBody = false,
+        compactBodyHeaderReserve = 160.dp,
         modifier = Modifier.testTag("terrain_material_picker_dialog"),
         confirmButton = {
             ThemedButton(

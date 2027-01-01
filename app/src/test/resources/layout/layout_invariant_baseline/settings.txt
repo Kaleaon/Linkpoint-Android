@@ -1,6 +1,0 @@
-settings|layout_pack_foldable_book_600dp_brutalist|collapsed_node|desc='Navigation Layout'
-settings|layout_pack_foldable_book_600dp_brutalist|collapsed_node|tag='settings_navigation_layout_panel_header'
-settings|layout_pack_foldable_book_600dp_brutalist|collapsed_node|text='12 of 12 visible · Default'
-settings|layout_pack_foldable_book_600dp_compact|collapsed_node|tag='settings_navigation_layout_panel_header'
-settings|layout_pack_foldable_book_600dp_compact|collapsed_node|text='12 of 12 visible · Default'
-settings|layout_pack_foldable_book_600dp_compact|collapsed_node|text='Navigation Layout'

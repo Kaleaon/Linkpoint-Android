@@ -12,12 +12,16 @@
     <string name="automation_banner_fallback_parcel">地块</string>
     <string name="automation_banner_fallback_region">区域</string>
     <string name="automation_banner_trigger_app_background">应用切入后台时已运行 %1$s</string>
+    <string name="automation_banner_trigger_battery_at_least">电量达到 %2$d%% 时运行了 %1$s</string>
+    <string name="automation_banner_trigger_battery_below">电量降至 %2$d%% 时运行了 %1$s</string>
     <string name="automation_banner_trigger_battery_saver">省电模式开启时已运行 %1$s</string>
     <string name="automation_banner_trigger_bt_connected">蓝牙音频连接时已运行 %1$s</string>
     <string name="automation_banner_trigger_bt_connected_device">蓝牙音频（%2$s）连接时已运行 %1$s</string>
     <string name="automation_banner_trigger_bt_disconnected">蓝牙音频断开时已运行 %1$s</string>
     <string name="automation_banner_trigger_car_connected">Android Auto 连接时已运行 %1$s</string>
     <string name="automation_banner_trigger_car_disconnected">Android Auto 断开时已运行 %1$s</string>
+    <string name="automation_banner_trigger_charger_connected">连接充电器时运行了 %1$s</string>
+    <string name="automation_banner_trigger_charger_disconnected">断开充电器时运行了 %1$s</string>
     <plurals name="automation_banner_trigger_crowd_count_high">
         <item quantity="other">附近人群达到 %2$d 位化身时已运行 %1$s</item>
     </plurals>
@@ -2013,11 +2017,13 @@
     <string name="world_phototools_passthrough_unavailable_backend">相机透视需要支持半透明合成的硬件 Filament 渲染。</string>
     <string name="world_phototools_passthrough_unavailable_no_camera">此设备没有可用于相机透视的摄像头。</string>
     <string name="world_phototools_passthrough_unavailable_permission">使用相机透视需要相机权限。</string>
+    <string name="world_phototools_pause_clouds_summary">构图拍摄时冻结云层飘动</string>
+    <string name="world_phototools_pause_clouds_title">暂停云层</string>
     <string name="world_phototools_precipitation_intensity">降水强度</string>
     <string name="world_phototools_quality_aa_label">反联络</string>
     <string name="world_phototools_quality_battery_saver_note">省电模式开启时，SSAO、TAA 和 SSR 将暂停。</string>
-    <string name="world_phototools_quality_es2_note">SSAO 和 SSR 需要 OpenGL ES 3.0+；抗锯齿需要 Filament PBR。</string>
-    <string name="world_phototools_quality_gles_note">抗锯齿覆盖需要 Filament PBR；SSAO 和 SSR 在 OpenGL ES 3.0 上保持启用。</string>
+    <string name="world_phototools_quality_es2_note">SSAO、SSR 和 FXAA 需要 OpenGL ES 3.0+；4x MSAA 在 OpenGL ES 2.0 上仍可使用。</string>
+    <string name="world_phototools_quality_gles_note">FXAA、4x MSAA、SSAO 和 SSR 在 OpenGL ES 3.0 上均已启用；TAA 需要 Filament PBR。</string>
     <string name="world_phototools_quality_overrides">快照质量覆盖</string>
     <string name="world_phototools_quality_ssao_label">环境光遮蔽 (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">快速反射快照( 需要动态天空 IBL)</string>
@@ -2037,6 +2043,7 @@
     <string name="world_phototools_section_camera_lens">相机镜头与机位</string>
     <string name="world_phototools_section_capture_export">拍摄与导出</string>
     <string name="world_phototools_section_eep_sky">EEP 天空与光照</string>
+    <string name="world_phototools_section_water_preset">水面预设</string>
     <string name="world_phototools_shadows">阴影</string>
     <string name="world_phototools_sky_aurora">天空奥罗拉</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; 环境编辑由 RLVa 锁定 (@ setenv=n)</string>
@@ -2085,6 +2092,13 @@
     <string name="world_phototools_vignette_roundness">圆度</string>
     <string name="world_phototools_vignette_summary">零额外渲染通道的摄影边缘压暗</string>
     <string name="world_phototools_vignette_title">镜头暗角</string>
+    <string name="world_phototools_water_next_cd">下一个水面预设</string>
+    <string name="world_phototools_water_preset_clear_tropical">清澈热带</string>
+    <string name="world_phototools_water_preset_deep_ocean">深海</string>
+    <string name="world_phototools_water_preset_default">默认</string>
+    <string name="world_phototools_water_preset_glass_calm">镜面平静</string>
+    <string name="world_phototools_water_preset_murky">浑浊</string>
+    <string name="world_phototools_water_prev_cd">上一个水面预设</string>
     <string name="world_phototools_white_balance">白平衡</string>
     <string name="world_phototools_wind_strength">风力</string>
     <string name="world_physics_range_label">物理范围</string>

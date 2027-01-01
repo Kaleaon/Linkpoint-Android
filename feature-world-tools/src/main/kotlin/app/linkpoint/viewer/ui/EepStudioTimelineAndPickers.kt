@@ -4,9 +4,9 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
@@ -53,12 +53,16 @@ import app.linkpoint.core.env.Env
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.edgeDragGestureExclusion
+import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import java.util.UUID
 import kotlin.math.abs
@@ -133,12 +137,12 @@ internal fun EepTrackSelectorStrip(
 ) {
     val trackScroll = rememberScrollState()
     val density = LocalLinkpointDensity.current
-    Row(
+    LinkpointHorizontalScrollStrip(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(trackScroll)
             .selectableGroup()
             .testTag("eep_track_selector"),
+        scrollState = trackScroll,
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -254,11 +258,56 @@ internal fun EepDayCycleTimelineCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
+                    .edgeDragGestureExclusion()
                     .semantics { contentDescription = timelineDescription }
                     .onSizeChanged { trackWidthPx = it.width.coerceAtLeast(1).toFloat() }
                     .linkpointDpadCapture(
                         shape = look.tileShape,
                         onCapturedKeyEvent = { event ->
+                            when (classifyKeypadCanvasActionKey(event.key, event.type)) {
+                                KeypadCanvasAction.PRIMARY_ACTIVATE -> {
+                                    onTogglePlay()
+                                    return@linkpointDpadCapture true
+                                }
+
+                                KeypadCanvasAction.PREVIOUS_ITEM -> {
+                                    if (fractions.isEmpty()) return@linkpointDpadCapture false
+                                    val prevIdx = if (selectedIdx in fractions.indices) {
+                                        (selectedIdx - 1 + fractions.size) % fractions.size
+                                    } else {
+                                        fractions.lastIndex
+                                    }
+                                    onSelectKeyframe(prevIdx)
+                                    return@linkpointDpadCapture true
+                                }
+
+                                KeypadCanvasAction.NEXT_ITEM -> {
+                                    if (fractions.isEmpty()) return@linkpointDpadCapture false
+                                    val nextIdx = if (selectedIdx in fractions.indices) {
+                                        (selectedIdx + 1) % fractions.size
+                                    } else {
+                                        0
+                                    }
+                                    onSelectKeyframe(nextIdx)
+                                    return@linkpointDpadCapture true
+                                }
+
+                                KeypadCanvasAction.NUDGE_BACKWARD -> {
+                                    if (selectedIdx !in fractions.indices) return@linkpointDpadCapture false
+                                    val nudged = (fractions[selectedIdx] - 0.02f).coerceIn(0f, 1f)
+                                    onMoveKeyframe(selectedIdx, nudged)
+                                    return@linkpointDpadCapture true
+                                }
+
+                                KeypadCanvasAction.NUDGE_FORWARD -> {
+                                    if (selectedIdx !in fractions.indices) return@linkpointDpadCapture false
+                                    val nudged = (fractions[selectedIdx] + 0.02f).coerceIn(0f, 1f)
+                                    onMoveKeyframe(selectedIdx, nudged)
+                                    return@linkpointDpadCapture true
+                                }
+
+                                null -> Unit
+                            }
                             if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
                             when (event.key) {
                                 Key.DirectionLeft -> {
@@ -271,9 +320,32 @@ internal fun EepDayCycleTimelineCard(
                                     true
                                 }
 
-                                Key.Spacebar -> {
-                                    onTogglePlay()
-                                    true
+                                Key.DirectionUp -> {
+                                    if (fractions.isEmpty()) {
+                                        false
+                                    } else {
+                                        val prevIdx = if (selectedIdx in fractions.indices) {
+                                            (selectedIdx - 1 + fractions.size) % fractions.size
+                                        } else {
+                                            fractions.lastIndex
+                                        }
+                                        onSelectKeyframe(prevIdx)
+                                        true
+                                    }
+                                }
+
+                                Key.DirectionDown -> {
+                                    if (fractions.isEmpty()) {
+                                        false
+                                    } else {
+                                        val nextIdx = if (selectedIdx in fractions.indices) {
+                                            (selectedIdx + 1) % fractions.size
+                                        } else {
+                                            0
+                                        }
+                                        onSelectKeyframe(nextIdx)
+                                        true
+                                    }
                                 }
 
                                 else -> false
@@ -387,16 +459,30 @@ internal fun EepDayCycleTimelineCard(
             }
 
             // Time axis labels
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                listOf("00:00", "06:00", "12:00", "18:00", "24:00").forEach { tick ->
-                    Text(
-                        text = tick,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                    )
+            BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                val isCompact = isCompactActionBarSpace(
+                    maxWidth = maxWidth,
+                    fontScale = currentEffectiveFontScale(),
+                )
+                val ticks = if (isCompact) {
+                    listOf("00:00", "12:00", "24:00")
+                } else {
+                    listOf("00:00", "06:00", "12:00", "18:00", "24:00")
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    ticks.forEach { tick ->
+                        Text(
+                            text = tick,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = cs.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
                 }
             }
 
@@ -420,7 +506,6 @@ internal fun EepDayCycleTimelineCard(
                     enabled = !working && draft.canAddKeyframeOnSelectedTrack(),
                     variant = ThemedButtonVariant.TONAL,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("eep_keyframe_add"),
                 ) {
@@ -435,7 +520,6 @@ internal fun EepDayCycleTimelineCard(
                     enabled = !working && !envLockedByRlva,
                     variant = ThemedButtonVariant.TONAL,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("eep_keyframe_load"),
                 ) {
@@ -450,7 +534,6 @@ internal fun EepDayCycleTimelineCard(
                     enabled = !working && draft.canDeleteSelectedKeyframe(),
                     variant = ThemedButtonVariant.OUTLINED,
                     modifier = Modifier
-                        .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("eep_keyframe_delete"),
                 ) {

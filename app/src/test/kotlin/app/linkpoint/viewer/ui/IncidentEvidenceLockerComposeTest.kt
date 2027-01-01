@@ -1,0 +1,471 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.model.AbuseReportCategory
+import app.linkpoint.core.model.AbuseReportTransport
+import app.linkpoint.core.scene.AssetBlacklistType
+import app.linkpoint.core.scene.GriefGuardAnomalyKind
+import app.linkpoint.core.scene.GriefGuardIncident
+import app.linkpoint.core.scene.GriefGuardIncidentDetail
+import app.linkpoint.core.scene.GriefGuardState
+import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.GriefPanicShieldState
+import app.linkpoint.viewer.IncidentEvidenceChatClip
+import app.linkpoint.viewer.IncidentEvidenceDossier
+import app.linkpoint.viewer.IncidentEvidenceFormatting
+import app.linkpoint.viewer.IncidentEvidenceLockerStore
+import app.linkpoint.viewer.IncidentEvidenceSource
+import app.linkpoint.viewer.IncidentEvidenceSubmissionRecord
+import app.linkpoint.viewer.IncidentEvidenceTarget
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.Dispatchers
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
+
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class IncidentEvidenceLockerComposeTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
+
+    private fun sampleDossier(
+        submitted: Boolean = false,
+    ): IncidentEvidenceDossier {
+        val offenderA = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val objectB = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        val clips = listOf(
+            IncidentEvidenceChatClip(
+                id = "clip-1",
+                senderId = offenderA,
+                senderName = "Griefer Alpha",
+                bodyText = "Flooding local chat!",
+                timestampMs = 1_700_000_000_000L,
+                channelLabel = "Local",
+                includedInDetails = true,
+            ),
+            IncidentEvidenceChatClip(
+                id = "clip-2",
+                senderId = offenderA,
+                senderName = "Griefer Alpha",
+                bodyText = "Second abusive line",
+                timestampMs = 1_700_000_005_000L,
+                channelLabel = "Local",
+                includedInDetails = true,
+            ),
+        )
+        return IncidentEvidenceDossier(
+            id = "dossier-1",
+            source = IncidentEvidenceSource.PANIC_SHIELD,
+            createdAtMs = 1_700_000_010_000L,
+            updatedAtMs = 1_700_000_010_000L,
+            regionName = "Sandcastle Central",
+            regionId = UUID.fromString("33333333-3333-3333-3333-333333333333"),
+            position = Vec3(128f, 64f, 25f),
+            screenshotJ2kFileName = "dossier-1.j2c",
+            screenshotThumbFileName = null,
+            screenshotCapturedAtMs = 1_700_000_010_000L,
+            targets = listOf(
+                IncidentEvidenceTarget(
+                    id = "target-a",
+                    abuserId = offenderA,
+                    abuserName = "Griefer Alpha",
+                    isObject = false,
+                    distanceMeters = 9f,
+                ),
+                IncidentEvidenceTarget(
+                    id = "target-b",
+                    objectId = objectB,
+                    objectName = "Lag Emitter Box",
+                    isObject = true,
+                    distanceMeters = 4f,
+                ),
+            ),
+            selectedTargetId = "target-a",
+            chatClips = clips,
+            griefGuardIncidents = emptyList(),
+            categoryId = AbuseReportCategory.DISTURBING_PEACE_REGION_RESOURCES.id,
+            summary = "Particle flood in sandbox",
+            details = IncidentEvidenceFormatting.syncDetailsWithEvidence(
+                currentDetails = "Captured during panic shield.",
+                chatClips = clips,
+                griefGuardIncidents = emptyList(),
+            ),
+            attachScreenshot = true,
+            submission = if (submitted) {
+                IncidentEvidenceSubmissionRecord(
+                    submittedAtMs = 1_700_000_060_000L,
+                    transport = AbuseReportTransport.CAPABILITY_WITH_SCREENSHOT,
+                    screenshotUploaded = true,
+                    message = "Submitted via capability",
+                )
+            } else {
+                null
+            },
+        )
+    }
+
+    @Test
+    fun dossierInspectionAllowsTargetSwitchChatToggleDraftAutoSaveAndExplicitSubmitOnly() {
+        var dossier by mutableStateOf(sampleDossier())
+        var submitCount = 0
+        var dismissed = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerContent(
+                    dossiers = listOf(dossier),
+                    activeDossier = dossier,
+                    thumbnailBytes = null,
+                    isSubmitting = false,
+                    errorMessage = null,
+                    onSelectDossier = {},
+                    onCreateNewDraft = {},
+                    onDeleteDossier = {},
+                    onSelectTarget = { _, targetId ->
+                        dossier = dossier.copy(selectedTargetId = targetId)
+                    },
+                    onToggleChatClip = { _, clipId, included ->
+                        val nextClips = dossier.chatClips.map { c ->
+                            if (c.id == clipId) c.copy(includedInDetails = included) else c
+                        }
+                        dossier = dossier.copy(
+                            chatClips = nextClips,
+                            details = IncidentEvidenceFormatting.syncDetailsWithEvidence(
+                                currentDetails = dossier.details,
+                                chatClips = nextClips,
+                                griefGuardIncidents = dossier.griefGuardIncidents,
+                            ),
+                        )
+                    },
+                    onSelectCategory = { _, category ->
+                        dossier = dossier.copy(categoryId = category.id)
+                    },
+                    onUpdateSummary = { _, summary ->
+                        dossier = dossier.copy(summary = summary)
+                    },
+                    onUpdateDetails = { _, details ->
+                        dossier = dossier.copy(details = details)
+                    },
+                    onSubmitDossier = { submitCount++ },
+                    onClose = { dismissed = true },
+                )
+            }
+        }
+
+        // Never auto-submits on open.
+        assertEquals(0, submitCount)
+        val _ = composeRule.onNodeWithTag("incident_evidence_locker_sheet").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("evidence_locker_scene_card").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("evidence_locker_frozen_badge").assertIsDisplayed()
+
+        // Switch offender/object target chip.
+        val _ = composeRule.onNodeWithTag("evidence_locker_target_chip_target-b").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertEquals("target-b", dossier.selectedTargetId)
+
+        // Verify clipped chat checkbox exposes a localized accessible name and >= 48dp height.
+        val chatCheckbox = composeRule.onNodeWithTag("evidence_locker_chat_checkbox_clip-1")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val chatCheckboxCd = chatCheckbox.fetchSemanticsNode().config
+            .getOrNull(SemanticsProperties.ContentDescription)
+            .orEmpty()
+            .joinToString(" ")
+        assertTrue(
+            "Expected non-empty accessible name referencing clip sender, got: '$chatCheckboxCd'",
+            chatCheckboxCd.isNotBlank() && chatCheckboxCd.contains("Griefer Alpha"),
+        )
+
+        // Toggle clipped chat line checkbox and verify details field updates.
+        val _ = composeRule.onNodeWithTag("evidence_locker_chat_clip_clip-1").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertFalse(dossier.chatClips.first { it.id == "clip-1" }.includedInDetails)
+        assertFalse(dossier.details.contains("Flooding local chat!"))
+        assertTrue(dossier.details.contains("Second abusive line"))
+
+        // Edit summary; auto-saves directly without discard prompt on close.
+        val summaryField = composeRule.onNodeWithTag("evidence_locker_summary_field").performScrollTo()
+        summaryField.performTextClearance()
+        summaryField.performTextInput("Updated grief report")
+        composeRule.waitForIdle()
+        assertEquals("Updated grief report", dossier.summary)
+
+        // Explicit Submit Report tap submits once.
+        val submitBtn = composeRule.onNodeWithTag("evidence_locker_submit_btn")
+        val submitBounds = submitBtn.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Submit Report button must be at least 48dp tall",
+            (submitBounds.bottom - submitBounds.top) >= 48.dp,
+        )
+        val _ = submitBtn.performClick()
+        composeRule.waitForIdle()
+        assertEquals(1, submitCount)
+
+        // Closing dismisses immediately with no discard confirmation dialog.
+        val _ = composeRule.onNodeWithTag("evidence_locker_back_btn").performClick()
+        composeRule.waitForIdle()
+        assertTrue(dismissed)
+        assertEquals("Updated grief report", dossier.summary)
+    }
+
+    @Test
+    fun submittedDossierShowsSubmittedBadgeAndDeleteButtonInsteadOfSubmit() {
+        var deletedId: String? = null
+        val submittedDossier = sampleDossier(submitted = true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerContent(
+                    dossiers = listOf(submittedDossier),
+                    activeDossier = submittedDossier,
+                    thumbnailBytes = null,
+                    isSubmitting = false,
+                    errorMessage = null,
+                    onSelectDossier = {},
+                    onCreateNewDraft = {},
+                    onDeleteDossier = { deletedId = it },
+                    onSelectTarget = { _, _ -> },
+                    onToggleChatClip = { _, _, _ -> },
+                    onSelectCategory = { _, _ -> },
+                    onUpdateSummary = { _, _ -> },
+                    onUpdateDetails = { _, _ -> },
+                    onSubmitDossier = {},
+                    onClose = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("evidence_locker_submitted_badge").assertIsDisplayed()
+        val deleteBtn = composeRule.onNodeWithTag("evidence_locker_delete_submitted_btn")
+        val _ = deleteBtn.assertIsDisplayed()
+        val _ = deleteBtn.performClick()
+        composeRule.waitForIdle()
+        assertEquals(submittedDossier.id, deletedId)
+    }
+
+    @Test
+    fun chatMessageActionSheetShowsClipToEvidenceLockerWithAccessibleHeight() {
+        val peerId = UUID.randomUUID()
+        var clippedTarget: ChatMessageActionTarget? = null
+        var dismissed = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                ChatMessageActionSheet(
+                    target = ChatMessageActionTarget(
+                        messageId = 77L,
+                        senderId = peerId,
+                        senderName = "Griefer Resident",
+                        bodyText = "Spam payload",
+                        isOutgoing = false,
+                        isObject = false,
+                        canBlock = true,
+                        isMuted = false,
+                        canSendIm = true,
+                        timestampMs = 1_700_000_000_000L,
+                        channelLabel = "Local",
+                    ),
+                    onDismiss = { dismissed = true },
+                    onOpenProfile = { _, _ -> },
+                    onCopyMessage = {},
+                    onToggleBlock = { _, _, _, _ -> },
+                    onClipToEvidenceLocker = { clippedTarget = it },
+                )
+            }
+        }
+
+        val clipNode = composeRule.onNodeWithTag("chat_message_action_clip_evidence")
+        val _ = clipNode.assertIsDisplayed()
+        val _ = clipNode.assertTextContains("Clip to Evidence Locker")
+        val bounds = clipNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Clip to Evidence Locker row must meet 48dp touch target",
+            (bounds.bottom - bounds.top) >= 48.dp,
+        )
+        val _ = clipNode.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        assertEquals(77L, clippedTarget?.messageId)
+        assertTrue(dismissed)
+    }
+
+    @Test
+    fun griefGuardTrayExposesOpenEvidenceLockerAndClipIncidentActions() {
+        val incident = GriefGuardIncident(
+            id = 101L,
+            targetId = UUID.randomUUID(),
+            targetType = AssetBlacklistType.OBJECT,
+            offenderId = UUID.randomUUID(),
+            offenderName = "Griefer Alpha",
+            objectId = UUID.randomUUID(),
+            objectName = "Particle Bomb",
+            reason = GriefGuardAnomalyKind.PARTICLE_FLOOD,
+            detail = GriefGuardIncidentDetail.ParticleFlood(spriteCount = 4096),
+            timestampMs = 1_700_000_000_000L,
+            regionName = "Sandcastle Central",
+            position = Vec3(128f, 128f, 24f),
+        )
+        var clipped: GriefGuardIncident? = null
+        var openedLocker = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                GriefGuardQuarantineTraySheet(
+                    panicShield = GriefPanicShieldState(active = true),
+                    griefGuardState = GriefGuardState(incidents = listOf(incident)),
+                    onSetPanicShieldActive = {},
+                    onRestoreIncident = {},
+                    onPromotePermanent = {},
+                    onReportAbuse = {},
+                    onClipToEvidenceLocker = { clipped = it },
+                    onOpenEvidenceLocker = { openedLocker = true },
+                    evidenceDossierCount = 2,
+                )
+            }
+        }
+
+        val openBtn = composeRule.onNodeWithTag("grief_guard_open_evidence_locker_button")
+        val _ = openBtn.performScrollTo().assertIsDisplayed()
+        val _ = openBtn.performClick()
+        composeRule.waitForIdle()
+        assertTrue(openedLocker)
+
+        val clipBtn = composeRule.onNodeWithTag("grief_guard_clip_evidence_${incident.id}")
+        val _ = clipBtn.performScrollTo().assertIsDisplayed()
+        val _ = clipBtn.performClick()
+        composeRule.waitForIdle()
+        assertEquals(incident.id, clipped?.id)
+    }
+
+    @Test
+    fun typingInEvidenceLockerDoesNotReloadThumbnailAndFlushesOnSubmitAndClose() {
+        val root = tempFolder.newFolder("evidence_compose_typing")
+        val accountScope = "secondlife_alice"
+        val store = IncidentEvidenceLockerStore(
+            rootDir = root,
+            clockMs = { 1_700_000_000_000L },
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        val created = requireNotNull(
+            store.createDossier(
+                accountScope = accountScope,
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                regionName = "Sandcastle Central",
+                categoryId = AbuseReportCategory.DISTURBING_PEACE_REGION_RESOURCES.id,
+                summary = "Initial",
+                details = "Initial details",
+                j2kBytes = byteArrayOf(0x00, 0x00, 0x00, 0x0C),
+                thumbnailJpegBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()),
+            ),
+        )
+        val revisionBeforeTyping = store.revision.value
+        val thumbLoadCount = AtomicInteger(0)
+        var submittedSummarySnapshot: String? = null
+        var closedDetailsSnapshot: String? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerSheetBody(
+                    store = store,
+                    accountScope = accountScope,
+                    initialSelectedId = created.id,
+                    isSubmitting = false,
+                    errorMessage = null,
+                    onClearError = {},
+                    onCreateNewDraft = { null },
+                    onSubmitDossier = { id ->
+                        submittedSummarySnapshot = store.getDossier(accountScope, id)?.summary
+                    },
+                    onClose = {
+                        closedDetailsSnapshot = store.getDossier(accountScope, created.id)?.details
+                    },
+                    readThumbnailBytes = { scope, id ->
+                        val _ = thumbLoadCount.incrementAndGet()
+                        store.readScreenshotThumbBytes(scope, id)
+                    },
+                    draftPersistDebounceMs = 5_000L,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals("Thumbnail should load once on initial open", 1, thumbLoadCount.get())
+
+        // Type multiple edits into summary and details without triggering per-keystroke store writes or thumbnail reloads.
+        val summaryField = composeRule.onNodeWithTag("evidence_locker_summary_field").performScrollTo()
+        summaryField.performTextClearance()
+        summaryField.performTextInput("Rapid")
+        summaryField.performTextInput(" typing")
+        summaryField.performTextInput(" test")
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Debounced typing must not bump store revision per keystroke",
+            revisionBeforeTyping,
+            store.revision.value,
+        )
+        assertEquals(
+            "Typing must not reload thumbnail bytes",
+            1,
+            thumbLoadCount.get(),
+        )
+
+        // Clicking Submit flushes pending draft immediately before onSubmitDossier runs.
+        val _ = composeRule.onNodeWithTag("evidence_locker_submit_btn").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Rapid typing test", submittedSummarySnapshot)
+        assertEquals(
+            "Flushing draft and bumping revision must not reload thumbnail",
+            1,
+            thumbLoadCount.get(),
+        )
+
+        // Edit details and click Close -> flushes pending draft immediately before onClose runs.
+        val detailsField = composeRule.onNodeWithTag("evidence_locker_details_field").performScrollTo()
+        detailsField.performTextClearance()
+        detailsField.performTextInput("Flushed on dismiss")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("evidence_locker_back_btn").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Flushed on dismiss", closedDetailsSnapshot)
+        assertEquals(
+            "Thumbnail must still have loaded only once",
+            1,
+            thumbLoadCount.get(),
+        )
+    }
+}

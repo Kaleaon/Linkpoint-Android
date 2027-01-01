@@ -189,7 +189,7 @@ class DockScrollWin95HeaderAndWorldHudInsetsRobolectricTest {
     }
 
     @Test
-    fun resolveLinkpointSnackbarWorldBottomClearanceDp_clearsWhenImeClosedAndZeroesOnImeOrTabletop() {
+    fun resolveLinkpointSnackbarWorldBottomClearanceDp_preservesChatBarClearanceOnImeAndZeroesOnTabletop() {
         assertEquals(
             62.dp,
             resolveLinkpointSnackbarWorldBottomClearanceDp(
@@ -199,11 +199,20 @@ class DockScrollWin95HeaderAndWorldHudInsetsRobolectricTest {
             ),
         )
         assertEquals(
-            0.dp,
+            62.dp,
             resolveLinkpointSnackbarWorldBottomClearanceDp(
                 reportedWorldBottomClearanceDp = 62.dp,
                 imeBottomInsetPx = 600,
                 isTabletopConstrained = false,
+            ),
+        )
+        assertEquals(
+            46.dp,
+            resolveLinkpointSnackbarWorldBottomClearanceDp(
+                reportedWorldBottomClearanceDp = 62.dp,
+                imeBottomInsetPx = 600,
+                isTabletopConstrained = false,
+                appliedNavigationBarBottomPaddingDp = 16.dp,
             ),
         )
         assertEquals(
@@ -217,10 +226,68 @@ class DockScrollWin95HeaderAndWorldHudInsetsRobolectricTest {
         assertEquals(
             0.dp,
             resolveLinkpointSnackbarWorldBottomClearanceDp(
+                reportedWorldBottomClearanceDp = 62.dp,
+                imeBottomInsetPx = 600,
+                isTabletopConstrained = true,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveLinkpointSnackbarWorldBottomClearanceDp(
                 reportedWorldBottomClearanceDp = (-12).dp,
                 imeBottomInsetPx = 0,
                 isTabletopConstrained = false,
             ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun linkpointSnackbarHost_clearsWorldChatBarWhenImeInsetsAreOpen() {
+        val snack = SnackbarHostState()
+        val clearanceState = WorldSnackbarBottomClearanceState().apply {
+            clearanceDp = 62.dp
+        }
+        val simulatedImeHeight = 220.dp
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(
+                    LocalWorldSnackbarBottomClearanceState provides clearanceState,
+                ) {
+                    Box(Modifier.size(width = 360.dp, height = 780.dp)) {
+                        // Simulated WorldChatBar seated above the open IME (220dp IME + 6dp spacing + 56dp height)
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomCenter)
+                                .padding(bottom = simulatedImeHeight + 6.dp)
+                                .height(56.dp)
+                                .width(240.dp)
+                                .testTag("simulated_ime_world_chat_bar"),
+                        )
+                        app.linkpoint.viewer.ui.components.LinkpointSnackbarHost(
+                            hostState = snack,
+                            windowInsets = androidx.compose.foundation.layout.WindowInsets(bottom = simulatedImeHeight),
+                            applyWorldBottomClearance = true,
+                            modifier = Modifier.align(Alignment.BottomCenter),
+                        )
+                        LaunchedEffect(Unit) {
+                            val _ = snack.showSnackbar(
+                                message = "Saved chat log",
+                                duration = SnackbarDuration.Indefinite,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val chatBarBounds = composeRule.onNodeWithTag("simulated_ime_world_chat_bar").getUnclippedBoundsInRoot()
+        val snackbarBounds = composeRule.onNodeWithTag("linkpoint_snackbar_surface").getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected snackbar bottom (${snackbarBounds.bottom}) <= WorldChatBar top (${chatBarBounds.top}) while IME is open",
+            snackbarBounds.bottom <= chatBarBounds.top + 0.5.dp,
         )
     }
 

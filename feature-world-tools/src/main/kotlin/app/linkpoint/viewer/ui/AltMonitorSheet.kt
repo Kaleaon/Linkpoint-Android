@@ -67,6 +67,7 @@ import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.AccountRoleBadgePill
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -88,7 +89,9 @@ import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.hairlineChipTabUnderline
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.rememberResolvedAccountAccentColor
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
+import app.linkpoint.viewer.ui.components.resolveAccountAccentContainerColor
 import app.linkpoint.viewer.ui.components.resolveHairlineChipTabTokens
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import java.util.UUID
@@ -109,6 +112,7 @@ fun AltMonitorBottomSheet(
     onDismiss: () -> Unit,
 ) {
     val alts by host.companionAlts.collectAsStateWithLifecycle()
+    val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
     val selectedScope by host.selectedCompanionAccountScope.collectAsStateWithLifecycle()
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -123,6 +127,7 @@ fun AltMonitorBottomSheet(
     ) {
         AltMonitorSheetContent(
             alts = alts,
+            savedAccounts = savedAccounts,
             selectedAccountScope = selectedScope,
             onSelectAlt = host::selectCompanionAlt,
             onManageAlts = {
@@ -165,6 +170,7 @@ fun AltMonitorSheetContent(
     onSelectReplyPeer: (accountScope: String, peerId: UUID, peerName: String) -> Unit,
     onSendReply: (accountScope: String, peerId: UUID, text: String, peerName: String?) -> Boolean,
     modifier: Modifier = Modifier,
+    savedAccounts: List<SavedAccountProfile> = emptyList(),
     onReconnect: (profile: SavedAccountProfile, onResult: (CompanionStartResult) -> Unit) -> Unit = { _, _ -> },
 ) {
     val cs = MaterialTheme.colorScheme
@@ -189,172 +195,13 @@ fun AltMonitorSheetContent(
 
     val altSelectorStrip: @Composable (Modifier) -> Unit = { stripModifier ->
         if (alts.isNotEmpty() && selectedAlt != null) {
-            // Two-Pill Alt Selector Strip
-            Row(
-                modifier = stripModifier
-                    .fillMaxWidth()
-                    .selectableGroup()
-                    .testTag("alt_monitor_tab_strip"),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                alts.forEach { alt ->
-                    val isSelected = alt.accountScope == selectedAlt.accountScope
-                    val statusLabel = altConnectionLabel(alt.connectionState)
-                    val statusSummary = if (alt.unreadCount > 0) {
-                        val unreadText = pluralStringResource(
-                            FeatureWorldToolsR.plurals.alt_monitor_unread_count,
-                            alt.unreadCount,
-                            alt.unreadCount,
-                        )
-                        stringResource(ViewerResourceBridge.stringResByName("alt_monitor_status_with_unread", "%1\$s · %2\$s"), statusLabel, unreadText)
-                    } else {
-                        statusLabel
-                    }
-                    val dotColor = when (alt.connectionState) {
-                        ConnectionState.CONNECTED -> cs.secondary
-                        ConnectionState.CONNECTING, ConnectionState.RECONNECTING -> cs.tertiary
-                        ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> cs.error
-                    }
-                    if (!look.chipsEnabled) {
-                        val stateTokens = rememberThemedControlStateTokens()
-                        val hairlineTokens = resolveHairlineChipTabTokens(
-                            selected = isSelected,
-                            enabled = true,
-                            look = look,
-                            colorScheme = cs,
-                            stateTokens = stateTokens,
-                        )
-                        val interactionSource = remember { MutableInteractionSource() }
-                        CompositionLocalProvider(LocalFocusRingShape provides hairlineTokens.shape) {
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .minimumInteractiveComponentSize()
-                                    .defaultMinSize(minHeight = 52.dp)
-                                    .linkpointFocusRingIndicator(interactionSource, shape = hairlineTokens.shape)
-                                    .clip(hairlineTokens.shape)
-                                    .background(hairlineTokens.containerColor)
-                                    .hairlineChipTabUnderline(hairlineTokens)
-                                    .themedInteractiveState(
-                                        interactionSource = interactionSource,
-                                        enabled = true,
-                                        shape = hairlineTokens.shape,
-                                        pointerIcon = PointerIcon.Hand,
-                                        stateTokens = stateTokens,
-                                        drawBorder = false,
-                                    )
-                                    .audioSelectable(
-                                        selected = isSelected,
-                                        interactionSource = interactionSource,
-                                        indication = LocalIndication.current,
-                                        role = Role.Tab,
-                                        sound = UiInteractionSound.TAB_SWITCH,
-                                        hapticEffect = HapticEffect.SELECTION_TICK,
-                                        onClick = { onSelectAlt(alt.accountScope) },
-                                    )
-                                    .testTag("alt_monitor_tab_${alt.accountScope}"),
-                                contentAlignment = Alignment.CenterStart,
-                            ) {
-                                Column(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    Row(
-                                        modifier = Modifier.fillMaxWidth(),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text(
-                                            text = alt.profile.residentName,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                                            color = hairlineTokens.contentColor,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        Spacer(Modifier.width(density.microSpacing))
-                                        Box(
-                                            modifier = Modifier
-                                                .size(8.dp)
-                                                .clip(LocalLinkpointLook.current.badgeShape)
-                                                .background(dotColor),
-                                        )
-                                    }
-                                    Spacer(Modifier.height(2.dp))
-                                    Text(
-                                        text = statusSummary,
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = hairlineTokens.contentColor,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                }
-                            }
-                        }
-                    } else {
-                        ThemedSurface(
-                            onClick = { onSelectAlt(alt.accountScope) },
-                            containerColor = if (isSelected) {
-                                cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
-                            } else {
-                                cs.surfaceContainer
-                            },
-                            borderColor = if (isSelected) cs.primary else null,
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 52.dp)
-                                .clip(LocalLinkpointLook.current.cardShape)
-                                .semantics {
-                                    role = Role.Tab
-                                    selected = isSelected
-                                }
-                                .testTag("alt_monitor_tab_${alt.accountScope}"),
-                        ) {
-                            val contentCs = MaterialTheme.colorScheme
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Text(
-                                        text = alt.profile.residentName,
-                                        style = MaterialTheme.typography.titleSmall,
-                                        fontWeight = FontWeight.SemiBold,
-                                        color = if (isSelected) contentCs.primary else contentCs.onSurface,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    Spacer(Modifier.width(density.microSpacing))
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(LocalLinkpointLook.current.badgeShape)
-                                            .background(dotColor),
-                                    )
-                                }
-                                Spacer(Modifier.height(2.dp))
-                                Text(
-                                    text = statusSummary,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isSelected) contentCs.primary else contentCs.onSurfaceVariant,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+            AltMonitorSelectorStrip(
+                alts = alts,
+                selectedAlt = selectedAlt,
+                savedAccounts = savedAccounts,
+                onSelectAlt = onSelectAlt,
+                modifier = stripModifier,
+            )
         }
     }
 
@@ -1128,6 +975,228 @@ private fun InstantMessageInboxCard(
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (item.isOutgoing) contentCs.onSurface else contentCs.onSurfaceVariant,
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AltMonitorSelectorStrip(
+    alts: List<CompanionAltState>,
+    selectedAlt: CompanionAltState,
+    savedAccounts: List<SavedAccountProfile>,
+    onSelectAlt: (String) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    // Two-Pill Alt Selector Strip
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .selectableGroup()
+            .testTag("alt_monitor_tab_strip"),
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        alts.forEach { alt ->
+            val isSelected = alt.accountScope == selectedAlt.accountScope
+            val resolvedProfile = savedAccounts.firstOrNull {
+                it.normalizedIdentity() == alt.accountScope
+            } ?: alt.profile
+            val tabBaseSurface = if (isSelected) cs.surfaceContainerHigh else cs.surfaceContainer
+            val accentColor = rememberResolvedAccountAccentColor(
+                accent = resolvedProfile.resolvedAccentColor(),
+                surfaceColor = tabBaseSurface,
+            )
+            val roleBadge = resolvedProfile.sanitizedRoleBadge()
+            val statusLabel = altConnectionLabel(alt.connectionState)
+            val statusSummary = if (alt.unreadCount > 0) {
+                val unreadText = pluralStringResource(
+                    FeatureWorldToolsR.plurals.alt_monitor_unread_count,
+                    alt.unreadCount,
+                    alt.unreadCount,
+                )
+                stringResource(ViewerResourceBridge.stringResByName("alt_monitor_status_with_unread", "%1\$s · %2\$s"), statusLabel, unreadText)
+            } else {
+                statusLabel
+            }
+            val dotColor = when (alt.connectionState) {
+                ConnectionState.CONNECTED -> cs.secondary
+                ConnectionState.CONNECTING, ConnectionState.RECONNECTING -> cs.tertiary
+                ConnectionState.DISCONNECTED, ConnectionState.LOGGING_OUT -> cs.error
+            }
+            if (!look.chipsEnabled) {
+                val stateTokens = rememberThemedControlStateTokens()
+                val hairlineTokens = resolveHairlineChipTabTokens(
+                    selected = isSelected,
+                    enabled = true,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
+                )
+                val interactionSource = remember { MutableInteractionSource() }
+                CompositionLocalProvider(LocalFocusRingShape provides hairlineTokens.shape) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .minimumInteractiveComponentSize()
+                            .defaultMinSize(minHeight = 52.dp)
+                            .linkpointFocusRingIndicator(interactionSource, shape = hairlineTokens.shape)
+                            .clip(hairlineTokens.shape)
+                            .background(hairlineTokens.containerColor)
+                            .hairlineChipTabUnderline(hairlineTokens)
+                            .themedInteractiveState(
+                                interactionSource = interactionSource,
+                                enabled = true,
+                                shape = hairlineTokens.shape,
+                                pointerIcon = PointerIcon.Hand,
+                                stateTokens = stateTokens,
+                                drawBorder = false,
+                            )
+                            .audioSelectable(
+                                selected = isSelected,
+                                interactionSource = interactionSource,
+                                indication = LocalIndication.current,
+                                role = Role.Tab,
+                                sound = UiInteractionSound.TAB_SWITCH,
+                                hapticEffect = HapticEffect.SELECTION_TICK,
+                                onClick = { onSelectAlt(alt.accountScope) },
+                            )
+                            .testTag("alt_monitor_tab_${alt.accountScope}"),
+                        contentAlignment = Alignment.CenterStart,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(LocalLinkpointLook.current.badgeShape)
+                                        .background(accentColor, LocalLinkpointLook.current.badgeShape),
+                                )
+                                Spacer(Modifier.width(density.microSpacing))
+                                Text(
+                                    text = resolvedProfile.residentName,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                    color = hairlineTokens.contentColor,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                Spacer(Modifier.width(density.microSpacing))
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(LocalLinkpointLook.current.badgeShape)
+                                        .background(dotColor),
+                                )
+                            }
+                            if (roleBadge != null) {
+                                Spacer(Modifier.height(2.dp))
+                                AccountRoleBadgePill(
+                                    label = roleBadge,
+                                    accentColor = accentColor,
+                                    surfaceColor = hairlineTokens.containerColor,
+                                    modifier = Modifier.testTag("alt_monitor_role_badge_${alt.accountScope}"),
+                                )
+                            }
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = statusSummary,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = hairlineTokens.contentColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
+            } else {
+                val chipContainerColor = if (isSelected) {
+                    resolveAccountAccentContainerColor(accentColor, cs.surfaceContainer, alpha = 0.16f)
+                } else {
+                    cs.surfaceContainer
+                }
+                ThemedSurface(
+                    onClick = { onSelectAlt(alt.accountScope) },
+                    selected = isSelected,
+                    containerColor = chipContainerColor,
+                    borderColor = if (isSelected) accentColor else null,
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 52.dp)
+                        .clip(look.cardShape)
+                        .semantics {
+                            role = Role.Tab
+                            selected = isSelected
+                        }
+                        .testTag("alt_monitor_tab_${alt.accountScope}"),
+                ) {
+                    val contentCs = MaterialTheme.colorScheme
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
+                        verticalArrangement = Arrangement.Center,
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(LocalLinkpointLook.current.badgeShape)
+                                    .background(accentColor, LocalLinkpointLook.current.badgeShape),
+                            )
+                            Spacer(Modifier.width(density.microSpacing))
+                            Text(
+                                text = resolvedProfile.residentName,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isSelected) accentColor else contentCs.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(density.microSpacing))
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .clip(look.badgeShape)
+                                    .background(dotColor),
+                            )
+                        }
+                        if (roleBadge != null) {
+                            Spacer(Modifier.height(2.dp))
+                            AccountRoleBadgePill(
+                                label = roleBadge,
+                                accentColor = accentColor,
+                                surfaceColor = chipContainerColor,
+                                modifier = Modifier.testTag("alt_monitor_role_badge_${alt.accountScope}"),
+                            )
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        Text(
+                            text = statusSummary,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (isSelected) accentColor else contentCs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
             }
         }
     }

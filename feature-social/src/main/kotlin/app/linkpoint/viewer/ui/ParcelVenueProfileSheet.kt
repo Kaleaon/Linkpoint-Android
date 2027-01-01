@@ -32,10 +32,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.maxAllowedTextureDimension
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -99,10 +102,12 @@ fun ParcelVenueProfileSheet(
     var justSaved by remember(savedProfileUpdatedAtEpochMs) { mutableStateOf(false) }
     var pendingDeleteProfile by remember { mutableStateOf(false) }
 
-    val matchedPreset = remember(graphicsSnapshot, renderBackendStatus.activeBackend) {
+    val maxAllowedTextureDimension = host.maxAllowedTextureDimension
+    val matchedPreset = remember(graphicsSnapshot, renderBackendStatus.activeBackend, maxAllowedTextureDimension) {
         GraphicsPresetMatching.matchingWorldPreset(
             snapshot = graphicsSnapshot,
             activeBackend = renderBackendStatus.activeBackend,
+            maxAllowedTextureDimension = maxAllowedTextureDimension,
         )
     }
     val graphicsPresetLabel = matchedPreset?.let { stringResource(it.shortLabelRes) }
@@ -426,14 +431,17 @@ fun ParcelVenueQuickPrefsCard(
         else -> stringResource(FeatureSocialR.string.venue_profile_quick_prefs_saved)
     }
 
-    ThemedCard(
+    ThemedAccordionBodyContainer(
+        containerColor = LocalLinkpointLook.current.cardSurface,
         modifier = modifier
             .fillMaxWidth()
             .testTag("quick_prefs_venue_profile_card"),
-    ) {
+    ) { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
             Row(

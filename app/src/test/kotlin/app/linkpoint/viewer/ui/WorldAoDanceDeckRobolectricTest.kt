@@ -82,8 +82,10 @@ class WorldAoDanceDeckRobolectricTest {
             }
         }
 
-        // 1. Tap local preview icon on AO slot row -> SceneStore localPreviewAnimation updates,
-        //    active banner appears, and no live AgentAnimation is sent (aoRuntime.playingAssetId remains null).
+        // 1. Expand Animation Slots accordion, then tap local preview icon on AO slot row -> SceneStore
+        //    localPreviewAnimation updates, active banner appears, and no live AgentAnimation is sent.
+        val _ = composeRule.onNodeWithTag("ao_slot_details_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val previewButton = composeRule.onNodeWithTag("ao_preview_anim_$standAsset")
         val _ = previewButton
             .performScrollTo()
@@ -187,7 +189,15 @@ class WorldAoDanceDeckRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(DanceBarInterval.BEATS_16, host.danceDeckState.value.barInterval)
 
-        // Start and leave Synced Group Dance.
+        // Synced Group Dance and Dance Queue accordions start collapsed by default.
+        composeRule.onNodeWithTag("ao_dance_start_sync_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("ao_dance_preview_$dance2").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("ao_dance_queue_accordion_override_badge", useUnmergedTree = true)
+            .assertIsDisplayed()
+
+        // Expand Synced Group Dance, then start and leave.
+        val _ = composeRule.onNodeWithTag("ao_dance_sync_accordion_header").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("ao_dance_start_sync_button")
             .performScrollTo()
             .assertHeightIsAtLeast(48.dp)
@@ -203,7 +213,9 @@ class WorldAoDanceDeckRobolectricTest {
         composeRule.waitForIdle()
         assertEquals(DanceSyncRole.IDLE, host.syncedGroupDanceState.value.role)
 
-        // Preview a queued dance locally.
+        // Expand Dance Queue and preview a queued dance locally.
+        val _ = composeRule.onNodeWithTag("ao_dance_queue_accordion_header").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("ao_dance_preview_$dance2")
             .performScrollTo()
             .assertWidthIsAtLeast(48.dp)

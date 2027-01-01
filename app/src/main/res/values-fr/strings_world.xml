@@ -12,12 +12,16 @@
     <string name="automation_banner_fallback_parcel">parcelle</string>
     <string name="automation_banner_fallback_region">région</string>
     <string name="automation_banner_trigger_app_background">%1$s s\'est exécuté au passage de l\'application en arrière-plan</string>
+    <string name="automation_banner_trigger_battery_at_least">%1$s s\'est exécuté lorsque la batterie a atteint %2$d%%</string>
+    <string name="automation_banner_trigger_battery_below">%1$s s\'est exécuté lorsque la batterie est descendue à %2$d%%</string>
     <string name="automation_banner_trigger_battery_saver">%1$s s\'est exécuté à l\'activation de l\'économiseur de batterie</string>
     <string name="automation_banner_trigger_bt_connected">%1$s s\'est exécuté lors de la connexion de l\'audio Bluetooth</string>
     <string name="automation_banner_trigger_bt_connected_device">%1$s s\'est exécuté lors de la connexion de l\'audio Bluetooth (%2$s)</string>
     <string name="automation_banner_trigger_bt_disconnected">%1$s s\'est exécuté lors de la déconnexion de l\'audio Bluetooth</string>
     <string name="automation_banner_trigger_car_connected">%1$s s\'est exécuté lors de la connexion à Android Auto</string>
     <string name="automation_banner_trigger_car_disconnected">%1$s s\'est exécuté lors de la déconnexion d\'Android Auto</string>
+    <string name="automation_banner_trigger_charger_connected">%1$s s\'est exécuté lors de la connexion du chargeur</string>
+    <string name="automation_banner_trigger_charger_disconnected">%1$s s\'est exécuté lors de la déconnexion du chargeur</string>
     <plurals name="automation_banner_trigger_crowd_count_high">
         <item quantity="one">%1$s s\'est exécuté lorsque la foule proche a atteint %2$d avatar</item>
         <item quantity="many">%1$s s\'est exécuté lorsque la foule proche a atteint %2$d avatars</item>
@@ -2369,11 +2373,13 @@
     <string name="world_phototools_passthrough_unavailable_backend">La caméra transparente nécessite le rendu matériel Filament avec transparence.</string>
     <string name="world_phototools_passthrough_unavailable_no_camera">Aucune caméra n’est disponible sur cet appareil pour la caméra transparente.</string>
     <string name="world_phototools_passthrough_unavailable_permission">L’autorisation de la caméra est requise pour la caméra transparente.</string>
+    <string name="world_phototools_pause_clouds_summary">Fige le défilement des nuages pendant le cadrage</string>
+    <string name="world_phototools_pause_clouds_title">Mettre les nuages en pause</string>
     <string name="world_phototools_precipitation_intensity">Intensité des précipitations</string>
     <string name="world_phototools_quality_aa_label">Lutte contre l\'aliasing</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA, et SSR sont interrompus pendant que le programme d\'économie de batterie est actif.</string>
-    <string name="world_phototools_quality_es2_note">SSAO et SSR nécessitent OpenGL ES 3.0+ ; l\'anticrénelage nécessite Filament PBR.</string>
-    <string name="world_phototools_quality_gles_note">Les réglages d\'anticrénelage nécessitent Filament PBR ; SSAO et SSR restent actifs sur OpenGL ES 3.0.</string>
+    <string name="world_phototools_quality_es2_note">SSAO, SSR et FXAA nécessitent OpenGL ES 3.0+ ; 4x MSAA reste disponible sur OpenGL ES 2.0.</string>
+    <string name="world_phototools_quality_gles_note">FXAA, 4x MSAA, SSAO et SSR sont actifs sur OpenGL ES 3.0 ; TAA nécessite Filament PBR.</string>
     <string name="world_phototools_quality_overrides">Snapshot Qualité Overrides</string>
     <string name="world_phototools_quality_ssao_label">Occlusion ambiante (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Améliore les réflexions pour les instantanés (exige Dynamic Sky IBL)</string>
@@ -2393,6 +2399,7 @@
     <string name="world_phototools_section_camera_lens">Objectif et rig caméra</string>
     <string name="world_phototools_section_capture_export">Capturer et exporter</string>
     <string name="world_phototools_section_eep_sky">Ciel et éclairage EEP</string>
+    <string name="world_phototools_section_water_preset">Préréglage d’eau</string>
     <string name="world_phototools_shadows">Ombres</string>
     <string name="world_phototools_sky_aurora">Ciel Aurora</string>
     <string name="world_phototools_sky_env_locked_rlva">Éditions Sky &amp; Environment verrouillées par RLVa (@setenv=n)</string>
@@ -2441,6 +2448,13 @@
     <string name="world_phototools_vignette_roundness">Arrondi</string>
     <string name="world_phototools_vignette_summary">Assombrissement photographique des bords sans passe supplémentaire</string>
     <string name="world_phototools_vignette_title">Vignettage optique</string>
+    <string name="world_phototools_water_next_cd">Préréglage d’eau suivant</string>
+    <string name="world_phototools_water_preset_clear_tropical">Tropical clair</string>
+    <string name="world_phototools_water_preset_deep_ocean">Océan profond</string>
+    <string name="world_phototools_water_preset_default">Par défaut</string>
+    <string name="world_phototools_water_preset_glass_calm">Calme miroir</string>
+    <string name="world_phototools_water_preset_murky">Trouble</string>
+    <string name="world_phototools_water_prev_cd">Préréglage d’eau précédent</string>
     <string name="world_phototools_white_balance">Balance des blancs</string>
     <string name="world_phototools_wind_strength">Force du vent</string>
     <string name="world_physics_range_label">Portée physique</string>

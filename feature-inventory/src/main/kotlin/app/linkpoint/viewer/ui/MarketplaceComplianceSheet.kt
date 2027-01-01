@@ -7,13 +7,10 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,7 +28,6 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.SkeletonCardList
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -39,11 +35,12 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun MarketplaceComplianceReportSheet(
+fun MarketplaceComplianceReportSheet(
     row: MarketplaceListingRow,
     report: MarketplaceValidationReport?,
     isChecking: Boolean,
@@ -51,15 +48,14 @@ internal fun MarketplaceComplianceReportSheet(
     onCreateListing: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetTitle = stringResource(FeatureInventoryR.string.inventory_marketplace_check_sheet_title, row.folderName)
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
         paneTitleText = sheetTitle,
-        sheetState = sheetState,
+        canDismiss = !busy,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
-        compactBodyHeaderReserve = 200.dp * currentEffectiveFontScale().coerceAtLeast(1f),
+        compactBodyHeaderReserve = 200.dp,
         delegateHeaderFocus = true,
         modifier = Modifier.testTag("marketplace_compliance_sheet"),
     ) {
@@ -111,8 +107,7 @@ internal fun MarketplaceComplianceReportSheet(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .verticalScroll(rememberScrollState())
+                        .compactChromeAdaptiveVerticalScroll(columnScope = this)
                         .testTag("marketplace_compliance_findings"),
                 ) {
                     report.findings.forEachIndexed { index, finding ->

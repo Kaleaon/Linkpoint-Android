@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.env.PhototoolsSkyPresets
 import app.linkpoint.core.env.Sky
 import app.linkpoint.core.env.SkyHyperlapsePreset
@@ -44,8 +45,10 @@ import app.linkpoint.core.scene.VideoCaptureMode
 import app.linkpoint.core.scene.VideoRecordingPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
+import app.linkpoint.viewer.UnifiedPresetSkipReason
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.CameraBookmarkCodec
+import app.linkpoint.viewer.resolvePostFxBlockReason
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -71,7 +74,6 @@ import app.linkpoint.viewer.world.SnapshotResolution
 import app.linkpoint.viewer.world.VideoAudioMode
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.VideoResolution
-import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.xr.GyroViewfinderState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
@@ -113,6 +115,8 @@ internal enum class PhototoolsCapabilityMode {
     GLES2_DIRECT,
     BATTERY_SAVER,
     THERMAL_THROTTLING,
+    THERMAL_PRE_THROTTLE,
+    CONSTRAINED_TIER,
 }
 
 internal data class PhototoolsBackendCapability(
@@ -125,11 +129,21 @@ internal fun resolvePhototoolsBackendCapability(
     status: RenderBackendStatus,
     batterySaverEnabled: Boolean,
     thermalProtectionActive: Boolean = false,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    thermalPreThrottle: Boolean = false,
 ): PhototoolsBackendCapability {
     val isFilament = status.activeBackend == RenderEngineBackend.FILAMENT
     val backendLabel = if (isFilament) "Filament" else status.detectedGlesLabel
-    return when {
-        batterySaverEnabled -> {
+    return when (
+        resolvePostFxBlockReason(
+            renderBackendStatus = status,
+            deviceTier = deviceTier,
+            effectiveBatterySaver = batterySaverEnabled,
+            thermalProtectionActive = thermalProtectionActive,
+            thermalPreThrottle = thermalPreThrottle,
+        )
+    ) {
+        UnifiedPresetSkipReason.POSTFX_BATTERY_SAVER -> {
             PhototoolsBackendCapability(
                 mode = PhototoolsCapabilityMode.BATTERY_SAVER,
                 backendLabel = backendLabel,
@@ -137,7 +151,7 @@ internal fun resolvePhototoolsBackendCapability(
             )
         }
 
-        thermalProtectionActive -> {
+        UnifiedPresetSkipReason.POSTFX_THERMAL_THROTTLING -> {
             PhototoolsBackendCapability(
                 mode = PhototoolsCapabilityMode.THERMAL_THROTTLING,
                 backendLabel = backendLabel,
@@ -145,15 +159,23 @@ internal fun resolvePhototoolsBackendCapability(
             )
         }
 
-        isFilament -> {
+        UnifiedPresetSkipReason.POSTFX_THERMAL_PRE_THROTTLE -> {
             PhototoolsBackendCapability(
-                mode = PhototoolsCapabilityMode.FILAMENT_FULL,
+                mode = PhototoolsCapabilityMode.THERMAL_PRE_THROTTLE,
                 backendLabel = backendLabel,
-                gradingAndDofEnabled = true,
+                gradingAndDofEnabled = false,
             )
         }
 
-        status.detectedGlesMajor in 1..2 -> {
+        UnifiedPresetSkipReason.POSTFX_CONSTRAINED_TIER -> {
+            PhototoolsBackendCapability(
+                mode = PhototoolsCapabilityMode.CONSTRAINED_TIER,
+                backendLabel = backendLabel,
+                gradingAndDofEnabled = false,
+            )
+        }
+
+        UnifiedPresetSkipReason.POSTFX_GLES2_UNSUPPORTED -> {
             PhototoolsBackendCapability(
                 mode = PhototoolsCapabilityMode.GLES2_DIRECT,
                 backendLabel = backendLabel,
@@ -163,7 +185,7 @@ internal fun resolvePhototoolsBackendCapability(
 
         else -> {
             PhototoolsBackendCapability(
-                mode = PhototoolsCapabilityMode.GLES3_FULL,
+                mode = if (isFilament) PhototoolsCapabilityMode.FILAMENT_FULL else PhototoolsCapabilityMode.GLES3_FULL,
                 backendLabel = backendLabel,
                 gradingAndDofEnabled = true,
             )
@@ -303,12 +325,12 @@ fun PhototoolsDrawer(
         VideoResolution.clampForTier(selectedVideoResolution, deviceTier)
     }
     val batterySaverEnabled by host.batterySaverEnabled.collectAsStateWithLifecycle()
-    val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
-    val effectiveBatterySaver = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
-        batterySaverEnabled = batterySaverEnabled,
-        telemetry = displayTelemetry,
-    )
-    val thermalProtectionActive = displayTelemetry.powerState.isThermalProtectionActive
+    val runtimePolicy = rememberGraphicsRuntimePolicyState(host)
+    val controlCap = runtimePolicy.capabilities
+    val displayTelemetry = runtimePolicy.displayTelemetry
+    val effectiveBatterySaver = controlCap.batterySaverEnabled
+    val thermalProtectionActive = controlCap.thermalProtectionActive
+    val thermalPreThrottle = displayTelemetry.powerState.isThermalPreThrottle
     val allowedSnapshotFormats = remember(deviceTier, effectiveBatterySaver, thermalProtectionActive) {
         SnapshotCapture.allowedFormats(
             deviceTier = deviceTier,
@@ -324,23 +346,20 @@ fun PhototoolsDrawer(
             thermalProtectionActive = thermalProtectionActive,
         )
     }
-    val backendLabels = rememberRenderBackendLabels()
-    val controlCap =
-        remember(renderBackendStatus, deviceTier, effectiveBatterySaver, thermalProtectionActive, backendLabels) {
-            resolveGraphicsControlCapabilities(
-                status = renderBackendStatus,
-                deviceTier = deviceTier,
-                batterySaverEnabled = effectiveBatterySaver,
-                labels = backendLabels,
-                thermalProtectionActive = thermalProtectionActive,
-            )
-        }
     val backendCapability =
-        remember(renderBackendStatus, effectiveBatterySaver, thermalProtectionActive) {
+        remember(
+            renderBackendStatus,
+            effectiveBatterySaver,
+            thermalProtectionActive,
+            deviceTier,
+            thermalPreThrottle,
+        ) {
             resolvePhototoolsBackendCapability(
                 status = renderBackendStatus,
                 batterySaverEnabled = effectiveBatterySaver,
                 thermalProtectionActive = thermalProtectionActive,
+                deviceTier = deviceTier,
+                thermalPreThrottle = thermalPreThrottle,
             )
         }
     val offscreenPostEnabled = backendCapability.gradingAndDofEnabled
@@ -769,6 +788,7 @@ fun PhototoolsDrawer(
                     PhototoolsLookTabContent(
                         host = host,
                         controlCap = controlCap,
+                        governorBudget = runtimePolicy.governorBudget,
                         backendCapability = backendCapability,
                         offscreenPostEnabled = offscreenPostEnabled,
                         envLockedByRlva = envLockedByRlva,

@@ -8,6 +8,7 @@ import app.linkpoint.core.model.LandTierSummary
 import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Outgoing
+import app.linkpoint.core.util.LocaleCollation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -153,9 +154,10 @@ class LandHoldingsController(
 
     /** Update active group land tier contributions from `AgentGroupDataUpdate` (`GroupInfo.contribution > 0`). */
     fun onGroupsUpdated(groups: List<GroupInfo>) {
+        val nameComparator = LocaleCollation.stringComparator()
         val activeContributions = groups
             .filter { it.contribution > 0 }
-            .sortedWith(compareByDescending<GroupInfo> { it.contribution }.thenBy { it.name.lowercase() })
+            .sortedWith(compareByDescending<GroupInfo> { it.contribution }.thenBy(nameComparator) { it.name })
         val totalContribution = activeContributions.sumOf { it.contribution }
         synchronized(lock) {
             _state.value = _state.value.copy(

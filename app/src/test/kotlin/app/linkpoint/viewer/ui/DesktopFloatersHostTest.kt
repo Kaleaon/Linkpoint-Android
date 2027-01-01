@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +29,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -99,9 +102,12 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.Win95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
 import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
+import app.linkpoint.viewer.ui.components.resolveStargateTacticalFrameColors
+import app.linkpoint.viewer.ui.components.resolveWin95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.stepDesktopFloaterRect
 import app.linkpoint.viewer.world.CustomSnapshotSize
 import app.linkpoint.viewer.world.FakeWorldRenderEngine
@@ -115,6 +121,7 @@ import app.linkpoint.viewer.world.VideoResolution
 import app.linkpoint.viewer.world.WorldRenderEngine
 import app.linkpoint.viewer.xr.HandheldGyroViewfinderController
 import app.linkpoint.viewer.xr.OpenXrSessionManager
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -605,6 +612,9 @@ class DesktopFloatersHostTest {
         host.floatLayoutPanel("radar", LpRect(420, 40, 340, 280))
         var activeChrome: ResolvedFloaterChrome? = null
         var inactiveChrome: ResolvedFloaterChrome? = null
+        var activeGradient: Win95TitlebarGradientColors? = null
+        var inactiveGradient: Win95TitlebarGradientColors? = null
+        var expectedShadedOuterHeightDp = 0.dp
         lateinit var rootView: View
 
         composeRule.setContent {
@@ -614,8 +624,27 @@ class DesktopFloatersHostTest {
                 layout = LayoutPacks.byKey("win95"),
             ) {
                 val look = LocalLinkpointLook.current
-                activeChrome = look.resolveFloaterChrome(isActive = true, isShaded = false)
-                inactiveChrome = look.resolveFloaterChrome(isActive = false, isShaded = false)
+                val cs = MaterialTheme.colorScheme
+                val active = look.resolveFloaterChrome(isActive = true, isShaded = false)
+                val inactive = look.resolveFloaterChrome(isActive = false, isShaded = false)
+                activeChrome = active
+                inactiveChrome = inactive
+                expectedShadedOuterHeightDp = resolveShadedFloaterOuterHeightDp(
+                    look = look,
+                    layout = LocalLinkpointLayout.current,
+                )
+                activeGradient = resolveWin95TitlebarGradientColors(
+                    colorScheme = cs,
+                    highContrast = look.highContrast,
+                    startColor = active.titleBarBackground,
+                    preferredContent = active.titleBarForeground,
+                )
+                inactiveGradient = resolveWin95TitlebarGradientColors(
+                    colorScheme = cs,
+                    highContrast = look.highContrast,
+                    startColor = inactive.titleBarBackground,
+                    preferredContent = inactive.titleBarForeground,
+                )
                 DesktopFloatersHost(
                     host = host,
                     mountWorldViewport = true,
@@ -658,31 +687,58 @@ class DesktopFloatersHostTest {
             assertTrue("Caption button $action must preserve >= 48dp hit target height", hitBounds.height.value >= 47.5f)
         }
 
-        // Initially radar is focused (active) and friends is inactive; their titlebar fills match resolved tokens.
-        fun sampleTitlebarFill(panelId: String): Color {
+        // Initially radar is focused (active) and friends is inactive; their titlebars paint
+        // horizontal Win95 gradients from start to end.
+        val resolvedActiveGradient = activeGradient!!
+        val resolvedInactiveGradient = inactiveGradient!!
+        fun assertTitlebarGradient(
+            label: String,
+            panelId: String,
+            expected: Win95TitlebarGradientColors,
+        ) {
             val bmp = captureNodeBitmap(rootView, "floater_titlebar_$panelId")
-            return Color(bmp.getPixel(bmp.width / 3, 5.coerceAtMost(bmp.height - 1)))
+            val sampleY = 2.coerceAtMost(bmp.height - 1)
+            val leftX = 1.coerceAtMost(bmp.width - 1)
+            val midX = bmp.width / 3
+            val rightX = (bmp.width - 2).coerceAtLeast(leftX)
+            val maxX = (bmp.width - 1).coerceAtLeast(1).toFloat()
+            assertColorClose(
+                "$label left stop must match Win95 gradient start",
+                expected.start,
+                Color(bmp.getPixel(leftX, sampleY)),
+                tolerance = 0.03f,
+            )
+            assertColorClose(
+                "$label mid stop must match interpolated Win95 gradient",
+                lerp(expected.start, expected.end, midX / maxX),
+                Color(bmp.getPixel(midX, sampleY)),
+                tolerance = 0.03f,
+            )
+            assertColorClose(
+                "$label right stop must match Win95 gradient end",
+                expected.end,
+                Color(bmp.getPixel(rightX, sampleY)),
+                tolerance = 0.03f,
+            )
         }
 
-        val friendsFillBefore = sampleTitlebarFill("friends")
-        val radarFillBefore = sampleTitlebarFill("radar")
-        assertColorClose("Inactive Win95 titlebar must match resolved inactive background", resolvedInactive.titleBarBackground, friendsFillBefore)
-        assertColorClose("Active Win95 titlebar must match resolved active background", resolvedActive.titleBarBackground, radarFillBefore)
+        assertTitlebarGradient("Inactive Win95 titlebar (friends before focus)", "friends", resolvedInactiveGradient)
+        assertTitlebarGradient("Active Win95 titlebar (radar before focus)", "radar", resolvedActiveGradient)
 
-        // Focusing friends transitions friends to active fill and radar to inactive fill.
+        // Focusing friends transitions friends to active gradient and radar to inactive gradient.
         composeRule.onNodeWithTag("floater_titlebar_friends").performClick()
         composeRule.waitForIdle()
-        val friendsFillAfter = sampleTitlebarFill("friends")
-        val radarFillAfter = sampleTitlebarFill("radar")
-        assertColorClose("Focused Win95 titlebar must transition to active background", resolvedActive.titleBarBackground, friendsFillAfter)
-        assertColorClose("Unfocused Win95 titlebar must transition to inactive background", resolvedInactive.titleBarBackground, radarFillAfter)
+        assertTitlebarGradient("Focused Win95 titlebar (friends after focus)", "friends", resolvedActiveGradient)
+        assertTitlebarGradient("Unfocused Win95 titlebar (radar after focus)", "radar", resolvedInactiveGradient)
 
-        // Shading collapses the floater height to the titlebar height (>= 48dp minimum touch target).
+        // Shading collapses the floater height to the titlebar height (>= 48dp minimum touch target) plus sharp bevel insets.
         composeRule.onNodeWithTag("floater_shade_friends").performClick()
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("floater_body_friends").assertDoesNotExist()
+        val shadedTitlebarBounds = composeRule.onNodeWithTag("floater_titlebar_friends").getUnclippedBoundsInRoot()
+        assertEquals(maxOf(resolvedActive.titleBarHeight.value, 48f), shadedTitlebarBounds.height.value, 1f)
         val shadedBounds = composeRule.onNodeWithTag("desktop_floater_friends").getUnclippedBoundsInRoot()
-        assertEquals(maxOf(resolvedActive.titleBarHeight.value, 48f), shadedBounds.height.value, 1f)
+        assertEquals(expectedShadedOuterHeightDp.value, shadedBounds.height.value, 1f)
     }
 
     @Test
@@ -4386,6 +4442,39 @@ class DesktopFloatersHostTest {
     }
 
     @Test
+    fun clickDesktopFloaterPillMinimisesAndRestoresDockedPanel() {
+        var currentDestination = NavDestination.WORLD
+        host.focusLayoutPanel("chat")
+
+        // Clicking the focused docked chat pill minimises it while keeping it open.
+        clickDesktopFloaterPillInWorkspace(
+            floaterId = "chat",
+            host = host,
+            isDesktopFloatersMode = false,
+            onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+            onSelectDestination = { currentDestination = it },
+        )
+        val dockedMinimisedChat = checkNotNull(host.layoutState.value.panels["chat"])
+        assertTrue(dockedMinimisedChat.open)
+        assertTrue("Clicking focused docked pill must minimise chat", dockedMinimisedChat.minimised)
+        assertEquals(NavDestination.WORLD, currentDestination)
+
+        // Clicking the minimised docked chat pill restores it, focuses it, and selects CHAT.
+        clickDesktopFloaterPillInWorkspace(
+            floaterId = "chat",
+            host = host,
+            isDesktopFloatersMode = false,
+            onPinWorldDestination = { currentDestination = NavDestination.WORLD },
+            onSelectDestination = { currentDestination = it },
+        )
+        val dockedRestoredChat = checkNotNull(host.layoutState.value.panels["chat"])
+        assertTrue(dockedRestoredChat.open)
+        assertFalse("Clicking minimised docked pill must restore chat", dockedRestoredChat.minimised)
+        assertEquals("chat", resolveFocusedDesktopFloaterId(host.layoutState.value))
+        assertEquals(NavDestination.CHAT, currentDestination)
+    }
+
+    @Test
     fun handleFloaterKeyEventEscapeMinimisesNonClosableMinimisableAndIgnoresUndismissibleOrCaptured() {
         val viewport = LpViewport(widthDp = 1280, heightDp = 800)
         val rect = LpRect(xDp = 40, yDp = 40, widthDp = 420, heightDp = 300)
@@ -4737,6 +4826,164 @@ class DesktopFloatersHostTest {
         assertTrue(
             "Closing hoisted docked tool with no visible floaters must return focus to viewport",
             returnFocusCount > returnFocusBefore,
+        )
+    }
+
+    @Test
+    fun executeDesktopMenuAction_dispatchesAvatarRecoveryCommandsOnlyWhenConnected() {
+        assertNull(host.pendingSkeletonReset.value)
+        executeDesktopMenuAction(
+            action = DesktopMenuAction.ResetSkeleton,
+            host = host,
+            session = host.session,
+            onOpenAppearance = {},
+            onSelectDestination = {},
+            onToggleFloater = {},
+        )
+        assertNull(
+            "ResetSkeleton must not trigger while disconnected",
+            host.pendingSkeletonReset.value,
+        )
+        executeDesktopMenuAction(
+            action = DesktopMenuAction.ForceAppearanceRebake,
+            host = host,
+            session = host.session,
+            onOpenAppearance = {},
+            onSelectDestination = {},
+            onToggleFloater = {},
+        )
+
+        val dir = java.nio.file.Files.createTempDirectory("desktop-avatar-recovery-test").toFile()
+        val sessionScope = kotlinx.coroutines.CoroutineScope(
+            kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Unconfined,
+        )
+        try {
+            val http = app.linkpoint.core.net.UrlConnectionHttp(
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            val localSession = app.linkpoint.core.ViewerSession(
+                http = http,
+                scope = sessionScope,
+                endpointPolicy = app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL,
+            )
+            app.linkpoint.core.sim.LocalGridServer(
+                dir.resolve("residents.properties"),
+                "127.0.0.1",
+                httpPort = 0,
+                udpPort = 0,
+            ).use { server ->
+                server.start()
+                val grid = app.linkpoint.core.login.Grid("local", "Linkpoint Local", server.endpoint.loginUrl)
+                kotlinx.coroutines.runBlocking {
+                    val login = app.linkpoint.core.login.LoginClient.login(
+                        http,
+                        app.linkpoint.core.login.LoginRequest(
+                            grid,
+                            "Desktop Avatar Recovery",
+                            "local",
+                            deviceId = "dev-desktop-avatar-recovery",
+                        ),
+                    )
+                    localSession.connect(login)
+                    try {
+                        assertEquals(ConnectionState.CONNECTED, localSession.state.value)
+                        executeDesktopMenuAction(
+                            action = DesktopMenuAction.ResetSkeleton,
+                            host = host,
+                            session = localSession,
+                            onOpenAppearance = {},
+                            onSelectDestination = {},
+                            onToggleFloater = {},
+                        )
+                        assertNotNull(
+                            "ResetSkeleton must invoke host.requestAvatarSkeletonReset() when connected",
+                            host.pendingSkeletonReset.value,
+                        )
+
+                        executeDesktopMenuAction(
+                            action = DesktopMenuAction.ForceAppearanceRebake,
+                            host = host,
+                            session = localSession,
+                            onOpenAppearance = {},
+                            onSelectDestination = {},
+                            onToggleFloater = {},
+                        )
+                    } finally {
+                        localSession.logout()
+                    }
+                }
+            }
+        } finally {
+            sessionScope.cancel()
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun stargateDesktopOverlayModalDrawsTacticalBracketsAndChevronNotchesWithOverlaySemantics() {
+        var hostView: View? = null
+        var density: Density? = null
+        var expectedBracketColor: Color? = null
+        var expectedContainerColor: Color? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("stargate_atlantis"),
+                layout = LayoutPacks.STARGATE,
+            ) {
+                hostView = LocalView.current
+                density = LocalDensity.current
+                val cs = MaterialTheme.colorScheme
+                val look = LocalLinkpointLook.current
+                expectedContainerColor = look.panelSurface
+                expectedBracketColor = resolveStargateTacticalFrameColors(
+                    accentColor = cs.primary,
+                    containerColor = look.panelSurface,
+                    colorScheme = cs,
+                    highContrast = look.highContrast,
+                ).topBorderColor
+
+                DesktopOverlayModalContainer(paneTitle = "Login") {
+                    Text("Stargate login modal")
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val modalNode = composeRule.onNodeWithTag("desktop_login_modal_container")
+        val _ = modalNode.assertIsDisplayed()
+        val modalConfig = modalNode.fetchSemanticsNode().config
+        assertEquals("Login", modalConfig.getOrNull(SemanticsProperties.PaneTitle))
+        assertEquals(true, modalConfig.getOrNull(SemanticsProperties.IsTraversalGroup))
+
+        val view = requireNotNull(hostView)
+        val currentDensity = requireNotNull(density)
+        val expectedBracket = requireNotNull(expectedBracketColor)
+        val expectedContainer = requireNotNull(expectedContainerColor)
+
+        val bitmap = createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+        view.draw(Canvas(bitmap))
+
+        val bounds = modalNode.fetchSemanticsNode().boundsInRoot
+        val swPx = with(currentDensity) { 1.5.dp.toPx() }.coerceAtLeast(1f)
+        val halfPx = swPx / 2f
+        val chamferPx = with(currentDensity) { LayoutPacks.STARGATE.cornerLarge.toPx() }
+        val armPx = (chamferPx * 1.4f).coerceAtMost(minOf(bounds.width, bounds.height) * 0.35f)
+        val bracketX = (bounds.left + halfPx + chamferPx + armPx * 0.5f).roundToInt()
+        val topEdgeY = (bounds.top + halfPx).toInt()
+        val centerX = ((bounds.left + bounds.right) * 0.5f).roundToInt()
+
+        val sampledBracket = Color(bitmap.getPixel(bracketX, topEdgeY))
+        val sampledTopCenter = Color(bitmap.getPixel(centerX, topEdgeY))
+        assertEquals(
+            "Stargate DesktopOverlayModalContainer must draw contrast-clamped tactical top bracket",
+            expectedBracket.toArgb(),
+            sampledBracket.toArgb(),
+        )
+        assertNotEquals(
+            "Stargate DesktopOverlayModalContainer with showTacticalChevronNotches=true must draw top-center chevron accent",
+            expectedContainer.toArgb(),
+            sampledTopCenter.toArgb(),
         )
     }
 }

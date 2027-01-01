@@ -44,6 +44,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
@@ -461,16 +462,19 @@ fun nextInlineDrawDistanceMeters(currentMeters: Float): Float = WORLD_INLINE_DRA
 fun displayInlineGraphicsPreset(
     snapshot: GraphicsQualitySnapshot,
     excludeAntiAliasing: Boolean = false,
+    maxAllowedTextureDimension: Int? = null,
 ): GraphicsPreset = WorldRenderOptimization.matchingPreset(
     snapshot,
     scope = GraphicsPresetApplyScope.WORLD_ONLY,
     excludeAntiAliasing = excludeAntiAliasing,
+    maxAllowedTextureDimension = maxAllowedTextureDimension,
 )
     ?: GraphicsPreset.byLevel(
         WorldRenderOptimization.nearestPresetLevel(
             snapshot,
             scope = GraphicsPresetApplyScope.WORLD_ONLY,
             excludeAntiAliasing = excludeAntiAliasing,
+            maxAllowedTextureDimension = maxAllowedTextureDimension,
         ),
     )
 
@@ -478,8 +482,13 @@ fun displayInlineGraphicsPreset(
 fun nextInlineGraphicsPreset(
     snapshot: GraphicsQualitySnapshot,
     excludeAntiAliasing: Boolean = false,
+    maxAllowedTextureDimension: Int? = null,
 ): GraphicsPreset {
-    val current = displayInlineGraphicsPreset(snapshot, excludeAntiAliasing = excludeAntiAliasing)
+    val current = displayInlineGraphicsPreset(
+        snapshot,
+        excludeAntiAliasing = excludeAntiAliasing,
+        maxAllowedTextureDimension = maxAllowedTextureDimension,
+    )
     val entries = GraphicsPreset.entries
     return entries[(current.ordinal + 1) % entries.size]
 }
@@ -558,15 +567,21 @@ fun WorldInlineSubViewOverlayHost(
 
     val excludeAntiAliasing = renderBackendStatus.activeBackend == app.linkpoint.viewer.world.RenderEngineBackend.OPENGL_ES
 
-    val displayPreset = remember(graphicsSnapshot, excludeAntiAliasing) {
-        displayInlineGraphicsPreset(graphicsSnapshot, excludeAntiAliasing = excludeAntiAliasing)
+    val maxAllowedTextureDimension = controlCap.maxAllowedTextureDimension
+    val displayPreset = remember(graphicsSnapshot, excludeAntiAliasing, maxAllowedTextureDimension) {
+        displayInlineGraphicsPreset(
+            graphicsSnapshot,
+            excludeAntiAliasing = excludeAntiAliasing,
+            maxAllowedTextureDimension = maxAllowedTextureDimension,
+        )
     }
     val effectiveDrawDistanceMeters = remember(
+        controlCap,
         graphicsSnapshot.drawDistanceMeters,
         runtimePolicy.governorBudget.drawDistanceScale,
     ) {
-        WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
-            userDrawDistanceMeters = graphicsSnapshot.drawDistanceMeters,
+        controlCap.effectiveDrawDistanceMeters(
+            rawDrawDistanceMeters = graphicsSnapshot.drawDistanceMeters,
             drawDistanceScale = runtimePolicy.governorBudget.drawDistanceScale,
         )
     }
@@ -608,7 +623,11 @@ fun WorldInlineSubViewOverlayHost(
         },
         onCycleQuality = {
             host.applyGraphicsPreset(
-                nextInlineGraphicsPreset(graphicsSnapshot, excludeAntiAliasing = excludeAntiAliasing),
+                nextInlineGraphicsPreset(
+                    graphicsSnapshot,
+                    excludeAntiAliasing = excludeAntiAliasing,
+                    maxAllowedTextureDimension = maxAllowedTextureDimension,
+                ),
                 scope = GraphicsPresetApplyScope.WORLD_ONLY,
             )
         },
@@ -1085,13 +1104,14 @@ fun resolveWorldInlineGfxPolicyIndicatorTint(
 }
 
 fun resolveWorldInlineGfxReadoutTileColors(
+    look: ResolvedLook,
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens,
     enabled: Boolean,
     highlighted: Boolean,
 ): WorldInlineGfxReadoutTileColors = if (enabled) {
     WorldInlineGfxReadoutTileColors(
-        accentColor = if (highlighted) colorScheme.primary else colorScheme.outlineVariant,
+        accentColor = if (highlighted) colorScheme.primary else look.wireframeInactiveBorderColor(colorScheme),
         containerColorOverride = null,
         borderColorOverride = null,
         labelColor = colorScheme.onSurfaceVariant,
@@ -1150,6 +1170,7 @@ private fun WorldInlineGfxReadoutTile(
     val valueStyle = scaleTokens.scaleTextStyle(MaterialTheme.typography.titleSmall)
     val microGap = look.densityTokens.microSpacing * scaleTokens.clampedScale
     val tileColors = resolveWorldInlineGfxReadoutTileColors(
+        look = look,
         colorScheme = cs,
         stateTokens = stateTokens,
         enabled = enabled,

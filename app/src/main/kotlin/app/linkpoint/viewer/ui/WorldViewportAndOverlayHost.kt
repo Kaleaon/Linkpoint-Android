@@ -242,10 +242,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
         onRequestViewportFocus = { requestViewportFocus(clearComposeFocus = true) },
         onReleaseViewportFocusToHud = { releaseViewportFocusToHud() },
         onRecenterCamera = { renderer.cameraRig.resetToDefault(host.session.bodyYawRadians) },
-        onExitToChat = {
-            haltWorldInputs()
-            onFocusChat()
-        },
+        onExitToChat = { releaseViewportFocusAndFocusChat() },
         onDismissChatMiniFeed = { chatMiniFeedExpanded = false },
         onDismissHudEditLayoutMode = { hudEditLayoutMode = false },
         onExitHud2dEditLayoutMode = { exitHud2dEditLayoutMode() },
@@ -440,7 +437,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
             )
         }
         WorldTheaterAndSnapshotOverlays()
-        if (dimScreenDuringTimelapse && !timelapseDimScreenDismissed) {
+        if (timelapseDimScreenActive) {
             val videoState by renderer.videoRecordingState.collectAsStateWithLifecycle()
             if (videoState.isRecording && videoState.isTimelapseMode) {
                 TimelapseDimScreenOverlay(
@@ -453,6 +450,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         performHaptic(HapticEffect.CHIP_TAP)
                         renderer.stopVideoRecording(app.linkpoint.viewer.world.VideoStopReason.USER_STOPPED)
                     },
+                    shellOverlayInsets = shellOverlayInsets,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
@@ -614,6 +612,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
             extraHorizontalInsetDp = extraHudPadH,
             minimapEndPadding = densityTokens.listSpacing,
             sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+            isRtl = isRtl,
         )
     } else {
         null
@@ -624,6 +623,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
             hudTopClearance = hudTopClearance,
             topBannerLayout = desktopMinimapClearance.topBannerLayout,
             measuredBannerHeight = measuredBannerHeightDp,
+            isRtl = isRtl,
         )
     } else {
         null
@@ -665,6 +665,7 @@ internal fun WorldScreenState.resolveDesktopCameraHudPlacementAndObstacles(
         topBannerBounds = topBannerBounds,
         sideToolbarStartClearanceDp = sideToolbarStartClearanceDp,
         sideToolbarEndClearanceDp = sideToolbarEndClearanceDp,
+        isRtl = isRtl,
     )
     val obstacles = computeDesktopCameraHudObstacleRects(
         viewportWidthDp = maxWidth,

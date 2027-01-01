@@ -13,7 +13,6 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -275,6 +274,15 @@ internal fun resolveSteppedTonalTileContainerColor(
     TonalSurfaceTier.BASE, TonalSurfaceTier.LOW, TonalSurfaceTier.HIGH, TonalSurfaceTier.HIGHEST -> look.tileSurface
 }
 
+internal fun resolveSteppedTonalBadgeContainerColor(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    parentTonalTier: TonalSurfaceTier,
+): Color = when (parentTonalTier) {
+    TonalSurfaceTier.LOW -> colorScheme.surfaceContainer
+    TonalSurfaceTier.BASE, TonalSurfaceTier.STANDARD, TonalSurfaceTier.HIGH, TonalSurfaceTier.HIGHEST -> look.sectionSurface
+}
+
 /**
  * Resolves the [TonalSurfaceTier] that a [ThemedSurface] or [ThemedCard] should provide to nested
  * descendants via [app.linkpoint.viewer.theme.LocalTonalContainerTier].
@@ -310,7 +318,17 @@ fun resolveThemedSurfaceChildTonalTier(
                 }
             }
 
-            ThemedSurfaceRole.BADGE, ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> Unit
+            ThemedSurfaceRole.BADGE -> {
+                val stepped = resolveSteppedTonalBadgeContainerColor(look, colorScheme, parentTonalTier)
+                if (containerColor == null || resolvedContainerColor == stepped) {
+                    return when (parentTonalTier) {
+                        TonalSurfaceTier.LOW -> TonalSurfaceTier.STANDARD
+                        TonalSurfaceTier.BASE, TonalSurfaceTier.STANDARD, TonalSurfaceTier.HIGH, TonalSurfaceTier.HIGHEST -> TonalSurfaceTier.LOW
+                    }
+                }
+            }
+
+            ThemedSurfaceRole.PANEL, ThemedSurfaceRole.VIEWPORT_OVERLAY -> Unit
         }
     }
     return resolveTonalSurfaceTier(
@@ -455,7 +473,7 @@ fun resolveThemedSurfaceStyle(
         }
     }
     val enforceDefaultBorder = useDefaultBorder ||
-        (look.chromeProfile == ChromeProfile.BRUTALIST && !allowBorderlessInBrutalist)
+        (look.usesWireframeChromePolicy && !allowBorderlessInBrutalist)
     val resolvedBorder = effectiveBorder ?: if (enforceDefaultBorder) defaultBorder else null
     val resolvedTonalElevation = if (look.overlayShadowPolicy == ShadowPolicy.NONE) {
         0.dp

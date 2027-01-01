@@ -119,6 +119,10 @@ val hasWorldTestFixtures =
     !isImportBuild && rootProjectDir.dir("world/src/testFixtures").asFile.isDirectory
 val hasViewerUiStateTestFixtures =
     !isImportBuild && rootProjectDir.dir("viewer-ui-state/src/testFixtures").asFile.isDirectory
+val hasViewerDataTestFixtures =
+    !isImportBuild && rootProjectDir.dir("viewer-data/src/testFixtures").asFile.isDirectory
+val hasViewerHostTestFixtures =
+    !isImportBuild && rootProjectDir.dir("viewer-host/src/testFixtures").asFile.isDirectory
 val hasAppTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 val hasAppBenchmarkTestSources =
@@ -1020,6 +1024,12 @@ dependencies {
         if (hasViewerUiStateTestFixtures) {
             testImplementation(testFixtures(project(":viewer-ui-state")))
         }
+        if (hasViewerDataTestFixtures) {
+            testImplementation(testFixtures(project(":viewer-data")))
+        }
+        if (hasViewerHostTestFixtures) {
+            testImplementation(testFixtures(project(":viewer-host")))
+        }
         testImplementation(platform(libs.compose.bom))
         testImplementation(libs.robolectric)
         testImplementation(libs.roborazzi)
@@ -1098,10 +1108,13 @@ composeCompiler {
 
 val canonicalTokensSnapshot = layout.projectDirectory.file("src/main/design-tokens/canonical-tokens.json")
 val skinContractsSnapshot = layout.projectDirectory.file("src/main/design-tokens/skin-contracts.v1.json")
+val skinContractsV2Snapshot = layout.projectDirectory.file("src/main/design-tokens/skin-contracts.v2.json")
 val iconRegistrySnapshot = layout.projectDirectory.file("src/main/design-tokens/icon-registry.v1.json")
 val screenCatalogSnapshot = layout.projectDirectory.file("src/test/resources/screen-catalog.json")
 val navigationTaxonomySnapshot =
     layout.projectDirectory.file("src/test/resources/navigation/navigation-taxonomy.v1.json")
+val declutterContractsSnapshot =
+    layout.projectDirectory.file("src/test/resources/navigation/declutter-contracts.v1.json")
 val generatedLayoutPacksKt =
     isolated.rootProject.projectDirectory.file(
         "viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/GeneratedCanonicalLayoutPacks.kt",
@@ -1158,19 +1171,22 @@ val verifyDesignTokensParity =
             group = "verification"
             description =
                 "Verifies checked-in generated design token Kotlin catalogs match canonical-tokens.json " +
-                "and icon-registry.v1.json (including RTL mirroring rules), and validates all five design " +
+                "and icon-registry.v1.json (including RTL mirroring rules), and validates all seven design " +
                 "contract snapshots offline or against linkpoint.designRepoDir."
             snapshotFile.set(canonicalTokensSnapshot)
             skinContractsFile.set(skinContractsSnapshot)
+            skinContractsV2File.set(skinContractsV2Snapshot)
             iconRegistryFile.set(iconRegistrySnapshot)
             screenCatalogFile.set(screenCatalogSnapshot)
             navigationTaxonomyFile.set(navigationTaxonomySnapshot)
+            declutterContractsFile.set(declutterContractsSnapshot)
             layoutPacksFile.set(generatedLayoutPacksKt)
             motionTokensFile.set(generatedMotionTokensKt)
             palettesFile.set(generatedPalettesKt)
             paletteShardsDir.set(generatedPaletteShardsDir)
             iconsFile.set(generatedIconsKt)
             wearTokensFile.set(generatedWearTokensKt)
+            densityAndBevelTokensFile.set(generatedDensityAndBevelTokensKt)
             upstreamDesignRepoDir.set(
                 providers
                     .gradleProperty("linkpoint.designRepoDir")
@@ -1197,7 +1213,7 @@ val syncDesignContracts =
         tasks.register<SyncDesignContractsTask>("syncDesignContracts") {
             group = "design tokens"
             description =
-                "Validates that linkpoint.designRepoDir is clean and merged into origin/main, syncs all five " +
+                "Validates that linkpoint.designRepoDir is clean and merged into origin/main, syncs all seven " +
                 "Android design contract snapshots with matching provenance hashes, regenerates Kotlin catalogs, " +
                 "and verifies design token parity."
             designRepoDir.set(
@@ -1207,9 +1223,11 @@ val syncDesignContracts =
             )
             canonicalTokensFile.set(canonicalTokensSnapshot)
             skinContractsFile.set(skinContractsSnapshot)
+            skinContractsV2File.set(skinContractsV2Snapshot)
             iconRegistryFile.set(iconRegistrySnapshot)
             screenCatalogFile.set(screenCatalogSnapshot)
             navigationTaxonomyFile.set(navigationTaxonomySnapshot)
+            declutterContractsFile.set(declutterContractsSnapshot)
             generateDesignTokens?.let { finalizedBy(it) }
             verifyDesignTokensParity?.let { finalizedBy(it) }
         }

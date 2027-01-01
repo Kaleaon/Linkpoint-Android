@@ -54,6 +54,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -81,6 +82,60 @@ internal fun resolveSoundTargetIndex(targetKey: String): Int = when (targetKey) 
     SOUND_UI_SOUNDS_PANEL_KEY -> 0
     SOUND_NOTIFICATIONS_PANEL_KEY -> 0
     else -> -1
+}
+
+@Composable
+private fun ParcelMediaFilterAccordionSection(
+    mediaFilterEnabled: Boolean,
+    allowedCount: Int,
+    blockedCount: Int,
+    onToggleMediaFilter: (Boolean) -> Unit,
+    onManageMediaSites: () -> Unit,
+) {
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    ThemedAccordionSection(
+        title = stringResource(R.string.world_media_filter_enable_title),
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        hasActiveOverride = mediaFilterEnabled || allowedCount > 0 || blockedCount > 0,
+        modifier = Modifier.testTag("sound_media_filter_accordion"),
+    ) {
+        ThemedSwitchRow(
+            title = stringResource(R.string.world_media_filter_enable_title),
+            summary = stringResource(R.string.world_media_filter_enable_summary),
+            checked = mediaFilterEnabled,
+            onCheckedChange = onToggleMediaFilter,
+            modifier = Modifier.testTag("sound_media_filter_switch"),
+        )
+        ThemedButton(
+            onClick = onManageMediaSites,
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("sound_manage_media_sites_button"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.System.PermissionsShield,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+            Text(stringResource(R.string.world_media_filter_manage_button))
+        }
+        Text(
+            text = stringResource(
+                R.string.world_media_filter_counts_summary,
+                allowedCount,
+                blockedCount,
+            ),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .align(Alignment.CenterHorizontally)
+                .testTag("sound_media_filter_counts"),
+        )
+    }
 }
 
 /**
@@ -464,40 +519,12 @@ fun SoundScreen(host: ViewerHost) {
                             sliderModifier = Modifier.testTag("sound_media_slider"),
                         )
                         ThemedHorizontalDivider()
-                        ThemedSwitchRow(
-                            title = stringResource(R.string.world_media_filter_enable_title),
-                            summary = stringResource(R.string.world_media_filter_enable_summary),
-                            checked = cfg.mediaFilterEnabled,
-                            onCheckedChange = { on -> host.setAudio { it.copy(mediaFilterEnabled = on) } },
-                            modifier = Modifier.testTag("sound_media_filter_switch"),
-                        )
-                        ThemedButton(
-                            onClick = { showManageMediaSites = true },
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("sound_manage_media_sites_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.System.PermissionsShield,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                            Text(stringResource(R.string.world_media_filter_manage_button))
-                        }
-                        Text(
-                            text = stringResource(
-                                R.string.world_media_filter_counts_summary,
-                                mediaFilterSnapshot.allowedDomains.size,
-                                mediaFilterSnapshot.blockedDomains.size,
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier
-                                .align(Alignment.CenterHorizontally)
-                                .testTag("sound_media_filter_counts"),
+                        ParcelMediaFilterAccordionSection(
+                            mediaFilterEnabled = cfg.mediaFilterEnabled,
+                            allowedCount = mediaFilterSnapshot.allowedDomains.size,
+                            blockedCount = mediaFilterSnapshot.blockedDomains.size,
+                            onToggleMediaFilter = { on -> host.setAudio { it.copy(mediaFilterEnabled = on) } },
+                            onManageMediaSites = { showManageMediaSites = true },
                         )
                         ThemedHorizontalDivider()
                         if (media == null) {
@@ -618,8 +645,13 @@ fun SoundScreen(host: ViewerHost) {
                                             }
                                             if (parcelVideoState.isActive) {
                                                 ThemedButton(
-                                                    onClick = { host.parcelVideo.toggleMute() },
+                                                    onClick = {
+                                                        val wasMuted = parcelVideoState.isMuted
+                                                        host.parcelVideo.toggleMute()
+                                                        LinkpointUiAudio.performToggle(performUiAudio, wasMuted)
+                                                    },
                                                     variant = ThemedButtonVariant.OUTLINED,
+                                                    playInteractionSound = false,
                                                     modifier =
                                                     Modifier
                                                         .defaultMinSize(

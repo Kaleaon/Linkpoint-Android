@@ -27,6 +27,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
@@ -64,6 +65,7 @@ import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.world.AndroidGameMode
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.RenderBackendStatus
@@ -201,6 +203,69 @@ class GraphicsSettingsTierComposeRobolectricTest {
         val midChip = composeRule.onNodeWithTag("settings_graphics_preset_mid")
         val _ = midChip.performScrollTo()
         val _ = midChip.assertIsSelected()
+    }
+
+    @Test
+    fun constrainedDeviceKeepsMidPresetSelectedAndShowsTextureCapNotice() {
+        val host = createHostForTier("graphics_constrained_mid_preset_cap", DeviceTier.CONSTRAINED)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                }
+            }
+        }
+
+        val midChip = composeRule.onNodeWithTag("settings_graphics_preset_mid")
+        val _ = midChip.performScrollTo()
+        val _ = midChip.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(256, host.maxTextureDimension.value)
+        val _ = midChip.assertIsSelected()
+        val capNotice = composeRule.onNodeWithTag("settings_graphics_texture_cap_notice")
+        val _ = capNotice.performScrollTo()
+        val _ = capNotice.assertIsDisplayed()
+        val _ = capNotice.assertTextContains("256px", substring = true)
+
+        val preserveAvatarToggle = composeRule.onNodeWithTag("settings_graphics_preserve_avatar_toggle")
+        val _ = preserveAvatarToggle.performScrollTo()
+        val _ = preserveAvatarToggle.performClick()
+        composeRule.waitForIdle()
+
+        val _ = midChip.performScrollTo()
+        val _ = midChip.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(256, host.maxTextureDimension.value)
+        val _ = midChip.assertIsSelected()
+        val _ = composeRule.onNodeWithText("Mid ·", substring = true).assertExists()
+        composeRule.onNodeWithText("Custom (~Mid)", substring = true).assertDoesNotExist()
+        val _ = capNotice.performScrollTo()
+        val _ = capNotice.assertIsDisplayed()
+        val _ = capNotice.assertTextContains("256px", substring = true)
+
+        val lowChip = composeRule.onNodeWithTag("settings_graphics_preset_low")
+        val _ = lowChip.performScrollTo()
+        val _ = lowChip.performClick()
+        composeRule.waitForIdle()
+
+        val _ = lowChip.assertIsSelected()
+        composeRule.onNodeWithTag("settings_graphics_texture_cap_notice").assertDoesNotExist()
+
+        val _ = midChip.performScrollTo()
+        val _ = midChip.performClick()
+        composeRule.waitForIdle()
+        val _ = midChip.assertIsSelected()
+
+        composeRule.runOnUiThread {
+            host.setMaxTextureDimension(128)
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Custom (~Mid) ·", substring = true).assertExists()
+        composeRule.onNodeWithTag("settings_graphics_texture_cap_notice").assertDoesNotExist()
     }
 
     @Test
@@ -1078,6 +1143,124 @@ class GraphicsSettingsTierComposeRobolectricTest {
     }
 
     @Test
+    fun savedPresetsRespectKeepCustomAvatarSettingsScopeAndActiveChipSelection() {
+        val host = createHostForTier("graphics_saved_presets_scope", DeviceTier.STANDARD)
+
+        // Save "Clubbing" profile (lower draw distance + crowd-friendly avatar caps).
+        host.applyGraphicsPreset(GraphicsPreset.LOW)
+        host.setDrawDistanceMeters(96f)
+        host.setGpuSkinningEnabled(true)
+        host.setMaxAvatarComplexity(90_000)
+        host.setMaxNonImpostorAvatars(10)
+        host.setAvatarLodFactor(1.0f)
+        host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.OFF)
+        host.setAvatarDrawDistanceMeters(48f)
+        host.setMaxAttachmentsPerAvatar(14)
+        host.setAvatarPhysicsDetail(0.25f)
+        assertTrue(host.saveGraphicsPreset("Clubbing"))
+
+        // Save "Photography" profile (long draw distance + high avatar settings).
+        host.applyGraphicsPreset(GraphicsPreset.HIGH)
+        host.setDrawDistanceMeters(256f)
+        host.setGpuSkinningEnabled(true)
+        host.setMaxAvatarComplexity(260_000)
+        host.setMaxNonImpostorAvatars(24)
+        host.setAvatarLodFactor(2.5f)
+        host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.FULL)
+        host.setAvatarDrawDistanceMeters(160f)
+        host.setMaxAttachmentsPerAvatar(32)
+        host.setAvatarPhysicsDetail(0.95f)
+        assertTrue(host.saveGraphicsPreset("Photography"))
+
+        // Customize all 8 avatar settings away from both saved presets while staying on Clubbing world settings.
+        host.applyGraphicsPreset(GraphicsPreset.LOW)
+        host.setDrawDistanceMeters(96f)
+        host.setGpuSkinningEnabled(false)
+        host.setMaxAvatarComplexity(120_000)
+        host.setMaxNonImpostorAvatars(8)
+        host.setAvatarLodFactor(1.5f)
+        host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.BASE_COLOR_ONLY)
+        host.setAvatarDrawDistanceMeters(72f)
+        host.setMaxAttachmentsPerAvatar(16)
+        host.setAvatarPhysicsDetail(0.55f)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val preserveToggle = composeRule.onNodeWithTag("settings_graphics_preserve_avatar_toggle")
+        val clubbingChip = composeRule.onNodeWithTag("settings_saved_preset_clubbing")
+        val photographyChip = composeRule.onNodeWithTag("settings_saved_preset_photography")
+        val savedAvatarDiffersNotice = composeRule.onNodeWithTag("settings_graphics_saved_preset_avatar_differs_notice")
+
+        // Preserve toggle defaults ON (WORLD_ONLY): Clubbing matches on world fields and displays the notice.
+        val _ = preserveToggle.performScrollTo()
+        val _ = preserveToggle.assertIsOn()
+        val _ = clubbingChip.performScrollTo()
+        val _ = clubbingChip.assertIsSelected()
+        val _ = photographyChip.performScrollTo()
+        val _ = photographyChip.assertIsNotSelected()
+        val _ = savedAvatarDiffersNotice.performScrollTo()
+        val _ = savedAvatarDiffersNotice.assertTextContains("Clubbing", substring = true)
+
+        // Tapping Photography with preserve ON applies Photography world settings, leaves all 8 avatar settings
+        // untouched, highlights Photography, and updates the avatar-differs notice to Photography.
+        val _ = photographyChip.performScrollTo()
+        val _ = photographyChip.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(256f, host.drawDistanceMeters.value, 0.01f)
+        assertFalse(host.gpuSkinningEnabled.value)
+        assertEquals(120_000, host.maxAvatarComplexity.value)
+        assertEquals(8, host.maxNonImpostorAvatars.value)
+        assertEquals(1.5f, host.avatarLodFactor.value, 0.01f)
+        assertEquals(AvatarPbrMaterialsMode.BASE_COLOR_ONLY, host.avatarPbrMaterialsMode.value)
+        assertEquals(72f, host.avatarDrawDistanceMeters.value, 0.01f)
+        assertEquals(16, host.maxAttachmentsPerAvatar.value)
+        assertEquals(0.55f, host.avatarPhysicsDetail.value, 0.01f)
+        val _ = photographyChip.performScrollTo()
+        val _ = photographyChip.assertIsSelected()
+        val _ = clubbingChip.performScrollTo()
+        val _ = clubbingChip.assertIsNotSelected()
+        val _ = savedAvatarDiffersNotice.performScrollTo()
+        val _ = savedAvatarDiffersNotice.assertTextContains("Photography", substring = true)
+
+        // Turning preserve OFF immediately switches active matching to ALL scope, deselecting Photography
+        // and hiding the WORLD_ONLY avatar-differs notice.
+        val _ = preserveToggle.performScrollTo()
+        val _ = preserveToggle.performClick()
+        composeRule.waitForIdle()
+        val _ = preserveToggle.assertIsOff()
+        val _ = photographyChip.performScrollTo()
+        val _ = photographyChip.assertIsNotSelected()
+        savedAvatarDiffersNotice.assertDoesNotExist()
+
+        // Tapping Photography with preserve OFF applies both world and all 8 avatar settings,
+        // selects Photography on an exact ALL match, and keeps the notice absent.
+        val _ = photographyChip.performScrollTo()
+        val _ = photographyChip.performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(256f, host.drawDistanceMeters.value, 0.01f)
+        assertTrue(host.gpuSkinningEnabled.value)
+        assertEquals(260_000, host.maxAvatarComplexity.value)
+        assertEquals(24, host.maxNonImpostorAvatars.value)
+        assertEquals(2.5f, host.avatarLodFactor.value, 0.01f)
+        assertEquals(AvatarPbrMaterialsMode.FULL, host.avatarPbrMaterialsMode.value)
+        assertEquals(160f, host.avatarDrawDistanceMeters.value, 0.01f)
+        assertEquals(32, host.maxAttachmentsPerAvatar.value)
+        assertEquals(0.95f, host.avatarPhysicsDetail.value, 0.01f)
+        val _ = photographyChip.performScrollTo()
+        val _ = photographyChip.assertIsSelected()
+        savedAvatarDiffersNotice.assertDoesNotExist()
+    }
+
+    @Test
     fun settingsScreenReflectsCanonicalHostSnapshotEditsImmediately() {
         val host = createHostForTier("settings_screen_canonical_snapshot", DeviceTier.STANDARD)
         host.applyGraphicsPreset(GraphicsPreset.MID)
@@ -1383,6 +1566,110 @@ class GraphicsSettingsTierComposeRobolectricTest {
     }
 
     @Test
+    fun graphicsControlCapabilitiesWorldSliderHelpersMatchWorldRenderOptimization() {
+        val status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.FILAMENT,
+            activeBackend = RenderEngineBackend.FILAMENT,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        val drawDistances = listOf(16f, 32f, 48f, 64f, 96f, 128f, 256f, 512f, 1024f)
+        val objectCounts = listOf(50, 300, 350, 500, 1000, 2500, 9999)
+        val lodFactors = listOf(0.25f, 0.5f, 0.75f, 1.25f, 1.5f, 4.0f, 8.0f)
+        val scales = listOf(0.10f, 0.50f, 0.75f, 0.999f, 1.0f, 1.5f)
+
+        for (tier in DeviceTier.entries) {
+            val cap = resolveGraphicsControlCapabilities(
+                status = status,
+                deviceTier = tier,
+            )
+            for (scale in scales) {
+                for (distance in drawDistances) {
+                    assertEquals(
+                        "Draw distance mismatch tier=$tier distance=$distance scale=$scale",
+                        WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(distance, scale, tier),
+                        cap.effectiveDrawDistanceMeters(distance, scale),
+                        0.001f,
+                    )
+                }
+                for (count in objectCounts) {
+                    assertEquals(
+                        "Max objects mismatch tier=$tier count=$count scale=$scale",
+                        WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(count, scale, tier),
+                        cap.effectiveMaxDrawnObjects(count, scale),
+                    )
+                }
+                for (lod in lodFactors) {
+                    assertEquals(
+                        "LOD mismatch tier=$tier lod=$lod scale=$scale",
+                        WorldRenderOptimization.resolveEffectiveLodFactor(lod, scale, tier),
+                        cap.effectiveLodFactor(lod, scale),
+                        0.001f,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun constrainedDeviceShowsConstrainedCapsAndBadgesOnWorldSlidersWithoutMutatingPrefs() {
+        val host = createHostForTier("graphics_constrained_world_sliders", DeviceTier.CONSTRAINED)
+        host.setDrawDistanceMeters(128f)
+        host.setMaxDrawnObjects(500)
+        host.setLodFactor(1.5f)
+        host.latestWorldStats.value = WorldStats(
+            thermalGovernor = ThermalGovernorTelemetry(
+                budgetTier = "FULL",
+                emaFrameTimeMs = 16.0f,
+                targetFrameTimeMs = 16.67f,
+                thermalPressure = "NONE",
+                thermalHeadroom = null,
+                thermalHeadroomTier = "NORMAL",
+                effectiveBatterySaver = false,
+                androidGameMode = "STANDARD",
+                preferPowerEfficiency = false,
+                gpuOverloaded = false,
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Scene & Quality tab: Draw Distance (128m -> 64m) and Max Rendered Objects (500 -> 350).
+        val drawDistBadge = composeRule.onNodeWithTag("settings_draw_distance_governor_badge")
+        val _ = drawDistBadge.performScrollTo()
+        val _ = drawDistBadge.assert(hasAnyDescendant(hasText("Constrained tier", substring = true)))
+        val _ = composeRule.onNodeWithText("128.0 m (active 64.0 m)", substring = true).assertExists()
+
+        val maxObjBadge = composeRule.onNodeWithTag("settings_max_objects_governor_badge")
+        val _ = maxObjBadge.performScrollTo()
+        val _ = maxObjBadge.assert(hasAnyDescendant(hasText("Constrained tier", substring = true)))
+        val _ = composeRule.onNodeWithText("500 (active 350)", substring = true).assertExists()
+
+        // Mesh & Avatars tab: LOD Factor (1.50x -> 0.75x).
+        val meshTab = composeRule.onNodeWithTag("settings_graphics_tab_mesh_avatars")
+        val _ = meshTab.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = meshTab.assertIsSelected()
+
+        val lodBadge = composeRule.onNodeWithTag("settings_lod_factor_governor_badge")
+        val _ = lodBadge.performScrollTo()
+        val _ = lodBadge.assert(hasAnyDescendant(hasText("Constrained tier", substring = true)))
+        val _ = composeRule.onNodeWithText("1.50x (active 0.75x)", substring = true).assertExists()
+
+        // Stored user preferences remain intact.
+        assertEquals(128f, host.drawDistanceMeters.value, 1e-3f)
+        assertEquals(500, host.maxDrawnObjects.value)
+        assertEquals(1.5f, host.lodFactor.value, 1e-3f)
+    }
+
+    @Test
     fun proactiveThermalHeadroomShowsThermalLimitInVsyncLiveSummary() {
         val host = createHostForTier("graphics_proactive_thermal_vsync", DeviceTier.STANDARD)
         host.displayPowerMonitor.setThermalOverrideForTesting(
@@ -1534,6 +1821,130 @@ class GraphicsSettingsTierComposeRobolectricTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun openGlEs3AndEs2UnlockSupportedAntiAliasingModesInPhototoolsLookTab() {
+        val host = createHostForTier("phototools_gles_aa_gating", DeviceTier.STANDARD)
+        host.renderBackendStatus.value = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        host.setAntiAliasingMode(AntiAliasingMode.TAA)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                PhototoolsDrawer(
+                    host = host,
+                    cameraRig = null,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("phototools_tab_look").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("phototools_accordion_look_quality").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // On ES 3.0+, stored TAA maps to FXAA without overwriting stored preference; NONE, FXAA, MSAA 4x are enabled.
+        val aaNone = composeRule.onNodeWithTag("phototools_aa_none")
+        val aaFxaa = composeRule.onNodeWithTag("phototools_aa_fxaa")
+        val aaTaa = composeRule.onNodeWithTag("phototools_aa_taa")
+        val aaMsaa = composeRule.onNodeWithTag("phototools_aa_msaa_4x")
+        val _ = aaNone.performScrollTo().assertIsEnabled()
+        val _ = aaFxaa.performScrollTo().assertIsEnabled().assertIsSelected()
+        val _ = aaTaa.performScrollTo().assertIsNotEnabled()
+        val _ = aaMsaa.performScrollTo().assertIsEnabled()
+        assertEquals(AntiAliasingMode.TAA, host.antiAliasingMode.value)
+
+        // Switching to MSAA 4x persists MSAA_4X and remains enabled on ES 2.0 while FXAA/TAA disable.
+        val _ = aaMsaa.performClick()
+        composeRule.waitForIdle()
+        assertEquals(AntiAliasingMode.MSAA_4X, host.antiAliasingMode.value)
+
+        host.renderBackendStatus.value = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 2,
+            detectedGlesMinor = 0,
+        )
+        composeRule.waitForIdle()
+
+        val _ = aaNone.performScrollTo().assertIsEnabled()
+        val _ = aaFxaa.performScrollTo().assertIsNotEnabled()
+        val _ = aaTaa.performScrollTo().assertIsNotEnabled()
+        val _ = aaMsaa.performScrollTo().assertIsEnabled().assertIsSelected()
+
+        // Users on ES 2.0 can switch AA to Off.
+        val _ = aaNone.performClick()
+        composeRule.waitForIdle()
+        assertEquals(AntiAliasingMode.NONE, host.antiAliasingMode.value)
+        val _ = aaNone.assertIsSelected()
+    }
+
+    @Test
+    fun openGlEs3AndEs2UnlockSupportedAntiAliasingModesInGraphicsSettingsPanel() {
+        val host = createHostForTier("graphics_settings_gles_aa_gating", DeviceTier.STANDARD)
+        host.renderBackendStatus.value = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        host.setAntiAliasingMode(AntiAliasingMode.TAA)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithText("Custom Graphics Settings").performScrollTo()
+        val lightingTab = composeRule.onNodeWithTag("settings_graphics_tab_lighting")
+        val _ = lightingTab.performScrollTo()
+        val _ = lightingTab.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Ambient Occlusion (SSAO)").performScrollTo()
+        val aaNone = composeRule.onNodeWithTag("settings_aa_none")
+        val aaFxaa = composeRule.onNodeWithTag("settings_aa_fxaa")
+        val aaTaa = composeRule.onNodeWithTag("settings_aa_taa")
+        val aaMsaa = composeRule.onNodeWithTag("settings_aa_msaa_4x")
+
+        // On ES 3.0+, stored TAA displays as FXAA without overwriting stored preference.
+        val _ = aaNone.performScrollTo().assertIsEnabled()
+        val _ = aaFxaa.performScrollTo().assertIsEnabled().assertIsSelected()
+        val _ = aaTaa.performScrollTo().assertIsNotEnabled()
+        val _ = aaMsaa.performScrollTo().assertIsEnabled()
+        assertEquals(AntiAliasingMode.TAA, host.antiAliasingMode.value)
+
+        // Selecting MSAA 4x persists MSAA_4X and stays enabled on ES 2.0.
+        val _ = aaMsaa.performClick()
+        composeRule.waitForIdle()
+        assertEquals(AntiAliasingMode.MSAA_4X, host.antiAliasingMode.value)
+
+        host.renderBackendStatus.value = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 2,
+            detectedGlesMinor = 0,
+        )
+        composeRule.waitForIdle()
+
+        val _ = aaNone.performScrollTo().assertIsEnabled()
+        val _ = aaFxaa.performScrollTo().assertIsNotEnabled()
+        val _ = aaTaa.performScrollTo().assertIsNotEnabled()
+        val _ = aaMsaa.performScrollTo().assertIsEnabled().assertIsSelected()
+
+        // Selecting Off on ES 2.0 persists NONE.
+        val _ = aaNone.performClick()
+        composeRule.waitForIdle()
+        assertEquals(AntiAliasingMode.NONE, host.antiAliasingMode.value)
+        val _ = aaNone.assertIsSelected()
     }
 
     private fun collectTextDescendantNodes(node: SemanticsNode): List<SemanticsNode> = buildList {

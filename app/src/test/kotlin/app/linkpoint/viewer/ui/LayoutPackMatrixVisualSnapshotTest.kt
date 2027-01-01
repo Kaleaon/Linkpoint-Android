@@ -21,6 +21,7 @@ import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -153,6 +154,11 @@ object LayoutPackVisualSnapshotSpec : VisualSnapshotSuiteSpec {
             }
         }
 
+    override val strictDesktopSnapshotFileNames: Set<String>
+        get() = LayoutPacks.ALL.mapTo(linkedSetOf()) { pack ->
+            snapshotFileName(packKey = pack.key, bucket = BUCKET_DESKTOP_1280DP_CHAT)
+        }
+
     override fun ownsSnapshotFile(fileName: String): Boolean = fileName.startsWith("layout_pack_")
 
     fun snapshotFileName(packKey: String, bucket: String): String = "layout_pack_${packKey}_$bucket.png"
@@ -229,6 +235,7 @@ class LayoutPackMatrixVisualSnapshotTest {
         statusBarTopDp: Float = 0f,
         navigationBarBottomDp: Float = 0f,
         captureSnapshots: Boolean,
+        roborazziOptions: RoborazziOptions? = null,
     ) {
         RuntimeEnvironment.setFontScale(fontScale)
         val entry = CatalogScreenRegistry.BY_ID[screenId]
@@ -311,6 +318,8 @@ class LayoutPackMatrixVisualSnapshotTest {
                         null
                     },
                     captureSnapshot = captureSnapshots,
+                    roborazziOptions = roborazziOptions
+                        ?: VisualSnapshotTestSupport.defaultSnapshotOptionsForViewport(config.viewportWidthDp),
                     collectFailures = failureReports,
                 )
                 val evaluation = LayoutInvariantBaseline.evaluate(
@@ -318,9 +327,10 @@ class LayoutPackMatrixVisualSnapshotTest {
                     observedViolations = violations,
                     baselineEntries = baselineEntries,
                 )
-                if (!evaluation.isClean) {
-                    failureReports += evaluation.formatFailureReport()
-                }
+                VisualSnapshotTestSupport.enforceLayoutInvariantEvaluation(
+                    evaluation = evaluation,
+                    collectFailures = failureReports,
+                )
             }
         } finally {
             if (initialConfig.hasDispatchedWindowInsets && resolvedHostView != null) {
@@ -466,9 +476,10 @@ class LayoutPackMatrixVisualSnapshotTest {
                         observedViolations = violations,
                         baselineEntries = baselineEntries,
                     )
-                    if (!evaluation.isClean) {
-                        failureReports += evaluation.formatFailureReport()
-                    }
+                    VisualSnapshotTestSupport.enforceLayoutInvariantEvaluation(
+                        evaluation = evaluation,
+                        collectFailures = failureReports,
+                    )
                 }
             }
         } finally {
@@ -505,6 +516,7 @@ class LayoutPackMatrixVisualSnapshotTest {
         statusBarTopDp: Float = 0f,
         navigationBarBottomDp: Float = 0f,
         captureSnapshots: Boolean,
+        roborazziOptions: RoborazziOptions? = null,
     ) {
         val packs = LayoutPacks.ALL
         assertEquals("Expected 21 canonical layout packs in LayoutPacks.ALL", 21, packs.size)
@@ -523,6 +535,7 @@ class LayoutPackMatrixVisualSnapshotTest {
             statusBarTopDp = statusBarTopDp,
             navigationBarBottomDp = navigationBarBottomDp,
             captureSnapshots = captureSnapshots,
+            roborazziOptions = roborazziOptions,
         )
     }
 
@@ -777,6 +790,7 @@ class LayoutPackMatrixVisualSnapshotTest {
             useSplitHost = true,
             screenId = "chat",
             captureSnapshots = true,
+            roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
         )
     }
 }

@@ -64,6 +64,7 @@ class WorldInlineGfxReadoutContrastTest {
                     for (highlighted in listOf(false, true)) {
                         val ctx = "${palette.key}/hc=$highContrast/glass=$glassEnabled/hl=$highlighted"
                         val tileColors = resolveWorldInlineGfxReadoutTileColors(
+                            look = look,
                             colorScheme = cs,
                             stateTokens = stateTokens,
                             enabled = false,

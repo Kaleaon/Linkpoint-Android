@@ -287,16 +287,13 @@ class TierAwareTwoPhaseShaderWarmupTest {
     }
 
     @Test
-    fun `variantMaskFor preserves Filament 1_82_0 PCSS VSM bit on all shadow-casting Phase 1, Phase 2, and low-tier materials`() {
+    fun `variantMaskFor preserves Filament 1_82_0 PCSS VSM bit on standard shadow-casting materials and strips it on low-tier materials`() {
         val shadowCastingMaterials = listOf(
             "prim_lit",
             "prim_lit_mask",
             "prim_lit_blend",
             "prim_lit_blend_2pass",
-            "prim_lit_low",
-            "prim_lit_mask_low",
             "terrain",
-            "terrain_low",
             "prim_mirror",
             RenderTierPolicy.MATERIAL_WATER_LIT,
             RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
@@ -339,6 +336,28 @@ class TierAwareTwoPhaseShaderWarmupTest {
                 "$name must strip VSM bit when allowShadows=false",
                 0,
                 maskWithoutShadows and Material.UserVariantFilterBit.VSM,
+            )
+        }
+
+        val lowTierMaterials = listOf(
+            "prim_lit_low",
+            Materials.MATERIAL_PRIM_LIT_LOW_INSTANCED,
+            "prim_lit_mask_low",
+            Materials.MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED,
+            "terrain_low",
+        )
+        for (name in lowTierMaterials) {
+            val maskWithVsm = MaterialVariantWarmupCoordinator.variantMaskFor(
+                name = name,
+                ssrEnabled = true,
+                vsmEnabled = true,
+                allowShadows = true,
+                allowSkinning = true,
+            )
+            assertEquals(
+                "$name must strip VSM bit even when vsmEnabled=true and allowShadows=true",
+                0,
+                maskWithVsm and Material.UserVariantFilterBit.VSM,
             )
         }
     }

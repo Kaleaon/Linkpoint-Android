@@ -50,6 +50,9 @@ jobs:
             gradle-build-cache-v2-${{ runner.os }}-app-build-
             gradle-build-cache-v2-${{ runner.os }}-core-
 
+      # Record mode (roborazzi.test.record=true) logs layout-invariant ratchet violations as warnings
+      # instead of aborting snapshot capture, so generated PNGs are uploaded whenever recording
+      # finishes without crashing while genuine crashes still upload diagnostics below.
       - name: Record Roborazzi snapshots
         run: |
           set -euo pipefail
@@ -57,6 +60,7 @@ jobs:
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:recordRoborazziDebug \
             -Plinkpoint.roborazziOnly=true \
+            -Plinkpoint.unitTestTimeoutMinutes=45 \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
             -Plinkpoint.skipFilamentMaterials=true \

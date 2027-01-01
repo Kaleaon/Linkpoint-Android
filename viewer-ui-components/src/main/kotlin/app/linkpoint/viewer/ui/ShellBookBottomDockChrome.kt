@@ -294,6 +294,7 @@ fun DecoratedChromeSurface(
     modifier: Modifier = Modifier,
     cornerRadius: Dp? = null,
     bottomCornerRadius: Dp? = null,
+    drawRim: Boolean? = null,
     content: @Composable () -> Unit,
 ) {
     val pack = LocalLinkpointLayout.current
@@ -346,7 +347,7 @@ fun DecoratedChromeSurface(
                     glassAlpha = glassAlpha,
                     cornerRadius = resolvedCornerRadius,
                     bottomCornerRadius = effectiveBottomCornerRadius,
-                    drawRim = border == null && !isRectangularEdgeChrome,
+                    drawRim = drawRim ?: (border == null && !isRectangularEdgeChrome),
                     glassEnabled = glassEnabled,
                     cornerRadii = resolvedCornerRadii,
                     frameSurfaceBackground = surfaceStyle.containerColor,
@@ -444,6 +445,7 @@ fun ShellBottomBarContainer(
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
     clampToBookLeadingPane: Boolean = true,
     availableWidthDpOverride: Dp? = null,
+    drawRim: Boolean? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val windowWidthDp = rememberWindowWidthDp()
@@ -472,6 +474,7 @@ fun ShellBottomBarContainer(
             applySurfaceTreatment = applySurfaceTreatment,
             glassAlpha = glassAlpha,
             cornerRadius = cornerRadius,
+            drawRim = drawRim,
             modifier = Modifier
                 .then(
                     if (bookLeadingPaneWidthDp != null) {

@@ -11,6 +11,7 @@ import app.linkpoint.core.chat.UnreadSliceCapture
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SpendCategory
 import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
@@ -1511,6 +1512,13 @@ internal suspend fun ViewerHost.clearChatLogsImpl(
 
 internal fun ViewerHost.updateLindenSpendGuardrailsImpl(config: LindenSpendGuardrailConfig) {
     lindenLedger.updateSpendGuardrails(activeAccountKey(), config)
+}
+
+internal fun ViewerHost.updateLindenTransactionCategoryImpl(
+    noticeId: Long,
+    category: SpendCategory?,
+) {
+    lindenLedger.updateCategoryOverride(activeAccountKey(), noticeId, category)
 }
 
 internal suspend fun ViewerHost.clearLindenLedgerImpl() {

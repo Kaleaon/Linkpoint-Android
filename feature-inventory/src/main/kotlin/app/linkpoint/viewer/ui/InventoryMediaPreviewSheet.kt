@@ -4,6 +4,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -23,6 +25,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -34,6 +37,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -41,6 +46,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.KeyframeAnim
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.InventorySoundPreviewPlayResult
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -60,16 +66,20 @@ import app.linkpoint.viewer.ui.components.ScopedSoundPreviewEffect
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import java.util.Locale
 import java.util.UUID
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
@@ -86,11 +96,49 @@ sealed interface SoundAssetLoadState {
     data class Failed(val message: String?) : SoundAssetLoadState
 }
 
+sealed interface AnimAssetLoadState {
+    data object Loading : AnimAssetLoadState
+
+    data class Ready(val anim: KeyframeAnim) : AnimAssetLoadState
+
+    data class Failed(val message: String?) : AnimAssetLoadState
+}
+
+data class LocalAnimTransportUiState(
+    val active: Boolean = false,
+    val paused: Boolean = false,
+    val elapsedSec: Float = 0f,
+    val durationSec: Float = 0f,
+    val loopEnabled: Boolean = false,
+    val playbackRate: Float = 1.0f,
+    val controlsEnabled: Boolean = false,
+)
+
+val ANIM_PREVIEW_SPEED_STEPS: List<Float> = listOf(0.25f, 0.5f, 1.0f, 1.5f, 2.0f)
+
+fun formatAnimationSeconds(seconds: Float): String = if (seconds.isFinite() && seconds >= 0f) {
+    String.format(Locale.US, "%.1fs", seconds)
+} else {
+    "—"
+}
+
+fun formatAnimationSpeedLabel(rate: Float): String = when (rate) {
+    0.25f -> "0.25x"
+    0.5f -> "0.5x"
+    1.0f -> "1.0x"
+    1.5f -> "1.5x"
+    2.0f -> "2.0x"
+    else -> String.format(Locale.US, "%.2gx", rate)
+}
+
+fun animationSpeedTestTag(rate: Float): String = "inventory_preview_anim_speed_${formatAnimationSpeedLabel(rate).replace('.', '_')}"
+
 enum class PreviewPlaybackNotice {
     NONE,
     LOCAL_SOUND,
     WORLD_SOUND,
     LOCAL_ANIMATION,
+    PAUSED_LOCAL_ANIMATION,
     WORLD_ANIMATION,
     SOUND_MUTED,
     DISCONNECTED,
@@ -162,6 +210,7 @@ private fun PreviewPlaybackNotice.isWarning(): Boolean = when (this) {
     PreviewPlaybackNotice.LOCAL_SOUND,
     PreviewPlaybackNotice.WORLD_SOUND,
     PreviewPlaybackNotice.LOCAL_ANIMATION,
+    PreviewPlaybackNotice.PAUSED_LOCAL_ANIMATION,
     PreviewPlaybackNotice.WORLD_ANIMATION,
     -> false
 }
@@ -206,11 +255,36 @@ fun InventoryMediaPreviewSheet(
             },
         )
     }
+    var animLoadState by remember(assetId, kind) {
+        mutableStateOf<AnimAssetLoadState>(
+            if (kind == InventoryMediaPreviewKind.ANIMATION) {
+                val cached = assetId?.let { host.animations.peek(it) }
+                if (cached != null) AnimAssetLoadState.Ready(cached) else AnimAssetLoadState.Loading
+            } else {
+                AnimAssetLoadState.Loading
+            },
+        )
+    }
     var soundRetryNonce by remember(assetId) { mutableIntStateOf(0) }
+    var animRetryNonce by remember(assetId) { mutableIntStateOf(0) }
     var worldSoundTriggerNonce by remember(assetId) { mutableIntStateOf(0) }
     var activeLocalAnimAvatarId by remember(assetId) { mutableStateOf<UUID?>(null) }
     var activeWorldAnimId by remember(assetId) { mutableStateOf<UUID?>(null) }
     var transientNotice by remember(assetId) { mutableStateOf(PreviewPlaybackNotice.NONE) }
+    var localPaused by remember(assetId) { mutableStateOf(false) }
+    var localScrubTimeSec by remember(assetId) { mutableStateOf<Float?>(null) }
+    var localPlaybackRate by remember(assetId) { mutableFloatStateOf(1.0f) }
+    var localLoopOverride by remember(assetId) { mutableStateOf<Boolean?>(null) }
+    var displayTimeSec by remember(assetId) { mutableFloatStateOf(0f) }
+    var scrubTickNonce by remember(assetId) { mutableIntStateOf(0) }
+
+    fun resetLocalAnimTransport() {
+        localPaused = false
+        localScrubTimeSec = null
+        localPlaybackRate = 1.0f
+        localLoopOverride = null
+        displayTimeSec = 0f
+    }
 
     fun stopAllPreviews(sendWorldAnimStop: Boolean) {
         if (kind == InventoryMediaPreviewKind.SOUND) {
@@ -228,6 +302,7 @@ fun InventoryMediaPreviewSheet(
                 }
                 activeWorldAnimId = null
             }
+            resetLocalAnimTransport()
         }
         transientNotice = PreviewPlaybackNotice.NONE
     }
@@ -262,6 +337,92 @@ fun InventoryMediaPreviewSheet(
                 )
             },
         )
+    }
+
+    // Fetch .anim asset & decoded KeyframeAnim metadata on open and on explicit Retry.
+    LaunchedEffect(kind, assetId, animRetryNonce) {
+        if (kind != InventoryMediaPreviewKind.ANIMATION) return@LaunchedEffect
+        val validAnimId = assetId
+        if (validAnimId == null) {
+            animLoadState = AnimAssetLoadState.Failed(null)
+            return@LaunchedEffect
+        }
+        val forceRetry = animRetryNonce > 0
+        if (!forceRetry) {
+            host.animations.peek(validAnimId)?.let { cached ->
+                animLoadState = AnimAssetLoadState.Ready(cached)
+                return@LaunchedEffect
+            }
+        }
+        animLoadState = AnimAssetLoadState.Loading
+        val deferred = host.animations.request(validAnimId, forceRetry = forceRetry)
+        if (deferred == null) {
+            animLoadState = AnimAssetLoadState.Failed(null)
+            return@LaunchedEffect
+        }
+        val result = try {
+            deferred.await()
+        } catch (err: CancellationException) {
+            throw err
+        } catch (err: Throwable) {
+            Result.failure(err)
+        }
+        animLoadState = result.fold(
+            onSuccess = { AnimAssetLoadState.Ready(it) },
+            onFailure = { err ->
+                if (err is CancellationException) throw err
+                AnimAssetLoadState.Failed(
+                    err.toUserFacingError(
+                        context = context,
+                        fallbackResId = FeatureInventoryR.string.inventory_preview_status_load_failed_anim,
+                        logTag = "InventoryMediaPreviewSheet",
+                    ),
+                )
+            },
+        )
+    }
+
+    val decodedAnim: KeyframeAnim? = (animLoadState as? AnimAssetLoadState.Ready)?.anim
+    val animDurationSec = decodedAnim?.safeDuration() ?: 0f
+    val effectiveLoop = localLoopOverride ?: decodedAnim?.loop ?: false
+
+    // Advance the UI scrubber readout while local animation preview is actively playing.
+    LaunchedEffect(
+        kind,
+        activeLocalAnimAvatarId,
+        localPaused,
+        localScrubTimeSec,
+        localPlaybackRate,
+        effectiveLoop,
+        animDurationSec,
+        scrubTickNonce,
+    ) {
+        if (kind != InventoryMediaPreviewKind.ANIMATION) return@LaunchedEffect
+        if (activeLocalAnimAvatarId == null || localPaused || localScrubTimeSec != null || animDurationSec <= 0f) {
+            return@LaunchedEffect
+        }
+        var lastNanos = System.nanoTime()
+        while (true) {
+            delay(50L)
+            val nowNanos = System.nanoTime()
+            val dtSec = ((nowNanos - lastNanos).coerceAtLeast(0L) / 1_000_000_000f) * localPlaybackRate
+            lastNanos = nowNanos
+            val anim = decodedAnim
+            val next = if (anim != null) {
+                anim.sampleTime(
+                    elapsedSec = displayTimeSec + dtSec,
+                    stopSampleTimeSec = null,
+                    sinceStopSec = 0f,
+                    loopOverride = localLoopOverride,
+                )
+            } else {
+                (displayTimeSec + dtSec).coerceIn(0f, animDurationSec)
+            }
+            displayTimeSec = next
+            if (!effectiveLoop && next >= animDurationSec) {
+                break
+            }
+        }
     }
 
     // Stop active previews on region change.
@@ -322,6 +483,9 @@ fun InventoryMediaPreviewSheet(
         kind == InventoryMediaPreviewKind.SOUND && assetId != null && localPreviewFailureSoundId == assetId ->
             PreviewPlaybackNotice.PLAYBACK_FAILED
 
+        kind == InventoryMediaPreviewKind.ANIMATION && activeLocalAnimAvatarId != null && localPaused ->
+            PreviewPlaybackNotice.PAUSED_LOCAL_ANIMATION
+
         kind == InventoryMediaPreviewKind.ANIMATION && activeLocalAnimAvatarId != null ->
             PreviewPlaybackNotice.LOCAL_ANIMATION
 
@@ -346,15 +510,33 @@ fun InventoryMediaPreviewSheet(
         },
     )
 
-    val metadataSubtitle = remember(inv, resolved, kind, soundLoadState, context) {
+    val metadataSubtitle = remember(inv, resolved, kind, soundLoadState, animLoadState, context) {
+        val formattedAnimDuration = if (kind == InventoryMediaPreviewKind.ANIMATION && animDurationSec > 0f) {
+            formatAnimationSeconds(animDurationSec)
+        } else {
+            null
+        }
         buildPreviewMetadataSubtitle(
             typeLabel = InventoryActionLogic.assetTypeLabel(inv, resolved, context),
             permissionSummary = if (resolved.isLink) null else resolved.permissionSummary(),
             durationMs = (soundLoadState as? SoundAssetLoadState.Ready)?.durationMs?.takeIf {
                 kind == InventoryMediaPreviewKind.SOUND && it > 0L
             },
+            formattedDuration = formattedAnimDuration,
         )
     }
+
+    val localTransportState = LocalAnimTransportUiState(
+        active = activeLocalAnimAvatarId != null,
+        paused = localPaused,
+        elapsedSec = displayTimeSec.coerceIn(0f, animDurationSec.coerceAtLeast(0f)),
+        durationSec = animDurationSec,
+        loopEnabled = effectiveLoop,
+        playbackRate = localPlaybackRate,
+        controlsEnabled = kind == InventoryMediaPreviewKind.ANIMATION &&
+            activeLocalAnimAvatarId != null &&
+            activeWorldAnimId == null,
+    )
 
     ThemedBottomSheet(
         onDismissRequest = {
@@ -372,6 +554,8 @@ fun InventoryMediaPreviewSheet(
             subtitle = metadataSubtitle,
             kind = kind,
             soundLoadState = soundLoadState,
+            animLoadState = animLoadState,
+            animTransport = localTransportState,
             playbackNotice = effectiveNotice,
             canPlayLocally = when (kind) {
                 InventoryMediaPreviewKind.SOUND -> soundLoadState is SoundAssetLoadState.Ready && assetId != null
@@ -393,7 +577,8 @@ fun InventoryMediaPreviewSheet(
                             host.session.sendAnimations(listOf(prevWorld to false))
                             activeWorldAnimId = null
                         }
-                        host.animations.request(validAssetId)
+                        resetLocalAnimTransport()
+                        val _ = host.animations.request(validAssetId)
                         host.session.scene.setLocalPreviewAnimation(targetAvatarId, validAssetId)
                         activeLocalAnimAvatarId = targetAvatarId
                         transientNotice = PreviewPlaybackNotice.LOCAL_ANIMATION
@@ -418,7 +603,8 @@ fun InventoryMediaPreviewSheet(
                         host.session.scene.clearLocalPreviewAnimation(localAvatarId)
                         activeLocalAnimAvatarId = null
                     }
-                    host.animations.request(validAssetId)
+                    resetLocalAnimTransport()
+                    val _ = host.animations.request(validAssetId)
                     host.session.sendOneShotAnimation(validAssetId)
                     activeWorldAnimId = validAssetId
                     transientNotice = PreviewPlaybackNotice.WORLD_ANIMATION
@@ -428,9 +614,85 @@ fun InventoryMediaPreviewSheet(
                 stopAllPreviews(sendWorldAnimStop = isConnected)
             },
             onRetryLoad = {
-                host.inventorySoundPreviewContract.clearPlaybackFailure()
                 transientNotice = PreviewPlaybackNotice.NONE
-                soundRetryNonce++
+                if (kind == InventoryMediaPreviewKind.SOUND) {
+                    host.inventorySoundPreviewContract.clearPlaybackFailure()
+                    soundRetryNonce++
+                } else {
+                    animRetryNonce++
+                }
+            },
+            onTogglePlayPause = {
+                val localAvatarId = activeLocalAnimAvatarId ?: return@InventoryMediaPreviewSheetContent
+                if (activeWorldAnimId != null) return@InventoryMediaPreviewSheetContent
+                val nextPaused = !localPaused
+                val nextScrub = if (nextPaused) displayTimeSec.coerceIn(0f, animDurationSec.coerceAtLeast(0f)) else null
+                localPaused = nextPaused
+                localScrubTimeSec = nextScrub
+                if (!nextPaused) {
+                    scrubTickNonce++
+                }
+                val _ = host.session.scene.updateLocalPreviewAnimationTransport(
+                    avatarId = localAvatarId,
+                    paused = nextPaused,
+                    scrubTimeSec = nextScrub,
+                    playbackRate = localPlaybackRate,
+                    loopOverride = localLoopOverride,
+                )
+            },
+            onScrub = { newTimeSec ->
+                val localAvatarId = activeLocalAnimAvatarId ?: return@InventoryMediaPreviewSheetContent
+                if (activeWorldAnimId != null) return@InventoryMediaPreviewSheetContent
+                val clamped = if (animDurationSec > 0f) newTimeSec.coerceIn(0f, animDurationSec) else 0f
+                displayTimeSec = clamped
+                localScrubTimeSec = clamped
+                val _ = host.session.scene.updateLocalPreviewAnimationTransport(
+                    avatarId = localAvatarId,
+                    paused = localPaused,
+                    scrubTimeSec = clamped,
+                    playbackRate = localPlaybackRate,
+                    loopOverride = localLoopOverride,
+                )
+            },
+            onScrubFinished = {
+                val localAvatarId = activeLocalAnimAvatarId ?: return@InventoryMediaPreviewSheetContent
+                if (activeWorldAnimId != null) return@InventoryMediaPreviewSheetContent
+                if (!localPaused) {
+                    localScrubTimeSec = null
+                    scrubTickNonce++
+                    val _ = host.session.scene.updateLocalPreviewAnimationTransport(
+                        avatarId = localAvatarId,
+                        paused = false,
+                        scrubTimeSec = null,
+                        playbackRate = localPlaybackRate,
+                        loopOverride = localLoopOverride,
+                    )
+                }
+            },
+            onToggleLoopOverride = {
+                val localAvatarId = activeLocalAnimAvatarId ?: return@InventoryMediaPreviewSheetContent
+                if (activeWorldAnimId != null) return@InventoryMediaPreviewSheetContent
+                val nextLoop = !effectiveLoop
+                localLoopOverride = nextLoop
+                val _ = host.session.scene.updateLocalPreviewAnimationTransport(
+                    avatarId = localAvatarId,
+                    paused = localPaused,
+                    scrubTimeSec = localScrubTimeSec,
+                    playbackRate = localPlaybackRate,
+                    loopOverride = nextLoop,
+                )
+            },
+            onSelectPlaybackRate = { rate ->
+                val localAvatarId = activeLocalAnimAvatarId ?: return@InventoryMediaPreviewSheetContent
+                if (activeWorldAnimId != null) return@InventoryMediaPreviewSheetContent
+                localPlaybackRate = rate
+                val _ = host.session.scene.updateLocalPreviewAnimationTransport(
+                    avatarId = localAvatarId,
+                    paused = localPaused,
+                    scrubTimeSec = localScrubTimeSec,
+                    playbackRate = rate,
+                    loopOverride = localLoopOverride,
+                )
             },
             onAddToAo = if (kind == InventoryMediaPreviewKind.ANIMATION) {
                 {
@@ -454,18 +716,23 @@ fun buildPreviewMetadataSubtitle(
     typeLabel: String,
     permissionSummary: String?,
     durationMs: Long?,
+    formattedDuration: String? = null,
 ): String = buildString {
     append(typeLabel)
     if (!permissionSummary.isNullOrBlank()) {
         append(" · ")
         append(permissionSummary)
     }
-    if (durationMs != null && durationMs > 0L) {
+    if (!formattedDuration.isNullOrBlank()) {
+        append(" · ")
+        append(formattedDuration)
+    } else if (durationMs != null && durationMs > 0L) {
         append(" · ")
         append(InventoryActionLogic.formatAudioDuration(durationMs))
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun InventoryMediaPreviewSheetContent(
     title: String,
@@ -482,6 +749,13 @@ fun InventoryMediaPreviewSheetContent(
     onRetryLoad: () -> Unit,
     onAddToAo: (() -> Unit)?,
     onMoreActions: () -> Unit,
+    animLoadState: AnimAssetLoadState = AnimAssetLoadState.Loading,
+    animTransport: LocalAnimTransportUiState = LocalAnimTransportUiState(),
+    onTogglePlayPause: () -> Unit = {},
+    onScrub: (Float) -> Unit = {},
+    onScrubFinished: () -> Unit = {},
+    onToggleLoopOverride: () -> Unit = {},
+    onSelectPlaybackRate: (Float) -> Unit = {},
 ) {
     val playPrimaryInteractionSound = kind != InventoryMediaPreviewKind.SOUND
     val playStopInteractionSound = !(kind == InventoryMediaPreviewKind.SOUND && playbackNotice == PreviewPlaybackNotice.LOCAL_SOUND)
@@ -543,13 +817,16 @@ fun InventoryMediaPreviewSheetContent(
         )
 
         // 3. Loading / Error / Playback Status Row (fixed minimum height to prevent vertical layout shift)
-        val showStatusRow = (kind == InventoryMediaPreviewKind.SOUND && soundLoadState !is SoundAssetLoadState.Ready) ||
-            playbackNotice != PreviewPlaybackNotice.NONE
+        val isAssetLoading = (kind == InventoryMediaPreviewKind.SOUND && soundLoadState is SoundAssetLoadState.Loading) ||
+            (kind == InventoryMediaPreviewKind.ANIMATION && animLoadState is AnimAssetLoadState.Loading)
+        val isAssetFailed = (kind == InventoryMediaPreviewKind.SOUND && soundLoadState is SoundAssetLoadState.Failed) ||
+            (kind == InventoryMediaPreviewKind.ANIMATION && animLoadState is AnimAssetLoadState.Failed)
+        val showStatusRow = isAssetLoading || isAssetFailed || playbackNotice != PreviewPlaybackNotice.NONE
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
-                .defaultMinSize(minHeight = 48.dp)
+                .defaultMinSize(minHeight = 52.dp)
                 .testTag("inventory_preview_status_slot"),
             contentAlignment = Alignment.CenterStart,
         ) {
@@ -560,7 +837,14 @@ fun InventoryMediaPreviewSheetContent(
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
                     when {
-                        kind == InventoryMediaPreviewKind.SOUND && soundLoadState is SoundAssetLoadState.Loading -> {
+                        isAssetLoading && playbackNotice == PreviewPlaybackNotice.NONE -> {
+                            val loadingLabel = stringResource(
+                                if (kind == InventoryMediaPreviewKind.SOUND) {
+                                    FeatureInventoryR.string.inventory_preview_status_loading_sound
+                                } else {
+                                    FeatureInventoryR.string.inventory_preview_status_loading_anim
+                                },
+                            )
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
                                 containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -569,7 +853,7 @@ fun InventoryMediaPreviewSheetContent(
                                 LinkpointLoadingState(
                                     layout = LinkpointLoadingLayout.Inline,
                                     size = 14.dp,
-                                    label = stringResource(FeatureInventoryR.string.inventory_preview_status_loading_sound),
+                                    label = loadingLabel,
                                     contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                     labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                                     labelStyle = MaterialTheme.typography.labelMedium,
@@ -577,7 +861,14 @@ fun InventoryMediaPreviewSheetContent(
                             }
                         }
 
-                        kind == InventoryMediaPreviewKind.SOUND && soundLoadState is SoundAssetLoadState.Failed -> {
+                        isAssetFailed && playbackNotice == PreviewPlaybackNotice.NONE -> {
+                            val failedLabel = stringResource(
+                                if (kind == InventoryMediaPreviewKind.SOUND) {
+                                    FeatureInventoryR.string.inventory_preview_status_load_failed
+                                } else {
+                                    FeatureInventoryR.string.inventory_preview_status_load_failed_anim
+                                },
+                            )
                             ThemedSurface(
                                 role = ThemedSurfaceRole.BADGE,
                                 shape = LocalLinkpointLook.current.tileShape,
@@ -589,7 +880,7 @@ fun InventoryMediaPreviewSheetContent(
                                     .testTag("inventory_preview_error"),
                             ) {
                                 Text(
-                                    text = stringResource(FeatureInventoryR.string.inventory_preview_status_load_failed),
+                                    text = failedLabel,
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.error,
                                     maxLines = 2,
@@ -646,6 +937,9 @@ fun InventoryMediaPreviewSheetContent(
 
                                 PreviewPlaybackNotice.LOCAL_ANIMATION ->
                                     stringResource(FeatureInventoryR.string.inventory_preview_status_playing_local_anim)
+
+                                PreviewPlaybackNotice.PAUSED_LOCAL_ANIMATION ->
+                                    stringResource(FeatureInventoryR.string.inventory_preview_status_paused_local_anim)
 
                                 PreviewPlaybackNotice.WORLD_ANIMATION ->
                                     stringResource(FeatureInventoryR.string.inventory_preview_status_playing_world_anim)
@@ -706,6 +1000,32 @@ fun InventoryMediaPreviewSheetContent(
                     }
                 }
             }
+        }
+
+        // 3b. Animation Metadata Grid + Local Playback Transport Card
+        if (kind == InventoryMediaPreviewKind.ANIMATION) {
+            val readyAnim = (animLoadState as? AnimAssetLoadState.Ready)?.anim
+            if (readyAnim != null) {
+                AnimationMetadataCard(
+                    anim = readyAnim,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                        .padding(bottom = LocalLinkpointDensity.current.cardPadding),
+                )
+            }
+            AnimationLocalTransportCard(
+                transport = animTransport,
+                onTogglePlayPause = onTogglePlayPause,
+                onScrub = onScrub,
+                onScrubFinished = onScrubFinished,
+                onToggleLoopOverride = onToggleLoopOverride,
+                onSelectPlaybackRate = onSelectPlaybackRate,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing)
+                    .padding(bottom = LocalLinkpointDensity.current.cardPadding),
+            )
         }
 
         // 4. Primary Control Row: Adaptive two-button bar (stacks cleanly at compact/2x)
@@ -836,6 +1156,245 @@ fun InventoryMediaPreviewSheetContent(
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
+        }
+    }
+}
+
+@Composable
+private fun AnimationMetadataCard(
+    anim: KeyframeAnim,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalLinkpointDensity.current
+    val safeDur = anim.safeDuration()
+    val durationText = if (safeDur > 0f) formatAnimationSeconds(safeDur) else "—"
+    val loopText = if (anim.loop) {
+        if (safeDur > 0f) {
+            val inPt = if (anim.loopInPoint.isFinite()) anim.loopInPoint.coerceIn(0f, safeDur) else 0f
+            val outPt = if (anim.loopOutPoint.isFinite()) anim.loopOutPoint.coerceIn(inPt, safeDur) else safeDur
+            stringResource(
+                FeatureInventoryR.string.inventory_preview_anim_loop_yes_range,
+                formatAnimationSeconds(inPt),
+                formatAnimationSeconds(outPt),
+            )
+        } else {
+            stringResource(FeatureInventoryR.string.inventory_preview_anim_loop_yes)
+        }
+    } else {
+        stringResource(FeatureInventoryR.string.inventory_preview_anim_loop_no)
+    }
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier.testTag("inventory_preview_anim_metadata"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.cardPadding),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+            ) {
+                AnimationMetadataCell(
+                    label = stringResource(FeatureInventoryR.string.inventory_preview_anim_priority),
+                    value = anim.basePriority.toString(),
+                    valueTag = "inventory_preview_anim_priority",
+                    modifier = Modifier.weight(1f),
+                )
+                AnimationMetadataCell(
+                    label = stringResource(FeatureInventoryR.string.inventory_preview_anim_duration),
+                    value = durationText,
+                    valueTag = "inventory_preview_anim_duration",
+                    modifier = Modifier.weight(1f),
+                )
+                AnimationMetadataCell(
+                    label = stringResource(FeatureInventoryR.string.inventory_preview_anim_loop),
+                    value = loopText,
+                    valueTag = "inventory_preview_anim_loop",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+            ) {
+                AnimationMetadataCell(
+                    label = stringResource(FeatureInventoryR.string.inventory_preview_anim_ease_in),
+                    value = formatAnimationSeconds(anim.easeInDuration),
+                    valueTag = "inventory_preview_anim_ease_in",
+                    modifier = Modifier.weight(1f),
+                )
+                AnimationMetadataCell(
+                    label = stringResource(FeatureInventoryR.string.inventory_preview_anim_ease_out),
+                    value = formatAnimationSeconds(anim.easeOutDuration),
+                    valueTag = "inventory_preview_anim_ease_out",
+                    modifier = Modifier.weight(1f),
+                )
+                AnimationMetadataCell(
+                    label = stringResource(FeatureInventoryR.string.inventory_preview_anim_joints),
+                    value = anim.joints.size.toString(),
+                    valueTag = "inventory_preview_anim_joints",
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun AnimationMetadataCell(
+    label: String,
+    value: String,
+    valueTag: String,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier,
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.testTag(valueTag),
+        )
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun AnimationLocalTransportCard(
+    transport: LocalAnimTransportUiState,
+    onTogglePlayPause: () -> Unit,
+    onScrub: (Float) -> Unit,
+    onScrubFinished: () -> Unit,
+    onToggleLoopOverride: () -> Unit,
+    onSelectPlaybackRate: (Float) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val density = LocalLinkpointDensity.current
+    val sliderMax = transport.durationSec.coerceAtLeast(0.01f)
+    val sliderValue = transport.elapsedSec.coerceIn(0f, sliderMax)
+    val scrubberCd = stringResource(FeatureInventoryR.string.inventory_preview_anim_scrubber_cd)
+    val playPauseCd = stringResource(
+        if (transport.paused) {
+            FeatureInventoryR.string.inventory_preview_anim_play_cd
+        } else {
+            FeatureInventoryR.string.inventory_preview_anim_pause_cd
+        },
+    )
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+        modifier = modifier.testTag("inventory_preview_anim_transport"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("inventory_preview_anim_scrubber_container"),
+                contentAlignment = Alignment.Center,
+            ) {
+                ThemedSlider(
+                    value = sliderValue,
+                    onValueChange = onScrub,
+                    onValueChangeFinished = onScrubFinished,
+                    valueRange = 0f..sliderMax,
+                    enabled = transport.controlsEnabled && transport.durationSec > 0f,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .defaultMinSize(minHeight = 48.dp)
+                        .semantics { contentDescription = scrubberCd }
+                        .testTag("inventory_preview_anim_scrubber"),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = formatAnimationSeconds(transport.elapsedSec),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("inventory_preview_anim_elapsed"),
+                )
+                Text(
+                    text = if (transport.durationSec > 0f) formatAnimationSeconds(transport.durationSec) else "—",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.testTag("inventory_preview_anim_total"),
+                )
+            }
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(density.itemSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
+            ) {
+                ThemedButton(
+                    onClick = onTogglePlayPause,
+                    enabled = transport.controlsEnabled,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    ),
+                    contentPadding = PaddingValues(horizontal = density.compactSpacing, vertical = density.compactSpacing),
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .semantics { contentDescription = playPauseCd }
+                        .testTag("inventory_preview_anim_play_pause"),
+                ) {
+                    Icon(
+                        imageVector = if (transport.paused) LinkpointIcons.Media.Play else LinkpointIcons.Media.Pause,
+                        contentDescription = null,
+                        modifier = Modifier.size(22.dp),
+                    )
+                }
+                ThemedChip(
+                    label = stringResource(FeatureInventoryR.string.inventory_preview_anim_loop),
+                    onClick = onToggleLoopOverride,
+                    icon = LinkpointIcons.Action.Refresh,
+                    selected = transport.loopEnabled,
+                    enabled = transport.controlsEnabled,
+                    modifier = Modifier
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("inventory_preview_anim_loop_toggle"),
+                )
+                for (rate in ANIM_PREVIEW_SPEED_STEPS) {
+                    val speedLabel = formatAnimationSpeedLabel(rate)
+                    ThemedChip(
+                        label = speedLabel,
+                        onClick = { onSelectPlaybackRate(rate) },
+                        selected = kotlin.math.abs(transport.playbackRate - rate) < 0.01f,
+                        enabled = transport.controlsEnabled,
+                        contentDescription = stringResource(FeatureInventoryR.string.inventory_preview_anim_speed_cd, speedLabel),
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag(animationSpeedTestTag(rate)),
+                    )
+                }
+            }
         }
     }
 }

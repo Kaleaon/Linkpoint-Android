@@ -12,7 +12,6 @@ import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -28,6 +27,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.MacAquaAccessibilityPolicy
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.ScreenHeaderCasing
 import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.resolveSharpBevelFrameInset
@@ -130,7 +130,7 @@ fun resolveShadedFloaterOuterHeightDp(
     layout: LayoutPack,
 ): Dp {
     val chrome = look.resolveFloaterChrome(isActive = true, isShaded = true)
-    val isSharpBevel = LookResolver.isSharpBevel(layout) || chrome.isBevelFrame
+    val isSharpBevel = !chrome.isWinampClassicChrome && (LookResolver.isSharpBevel(layout) || chrome.isBevelFrame)
     val sharpBevelFrameInset = resolveFloaterSharpBevelFrameInset(
         look = look,
         layout = layout,
@@ -393,10 +393,32 @@ fun resolveFloaterEffectiveElevation(
 }
 
 /**
+ * Formats a desktop floater [title] according to [ResolvedFloaterChrome.titleCasing], while
+ * preserving [DesktopHeaderStyle.TERMINAL_BAR] uppercase formatting so the caller's `"> "`
+ * prompt prefix is not double-wrapped with brackets.
+ */
+fun resolveFloaterDisplayTitle(
+    title: String,
+    chrome: ResolvedFloaterChrome,
+): String = when (chrome.titleCasing) {
+    ScreenHeaderCasing.NONE -> title
+
+    ScreenHeaderCasing.UPPERCASE -> title.uppercase()
+
+    ScreenHeaderCasing.LOWERCASE -> title.lowercase()
+
+    ScreenHeaderCasing.TERMINAL_BRACKET -> if (chrome.headerStyle == DesktopHeaderStyle.TERMINAL_BAR) {
+        title.uppercase()
+    } else {
+        chrome.titleCasing.format(title)
+    }
+}
+
+/**
  * Resolves the title [TextStyle] for [FloaterWindowFrame] from [chrome], [look], and [baseStyle].
  * [DesktopHeaderStyle.EDITORIAL] uses serif [ResolvedLook.bodyFontFamily] (`Source Serif 4`),
- * [FontWeight.SemiBold], tight `-0.25.sp` tracking, and `1.12x` line height on the compact
- * `titleSmall` scale so titles fit inside the `26.dp` Press title bar without clipping.
+ * [ResolvedFloaterChrome.titleFontWeight], tight `-0.25.sp` tracking, and `1.12x` line height on
+ * the compact `titleSmall` scale so titles fit inside the `26.dp` Press title bar without clipping.
  */
 fun resolveFloaterTitleTextStyle(
     chrome: ResolvedFloaterChrome,
@@ -405,7 +427,7 @@ fun resolveFloaterTitleTextStyle(
 ): TextStyle = when {
     chrome.useMonospaceTitle -> baseStyle.copy(
         fontFamily = look.monoFontFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = chrome.titleFontWeight,
         letterSpacing = chrome.titleLetterSpacingEm.em,
     )
 
@@ -413,14 +435,14 @@ fun resolveFloaterTitleTextStyle(
         val fontSize = baseStyle.fontSize
         baseStyle.copy(
             fontFamily = look.bodyFontFamily,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = chrome.titleFontWeight,
             letterSpacing = (-0.25f).sp,
             lineHeight = if (fontSize.isSp) (fontSize.value * 1.12f).sp else baseStyle.lineHeight,
         )
     }
 
     else -> baseStyle.copy(
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = chrome.titleFontWeight,
         letterSpacing = chrome.titleLetterSpacingEm.em,
     )
 }

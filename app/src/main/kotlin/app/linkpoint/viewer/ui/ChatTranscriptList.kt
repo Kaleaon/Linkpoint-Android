@@ -68,6 +68,7 @@ import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.buildSearchHighlightedText
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
 import app.linkpoint.viewer.ui.components.themedAudioCombinedClickable
 import java.time.Clock
@@ -90,6 +91,9 @@ internal fun TranscriptList(
     onToggleBlock: ((id: UUID, name: String, isObject: Boolean, currentlyMuted: Boolean) -> Unit)? = null,
     onOpenProfile: ((id: UUID, name: String) -> Unit)? = null,
     onSendIm: ((id: UUID, name: String) -> Unit)? = null,
+    onFocusCamera: ((id: UUID, name: String) -> Unit)? = null,
+    nearbyResidentIds: Set<UUID> = emptySet(),
+    rlvaAllowsCameraLookup: Boolean = true,
     onTeleportLandmark: ((SlurlDestination) -> Unit)? = null,
     onViewLandmarkOnMap: ((SlurlDestination) -> Unit)? = null,
     onSaveLandmark: ((SlurlDestination) -> Unit)? = null,
@@ -127,6 +131,9 @@ internal fun TranscriptList(
     chatTextColors: Map<ChatColorSource, Long> = emptyMap(),
     friendIds: Set<UUID> = emptySet(),
     onQuickReplyMirrored: ((MirroredReplyTarget) -> Unit)? = null,
+    onClipToEvidenceLocker: ((ChatMessageActionTarget) -> Unit)? = null,
+    isMessageBookmarked: ((TranscriptMessage) -> Boolean)? = null,
+    onToggleBookmark: ((ChatMessageActionTarget) -> Unit)? = null,
     clock: Clock = Clock.systemDefaultZone(),
 ) {
     ChatDraftRecompositionHooks.onTranscriptListComposed?.invoke()
@@ -150,14 +157,7 @@ internal fun TranscriptList(
     val mapBlocksByName = remember(mapBlocks) { indexMapBlocksByRegionName(mapBlocks) }
 
     val scrollItems = remember(messages, queuedMessages, lures) {
-        buildList(messages.size + queuedMessages.size + lures.size) {
-            messages.forEach {
-                val scopeTag = it.mirroredReplyTarget?.keyTag ?: "local"
-                add(TranscriptScrollItem(id = "msg_${scopeTag}_${it.id}", isOutgoing = it.outgoing))
-            }
-            queuedMessages.forEach { add(TranscriptScrollItem(id = "queued_${it.clientId}", isOutgoing = true)) }
-            lures.forEach { add(TranscriptScrollItem(id = "lure_${it.id}", isOutgoing = false)) }
-        }
+        buildTranscriptScrollItems(messages, queuedMessages, lures)
     }
     val autoScroll = rememberTranscriptAutoScrollState(
         listState = listState,
@@ -181,6 +181,7 @@ internal fun TranscriptList(
                     onToggleBlock?.invoke(id, name, isObject, currentlyMuted)
                 },
                 onSendIm = onSendIm,
+                onFocusCamera = onFocusCamera,
                 onTranslateMessage = onTranslateMessage?.let { translate ->
                     { action -> translate(action.messageId, action.bodyText) }
                 },
@@ -189,6 +190,8 @@ internal fun TranscriptList(
                     { uri -> handler(uri, target.senderName) }
                 },
                 onCopyLink = { uri -> copyTextToClipboard(context, linkClipboardLabel, uri) },
+                onClipToEvidenceLocker = onClipToEvidenceLocker,
+                onToggleBookmark = onToggleBookmark,
             )
         }
     }
@@ -234,6 +237,14 @@ internal fun TranscriptList(
             msg = msg,
             selfId = selfId,
         )
+        val canFocusCamera = canFocusCameraForMessage(
+            readOnly = readOnly,
+            hasFocusCameraHandler = onFocusCamera != null,
+            msg = msg,
+            selfId = selfId,
+            nearbyResidentIds = nearbyResidentIds,
+            rlvaAllowsLookup = rlvaAllowsCameraLookup,
+        )
         val isMuted = senderId != null && senderId in mutedIds
         val landmarks = remember(msg.bodyText, readOnly) {
             if (readOnly) emptyList() else extractSlurlDestinations(msg.bodyText)
@@ -269,19 +280,16 @@ internal fun TranscriptList(
             if (readOnly) {
                 copyMessage()
             } else {
-                actionTarget = ChatMessageActionTarget(
-                    messageId = msg.id,
+                actionTarget = buildChatMessageActionTarget(
+                    msg = msg,
                     senderId = senderId,
-                    senderName = msg.actionSenderName,
-                    bodyText = msg.bodyText,
-                    isOutgoing = msg.outgoing,
-                    isObject = msg.isObject,
                     canBlock = canBlock,
                     isMuted = isMuted,
                     canSendIm = canSendIm,
+                    canFocusCamera = canFocusCamera,
                     canTranslate = canTranslate,
-                    isTranslated = translatedEntry != null,
-                    showingOriginal = translatedEntry?.showingOriginal == true,
+                    translatedEntry = translatedEntry,
+                    isBookmarked = isMessageBookmarked?.invoke(msg) == true,
                 )
             }
         }
@@ -725,109 +733,196 @@ internal fun TranscriptList(
             }
         }
     }
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
-        val availableHeight = maxHeight
-        val useNonLazyCompactColumn = isUnifiedCompactScroll || !constraints.hasBoundedHeight
-        if (useNonLazyCompactColumn) {
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.TopCenter,
+    val movableEmptyState = rememberMovableSlot {
+        LinkpointStateBlock(message = emptyMessage, modifier = Modifier.fillMaxWidth())
+    }
+    val movableFooter = rememberMovableSlot { footerContent?.invoke() }
+    val renderCompactItems: @Composable () -> Unit = {
+        CompactTranscriptItems(
+            messages = messages,
+            queuedMessages = queuedMessages,
+            lures = lures,
+            isConnected = isConnected,
+            onCancelQueued = onCancelQueued,
+            onAcceptLure = onAcceptLure,
+            onDeclineLure = onDeclineLure,
+            chatFontSize = chatFontSize,
+            showChatTimestamps = showChatTimestamps,
+            showChatTimestampSeconds = showChatTimestampSeconds,
+            clockDisplayMode = clockDisplayMode,
+            renderMessageItem = renderMessageItem,
+        )
+    }
+    val compactColumnModifier = Modifier
+        .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
+        .fillMaxWidth()
+        .testTag("chat_transcript_list")
+        .padding(LocalLinkpointDensity.current.cardContentPadding)
+    if (isUnifiedCompactScroll) {
+        Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+            Column(
+                modifier = compactColumnModifier,
+                verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
             ) {
-                Column(
-                    modifier = Modifier
-                        .then(if (effectiveMaxWidth != Dp.Unspecified) Modifier.widthIn(max = effectiveMaxWidth) else Modifier)
-                        .fillMaxWidth()
-                        .testTag("chat_transcript_list")
-                        .padding(LocalLinkpointDensity.current.cardContentPadding),
-                    verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+                if (headerContent != null) headerContent()
+                if (isEmptyTranscript) movableEmptyState()
+                renderCompactItems()
+                if (footerContent != null) movableFooter()
+            }
+        }
+    } else {
+        BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+            val availableHeight = maxHeight
+            if (!constraints.hasBoundedHeight) {
+                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                    Column(
+                        modifier = compactColumnModifier,
+                        verticalArrangement = Arrangement.spacedBy(look.cardStackSpacing),
+                    ) {
+                        if (headerContent != null) headerContent()
+                        if (isEmptyTranscript) movableEmptyState()
+                        renderCompactItems()
+                        if (footerContent != null) movableFooter()
+                    }
+                }
+            } else {
+                ResponsiveLazyColumn(
+                    modifier = Modifier.fillMaxSize(),
+                    listModifier = Modifier.testTag("chat_transcript_list"),
+                    state = listState,
+                    contentPadding = LocalLinkpointDensity.current.cardContentPadding,
                 ) {
-                    headerContent?.invoke()
+                    if (headerContent != null) item(key = "transcript_header") { headerContent() }
                     if (isEmptyTranscript) {
-                        LinkpointStateBlock(
-                            message = emptyMessage,
-                            modifier = Modifier.fillMaxWidth(),
+                        item(key = "transcript_empty_state") {
+                            movableEmptyState()
+                        }
+                    }
+                    itemsIndexed(
+                        messages,
+                        key = { _, msg -> "${msg.mirroredReplyTarget?.keyTag ?: "local"}_${msg.id}" },
+                    ) { idx, msg ->
+                        renderMessageItem(idx, msg)
+                    }
+                    items(queuedMessages, key = { "queued_${it.clientId}" }) { queued ->
+                        QueuedChatBubble(
+                            queued = queued,
+                            onCancel = onCancelQueued?.let { cancel -> { cancel(queued.clientId) } },
+                            chatFontSize = chatFontSize,
+                            showChatTimestamps = showChatTimestamps,
+                            showChatTimestampSeconds = showChatTimestampSeconds,
+                            clockDisplayMode = clockDisplayMode,
                         )
                     }
-                    messages.forEachIndexed { idx, msg ->
-                        key("${msg.mirroredReplyTarget?.keyTag ?: "local"}_${msg.id}") {
-                            renderMessageItem(idx, msg)
-                        }
-                    }
-                    queuedMessages.forEach { queued ->
-                        key("queued_${queued.clientId}") {
-                            QueuedChatBubble(
-                                queued = queued,
-                                onCancel = onCancelQueued?.let { cancel -> { cancel(queued.clientId) } },
-                                chatFontSize = chatFontSize,
-                                showChatTimestamps = showChatTimestamps,
-                                showChatTimestampSeconds = showChatTimestampSeconds,
-                                clockDisplayMode = clockDisplayMode,
-                            )
-                        }
-                    }
-                    lures.forEach { item ->
-                        key("lure_${item.id}") {
-                            LureCard(
-                                lure = item.lure,
-                                status = item.status,
-                                isConnected = isConnected,
-                                onAccept = { onAcceptLure?.invoke(item.lure) },
-                                onDecline = { onDeclineLure?.invoke(item.lure) },
-                            )
-                        }
-                    }
-                    footerContent?.invoke()
-                }
-            }
-        } else {
-            ResponsiveLazyColumn(
-                modifier = Modifier.fillMaxSize(),
-                listModifier = Modifier.testTag("chat_transcript_list"),
-                state = listState,
-                contentPadding = LocalLinkpointDensity.current.cardContentPadding,
-            ) {
-                if (headerContent != null) item(key = "transcript_header") { headerContent() }
-                if (isEmptyTranscript) {
-                    item(key = "transcript_empty_state") {
-                        LinkpointStateBlock(
-                            message = emptyMessage,
-                            modifier = Modifier.fillMaxWidth(),
+                    items(lures, key = { "lure_${it.id}" }) { item ->
+                        LureCard(
+                            lure = item.lure,
+                            status = item.status,
+                            isConnected = isConnected,
+                            onAccept = { onAcceptLure?.invoke(item.lure) },
+                            onDecline = { onDeclineLure?.invoke(item.lure) },
                         )
                     }
+                    if (footerContent != null) item(key = "transcript_footer") { movableFooter() }
                 }
-                itemsIndexed(
-                    messages,
-                    key = { _, msg -> "${msg.mirroredReplyTarget?.keyTag ?: "local"}_${msg.id}" },
-                ) { idx, msg ->
-                    renderMessageItem(idx, msg)
-                }
-                items(queuedMessages, key = { "queued_${it.clientId}" }) { queued ->
-                    QueuedChatBubble(
-                        queued = queued,
-                        onCancel = onCancelQueued?.let { cancel -> { cancel(queued.clientId) } },
-                        chatFontSize = chatFontSize,
-                        showChatTimestamps = showChatTimestamps,
-                        showChatTimestampSeconds = showChatTimestampSeconds,
-                        clockDisplayMode = clockDisplayMode,
-                    )
-                }
-                items(lures, key = { "lure_${it.id}" }) { item ->
-                    LureCard(
-                        lure = item.lure,
-                        status = item.status,
-                        isConnected = isConnected,
-                        onAccept = { onAcceptLure?.invoke(item.lure) },
-                        onDecline = { onDeclineLure?.invoke(item.lure) },
-                    )
-                }
-                if (footerContent != null) item(key = "transcript_footer") { footerContent() }
+                TranscriptJumpToBottomOverlay(
+                    visible = !isEmptyTranscript && autoScroll.showJumpPill,
+                    unreadBelowCount = autoScroll.unreadBelowCount,
+                    onClick = autoScroll.jumpToBottom,
+                    availableHeight = availableHeight,
+                )
             }
-            TranscriptJumpToBottomOverlay(
-                visible = !isEmptyTranscript && autoScroll.showJumpPill,
-                unreadBelowCount = autoScroll.unreadBelowCount,
-                onClick = autoScroll.jumpToBottom,
-                availableHeight = availableHeight,
+        }
+    }
+}
+
+@Composable
+private fun CompactTranscriptItems(
+    messages: List<TranscriptMessage>,
+    queuedMessages: List<QueuedChatMessage>,
+    lures: List<TranscriptLureItem>,
+    isConnected: Boolean,
+    onCancelQueued: ((String) -> Unit)?,
+    onAcceptLure: ((PendingOffer.Lure) -> Unit)?,
+    onDeclineLure: ((PendingOffer.Lure) -> Unit)?,
+    chatFontSize: ChatFontSize,
+    showChatTimestamps: Boolean,
+    showChatTimestampSeconds: Boolean,
+    clockDisplayMode: ClockDisplayMode,
+    renderMessageItem: @Composable (Int, TranscriptMessage) -> Unit,
+) {
+    messages.forEachIndexed { idx, msg ->
+        key("${msg.mirroredReplyTarget?.keyTag ?: "local"}_${msg.id}") {
+            renderMessageItem(idx, msg)
+        }
+    }
+    queuedMessages.forEach { queued ->
+        key("queued_${queued.clientId}") {
+            QueuedChatBubble(
+                queued = queued,
+                onCancel = onCancelQueued?.let { cancel -> { cancel(queued.clientId) } },
+                chatFontSize = chatFontSize,
+                showChatTimestamps = showChatTimestamps,
+                showChatTimestampSeconds = showChatTimestampSeconds,
+                clockDisplayMode = clockDisplayMode,
             )
         }
     }
+    lures.forEach { item ->
+        key("lure_${item.id}") {
+            LureCard(
+                lure = item.lure,
+                status = item.status,
+                isConnected = isConnected,
+                onAccept = { onAcceptLure?.invoke(item.lure) },
+                onDecline = { onDeclineLure?.invoke(item.lure) },
+            )
+        }
+    }
+}
+
+private fun buildChatMessageActionTarget(
+    msg: TranscriptMessage,
+    senderId: UUID?,
+    canBlock: Boolean,
+    isMuted: Boolean,
+    canSendIm: Boolean,
+    canFocusCamera: Boolean,
+    canTranslate: Boolean,
+    translatedEntry: MessageTranslationState.Translated?,
+    isBookmarked: Boolean,
+): ChatMessageActionTarget = ChatMessageActionTarget(
+    messageId = msg.id,
+    senderId = senderId,
+    senderName = msg.actionSenderName,
+    bodyText = msg.bodyText,
+    isOutgoing = msg.outgoing,
+    isObject = msg.isObject,
+    canBlock = canBlock,
+    isMuted = isMuted,
+    canSendIm = canSendIm,
+    canFocusCamera = canFocusCamera,
+    canTranslate = canTranslate,
+    isTranslated = translatedEntry != null,
+    showingOriginal = translatedEntry?.showingOriginal == true,
+    timestampMs = msg.timestampMs,
+    channelLabel = when (msg.channel) {
+        TranscriptChatChannel.LOCAL -> "Local"
+        TranscriptChatChannel.IM -> "IM"
+        TranscriptChatChannel.GROUP -> "Group"
+    },
+    isBookmarked = isBookmarked,
+)
+
+private fun buildTranscriptScrollItems(
+    messages: List<TranscriptMessage>,
+    queuedMessages: List<QueuedChatMessage>,
+    lures: List<TranscriptLureItem>,
+): List<TranscriptScrollItem> = buildList(messages.size + queuedMessages.size + lures.size) {
+    messages.forEach {
+        val scopeTag = it.mirroredReplyTarget?.keyTag ?: "local"
+        add(TranscriptScrollItem(id = "msg_${scopeTag}_${it.id}", isOutgoing = it.outgoing))
+    }
+    queuedMessages.forEach { add(TranscriptScrollItem(id = "queued_${it.clientId}", isOutgoing = true)) }
+    lures.forEach { add(TranscriptScrollItem(id = "lure_${it.id}", isOutgoing = false)) }
 }

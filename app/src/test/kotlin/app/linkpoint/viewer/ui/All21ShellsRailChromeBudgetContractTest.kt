@@ -237,11 +237,20 @@ class All21ShellsRailChromeBudgetContractTest(
                     mergeHeaderIntoRail = mergeHeaderIntoRail,
                     dividerThickness = divider,
                     fontScale = safeScale,
+                    highContrast = highContrast,
+                    itemCount = defaultItemCount,
                 )
                 val contentsRuleThickness = (divider * 1.5f).coerceAtLeast(1.5.dp)
                 val expectedContentsMin = maxOf(
                     SHELL_FIT_RAIL_MIN_HEADER_HEIGHT,
                     16.dp * safeScale + contentsRuleThickness + 4.dp,
+                )
+                val expectedItemDividerAllowance = maxOf(
+                    12.dp,
+                    resolvePressRailItemDividerThickness(
+                        dividerThickness = divider,
+                        highContrast = highContrast,
+                    ) * defaultItemCount,
                 )
                 ShellRailBudgetSpec(
                     itemCount = defaultItemCount,
@@ -252,9 +261,13 @@ class All21ShellsRailChromeBudgetContractTest(
                     minHeaderHeight = budget.minHeaderHeight,
                     extraFixedHeight = budget.extraFixedHeight,
                     expectedMinChromeHeight = if (mergeHeaderIntoRail) {
-                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT + expectedContentsMin + 12.dp + divider + railBaseGap * 2
+                        SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT +
+                            expectedContentsMin +
+                            expectedItemDividerAllowance +
+                            divider +
+                            railBaseGap * 2
                     } else {
-                        expectedContentsMin + 12.dp
+                        expectedContentsMin + expectedItemDividerAllowance
                     },
                 )
             }
@@ -716,8 +729,13 @@ class All21ShellsRailChromeBudgetContractTest(
                     mergeHeaderIntoRail = mergeHeaderIntoRail,
                     dividerThickness = divider,
                     fontScale = safeScale,
+                    outerItemGap = densityTokens.microSpacing,
                 )
-                val expectedTelemetryAndAccent = 3.dp + 68.dp * safeScale + railBaseGap * 2
+                val expectedTelemetryAndAccent = 3.dp +
+                    68.dp * safeScale +
+                    48.dp +
+                    densityTokens.microSpacing +
+                    railBaseGap * 2
                 ShellRailBudgetSpec(
                     itemCount = defaultItemCount,
                     baseItemHeight = 66.dp,
@@ -1077,12 +1095,42 @@ class All21ShellsRailChromeBudgetContractTest(
                 assertEquals(SHELL_FIT_RAIL_MIN_HEADER_HEIGHT, subScale.minHeaderHeight)
                 assertEquals(12.dp, subScale.extraFixedHeight)
 
+                val sanitizedNegativeItems = resolvePressRailChromeBudget(
+                    baseGap = 0.dp,
+                    mergeHeaderIntoRail = false,
+                    dividerThickness = 2.dp,
+                    fontScale = 1.0f,
+                    highContrast = true,
+                    itemCount = -5,
+                )
+                assertEquals(12.dp, sanitizedNegativeItems.extraFixedHeight)
+
                 val hcUnmerged10 = resolveSpec(mergeHeaderIntoRail = false, fontScale = 1.0f, highContrast = true)
                 val hcMerged10 = resolveSpec(mergeHeaderIntoRail = true, fontScale = 1.0f, highContrast = true)
                 assertEquals(32.dp, hcUnmerged10.baseHeaderHeight)
                 assertEquals(SHELL_FIT_RAIL_MIN_HEADER_HEIGHT, hcUnmerged10.minHeaderHeight)
-                assertEquals(12.dp, hcUnmerged10.extraFixedHeight)
-                assertEquals(merged10.extraFixedHeight + 1.dp, hcMerged10.extraFixedHeight)
+                assertEquals(24.dp, hcUnmerged10.extraFixedHeight)
+                assertEquals(merged10.extraFixedHeight + 13.dp, hcMerged10.extraFixedHeight)
+
+                for (railHeightDp in listOf(640, 644, 648, 652)) {
+                    val hcTabletMetrics = computeFitRailMetrics(
+                        availableHeight = railHeightDp.dp - hcUnmerged10.verticalPadding,
+                        itemCount = hcUnmerged10.itemCount,
+                        baseItemHeight = hcUnmerged10.baseItemHeight,
+                        baseHeaderHeight = hcUnmerged10.baseHeaderHeight,
+                        baseGap = hcUnmerged10.baseGap,
+                        minHeaderHeight = hcUnmerged10.minHeaderHeight,
+                        extraFixedHeight = hcUnmerged10.extraFixedHeight,
+                    )
+                    assertTrue(
+                        "PressEditorialShell high-contrast rail at ${railHeightDp}dp height must require scroll instead of clipping bottom tab",
+                        hcTabletMetrics.requiresScroll,
+                    )
+                    assertTrue(
+                        "PressEditorialShell high-contrast rail at ${railHeightDp}dp must preserve 48dp touch target floor",
+                        hcTabletMetrics.itemHeight >= SHELL_FIT_RAIL_STANDARD_MIN_HEIGHT,
+                    )
+                }
 
                 for (scale in listOf(1.0f, 1.5f, 2.0f)) {
                     val hcMerged = resolveSpec(mergeHeaderIntoRail = true, fontScale = scale, highContrast = true)
@@ -1717,16 +1765,44 @@ class All21ShellsRailChromeBudgetContractTest(
                 labelLineHeight = 22.dp,
                 stripChromeHeight = 16.dp,
             )
+            val largeType15Paused = resolveCyberpunkRailChromeBudget(
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.dp,
+                fontScale = 1.5f,
+                labelLineHeight = 22.dp,
+                stripChromeHeight = 16.dp,
+                isTelemetryPaused = true,
+            )
+            val largeType20Paused = resolveCyberpunkRailChromeBudget(
+                baseGap = 4.dp,
+                mergeHeaderIntoRail = false,
+                dividerThickness = 1.dp,
+                fontScale = 2.0f,
+                labelLineHeight = 22.dp,
+                stripChromeHeight = 16.dp,
+                isTelemetryPaused = true,
+            )
             // extraFixedHeight = 3dp top accent + telemetryStripHeight + 2 * 4dp gaps
             val stripBudget15 = largeType15.extraFixedHeight - 11.dp
             val stripBudget20 = largeType20.extraFixedHeight - 11.dp
+            val stripBudget15Paused = largeType15Paused.extraFixedHeight - 11.dp
+            val stripBudget20Paused = largeType20Paused.extraFixedHeight - 11.dp
             assertTrue(
-                "Cyberpunk Large Type 1.5x telemetry strip budget ($stripBudget15) must be >= 214.dp",
-                stripBudget15 >= 214.dp,
+                "Cyberpunk Large Type 1.5x telemetry strip budget ($stripBudget15) must be >= 264.dp",
+                stripBudget15 >= 264.dp,
             )
             assertTrue(
-                "Cyberpunk Large Type 2.0x telemetry strip budget ($stripBudget20) must be >= 280.dp",
-                stripBudget20 >= 280.dp,
+                "Cyberpunk Large Type 2.0x telemetry strip budget ($stripBudget20) must be >= 330.dp",
+                stripBudget20 >= 330.dp,
+            )
+            assertTrue(
+                "Cyberpunk Large Type 1.5x paused telemetry strip budget ($stripBudget15Paused) must be >= 305.dp",
+                stripBudget15Paused >= 305.dp,
+            )
+            assertTrue(
+                "Cyberpunk Large Type 2.0x paused telemetry strip budget ($stripBudget20Paused) must be >= 382.dp",
+                stripBudget20Paused >= 382.dp,
             )
         }
     }

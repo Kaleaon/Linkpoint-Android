@@ -151,6 +151,7 @@ def discover_compose_consumer_modules(repo_root: Path) -> tuple[tuple[str, Path]
 # array-backed, or Bitmap-backed models documented in compose_stability.conf.
 INTENTIONAL_EXCLUSIONS: dict[str, str] = {
     "app.linkpoint.core.model.AbuseReportRequest": "ByteArray screenshot payload",
+    "app.linkpoint.viewer.ViewerHost.AbuseReportTarget": "ByteArray pre-captured screenshot payload",
     "app.linkpoint.core.model.TerrainInfo": "FloatArray heightmap",
     "app.linkpoint.core.model.RegionInfo": "references TerrainInfo (FloatArray heightmap)",
     "app.linkpoint.core.model.InventoryState": "mutable @Volatile landmark index cache",

@@ -50,7 +50,6 @@ class LocalGridRuntimeTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
-
     @After
     fun tearDown() {
         LocalGridRuntime.update(LocalGridStatus.Stopped)

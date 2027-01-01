@@ -21,10 +21,22 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import java.util.UUID
 import kotlin.math.roundToInt
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+
+const val EVENT_DETAIL_DIALOG_MAX_PRIMARY_FOOTER_ACTIONS = 2
+val EVENT_DETAIL_DIALOG_PRIMARY_FOOTER_ACTIONS = listOf("teleport", "remindMe")
+val EVENT_DETAIL_DIALOG_OVERFLOW_ACTIONS = listOf(
+    "createLandmark",
+    "saveToCalendar",
+    "showOnMap",
+    "hostProfile",
+)
 
 @Composable
 fun GridSearchPlaceDetailDialog(
@@ -174,6 +186,7 @@ fun GridSearchEventDetailDialog(
     } else {
         null
     }
+    var moreMenuExpanded by remember(info.eventId) { mutableStateOf(false) }
     ThemedDialog(
         title = info.name.ifBlank {
             stringResource(
@@ -214,47 +227,100 @@ fun GridSearchEventDetailDialog(
                     ),
                 )
             }
-            if (onCreateLandmark != null) {
-                ThemedButton(
-                    onClick = onCreateLandmark,
-                    enabled = isConnected && info.eventId > 0L,
+            Box {
+                ThemedIconButton(
+                    onClick = { moreMenuExpanded = true },
                     modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("grid_search_event_create_landmark"),
-                    variant = ThemedButtonVariant.OUTLINED,
+                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                        .testTag("grid_search_event_more_actions"),
                 ) {
-                    Text(stringResource(UiComponentsR.string.commerce_grid_search_create_landmark))
+                    Icon(
+                        imageVector = LinkpointIcons.Action.MoreVertical,
+                        contentDescription = stringResource(UiComponentsR.string.outfits_action_more),
+                    )
                 }
-            }
-            ThemedButton(
-                onClick = onSaveCalendar,
-                enabled = hasEventDraft && !isExportingCalendar,
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("grid_search_event_save_calendar"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Text(stringResource(ViewerResourceBridge.stringResByName("event_action_save_to_calendar", "Save to Calendar")))
-            }
-            ThemedButton(
-                onClick = onShowOnMap,
-                enabled = info.simName.isNotBlank(),
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("grid_search_event_show_on_map"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Text(stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_show_on_map", "Show on Map")))
-            }
-            if (ownerId != Messages.NULL_UUID) {
-                ThemedButton(
-                    onClick = onOpenHostProfile,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("grid_search_event_host_profile"),
-                    variant = ThemedButtonVariant.OUTLINED,
+                ThemedDropdownMenu(
+                    expanded = moreMenuExpanded,
+                    onDismissRequest = { moreMenuExpanded = false },
+                    modifier = Modifier.testTag("grid_search_event_more_menu"),
                 ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_host_profile", "Host Profile")))
+                    if (onCreateLandmark != null) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(UiComponentsR.string.commerce_grid_search_create_landmark)) },
+                            leadingIcon = {
+                                Icon(LinkpointIcons.World.LocationPlace, contentDescription = null, modifier = Modifier.size(18.dp))
+                            },
+                            enabled = isConnected && info.eventId > 0L,
+                            onClick = {
+                                moreMenuExpanded = false
+                                onCreateLandmark()
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_event_create_landmark"),
+                        )
+                    }
+                    ThemedDropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(
+                                    ViewerResourceBridge.stringResByName("event_action_save_to_calendar", "Save to Calendar"),
+                                ),
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(LinkpointIcons.World.Calendar, contentDescription = null, modifier = Modifier.size(18.dp))
+                        },
+                        enabled = hasEventDraft && !isExportingCalendar,
+                        onClick = {
+                            moreMenuExpanded = false
+                            onSaveCalendar()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("grid_search_event_save_calendar"),
+                    )
+                    ThemedDropdownMenuItem(
+                        text = {
+                            Text(
+                                stringResource(
+                                    ViewerResourceBridge.stringResByName("commerce_grid_search_show_on_map", "Show on Map"),
+                                ),
+                            )
+                        },
+                        leadingIcon = {
+                            Icon(LinkpointIcons.World.TargetCrosshair, contentDescription = null, modifier = Modifier.size(18.dp))
+                        },
+                        enabled = info.simName.isNotBlank(),
+                        onClick = {
+                            moreMenuExpanded = false
+                            onShowOnMap()
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("grid_search_event_show_on_map"),
+                    )
+                    if (ownerId != Messages.NULL_UUID) {
+                        ThemedDropdownMenuItem(
+                            text = {
+                                Text(
+                                    stringResource(
+                                        ViewerResourceBridge.stringResByName("commerce_grid_search_host_profile", "Host Profile"),
+                                    ),
+                                )
+                            },
+                            leadingIcon = {
+                                Icon(LinkpointIcons.Avatar.Profile, contentDescription = null, modifier = Modifier.size(18.dp))
+                            },
+                            onClick = {
+                                moreMenuExpanded = false
+                                onOpenHostProfile()
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("grid_search_event_host_profile"),
+                        )
+                    }
                 }
             }
         },

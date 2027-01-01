@@ -1,5 +1,6 @@
 package app.linkpoint.core.model
 
+import app.linkpoint.core.util.LocaleCollation
 import java.util.Locale
 import java.util.UUID
 
@@ -74,7 +75,7 @@ internal fun InventoryState.collectStarterOutfitEntriesHelper(
     }
 
     walk(starterRootId, inheritedCategoryName = null, depth = 0)
-    entries.sortBy { it.folder.name.lowercase(java.util.Locale.US) }
+    entries.sortWith(compareBy(LocaleCollation.stringComparator()) { it.folder.name })
     return starterRootId to entries
 }
 

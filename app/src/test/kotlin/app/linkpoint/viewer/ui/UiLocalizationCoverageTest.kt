@@ -4812,6 +4812,8 @@ class UiLocalizationCoverageTest {
     private fun scanListSorterViolations(
         repoRoot: File,
         roots: List<File>,
+        allowlistedFiles: Map<String, String> = emptyMap(),
+        matchedAllowlistedFiles: MutableSet<String>? = null,
     ): List<String> {
         val forbiddenPatterns = listOf(
             "String.CASE_INSENSITIVE_ORDER" to Regex("""\bString\.CASE_INSENSITIVE_ORDER\b"""),
@@ -4835,13 +4837,19 @@ class UiLocalizationCoverageTest {
             for ((ruleName, regex) in forbiddenPatterns) {
                 var match = regex.find(codeOnly)
                 while (match != null) {
-                    val offset = match.range.first
-                    var lineNumber = 1
-                    for (i in 0 until offset) {
-                        if (codeOnly[i] == '\n') lineNumber++
+                    if (allowlistedFiles[relative] != null) {
+                        if (matchedAllowlistedFiles != null) {
+                            matchedAllowlistedFiles += relative
+                        }
+                    } else {
+                        val offset = match.range.first
+                        var lineNumber = 1
+                        for (i in 0 until offset) {
+                            if (codeOnly[i] == '\n') lineNumber++
+                        }
+                        val snippet = match.value.trim().replace('\n', ' ')
+                        violations += "$relative:$lineNumber [$ruleName]: $snippet"
                     }
-                    val snippet = match.value.trim().replace('\n', ' ')
-                    violations += "$relative:$lineNumber [$ruleName]: $snippet"
                     match = match.next()
                 }
             }
@@ -4852,18 +4860,44 @@ class UiLocalizationCoverageTest {
     @Test
     fun viewerUiAndDataListSortersUseLocaleCollationWithoutRawCaseFolding() {
         val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val coreRoot = File(repoRoot, "core/src/main/kotlin")
+        assertTrue("Expected :core main Kotlin root to exist at ${coreRoot.absolutePath}", coreRoot.isDirectory)
         val scanRoots = UiSourceRootManifest.resolveUiDirs(repoRoot) +
             UiSourceRootManifest.resolveViewerDataDirs(repoRoot) +
-            UiSourceRootManifest.resolveViewerRoots(repoRoot)
+            UiSourceRootManifest.resolveViewerRoots(repoRoot) +
+            coreRoot
         assertTrue("Manifest scan roots must not be empty", scanRoots.isNotEmpty())
 
-        val violations = scanListSorterViolations(repoRoot, scanRoots)
+        // Strict, minimal allowlist keyed by repo-relative path with explicit rationale per file.
+        // Only deterministic serialization / archive wire-order sites belong here — all user-facing
+        // list sorters in viewer/ui, viewer/data, viewer, and :core must use LocaleCollation.
+        val allowlistedFiles = mapOf(
+            "core/src/main/kotlin/app/linkpoint/core/sim/LocalGridIarCodec.kt" to
+                "Deterministic IAR archive inspection/serialization ordering using Locale.ROOT",
+        )
+        allowlistedFiles.forEach { (file, rationale) ->
+            assertTrue("Allowlist entry '$file' must document a non-blank rationale", rationale.isNotBlank())
+        }
+        val matchedAllowlistedFiles = mutableSetOf<String>()
+
+        val violations = scanListSorterViolations(
+            repoRoot = repoRoot,
+            roots = scanRoots,
+            allowlistedFiles = allowlistedFiles,
+            matchedAllowlistedFiles = matchedAllowlistedFiles,
+        )
 
         assertTrue(
-            "Found raw UTF-16 / lowercase list sorters across manifest viewer/ui, viewer/data, and viewer roots. " +
+            "Found raw UTF-16 / lowercase list sorters across manifest viewer/ui, viewer/data, viewer, and :core roots. " +
                 "Use LocaleFormatters / LocaleCollation (Collator.SECONDARY) instead. " +
                 "Violations:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
+        )
+        val staleAllowlistEntries = (allowlistedFiles.keys - matchedAllowlistedFiles).sorted()
+        assertTrue(
+            "Remove stale entries from viewerUiAndDataListSortersUseLocaleCollationWithoutRawCaseFolding " +
+                "allowlist once migrated: $staleAllowlistEntries",
+            staleAllowlistEntries.isEmpty(),
         )
     }
 
@@ -5108,8 +5142,8 @@ class UiLocalizationCoverageTest {
             record("SsaoQuality.${it.name}.short", it.shortLabelRes)
         }
 
-        // All 7 built-in Quick Routines + all 20 built-in steps
-        assertEquals(7, BuiltInRoutines.ALL.size)
+        // All 10 built-in Quick Routines + all 30 built-in steps
+        assertEquals(10, BuiltInRoutines.ALL.size)
         var totalBuiltInSteps = 0
         for (routine in BuiltInRoutines.ALL) {
             val nameRes = LocalizedQuickRoutines.nameResOrNull(routine.id)
@@ -5128,7 +5162,7 @@ class UiLocalizationCoverageTest {
                 assertTrue("Expected non-zero builtInStepLabelResOrNull", byToolAndLabel!! != 0)
             }
         }
-        assertEquals(20, totalBuiltInSteps)
+        assertEquals(30, totalBuiltInSteps)
         assertNull(LocalizedQuickRoutines.nameResOrNull("custom_user_routine"))
         assertNull(LocalizedQuickRoutines.summaryResOrNull("custom_user_routine"))
         assertNull(LocalizedQuickRoutines.stepLabelResOrNull("custom_user_routine", 0))

@@ -1,6 +1,7 @@
 package app.linkpoint.core.model
 
 import app.linkpoint.core.lsl.LslPreprocessorDiagnostic
+import app.linkpoint.core.util.LocaleCollation
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -729,6 +730,7 @@ data class PaymentNotice(
     val simulatorMessage: String = "",
     val balanceAfter: Int? = null,
     val timestampMs: Long,
+    val categoryOverride: SpendCategory? = null,
 )
 
 /** Outcome of `ViewerSession.submitConfirmedPayment`. */
@@ -1581,6 +1583,7 @@ object TaskInventoryParser {
             }
         }
         if (inItem) flush()
-        return items.sortedWith(compareByDescending<TaskInventoryItem> { it.isScript }.thenBy { it.name.lowercase() })
+        val nameComparator = LocaleCollation.stringComparator()
+        return items.sortedWith(compareByDescending<TaskInventoryItem> { it.isScript }.thenBy(nameComparator) { it.name })
     }
 }

@@ -962,7 +962,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
                 }
                 localOneShotAnimationCoordinator.onLocalAnimationsUpdated(
                     sequencedAnims,
-                    sourcesUnambiguous = m.animationSourcesComplete && m.animationSources.isEmpty() &&
+                    packetValid = m.animationSourcesComplete &&
                         (m.animationSequences.isNotEmpty() || m.animations.isEmpty()),
                     packetCurrent = { sourceCircuit != null && circuit === sourceCircuit },
                 )
@@ -1040,7 +1040,15 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
 
         is Incoming.AttachedSound -> {
             if (isMuted(m.objectId, propertyFlag = MuteFlags.OBJECT_SOUNDS) || isMuted(m.ownerId, propertyFlag = MuteFlags.OBJECT_SOUNDS)) return
-            _soundEvents.tryEmit(app.linkpoint.core.audio.SoundEvent.Attached(m.soundId, m.objectId, m.gain.coerceIn(0f, 1f), m.flags))
+            _soundEvents.tryEmit(
+                app.linkpoint.core.audio.SoundEvent.Attached(
+                    soundId = m.soundId,
+                    objectId = m.objectId,
+                    gain = m.gain.coerceIn(0f, 1f),
+                    flags = m.flags,
+                    ownerId = m.ownerId.takeUnless { it == Messages.NULL_UUID },
+                ),
+            )
         }
 
         is Incoming.AttachedSoundGainChange -> {

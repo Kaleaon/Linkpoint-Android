@@ -403,50 +403,81 @@ class TonalBorderlessSurfaceContractTest {
             disabledContainerColor = Color.Transparent,
             disabledContentColor = Color(0x61EEEEEE),
         )
-        for (pack in LayoutPacks.ALL) {
-            val cs = buildLinkpointColorScheme(palette, pack)
-            val extra = buildLinkpointExtraColors(palette, pack)
-            val resolved = LookResolver.resolve(pack, cs, extra)
-            val enabledStyle = resolveThemedIconButtonContainerStyle(
-                look = resolved,
-                enabled = true,
-                activeContainer = true,
-                baseColors = transparentColors,
-                defaultColors = transparentColors,
-                hasCustomColors = false,
-                secondaryContainer = cs.secondaryContainer,
-                onSecondaryContainer = cs.onSecondaryContainer,
-                primary = cs.primary,
-            )
-            val disabledStyle = resolveThemedIconButtonContainerStyle(
-                look = resolved,
-                enabled = false,
-                activeContainer = true,
-                baseColors = transparentColors,
-                defaultColors = transparentColors,
-                hasCustomColors = false,
-                secondaryContainer = cs.secondaryContainer,
-                onSecondaryContainer = cs.onSecondaryContainer,
-                primary = cs.primary,
-            )
-
-            assertEquals("${pack.key} active icon button must fill with secondaryContainer", cs.secondaryContainer, enabledStyle.containerColor)
-            assertEquals("${pack.key} active icon button must use onSecondaryContainer", cs.onSecondaryContainer, enabledStyle.contentColor)
-            if (pack.look.card == CardStyle.TONAL) {
-                assertNull("${pack.key} enabled active icon button must omit border", enabledStyle.borderColor)
-                assertNull("${pack.key} disabled active icon button must omit border", disabledStyle.borderColor)
-            } else {
-                assertEquals("${pack.key} enabled active icon button must preserve primary border", cs.primary, enabledStyle.borderColor)
-                val expectedDisabledBorder = if (resolved.chromeProfile == ChromeProfile.BRUTALIST) {
-                    cs.primary
-                } else {
-                    cs.primary.copy(alpha = 0.38f)
-                }
-                assertEquals(
-                    "${pack.key} disabled active icon button must preserve expected primary border",
-                    expectedDisabledBorder,
-                    disabledStyle.borderColor,
+        for (highContrast in listOf(false, true)) {
+            val textFloor = ColorContrast.textFloor(highContrast)
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            for (pack in LayoutPacks.ALL) {
+                val tag = "${pack.key}(hc=$highContrast)"
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, highContrast = highContrast)
+                val resolved = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                val enabledStyle = resolveThemedIconButtonContainerStyle(
+                    look = resolved,
+                    enabled = true,
+                    activeContainer = true,
+                    baseColors = transparentColors,
+                    defaultColors = transparentColors,
+                    hasCustomColors = false,
+                    secondaryContainer = cs.secondaryContainer,
+                    onSecondaryContainer = cs.onSecondaryContainer,
+                    primary = cs.primary,
                 )
+                val disabledStyle = resolveThemedIconButtonContainerStyle(
+                    look = resolved,
+                    enabled = false,
+                    activeContainer = true,
+                    baseColors = transparentColors,
+                    defaultColors = transparentColors,
+                    hasCustomColors = false,
+                    secondaryContainer = cs.secondaryContainer,
+                    onSecondaryContainer = cs.onSecondaryContainer,
+                    primary = cs.primary,
+                )
+
+                assertEquals("$tag active icon button must fill with secondaryContainer", cs.secondaryContainer, enabledStyle.containerColor)
+                val opaqueActiveBg = if (enabledStyle.containerColor.alpha < 1f) {
+                    ColorContrast.compositeOver(enabledStyle.containerColor, resolved.cardContrastSurface)
+                } else {
+                    enabledStyle.containerColor.copy(alpha = 1f)
+                }
+                assertTrue(
+                    "$tag active icon button content must meet >= $textFloor:1 against active container",
+                    ColorContrast.contrastRatio(enabledStyle.contentColor, opaqueActiveBg) >= textFloor,
+                )
+                if (pack.look.card == CardStyle.TONAL && !highContrast) {
+                    assertNull("$tag enabled active icon button must omit border", enabledStyle.borderColor)
+                    assertNull("$tag disabled active icon button must omit border", disabledStyle.borderColor)
+                } else {
+                    val expectedCalibratedBorder = ColorContrast.resolveInteractiveBorderColor(
+                        borderColor = cs.primary,
+                        backgrounds = listOf(resolved.cardContrastSurface, resolved.panelSurface).distinct(),
+                        minRatio = chromeFloor,
+                        clampOpaque = true,
+                    )
+                    assertEquals(
+                        "$tag enabled active icon button must use calibrated primary border",
+                        expectedCalibratedBorder,
+                        enabledStyle.borderColor,
+                    )
+                    assertTrue(
+                        "$tag enabled active icon border must meet >= $chromeFloor:1 against cardContrastSurface",
+                        ColorContrast.contrastRatio(enabledStyle.borderColor!!, resolved.cardContrastSurface) >= chromeFloor,
+                    )
+                    assertTrue(
+                        "$tag enabled active icon border must meet >= $chromeFloor:1 against panelSurface",
+                        ColorContrast.contrastRatio(enabledStyle.borderColor!!, resolved.panelSurface) >= chromeFloor,
+                    )
+                    val expectedDisabledBorder = if (resolved.usesWireframeChromePolicy || highContrast) {
+                        expectedCalibratedBorder
+                    } else {
+                        expectedCalibratedBorder.copy(alpha = 0.38f)
+                    }
+                    assertEquals(
+                        "$tag disabled active icon button must preserve expected calibrated border",
+                        expectedDisabledBorder,
+                        disabledStyle.borderColor,
+                    )
+                }
             }
         }
     }
@@ -807,9 +838,9 @@ class TonalBorderlessSurfaceContractTest {
                 )
             } else {
                 assertNotNull("${pack.key} non-tonal floater geometry popover border must be preserved", floaterPopoverBorder)
-                if (resolved.surfaceTreatment == SurfaceTreatment.FROSTED) {
+                if (resolved.surfaceTreatment == SurfaceTreatment.FROSTED || resolved.surfaceTreatment == SurfaceTreatment.GLOSS) {
                     assertNull(
-                        "${pack.key} frosted floater geometry popover border must be null when glassEnabled = true",
+                        "${pack.key} frosted/gloss floater geometry popover border must be null when glassEnabled = true",
                         floaterPopoverGlassBorder,
                     )
                     val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
@@ -823,12 +854,12 @@ class TonalBorderlessSurfaceContractTest {
                         highContrast = true,
                     )
                     assertNotNull(
-                        "${pack.key} high-contrast frosted floater geometry popover border must remain non-null when glassEnabled = true",
+                        "${pack.key} high-contrast frosted/gloss floater geometry popover border must remain non-null when glassEnabled = true",
                         resolveFloaterGeometryPopoverBorder(hcResolved, glassEnabled = true),
                     )
                 } else {
                     assertNotNull(
-                        "${pack.key} non-frosted non-tonal floater geometry popover border must be preserved when glassEnabled = true",
+                        "${pack.key} non-frosted/non-gloss non-tonal floater geometry popover border must be preserved when glassEnabled = true",
                         floaterPopoverGlassBorder,
                     )
                 }
@@ -1145,6 +1176,7 @@ class TonalBorderlessSurfaceContractTest {
             for (tone in StatusBadgeTone.entries) {
                 val expectedColors = resolveThemedInlineStatusBannerColors(
                     tone = tone,
+                    look = resolved,
                     cs = cs,
                     lp = extra,
                 )
@@ -2387,8 +2419,12 @@ class TonalBorderlessSurfaceContractTest {
                         isDanger = true,
                     )
                     assertEquals(
-                        "$tag danger accordion header must preserve subtle error tint",
-                        cs.subtleContainerTint(ContainerTone.ERROR, highContrast = highContrast),
+                        "$tag danger accordion header must preserve subtle or wireframe error tint",
+                        cs.subtleContainerTint(
+                            ContainerTone.ERROR,
+                            highContrast = highContrast,
+                            brutalist = resolved.usesWireframeChromePolicy,
+                        ),
                         dangerHeaderBg,
                     )
                     assertEquals(

@@ -581,14 +581,14 @@ class ReportJunitTest(unittest.TestCase):
             self.assertIn("new_supported_op", out.getvalue())
 
     def test_report_junit_forwards_100ms_noise_floor_and_fails_multi_hundred_ms_regressions(self):
-        # Default MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS is 50.0ms (bounded by MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS).
+        # Default MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS is 150.0ms (bounded by MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS).
         self.assertAlmostEqual(
             report_junit.resolve_latency_noise_floor(
                 29.0, default_min_delta=250.0, min_delta_rel_cap=0.15
             ),
-            50.0,
+            report_junit.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
         )
-        # Explicit min_abs_floor is forwarded through the tools/opensim wrapper and bounded to 50.0ms.
+        # Explicit min_abs_floor is forwarded through the tools/opensim wrapper and bounded to MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS.
         self.assertAlmostEqual(
             report_junit.resolve_latency_noise_floor(
                 29.0, default_min_delta=250.0, min_delta_rel_cap=0.15, min_abs_floor=0.0
@@ -597,9 +597,9 @@ class ReportJunitTest(unittest.TestCase):
         )
         self.assertAlmostEqual(
             report_junit.resolve_latency_noise_floor(
-                29.0, default_min_delta=250.0, min_delta_rel_cap=0.15, min_abs_floor=100.0
+                29.0, default_min_delta=250.0, min_delta_rel_cap=0.15, min_abs_floor=200.0
             ),
-            50.0,
+            report_junit.MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
         )
         with tempfile.TemporaryDirectory() as tmp:
             results = os.path.join(tmp, "results")
@@ -628,14 +628,14 @@ class ReportJunitTest(unittest.TestCase):
             report_path = os.path.join(latency, "live.json")
             summary_path = os.path.join(tmp, "summary.md")
 
-            # 29ms -> 75ms (+46ms) login jitter is within the 50.0ms bounded noise floor -> PASS
+            # 29ms -> 136ms (+107ms) login jitter is within the 150.0ms bounded noise floor -> PASS
             with open(report_path, "w", encoding="utf-8") as f:
                 f.write(
                     '{\n'
                     '  "suite": "OpenSimLiveSessionTest",\n'
                     '  "testName": "eventQueueGetDeliversAndRecoversFromTransientError",\n'
                     '  "operations": [\n'
-                    '    {"name": "login", "elapsedMs": 75.0},\n'
+                    '    {"name": "login", "elapsedMs": 136.0},\n'
                     '    {"name": "asset_fetch", "elapsedMs": 540.0}\n'
                     '  ]\n'
                     '}\n'
@@ -656,7 +656,7 @@ class ReportJunitTest(unittest.TestCase):
                     '  "suite": "OpenSimLiveSessionTest",\n'
                     '  "testName": "eventQueueGetDeliversAndRecoversFromTransientError",\n'
                     '  "operations": [\n'
-                    '    {"name": "login", "elapsedMs": 75.0},\n'
+                    '    {"name": "login", "elapsedMs": 70.0},\n'
                     '    {"name": "asset_fetch", "elapsedMs": 1300.0}\n'
                     '  ]\n'
                     '}\n'

@@ -521,7 +521,10 @@ else:
                         rule["parameters"][flag] = True
                 result, _ = self._run_verify_effective(payload)
                 self.assertEqual(result.returncode, 1)
-                self.assertIn(f"pull_request.{flag} must be false", result.stderr)
+                self.assertIn(
+                    f"pull_request.{flag} must be false (live=true)",
+                    result.stderr,
+                )
                 self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
 
     def test_verify_effective_fails_when_pull_request_parameter_drifts(self) -> None:
@@ -555,7 +558,10 @@ else:
             "dismiss_stale_reviews_on_push",
             "required_review_thread_resolution",
         ):
-            self.assertIn(f"pull_request.{flag} must be false", result.stderr)
+            self.assertIn(
+                f"pull_request.{flag} must be false (live=nil)",
+                result.stderr,
+            )
         for key in (
             "required_approving_review_count",
             "require_last_push_approval",

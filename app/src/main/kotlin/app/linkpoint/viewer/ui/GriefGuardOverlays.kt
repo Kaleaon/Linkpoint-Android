@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -49,10 +48,11 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSectionHeaderRow
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -361,6 +361,9 @@ internal fun GriefGuardQuarantineTraySheet(
     onReportAbuse: (GriefGuardIncident) -> Unit,
     modifier: Modifier = Modifier,
     onUnblockAll: () -> Unit = {},
+    onClipToEvidenceLocker: (GriefGuardIncident) -> Unit = {},
+    onOpenEvidenceLocker: () -> Unit = {},
+    evidenceDossierCount: Int = 0,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -409,6 +412,30 @@ internal fun GriefGuardQuarantineTraySheet(
             )
         }
 
+        ThemedButton(
+            onClick = onOpenEvidenceLocker,
+            variant = ThemedButtonVariant.TONAL,
+            modifier = Modifier
+                .fillMaxWidth()
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("grief_guard_open_evidence_locker_button"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Status.ReportAbuse,
+                contentDescription = null,
+                modifier = Modifier.size(16.dp),
+            )
+            Text(
+                text = if (evidenceDossierCount > 0) {
+                    stringResource(R.string.evidence_locker_open_action_count, evidenceDossierCount)
+                } else {
+                    stringResource(R.string.evidence_locker_open_action)
+                },
+                style = MaterialTheme.typography.labelLarge,
+                modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
+            )
+        }
+
         ThemedSectionHeaderRow(
             title = stringResource(
                 R.string.world_grief_guard_incidents_header,
@@ -453,6 +480,7 @@ internal fun GriefGuardQuarantineTraySheet(
                         incident = incident,
                         onRestore = { onRestoreIncident(incident.targetId) },
                         onPromotePermanent = { onPromotePermanent(incident) },
+                        onClipToEvidenceLocker = { onClipToEvidenceLocker(incident) },
                         onReportAbuse = { onReportAbuse(incident) },
                     )
                 }
@@ -466,6 +494,7 @@ private fun GriefGuardIncidentCard(
     incident: GriefGuardIncident,
     onRestore: () -> Unit,
     onPromotePermanent: () -> Unit,
+    onClipToEvidenceLocker: () -> Unit,
     onReportAbuse: () -> Unit,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
@@ -553,6 +582,23 @@ private fun GriefGuardIncidentCard(
                     )
                     Text(
                         text = stringResource(R.string.world_grief_guard_action_blacklist),
+                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
+                    )
+                }
+                ThemedButton(
+                    onClick = onClipToEvidenceLocker,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("grief_guard_clip_evidence_${incident.id}"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Save,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                    )
+                    Text(
+                        text = stringResource(R.string.evidence_locker_clip_action),
                         modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
                     )
                 }
@@ -756,58 +802,34 @@ internal fun VisualComfortPresetSelector(
     onSelectMode: (VisualComfortMode) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointLook.current.densityTokens
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        containerColor = cs.surfaceContainer,
-        contentColor = cs.onSurface,
-        contentPadding = PaddingValues(density.compactSpacing),
-        modifier = modifier.testTag("visual_comfort_preset_selector"),
-    ) {
-        val contentCs = MaterialTheme.colorScheme
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-        ) {
-            val options = listOf(
-                Triple(VisualComfortMode.OFF, R.string.world_visual_comfort_preset_off, "visual_comfort_preset_off"),
-                Triple(VisualComfortMode.COMFORT, R.string.world_visual_comfort_preset_comfort, "visual_comfort_preset_comfort"),
-                Triple(VisualComfortMode.STRICT, R.string.world_visual_comfort_preset_strict, "visual_comfort_preset_strict"),
-            )
-            for ((mode, labelRes, tag) in options) {
-                val isSelected = selectedMode == mode
-                ThemedClickableSurface(
-                    onClick = { onSelectMode(mode) },
-                    color = if (isSelected) contentCs.secondaryContainer else contentCs.surfaceContainer,
-                    contentColor = if (isSelected) contentCs.primary else contentCs.onSurfaceVariant,
-                    borderColor = if (isSelected) contentCs.secondary else null,
-                    modifier = Modifier
-                        .weight(1f)
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .semantics {
-                            selected = isSelected
-                            this.role = Role.RadioButton
-                        }
-                        .testTag(tag),
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.Center,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = stringResource(labelRes),
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                }
-            }
-        }
-    }
+    val options = listOf(
+        ThemedSegmentedOption(
+            value = VisualComfortMode.OFF,
+            label = stringResource(R.string.world_visual_comfort_preset_off),
+            testTag = "visual_comfort_preset_off",
+        ),
+        ThemedSegmentedOption(
+            value = VisualComfortMode.COMFORT,
+            label = stringResource(R.string.world_visual_comfort_preset_comfort),
+            testTag = "visual_comfort_preset_comfort",
+        ),
+        ThemedSegmentedOption(
+            value = VisualComfortMode.STRICT,
+            label = stringResource(R.string.world_visual_comfort_preset_strict),
+            testTag = "visual_comfort_preset_strict",
+        ),
+    )
+    ThemedSegmentedSelector(
+        options = options,
+        selectedValue = selectedMode,
+        onSelect = onSelectMode,
+        modifier = modifier.fillMaxWidth(),
+        role = Role.RadioButton,
+        fillMaxWidth = true,
+        scrollable = false,
+        minTouchTargetHeight = 48.dp,
+        containerTestTag = "visual_comfort_preset_selector",
+    )
 }
 
 @Composable

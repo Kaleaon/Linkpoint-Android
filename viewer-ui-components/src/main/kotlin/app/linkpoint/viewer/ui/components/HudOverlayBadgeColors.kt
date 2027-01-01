@@ -49,7 +49,7 @@ fun resolveHudOverlayBadgeColors(
     colorScheme: ColorScheme,
     extra: LinkpointColors? = null,
     preferredContentColor: Color = colorScheme.onSurface,
-    preferredBorderColor: Color = colorScheme.outlineVariant,
+    preferredBorderColor: Color = look.wireframeInactiveBorderColor(colorScheme),
     containerTint: Color? = null,
     containerTintAlpha: Float = 0f,
     parentContainerColor: Color? = null,
