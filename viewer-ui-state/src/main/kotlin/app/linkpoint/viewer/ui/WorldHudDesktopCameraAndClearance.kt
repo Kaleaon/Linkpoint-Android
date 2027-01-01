@@ -328,12 +328,16 @@ fun computeTopBannerBounds(
     measuredBannerHeight: Dp = 0.dp,
     edgeMargin: Dp = 12.dp,
     minBannerHeight: Dp = HUD_MIN_TOP_BANNER_HEIGHT,
+    isRtl: Boolean = false,
 ): HudRect {
     val startMargin = maxOf(edgeMargin.value, topBannerLayout.startPaddingDp.value)
+    val endMargin = topBannerLayout.endPaddingDp.value
+    val leftMargin = if (isRtl) endMargin else startMargin
+    val rightMargin = if (isRtl) startMargin else endMargin
     val bannerWidth = topBannerLayout.maxWidthDp.value
-    val clearSpanEnd = (viewportWidthDp.value - topBannerLayout.endPaddingDp.value).coerceAtLeast(startMargin)
-    val clearSpanWidth = (clearSpanEnd - startMargin).coerceAtLeast(0f)
-    val bannerLeft = startMargin + ((clearSpanWidth - bannerWidth).coerceAtLeast(0f) * 0.5f)
+    val clearSpanEnd = (viewportWidthDp.value - rightMargin).coerceAtLeast(leftMargin)
+    val clearSpanWidth = (clearSpanEnd - leftMargin).coerceAtLeast(0f)
+    val bannerLeft = leftMargin + ((clearSpanWidth - bannerWidth).coerceAtLeast(0f) * 0.5f)
     val bannerTop = hudTopClearance.value
     val bannerHeight = maxOf(measuredBannerHeight, minBannerHeight).value
     return HudRect(
@@ -719,18 +723,18 @@ fun computeProtectedTopEndBounds(
     extraTopPadding: Dp,
     isRtl: Boolean = false,
 ): HudRect {
+    val safeViewportWidth = viewportWidthDp.value.coerceAtLeast(0f)
     val topEndWidthDp = measuredTopEndWidthDp.value.coerceAtLeast(HUD_MIN_TOP_END_WIDTH.value)
     val topEndHeightDp = measuredTopEndHeightDp.value.coerceAtLeast(48f)
     val topEndMargin = 8f + extraHorizontalPadding.value
     val topEndTop = 8f + extraTopPadding.value
     val (left, right) = if (isRtl) {
-        val safeViewportWidth = viewportWidthDp.value.coerceAtLeast(0f)
         val resolvedLeft = topEndMargin.coerceIn(0f, safeViewportWidth)
         val resolvedRight = (resolvedLeft + topEndWidthDp.coerceAtLeast(0f))
             .coerceAtMost(safeViewportWidth)
         resolvedLeft to resolvedRight
     } else {
-        val resolvedRight = viewportWidthDp.value - topEndMargin
+        val resolvedRight = (viewportWidthDp.value - topEndMargin).coerceAtLeast(0f)
         val resolvedLeft = (resolvedRight - topEndWidthDp).coerceAtLeast(0f)
         resolvedLeft to resolvedRight
     }

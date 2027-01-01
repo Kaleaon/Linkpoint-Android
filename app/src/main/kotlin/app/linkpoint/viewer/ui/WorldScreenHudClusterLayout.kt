@@ -49,6 +49,7 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
     sideToolbarRailObstacles: List<HudRect> = emptyList(),
     sideToolbarStartClearanceDp: Dp = 0.dp,
     sideToolbarEndClearanceDp: Dp = 0.dp,
+    isRtl: Boolean = false,
 ): WorldHudSlotLayout.Hud2dActiveLayoutSolution {
     val activeOrientation = Hud2dLayoutOrientation.fromViewport(
         viewportWidthDp = viewportWidthDp.value,
@@ -78,6 +79,7 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
         viewportHeightDp = viewportHeightDp.value,
         hudTopClearanceDp = hudTopClearance.value,
         measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
+        isRtl = isRtl,
     )?.let { fixedObstacles.add(it) }
     for (clusterId in Hud2dClusterId.entries) {
         val isClusterActive = when (clusterId) {
@@ -173,6 +175,7 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
                     voiceCaptionsBottomLayout = voiceCaptionsBottomLayout,
                     sideToolbarStartClearanceDp = sideToolbarStartClearanceDp.value,
                     sideToolbarEndClearanceDp = sideToolbarEndClearanceDp.value,
+                    isRtl = isRtl,
                 ),
             )
         }
@@ -189,6 +192,7 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
         fixedObstacles = fixedObstacles,
         sideToolbarStartClearanceDp = sideToolbarStartClearanceDp.value,
         sideToolbarEndClearanceDp = sideToolbarEndClearanceDp.value,
+        isRtl = isRtl,
     )
     val safeArea = WorldHudSlotLayout.compute2dSafeArea(
         viewportWidthDp = viewportWidthDp.value,
@@ -198,6 +202,7 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
         imeBottomInsetDp = imeBottomInsetDp.value,
         sideToolbarStartClearanceDp = sideToolbarStartClearanceDp.value,
         sideToolbarEndClearanceDp = sideToolbarEndClearanceDp.value,
+        isRtl = isRtl,
     )
     val previewContext = WorldHudSlotLayout.Hud2dDragPreviewContext(
         viewportWidthDp = viewportWidthDp.value,
@@ -211,6 +216,7 @@ internal fun WorldScreenState.solveActive2dClusterLayout(
         trailingDrawerClearanceDp = trailingDrawerClearance.value,
         imeBottomInsetDp = imeBottomInsetDp.value,
         fixedObstacles = fixedObstacles,
+        isRtl = isRtl,
     )
     return WorldHudSlotLayout.Hud2dActiveLayoutSolution(
         placements = placements,
