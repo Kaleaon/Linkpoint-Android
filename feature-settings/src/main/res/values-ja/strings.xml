@@ -976,6 +976,7 @@
     <string name="settings_local_region_status_hosting_lan">稼働中 · このWi-Fi・ローカルLAN上のゲストが参加可能</string>
     <string name="settings_local_region_status_idle">Linkpointのローカル単一リージョン・サンドボックスをホスト</string>
     <string name="settings_local_region_status_starting">単一リージョン・シミュレーターを起動中</string>
+    <string name="settings_lookat_last_chatter_button">最後の発言者を見る</string>
     <string name="settings_lovense_connected_no_toys">接続済み — ペアリングされたトイは報告されていません</string>
     <string name="settings_lovense_discover_toys">おもちゃを見る</string>
     <string name="settings_lovense_discovered_toys_header">発見されたおもちゃ(%1$d)</string>

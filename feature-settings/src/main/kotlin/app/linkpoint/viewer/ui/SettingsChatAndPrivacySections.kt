@@ -9,10 +9,14 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -21,6 +25,7 @@ import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -38,6 +43,7 @@ import app.linkpoint.viewer.setAntiSpamNewlineCap
 import app.linkpoint.viewer.setAntiSpamWindowSeconds
 import app.linkpoint.viewer.theme.ColorVisionMode
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -55,6 +61,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -634,8 +641,44 @@ fun SettingsLookAtPrivacySection(host: ViewerHost) {
     val showLookAtLines by host.showLookAtLines.collectAsStateWithLifecycle()
     val showSelectionBeam by host.showSelectionBeam.collectAsStateWithLifecycle()
     val privatePointAtTarget by host.privatePointAtTarget.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    var lookAtStatus by remember { mutableStateOf<String?>(null) }
 
     ThemedSectionTitle(stringResource(FeatureSettingsR.string.settings_privacy_lookat_section_title))
+    ThemedButton(
+        onClick = {
+            val result = focusCameraOnLastLocalChatter(host = host, context = context)
+            lookAtStatus = result.message
+        },
+        variant = ThemedButtonVariant.OUTLINED,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("settings_lookat_last_chatter_button"),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.World.FocusCamera,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(text = stringResource(FeatureSettingsR.string.settings_lookat_last_chatter_button))
+        }
+    }
+    lookAtStatus?.let { status ->
+        Text(
+            text = status,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier
+                .fillMaxWidth()
+                .linkpointPoliteStatus(status)
+                .testTag("settings_lookat_last_chatter_status"),
+        )
+    }
     ThemedSwitchRow(
         title = viewerStringResource("world_quick_prefs_pointat_show_beam_title", "Show selection beam"),
         summary = viewerStringResource("world_quick_prefs_pointat_show_beam_summary", "Display selection beams when editing objects"),

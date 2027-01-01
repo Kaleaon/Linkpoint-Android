@@ -564,6 +564,7 @@
     <string name="social_chat_emoji_recent_empty">Недавних эмодзи пока нет</string>
     <string name="social_chat_emoji_search_clear_cd">Очистить поиск эмодзи</string>
     <string name="social_chat_emoji_search_placeholder">Поиск эмодзи…</string>
+    <string name="social_chat_focus_camera">Навести камеру</string>
     <string name="social_chat_gesture_chip_cd">Вставить триггер жеста %1$s (%2$s)</string>
     <string name="social_chat_gesture_play_cd">Воспроизвести жест %1$s сейчас</string>
     <string name="social_chat_group_roster_block_personally">Заблокировать лично</string>
@@ -605,6 +606,7 @@
     <string name="social_chat_history_next_cd">Следующее отправленное сообщение</string>
     <string name="social_chat_history_recalling">Вызов отправленного сообщения</string>
     <string name="social_chat_logs_loading">Загрузка журналов чата…</string>
+    <string name="social_chat_look_at_last_chatter">Посмотреть на последнего собеседника</string>
     <string name="social_chat_mention_chip_cd">Упомянуть %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">Упомянуть %1$s, в %2$d метре от вас</item>

@@ -543,6 +543,7 @@
     <string name="social_chat_emoji_recent_empty">Nessuna emoji recente</string>
     <string name="social_chat_emoji_search_clear_cd">Cancella ricerca emoji</string>
     <string name="social_chat_emoji_search_placeholder">Cerca emoji…</string>
+    <string name="social_chat_focus_camera">Inquadra con la fotocamera</string>
     <string name="social_chat_gesture_chip_cd">Inserisci attivatore gesto %1$s (%2$s)</string>
     <string name="social_chat_gesture_play_cd">Riproduci subito il gesto %1$s</string>
     <string name="social_chat_group_roster_block_personally">Blocca personalmente</string>
@@ -582,6 +583,7 @@
     <string name="social_chat_history_next_cd">Messaggio inviato successivo</string>
     <string name="social_chat_history_recalling">Richiamo del messaggio inviato</string>
     <string name="social_chat_logs_loading">Caricamento dei registri chat…</string>
+    <string name="social_chat_look_at_last_chatter">Guarda l\'ultimo parlante</string>
     <string name="social_chat_mention_chip_cd">Menziona %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">Menziona %1$s, a %2$d metro di distanza</item>

@@ -3674,6 +3674,8 @@
     <string name="world_chat_status_landmark_created">Landmark creado</string>
     <string name="world_chat_status_landmark_created_named">Landmark \"%1$s\" creado</string>
     <string name="world_chat_status_looking_at">Mirando a %1$s</string>
+    <string name="world_chat_status_no_recent_chatter">No hay ningún hablante local reciente al que mirar</string>
+    <string name="world_chat_status_speaker_not_nearby">%1$s ya no está cerca</string>
     <string name="world_chat_status_teleport_altitude">Teletransportándose a la altitud %1$d m</string>
     <string name="world_chat_status_teleport_camera">Teletransportándose a la cámara (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_camera_redacted">Teletransportándose a la cámara</string>

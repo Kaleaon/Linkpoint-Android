@@ -606,6 +606,7 @@
     <string name="social_chat_emoji_recent_empty">لا توجد رموز تعبيرية مستخدمة مؤخرًا بعد</string>
     <string name="social_chat_emoji_search_clear_cd">مسح بحث الرموز التعبيرية</string>
     <string name="social_chat_emoji_search_placeholder">البحث عن رموز تعبيرية…</string>
+    <string name="social_chat_focus_camera">تركيز الكاميرا</string>
     <string name="social_chat_gesture_chip_cd">إدراج أمر الإيماءة %1$s (%2$s)</string>
     <string name="social_chat_gesture_play_cd">تشغيل الإيماءة %1$s الآن</string>
     <string name="social_chat_group_roster_block_personally">حظر شخصي</string>
@@ -651,6 +652,7 @@
     <string name="social_chat_history_next_cd">الرسالة المرسلة التالية</string>
     <string name="social_chat_history_recalling">استدعاء الرسالة المرسلة</string>
     <string name="social_chat_logs_loading">جارٍ تحميل سجلات الدردشة…</string>
+    <string name="social_chat_look_at_last_chatter">النظر إلى آخر متحدث</string>
     <string name="social_chat_mention_chip_cd">الإشارة إلى %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="zero">الإشارة إلى %1$s، على بُعد %2$d أمتار</item>

@@ -976,6 +976,7 @@
     <string name="settings_local_region_status_hosting_lan">실행 중 · 이 Wi-Fi 및 로컬 네트워크 방문자 참여 가능</string>
     <string name="settings_local_region_status_idle">Linkpoint 고정 단일 지역 로컬 샌드박스 호스팅</string>
     <string name="settings_local_region_status_starting">단일 지역 시뮬레이터 시작 중</string>
+    <string name="settings_lookat_last_chatter_button">마지막 발화자 보기</string>
     <string name="settings_lovense_connected_no_toys">연결됨 — 페어링된 토이가 보고되지 않음</string>
     <string name="settings_lovense_discover_toys">관련 상품</string>
     <string name="settings_lovense_discovered_toys_header">디스커버리 장난감 (%1$d)</string>

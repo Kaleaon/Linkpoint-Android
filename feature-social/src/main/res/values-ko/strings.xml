@@ -501,6 +501,7 @@
     <string name="social_chat_emoji_recent_empty">최근 사용한 이모지가 아직 없습니다</string>
     <string name="social_chat_emoji_search_clear_cd">이모지 검색 지우기</string>
     <string name="social_chat_emoji_search_placeholder">이모지 검색…</string>
+    <string name="social_chat_focus_camera">카메라 초점 맞추기</string>
     <string name="social_chat_gesture_chip_cd">제스처 트리거 %1$s (%2$s) 삽입</string>
     <string name="social_chat_gesture_play_cd">제스처 %1$s 지금 재생</string>
     <string name="social_chat_group_roster_block_personally">개인 차단</string>
@@ -536,6 +537,7 @@
     <string name="social_chat_history_next_cd">다음 보낸 메시지</string>
     <string name="social_chat_history_recalling">보낸 메시지 불러오는 중</string>
     <string name="social_chat_logs_loading">채팅 로그 불러오는 중…</string>
+    <string name="social_chat_look_at_last_chatter">마지막 발화자 보기</string>
     <string name="social_chat_mention_chip_cd">%1$s 멘션</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="other">%1$s 멘션, %2$d미터 거리</item>

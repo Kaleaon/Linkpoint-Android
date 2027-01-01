@@ -3810,6 +3810,8 @@
     <string name="world_chat_status_landmark_created">Метка создана</string>
     <string name="world_chat_status_landmark_created_named">Метка \"%1$s\" создана</string>
     <string name="world_chat_status_looking_at">Взгляд на %1$s</string>
+    <string name="world_chat_status_no_recent_chatter">Нет недавнего собеседника в локальном чате</string>
+    <string name="world_chat_status_speaker_not_nearby">%1$s больше не рядом</string>
     <string name="world_chat_status_teleport_altitude">Телепорт на высоту %1$d м</string>
     <string name="world_chat_status_teleport_camera">Телепорт к камере (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_camera_redacted">Телепорт к камере</string>

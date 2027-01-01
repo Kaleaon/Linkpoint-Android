@@ -976,6 +976,7 @@
     <string name="settings_local_region_status_hosting_lan">En cours · les visiteurs sur ce Wi-Fi/LAN peuvent rejoindre</string>
     <string name="settings_local_region_status_idle">Hébergez le bac à sable local mono-région Linkpoint</string>
     <string name="settings_local_region_status_starting">Démarrage du simulateur mono-région</string>
+    <string name="settings_lookat_last_chatter_button">Regarder le dernier interlocuteur</string>
     <string name="settings_lovense_connected_no_toys">Connecté — aucun jouet appairé signalé</string>
     <string name="settings_lovense_discover_toys">Découvrez les jouets</string>
     <string name="settings_lovense_discovered_toys_header">Jouets découverts (%1$d)</string>

@@ -3538,6 +3538,8 @@
     <string name="world_chat_status_landmark_created">Landmarke erstellt</string>
     <string name="world_chat_status_landmark_created_named">Landmarke \"%1$s\" erstellt</string>
     <string name="world_chat_status_looking_at">Blicke auf %1$s</string>
+    <string name="world_chat_status_no_recent_chatter">Kein aktueller lokaler Sprecher zum Ansehen</string>
+    <string name="world_chat_status_speaker_not_nearby">%1$s ist nicht mehr in der Nähe</string>
     <string name="world_chat_status_teleport_altitude">Teleportiere auf Höhe %1$d m</string>
     <string name="world_chat_status_teleport_camera">Teleportiere zur Kamera (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_camera_redacted">Teleportiere zur Kamera</string>

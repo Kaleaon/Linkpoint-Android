@@ -976,6 +976,7 @@
     <string name="settings_local_region_status_hosting_lan">قيد التشغيل · يمكن لزوار شبكة Wi-Fi والشبكة المحلية الانضمام</string>
     <string name="settings_local_region_status_idle">استضف بيئة التجربة المحلية ذات المنطقة الواحدة من Linkpoint</string>
     <string name="settings_local_region_status_starting">جارٍ تشغيل محاكي المنطقة الواحدة</string>
+    <string name="settings_lookat_last_chatter_button">النظر إلى آخر متحدث</string>
     <string name="settings_lovense_connected_no_toys">متصل — لم يتم الإبلاغ عن ألعاب مقترنة</string>
     <string name="settings_lovense_discover_toys">ألعاب سرية</string>
     <string name="settings_lovense_discovered_toys_header">ألعاب مكتشفة (%1$d)</string>

@@ -3674,6 +3674,8 @@
     <string name="world_chat_status_landmark_created">Repère créé</string>
     <string name="world_chat_status_landmark_created_named">Repère \"%1$s\" créé</string>
     <string name="world_chat_status_looking_at">Regard vers %1$s</string>
+    <string name="world_chat_status_no_recent_chatter">Aucun interlocuteur local récent à regarder</string>
+    <string name="world_chat_status_speaker_not_nearby">%1$s n\'est plus à proximité</string>
     <string name="world_chat_status_teleport_altitude">Téléportation à l’altitude %1$d m</string>
     <string name="world_chat_status_teleport_camera">Téléportation vers la caméra (%1$d, %2$d, %3$d)</string>
     <string name="world_chat_status_teleport_camera_redacted">Téléportation vers la caméra</string>

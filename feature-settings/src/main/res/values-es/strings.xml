@@ -976,6 +976,7 @@
     <string name="settings_local_region_status_hosting_lan">En ejecución · visitantes en esta Wi-Fi/LAN pueden unirse</string>
     <string name="settings_local_region_status_idle">Aloja el entorno local fijo de una región de Linkpoint</string>
     <string name="settings_local_region_status_starting">Iniciando el simulador de una sola región</string>
+    <string name="settings_lookat_last_chatter_button">Mirar al último hablante</string>
     <string name="settings_lovense_connected_no_toys">Conectado — no se informaron juguetes emparejados</string>
     <string name="settings_lovense_discover_toys">Descubre juguetes</string>
     <string name="settings_lovense_discovered_toys_header">Juguetes descubiertos (%1$d)</string>

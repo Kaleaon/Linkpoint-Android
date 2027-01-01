@@ -342,6 +342,25 @@ fun canSendImForMessage(
     msg.senderId != app.linkpoint.core.net.Messages.NULL_UUID &&
     msg.senderId != selfId
 
+fun canFocusCameraForMessage(
+    readOnly: Boolean,
+    hasFocusCameraHandler: Boolean,
+    msg: TranscriptMessage,
+    selfId: UUID?,
+    nearbyResidentIds: Set<UUID>,
+    rlvaAllowsLookup: Boolean = true,
+): Boolean = !readOnly &&
+    hasFocusCameraHandler &&
+    rlvaAllowsLookup &&
+    !msg.outgoing &&
+    !msg.isObject &&
+    !msg.isSystem &&
+    msg.mirroredReplyTarget == null &&
+    msg.senderId != null &&
+    msg.senderId != app.linkpoint.core.net.Messages.NULL_UUID &&
+    msg.senderId != selfId &&
+    msg.senderId in nearbyResidentIds
+
 fun openDirectImThread(
     host: ViewerHost,
     id: UUID,

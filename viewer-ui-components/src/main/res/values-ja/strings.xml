@@ -3402,6 +3402,8 @@
     <string name="world_chat_status_landmark_created">ランドマークを作成しました</string>
     <string name="world_chat_status_landmark_created_named">ランドマーク「%1$s」を作成しました</string>
     <string name="world_chat_status_looking_at">%1$s を見ています</string>
+    <string name="world_chat_status_no_recent_chatter">注視できる最近のローカルチャット発言者がいません</string>
+    <string name="world_chat_status_speaker_not_nearby">%1$s はもう近くにいません</string>
     <string name="world_chat_status_teleport_altitude">高度 %1$d m へテレポート中</string>
     <string name="world_chat_status_teleport_camera">カメラ (%1$d, %2$d, %3$d) へテレポート中</string>
     <string name="world_chat_status_teleport_camera_redacted">カメラへテレポート中</string>
