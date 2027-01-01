@@ -573,8 +573,23 @@ fun pbrMaterialsSummaryText(
     vulkanVersionLabel: String,
 ): String = when (summaryKey) {
     PbrMaterialsSummaryKey.VULKAN_BELOW_1_2 -> stringResource(UiComponentsR.string.settings_graphics_pbr_materials_summary_vulkan_below_1_2, vulkanVersionLabel)
+    PbrMaterialsSummaryKey.CONSTRAINED_TIER -> stringResource(UiComponentsR.string.settings_graphics_pbr_materials_summary_constrained)
     PbrMaterialsSummaryKey.ENABLED -> stringResource(UiComponentsR.string.settings_graphics_pbr_materials_summary_on)
     PbrMaterialsSummaryKey.DISABLED -> stringResource(UiComponentsR.string.settings_graphics_pbr_materials_summary_off)
+}
+
+@Composable
+fun avatarPbrSummaryText(summaryKey: AvatarPbrSummaryKey): String = when (summaryKey) {
+    AvatarPbrSummaryKey.VULKAN_BELOW_1_2 -> viewerStringResource(
+        "settings_graphics_avatar_pbr_mode_summary_vulkan_below_1_2",
+        "Auto-disabled on Vulkan drivers below 1.2 — avatar attachments use legacy Blinn-Phong materials.",
+    )
+
+    AvatarPbrSummaryKey.CONSTRAINED_TIER -> stringResource(UiComponentsR.string.settings_graphics_avatar_pbr_mode_summary_constrained)
+
+    AvatarPbrSummaryKey.SAFETY_CEILING -> stringResource(UiComponentsR.string.settings_graphics_avatar_pbr_mode_summary_ceiling)
+
+    AvatarPbrSummaryKey.AVAILABLE -> stringResource(UiComponentsR.string.settings_graphics_avatar_pbr_mode_summary)
 }
 
 @Composable

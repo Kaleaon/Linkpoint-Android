@@ -2557,6 +2557,7 @@
     <string name="settings_graphics_avatar_lod_tick_range">0.5x–4.0x</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Controls glTF 2.0 PBR materials on avatar attachments independently of world prims and terrain. Base Color skips normal, ORM, and emissive maps.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Device tier, thermal protection, or Battery Saver is currently disabling secondary PBR maps on avatars.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_constrained">Disabled on constrained devices — avatar attachments use legacy Blinn-Phong materials.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Dynamic resolution scaling requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamic sky image-based lighting (IBL) requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_gpu_skinning_active_filament">Rigged avatars &amp; Animesh skin on GPU via Filament\'s core prim materials</string>
@@ -2630,6 +2631,7 @@
     <string name="settings_graphics_max_texture_res_summary">Caps decoded world and avatar texture size (clamped to GPU hardware limits) to balance sharpness and memory</string>
     <string name="settings_graphics_max_texture_res_summary_constrained">Capped at %1$dpx on constrained devices to keep texture memory safe. Saved preference is preserved.</string>
     <string name="settings_graphics_max_texture_res_summary_hardware">Capped at %1$dpx by GPU hardware limits. Saved preference is preserved.</string>
+    <string name="settings_graphics_pbr_materials_summary_constrained">Disabled on constrained devices — using standard non-PBR materials and terrain</string>
     <string name="settings_graphics_pbr_materials_summary_off">Off — uses standard legacy diffuse materials and terrain</string>
     <string name="settings_graphics_pbr_materials_summary_on">Active — renders glTF 2.0 PBR materials and PBR terrain layers</string>
     <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">Auto-disabled on %1$s (requires Vulkan 1.2+) — using standard non-PBR materials and terrain</string>
