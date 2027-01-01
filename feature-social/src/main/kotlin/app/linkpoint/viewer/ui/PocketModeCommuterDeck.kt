@@ -219,7 +219,6 @@ fun PocketModeCommuterDeckContent(
     val buttonShape = look.tileShape
     var localPttHeld by remember { mutableStateOf(false) }
     val pttActive = isPttTransmitting || localPttHeld
-
     HingeSafeModalFrame(
         modifier = modifier,
         paneContentAlignment = Alignment.TopCenter,
@@ -266,7 +265,6 @@ fun PocketModeCommuterDeckContent(
                         modifier = Modifier.testTag("pocket_mode_data_badge"),
                     )
                 }
-
                 // 2. Parcel Audio Card
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
@@ -315,7 +313,11 @@ fun PocketModeCommuterDeckContent(
                                 },
                             )
                             val playPauseStateDesc = stringResource(
-                                if (isParcelAudioPlaying) FeatureSocialR.string.pocket_mode_parcel_audio_state_playing else FeatureSocialR.string.pocket_mode_parcel_audio_state_paused,
+                                if (isParcelAudioPlaying) {
+                                    FeatureSocialR.string.pocket_mode_parcel_audio_state_playing
+                                } else {
+                                    FeatureSocialR.string.pocket_mode_parcel_audio_state_paused
+                                },
                             )
                             ThemedSurface(
                                 checked = isParcelAudioPlaying,
@@ -347,7 +349,6 @@ fun PocketModeCommuterDeckContent(
                                     )
                                 }
                             }
-
                             val muteCd = stringResource(
                                 if (isParcelAudioMuted) {
                                     FeatureSocialR.string.pocket_mode_parcel_audio_unmute_cd
@@ -395,7 +396,6 @@ fun PocketModeCommuterDeckContent(
                         }
                     }
                 }
-
                 // 3. Spatial Voice & Push-to-Talk Card
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,

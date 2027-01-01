@@ -4,15 +4,15 @@ import java.io.File
 
 /**
  * Static guardrail scanner ensuring `ThemedSurface(..., useDefaultBorder = false)` calls across
- * all manifest UI modules declared in `tools/ci/ui_token_exemption_manifest.json` explicitly
- * declare their Brutalist border intent via `allowBorderlessInBrutalist = ...` or supply a
- * non-null `border` (or `borderColor`) argument.
+ * every UI module root declared in `tools/ci/ui_token_exemption_manifest.json` explicitly declare
+ * their Brutalist border intent via `allowBorderlessInBrutalist = ...` or supply a non-null
+ * `border` (or `borderColor`) argument.
  *
  * In Brutalist mode, `ThemedSurface` enforces a four-sided 1dp default border whenever `border`
  * is `null` and `allowBorderlessInBrutalist` is `false`, even when `useDefaultBorder = false`.
  * Docked bars with their own edge dividers and intentionally borderless rows must pass
- * `allowBorderlessInBrutalist = true`, while cards, tiles, and badges that rely on Brutalist's
- * 1dp outline must pass `allowBorderlessInBrutalist = false` explicitly.
+ * `allowBorderlessInBrutalist = true`, while cards, tiles, and badges that intentionally rely on
+ * Brutalist's 1dp default border must pass `allowBorderlessInBrutalist = false` explicitly.
  */
 object BrutalistBorderlessSurfaceScanner {
 
@@ -32,11 +32,17 @@ object BrutalistBorderlessSurfaceScanner {
     private val BORDER_ARG_REGEX = Regex("""^border\s*=\s*(.+)$""", RegexOption.DOT_MATCHES_ALL)
     private val BORDER_COLOR_ARG_REGEX = Regex("""^borderColor\s*=\s*(.+)$""", RegexOption.DOT_MATCHES_ALL)
 
-    fun resolveMainKotlinRoots(repoRoot: File = UiSourceRootManifest.resolveRepoRoot()): List<File> = UiSourceRootManifest.resolveMainKotlinRoots(repoRoot)
+    fun resolveMainKotlinRoots(
+        repoRoot: File = UiSourceRootManifest.resolveRepoRoot(),
+    ): List<File> = UiSourceRootManifest.resolveMainKotlinRoots(repoRoot)
 
     fun scanManifestUiModules(
         repoRoot: File = UiSourceRootManifest.resolveRepoRoot(),
     ): List<Violation> {
+        val mainRoots = resolveMainKotlinRoots(repoRoot)
+        check(mainRoots.isNotEmpty()) {
+            "Expected at least one main Kotlin root from ${UiSourceRootManifest.MANIFEST_REL_PATH} under ${repoRoot.absolutePath}"
+        }
         val violations = mutableListOf<Violation>()
         for ((repoRelativePath, file) in UiSourceRootManifest.listRepoRelativeMainKotlinFiles(repoRoot)) {
             violations += scanSource(repoRelativePath, file.readText())

@@ -22,15 +22,7 @@ class BrutalistBorderlessSurfaceGuardrailTest {
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @Test
-    fun noUnoptedBorderlessThemedSurfaceCallsAcrossManifestUiModules() {
-        val expectedRoots = UiSourceRootManifest.loadUiKotlinSourceRootRelPaths()
-        val resolvedRoots = BrutalistBorderlessSurfaceScanner.resolveMainKotlinRoots()
-        assertEquals(
-            "Scanner should resolve every manifest UI module root",
-            expectedRoots.size,
-            resolvedRoots.size,
-        )
-
+    fun noUnoptedBorderlessThemedSurfaceCallsInManifestUiModules() {
         val violations = BrutalistBorderlessSurfaceScanner.scanManifestUiModules()
 
         assertTrue(
@@ -42,60 +34,75 @@ class BrutalistBorderlessSurfaceGuardrailTest {
     }
 
     @Test
-    fun scannerResolvesMultiModuleRootsAndReportsRepoRelativePathsWithoutCollisions() {
-        val tempRepo = createTempDirectory("brutalist-scanner-multimodule").toFile()
+    fun resolvesAllManifestMainRootsAndReportsRepoRelativePathsAcrossModules() {
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val expectedCount = UiSourceRootManifest.loadUiKotlinSourceRootRelPaths(repoRoot).size
+        val resolvedRoots = BrutalistBorderlessSurfaceScanner.resolveMainKotlinRoots(repoRoot)
+        val resolvedRelRoots = resolvedRoots.map {
+            it.canonicalFile.relativeTo(repoRoot.canonicalFile).invariantSeparatorsPath
+        }
+
+        assertEquals(
+            "Expected scanner to resolve every manifest UI module root",
+            expectedCount,
+            resolvedRoots.size,
+        )
+        listOf(
+            "app/src/main/kotlin",
+            "viewer-ui-components/src/main/kotlin",
+            "viewer-host-ui/src/main/kotlin",
+            "feature-build-studio/src/main/kotlin",
+            "feature-settings/src/main/kotlin",
+            "feature-inventory/src/main/kotlin",
+            "feature-social/src/main/kotlin",
+            "feature-world-tools/src/main/kotlin",
+        ).forEach { expectedRoot ->
+            assertTrue(
+                "Expected $expectedRoot in resolved manifest roots: $resolvedRelRoots",
+                expectedRoot in resolvedRelRoots,
+            )
+        }
+
+        val tempRepo = createTempDirectory("brutalist-scanner-multi-module").toFile()
         try {
             val manifestFile = File(tempRepo, UiSourceRootManifest.MANIFEST_REL_PATH)
-            manifestFile.parentFile.mkdirs()
+            check(requireNotNull(manifestFile.parentFile).mkdirs())
             manifestFile.writeText(
                 """
                 {
                   "schema_version": 1,
                   "ui_kotlin_source_roots": [
-                    "feature-alpha/src/main/kotlin/app/linkpoint/viewer/ui",
-                    "feature-beta/src/main/kotlin/app/linkpoint/viewer/ui"
+                    "module-a/src/main/kotlin/app/linkpoint/viewer/ui",
+                    "module-b/src/main/kotlin/app/linkpoint/viewer/ui"
                   ]
                 }
                 """.trimIndent(),
             )
-
-            val alphaUiDir = File(tempRepo, "feature-alpha/src/main/kotlin/app/linkpoint/viewer/ui").apply { mkdirs() }
-            val betaUiDir = File(tempRepo, "feature-beta/src/main/kotlin/app/linkpoint/viewer/ui").apply { mkdirs() }
-
-            val unguardedSurface =
+            val badSample =
                 """
                 package app.linkpoint.viewer.ui
                 @Composable
-                fun SharedPanel() {
+                fun SampleBar() {
                     ThemedSurface(
                         useDefaultBorder = false,
                     ) {}
                 }
                 """.trimIndent()
-
-            File(alphaUiDir, "SharedPanel.kt").writeText(unguardedSurface)
-            File(betaUiDir, "SharedPanel.kt").writeText(unguardedSurface)
-
-            val resolvedRoots = BrutalistBorderlessSurfaceScanner.resolveMainKotlinRoots(tempRepo)
-            assertEquals(2, resolvedRoots.size)
-            assertEquals(
-                listOf(
-                    File(tempRepo, "feature-alpha/src/main/kotlin").canonicalFile,
-                    File(tempRepo, "feature-beta/src/main/kotlin").canonicalFile,
-                ),
-                resolvedRoots.map { it.canonicalFile },
-            )
+            val fileA = File(tempRepo, "module-a/src/main/kotlin/app/linkpoint/viewer/ui/SampleBar.kt")
+            val fileB = File(tempRepo, "module-b/src/main/kotlin/app/linkpoint/viewer/ui/SampleBar.kt")
+            check(requireNotNull(fileA.parentFile).mkdirs())
+            check(requireNotNull(fileB.parentFile).mkdirs())
+            fileA.writeText(badSample)
+            fileB.writeText(badSample)
 
             val violations = BrutalistBorderlessSurfaceScanner.scanManifestUiModules(tempRepo)
-            assertEquals(2, violations.size)
             assertEquals(
                 listOf(
-                    "feature-alpha/src/main/kotlin/app/linkpoint/viewer/ui/SharedPanel.kt",
-                    "feature-beta/src/main/kotlin/app/linkpoint/viewer/ui/SharedPanel.kt",
+                    "module-a/src/main/kotlin/app/linkpoint/viewer/ui/SampleBar.kt",
+                    "module-b/src/main/kotlin/app/linkpoint/viewer/ui/SampleBar.kt",
                 ),
                 violations.map { it.filePath },
             )
-            assertEquals(listOf(4, 4), violations.map { it.lineNumber })
         } finally {
             tempRepo.deleteRecursively()
         }

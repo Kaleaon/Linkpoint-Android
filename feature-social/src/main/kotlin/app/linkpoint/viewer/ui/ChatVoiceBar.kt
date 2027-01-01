@@ -277,7 +277,6 @@ fun ChatVoiceBar(
     val conferenceTarget by host.conferenceTarget.collectAsStateWithLifecycle()
     val groupTarget by host.groupTarget.collectAsStateWithLifecycle()
     val reducedMotion = rememberReducedMotionEnabled()
-
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val pack = LocalLinkpointLayout.current
@@ -289,7 +288,6 @@ fun ChatVoiceBar(
     val channelActionState by host.voiceActionCoordinator.channelState.collectAsStateWithLifecycle()
     val channelBusy = channelActionState.isBusy
     val busySwitchingLabel = stringResource(ViewerResourceBridge.stringResByName("voice_action_busy_switching", "Updating voice channel…"))
-
     fun joinSpatialIfIdle(listenOnlyJoin: Boolean) {
         if (!host.session.isConnected()) return
         if (listenOnlyJoin) {
@@ -688,6 +686,7 @@ fun ChatVoiceBar(
             }
         }
     }
+
     val musicIndicatorControl: @Composable () -> Unit = {
         if (showMusicIndicator) {
             val musicCd = stringResource(ViewerResourceBridge.stringResByName("shell_login_sound", "Sound"))
@@ -729,6 +728,7 @@ fun ChatVoiceBar(
             }
         }
     }
+
     ThemedSurface(
         role = ThemedSurfaceRole.PANEL,
         containerColor = cs.surfaceContainer,
