@@ -10,8 +10,11 @@ import app.linkpoint.viewer.world.shared.PackedSpecularResult
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import app.linkpoint.viewer.world.shared.SplitSpecularKey
 import app.linkpoint.viewer.world.shared.hasDisallowedTextureId
+import app.linkpoint.viewer.world.shared.referencesLocalTexture
+import app.linkpoint.viewer.world.shared.referencesSourceTexture
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.UUID
 
 /**
  * Per-renderer bounded LRU cache of OpenGL ES 3.0 synthetic `GL_SRGB8_ALPHA8` GPU textures
@@ -146,6 +149,20 @@ internal class GlesSplitSpecularCache(
     }
 
     fun peek(key: SplitSpecularKey): Entry? = lru.get(key)
+
+    /**
+     * Evicts all cached synthetic GL specular textures whose [SplitSpecularKey] references
+     * [sourceId] in either slot, invoking [onBeforeDestroyTexture], removing from
+     * [anisotropicEligibleGlIds], and deleting each GL texture. Must be called on the GL thread
+     * with a current EGL context.
+     */
+    fun evictBySourceTextureId(sourceId: UUID): Int = lru.evictWhere { it.referencesSourceTexture(sourceId) }
+
+    /**
+     * Evicts all cached synthetic GL specular textures referencing any synthetic Local Texture
+     * UUID. Must be called on the GL thread with a current EGL context.
+     */
+    fun evictLocalTextures(): Int = lru.evictWhere { it.referencesLocalTexture() }
 
     /** Updates entry and byte limits and immediately evicts eldest GL textures exceeding the new budget. */
     fun resize(newMaxEntries: Int, newMaxBytes: Long) {

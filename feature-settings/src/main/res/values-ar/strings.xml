@@ -384,7 +384,7 @@
     <string name="settings_background_exact_alarm_title">التنبيهات والتذكيرات</string>
     <string name="settings_background_exact_alarm_unavailable">تعذر فتح إعدادات التنبيهات والتذكيرات تلقائيًا. افتح إعدادات Android وانتقل إلى التطبيقات واختر Linkpoint واسمح بالتنبيهات والتذكيرات.</string>
     <string name="settings_background_keep_wifi_on_summary_off">متوقف — يتيح لنظام Android إيقاف Wi-Fi مؤقتاً عند الخمول لتوفير البطارية</string>
-    <string name="settings_background_keep_wifi_on_summary_on">عامل - يمسك بقفل منخفض التردد وي-فاي بينما يسجل في خفض قطرات المعلومات الأساسية</string>
+    <string name="settings_background_keep_wifi_on_summary_on">نشط — يحتفظ بقفل Wi-Fi منخفض الكمون أثناء النشاط أو المكالمات الصوتية أو إعادة الاتصال، ويحرره عند الخمول في الخلفية</string>
     <string name="settings_background_keep_wifi_on_title">إبقاء Wi-Fi نشطًا أثناء الاتصال</string>
     <string name="settings_backup_auto_backup_summary">تضمين تفضيلات العارض غير السرية في النسخ الاحتياطي التلقائي المشفر لنظام Android ونقل الأجهزة. قم بإيقافه لإبقاء الإعدادات محلية مع الاحتفاظ بالتصدير اليدوي.</string>
     <string name="settings_backup_auto_backup_title">النسخ الاحتياطي التلقائي لإعدادات Android</string>
@@ -936,7 +936,7 @@
     <string name="settings_guest_handoff_status_active">وضع الضيف نشط الآن.</string>
     <string name="settings_guest_handoff_status_exited">تم إلغاء قفل وضع الضيف.</string>
     <string name="settings_guest_handoff_subtitle_active">وضع الضيف نشط</string>
-    <string name="settings_guest_handoff_summary">سلّم جهازك لشخص آخر للاستكشاف ثلاثي الأبعاد للقراءة فقط. يثبّت درع الخصوصية، ويخفي التبويبات الخاصة، ويحظر الدردشة والرسائل والمخزون والانتقال وجميع مدفوعات L$، ويتطلب التحقق البيومتري أو قفل الشاشة للخروج.</string>
+    <string name="settings_guest_handoff_summary">سلّم جهازك لشخص آخر للاستكشاف ثلاثي الأبعاد للقراءة فقط. يثبّت درع الخصوصية، ويخفي التبويبات الخاصة، ويحظر الدردشة والرسائل والمخزون والانتقال وجميع مدفوعات ⁦L$⁩، ويتطلب التحقق البيومتري أو قفل الشاشة للخروج.</string>
     <string name="settings_guest_handoff_title">وضع تسليم الضيف</string>
     <string name="settings_guest_handoff_unavailable_notice">يتطلب وضع تسليم الضيف بصمة إصبع أو فتح بالوجه أو قفل شاشة في إعدادات Android.</string>
     <string name="settings_guest_handoff_unlock_button">إلغاء قفل وضع الضيف</string>
@@ -1010,7 +1010,7 @@
     <string name="settings_lovense_sending_pulse">جارٍ إرسال نبضة اختبار…</string>
     <string name="settings_lovense_subtitle_disabled">المعاقون (الدخل)</string>
     <string name="settings_lovense_subtitle_enabled">مُفعّل · %1$s · الحد %2$d/20</string>
-    <string name="settings_lovense_subtitle_paused">توقف عن العمل</string>
+    <string name="settings_lovense_subtitle_paused">متوقف مؤقتاً · الإيقاف الطارئ نشط</string>
     <string name="settings_lovense_test_pulse">النبض الاختباري</string>
     <string name="settings_lovense_test_pulse_failed">فشل نبض الاختبار: %1$s</string>
     <string name="settings_lovense_test_pulse_sent">تم إرسال نبض الاختبار!</string>

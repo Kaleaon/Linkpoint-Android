@@ -539,7 +539,7 @@ fun ModalSoftKeyBar(
     bookLeadingPaneWidthDpOverride: Dp? = null,
 ) {
     val keypadActive = LocalKeypadMode.current.isKeypadActive
-    val imeVisible = rememberImeVisible()
+    val imeVisible = rememberEffectiveImeVisible()
     if (keypadActive && !imeVisible) {
         SoftKeyBar(
             modifier = modifier,

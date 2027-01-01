@@ -122,7 +122,7 @@ fun PocketModeHeaderPill(
             Row(
                 modifier = Modifier.padding(
                     horizontal = if (compact) look.densityTokens.textButtonHorizontalPadding else look.densityTokens.cardPadding,
-                    vertical = 7.dp,
+                    vertical = LocalLinkpointDensity.current.menuItemVerticalPadding,
                 ),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
@@ -323,7 +323,7 @@ fun PocketModeCommuterDeckContent(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 4.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.Top,
                 ) {

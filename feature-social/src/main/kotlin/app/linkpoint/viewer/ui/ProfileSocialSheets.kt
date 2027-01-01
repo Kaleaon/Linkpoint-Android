@@ -47,13 +47,16 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.audioSelectable
@@ -78,9 +81,10 @@ fun filterInvitableGroups(
 }
 
 /**
- * Shared friend permission toggles (`ONLINE`, `MAP`, `MODIFY`) reused by both
- * the Friends detail sheet (`PeopleScreens.kt`) and resident profile Friend Controls
- * (`ProfileExtrasDialog.kt`).
+ * Shared friend permission controls (`ONLINE`, `MAP`, `MODIFY`) reused by both
+ * the Friends detail sheet (`FriendDetailSheet.kt`) and resident profile Friend Controls
+ * (`ProfileSocialSheets.kt`). Displays outgoing `rightsGiven` switches under "Granted by you"
+ * and read-only received `rightsHas` status badges under "Granted to you".
  */
 @Composable
 fun FriendPermissionsSection(
@@ -88,21 +92,48 @@ fun FriendPermissionsSection(
     enabled: Boolean,
     onToggleRight: (Int) -> Unit,
     modifier: Modifier = Modifier,
+    residentDisplayName: String? = friend.name,
+    showReceivedSubtitle: Boolean = true,
     onlineSwitchTestTag: String = "friend_right_online_${friend.id}",
     mapSwitchTestTag: String = "friend_right_map_${friend.id}",
     modifySwitchTestTag: String = "friend_right_modify_${friend.id}",
+    receivedSectionTestTag: String = "friend_rights_received_${friend.id}",
+    receivedOnlineBadgeTestTag: String = "friend_right_has_online_${friend.id}",
+    receivedMapBadgeTestTag: String = "friend_right_has_map_${friend.id}",
+    receivedModifyBadgeTestTag: String = "friend_right_has_modify_${friend.id}",
+    receivedNoneTestTag: String = "friend_rights_received_none_${friend.id}",
 ) {
     val onlineGranted = (friend.rightsGiven and FriendRights.ONLINE) != 0
     val mapGranted = (friend.rightsGiven and FriendRights.MAP) != 0
     val modifyGranted = (friend.rightsGiven and FriendRights.MODIFY) != 0
 
+    val hasOnline = (friend.rightsHas and FriendRights.ONLINE) != 0
+    val hasMap = (friend.rightsHas and FriendRights.MAP) != 0
+    val hasModify = (friend.rightsHas and FriendRights.MODIFY) != 0
+    val hasAnyReceivedRight = hasOnline || hasMap || hasModify
+
+    val seeOnlineLabel = stringResource(ViewerResourceBridge.stringResByName("social_people_see_online", "See Online"))
+    val mapLocationLabel = stringResource(ViewerResourceBridge.stringResByName("social_people_map_location", "Map Location"))
+    val modifyObjectsLabel = stringResource(ViewerResourceBridge.stringResByName("social_people_modify_objects", "Modify Objects"))
+    val resolvedFriendName = residentDisplayName?.takeIf { it.isNotBlank() }
+        ?: stringResource(FeatureSocialR.string.social_people_this_resident_fallback)
+    val receivedGrantedState = stringResource(FeatureSocialR.string.social_people_permissions_granted_to_you)
+    val receivedNotGrantedState = stringResource(FeatureSocialR.string.social_people_permissions_not_granted_to_you)
+    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
     ) {
         ThemedSectionTitle(title = stringResource(FeatureSocialR.string.social_people_permissions))
+        Text(
+            text = stringResource(FeatureSocialR.string.social_people_permissions_granted_by_you),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant,
+        )
         ThemedSwitchRow(
-            title = stringResource(ViewerResourceBridge.stringResByName("social_people_see_online", "See Online")),
+            title = seeOnlineLabel,
             checked = onlineGranted,
             enabled = enabled,
             onCheckedChange = { onToggleRight(friend.rightsGiven xor FriendRights.ONLINE) },
@@ -111,7 +142,7 @@ fun FriendPermissionsSection(
                 .testTag(onlineSwitchTestTag),
         )
         ThemedSwitchRow(
-            title = stringResource(ViewerResourceBridge.stringResByName("social_people_map_location", "Map Location")),
+            title = mapLocationLabel,
             checked = mapGranted,
             enabled = enabled,
             onCheckedChange = { onToggleRight(friend.rightsGiven xor FriendRights.MAP) },
@@ -120,7 +151,7 @@ fun FriendPermissionsSection(
                 .testTag(mapSwitchTestTag),
         )
         ThemedSwitchRow(
-            title = stringResource(ViewerResourceBridge.stringResByName("social_people_modify_objects", "Modify Objects")),
+            title = modifyObjectsLabel,
             checked = modifyGranted,
             enabled = enabled,
             onCheckedChange = { onToggleRight(friend.rightsGiven xor FriendRights.MODIFY) },
@@ -128,6 +159,86 @@ fun FriendPermissionsSection(
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag(modifySwitchTestTag),
         )
+
+        ThemedHorizontalDivider()
+
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag(receivedSectionTestTag),
+            verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+        ) {
+            if (showReceivedSubtitle) {
+                Text(
+                    text = stringResource(FeatureSocialR.string.social_people_permissions_granted_to_you),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                )
+                if (hasAnyReceivedRight) {
+                    Text(
+                        text = stringResource(
+                            FeatureSocialR.string.social_people_permissions_received_from,
+                            resolvedFriendName,
+                        ),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                    )
+                } else {
+                    Text(
+                        text = stringResource(FeatureSocialR.string.social_people_permissions_none_granted),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = cs.onSurfaceVariant,
+                        modifier = Modifier.testTag(receivedNoneTestTag),
+                    )
+                }
+            } else {
+                ThemedFlowActionRow(
+                    horizontalSpacing = look.densityTokens.listSpacing,
+                    verticalSpacing = look.densityTokens.microSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = stringResource(FeatureSocialR.string.social_people_permissions_granted_to_you),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = cs.onSurfaceVariant,
+                    )
+                    if (!hasAnyReceivedRight) {
+                        Text(
+                            text = stringResource(FeatureSocialR.string.social_people_permissions_none_granted),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                            modifier = Modifier.testTag(receivedNoneTestTag),
+                        )
+                    }
+                }
+            }
+            ThemedFlowActionRow(
+                horizontalSpacing = look.densityTokens.listSpacing,
+                verticalSpacing = look.densityTokens.microSpacing,
+            ) {
+                ThemedStatusBadge(
+                    label = seeOnlineLabel,
+                    icon = if (hasOnline) LinkpointIcons.Status.Confirm else LinkpointIcons.System.Locked,
+                    tone = if (hasOnline) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
+                    stateDescriptionText = if (hasOnline) receivedGrantedState else receivedNotGrantedState,
+                    modifier = Modifier.testTag(receivedOnlineBadgeTestTag),
+                )
+                ThemedStatusBadge(
+                    label = mapLocationLabel,
+                    icon = if (hasMap) LinkpointIcons.Status.Confirm else LinkpointIcons.System.Locked,
+                    tone = if (hasMap) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
+                    stateDescriptionText = if (hasMap) receivedGrantedState else receivedNotGrantedState,
+                    modifier = Modifier.testTag(receivedMapBadgeTestTag),
+                )
+                ThemedStatusBadge(
+                    label = modifyObjectsLabel,
+                    icon = if (hasModify) LinkpointIcons.Status.Confirm else LinkpointIcons.System.Locked,
+                    tone = if (hasModify) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
+                    stateDescriptionText = if (hasModify) receivedGrantedState else receivedNotGrantedState,
+                    modifier = Modifier.testTag(receivedModifyBadgeTestTag),
+                )
+            }
+        }
     }
 }
 
@@ -239,6 +350,8 @@ fun ProfileFriendControlsDialog(
             FriendPermissionsSection(
                 friend = friend,
                 enabled = canMutate,
+                residentDisplayName = residentName,
+                showReceivedSubtitle = false,
                 onToggleRight = { updatedMask ->
                     val res = runCatching { host.session.grantFriendRights(friend.id, updatedMask) }
                     if (res.isSuccess) {
@@ -262,6 +375,11 @@ fun ProfileFriendControlsDialog(
                 onlineSwitchTestTag = "profile_friend_right_online_${friend.id}",
                 mapSwitchTestTag = "profile_friend_right_map_${friend.id}",
                 modifySwitchTestTag = "profile_friend_right_modify_${friend.id}",
+                receivedSectionTestTag = "profile_friend_rights_received_${friend.id}",
+                receivedOnlineBadgeTestTag = "profile_friend_right_has_online_${friend.id}",
+                receivedMapBadgeTestTag = "profile_friend_right_has_map_${friend.id}",
+                receivedModifyBadgeTestTag = "profile_friend_right_has_modify_${friend.id}",
+                receivedNoneTestTag = "profile_friend_rights_received_none_${friend.id}",
             )
 
             ThemedHorizontalDivider()
@@ -276,7 +394,7 @@ fun ProfileFriendControlsDialog(
                     .testTag("profile_remove_friend_btn"),
             ) {
                 Icon(LinkpointIcons.Avatar.RemoveBlock, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(ViewerResourceBridge.stringResByName("social_people_remove_friend", "Remove Friend")))
             }
         }
@@ -515,7 +633,7 @@ fun InviteResidentToGroupDialog(
                                         .testTag("profile_group_invite_role_btn"),
                                 ) {
                                     Text(selectedRoleLabel)
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                     Icon(
                                         imageVector = LinkpointIcons.Nav.ArrowDropDown,
                                         contentDescription = null,

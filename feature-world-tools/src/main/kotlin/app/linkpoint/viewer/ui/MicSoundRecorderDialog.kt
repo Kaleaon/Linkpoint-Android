@@ -51,6 +51,7 @@ import app.linkpoint.viewer.audio.AppAudioFocusCoordinator
 import app.linkpoint.viewer.audio.SystemAudioPolicyGate
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
@@ -810,11 +811,11 @@ fun MicSoundRecorderDialog(
                             variant = CrystalLoaderVariant.Inline,
                             modifier = Modifier.testTag("mic_record_use_busy"),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(FeatureWorldToolsR.string.upload_mic_encoding))
                     } else {
                         Icon(LinkpointIcons.Status.Confirm, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(FeatureWorldToolsR.string.upload_mic_use_clip))
                     }
                 }
@@ -1038,7 +1039,7 @@ private fun MicSoundRecorderDialogContent(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(
                         stringResource(
                             when {
@@ -1067,7 +1068,7 @@ private fun MicSoundRecorderDialogContent(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             stringResource(
                                 if (isPlaying) FeatureWorldToolsR.string.upload_mic_stop_play else FeatureWorldToolsR.string.upload_mic_play,

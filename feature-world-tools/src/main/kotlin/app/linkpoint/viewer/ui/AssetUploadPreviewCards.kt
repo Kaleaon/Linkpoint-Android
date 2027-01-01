@@ -246,7 +246,7 @@ fun ColladaToGltfPipelineCard(
                         .testTag("collada_convert_now_btn"),
                 ) {
                     Icon(LinkpointIcons.Action.Transform, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(FeatureWorldToolsR.string.commerce_asset_upload_preview_c_convert_dae_gltf_2_0))
                 }
             }
@@ -335,7 +335,7 @@ fun ColladaToGltfPipelineCard(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(FeatureWorldToolsR.string.ar_inspector_launch_mesh_upload))
                     }
                 }
@@ -385,7 +385,7 @@ fun ColladaToGltfPipelineCard(
                         variant = ThemedButtonVariant.TEXT,
                     ) {
                         Icon(LinkpointIcons.Action.CodeScript, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             if (showGltfJson) {
                                 stringResource(FeatureWorldToolsR.string.commerce_upload_hide_gltf_json)
@@ -534,7 +534,7 @@ private fun PipelineStepPill(
         ),
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
         ) {
@@ -1232,7 +1232,7 @@ fun ServerFeeQuoteTray(
                                 .testTag("quote_refresh_balance_btn"),
                         ) {
                             Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(stringResource(FeatureWorldToolsR.string.commerce_upload_refresh_balance))
                         }
                     },
@@ -1253,7 +1253,7 @@ fun ServerFeeQuoteTray(
                         .testTag("upload_request_quote_btn"),
                 ) {
                     Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(
                         if (quote != null) {
                             stringResource(FeatureWorldToolsR.string.commerce_upload_recalculate_quote)

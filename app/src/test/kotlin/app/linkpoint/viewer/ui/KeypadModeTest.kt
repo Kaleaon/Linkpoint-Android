@@ -34,6 +34,7 @@ class KeypadModeTest {
         assertTrue(state.isKeypadActive)
     }
 
+    @Suppress("DEPRECATION")
     @Test
     fun detectKeypadHardwareReturnsFalseForDpadOnTouchscreenDevices() {
         val touchWithDpadAndNoKeys = detectKeypadHardware(
@@ -60,7 +61,31 @@ class KeypadModeTest {
         assertFalse(touchWithDpadAndQwerty.hardwareDetected)
         assertFalse(touchWithDpadAndQwerty.isKeypadActive)
 
-        // D-pad without a finger touchscreen still activates hardware keypad mode.
+        val stylusWithDpadAndNoKeys = detectKeypadHardware(
+            touchscreen = Configuration.TOUCHSCREEN_STYLUS,
+            navigation = Configuration.NAVIGATION_DPAD,
+            keyboard = Configuration.KEYBOARD_NOKEYS,
+        )
+        assertFalse(stylusWithDpadAndNoKeys.hasNoTouchscreen)
+        assertTrue(stylusWithDpadAndNoKeys.hasDpadNavigation)
+        assertFalse(stylusWithDpadAndNoKeys.has12KeyKeyboard)
+        assertTrue(stylusWithDpadAndNoKeys.hasTouchscreen)
+        assertFalse(stylusWithDpadAndNoKeys.hardwareDetected)
+        assertFalse(stylusWithDpadAndNoKeys.isKeypadActive)
+
+        val stylusWithDpadAndQwerty = detectKeypadHardware(
+            touchscreen = Configuration.TOUCHSCREEN_STYLUS,
+            navigation = Configuration.NAVIGATION_DPAD,
+            keyboard = Configuration.KEYBOARD_QWERTY,
+        )
+        assertFalse(stylusWithDpadAndQwerty.hasNoTouchscreen)
+        assertTrue(stylusWithDpadAndQwerty.hasDpadNavigation)
+        assertFalse(stylusWithDpadAndQwerty.has12KeyKeyboard)
+        assertTrue(stylusWithDpadAndQwerty.hasTouchscreen)
+        assertFalse(stylusWithDpadAndQwerty.hardwareDetected)
+        assertFalse(stylusWithDpadAndQwerty.isKeypadActive)
+
+        // D-pad without a finger or stylus touchscreen still activates hardware keypad mode.
         val nonTouchDpad = detectKeypadHardware(
             touchscreen = Configuration.TOUCHSCREEN_UNDEFINED,
             navigation = Configuration.NAVIGATION_DPAD,
@@ -72,6 +97,7 @@ class KeypadModeTest {
         assertTrue(nonTouchDpad.isKeypadActive)
     }
 
+    @Suppress("DEPRECATION")
     @Test
     fun detectKeypadHardwareReturnsTrueFor12KeyKeyboard() {
         val state = detectKeypadHardware(
@@ -93,6 +119,16 @@ class KeypadModeTest {
         assertTrue(flipWithDpadAnd12Key.has12KeyKeyboard)
         assertTrue(flipWithDpadAnd12Key.hardwareDetected)
         assertTrue(flipWithDpadAnd12Key.isKeypadActive)
+
+        val stylusWithDpadAnd12Key = detectKeypadHardware(
+            touchscreen = Configuration.TOUCHSCREEN_STYLUS,
+            navigation = Configuration.NAVIGATION_DPAD,
+            keyboard = Configuration.KEYBOARD_12KEY,
+        )
+        assertTrue(stylusWithDpadAnd12Key.hasTouchscreen)
+        assertTrue(stylusWithDpadAnd12Key.has12KeyKeyboard)
+        assertTrue(stylusWithDpadAnd12Key.hardwareDetected)
+        assertTrue(stylusWithDpadAnd12Key.isKeypadActive)
     }
 
     @Test

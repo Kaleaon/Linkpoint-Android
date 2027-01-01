@@ -22,6 +22,7 @@ import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -51,6 +52,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -1379,7 +1381,7 @@ private fun LslScriptEditorCodePane(
                         Icon(
                             imageVector = LinkpointIcons.Action.Refresh,
                             contentDescription = null,
-                            modifier = Modifier.padding(end = 6.dp),
+                            modifier = Modifier.padding(end = LocalLinkpointDensity.current.compactSpacing),
                         )
                         Text(stringResource(R.string.world_lsl_script_editor_retry))
                     }
@@ -1445,6 +1447,10 @@ private fun LslScriptEditorCodePane(
                                 color = frostedCs.onSurface,
                             ),
                             cursorBrush = SolidColor(frostedCs.primary),
+                            keyboardOptions = KeyboardOptions(
+                                capitalization = KeyboardCapitalization.None,
+                                autoCorrectEnabled = false,
+                            ),
                             visualTransformation = lslTransformation,
                             modifier = Modifier
                                 .weight(1f)
@@ -1470,7 +1476,7 @@ private fun LslScriptEditorCodePane(
                                     }
                                 }
                                 .padding(horizontal = LocalLinkpointDensity.current.listSpacing)
-                                .autoWorldTextInputFocus()
+                                .then(if (!readOnly) Modifier.autoWorldTextInputFocus() else Modifier)
                                 .semantics {
                                     contentDescription = lslSourceCd
                                 }
