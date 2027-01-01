@@ -240,9 +240,13 @@ fun LslScriptRevisionHistoryDialog(
                 MovableTwoPaneContainer(
                     useTwoPane = twoColumn,
                     layoutKey = Pair(twoColumn, isUnifiedScroll),
-                    twoPaneModifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false),
+                    twoPaneModifier = if (isUnifiedScroll) {
+                        Modifier.fillMaxWidth()
+                    } else {
+                        Modifier
+                            .fillMaxWidth()
+                            .weight(1f, fill = false)
+                    },
                     stackedModifier = if (isUnifiedScroll) {
                         Modifier.fillMaxWidth()
                     } else {

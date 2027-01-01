@@ -835,21 +835,7 @@ internal class WorldRendererDiagnosticsDelegate(
     fun collectActiveTextureIdsInto(active: MutableSet<UUID>) {
         with(host) {
             for (d in drawn.values) {
-                for (id in d.applied) if (id != null) active += id
-                for (id in d.appliedNormal) if (id != null) active += id
-                for (id in d.appliedMr) if (id != null) active += id
-                for (id in d.appliedOcclusion) if (id != null) active += id
-                for (id in d.appliedEmissive) if (id != null) active += id
-                for (id in d.appliedSpecular) if (id != null) active += id
-                for (id in d.appliedSpecularColor) if (id != null) active += id
-                for (id in d.appliedClearcoat) if (id != null) active += id
-                for (id in d.appliedClearcoatNormal) if (id != null) active += id
-                for (id in d.appliedSheen) if (id != null) active += id
-                for (id in d.appliedAnisotropy) if (id != null) active += id
-                for (id in d.appliedIridescence) if (id != null) active += id
-                for (id in d.appliedIridescenceThickness) if (id != null) active += id
-                for (id in d.appliedTransmission) if (id != null) active += id
-                for (id in d.appliedThickness) if (id != null) active += id
+                d.forEachAppliedTextureId { active += it }
             }
             staticInstancePool.collectActiveTextures(active)
             hudRenderer.collectActiveTextures(active)

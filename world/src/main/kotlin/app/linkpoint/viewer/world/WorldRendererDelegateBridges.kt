@@ -154,15 +154,40 @@ internal fun WorldRenderer.pickTransformForObject(o: SimObject): Pair<Vec3, Quat
 
 internal fun WorldRenderer.cpuFacesForPick(o: SimObject, distance: Float): List<MeshFace>? = pickingSupport.cpuFacesForPick(o, distance)
 
-internal fun WorldRenderer.update(dt: Float, now: Long) = sceneSyncDelegate.update(dt, now)
+internal fun WorldRenderer.update(
+    dt: Float,
+    now: Long,
+    activeWidth: Int = viewportWidth,
+    activeHeight: Int = viewportHeight,
+    activeAspect: Double = aspect,
+) = sceneSyncDelegate.update(
+    dt = dt,
+    now = now,
+    activeWidth = activeWidth,
+    activeHeight = activeHeight,
+    activeAspect = activeAspect,
+)
 
 internal fun WorldRenderer.syncObjects(
     now: Long,
     dt: Float = 0f,
     preUploadedTextures: Set<UUID> = emptySet(),
-) = sceneSyncDelegate.syncObjects(now, dt, preUploadedTextures)
+    activeWidth: Int = viewportWidth,
+    activeHeight: Int = viewportHeight,
+    activeAspect: Double = aspect,
+) = sceneSyncDelegate.syncObjects(
+    now = now,
+    dt = dt,
+    preUploadedTextures = preUploadedTextures,
+    activeWidth = activeWidth,
+    activeHeight = activeHeight,
+    activeAspect = activeAspect,
+)
 
-internal fun WorldRenderer.syncWaterPrims(nowMs: Long) = sceneSyncDelegate.syncWaterPrims(nowMs)
+internal fun WorldRenderer.syncWaterPrims(
+    nowMs: Long,
+    activeHeight: Int = viewportHeight,
+) = sceneSyncDelegate.syncWaterPrims(nowMs, activeHeight)
 
 internal fun WorldRenderer.selectInteractiveTargets(candidates: List<SceneDrawCandidate>): List<VirtualAccessibilityTarget> = avatarEffectsDelegate.selectInteractiveTargets(candidates)
 
@@ -594,9 +619,16 @@ internal fun WorldRenderer.applyReadyReflections() {
 
 internal fun WorldRenderer.applyReadyReflections(renderer: Renderer?) = environmentDelegate.applyReadyReflections(renderer)
 
-internal fun WorldRenderer.syncEnvironment(now: Long) = environmentDelegate.syncEnvironment(now)
+internal fun WorldRenderer.syncEnvironment(
+    now: Long,
+    activeWidth: Int = viewportWidth,
+    activeHeight: Int = viewportHeight,
+) = environmentDelegate.syncEnvironment(now, activeWidth, activeHeight)
 
-internal fun WorldRenderer.syncSunShadows() = environmentDelegate.syncSunShadows()
+internal fun WorldRenderer.syncSunShadows(
+    activeWidth: Int = viewportWidth,
+    activeHeight: Int = viewportHeight,
+) = environmentDelegate.syncSunShadows(activeWidth, activeHeight)
 
 internal fun WorldRenderer.isArCoreAllowedOnRenderThread(): Boolean = environmentDelegate.isArCoreAllowedOnRenderThread()
 
