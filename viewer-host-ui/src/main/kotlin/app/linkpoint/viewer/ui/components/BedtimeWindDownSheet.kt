@@ -415,25 +415,30 @@ fun BedtimeWindDownSheetContent(
         val fadeDurationLabel = stringResource(UiComponentsR.string.bedtime_wind_down_fade_duration_label)
         val fadeSecondsValue = stringResource(UiComponentsR.string.bedtime_wind_down_fade_seconds_value, selectedFadeSeconds)
         Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = fadeDurationLabel,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurface,
-                )
-                Text(
-                    text = fadeSecondsValue,
-                    style = MaterialTheme.typography.labelLarge.copy(
-                        fontFeatureSettings = "tnum",
-                    ),
-                    color = cs.primary,
-                    modifier = Modifier.testTag("bedtime_fade_duration_value"),
-                )
-            }
+            ThemedAdaptiveKeyValueRow(
+                labelWeight = 0.6f,
+                valueWeight = 0.4f,
+                rowVerticalAlignment = Alignment.CenterVertically,
+                stackWidthThreshold = 260.dp,
+                label = { labelModifier ->
+                    Text(
+                        text = fadeDurationLabel,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = cs.onSurface,
+                        modifier = labelModifier,
+                    )
+                },
+                value = { valueModifier ->
+                    Text(
+                        text = fadeSecondsValue,
+                        style = MaterialTheme.typography.labelLarge.copy(
+                            fontFeatureSettings = "tnum",
+                        ),
+                        color = cs.primary,
+                        modifier = valueModifier.testTag("bedtime_fade_duration_value"),
+                    )
+                },
+            )
             ThemedSlider(
                 value = selectedFadeSeconds.toFloat(),
                 onValueChange = { raw ->

@@ -14,7 +14,6 @@ import androidx.annotation.RequiresPermission
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -57,6 +56,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -947,26 +947,29 @@ private fun MicSoundRecorderDialogContent(
                 modifier = Modifier.testTag("mic_record_status_badge"),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(ViewerResourceBridge.stringResByName("upload_mic_elapsed", "%1\$.1fs / 30.0s"), elapsedSec),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = if (isRecording) cs.error else cs.onSurface,
-                    modifier = Modifier.testTag("mic_record_elapsed"),
-                )
-                Text(
-                    text = stringResource(ViewerResourceBridge.stringResByName("upload_mic_countdown", "-%1\$.1fs"), remainingSec),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier
-                        .semantics { contentDescription = countdownSpoken }
-                        .testTag("mic_record_countdown"),
-                )
-            }
+            ThemedAdaptiveKeyValueRow(
+                labelWeight = 0.6f,
+                valueWeight = 0.4f,
+                rowVerticalAlignment = Alignment.CenterVertically,
+                label = { labelModifier ->
+                    Text(
+                        text = stringResource(ViewerResourceBridge.stringResByName("upload_mic_elapsed", "%1\$.1fs / 30.0s"), elapsedSec),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = if (isRecording) cs.error else cs.onSurface,
+                        modifier = labelModifier.testTag("mic_record_elapsed"),
+                    )
+                },
+                value = { valueModifier ->
+                    Text(
+                        text = stringResource(ViewerResourceBridge.stringResByName("upload_mic_countdown", "-%1\$.1fs"), remainingSec),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = cs.onSurfaceVariant,
+                        modifier = valueModifier
+                            .semantics { contentDescription = countdownSpoken }
+                            .testTag("mic_record_countdown"),
+                    )
+                },
+            )
 
             Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                 Text(
