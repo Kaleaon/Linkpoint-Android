@@ -4900,6 +4900,59 @@ class BodyShapeStudioTest {
     }
 
     @Test
+    fun composeBodyShapeStudioSingleColumnSearchScrollsToFirstMatchingCategoryAccordion() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val selfId = host.session.selfId
+        val query = "Length"
+
+        try {
+            host.appearanceDraft.reset(
+                selfId = selfId,
+                appearance = AvatarAppearanceState(
+                    avatarId = selfId ?: UUID.randomUUID(),
+                    visualParams = VisualParams.defaultParams(),
+                    revision = 1L,
+                ),
+            )
+
+            val isMale = host.appearanceDraft.state.value.isMale
+            val matchingGroups = BodyShapeEditorLogic.visibleGroupedSliders(
+                slot = WearableType.SHAPE,
+                selectedCategory = "Body",
+                query = query,
+                isMale = isMale,
+                labelResolver = { visualParamLabel(app, it) },
+                categoryResolver = { appearanceCategoryLabel(app, it) },
+            )
+            assertTrue(
+                "Expected query '$query' to match multiple categories, got ${matchingGroups.keys}",
+                matchingGroups.size > 1,
+            )
+            val firstCategory = matchingGroups.keys.first()
+            val firstSlider = matchingGroups.getValue(firstCategory).first()
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BodyShapeStudioContent(host = host)
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("shape_slider_search").performTextReplacement(query)
+            composeRule.waitForIdle()
+
+            // Single-column search must scroll to index 3 (the first matching category accordion),
+            // keeping both the first matching accordion and its first slider visible without manual scrolling.
+            val _ = composeRule.onNodeWithTag("shape_cat_accordion_$firstCategory").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("shape_slider_${firstSlider.id}").assertIsDisplayed()
+        } finally {
+            host.appearanceDraft.reset(selfId = selfId, appearance = null)
+            ShadowLooper.idleMainLooper()
+        }
+    }
+
+    @Test
     fun composeAppearanceEditorTabShowsNoPreviewNoteOnlyOnClassicMorphSlidersAndPreservesHoverSummary() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
