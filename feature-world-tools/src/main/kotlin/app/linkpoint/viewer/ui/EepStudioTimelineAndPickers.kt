@@ -52,6 +52,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import java.util.UUID
@@ -197,10 +198,10 @@ internal fun EepDayCycleTimelineCard(
                 .padding(density.sectionSpacing),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
-            Row(
+            ThemedFlowActionRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedIconButton(
                     onClick = onTogglePlay,
