@@ -186,6 +186,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             deviceTier = deviceTier,
             maxTextureAnisotropy = glContext.maxTextureAnisotropy,
             allowGpuMipmapGeneration = caps.allowGpuMipmapGeneration,
+            compressedSrgbCaps = if (es3Pipeline) glContext.compressedSrgbCaps else GlesCompressedSrgbCaps.NONE,
         ).also {
             it.budgetBytes = lastResolvedBudget.gpuTextureBudgetBytes
             it.initFallbacks()
