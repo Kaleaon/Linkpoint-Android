@@ -1249,6 +1249,7 @@ class GlesEnvironmentPasses(
             oldGlId = oldGlId,
             replacementGlId = replacementGlId,
             replacementIsSrgb = replacementIsSrgb,
+            replacementFlipY = replacementFlipY,
         )
     }
 
