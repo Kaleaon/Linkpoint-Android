@@ -146,6 +146,7 @@ class DesignTokenCodegenTest {
     }
 
     @Test
+    @Suppress("UNCHECKED_CAST")
     fun renderEmitsStargateDesktopAdaptationAndTelemetryDeterministically() {
         val snapshot = File("../app/src/main/design-tokens/canonical-tokens.json")
         assertTrue("Expected canonical-tokens.json at ${snapshot.absolutePath}", snapshot.isFile)
@@ -177,9 +178,28 @@ class DesignTokenCodegenTest {
                 ),
         )
         assertTrue(
-            "Non-Stargate layout packs must remain backward-compatible with DEFAULT_DESKTOP_ADAPTATION",
-            layoutPacksKt.contains("desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,"),
+            "CanonicalLayoutPacks must keep emitting DEFAULT_DESKTOP_ADAPTATION",
+            layoutPacksKt.contains("val DEFAULT_DESKTOP_ADAPTATION = DesktopAdaptation("),
         )
+
+        val parsed = JsonSlurper().parse(snapshot) as MutableMap<String, Any?>
+        val layouts = parsed["layouts"] as List<MutableMap<String, Any?>>
+        for (layout in layouts) {
+            if (layout["id"] != "stargate_command") {
+                layout.remove("desktopAdaptation")
+            }
+        }
+        val tempFile = Files.createTempFile("canonical-tokens-default-desktop-", ".json").toFile()
+        try {
+            tempFile.writeText(JsonOutput.toJson(parsed))
+            val fallbackLayoutPacksKt = requireNotNull(DesignTokenCodegen.render(tempFile)["GeneratedCanonicalLayoutPacks.kt"])
+            assertTrue(
+                "Layout packs without per-layout desktopAdaptation must remain backward-compatible with DEFAULT_DESKTOP_ADAPTATION",
+                fallbackLayoutPacksKt.contains("desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,"),
+            )
+        } finally {
+            tempFile.delete()
+        }
     }
 
     @Test

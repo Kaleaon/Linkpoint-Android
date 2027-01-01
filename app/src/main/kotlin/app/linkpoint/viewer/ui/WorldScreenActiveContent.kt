@@ -306,6 +306,7 @@ internal fun WorldScreenActiveContent(
         SyncGyroViewfinderState()
         SyncLiveFacePuppeteerBinding()
         SyncViewportGizmoEffects()
+        SyncTimelapseRecordingState()
         WorldToolAndSessionEffects()
         WorldRendererPickEffects()
         WorldEngineLifecycleEffects()
