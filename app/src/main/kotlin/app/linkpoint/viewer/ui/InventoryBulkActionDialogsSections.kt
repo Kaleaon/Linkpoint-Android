@@ -51,6 +51,7 @@ internal class InventoryBulkDialogsContext(
     val bulkPastDeleted: String,
     val bulkPastShared: String,
     val bulkPastRestored: String,
+    val runMutation: ((String, suspend () -> Unit) -> Job?)? = null,
     val runBulkOperation: (String, String, Int, Boolean, suspend ((Int, Int) -> Unit) -> BulkInventoryResult) -> Unit,
     val runReversibleBulkOperation: (
         String,
@@ -838,6 +839,7 @@ internal fun InventoryBulkSharePickerDialog(dialogs: InventoryBulkDialogsContext
                             snack.showSnackbar(msg)
                         }
                     },
+                    runMutation = runMutation,
                 )
             }
         }
