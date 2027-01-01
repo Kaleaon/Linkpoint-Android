@@ -92,6 +92,7 @@ data class PanelChromeStyle(
     val leadingBadge: PanelLeadingBadge = PanelLeadingBadge.NONE,
     val leadingBadgeColor: Color,
     val headerBackground: Color = Color.Transparent,
+    val headerGradientEnd: Color? = null,
     val useMacAquaPinstripeHeader: Boolean = false,
     val headerPadding: PaddingValues,
     val headerSpacing: Dp = 0.dp,
@@ -228,7 +229,19 @@ fun panelChromeStyle(
     } else {
         emptyList()
     }
+    val win95TitlebarGradient = if (pack.navChrome == NavChrome.WIN95_CLASSIC) {
+        resolveWin95TitlebarGradientColors(
+            colorScheme = colorScheme,
+            highContrast = resolved.highContrast,
+            startColor = accentColor,
+            preferredContent = headerFg,
+        )
+    } else {
+        null
+    }
     val headerBackground = when {
+        win95TitlebarGradient != null -> win95TitlebarGradient.start
+
         (look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER) ||
             look.head == HeadStyle.TITLEBAR -> accentColor
 
@@ -304,6 +317,8 @@ fun panelChromeStyle(
         emptyList()
     }
     val titleColor = when {
+        win95TitlebarGradient != null -> win95TitlebarGradient.content
+
         isOrbitalFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             headerFg,
             orbitalHeaderEnvelope,
@@ -359,7 +374,7 @@ fun panelChromeStyle(
             resolved.textFloor,
         )
 
-        look.head == HeadStyle.TITLEBAR -> headerFg
+        look.head == HeadStyle.TITLEBAR -> win95TitlebarGradient?.content ?: headerFg
 
         pack.navChrome == NavChrome.ORBITAL_HUD -> if (isOrbitalFrosted) {
             ColorContrast.ensureMinContrastAgainstAll(
@@ -468,6 +483,7 @@ fun panelChromeStyle(
         leadingBadge = leadingBadge,
         leadingBadgeColor = leadingBadgeColor,
         headerBackground = headerBackground,
+        headerGradientEnd = win95TitlebarGradient?.end,
         useMacAquaPinstripeHeader = pack.navChrome == NavChrome.MAC_AQUA,
         headerPadding = resolved.overlayHeaderPadding.toPaddingValues(),
         headerSpacing = if (leadingBadge != PanelLeadingBadge.NONE || pack.navChrome == NavChrome.WIN95_CLASSIC) 8.dp else 0.dp,
