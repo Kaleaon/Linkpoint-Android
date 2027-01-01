@@ -399,7 +399,7 @@ fun EstateAdminTabs(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .padding(start = LocalLinkpointDensity.current.sectionSpacing, end = 4.dp),
+                                        .padding(start = LocalLinkpointDensity.current.sectionSpacing, end = LocalLinkpointDensity.current.microSpacing),
                                 ) {
                                     Text(
                                         text = label,
@@ -601,7 +601,7 @@ fun EstateAdminTabs(
                                         .testTag(field.testTag),
                                 )
                             }
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                             ThemedButton(
                                 onClick = {
                                     val limit = agentLimitText.toIntOrNull()?.coerceIn(1, 200) ?: 40
@@ -797,7 +797,7 @@ fun EstateAdminTabs(
                                 testTag = "estate_setting_deny_bots",
                                 onCheckedChange = { denyBots = it },
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                             ThemedButton(
                                 onClick = {
                                     val nextFlags = buildEstateFlags(
@@ -1353,7 +1353,7 @@ private fun EstateDebugSwitchesCard(
                     testTag = "estate_debug_disable_physics",
                     onCheckedChange = onDisablePhysicsChange,
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                 ThemedButton(
                     onClick = onApply,
                     enabled = canEdit,

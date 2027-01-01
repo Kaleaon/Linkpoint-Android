@@ -637,6 +637,13 @@
     </plurals>
     <string name="social_people_friend_rez_day_today">Rez-Tag heute</string>
     <string name="social_people_permissions">Genehmigungen:</string>
+    <string name="social_people_permissions_granted_by_you">Von dir erteilt</string>
+    <string name="social_people_permissions_granted_to_you">Dir erteilt</string>
+    <string name="social_people_permissions_none_granted">Keine Berechtigungen erteilt</string>
+    <string name="social_people_permissions_not_granted_to_you">Dir nicht erteilt</string>
+    <string name="social_people_permissions_received_from">Schreibgeschützte Berechtigungen von %1$s</string>
+    <string name="social_people_permissions_received_state_granted">%1$s: dir erteilt</string>
+    <string name="social_people_permissions_received_state_not_granted">%1$s: dir nicht erteilt</string>
     <string name="social_people_radar_legend_you">Sie</string>
     <string name="social_people_this_resident_fallback">dieser Bewohner</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Auswärts und beschäftigt Trigger-Simulator Präsenz-Animationen und Auto-Antwort höchstens einmal alle 10 Minuten pro Bewohner.</string>
@@ -828,7 +835,10 @@
     <string name="social_voice_route_speaker">Lautsprecher</string>
     <string name="social_voice_route_usb_headset">USB-Headset</string>
     <string name="social_voice_route_wired_headset">Kabel-Headset</string>
+    <string name="social_voice_speaker_action_add_friend">Freund hinzufügen</string>
+    <string name="social_voice_speaker_action_im">Direktnachricht</string>
     <string name="social_voice_speaker_audio_level_cd">%1$s Audio-Level</string>
+    <string name="social_voice_speaker_more_actions_cd">Weitere Aktionen für %1$s</string>
     <string name="social_voice_speaker_mute_cd">%1$s stummschalten</string>
     <string name="social_voice_speaker_unmute_cd">%1$s lautschalten</string>
     <string name="social_voice_speaker_volume_label">%1$s Volumen</string>

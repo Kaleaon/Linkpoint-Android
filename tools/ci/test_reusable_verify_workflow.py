@@ -55,6 +55,10 @@ CANONICAL_BUILD_CACHE_WRITERS = {
         "app-debug",
         ["app-debug-", "app-build-", "core-"],
     ),
+    "app-benchmark-dex-check": (
+        "app-build",
+        ["app-build-", "app-debug-", "core-"],
+    ),
     "app-build": (
         "app-build",
         ["app-build-", "app-debug-", "core-"],
@@ -65,10 +69,15 @@ CANONICAL_BUILD_CACHE_WRITERS = {
     ),
 }
 
+EXPECTED_BUILD_CACHE_SAVE_PREFIX_OVERRIDES = {
+    "app-benchmark-dex-check": "app-build-bench",
+}
+
 DEDICATED_LINT_BUILD_CACHE_WRITERS = {
     "app-lint-debug": "app-lint-debug",
     "lib-lint-debug": "lib-lint-debug",
     "app-lint-release": "app-lint-release",
+    "lib-lint-release": "lib-lint-release",
 }
 
 EXPECTED_BUILD_CACHE_SPECS = {
@@ -80,10 +89,6 @@ EXPECTED_BUILD_CACHE_SPECS = {
     "lib-unit-tests": (
         "app-debug",
         ["app-debug-", "app-build-", "core-"],
-    ),
-    "app-benchmark-dex-check": (
-        "app-build",
-        ["app-build-", "app-debug-", "core-"],
     ),
     "app-unit-tests": (
         "app-debug",
@@ -102,6 +107,10 @@ EXPECTED_BUILD_CACHE_SPECS = {
         ["app-debug-", "app-build-", "core-"],
     ),
     "app-lint-release": (
+        "app-build",
+        ["app-build-", "app-debug-", "core-"],
+    ),
+    "lib-lint-release": (
         "app-build",
         ["app-build-", "app-debug-", "core-"],
     ),
@@ -183,6 +192,7 @@ EXPECTED_CONFIG_CACHE_SAVE_GATES = {
     "app-lint-debug": "steps.app-lint-debug-gradle.outputs.save_config_cache == 'true'",
     "lib-lint-debug": "steps.lib-lint-debug-gradle.outputs.save_config_cache == 'true'",
     "app-lint-release": "steps.app-lint-release-gradle.outputs.save_config_cache == 'true'",
+    "lib-lint-release": "steps.lib-lint-release-gradle.outputs.save_config_cache == 'true'",
     "app-build": "steps.app-build-gradle.outputs.save_config_cache == 'true'",
     "wear-test-and-lint": "steps.wear-tests.outputs.save_config_cache == 'true'",
     "import-build-compile": "steps.import-build-gradle.outputs.save_config_cache == 'true'",
@@ -638,7 +648,17 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 if is_canonical_writer:
                     self.assertEqual(len(build_saves), 1, f"{job_id}: canonical writer expected 1 build-cache save step")
                     save_idx, build_save = build_saves[0]
-                    self.assertEqual(build_save["with"]["key"], expected_build_key)
+                    save_prefix = EXPECTED_BUILD_CACHE_SAVE_PREFIX_OVERRIDES.get(job_id, prefix)
+                    expected_save_key = (
+                        f"gradle-build-cache-v2-${{{{ runner.os }}}}-{save_prefix}"
+                        "-${{ github.sha }}-${{ github.run_attempt }}"
+                    )
+                    self.assertEqual(build_save["with"]["key"], expected_save_key)
+                    self.assertIs(
+                        build_save.get("continue-on-error"),
+                        True,
+                        f"{job_id}: build-cache save must set continue-on-error: true",
+                    )
                     build_save_if = str(build_save.get("if") or "")
                     self.assertIn("always()", build_save_if)
                     self.assertIn("!cancelled()", build_save_if)
@@ -1223,6 +1243,14 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
                 prune_actions_caches.CANONICAL_BUILD_CACHE_PREFIXES.get(expected_key_prefix),
                 prefix,
                 f"prune_actions_caches.py must register canonical build cache scope {prefix!r}",
+            )
+        for job_id, save_prefix in EXPECTED_BUILD_CACHE_SAVE_PREFIX_OVERRIDES.items():
+            parent_prefix, _ = CANONICAL_BUILD_CACHE_WRITERS[job_id]
+            sample_key = f"gradle-build-cache-v2-Linux-{save_prefix}-deadbeef-1"
+            self.assertEqual(
+                prune_actions_caches._classify_build_cache_scope(sample_key),
+                parent_prefix,
+                f"prune_actions_caches.py must classify {sample_key!r} under canonical scope {parent_prefix!r}",
             )
         for prefix in DEDICATED_LINT_BUILD_CACHE_WRITERS.values():
             expected_key_prefix = f"gradle-build-cache-v2-Linux-{prefix}-"
@@ -2234,36 +2262,14 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             lint_release_job.get("needs"),
             [
                 "detect-changes",
-                "ci-helper-tests",
-                "core-and-mockgrid",
-                "android-spotless",
                 "app-compile-debug",
-                "app-checks",
-                "lib-unit-tests",
-                "app-benchmark-dex-check",
-                "app-unit-tests",
-                "app-roborazzi",
-                "app-lint-debug",
-                "lib-lint-debug",
-                "app-build",
             ],
         )
         self.assertEqual(
             lint_release_job.get("if"),
             (
                 "${{ !cancelled() && needs.detect-changes.result == 'success' && "
-                "(needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && "
-                "(needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && "
-                "(needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && "
                 "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
-                "(needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && "
-                "(needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && "
-                "(needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && "
-                "(needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && "
-                "(needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && "
-                "(needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && "
-                "(needs.lib-lint-debug.result == 'success' || needs.lib-lint-debug.result == 'skipped') && "
-                "(needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && "
                 "github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}"
             ),
         )
@@ -2274,20 +2280,51 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         ]
         self.assertEqual(len(lint_release_gradle_steps), 1)
         lint_release_run = str(lint_release_gradle_steps[0].get("run") or "")
-        for task in (
+        self.assertIn(":app:lintRelease", lint_release_run)
+        for lib_task in (
             ":viewer-contracts:lintRelease",
             ":world:lintRelease",
             ":viewer-data:lintRelease",
             ":media-audio:lintRelease",
-            ":app:lintRelease",
+            ":viewer-host:lintRelease",
+            ":viewer-theme:lintRelease",
+            ":viewer-ui-state:lintRelease",
         ):
-            self.assertIn(task, lint_release_run)
-        self.assertIn("-Plinkpoint.maxConcurrentLibraryLintModules=2", lint_release_run)
+            self.assertNotIn(lib_task, lint_release_run)
         self.assertIn("--dependency-verification=strict", lint_release_run)
         self.assertIn("--continue", lint_release_run)
         self.assertIn("--build-cache", lint_release_run)
         self.assertIn("--no-daemon", lint_release_run)
         self.assertIn("--stacktrace", lint_release_run)
+
+        self.assertIn("lib-lint-release", self._jobs)
+        lib_lint_release_job = self._jobs["lib-lint-release"]
+        self.assertEqual(lib_lint_release_job.get("needs"), lint_release_job.get("needs"))
+        self.assertEqual(lib_lint_release_job.get("if"), lint_release_job.get("if"))
+        lib_lint_release_gradle_steps = [
+            s
+            for s in lib_lint_release_job["steps"]
+            if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+        ]
+        self.assertEqual(len(lib_lint_release_gradle_steps), 1)
+        lib_lint_release_run = str(lib_lint_release_gradle_steps[0].get("run") or "")
+        for task in (
+            ":viewer-contracts:lintRelease",
+            ":world:lintRelease",
+            ":viewer-data:lintRelease",
+            ":media-audio:lintRelease",
+            ":viewer-host:lintRelease",
+            ":viewer-theme:lintRelease",
+            ":viewer-ui-state:lintRelease",
+        ):
+            self.assertIn(task, lib_lint_release_run)
+        self.assertNotIn(":app:lintRelease", lib_lint_release_run)
+        self.assertIn("-Plinkpoint.maxConcurrentLibraryLintModules=2", lib_lint_release_run)
+        self.assertIn("--dependency-verification=strict", lib_lint_release_run)
+        self.assertIn("--continue", lib_lint_release_run)
+        self.assertIn("--build-cache", lib_lint_release_run)
+        self.assertIn("--no-daemon", lib_lint_release_run)
+        self.assertIn("--stacktrace", lib_lint_release_run)
 
         fast_wave_jobs = [
             "ci-helper-tests",
@@ -2302,7 +2339,24 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "app-lint-debug",
             "lib-lint-debug",
         ]
-        for job_id in ("app-build", "app-instrumentation", "import-build-compile"):
+        app_build_job = self._jobs["app-build"]
+        self.assertEqual(
+            app_build_job.get("needs"),
+            [
+                "detect-changes",
+                "app-compile-debug",
+            ],
+        )
+        self.assertEqual(
+            app_build_job.get("if"),
+            (
+                "${{ !cancelled() && needs.detect-changes.result == 'success' && "
+                "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
+                "inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}"
+            ),
+        )
+
+        for job_id in ("app-instrumentation", "import-build-compile"):
             with self.subTest(fail_fast_gated_late_wave_job=job_id):
                 job = self._jobs[job_id]
                 self.assertEqual(
@@ -2423,6 +2477,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ("reusable-verify.yml", "app-lint-debug"),
             ("reusable-verify.yml", "lib-lint-debug"),
             ("reusable-verify.yml", "app-lint-release"),
+            ("reusable-verify.yml", "lib-lint-release"),
+            ("warm-lint-caches.yml", "warm-app-lint-debug"),
+            ("warm-lint-caches.yml", "warm-lib-lint-debug"),
             ("reusable-verify.yml", "wear-test-and-lint"),
             ("reusable-verify.yml", "benchmarks"),
             ("benchmark-baseline-refresh.yml", "refresh-baseline"),
@@ -5960,6 +6017,7 @@ fi
             "app-lint-debug",
             "lib-lint-debug",
             "app-lint-release",
+            "lib-lint-release",
             "wear-test-and-lint",
         )
         for job_id in checked_jobs:
@@ -5989,7 +6047,17 @@ fi
         self.assertEqual(release_upload_steps[0].get("if"), "failure() || cancelled()")
         release_lint_paths = _extract_failure_upload_paths(release_lint_job)
         self.assertIn("app/build/reports/lint-results-*.*", release_lint_paths)
-        self.assertIn("world/build/reports/lint-results-*.*", release_lint_paths)
+
+        lib_release_lint_job = self._jobs["lib-lint-release"]
+        lib_release_upload_steps = [
+            s
+            for s in lib_release_lint_job["steps"]
+            if isinstance(s, dict) and str(s.get("uses") or "").startswith("actions/upload-artifact@")
+        ]
+        self.assertEqual(len(lib_release_upload_steps), 1)
+        self.assertEqual(lib_release_upload_steps[0].get("if"), "failure() || cancelled()")
+        lib_release_lint_paths = _extract_failure_upload_paths(lib_release_lint_job)
+        self.assertIn("world/build/reports/lint-results-*.*", lib_release_lint_paths)
 
     def test_task_to_report_parity_detects_missing_app_or_world_reports(self) -> None:
         for job_id, removed_dir in (
@@ -6007,16 +6075,16 @@ fi
                     f"Expected parity check to flag missing {removed_dir}, got {gaps}",
                 )
 
-        for removed_lint_path in (
-            "app/build/reports/lint-results-*.*",
-            "world/build/reports/lint-results-*.*",
+        for job_id, removed_lint_path in (
+            ("app-lint-release", "app/build/reports/lint-results-*.*"),
+            ("lib-lint-release", "world/build/reports/lint-results-*.*"),
         ):
-            with self.subTest(removed_release_lint_path=removed_lint_path):
-                mutated_job = copy.deepcopy(self._jobs["app-lint-release"])
+            with self.subTest(job=job_id, removed_release_lint_path=removed_lint_path):
+                mutated_job = copy.deepcopy(self._jobs[job_id])
                 for step in mutated_job["steps"]:
                     if isinstance(step, dict) and str(step.get("uses") or "").startswith("actions/upload-artifact@"):
                         step["with"]["path"] = step["with"]["path"].replace(removed_lint_path, "")
-                gaps = _find_task_to_report_parity_gaps("app-lint-release", mutated_job)
+                gaps = _find_task_to_report_parity_gaps(job_id, mutated_job)
                 self.assertTrue(
                     any(removed_lint_path in gap for gap in gaps),
                     f"Expected parity check to flag missing {removed_lint_path}, got {gaps}",
@@ -6344,6 +6412,7 @@ fi
             "app-lint-debug",
             "lib-lint-debug",
             "app-lint-release",
+            "lib-lint-release",
             "app-build",
             "app-instrumentation",
             "app-macrobenchmark",
@@ -6540,9 +6609,12 @@ fi
             "app-lint-debug",
             "lib-lint-debug",
         )
-        late_wave_jobs = (
+        stage1b_release_jobs = (
             "app-build",
             "app-lint-release",
+            "lib-lint-release",
+        )
+        late_wave_jobs = (
             "app-instrumentation",
             "app-macrobenchmark",
             "import-build-compile",
@@ -6572,23 +6644,25 @@ fi
             "app-build": "success",
         }
 
-        # 1. Green main push runs all 6 late-wave jobs.
-        for late_job_id in late_wave_jobs:
+        # 1. Green main push runs Stage-1b release jobs and all 4 late-wave jobs.
+        for job_id in (*stage1b_release_jobs, *late_wave_jobs):
             self.assertTrue(
                 _eval_gh_bool_expr(
-                    str(self._jobs[late_job_id]["if"]),
+                    str(self._jobs[job_id]["if"]),
                     event_name="push",
                     needs_results=all_success,
                     detect_outputs=all_true_outputs,
                 ),
-                f"{late_job_id}: expected to run when all fast-wave jobs succeed",
+                f"{job_id}: expected to run when upstream jobs succeed",
             )
 
-        # 2. Any single fast-wave failure skips all 6 late-wave jobs, while verify-gate still runs.
+        # 2. Any single fast-wave failure skips all 4 late-wave jobs, while verify-gate still runs.
+        # Stage-1b release jobs (app-build, app-lint-release) only gate on detect-changes and
+        # app-compile-debug so they overlap with Stage-2 jobs and populate release caches even
+        # when an unrelated Stage-2 check fails.
         for failed_fast_job in fast_wave_jobs:
             failed_results = dict(all_success)
             failed_results[failed_fast_job] = "failure"
-            failed_results["app-build"] = "skipped"
             for late_job_id in late_wave_jobs:
                 with self.subTest(failed_fast_job=failed_fast_job, late_job=late_job_id):
                     self.assertFalse(
@@ -6600,6 +6674,19 @@ fi
                         ),
                         f"{late_job_id}: must be skipped when {failed_fast_job} fails",
                     )
+            for rel_job_id in stage1b_release_jobs:
+                with self.subTest(failed_fast_job=failed_fast_job, stage1b_release_job=rel_job_id):
+                    expected_run = failed_fast_job != "app-compile-debug"
+                    self.assertEqual(
+                        _eval_gh_bool_expr(
+                            str(self._jobs[rel_job_id]["if"]),
+                            event_name="push",
+                            needs_results=failed_results,
+                            detect_outputs=all_true_outputs,
+                        ),
+                        expected_run,
+                        f"{rel_job_id}: expected run={expected_run} when {failed_fast_job} fails",
+                    )
             self.assertTrue(
                 _eval_gh_bool_expr(
                     str(self._jobs["verify-gate"]["if"]),
@@ -6607,6 +6694,28 @@ fi
                 ),
                 "verify-gate must still run on non-cancelled failure",
             )
+
+        # 2b. Pull requests keep app-build (assemble_apks=False) and app-lint-release disabled.
+        self.assertFalse(
+            _eval_gh_bool_expr(
+                str(self._jobs["app-build"]["if"]),
+                event_name="pull_request",
+                assemble_apks=False,
+                needs_results=all_success,
+                detect_outputs=all_true_outputs,
+            ),
+            "app-build must stay disabled on pull_request when assemble_apks is false",
+        )
+        self.assertFalse(
+            _eval_gh_bool_expr(
+                str(self._jobs["app-lint-release"]["if"]),
+                event_name="pull_request",
+                assemble_apks=False,
+                needs_results=all_success,
+                detect_outputs=all_true_outputs,
+            ),
+            "app-lint-release must stay disabled on pull_request",
+        )
 
         # 3. Selective PR with unrelated fast-wave jobs skipped does not block path-filtered downstream jobs.
         pr_skipped_results = {
@@ -7102,8 +7211,6 @@ fi
             "needs.core-and-mockgrid.result == 'skipped')"
         )
         for job_id in (
-            "app-lint-release",
-            "app-build",
             "app-instrumentation",
             "app-macrobenchmark",
             "import-build-compile",
@@ -7117,6 +7224,73 @@ fi
                 self.assertIn(expected_gate, job_if)
                 self.assertNotIn("repo-guardrails", needs)
                 self.assertNotIn("needs.repo-guardrails", job_if)
+        for job_id in ("app-lint-release", "lib-lint-release", "app-build"):
+            with self.subTest(stage1b_release_job=job_id):
+                job = self._jobs[job_id]
+                needs = job.get("needs") or []
+                job_if = str(job.get("if") or "")
+                self.assertEqual(needs, ["detect-changes", "app-compile-debug"])
+                self.assertNotIn("core-and-mockgrid", needs)
+                self.assertNotIn("repo-guardrails", needs)
+                self.assertNotIn("needs.repo-guardrails", job_if)
+
+    def test_warm_lint_caches_workflow_and_retention_contracts(self) -> None:
+        warm_wf_path = REPO_ROOT / ".github" / "workflows" / "warm-lint-caches.yml"
+        self.assertTrue(warm_wf_path.is_file(), "Expected .github/workflows/warm-lint-caches.yml")
+        warm_wf = _load_workflow(warm_wf_path)
+        on_cfg = warm_wf.get("on") or warm_wf.get("true") or {}
+        self.assertIn("schedule", on_cfg)
+        self.assertIn("workflow_dispatch", on_cfg)
+        concurrency = warm_wf.get("concurrency") or {}
+        self.assertIs(concurrency.get("cancel-in-progress"), False)
+
+        jobs = warm_wf.get("jobs") or {}
+        for job_id, expected_scope in (
+            ("warm-app-lint-debug", "app-lint-debug"),
+            ("warm-lib-lint-debug", "lib-lint-debug"),
+        ):
+            with self.subTest(warm_job=job_id):
+                self.assertIn(job_id, jobs)
+                job = jobs[job_id]
+                self.assertEqual(job.get("if"), "github.ref == 'refs/heads/main'")
+                steps = job.get("steps") or []
+                gradle_steps = [
+                    s for s in steps if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+                ]
+                self.assertEqual(len(gradle_steps), 1)
+                gradle_run = str(gradle_steps[0].get("run") or "")
+                self.assertIn("--dependency-verification=strict", gradle_run)
+                self.assertIn("-Plinkpoint.enableSpotless=false", gradle_run)
+                save_steps = [
+                    s
+                    for s in steps
+                    if isinstance(s, dict)
+                    and s.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
+                ]
+                self.assertEqual(len(save_steps), 1)
+                self.assertIs(save_steps[0].get("continue-on-error"), True)
+                self.assertEqual(
+                    save_steps[0]["with"]["key"],
+                    f"gradle-build-cache-v2-${{{{ runner.os }}}}-{expected_scope}-${{{{ github.sha }}}}-${{{{ github.run_attempt }}}}",
+                )
+
+        for job_id in DEDICATED_LINT_BUILD_CACHE_WRITERS:
+            with self.subTest(dedicated_lint_retention=job_id):
+                steps = self._jobs[job_id]["steps"]
+                prune_steps = [
+                    s
+                    for s in steps
+                    if isinstance(s, dict)
+                    and "tools/ci/prune_gradle_build_cache.py" in str(s.get("run") or "")
+                ]
+                self.assertEqual(len(prune_steps), 1)
+                self.assertIn("--max-age-days 7", str(prune_steps[0].get("run") or ""))
+                gradle_steps = [
+                    s for s in steps if isinstance(s, dict) and "./gradlew" in str(s.get("run") or "")
+                ]
+                self.assertEqual(len(gradle_steps), 1)
+                self.assertIn("RESTORED_LINT_CACHE_KEY", gradle_steps[0].get("env") or {})
+                self.assertIn("RESTORED_LINT_CACHE_KEY", str(gradle_steps[0].get("run") or ""))
 
 
 if __name__ == "__main__":

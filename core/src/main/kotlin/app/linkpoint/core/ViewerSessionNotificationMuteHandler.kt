@@ -45,7 +45,11 @@ internal fun ViewerSession.dismissNotificationImpl(id: String) {
     mutateNotifications { list ->
         list.map { item ->
             if (item.id == id && item.isActive) {
-                item.copy(status = NotificationStatus.DISMISSED, resolutionSummary = item.resolutionSummary ?: "Dismissed")
+                item.copy(
+                    status = NotificationStatus.DISMISSED,
+                    resolutionSummary = item.resolutionSummary ?: "Dismissed",
+                    resolutionReason = item.resolutionReason ?: NotificationResolutionReason.Dismissed,
+                )
             } else {
                 item
             }
@@ -57,7 +61,11 @@ internal fun ViewerSession.markWebLinkOpenedImpl(id: String) {
     mutateNotifications { list ->
         list.map { item ->
             if (item.id == id) {
-                item.copy(status = NotificationStatus.RESOLVED, resolutionSummary = "Opened")
+                item.copy(
+                    status = NotificationStatus.RESOLVED,
+                    resolutionSummary = "Opened",
+                    resolutionReason = NotificationResolutionReason.Opened,
+                )
             } else {
                 item
             }
@@ -155,7 +163,10 @@ internal fun ViewerSession.onAlertMessage(
                         ),
                     ),
                 )
-                clearRegionRestartState(resolutionSummary = "Restart canceled")
+                clearRegionRestartState(
+                    resolutionSummary = "Restart canceled",
+                    resolutionReason = NotificationResolutionReason.RestartCancelled,
+                )
                 return
             }
 
@@ -197,6 +208,12 @@ internal fun ViewerSession.onAlertMessage(
                     )
                 val effectiveRegionName = parsed.regionName.ifBlank { existing?.regionName.orEmpty() }
                 val computedRestartAtMs = parsed.remainingSeconds?.let { now + it * 1000L }
+                val restartPayload = NotificationPayload.RegionRestart(
+                    regionName = effectiveRegionName.takeIf { it.isNotBlank() },
+                    countdownText = countdownText,
+                    senderName = subtitle.takeIf { it.isNotEmpty() },
+                    serverMessage = if (isSyntheticRestartBody) null else clean,
+                )
 
                 if (isSameRegion) {
                     val updatedRestartAtMs = computedRestartAtMs ?: existing.restartAtMs
@@ -215,6 +232,7 @@ internal fun ViewerSession.onAlertMessage(
                                     body = displayBody,
                                     timestampMs = now,
                                     modal = item.modal || modal,
+                                    payload = restartPayload,
                                 )
                             } else {
                                 item
@@ -237,6 +255,7 @@ internal fun ViewerSession.onAlertMessage(
                                 senderName = subtitle.ifEmpty { null },
                                 senderIsObject = false,
                                 sessionBound = true,
+                                payload = restartPayload,
                             )
                             listOf(replacement) + mapped
                         }
@@ -246,7 +265,10 @@ internal fun ViewerSession.onAlertMessage(
                 }
 
                 if (existing != null) {
-                    clearRegionRestartState(resolutionSummary = "Superseded by new region restart")
+                    clearRegionRestartState(
+                        resolutionSummary = "Superseded by new region restart",
+                        resolutionReason = NotificationResolutionReason.RestartSuperseded,
+                    )
                 }
 
                 val record = NotificationRecord(
@@ -263,6 +285,7 @@ internal fun ViewerSession.onAlertMessage(
                     senderName = subtitle.ifEmpty { null },
                     senderIsObject = false,
                     sessionBound = true,
+                    payload = restartPayload,
                 )
                 addNotification(record)
                 _regionRestartState.value = RegionRestartState(
@@ -302,6 +325,11 @@ internal fun ViewerSession.onAlertMessage(
         senderName = subtitle.ifEmpty { null },
         senderIsObject = senderIsObject,
         sessionBound = false,
+        payload = NotificationPayload.SimulatorAlert(
+            senderIsObject = senderIsObject,
+            senderName = subtitle.takeIf { it.isNotEmpty() },
+            message = clean,
+        ),
     )
     addNotification(record)
     val _ = _liveNotifications.tryEmit(record)
@@ -331,11 +359,17 @@ internal fun ViewerSession.maybeClearRegionRestartOnHandshake(
         previousRegion?.name?.isNotBlank() == true &&
         !newRegionName.equals(previousRegion.name, ignoreCase = true)
     if (regionIdChanged || regionNameChangedVsRestart || regionNameChangedVsPrevious) {
-        clearRegionRestartState(resolutionSummary = "Left restarting region")
+        clearRegionRestartState(
+            resolutionSummary = "Left restarting region",
+            resolutionReason = NotificationResolutionReason.LeftRestartingRegion,
+        )
     }
 }
 
-internal fun ViewerSession.clearRegionRestartState(resolutionSummary: String) {
+internal fun ViewerSession.clearRegionRestartState(
+    resolutionSummary: String,
+    resolutionReason: NotificationResolutionReason? = null,
+) {
     val activeRestart = _regionRestartState.value ?: return
     mutateNotifications { list ->
         list.map { item ->
@@ -343,6 +377,7 @@ internal fun ViewerSession.clearRegionRestartState(resolutionSummary: String) {
                 item.copy(
                     status = NotificationStatus.RESOLVED,
                     resolutionSummary = resolutionSummary,
+                    resolutionReason = resolutionReason ?: item.resolutionReason,
                 )
             } else {
                 item
@@ -440,6 +475,10 @@ internal fun ViewerSession.onLoadUrl(
         senderName = senderLabel,
         senderIsObject = true,
         sessionBound = false,
+        payload = NotificationPayload.WebLink(
+            objectName = objectName.trim().takeIf { it.isNotEmpty() },
+            message = cleanMessage,
+        ),
     )
     addNotification(record)
     _liveNotifications.tryEmit(record)
@@ -466,6 +505,14 @@ internal fun ViewerSession.recordScriptPermissionNotification(prompt: ScriptPerm
 
         else -> "Requests: $permsLabel"
     }
+    val payload = NotificationPayload.ScriptPermission(
+        objectName = prompt.objectName.trim().takeIf { it.isNotEmpty() },
+        ownerName = prompt.objectOwner.trim().takeIf { it.isNotEmpty() },
+        questions = prompt.questions,
+        isDebitRequest = prompt.isDebitRequest,
+        requiresCaution = prompt.requiresCaution,
+        permissionLabels = prompt.permissionLabels,
+    )
     val timestampMs = prompt.receivedAt.takeIf { it > 0L } ?: clock()
     val existingActive = _notifications.value.any {
         it.kind == NotificationKind.SCRIPT_PERMISSION &&
@@ -488,6 +535,7 @@ internal fun ViewerSession.recordScriptPermissionNotification(prompt: ScriptPerm
                         requiresCaution = prompt.requiresCaution,
                         senderName = objectLabel,
                         referenceId = refId,
+                        payload = payload,
                     )
                 } else {
                     item
@@ -512,6 +560,7 @@ internal fun ViewerSession.recordScriptPermissionNotification(prompt: ScriptPerm
             senderIsObject = true,
             referenceId = refId,
             sessionBound = true,
+            payload = payload,
         ),
     )
 }
@@ -523,6 +572,7 @@ internal fun ViewerSession.recordExperiencePermissionNotification(prompt: Experi
     val body = prompt.displayDescription.ifBlank {
         "This Experience is requesting permission to animate, attach temporary objects, control your camera, and teleport you."
     }
+    val payload = buildExperienceNotificationPayload(prompt)
     val existingActive = _notifications.value.any { it.referenceId == refId && it.isActive }
     if (existingActive) {
         updateExperiencePermissionNotification(prompt)
@@ -544,6 +594,7 @@ internal fun ViewerSession.recordExperiencePermissionNotification(prompt: Experi
             senderIsObject = prompt.objectId != null,
             referenceId = refId,
             sessionBound = true,
+            payload = payload,
         ),
     )
 }
@@ -557,12 +608,14 @@ internal fun ViewerSession.updateExperiencePermissionNotification(prompt: Experi
         val body = latest.displayDescription.ifBlank {
             "This Experience is requesting permission to animate, attach temporary objects, control your camera, and teleport you."
         }
+        val payload = buildExperienceNotificationPayload(latest)
         list.map { item ->
             if (item.referenceId == refId && item.isActive) {
                 item.copy(
                     title = title,
                     subtitle = subtitle,
                     body = body,
+                    payload = payload,
                 )
             } else {
                 item
@@ -570,6 +623,13 @@ internal fun ViewerSession.updateExperiencePermissionNotification(prompt: Experi
         }
     }
 }
+
+private fun buildExperienceNotificationPayload(prompt: ExperiencePermissionPrompt): NotificationPayload.ExperiencePermission = NotificationPayload.ExperiencePermission(
+    title = prompt.displayTitle,
+    ownerName = prompt.displayOwner.takeIf { it.isNotBlank() && it != "—" },
+    objectName = prompt.displayObjectName.takeIf { it.isNotBlank() && it != prompt.displayTitle },
+    description = prompt.displayDescription.takeIf { it.isNotBlank() },
+)
 
 private fun ViewerSession.buildExperienceNotificationSubtitle(prompt: ExperiencePermissionPrompt): String {
     val parts = buildList {
@@ -599,6 +659,11 @@ internal fun ViewerSession.recordScriptDialogNotification(dialog: ScriptDialog) 
             senderIsObject = true,
             referenceId = scriptDialogRefId(dialog),
             sessionBound = true,
+            payload = NotificationPayload.ScriptDialog(
+                objectName = dialog.objectName.trim().takeIf { it.isNotEmpty() },
+                ownerName = dialog.ownerName.trim().takeIf { it.isNotEmpty() },
+                message = dialog.message.takeIf { it.isNotBlank() },
+            ),
         ),
     )
 }
@@ -681,6 +746,46 @@ internal fun ViewerSession.recordOfferNotification(offer: PendingOffer) {
             offerSubtype = NotificationOfferSubtype.CONFERENCE_INVITATION,
         )
     }
+    val offerPayload: NotificationPayload = when (offer) {
+        is PendingOffer.Lure -> NotificationPayload.LureOffer(
+            fromName = offer.fromName.trim().takeIf { it.isNotEmpty() },
+            message = offer.text.takeIf { it.isNotBlank() },
+        )
+
+        is PendingOffer.TeleportRequest -> NotificationPayload.TeleportRequestOffer(
+            fromName = offer.fromName.trim().takeIf { it.isNotEmpty() },
+            message = offer.text.takeIf { it.isNotBlank() },
+        )
+
+        is PendingOffer.Friend -> NotificationPayload.FriendOffer(
+            fromName = offer.fromName.trim().takeIf { it.isNotEmpty() },
+            message = offer.text.takeIf { it.isNotBlank() },
+        )
+
+        is PendingOffer.CallingCard -> NotificationPayload.CallingCardOffer(
+            fromName = offer.fromName.trim().takeIf { it.isNotEmpty() },
+            message = offer.text.takeIf { it.isNotBlank() },
+        )
+
+        is PendingOffer.InventoryOffer -> NotificationPayload.InventoryOffer(
+            fromName = offer.fromName.trim().takeIf { it.isNotEmpty() },
+            itemName = offer.text.takeIf { it.isNotBlank() },
+            assetType = offer.assetType,
+            isTaskOffer = offer.isTaskOffer,
+        )
+
+        is PendingOffer.GroupInvitation -> NotificationPayload.GroupInvitationOffer(
+            groupName = offer.groupName.trim().takeIf { it.isNotEmpty() },
+            inviterName = offer.fromName.trim().takeIf { it.isNotEmpty() },
+            membershipFee = offer.membershipFee,
+        )
+
+        is PendingOffer.ConferenceInvitation -> NotificationPayload.ConferenceInvitationOffer(
+            sessionName = offer.sessionName.trim().takeIf { it.isNotEmpty() },
+            inviterName = offer.fromName.trim().takeIf { it.isNotEmpty() },
+            message = offer.text.takeIf { it.isNotBlank() },
+        )
+    }
     addNotification(
         NotificationRecord(
             id = "notif_offer:${offer.id}",
@@ -699,6 +804,7 @@ internal fun ViewerSession.recordOfferNotification(offer: PendingOffer) {
                 offer is PendingOffer.TeleportRequest ||
                 offer is PendingOffer.ConferenceInvitation,
             offerSubtype = offerSubtype,
+            payload = offerPayload,
         ),
     )
 }
@@ -742,6 +848,11 @@ internal fun ViewerSession.recordMissedVoiceCallImpl(call: app.linkpoint.core.vo
         sessionBound = false,
         voiceSessionId = call.sessionId.toString(),
         voiceIsGroupCall = call.isGroupCall,
+        payload = NotificationPayload.MissedVoiceCall(
+            isGroupCall = call.isGroupCall,
+            sessionName = call.sessionName.trim().takeIf { it.isNotEmpty() },
+            callerName = cleanCaller,
+        ),
     )
     addNotification(record)
     return record
@@ -778,6 +889,12 @@ internal fun ViewerSession.recordGroupNoticeNotification(notice: GroupNotice) {
         attachmentName = notice.attachmentName,
         attachmentTypeLabel = notice.attachmentTypeLabel,
         attachmentAssetType = notice.attachmentAssetType,
+        payload = NotificationPayload.GroupNotice(
+            subject = notice.subject.takeIf { it.isNotBlank() },
+            groupName = notice.groupName.trim().takeIf { it.isNotEmpty() && it != "—" },
+            senderName = notice.senderName.trim().takeIf { it.isNotEmpty() && it != "—" },
+            body = notice.body,
+        ),
     )
     addNotification(record)
     _liveNotifications.tryEmit(record)
@@ -793,11 +910,16 @@ internal fun ViewerSession.resolveNotificationsByReference(
     referenceId: String,
     status: NotificationStatus,
     resolutionSummary: String,
+    resolutionReason: NotificationResolutionReason? = null,
 ) {
     mutateNotifications { list ->
         list.map { item ->
             if (item.referenceId == referenceId && item.isActive) {
-                item.copy(status = status, resolutionSummary = resolutionSummary)
+                item.copy(
+                    status = status,
+                    resolutionSummary = resolutionSummary,
+                    resolutionReason = resolutionReason ?: item.resolutionReason,
+                )
             } else {
                 item
             }
@@ -831,6 +953,7 @@ internal fun ViewerSession.restoreNotificationsForAgent(id: UUID) {
                 item.copy(
                     status = NotificationStatus.EXPIRED,
                     resolutionSummary = item.resolutionSummary ?: "Expired (previous session)",
+                    resolutionReason = item.resolutionReason ?: NotificationResolutionReason.ExpiredPreviousSession,
                 )
             } else {
                 item
@@ -852,6 +975,7 @@ internal fun ViewerSession.expireSessionBoundNotifications() {
                     item.copy(
                         status = NotificationStatus.EXPIRED,
                         resolutionSummary = item.resolutionSummary ?: "Expired (logged out)",
+                        resolutionReason = item.resolutionReason ?: NotificationResolutionReason.ExpiredLoggedOut,
                     )
                 } else {
                     item
