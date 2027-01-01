@@ -26,6 +26,7 @@ import app.linkpoint.viewer.ui.resolveLcarsChromeColors
 import app.linkpoint.viewer.ui.resolveRadialPieSliceColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -670,6 +671,26 @@ class SystemHighContrastPropagationTest {
                         chrome.elbowBadge.background,
                         HIGH_CONTRAST_TEXT_FLOOR,
                     )
+                    if (chrome.elbowBadge.visible) {
+                        assertContrast(
+                            "$ctx elbowBadgeBackground/windowSurface",
+                            chrome.elbowBadge.background,
+                            chrome.windowSurface,
+                            HIGH_CONTRAST_CHROME_FLOOR,
+                        )
+                        assertContrast(
+                            "$ctx elbowBadgeSeparator/titleBarBg",
+                            chrome.elbowBadge.separatorColor,
+                            opaqueTitleBarBg,
+                            HIGH_CONTRAST_CHROME_FLOOR,
+                        )
+                        assertContrast(
+                            "$ctx elbowBadgeSeparator/elbowBadgeBackground",
+                            chrome.elbowBadge.separatorColor,
+                            chrome.elbowBadge.background,
+                            HIGH_CONTRAST_CHROME_FLOOR,
+                        )
+                    }
                     val actionBg = ColorContrast.compositeOver(chrome.actionButtonBackground, opaqueTitleBarBg)
                     assertContrast(
                         "$ctx actionButtonForeground/actionBg",
@@ -1812,5 +1833,87 @@ class SystemHighContrastPropagationTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun inactiveHighContrastLcarsElbowPreservesDistinctBandsAndWindowContrast() {
+        val layout = LayoutPacks.LCARS
+        val palette = Palettes.byKey("lcars_tng")
+        val stdScheme = buildLinkpointColorScheme(palette, layout, highContrast = false)
+        val stdInactive = LookResolver.resolveFloaterChrome(
+            layout = layout,
+            colorScheme = stdScheme,
+            isActive = false,
+            isShaded = false,
+            highContrast = false,
+        )
+        assertEquals(
+            "Standard-contrast inactive LCARS title bar must remain surfaceContainerHigh",
+            stdScheme.surfaceContainerHigh,
+            stdInactive.titleBarBackground,
+        )
+
+        val hcScheme = buildLinkpointColorScheme(palette, layout, highContrast = true)
+        for (band in DesktopAccentBand.entries) {
+            val adaptation = layout.desktopAdaptation.copy(
+                sweep = layout.desktopAdaptation.sweep.copy(accentBand = band),
+            )
+            val hcInactive = LookResolver.resolveFloaterChrome(
+                layout = layout,
+                colorScheme = hcScheme,
+                isActive = false,
+                isShaded = false,
+                desktopAdaptation = adaptation,
+                highContrast = true,
+            )
+            assertTrue("$band must show elbow badge", hcInactive.elbowBadge.visible)
+            val expectedTitleBar = when (band) {
+                DesktopAccentBand.PRIMARY -> hcScheme.secondary
+                DesktopAccentBand.SECONDARY -> hcScheme.tertiary
+            }
+            assertEquals("$band inactive HC title bar must use accent band", expectedTitleBar, hcInactive.titleBarBackground)
+            assertNotEquals(
+                "$band inactive HC title bar and elbow badge must remain distinct",
+                hcInactive.titleBarBackground,
+                hcInactive.elbowBadge.background,
+            )
+            assertEquals(
+                "$band inactive HC separator must preserve canonical dark channel",
+                hcScheme.background.copy(alpha = 1f),
+                hcInactive.elbowBadge.separatorColor,
+            )
+            val opaqueTitleBarBg = ColorContrast.compositeOver(hcInactive.titleBarBackground, hcInactive.windowSurface)
+            assertContrast("$band elbowBadgeBackground/windowSurface", hcInactive.elbowBadge.background, hcInactive.windowSurface, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$band elbowBadgeSeparator/titleBarBg", hcInactive.elbowBadge.separatorColor, opaqueTitleBarBg, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$band elbowBadgeSeparator/elbowBadgeBackground", hcInactive.elbowBadge.separatorColor, hcInactive.elbowBadge.background, HIGH_CONTRAST_CHROME_FLOOR)
+            assertContrast("$band elbowBadgeForeground/elbowBadgeBackground", hcInactive.elbowBadge.foreground, hcInactive.elbowBadge.background, HIGH_CONTRAST_TEXT_FLOOR)
+            assertContrast("$band titleBarForeground/titleBarBg", hcInactive.titleBarForeground, opaqueTitleBarBg, HIGH_CONTRAST_TEXT_FLOOR)
+        }
+
+        // Custom palette where raw elbow badge color fails windowSurface contrast must blend toward a passing color.
+        val lowContrastBadgeScheme = darkColorScheme(
+            primary = Color(0xFFFFB84D),
+            onPrimary = Color(0xFF000000),
+            secondary = Color(0xFF99CCFF),
+            onSecondary = Color(0xFF000000),
+            tertiary = Color(0xFF1A1A24),
+            onTertiary = Color(0xFFFFFFFF),
+            background = Color(0xFF000000),
+            surface = Color(0xFF0E0E14),
+            onSurface = Color(0xFFFFFFFF),
+            surfaceContainerHigh = Color(0xFF1A1A24),
+        )
+        val customInactive = LookResolver.resolveFloaterChrome(
+            layout = layout,
+            colorScheme = lowContrastBadgeScheme,
+            isActive = false,
+            isShaded = false,
+            highContrast = true,
+        )
+        assertTrue("Custom LCARS floater must show elbow badge", customInactive.elbowBadge.visible)
+        assertContrast("custom elbowBadgeBackground/windowSurface", customInactive.elbowBadge.background, customInactive.windowSurface, HIGH_CONTRAST_CHROME_FLOOR)
+        assertContrast("custom elbowBadgeSeparator/titleBarBg", customInactive.elbowBadge.separatorColor, customInactive.titleBarBackground, HIGH_CONTRAST_CHROME_FLOOR)
+        assertContrast("custom elbowBadgeSeparator/elbowBadgeBackground", customInactive.elbowBadge.separatorColor, customInactive.elbowBadge.background, HIGH_CONTRAST_CHROME_FLOOR)
+        assertContrast("custom elbowBadgeForeground/elbowBadgeBackground", customInactive.elbowBadge.foreground, customInactive.elbowBadge.background, HIGH_CONTRAST_TEXT_FLOOR)
     }
 }
