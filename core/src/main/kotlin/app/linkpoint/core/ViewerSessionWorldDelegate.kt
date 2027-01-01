@@ -385,6 +385,7 @@ internal class ViewerSessionWorldDelegate(
         assetId: UUID,
         parcelLocalId: Int?,
     ): ParsedEnvironmentSettings? = with(session) { applySettingsAssetToGridImpl(assetId, parcelLocalId) }
+    override suspend fun resetEnvironmentOnGrid(parcelLocalId: Int?): Boolean = with(session) { resetEnvironmentOnGridImpl(parcelLocalId) }
     override suspend fun resolveParcelIdForLandResources(parcel: ParcelInfo?): UUID? = with(session) { resolveParcelIdForLandResourcesImpl(parcel) }
     override suspend fun requestLandResources(parcelId: UUID): CapabilityResourceResult<LandResourcesReport> = with(session) { requestLandResourcesImpl(parcelId) }
     override suspend fun requestCurrentParcelLandResources(): CapabilityResourceResult<LandResourcesReport> = with(session) { requestCurrentParcelLandResourcesImpl() }
@@ -464,7 +465,22 @@ internal class ViewerSessionWorldDelegate(
         simAccess: Int,
         restrictPushObject: Boolean,
         allowParcelChanges: Boolean,
-    ) = with(session) { setRegionInfoImpl(blockTerraform, blockFly, allowDamage, allowLandResell, agentLimit, objectBonus, simAccess, restrictPushObject, allowParcelChanges) }
+        allowEnvironmentOverride: Boolean?,
+    ) = with(session) {
+        setRegionInfoImpl(
+            blockTerraform,
+            blockFly,
+            allowDamage,
+            allowLandResell,
+            agentLimit,
+            objectBonus,
+            simAccess,
+            restrictPushObject,
+            allowParcelChanges,
+            allowEnvironmentOverride,
+        )
+    }
+    override suspend fun setRegionAllowEnvironmentOverride(allow: Boolean): Boolean = with(session) { setRegionAllowEnvironmentOverrideImpl(allow) }
     override fun setRegionDebug(
         disableScripts: Boolean,
         disableCollisions: Boolean,

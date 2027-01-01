@@ -389,6 +389,7 @@
     <string name="shell_subview_offline_grid_status">Статус</string>
     <string name="shell_subview_outfits_appearance_short">ВИД</string>
     <string name="shell_subview_parcel_access_short">ДОСТ</string>
+    <string name="shell_subview_parcel_environment_short">ОКР</string>
     <string name="shell_subview_parcel_estate_short">ВЛАД</string>
     <string name="shell_subview_parcel_experiences_short">ОПЫТ</string>
     <string name="shell_subview_parcel_general_short">ОБЩ</string>

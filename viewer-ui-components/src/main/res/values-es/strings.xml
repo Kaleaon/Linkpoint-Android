@@ -1382,6 +1382,8 @@
     <string name="core_syschat_requested_parcel_object_return">Devolución de objetos en la parcela solicitada</string>
     <string name="core_syschat_requested_sim_wide_return">Devolución de objetos en toda la región solicitada para %1$s</string>
     <string name="core_syschat_requested_terrain_undo">Se solicitó deshacer la última edición del terreno</string>
+    <string name="core_syschat_reset_eep_parcel">Entorno EEP de la parcela restablecido al valor predeterminado de la región</string>
+    <string name="core_syschat_reset_eep_region">Entorno EEP de la región restablecido al valor predeterminado del simulador</string>
     <string name="core_syschat_reset_script">Script restablecido</string>
     <string name="core_syschat_restored_item_last_pos">%1$s restaurado a su última posición</string>
     <string name="core_syschat_restoring_item_last_pos">Restaurando %1$s a su última posición…</string>

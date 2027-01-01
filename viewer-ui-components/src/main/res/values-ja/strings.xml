@@ -1304,6 +1304,8 @@
     <string name="core_syschat_requested_parcel_object_return">パーセル上のオブジェクト返却を要求しました</string>
     <string name="core_syschat_requested_sim_wide_return">%1$sのリージョン全体でのオブジェクト返却を要求しました</string>
     <string name="core_syschat_requested_terrain_undo">直前の地形編集の取り消しを要求しました</string>
+    <string name="core_syschat_reset_eep_parcel">パーセルのEEP環境をリージョンの既定値にリセットしました</string>
+    <string name="core_syschat_reset_eep_region">リージョンのEEP環境をシミュレーターの既定値にリセットしました</string>
     <string name="core_syschat_reset_script">スクリプトをリセットしました</string>
     <string name="core_syschat_restored_item_last_pos">%1$sを前回の位置に復元しました</string>
     <string name="core_syschat_restoring_item_last_pos">%1$sを前回の位置に復元しています…</string>

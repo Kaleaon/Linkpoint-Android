@@ -1499,6 +1499,8 @@
     <string name="core_syschat_requested_parcel_object_return">تم طلب إرجاع الكائنات على القطعة</string>
     <string name="core_syschat_requested_sim_wide_return">تم طلب إرجاع الكائنات على مستوى المحاكي لـ %1$s</string>
     <string name="core_syschat_requested_terrain_undo">تم طلب التراجع عن آخر تعديل للتضاريس</string>
+    <string name="core_syschat_reset_eep_parcel">تمت إعادة تعيين بيئة EEP للقطعة إلى افتراضي المنطقة</string>
+    <string name="core_syschat_reset_eep_region">تمت إعادة تعيين بيئة EEP للمنطقة إلى افتراضي المحاكي</string>
     <string name="core_syschat_reset_script">تمت إعادة تعيين البرنامج النصي</string>
     <string name="core_syschat_restored_item_last_pos">تمت استعادة %1$s إلى آخر موضع</string>
     <string name="core_syschat_restoring_item_last_pos">جارٍ استعادة %1$s إلى آخر موضع…</string>

@@ -191,6 +191,7 @@ fun EepEditorDialog(
     embeddedInSheet: Boolean = false,
     collapsedOverride: Boolean? = null,
     onToggleCollapsedOverride: (() -> Unit)? = null,
+    scopedApplyTarget: EepAdminScope? = null,
 ) {
     val scope = rememberCoroutineScope()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
@@ -816,7 +817,7 @@ fun EepEditorDialog(
             ThemedHorizontalDivider()
             EepEditorPinnedFooter(
                 working = working,
-                canApplyParcel = parcel != null,
+                canApplyParcel = parcel != null && scopedApplyTarget != EepAdminScope.REGION,
                 onRequestApplyParcel = { pendingGridApply = GridApplyScope.PARCEL },
                 onRequestApplyRegion = { pendingGridApply = GridApplyScope.REGION },
                 onLoadInventory = { inventoryPickerMode = EepInventoryPickerMode.REPLACE_EDITOR },

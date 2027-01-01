@@ -1421,6 +1421,8 @@
     <string name="core_syschat_requested_parcel_object_return">Запрошен возврат объектов на участке</string>
     <string name="core_syschat_requested_sim_wide_return">Запрошен возврат объектов по всему региону для %1$s</string>
     <string name="core_syschat_requested_terrain_undo">Запрошена отмена последнего изменения рельефа</string>
+    <string name="core_syschat_reset_eep_parcel">Окружение EEP участка сброшено на значения региона</string>
+    <string name="core_syschat_reset_eep_region">Окружение EEP региона сброшено на значения симулятора</string>
     <string name="core_syschat_reset_script">Скрипт сброшен</string>
     <string name="core_syschat_restored_item_last_pos">Объект %1$s возвращён на прежнюю позицию</string>
     <string name="core_syschat_restoring_item_last_pos">Возврат %1$s на прежнюю позицию…</string>

@@ -1343,6 +1343,8 @@
     <string name="core_syschat_requested_parcel_object_return">Objektrückgabe auf Parzelle angefordert</string>
     <string name="core_syschat_requested_sim_wide_return">Regionsweite Objektrückgabe für %1$s angefordert</string>
     <string name="core_syschat_requested_terrain_undo">Rückgängigmachen der letzten Geländeänderung angefordert</string>
+    <string name="core_syschat_reset_eep_parcel">EEP-Umgebung der Parzelle auf Regionsstandard zurückgesetzt</string>
+    <string name="core_syschat_reset_eep_region">EEP-Umgebung der Region auf Simulatorstandard zurückgesetzt</string>
     <string name="core_syschat_reset_script">Skript zurückgesetzt</string>
     <string name="core_syschat_restored_item_last_pos">%1$s an der letzten Position wiederhergestellt</string>
     <string name="core_syschat_restoring_item_last_pos">%1$s wird an der letzten Position wiederhergestellt…</string>

@@ -139,6 +139,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.ENUM_MOTION_PROFILE_REDUCED -> R.string.enum_motion_profile_reduced
         ViewerHostStringKey.ENUM_MOTION_PROFILE_STANDARD -> R.string.enum_motion_profile_standard
         ViewerHostStringKey.ENUM_MUTE_TYPE_OBJECT -> R.string.enum_mute_type_object
+        ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_ENVIRONMENT -> R.string.enum_parcel_admin_tab_environment
         ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_EXPERIENCES -> R.string.enum_parcel_admin_tab_experiences
         ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_GENERAL -> R.string.enum_parcel_admin_tab_general
         ViewerHostStringKey.ENUM_PARCEL_ADMIN_TAB_MEDIA -> R.string.enum_parcel_admin_tab_media
@@ -693,6 +694,7 @@ internal object AppViewerHostResources {
         ViewerHostStringKey.SHELL_SUBVIEW_OFFLINE_GRID_STATUS -> ViewerHostR.string.shell_subview_offline_grid_status
         ViewerHostStringKey.SHELL_SUBVIEW_OUTFITS_APPEARANCE_SHORT -> ViewerHostR.string.shell_subview_outfits_appearance_short
         ViewerHostStringKey.SHELL_SUBVIEW_PARCEL_ACCESS_SHORT -> ViewerHostR.string.shell_subview_parcel_access_short
+        ViewerHostStringKey.SHELL_SUBVIEW_PARCEL_ENVIRONMENT_SHORT -> ViewerHostR.string.shell_subview_parcel_environment_short
         ViewerHostStringKey.SHELL_SUBVIEW_PARCEL_ESTATE_SHORT -> ViewerHostR.string.shell_subview_parcel_estate_short
         ViewerHostStringKey.SHELL_SUBVIEW_PARCEL_EXPERIENCES_SHORT -> ViewerHostR.string.shell_subview_parcel_experiences_short
         ViewerHostStringKey.SHELL_SUBVIEW_PARCEL_GENERAL_SHORT -> ViewerHostR.string.shell_subview_parcel_general_short

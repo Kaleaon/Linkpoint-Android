@@ -1346,6 +1346,8 @@
     <string name="core_syschat_requested_parcel_object_return">Requested object return on parcel</string>
     <string name="core_syschat_requested_sim_wide_return">Requested sim-wide object return for %1$s</string>
     <string name="core_syschat_requested_terrain_undo">Requested undo for last terrain edit</string>
+    <string name="core_syschat_reset_eep_parcel">Reset parcel EEP environment to region default</string>
+    <string name="core_syschat_reset_eep_region">Reset region EEP environment to simulator default</string>
     <string name="core_syschat_reset_script">Reset script</string>
     <string name="core_syschat_restored_item_last_pos">Restored %1$s to last position</string>
     <string name="core_syschat_restoring_item_last_pos">Restoring %1$s to last position…</string>

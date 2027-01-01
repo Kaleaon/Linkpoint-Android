@@ -85,6 +85,7 @@ internal enum class ParcelAdminTab(
     TERRAFORM("Terraform", labelRes = R.string.enum_parcel_admin_tab_terraform),
     ESTATE("Land & Estate", labelRes = R.string.enum_parcel_admin_tab_estate),
     EXPERIENCES("Experiences", labelRes = R.string.enum_parcel_admin_tab_experiences),
+    ENVIRONMENT("Environment", labelRes = R.string.enum_parcel_admin_tab_environment),
 }
 
 internal fun parcelDetailTabLabelRes(tabKey: String): Int = when (tabKey) {
@@ -95,6 +96,7 @@ internal fun parcelDetailTabLabelRes(tabKey: String): Int = when (tabKey) {
     "terraform" -> R.string.enum_parcel_admin_tab_terraform
     "estate" -> R.string.enum_parcel_admin_tab_estate
     "experiences" -> R.string.enum_parcel_admin_tab_experiences
+    "environment" -> R.string.enum_parcel_admin_tab_environment
     else -> R.string.enum_parcel_admin_tab_general
 }
 
@@ -284,6 +286,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
         "terraform" -> ParcelAdminTab.TERRAFORM
         "estate" -> ParcelAdminTab.ESTATE
         "experiences" -> ParcelAdminTab.EXPERIENCES
+        "environment" -> ParcelAdminTab.ENVIRONMENT
         else -> ParcelAdminTab.GENERAL
     }
     val p = parcel
@@ -860,6 +863,21 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 parcelExperiences = parcelExperiences,
                                 canManage = canManage,
                                 isConnected = isConnected,
+                            )
+                        }
+
+                        ParcelAdminTab.ENVIRONMENT -> {
+                            SharedEepAdminSection(
+                                host = host,
+                                scope = EepAdminScope.PARCEL,
+                                isConnected = isConnected,
+                                canManage = canManage,
+                                parcel = p,
+                                region = region,
+                                onStatus = { msg ->
+                                    retryAction = null
+                                    actionFeedback = AsyncActionFeedback.Success(msg)
+                                },
                             )
                         }
                     }

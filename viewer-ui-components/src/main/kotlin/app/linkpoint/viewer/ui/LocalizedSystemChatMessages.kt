@@ -738,6 +738,15 @@ fun SystemChatReason.formatLocalized(
             },
         )
 
+    is SystemChatReason.ResetEepEnvironment ->
+        context.getString(
+            if (fromParcel) {
+                UiComponentsR.string.core_syschat_reset_eep_parcel
+            } else {
+                UiComponentsR.string.core_syschat_reset_eep_region
+            },
+        )
+
     is SystemChatReason.RequestedSimWideObjectReturn ->
         LocalizedStringSpec(UiComponentsR.string.core_syschat_requested_sim_wide_return, listOf(targetId.toString())).resolve(context)
 

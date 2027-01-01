@@ -81,6 +81,7 @@ enum class EstateAdminTab(val testTag: String, val labelRes: Int) {
     COVENANT("estate_admin_tab_covenant", FeatureWorldToolsR.string.settings_estate_admin_tab_covenant),
     EXPERIENCES("estate_admin_tab_experiences", FeatureWorldToolsR.string.settings_estate_admin_tab_experiences),
     PATHFINDING("estate_admin_tab_pathfinding", FeatureWorldToolsR.string.settings_estate_admin_tab_pathfinding),
+    ENVIRONMENT("estate_admin_tab_environment", FeatureWorldToolsR.string.settings_estate_admin_tab_environment),
 }
 
 enum class EstateAccessListKind(
@@ -898,6 +899,15 @@ fun EstateAdminTabs(
                 host = host,
                 isConnected = isConnected,
                 disconnectedMsg = disconnectedMsg,
+                onStatus = onStatus,
+            )
+
+            EstateAdminTab.ENVIRONMENT -> SharedEepAdminSection(
+                host = host,
+                scope = EepAdminScope.REGION,
+                isConnected = isConnected,
+                canManage = canManageEstate,
+                region = region,
                 onStatus = onStatus,
             )
         }

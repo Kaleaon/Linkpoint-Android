@@ -1382,6 +1382,8 @@
     <string name="core_syschat_requested_parcel_object_return">Richiesta restituzione oggetti sulla particella</string>
     <string name="core_syschat_requested_sim_wide_return">Richiesta restituzione oggetti nell\'intera regione per %1$s</string>
     <string name="core_syschat_requested_terrain_undo">Richiesto annullamento dell\'ultima modifica del terreno</string>
+    <string name="core_syschat_reset_eep_parcel">Ambiente EEP della particella ripristinato ai valori della regione</string>
+    <string name="core_syschat_reset_eep_region">Ambiente EEP della regione ripristinato ai valori del simulatore</string>
     <string name="core_syschat_reset_script">Script reimpostato</string>
     <string name="core_syschat_restored_item_last_pos">%1$s ripristinato all\'ultima posizione</string>
     <string name="core_syschat_restoring_item_last_pos">Ripristino di %1$s all\'ultima posizione…</string>
