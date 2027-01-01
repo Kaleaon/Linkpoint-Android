@@ -69,6 +69,10 @@
     <string name="enum_action_category_interaction">操作・インタラクション</string>
     <string name="enum_action_category_interface">インターフェース</string>
     <string name="enum_action_category_movement">移動</string>
+    <string name="enum_action_wheel_mode_hold">長押しで開く</string>
+    <string name="enum_action_wheel_mode_hold_summary">トリガーボタンを長押しして開き、右スティックで選択して離すと確定します。</string>
+    <string name="enum_action_wheel_mode_toggle">タップで切替</string>
+    <string name="enum_action_wheel_mode_toggle_summary">1回押して開き、右スティックまたは十字キーで選び、Aで確定・Bでキャンセルします。</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -194,6 +198,7 @@
     <string name="enum_world_action_jump_fly_up">ジャンプ / 上昇飛行</string>
     <string name="enum_world_action_move_backward">後退</string>
     <string name="enum_world_action_move_forward">前進</string>
+    <string name="enum_world_action_open_action_wheel">アクションホイール</string>
     <string name="enum_world_action_open_quick_menu">クイックメニューを開く</string>
     <string name="enum_world_action_orbit_down">カメラを下に回転</string>
     <string name="enum_world_action_orbit_left">カメラを左に回転</string>

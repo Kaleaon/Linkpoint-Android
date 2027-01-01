@@ -60,10 +60,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isFinite
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.media.ParcelVideoPlaybackState
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -286,6 +289,24 @@ internal fun selectShellDestinationWithAudio(
     return resolved
 }
 
+internal fun shouldShowShellParcelAudioBar(
+    destination: NavDestination,
+    imeVisible: Boolean,
+    availableHeightDp: Dp,
+    audioState: ParcelAudioState,
+    voiceState: VoiceSessionState,
+    voicePttActive: Boolean,
+    parcelVideoState: ParcelVideoPlaybackState = ParcelVideoPlaybackState(),
+): Boolean {
+    if (!ParcelAudioBarLogic.shouldShowParcelAudioBar(imeVisible, availableHeightDp, audioState, parcelVideoState)) {
+        return false
+    }
+    if (destination == NavDestination.CHAT && shouldShowChatVoiceBar(voiceState = voiceState, pttActive = voicePttActive)) {
+        return false
+    }
+    return true
+}
+
 @Composable
 internal fun ShellBodyWithOverlayInsets(
     host: ViewerHost,
@@ -297,6 +318,8 @@ internal fun ShellBodyWithOverlayInsets(
 ) {
     val imeVisible = rememberImeVisible()
     val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
+    val voiceState by host.session.voice.state.collectAsStateWithLifecycle()
+    val voicePttActive by host.session.voice.pttActive.collectAsStateWithLifecycle()
     val parcelVideoState by host.parcelVideo.state.collectAsStateWithLifecycle()
     val popOutVideoUrl by host.parcelVideo.popOutVideoUrl.collectAsStateWithLifecycle()
     val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
@@ -304,10 +327,13 @@ internal fun ShellBodyWithOverlayInsets(
     val topLeadingClearance = LocalShellTopLeadingClearance.current
     val layoutDirection = LocalLayoutDirection.current
     val isWorld = destination == NavDestination.WORLD
-    val showParcelAudioBar = ParcelAudioBarLogic.shouldShowParcelAudioBar(
+    val showParcelAudioBar = shouldShowShellParcelAudioBar(
+        destination = destination,
         imeVisible = imeVisible,
         availableHeightDp = shellHeight,
         audioState = parcelAudioState,
+        voiceState = voiceState,
+        voicePttActive = voicePttActive,
         parcelVideoState = parcelVideoState,
     )
     popOutVideoUrl?.let { url ->

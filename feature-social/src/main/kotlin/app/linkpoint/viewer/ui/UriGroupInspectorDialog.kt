@@ -16,9 +16,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.UriGroupInspectorState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import java.util.UUID
 import app.linkpoint.feature.social.R as FeatureSocialR
 
@@ -178,10 +180,9 @@ fun UriGroupInspectorDialog(
                     )
                 }
                 joinController.errorMessage?.let { errorText ->
-                    Text(
-                        text = errorText,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = contentCs.error,
+                    ThemedInlineStatusBanner(
+                        message = errorText,
+                        tone = StatusBadgeTone.ERROR,
                         modifier = Modifier.testTag("uri_group_inspector_join_error"),
                     )
                 }

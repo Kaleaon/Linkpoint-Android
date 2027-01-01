@@ -2,8 +2,10 @@ package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.hoverable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.height
@@ -34,10 +36,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawOutline
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.takeOrElse
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.layoutId
 import androidx.compose.ui.platform.LocalFocusManager
@@ -461,6 +466,7 @@ private const val THEMED_FIELD_SUPPORTING_LAYOUT_ID = "themed_field_supporting"
 
 const val THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG = "themed_text_field_custom_outline"
 private val OUTLINED_TEXT_FIELD_LABEL_TOP_PADDING = 8.dp
+private val HIGH_CONTRAST_FOCUS_BORDER_DELTA = 0.5.dp
 
 @Immutable
 data class ThemedTextFieldOutlineBorderThickness(
@@ -468,11 +474,59 @@ data class ThemedTextFieldOutlineBorderThickness(
     val focused: Dp,
 )
 
+/**
+ * Pure helper resolving the active border thickness for a themed text field from [look],
+ * [highContrast], [isFocused], [isHovered], and [isError].
+ *
+ * Under High Contrast mode (`highContrast || look.highContrast`), resting thickness is at least
+ * `2.dp` and focused or error thickness is guaranteed to exceed the resting thickness by at least
+ * `0.5.dp`.
+ */
+fun resolveThemedTextFieldBorderThickness(
+    look: ResolvedLook,
+    highContrast: Boolean = look.highContrast,
+    isFocused: Boolean = false,
+    isHovered: Boolean = false,
+    isError: Boolean = false,
+    restingBaseWidth: Dp = look.controlBorderWidth,
+    focusedBaseWidth: Dp = OutlinedTextFieldDefaults.FocusedBorderThickness,
+): Dp {
+    val effectiveHighContrast = highContrast || look.highContrast
+    val resting = if (effectiveHighContrast) {
+        restingBaseWidth.coerceAtLeast(2.dp)
+    } else {
+        restingBaseWidth.coerceAtLeast(OutlinedTextFieldDefaults.UnfocusedBorderThickness)
+    }
+    val focused = if (effectiveHighContrast) {
+        maxOf(focusedBaseWidth, resting + HIGH_CONTRAST_FOCUS_BORDER_DELTA)
+    } else {
+        maxOf(focusedBaseWidth, resting)
+    }
+    return when {
+        isError || isFocused -> focused
+        isHovered -> resting
+        else -> resting
+    }
+}
+
 fun resolveThemedTextFieldOutlineBorderThickness(
     look: ResolvedLook,
+    highContrast: Boolean = look.highContrast,
 ): ThemedTextFieldOutlineBorderThickness = ThemedTextFieldOutlineBorderThickness(
-    unfocused = look.controlBorderWidth.coerceAtLeast(OutlinedTextFieldDefaults.UnfocusedBorderThickness),
-    focused = look.controlBorderWidth.coerceAtLeast(OutlinedTextFieldDefaults.FocusedBorderThickness),
+    unfocused = resolveThemedTextFieldBorderThickness(
+        look = look,
+        highContrast = highContrast,
+        isFocused = false,
+        isHovered = false,
+        isError = false,
+    ),
+    focused = resolveThemedTextFieldBorderThickness(
+        look = look,
+        highContrast = highContrast,
+        isFocused = true,
+        isHovered = false,
+        isError = false,
+    ),
 )
 
 @Immutable
@@ -820,16 +874,32 @@ private fun ThemedTextFieldShell(
     val useCustomOutlineThickness = !useRetroBevel &&
         !useFrostedDecoration &&
         !useMacAquaDecoration &&
-        look.controlBorderWidth > OutlinedTextFieldDefaults.UnfocusedBorderThickness
+        (look.controlBorderWidth > OutlinedTextFieldDefaults.UnfocusedBorderThickness || highContrast)
+    val useDecoratedPath = useRetroBevel || useFrostedDecoration || useMacAquaDecoration || useCustomOutlineThickness
     val resolvedShape = shape ?: look.inputShape
     val effectiveIsError = isError || !errorMessage.isNullOrBlank()
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = highContrast)
+    val stateTokens = rememberThemedControlStateTokens(
+        look = look,
+        colorScheme = cs,
+        highContrast = highContrast,
+    )
     val interactionSource = remember { MutableInteractionSource() }
-    val isFocused = if (useFrostedDecoration || useRetroBevel || useMacAquaDecoration || useCustomOutlineThickness) {
-        interactionSource.collectIsFocusedAsState().value
-    } else {
-        false
-    }
+    val isFocused = interactionSource.collectIsFocusedAsState().value
+    val isHovered = interactionSource.collectIsHoveredAsState().value
+    val effectiveHovered = enabled && isHovered && !isFocused && !effectiveIsError
+    val baseModifier = modifier
+        .hoverable(interactionSource = interactionSource, enabled = enabled)
+        .themedPointerHoverIcon(enabled = enabled && !readOnly, icon = PointerIcon.Text)
+        .then(
+            if (!enabled || readOnly) {
+                Modifier.pointerHoverIcon(icon = PointerIcon.Default, overrideDescendants = true)
+            } else {
+                Modifier
+            },
+        )
+        .then(if (!readOnly) Modifier.autoWorldTextInputFocus() else Modifier)
+        .linkpointFieldLabel(accessibilityLabel)
+        .linkpointFieldError(errorMessage)
     val resolvedSupportingText = resolveThemedTextFieldSupportingText(
         supportingText = supportingText,
         errorMessage = errorMessage,
@@ -889,9 +959,10 @@ private fun ThemedTextFieldShell(
             useFrostedGlass = useFrostedDecoration,
             forceOpaqueContainer = frostedMode == FrostedControlSurfaceMode.OPAQUE_FALLBACK,
             useNestedFrostedInset = useNestedFrostedInset,
+            isHovered = !useDecoratedPath && effectiveHovered,
         )
     }
-    if (useRetroBevel || useFrostedDecoration || useMacAquaDecoration || useCustomOutlineThickness) {
+    if (useDecoratedPath) {
         val resolvedTextColor = textStyle.color.takeOrElse {
             when {
                 !enabled -> colors.disabledTextColor
@@ -903,14 +974,11 @@ private fun ThemedTextFieldShell(
         val mergedTextStyle = textStyle.merge(TextStyle(color = resolvedTextColor))
         val cursorColor = if (effectiveIsError) colors.errorCursorColor else colors.cursorColor
         val outlineThickness = if (useCustomOutlineThickness) {
-            resolveThemedTextFieldOutlineBorderThickness(look)
+            resolveThemedTextFieldOutlineBorderThickness(look = look, highContrast = highContrast)
         } else {
             null
         }
-        val decoratedModifier = modifier
-            .then(if (!readOnly) Modifier.autoWorldTextInputFocus() else Modifier)
-            .linkpointFieldLabel(accessibilityLabel)
-            .linkpointFieldError(errorMessage)
+        val decoratedModifier = baseModifier
             .then(
                 if (useCustomOutlineThickness) {
                     Modifier.themedTextFieldChromeModifier(
@@ -954,6 +1022,7 @@ private fun ThemedTextFieldShell(
                             interactionSource = interactionSource,
                             isError = effectiveIsError,
                             isFocused = isFocused,
+                            isHovered = effectiveHovered,
                             label = label,
                             placeholder = placeholder,
                             leadingIcon = leadingIcon,
@@ -961,6 +1030,9 @@ private fun ThemedTextFieldShell(
                             supportingText = resolvedSupportingText,
                             shape = resolvedShape,
                             colors = fieldColors,
+                            look = look,
+                            stateTokens = stateTokens,
+                            highContrast = highContrast,
                             retroBevel = retroBevel,
                             focusRingStyle = look.focusRingStyle,
                         )
@@ -976,6 +1048,7 @@ private fun ThemedTextFieldShell(
                             interactionSource = interactionSource,
                             isError = effectiveIsError,
                             isFocused = isFocused,
+                            isHovered = effectiveHovered,
                             label = label,
                             placeholder = placeholder,
                             leadingIcon = leadingIcon,
@@ -983,6 +1056,8 @@ private fun ThemedTextFieldShell(
                             supportingText = resolvedSupportingText,
                             shape = resolvedShape,
                             colors = fieldColors,
+                            look = look,
+                            stateTokens = stateTokens,
                             aquaColors = macAquaColors,
                             glassEnabled = glassEnabled,
                             highContrast = highContrast,
@@ -998,6 +1073,7 @@ private fun ThemedTextFieldShell(
                             visualTransformation = visualTransformation,
                             interactionSource = interactionSource,
                             isError = effectiveIsError,
+                            isHovered = effectiveHovered,
                             label = label,
                             placeholder = placeholder,
                             leadingIcon = leadingIcon,
@@ -1005,6 +1081,8 @@ private fun ThemedTextFieldShell(
                             supportingText = resolvedSupportingText,
                             shape = resolvedShape,
                             colors = fieldColors,
+                            look = look,
+                            stateTokens = stateTokens,
                             outlineThickness = outlineThickness,
                         )
                     }
@@ -1019,6 +1097,7 @@ private fun ThemedTextFieldShell(
                             interactionSource = interactionSource,
                             isError = effectiveIsError,
                             isFocused = isFocused,
+                            isHovered = effectiveHovered,
                             label = label,
                             placeholder = placeholder,
                             leadingIcon = leadingIcon,
@@ -1028,6 +1107,7 @@ private fun ThemedTextFieldShell(
                             colors = fieldColors,
                             look = look,
                             stateTokens = stateTokens,
+                            highContrast = highContrast,
                             useShaderBackdrop = useFrostedGlass,
                         )
                     }
@@ -1035,10 +1115,7 @@ private fun ThemedTextFieldShell(
             }
         }
     } else {
-        val resolvedModifier = modifier
-            .then(if (!readOnly) Modifier.autoWorldTextInputFocus() else Modifier)
-            .linkpointFieldLabel(accessibilityLabel)
-            .linkpointFieldError(errorMessage)
+        val resolvedModifier = baseModifier
             .themedTextFieldChromeModifier(
                 look = look,
                 colorScheme = cs,
@@ -1066,6 +1143,7 @@ private fun ThickOutlineTextFieldDecoration(
     visualTransformation: VisualTransformation,
     interactionSource: MutableInteractionSource,
     isError: Boolean,
+    isHovered: Boolean,
     label: (@Composable () -> Unit)?,
     placeholder: (@Composable () -> Unit)?,
     leadingIcon: (@Composable () -> Unit)?,
@@ -1073,6 +1151,8 @@ private fun ThickOutlineTextFieldDecoration(
     supportingText: (@Composable () -> Unit)?,
     shape: Shape,
     colors: TextFieldColors,
+    look: ResolvedLook,
+    stateTokens: ThemedControlStateTokens,
     outlineThickness: ThemedTextFieldOutlineBorderThickness,
 ) {
     OutlinedTextFieldDefaults.DecorationBox(
@@ -1094,7 +1174,16 @@ private fun ThickOutlineTextFieldDecoration(
                 enabled = enabled,
                 isError = isError,
                 interactionSource = interactionSource,
-                modifier = Modifier.testTag(THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG),
+                modifier = Modifier
+                    .testTag(THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG)
+                    .themedInteractiveStateOverlay(
+                        tokens = stateTokens,
+                        shape = shape,
+                        enabled = enabled,
+                        hovered = isHovered,
+                        borderWidth = outlineThickness.unfocused,
+                        drawBorder = look.shouldDrawInteractiveBorder() && !isError,
+                    ),
                 colors = colors,
                 shape = shape,
                 focusedBorderThickness = outlineThickness.focused,
@@ -1274,6 +1363,7 @@ private fun RetroBevelTextFieldDecoration(
     interactionSource: MutableInteractionSource,
     isError: Boolean,
     isFocused: Boolean,
+    isHovered: Boolean,
     label: (@Composable () -> Unit)?,
     placeholder: (@Composable () -> Unit)?,
     leadingIcon: (@Composable () -> Unit)?,
@@ -1281,6 +1371,9 @@ private fun RetroBevelTextFieldDecoration(
     supportingText: (@Composable () -> Unit)?,
     shape: Shape,
     colors: TextFieldColors,
+    look: ResolvedLook,
+    stateTokens: ThemedControlStateTokens,
+    highContrast: Boolean,
     retroBevel: RetroControlBevelTokens,
     focusRingStyle: FocusRingStyle,
 ) {
@@ -1292,11 +1385,25 @@ private fun RetroBevelTextFieldDecoration(
     }
     val useDottedFocusStroke = !isError && isFocused && focusRingStyle == FocusRingStyle.DOTTED
     val bevelInset = resolveRetroTextFieldBevelInset(retroBevel)
-    val indicatorStrokeWidth = OutlinedTextFieldDefaults.FocusedBorderThickness
+    val indicatorStrokeWidth = resolveThemedTextFieldBorderThickness(
+        look = look,
+        highContrast = highContrast,
+        isFocused = isFocused,
+        isHovered = isHovered,
+        isError = isError,
+    )
     val wellChromeModifier = Modifier
         .sunkenWellBevel(
             thickness = retroBevel.thickness,
             doubleBevel = retroBevel.doubleBevel,
+        )
+        .themedInteractiveStateOverlay(
+            tokens = stateTokens,
+            shape = shape,
+            enabled = enabled,
+            hovered = isHovered,
+            borderWidth = indicatorStrokeWidth,
+            drawBorder = look.shouldDrawInteractiveBorder() && !isError,
         )
         .drawWithContent {
             drawContent()
@@ -1374,6 +1481,7 @@ private fun FrostedTextFieldDecoration(
     interactionSource: MutableInteractionSource,
     isError: Boolean,
     isFocused: Boolean,
+    isHovered: Boolean,
     label: (@Composable () -> Unit)?,
     placeholder: (@Composable () -> Unit)?,
     leadingIcon: (@Composable () -> Unit)?,
@@ -1383,6 +1491,7 @@ private fun FrostedTextFieldDecoration(
     colors: TextFieldColors,
     look: ResolvedLook,
     stateTokens: ThemedControlStateTokens,
+    highContrast: Boolean,
     useShaderBackdrop: Boolean = true,
 ) {
     val layout = LocalLinkpointLayout.current
@@ -1401,31 +1510,46 @@ private fun FrostedTextFieldDecoration(
         isError = isError,
         isFocused = isFocused,
     )
-    val frostedRimWidth = if (isError || isFocused) 2.dp else look.controlBorderWidth
+    val frostedRimWidth = resolveThemedTextFieldBorderThickness(
+        look = look,
+        highContrast = highContrast,
+        isFocused = isFocused,
+        isHovered = isHovered,
+        isError = isError,
+    )
     val cornerSpec = resolveFrostedTextFieldCornerSpec(
         shape = shape,
         defaultCornerRadius = layout.cornerSmall.coerceAtLeast(10.dp),
     )
-    val wellSurfaceModifier = if (useShaderBackdrop) {
-        Modifier
-            .clip(shape)
-            .themedLiquidGlass(
-                cornerRadius = cornerSpec.cornerRadius,
-                alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
-                refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
-                bottomCornerRadius = cornerSpec.bottomCornerRadius,
-                borderColor = frostedRimColor,
-                tintOverride = baseContainer,
-                rimWidth = frostedRimWidth,
-                cornerRadii = cornerSpec.cornerRadii,
-            )
-    } else {
-        val insetFill = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = lp.isLight)
-        Modifier
-            .clip(shape)
-            .background(if (enabled) insetFill else insetFill.copy(alpha = insetFill.alpha * 0.6f), shape)
-            .border(width = frostedRimWidth, color = frostedRimColor, shape = shape)
-    }
+    val wellSurfaceModifier = (
+        if (useShaderBackdrop) {
+            Modifier
+                .clip(shape)
+                .themedLiquidGlass(
+                    cornerRadius = cornerSpec.cornerRadius,
+                    alpha = ColorContrast.LIQUID_GLASS_INPUT_ALPHA,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_INPUT_REFRACTION,
+                    bottomCornerRadius = cornerSpec.bottomCornerRadius,
+                    borderColor = frostedRimColor,
+                    tintOverride = baseContainer,
+                    rimWidth = frostedRimWidth,
+                    cornerRadii = cornerSpec.cornerRadii,
+                )
+        } else {
+            val insetFill = resolveFrostedInsetContainerColor(colorScheme = cs, isLight = lp.isLight)
+            Modifier
+                .clip(shape)
+                .background(if (enabled) insetFill else insetFill.copy(alpha = insetFill.alpha * 0.6f), shape)
+                .border(width = frostedRimWidth, color = frostedRimColor, shape = shape)
+        }
+        ).themedInteractiveStateOverlay(
+        tokens = stateTokens,
+        shape = shape,
+        enabled = enabled,
+        hovered = isHovered,
+        borderWidth = frostedRimWidth,
+        drawBorder = !isError,
+    )
     StackedWellTextFieldDecoration(
         value = value,
         innerTextField = innerTextField,
@@ -1457,6 +1581,7 @@ private fun MacAquaTextFieldDecoration(
     interactionSource: MutableInteractionSource,
     isError: Boolean,
     isFocused: Boolean,
+    isHovered: Boolean,
     label: (@Composable () -> Unit)?,
     placeholder: (@Composable () -> Unit)?,
     leadingIcon: (@Composable () -> Unit)?,
@@ -1464,6 +1589,8 @@ private fun MacAquaTextFieldDecoration(
     supportingText: (@Composable () -> Unit)?,
     shape: Shape,
     colors: TextFieldColors,
+    look: ResolvedLook,
+    stateTokens: ThemedControlStateTokens,
     aquaColors: MacAquaTextFieldColors,
     glassEnabled: Boolean,
     highContrast: Boolean,
@@ -1479,12 +1606,15 @@ private fun MacAquaTextFieldDecoration(
         isFocused -> aquaColors.focusedBorderColor
         else -> aquaColors.unfocusedBorderColor
     }
-    val borderWidth = when {
-        highContrast && (isFocused || isError) -> 2.5.dp
-        highContrast -> 2.dp
-        isFocused || isError -> 1.75.dp
-        else -> 1.dp
-    }
+    val borderWidth = resolveThemedTextFieldBorderThickness(
+        look = look,
+        highContrast = highContrast,
+        isFocused = isFocused,
+        isHovered = isHovered,
+        isError = isError,
+        restingBaseWidth = 1.dp,
+        focusedBaseWidth = 1.75.dp,
+    )
     val policy = MacAquaAccessibilityPolicy.from(
         highContrast = highContrast,
         glassEnabled = glassEnabled,
@@ -1548,6 +1678,14 @@ private fun MacAquaTextFieldDecoration(
             drawContent()
         }
         .border(width = borderWidth, color = wellBorderColor, shape = shape)
+        .themedInteractiveStateOverlay(
+            tokens = stateTokens,
+            shape = shape,
+            enabled = enabled,
+            hovered = isHovered,
+            borderWidth = borderWidth,
+            drawBorder = !isError,
+        )
 
     StackedWellTextFieldDecoration(
         value = value,
@@ -1634,9 +1772,14 @@ fun resolveThemedTextFieldColors(
     useFrostedGlass: Boolean = false,
     forceOpaqueContainer: Boolean = false,
     useNestedFrostedInset: Boolean = false,
+    isHovered: Boolean = false,
 ): TextFieldColors {
     val highContrast = LocalHighContrastEnabled.current
-    val stateTokens = ThemedControlStateTokens.resolve(look, colorScheme, highContrast = highContrast)
+    val stateTokens = rememberThemedControlStateTokens(
+        look = look,
+        colorScheme = colorScheme,
+        highContrast = highContrast,
+    )
     val frostedStateColors = if (useFrostedGlass) {
         resolveFrostedTextFieldStateColors(
             look = look,
@@ -1674,6 +1817,22 @@ fun resolveThemedTextFieldColors(
         forceOpaqueContainer -> look.inputContainer.copy(alpha = 1f)
         else -> look.inputContainer
     }
+    val unfocusedContainer = when {
+        useFrostedGlass -> Color.Transparent
+
+        isHovered -> {
+            val blended = stateTokens.hoveredSurfaceOverlayColor.compositeOver(focusedContainer)
+            if (forceOpaqueContainer) blended.copy(alpha = 1f) else blended
+        }
+
+        else -> focusedContainer
+    }
+    val unfocusedBorder = when {
+        useFrostedGlass -> Color.Transparent
+        isHovered && look.shouldDrawInteractiveBorder() -> stateTokens.hoveredBorderColor
+        suppressFlatOutline -> Color.Transparent
+        else -> look.inputUnfocusedBorder
+    }
     val disabledContainer = when {
         useFrostedGlass -> Color.Transparent
         forceOpaqueContainer -> stateTokens.disabledContainerColor.copy(alpha = 1f)
@@ -1686,11 +1845,11 @@ fun resolveThemedTextFieldColors(
     }
     return OutlinedTextFieldDefaults.colors(
         focusedContainerColor = focusedContainer,
-        unfocusedContainerColor = focusedContainer,
+        unfocusedContainerColor = unfocusedContainer,
         disabledContainerColor = disabledContainer,
         errorContainerColor = errorContainer,
         focusedBorderColor = if (useFrostedGlass) Color.Transparent else look.inputFocusedBorder,
-        unfocusedBorderColor = if (suppressFlatOutline) Color.Transparent else look.inputUnfocusedBorder,
+        unfocusedBorderColor = unfocusedBorder,
         disabledBorderColor = if (suppressFlatOutline) Color.Transparent else stateTokens.disabledBorderColor,
         errorBorderColor = if (useFrostedGlass) Color.Transparent else stateTokens.errorBorderColor,
         focusedTextColor = nestedInputText,

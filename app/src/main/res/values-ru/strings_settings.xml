@@ -90,6 +90,10 @@
     <string name="enum_action_category_interaction">Взаимодействие</string>
     <string name="enum_action_category_interface">Интерфейс</string>
     <string name="enum_action_category_movement">Движение</string>
+    <string name="enum_action_wheel_mode_hold">Удерживать для открытия</string>
+    <string name="enum_action_wheel_mode_hold_summary">Удерживайте кнопку для открытия, выберите правым стиком и отпустите для подтверждения.</string>
+    <string name="enum_action_wheel_mode_toggle">Нажать для переключения</string>
+    <string name="enum_action_wheel_mode_toggle_summary">Нажмите один раз для открытия, выберите правым стиком или крестовиной, A — подтвердить, B — отменить.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -215,6 +219,7 @@
     <string name="enum_world_action_jump_fly_up">Прыжок / Взлёт</string>
     <string name="enum_world_action_move_backward">Движение назад</string>
     <string name="enum_world_action_move_forward">Движение вперёд</string>
+    <string name="enum_world_action_open_action_wheel">Колесо действий</string>
     <string name="enum_world_action_open_quick_menu">Открыть быстрое меню</string>
     <string name="enum_world_action_orbit_down">Орбита камеры вниз</string>
     <string name="enum_world_action_orbit_left">Орбита камеры влево</string>

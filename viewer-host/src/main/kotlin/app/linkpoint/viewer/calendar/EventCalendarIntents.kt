@@ -21,10 +21,30 @@ import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.shareCalendarIcs
+import kotlinx.coroutines.CancellationException
 import java.time.Instant
 import java.time.ZoneId
 import java.util.Locale
 import java.util.UUID
+
+/**
+ * Typed result of attempting to export a [CalendarEventDraft] to the user's native Android
+ * Calendar app or via the `.ics` share fallback.
+ */
+sealed interface CalendarExportOutcome {
+    /** True when either the native calendar editor launched or the `.ics` fallback succeeded. */
+    val isSuccess: Boolean
+        get() = this !is FallbackShareFailed
+
+    /** Native Android calendar editor launched via `Intent.ACTION_INSERT`. */
+    data object LaunchedNativeCalendar : CalendarExportOutcome
+
+    /** No native calendar activity launched; `.ics` fallback share chooser succeeded. */
+    data object SharedFallbackIcs : CalendarExportOutcome
+
+    /** Both native calendar launch and `.ics` fallback failed. */
+    data class FallbackShareFailed(val cause: Throwable) : CalendarExportOutcome
+}
 
 /**
  * Normalized event payload used for both native Android Calendar insertion
@@ -647,13 +667,14 @@ object EventCalendarIntents {
      * Launches the user's native calendar editor prefilled with [draft]. If no installed calendar
      * app resolves `Intent.ACTION_INSERT` (or launching fails), falls back to [fallbackIcs].
      *
-     * @return `true` if a native calendar activity was launched, `false` if `.ics` fallback ran.
+     * @return a [CalendarExportOutcome] distinguishing native calendar launch, `.ics` fallback
+     *   success, and `.ics` fallback failure with its [Throwable] cause.
      */
     suspend fun openNativeCalendarOrFallbackIcs(
         context: Context,
         draft: CalendarEventDraft,
         fallbackIcs: suspend (Context, String, String) -> Result<Unit> = ::shareCalendarIcs,
-    ): Boolean {
+    ): CalendarExportOutcome {
         val intent = buildCalendarInsertIntent(draft).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         val resolved = intent.resolveActivity(context.packageManager)
         if (resolved != null) {
@@ -663,13 +684,18 @@ object EventCalendarIntents {
             } catch (_: ActivityNotFoundException) {
                 false
             }
-            if (launched) return true
+            if (launched) return CalendarExportOutcome.LaunchedNativeCalendar
         }
         val ics = Ics.build(
             e = draft.toIcsEvent(context = context),
             labels = icsLabels(context),
         )
-        val _ = fallbackIcs(context, Ics.fileName(draft.title), ics)
-        return false
+        return fallbackIcs(context, Ics.fileName(draft.title), ics).fold(
+            onSuccess = { CalendarExportOutcome.SharedFallbackIcs },
+            onFailure = { error ->
+                if (error is CancellationException) throw error
+                CalendarExportOutcome.FallbackShareFailed(error)
+            },
+        )
     }
 }

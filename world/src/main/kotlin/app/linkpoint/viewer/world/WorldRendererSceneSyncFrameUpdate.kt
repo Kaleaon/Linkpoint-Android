@@ -317,6 +317,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             forceSync = true
         }
         val regionHandleForFrame = session.region.value?.handle ?: 0L
+        val _ = regionFirstFrameGate.onRegionHandleObserved(regionHandleForFrame)
         if (regionHandleForFrame != lastLightRegionHandle && lastLightRegionHandle != 0L) {
             terrain.onRegionChanged()
             neighborTrimCooldown.clear()
