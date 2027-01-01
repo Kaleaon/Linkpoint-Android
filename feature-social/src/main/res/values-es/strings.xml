@@ -236,6 +236,9 @@
     <string name="group_notice_schedule_offline_hint">Se envía automáticamente si hay conexión; muestra un recordatorio local sin conexión.</string>
     <string name="group_notice_schedule_zone_local">Local</string>
     <string name="group_notice_template_delete">Eliminar plantilla</string>
+    <string name="group_notice_template_delete_confirm_action">Eliminar</string>
+    <string name="group_notice_template_delete_confirm_message">¿Eliminar \"%1$s\"? Esta plantilla de aviso de grupo guardada no se puede recuperar.</string>
+    <string name="group_notice_template_delete_confirm_title">¿Eliminar plantilla de aviso?</string>
     <string name="group_notice_template_saved">Plantilla guardada para este grupo.</string>
     <string name="group_notice_templates_empty">Aún no hay plantillas guardadas.</string>
     <string name="group_notice_templates_label">Plantillas</string>
@@ -882,6 +885,9 @@
     <string name="venue_profile_complexity_k_arc">%1$d mil ARC</string>
     <string name="venue_profile_complexity_unlimited">Ilimitado</string>
     <string name="venue_profile_delete_cd">Eliminar perfil del lugar</string>
+    <string name="venue_profile_delete_confirm_action">Eliminar</string>
+    <string name="venue_profile_delete_confirm_message">¿Eliminar el perfil de lugar guardado para \"%1$s\"? Se eliminarán los ajustes guardados de iluminación, audio, gráficos y atuendo para esta parcela.</string>
+    <string name="venue_profile_delete_confirm_title">¿Eliminar perfil del lugar?</string>
     <string name="venue_profile_device_caps_note">Los límites activos de nivel de hardware, datos, batería o temperatura del dispositivo siguen aplicándose como topes máximos.</string>
     <string name="venue_profile_graphics_custom">Personalizado</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m dibujo</string>

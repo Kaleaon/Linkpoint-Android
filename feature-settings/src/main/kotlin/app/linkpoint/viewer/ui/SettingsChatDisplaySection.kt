@@ -18,12 +18,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -41,7 +43,9 @@ import app.linkpoint.viewer.data.ChatColorSource
 import app.linkpoint.viewer.data.ChatDisplayPrefs
 import app.linkpoint.viewer.data.ChatFontSize
 import app.linkpoint.viewer.data.ClockDisplayMode
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.resetChatTextColors
+import app.linkpoint.viewer.restoreChatTextColors
 import app.linkpoint.viewer.setChatFontSize
 import app.linkpoint.viewer.setChatTextColor
 import app.linkpoint.viewer.setClockDisplayMode
@@ -58,6 +62,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -71,9 +76,11 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.ui.components.themedInteractiveState
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import kotlinx.coroutines.launch
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import app.linkpoint.feature.settings.R as FeatureSettingsR
@@ -129,6 +136,9 @@ fun SettingsChatDisplaySection(
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
     val highContrast = LocalHighContrastEnabled.current
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHost = LocalSnackbarHostState.current
     val locale = LocalConfiguration.current.locales.get(0)
         ?: LocaleFormatters.defaultLocale()
     val zoneId = ZoneId.systemDefault()
@@ -233,7 +243,23 @@ fun SettingsChatDisplaySection(
             modifier = Modifier.weight(1f),
         )
         ThemedButton(
-            onClick = { host.resetChatTextColors() },
+            onClick = {
+                val previousColors = host.chatTextColors.value.toMap()
+                host.resetChatTextColors()
+                if (snackbarHost != null && previousColors.isNotEmpty()) {
+                    val msg = ctx.getString(FeatureSettingsR.string.settings_chat_text_colors_reset_undo)
+                    val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
+                    scope.launch {
+                        val _ = showUndoSnackbar(
+                            hostState = snackbarHost,
+                            message = msg,
+                            undoLabel = undoLabel,
+                        ) {
+                            host.restoreChatTextColors(previousColors)
+                        }
+                    }
+                }
+            },
             enabled = chatTextColors.isNotEmpty(),
             variant = ThemedButtonVariant.TEXT,
             modifier = Modifier

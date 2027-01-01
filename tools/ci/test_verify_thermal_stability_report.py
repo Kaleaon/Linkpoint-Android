@@ -3179,6 +3179,33 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             )
             self.assertFalse(reg_comp["liveSoakSummaries"][0]["passed"])
 
+    def test_discovers_orchestrator_isolated_thermal_reports_and_diagnostics(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            fil_dir = root / "debugAndroidTest" / "pixel6Api34Atd" / "test_filament"
+            gles_dir = root / "debugAndroidTest" / "pixel6Api34Atd" / "test_gles"
+            fil_dir.mkdir(parents=True, exist_ok=True)
+            gles_dir.mkdir(parents=True, exist_ok=True)
+            (fil_dir / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")),
+                encoding="utf-8",
+            )
+            (fil_dir / "thermal-stability-diagnostics-filament-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()),
+                encoding="utf-8",
+            )
+            (gles_dir / "thermal-stability-report-gles.json").write_text(
+                json.dumps(_valid_report("gles")),
+                encoding="utf-8",
+            )
+            (gles_dir / "thermal-stability-diagnostics-gles-throttling.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()),
+                encoding="utf-8",
+            )
+            summaries, diag_count, errors = verifier.verify_directory(str(root))
+            self.assertEqual(errors, [])
+            self.assertEqual(diag_count, 2)
+            self.assertEqual(sorted(s["backend"] for s in summaries), ["filament", "gles"])
 
 if __name__ == "__main__":
     unittest.main()

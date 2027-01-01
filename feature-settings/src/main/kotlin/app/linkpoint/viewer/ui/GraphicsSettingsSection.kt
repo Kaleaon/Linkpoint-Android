@@ -13,7 +13,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -24,12 +26,14 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -42,12 +46,14 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
+import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsPresetApplyScope
 import app.linkpoint.viewer.world.WorldRenderOptimization
+import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 
@@ -71,6 +77,9 @@ fun GraphicsSettingsPanel(
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
     val layout = LocalLinkpointLayout.current
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val snackbarHost = LocalSnackbarHostState.current
 
     val drawDistanceMeters by host.drawDistanceMeters.collectAsStateWithLifecycle()
     val maxDrawnObjects by host.maxDrawnObjects.collectAsStateWithLifecycle()
@@ -250,7 +259,24 @@ fun GraphicsSettingsPanel(
         }
 
         ThemedButton(
-            onClick = { host.resetGraphicsToRecommended() },
+            onClick = {
+                val previousSnapshot = host.currentGraphicsSnapshot()
+                host.resetGraphicsToRecommended()
+                if (snackbarHost != null) {
+                    val presetLabel = ctx.getString(recommendedPreset.labelRes)
+                    val msg = ctx.getString(FeatureSettingsR.string.settings_graphics_reset_undo, presetLabel)
+                    val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action", "Undo"))
+                    scope.launch {
+                        val _ = showUndoSnackbar(
+                            hostState = snackbarHost,
+                            message = msg,
+                            undoLabel = undoLabel,
+                        ) {
+                            host.applyGraphicsSnapshot(previousSnapshot, scope = GraphicsPresetApplyScope.ALL)
+                        }
+                    }
+                }
+            },
             shape = SettingsThemeStyle.buttonShape(layout),
             modifier = Modifier
                 .fillMaxWidth()

@@ -18,10 +18,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -32,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -48,20 +51,24 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.RadialHudStyle
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -79,6 +86,58 @@ const val HUD_LOUPE_ZOOM_FACTOR = 4f
 private val HUD_LOUPE_DIAMETER_DP = 144.dp
 private val HUD_LOUPE_OFFSET_ABOVE_FINGER_DP = 96.dp
 private val HUD_LOUPE_EDGE_MARGIN_DP = 12.dp
+private val HUD_LOUPE_CYBERPUNK_CROSSHAIR_HALO_PAD_DP = 2.dp
+
+/**
+ * Resolved stroke and optional backing contrast halo tokens for the projected full-lens crosshair
+ * inside [HudPrecisionLoupeOverlay].
+ */
+@Immutable
+data class HudLoupeCrosshairStyle(
+    val strokeColor: Color,
+    val haloColor: Color?,
+    val strokeWidth: Dp,
+    val haloPad: Dp,
+)
+
+/**
+ * Pure resolver for [HudPrecisionLoupeOverlay]'s projected crosshair lines.
+ *
+ * In Cyberpunk mode (`RadialHudStyle.CYBERPUNK_OCTAGON`), the crosshair uses an opaque primary
+ * foreground stroke backed by a WCAG-verified contrast halo (`>= look.chromeFloor`) and honors the
+ * `2.dp` High Contrast hairline floor via [resolveHighContrastHairlineWidth]. Non-Cyberpunk themes
+ * retain the existing unbacked `1.dp` translucent primary crosshair.
+ */
+fun resolveHudLoupeCrosshairStyle(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    extra: LinkpointColors,
+): HudLoupeCrosshairStyle {
+    if (look.radialHudStyle != RadialHudStyle.CYBERPUNK_OCTAGON) {
+        return HudLoupeCrosshairStyle(
+            strokeColor = colorScheme.primary.copy(alpha = 0.78f),
+            haloColor = null,
+            strokeWidth = 1.dp,
+            haloPad = 0.dp,
+        )
+    }
+    val strokeColor = colorScheme.primary.copy(alpha = 1f)
+    val haloColor = ColorContrast.bestOnColor(
+        container = strokeColor,
+        preferred = extra.reticleHalo,
+        alternate = colorScheme.surface,
+        minRatio = look.chromeFloor,
+    )
+    return HudLoupeCrosshairStyle(
+        strokeColor = strokeColor,
+        haloColor = haloColor,
+        strokeWidth = resolveHighContrastHairlineWidth(
+            highContrast = look.highContrast,
+            baseWidth = 1.dp,
+        ),
+        haloPad = HUD_LOUPE_CYBERPUNK_CROSSHAIR_HALO_PAD_DP,
+    )
+}
 
 /**
  * Pure-Kotlin geometry solver for placing the 4x circular HUD loupe above the fingertip while
@@ -422,8 +481,14 @@ fun HudPrecisionLoupeOverlay(
             baseColor = cs.surfaceContainerLowest,
             glassEnabled = glassEnabled,
         )
-        val crosshairStrokePx = with(density) { 1.dp.toPx() }
-        val crosshairColor = cs.primary.copy(alpha = 0.78f)
+        val crosshairStyle = resolveHudLoupeCrosshairStyle(
+            look = look,
+            colorScheme = cs,
+            extra = lp,
+        )
+        val crosshairStrokePx = with(density) { crosshairStyle.strokeWidth.toPx() }
+        val crosshairHaloPadPx = with(density) { crosshairStyle.haloPad.toPx() }
+        val reticleHaloPadPx = with(density) { 1.5.dp.toPx() }
         val reticleFillColor = cs.primary.copy(alpha = 0.22f)
         val reticleStrokeColor = cs.primary
         val reticleRadiusPx = with(density) { 6.dp.toPx() }
@@ -496,18 +561,41 @@ fun HudPrecisionLoupeOverlay(
                         }
 
                         // Projected crosshair reticle clipped to the lens path.
+                        // Draw both halo axes before both foreground axes so the vertical halo
+                        // never breaks the horizontal foreground stroke at the center intersection.
                         val crosshair = projection.crosshairOffset
+                        val crosshairHaloColor = crosshairStyle.haloColor
+                        val crosshairCap = if (isCyberpunk) StrokeCap.Square else StrokeCap.Butt
+                        if (crosshairHaloColor != null && crosshairHaloPadPx > 0f) {
+                            val crosshairHaloStrokePx = crosshairStrokePx + crosshairHaloPadPx
+                            drawLine(
+                                color = crosshairHaloColor,
+                                start = Offset(0f, crosshair.y),
+                                end = Offset(size.width, crosshair.y),
+                                strokeWidth = crosshairHaloStrokePx,
+                                cap = crosshairCap,
+                            )
+                            drawLine(
+                                color = crosshairHaloColor,
+                                start = Offset(crosshair.x, 0f),
+                                end = Offset(crosshair.x, size.height),
+                                strokeWidth = crosshairHaloStrokePx,
+                                cap = crosshairCap,
+                            )
+                        }
                         drawLine(
-                            color = crosshairColor,
+                            color = crosshairStyle.strokeColor,
                             start = Offset(0f, crosshair.y),
                             end = Offset(size.width, crosshair.y),
                             strokeWidth = crosshairStrokePx,
+                            cap = crosshairCap,
                         )
                         drawLine(
-                            color = crosshairColor,
+                            color = crosshairStyle.strokeColor,
                             start = Offset(crosshair.x, 0f),
                             end = Offset(crosshair.x, size.height),
                             strokeWidth = crosshairStrokePx,
+                            cap = crosshairCap,
                         )
                         if (isCyberpunk) {
                             populateCyberpunkOctagonPath(
@@ -525,7 +613,7 @@ fun HudPrecisionLoupeOverlay(
                                 strokeColor = reticleStrokeColor,
                                 haloColor = fingerRingHaloColor,
                                 strokeWidthPx = reticleStrokeWidthPx,
-                                haloPadPx = crosshairStrokePx * 1.5f,
+                                haloPadPx = reticleHaloPadPx,
                                 cap = StrokeCap.Square,
                             )
                         } else {

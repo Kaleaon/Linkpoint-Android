@@ -220,6 +220,9 @@
     <string name="group_notice_schedule_offline_hint">在线时自动发送；离线时发送本地提醒。</string>
     <string name="group_notice_schedule_zone_local">本地</string>
     <string name="group_notice_template_delete">删除模板</string>
+    <string name="group_notice_template_delete_confirm_action">删除</string>
+    <string name="group_notice_template_delete_confirm_message">删除“%1$s”？此已保存的群组通知模板无法恢复。</string>
+    <string name="group_notice_template_delete_confirm_title">删除通知模板？</string>
     <string name="group_notice_template_saved">已为该群组保存模板。</string>
     <string name="group_notice_templates_empty">暂无已保存的模板。</string>
     <string name="group_notice_templates_label">模板</string>
@@ -816,6 +819,9 @@
     <string name="venue_profile_complexity_k_arc">%1$d千 ARC</string>
     <string name="venue_profile_complexity_unlimited">无限制</string>
     <string name="venue_profile_delete_cd">删除场地配置</string>
+    <string name="venue_profile_delete_confirm_action">删除</string>
+    <string name="venue_profile_delete_confirm_message">删除“%1$s”的已保存场地配置文件？此地块已保存的照明、音频、图形和服装覆盖设置将被移除。</string>
+    <string name="venue_profile_delete_confirm_title">删除场地配置文件？</string>
     <string name="venue_profile_device_caps_note">设备当前的硬件等级、数据、电量或温控限制仍将作为上限强制生效。</string>
     <string name="venue_profile_graphics_custom">自定义</string>
     <string name="venue_profile_graphics_value">%1$s · 绘制 %2$d 米</string>

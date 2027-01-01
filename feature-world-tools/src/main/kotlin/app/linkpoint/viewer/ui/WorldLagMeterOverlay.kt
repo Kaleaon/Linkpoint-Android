@@ -785,9 +785,24 @@ private fun LagMeterClientSection(
     val hasPacing = worldStats.frameSampleCount > 0
     val p50Text = if (hasPacing && worldStats.p50FrameMs > 0f) LocaleFormatters.formatMilliseconds(worldStats.p50FrameMs) else "—"
     val p95Text = if (hasPacing && worldStats.p95FrameMs > 0f) LocaleFormatters.formatMilliseconds(worldStats.p95FrameMs) else "—"
-    val hasDraw = hasPacing || worldStats.drawCalls > 0 || worldStats.triangleCount > 0
+    val hasDraw = hasPacing ||
+        worldStats.drawCalls > 0 ||
+        worldStats.triangleCount > 0 ||
+        worldStats.mainPassDrawCalls > 0 ||
+        worldStats.offscreenDrawCalls > 0
     val drawCallsText = if (hasDraw) LocaleFormatters.formatInteger(worldStats.drawCalls) else "—"
     val kTrisText = if (hasDraw) LocaleFormatters.formatDecimal(worldStats.triangleCount / 1000f, decimals = 1) else "—"
+    val drawBreakdownSuffix = if (hasDraw) {
+        formatDrawLoadBreakdownSuffix(
+            mainPassDrawCalls = worldStats.mainPassDrawCalls,
+            mainPassTriangleCount = worldStats.mainPassTriangleCount,
+            offscreenDrawCalls = worldStats.offscreenDrawCalls,
+            offscreenTriangleCount = worldStats.offscreenTriangleCount,
+            drawTelemetryScope = worldStats.drawTelemetryScope,
+        )
+    } else {
+        ""
+    }
     val simpleClientSummary = if (worldStats.fps > 0) {
         stringResource(
             FeatureWorldToolsR.string.world_stats_simple_fps_summary,
@@ -844,9 +859,10 @@ private fun LagMeterClientSection(
                     kTrisText,
                     worldStats.drawn,
                     worldStats.objectsInRegion,
-                ),
+                ) + drawBreakdownSuffix,
                 style = monoSmall,
                 color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("world_lag_meter_client_details_row"),
             )
             Text(
                 text = stringResource(

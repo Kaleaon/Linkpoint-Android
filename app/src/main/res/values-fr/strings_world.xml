@@ -2953,6 +2953,7 @@
     <string name="world_sound_live_mixer_loudness_label">Niveau en direct</string>
     <string name="world_sound_live_mixer_mute_session">Couper pour la session</string>
     <string name="world_sound_live_mixer_muted_badge">Coupé pour la session</string>
+    <string name="world_sound_live_mixer_reset_all_undo">Tous les réglages audio spatial réinitialisés</string>
     <string name="world_sound_live_mixer_source_volume_cd">Volume pour %1$s</string>
     <string name="world_sound_live_mixer_unmute_session">Rétablir le son</string>
     <plurals name="world_sound_local_3d_panel_subtitle_active">

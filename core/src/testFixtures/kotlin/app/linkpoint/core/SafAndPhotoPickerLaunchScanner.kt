@@ -24,6 +24,42 @@ object SafAndPhotoPickerLaunchScanner {
             "Use safeLaunch(...) from ActivityResultLauncherExt.kt -> ${line.trim()}"
     }
 
+    data class ModalHostStateViolation(
+        val filePath: String,
+        val lineNumber: Int,
+        val stateName: String,
+        val modalName: String,
+        val line: String,
+    ) {
+        override fun toString(): String = "$filePath:$lineNumber: volatile remember state '$stateName' hosts SAF/Photo Picker modal '$modalName'. " +
+            "Persist with rememberSaveable (and a compact Saver if needed) so Activity Result delivery survives recreation -> ${line.trim()}"
+    }
+
+    private val SAF_AND_PHOTO_PICKER_MODAL_NAMES = listOf(
+        "ChatLogHistorySheet",
+        "LocalMeshManagerSheet",
+        "RezStudioPlanWizardDialog",
+        "OxpImportWizardDialog",
+        "ObjectBackupExportDialog",
+        "InventoryTexturePreviewDialog",
+        "AssetUploadScreen",
+        "ChangeThumbnailSheet",
+        "LslScriptEditorDialog",
+        "InventoryItemTagEditorDialog",
+    )
+
+    private val MODAL_CALL_REGEX = Regex(
+        """\b(${SAF_AND_PHOTO_PICKER_MODAL_NAMES.joinToString("|")})\s*\(""",
+    )
+
+    private val VOLATILE_REMEMBER_STATE_REGEX = Regex(
+        """\b(?:val|var)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(?:by|=)\s*remember(?:\s*\([^)]*\))?\s*\{\s*mutable(?:State|IntState|LongState)Of\b""",
+    )
+
+    private val DELEGATED_PROP_REGEX = Regex(
+        """\bvar\s+([A-Za-z_][A-Za-z0-9_]*)\s+by\s+([A-Za-z_][A-Za-z0-9_]*)\b""",
+    )
+
     private val PICKER_CONTRACT_NAMES = listOf(
         "OpenDocument",
         "OpenMultipleDocuments",
@@ -111,6 +147,152 @@ object SafAndPhotoPickerLaunchScanner {
         }
 
         return violations.sortedBy { it.lineNumber }
+    }
+
+    fun scanModalHostStateDirectories(
+        mainRoots: List<File> = resolveMainKotlinRoots(),
+    ): List<ModalHostStateViolation> {
+        val sources = UiSourceRootManifest.listKotlinFiles(mainRoots).map { (relativePath, file) ->
+            relativePath to file.readText()
+        }
+        return scanModalHostStateSources(sources)
+    }
+
+    fun scanModalHostStateSource(
+        filePath: String,
+        source: String,
+    ): List<ModalHostStateViolation> = scanModalHostStateSources(listOf(filePath to source))
+
+    fun scanModalHostStateSources(
+        sources: List<Pair<String, String>>,
+    ): List<ModalHostStateViolation> {
+        data class VolatileDecl(
+            val filePath: String,
+            val lineNumber: Int,
+            val stateName: String,
+            val hostIdentifiers: Set<String>,
+            val line: String,
+        )
+
+        val sanitizedByPath = LinkedHashMap<String, String>(sources.size)
+        val rawLinesByPath = LinkedHashMap<String, List<String>>(sources.size)
+        val declsByPath = LinkedHashMap<String, List<VolatileDecl>>(sources.size)
+        val crossFileDecls = mutableListOf<VolatileDecl>()
+
+        for ((filePath, source) in sources) {
+            val sanitized = maskCommentsAndStrings(source)
+            val rawLines = source.lines()
+            sanitizedByPath[filePath] = sanitized
+            rawLinesByPath[filePath] = rawLines
+
+            val delegatedToProp = HashMap<String, MutableSet<String>>()
+            for (match in DELEGATED_PROP_REGEX.findAll(sanitized)) {
+                val propName = match.groupValues[1]
+                val backingName = match.groupValues[2]
+                val _ = delegatedToProp.getOrPut(backingName) { linkedSetOf() }.add(propName)
+            }
+
+            val fileDecls = mutableListOf<VolatileDecl>()
+            for (match in VOLATILE_REMEMBER_STATE_REGEX.findAll(sanitized)) {
+                val stateName = match.groupValues[1]
+                val lineNumber = countNewlinesBefore(source, match.range.first) + 1
+                val ids = linkedSetOf(stateName)
+                if (stateName.endsWith("State") && stateName.length > "State".length) {
+                    ids += stateName.removeSuffix("State")
+                }
+                delegatedToProp[stateName]?.let { ids += it }
+                val decl = VolatileDecl(
+                    filePath = filePath,
+                    lineNumber = lineNumber,
+                    stateName = stateName,
+                    hostIdentifiers = ids,
+                    line = rawLines.getOrElse(lineNumber - 1) { "" },
+                )
+                fileDecls += decl
+                if (delegatedToProp.containsKey(stateName) || stateName.endsWith("State")) {
+                    crossFileDecls += decl
+                }
+            }
+            declsByPath[filePath] = fileDecls
+        }
+
+        val violations = mutableListOf<ModalHostStateViolation>()
+        val seen = hashSetOf<Triple<String, Int, String>>()
+
+        for ((filePath, sanitized) in sanitizedByPath) {
+            val localDecls = declsByPath[filePath].orEmpty()
+            val candidateDecls = if (crossFileDecls.isEmpty()) localDecls else (localDecls + crossFileDecls).distinct()
+            if (candidateDecls.isEmpty()) continue
+
+            for (modalMatch in MODAL_CALL_REGEX.findAll(sanitized)) {
+                val modalName = modalMatch.groupValues[1]
+                // Skip function definitions (`fun ModalName(`)
+                val prefixStart = (modalMatch.range.first - 12).coerceAtLeast(0)
+                val prefix = sanitized.substring(prefixStart, modalMatch.range.first)
+                if (Regex("""\bfun\s+$""").containsMatchIn(prefix)) continue
+
+                val guardWindow = extractGuardWindowBeforeCall(sanitized, modalMatch.range.first)
+                if (guardWindow.isBlank()) continue
+
+                for (decl in candidateDecls) {
+                    val matched = decl.hostIdentifiers.any { id ->
+                        val isLocal = decl.filePath == filePath
+                        val pattern = if (isLocal) {
+                            Regex("""(?:\bif\s*\([^)]*\b${Regex.escape(id)}\b|\b${Regex.escape(id)}\s*\?\.\s*let\b)""")
+                        } else {
+                            Regex("""(?:\bif\s*\([^)]*\.\s*${Regex.escape(id)}\b|\.\s*${Regex.escape(id)}\s*\?\.\s*let\b)""")
+                        }
+                        pattern.containsMatchIn(guardWindow)
+                    }
+                    if (matched && seen.add(Triple(decl.filePath, decl.lineNumber, modalName))) {
+                        violations += ModalHostStateViolation(
+                            filePath = decl.filePath,
+                            lineNumber = decl.lineNumber,
+                            stateName = decl.stateName,
+                            modalName = modalName,
+                            line = decl.line,
+                        )
+                    }
+                }
+            }
+        }
+
+        return violations.sortedWith(compareBy({ it.filePath }, { it.lineNumber }, { it.modalName }))
+    }
+
+    private fun extractGuardWindowBeforeCall(
+        sanitized: String,
+        callOffset: Int,
+    ): String {
+        val searchStart = (callOffset - 600).coerceAtLeast(0)
+        // Walk backwards to find the innermost enclosing `{` before the modal call
+        var depth = 0
+        var i = callOffset - 1
+        while (i >= searchStart) {
+            when (sanitized[i]) {
+                '}' -> depth++
+
+                '{' -> {
+                    if (depth == 0) {
+                        var headerStart = i - 1
+                        val minStart = (i - 240).coerceAtLeast(0)
+                        while (headerStart >= minStart) {
+                            val ch = sanitized[headerStart]
+                            if (ch == '}' || ch == '{' || ch == ';') {
+                                headerStart++
+                                break
+                            }
+                            headerStart--
+                        }
+                        if (headerStart < minStart) headerStart = minStart
+                        return sanitized.substring(headerStart, i)
+                    }
+                    depth--
+                }
+            }
+            i--
+        }
+        return ""
     }
 
     private fun maskCommentsAndStrings(source: String): String {
