@@ -1,13 +1,9 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
@@ -19,7 +15,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -37,11 +32,8 @@ import app.linkpoint.core.model.canSetParcelSale
 import app.linkpoint.core.net.Messages
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
@@ -52,13 +44,13 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.themedAudioSelectable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
@@ -358,7 +350,6 @@ fun SellLandModal(
                             containerColor = cs.surfaceContainerLow,
                             modifier = Modifier.fillMaxWidth(),
                         ) {
-                            val contentCs = MaterialTheme.colorScheme
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -366,46 +357,15 @@ fun SellLandModal(
                             ) {
                                 suggestions.forEachIndexed { index, suggestion ->
                                     val isSelected = resolvedBuyerId == suggestion.agentId
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .background(
-                                                if (isSelected) {
-                                                    contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f)
-                                                } else {
-                                                    contentCs.surfaceContainerLow
-                                                },
-                                            )
-                                            .themedAudioSelectable(
-                                                drawBorder = false,
-                                                selected = isSelected,
-                                                role = Role.RadioButton,
-                                                onClick = {
-                                                    selectedResident = suggestion
-                                                    uuidText = ""
-                                                },
-                                            )
-                                            .padding(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding)
-                                            .testTag("sell_land_resident_suggestion_${suggestion.agentId}"),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                    ) {
-                                        Text(
-                                            text = "${suggestion.name} · ${suggestion.source}",
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = if (isSelected) contentCs.onSurface else contentCs.onSurfaceVariant,
-                                            modifier = Modifier.weight(1f),
-                                        )
-                                        if (isSelected) {
-                                            Icon(
-                                                imageVector = LinkpointIcons.Status.Confirm,
-                                                contentDescription = null,
-                                                tint = contentCs.primary,
-                                                modifier = Modifier.size(20.dp),
-                                            )
-                                        }
-                                    }
+                                    ThemedRadioRow(
+                                        title = "${suggestion.name} · ${suggestion.source}",
+                                        selected = isSelected,
+                                        onClick = {
+                                            selectedResident = suggestion
+                                            uuidText = ""
+                                        },
+                                        modifier = Modifier.testTag("sell_land_resident_suggestion_${suggestion.agentId}"),
+                                    )
                                     if (index < suggestions.lastIndex) {
                                         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                                     }

@@ -198,4 +198,127 @@ class GraphicsPresetMatchingTest {
             ),
         )
     }
+
+    @Test
+    fun textureCapAwareMatchingMatchesPresetsAboveCapAndRejectsManualOverrideBelowCap() {
+        val presetsAbove256 = listOf(
+            GraphicsPreset.LOW_MID,
+            GraphicsPreset.MID,
+            GraphicsPreset.MID_HIGH,
+            GraphicsPreset.HIGH,
+            GraphicsPreset.HIGH_ULTRA,
+            GraphicsPreset.ULTRA,
+        )
+        for (preset in presetsAbove256) {
+            val clamped256 = preset.toSnapshot().copy(maxTextureDimension = 256)
+            assertNull(
+                "Strict matching without cap must reject clamped 256px snapshot for ${preset.name}",
+                WorldRenderOptimization.matchingPreset(clamped256),
+            )
+            assertEquals(
+                "matchingPreset with 256px cap must match ${preset.name}",
+                preset,
+                WorldRenderOptimization.matchingPreset(
+                    clamped256,
+                    maxAllowedTextureDimension = 256,
+                ),
+            )
+            assertEquals(
+                "matchingWorldPreset with 256px cap must match ${preset.name}",
+                preset,
+                WorldRenderOptimization.matchingWorldPreset(
+                    clamped256,
+                    maxAllowedTextureDimension = 256,
+                ),
+            )
+            assertEquals(
+                "nearestPresetLevel with 256px cap must return ${preset.name} level",
+                preset.level,
+                WorldRenderOptimization.nearestPresetLevel(
+                    clamped256,
+                    maxAllowedTextureDimension = 256,
+                ),
+            )
+            assertEquals(
+                "distanceScore with 256px cap must be 0 for ${preset.name}",
+                0f,
+                GraphicsPresetMatching.distanceScore(
+                    preset = preset,
+                    snapshot = clamped256,
+                    maxAllowedTextureDimension = 256,
+                ),
+                0.0001f,
+            )
+
+            val lowered128 = preset.toSnapshot().copy(maxTextureDimension = 128)
+            assertNull(
+                "Manual override to 128px below 256px cap must resolve to Custom for ${preset.name}",
+                WorldRenderOptimization.matchingPreset(
+                    lowered128,
+                    maxAllowedTextureDimension = 256,
+                ),
+            )
+            assertNull(
+                "Manual override to 128px below 256px cap must resolve to Custom in world preset for ${preset.name}",
+                WorldRenderOptimization.matchingWorldPreset(
+                    lowered128,
+                    maxAllowedTextureDimension = 256,
+                ),
+            )
+            assertTrue(
+                "distanceScore must penalize 128px override below 256px cap for ${preset.name}",
+                GraphicsPresetMatching.distanceScore(
+                    preset = preset,
+                    snapshot = lowered128,
+                    maxAllowedTextureDimension = 256,
+                ) > 0f,
+            )
+        }
+
+        val presetsAbove512 = listOf(
+            GraphicsPreset.HIGH,
+            GraphicsPreset.HIGH_ULTRA,
+            GraphicsPreset.ULTRA,
+        )
+        for (preset in presetsAbove512) {
+            val clamped512 = preset.toSnapshot().copy(maxTextureDimension = 512)
+            assertNull(
+                "Strict matching without cap must reject clamped 512px snapshot for ${preset.name}",
+                WorldRenderOptimization.matchingPreset(clamped512),
+            )
+            assertEquals(
+                "matchingPreset with 512px cap must match ${preset.name}",
+                preset,
+                WorldRenderOptimization.matchingPreset(
+                    clamped512,
+                    maxAllowedTextureDimension = 512,
+                ),
+            )
+            assertEquals(
+                "matchingWorldPreset with 512px cap must match ${preset.name}",
+                preset,
+                WorldRenderOptimization.matchingWorldPreset(
+                    clamped512,
+                    maxAllowedTextureDimension = 512,
+                ),
+            )
+            assertEquals(
+                "nearestPresetLevel with 512px cap must return ${preset.name} level",
+                preset.level,
+                WorldRenderOptimization.nearestPresetLevel(
+                    clamped512,
+                    maxAllowedTextureDimension = 512,
+                ),
+            )
+
+            val lowered128 = preset.toSnapshot().copy(maxTextureDimension = 128)
+            assertNull(
+                "Manual override to 128px below 512px cap must resolve to Custom for ${preset.name}",
+                WorldRenderOptimization.matchingPreset(
+                    lowered128,
+                    maxAllowedTextureDimension = 512,
+                ),
+            )
+        }
+    }
 }

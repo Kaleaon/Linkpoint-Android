@@ -132,14 +132,17 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_form_factor_tokens_parity.py"
     "tools/ci/check_ime_branch_swaps.py"
     "tools/ci/check_kotlin_file_size.py"
+    "tools/ci/check_composable_function_size.py"
     "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_module_abi_guardrails.py"
+    "tools/ci/check_named_viewer_resources.py"
     "tools/ci/check_overlay_snapshot_drift.py"
     "tools/ci/check_polling_guardrail_coverage.py"
     "tools/ci/check_unused_kotlin_imports.py"
     "tools/ci/check_xml_localization_guardrails.py"
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
+    "tools/ci/check_stranded_app_tests.py"
     "tools/ci/check_test_fork_and_robolectric_guardrails.py"
     "tools/ci/check_test_shard_timings_manifest.py"
     "tools/ci/check_test_timeout_and_scope_guardrails.py"
@@ -893,6 +896,7 @@ _HEAVY_SCANNER_PRIORITY = {
     "check_test_fork_and_robolectric_guardrails.py": 5,
     "check_compose_stability_conf.py": 6,
     "check_kotlin_file_size.py": 7,
+    "check_composable_function_size.py": 8,
 }
 
 
@@ -940,12 +944,15 @@ run_scanners_parallel(
         ("check_contract_provenance.py", ["--repo-root", repo_root_str]),
         ("check_revyl_config.py", ["--repo-root", repo_root_str]),
         ("check_source_scraping_tests.py", ["--repo-root", repo_root_str]),
+        ("check_stranded_app_tests.py", ["--repo-root", repo_root_str]),
         ("check_ime_branch_swaps.py", ["--repo-root", repo_root_str]),
         ("check_unweighted_space_between_rows.py", ["--repo-root", repo_root_str]),
         ("check_kotlin_source_invariants.py", ["--repo-root", repo_root_str]),
         ("check_kotlin_file_size.py", ["--repo-root", repo_root_str]),
+        ("check_composable_function_size.py", ["--repo-root", repo_root_str]),
         ("check_compose_stability_conf.py", ["--repo-root", repo_root_str]),
         ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
+        ("check_named_viewer_resources.py", ["--repo-root", repo_root_str]),
         ("check_unused_kotlin_imports.py", ["--repo-root", repo_root_str]),
         ("check_test_fork_and_robolectric_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_test_shard_timings_manifest.py", app_test_shard_timings_args),

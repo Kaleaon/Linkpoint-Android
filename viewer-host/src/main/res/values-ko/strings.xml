@@ -389,6 +389,7 @@
     <string name="shell_subview_offline_grid_status">상태</string>
     <string name="shell_subview_outfits_appearance_short">외형</string>
     <string name="shell_subview_parcel_access_short">접근</string>
+    <string name="shell_subview_parcel_environment_short">환경</string>
     <string name="shell_subview_parcel_estate_short">영지</string>
     <string name="shell_subview_parcel_experiences_short">경험</string>
     <string name="shell_subview_parcel_general_short">일반</string>

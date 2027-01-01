@@ -1480,6 +1480,13 @@ private fun DispatchThemedLinearProgressIndicator(
             trackColor = trackColor,
         )
 
+        SkinProgressStyle.STARGATE_CHEVRONS -> SkinStargateChevronsLinearProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+        )
+
         SkinProgressStyle.HAIRLINE_RULE -> SkinHairlineRuleLinearProgressIndicator(
             progress = progress,
             modifier = modifier,
@@ -1561,6 +1568,14 @@ private fun DispatchThemedCircularProgressIndicator(
         )
 
         SkinProgressStyle.CHAMFERED_HUD -> SkinChamferedHudCircularProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
+        )
+
+        SkinProgressStyle.STARGATE_CHEVRONS -> SkinStargateChevronsCircularProgressIndicator(
             progress = progress,
             modifier = modifier,
             color = color,

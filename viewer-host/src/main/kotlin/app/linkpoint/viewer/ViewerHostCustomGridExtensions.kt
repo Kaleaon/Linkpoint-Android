@@ -8,6 +8,7 @@ import app.linkpoint.core.login.GridHealthProbeResult
 import app.linkpoint.core.login.GridInfoClient
 import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.login.ProbedGridInfo
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.viewer.data.GroupNoticeComposerStore
@@ -145,6 +146,40 @@ internal suspend fun ViewerHost.probeAllSavedOnlineGridsImpl(
     }
 }
 
+internal suspend fun ViewerHost.probeCustomGridInfoImpl(
+    rawUri: String,
+    allowCleartextCaps: Boolean = false,
+    allowInsecureTls: Boolean = false,
+    tlsFingerprintSha256: String? = null,
+): ProbedGridInfo = withContext(Dispatchers.IO) {
+    val normalized = LoginClient.normalizeLoginUri(rawUri)
+    val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = allowCleartextCaps)
+    val normalizedTlsFp = EndpointPolicy.normalizeTlsFingerprint(tlsFingerprintSha256)
+    require(tlsFingerprintSha256 == null || normalizedTlsFp != null) { "Invalid TLS fingerprint." }
+    require(
+        normalizedTlsFp == null || (
+            EndpointPolicy.isExplicitLocalUrl(normalized) && normalized.startsWith("https://", ignoreCase = true) &&
+                !allowCleartextCaps && !allowInsecureTls
+            ),
+    ) { "Pinned grids require a local HTTPS endpoint and verified transport." }
+    val probePolicy = EndpointPolicy.forGrid(
+        allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps,
+        allowCleartextCaps = allowCleartextCaps,
+        allowInsecureTls = allowInsecureTls,
+        tlsFingerprintSha256 = normalizedTlsFp,
+    )
+    val probeHttp = createPolicyScopedHttpClient(endpointPolicy = probePolicy)
+    val resolved = LoginClient.resolveCustomGridWithProbe(
+        http = probeHttp,
+        rawUri = rawUri,
+        allowCleartextCaps = allowCleartextCaps,
+        allowInsecureTls = allowInsecureTls,
+        endpointPolicy = probePolicy,
+        tlsFingerprintSha256 = normalizedTlsFp,
+    )
+    resolved.probedInfo ?: throw IllegalStateException("Could not fetch /get_grid_info from $normalized")
+}
+
 internal suspend fun ViewerHost.addCustomGridImpl(
     rawUri: String,
     customLabel: String = "",
@@ -259,6 +294,13 @@ internal suspend fun ViewerHost.updateCustomGridImpl(
         } else {
             ""
         },
+        helperUri = if (probedMetadataAvailable) {
+            resolved.helperUri
+        } else if (sameLoginUrl) {
+            existingGrid.helperUri
+        } else {
+            ""
+        },
         registerUrl = if (probedMetadataAvailable) {
             resolved.registerUrl
         } else if (sameLoginUrl) {
@@ -347,6 +389,7 @@ internal suspend fun ViewerHost.refreshCustomGridImpl(
         splashUrl = resolved.splashUrl,
         destinationsUrl = resolved.destinationsUrl,
         gridInfoUrl = resolved.gridInfoUrl,
+        helperUri = resolved.helperUri,
         registerUrl = resolved.registerUrl,
         passwordUrl = resolved.passwordUrl,
         helpUrl = resolved.helpUrl,

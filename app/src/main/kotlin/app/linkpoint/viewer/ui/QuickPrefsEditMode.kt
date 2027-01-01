@@ -419,7 +419,7 @@ internal fun QuickPrefsEditPinnedDialog(
 
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.world_quick_prefs_edit_rename_dialog_title)) },
+        title = stringResource(R.string.world_quick_prefs_edit_rename_dialog_title),
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),
@@ -534,7 +534,7 @@ internal fun QuickPrefsResetLayoutDialog(
 ) {
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.world_quick_prefs_edit_reset_confirm_title)) },
+        title = stringResource(R.string.world_quick_prefs_edit_reset_confirm_title),
         text = { Text(stringResource(R.string.world_quick_prefs_edit_reset_confirm_body)) },
         confirmButton = {
             ThemedButton(

@@ -138,7 +138,7 @@ class TerrainPbrCompressionBenchmarkTest {
                 createTexture = { _, _ -> FakeArrayTex(nextTexId++) },
                 createCompressedTexture = { _, _, _, _, _ -> FakeArrayTex(nextTexId++) },
                 bindTexture = { _, tex -> acc += tex.id.toLong() },
-                uploadSlice = { tex, _, _, buf, executor, callback ->
+                uploadSlice = { tex, _, _, _, _, buf, executor, callback ->
                     tex.uploads++
                     acc += buf.remaining().toLong()
                     executor.execute(callback)

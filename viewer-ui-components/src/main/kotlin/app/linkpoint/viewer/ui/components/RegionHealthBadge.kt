@@ -23,7 +23,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.net.MapBlockInfo
 import app.linkpoint.core.tools.MapTiles
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -116,7 +115,7 @@ internal fun resolveRegionHealthBadgeStyle(
             minRatio = textFloor,
         )
     }
-    val needsDotBorder = effectiveHighContrast || look.chromeProfile == ChromeProfile.BRUTALIST
+    val needsDotBorder = effectiveHighContrast || look.usesWireframeChromePolicy
     val dotBorder = if (needsDotBorder) {
         val baseBorderColor = look.resolveInteractiveBorderColor(
             color = look.controlBorder,

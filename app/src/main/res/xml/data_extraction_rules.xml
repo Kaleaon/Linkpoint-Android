@@ -3,6 +3,7 @@
     <cloud-backup disableIfNoEncryptionCapabilities="true">
         <include domain="sharedpref" path="locale_prefs.xml" />
         <include domain="file" path="auto_backup_settings.json" />
+        <include domain="file" path="auto_backup_resident_stores.zip" />
         <exclude domain="root" />
         <exclude domain="database" />
         <exclude domain="external" />
@@ -10,6 +11,7 @@
     <device-transfer>
         <include domain="sharedpref" path="locale_prefs.xml" />
         <include domain="file" path="auto_backup_settings.json" />
+        <include domain="file" path="auto_backup_resident_stores.zip" />
         <exclude domain="root" />
         <exclude domain="database" />
         <exclude domain="external" />

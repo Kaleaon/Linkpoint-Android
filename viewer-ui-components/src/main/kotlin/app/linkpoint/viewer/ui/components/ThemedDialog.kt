@@ -1170,6 +1170,7 @@ fun ThemedDialog(
                 onClose = if (showCloseButton) handleDismiss else null,
                 closeTestTag = closeTestTag,
                 closeContentDescription = resolvedCloseCd,
+                closeEnabled = canDismiss || onDismissBlocked != null,
                 playCloseSound = !playTransitionSound,
                 showDividerAndBelowSubtitle = true,
                 headerActions = effectiveHeaderActions,
