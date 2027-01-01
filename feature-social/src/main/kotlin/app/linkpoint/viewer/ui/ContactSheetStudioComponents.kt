@@ -337,6 +337,7 @@ fun ContactSheetGridPreview(
                                                 contentCs.hudOverlaySurface(look)
                                             },
                                             useDefaultBorder = false,
+                                            allowBorderlessInBrutalist = false,
                                             modifier = Modifier
                                                 .align(badgeAlignment)
                                                 .padding(densityTokens.microSpacing)

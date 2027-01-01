@@ -1207,6 +1207,7 @@
         <item quantity="other">프리셋 %1$d개</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">가독성 높은 페이퍼, 에어로, 시빅 및 빙하 라이트 테마</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">모던 다크 글래스, 메트로 및 익스프레시브 테마</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">3D 오브젝트 및 환경음</string>
     <string name="settings_sound_parcel_media">구획 미디어 오디오 및 비디오</string>

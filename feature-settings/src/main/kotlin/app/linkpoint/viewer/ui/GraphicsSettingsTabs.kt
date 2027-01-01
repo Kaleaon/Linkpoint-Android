@@ -26,11 +26,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.BOUNCE_LIGHT_OFF
 import app.linkpoint.core.scene.BOUNCE_LIGHT_STRONG
 import app.linkpoint.core.scene.BOUNCE_LIGHT_TINT
-import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.clampBounceLightLevel
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
@@ -74,13 +72,14 @@ import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import app.linkpoint.viewer.xr.OpenXrSessionManager
 import app.linkpoint.viewer.xr.XrRuntimeKind
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlin.math.abs
 import kotlin.math.roundToInt
-import app.linkpoint.feature.settings.R as FeatureSettingsR
 
 @Composable
 internal fun GraphicsSavedPresetsSection(
@@ -623,20 +622,72 @@ internal fun GraphicsMeshAvatarsTabSection(
         pbrAutoDisabledForVulkan = controlCap.pbrAutoDisabledForVulkan,
         pbrMaterialsBadgeKey = controlCap.pbrMaterialsBadgeKey,
     )
+    val clampedAvatarPhysicsDetail = RenderSettingBounds.clampAvatarPhysicsDetail(avatarPhysicsDetail)
+    val effectiveAvatarPhysicsDetail = SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
+        baseDetail = clampedAvatarPhysicsDetail,
+        isSelf = true,
+        batterySaverEnabled = effectiveBatterySaver,
+        governorTier = activeGovernorBudget.tier,
+        camDistSq = 0f,
+        hasCamera = false,
+        deviceTier = deviceTier,
+        degradationPriority = activeGovernorBudget.degradationPriority,
+    )
+    val avatarPhysicsTargetPercent = (clampedAvatarPhysicsDetail * 100f).roundToInt()
+    val avatarPhysicsEffectivePercent = (effectiveAvatarPhysicsDetail * 100f).roundToInt()
+    val avatarPhysicsScaledDown = clampedAvatarPhysicsDetail > 0f &&
+        avatarPhysicsEffectivePercent < avatarPhysicsTargetPercent
+    val avatarPhysicsBadgeKey = if (deviceTier == DeviceTier.CONSTRAINED && clampedAvatarPhysicsDetail > 0f) {
+        GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+    } else {
+        controlCap.sliderGovernorBadgeKey(avatarPhysicsScaledDown)
+    }
+    val avatarPhysicsBadgeLabel = avatarPhysicsBadgeKey?.localizedLabel()
+    val avatarPhysicsEffectiveLabel = if (avatarPhysicsBadgeLabel != null) {
+        viewerStringResource(
+            "settings_graphics_slider_effective_value",
+            "%1\$s (active %2\$s)",
+            AccessibleControlsDefaults.formatSliderValue(clampedAvatarPhysicsDetail, SliderValueUnit.PERCENT),
+            AccessibleControlsDefaults.formatSliderValue(effectiveAvatarPhysicsDetail, SliderValueUnit.PERCENT),
+        )
+    } else {
+        null
+    }
     ThemedLabeledSlider(
         label = viewerStringResource("settings_graphics_avatar_physics_label", "Avatar Physics"),
         summary = when {
-            avatarPhysicsDetail <= 0f -> viewerStringResource("settings_graphics_avatar_physics_summary_off", "Disabled (0%) — static collision volumes.")
+            clampedAvatarPhysicsDetail <= 0f ->
+                viewerStringResource("settings_graphics_avatar_physics_summary_off", "Disabled (0%) — static collision volumes.")
 
-            thermalProtectionActive || effectiveBatterySaver ->
+            deviceTier == DeviceTier.CONSTRAINED ->
+                stringResource(FeatureSettingsR.string.settings_graphics_avatar_physics_summary_constrained)
+
+            avatarPhysicsScaledDown || thermalProtectionActive || effectiveBatterySaver ->
                 viewerStringResource("settings_graphics_avatar_physics_summary_scaled", "Active — automatically scaled down under battery saver or thermal limits.")
 
             else -> viewerStringResource("settings_graphics_avatar_physics_summary", "Real-time bounce and sway simulation for avatar physics wearables (breast, belly, butt).")
         },
-        value = avatarPhysicsDetail,
+        value = clampedAvatarPhysicsDetail,
         onValueChange = { host.setAvatarPhysicsDetail(it) },
         valueRange = 0f..1f,
         unit = SliderValueUnit.PERCENT,
+        valueFormatter = { sliderValue ->
+            val clampedSlider = RenderSettingBounds.clampAvatarPhysicsDetail(sliderValue)
+            if (abs(clampedSlider - clampedAvatarPhysicsDetail) < 1e-4f && avatarPhysicsEffectiveLabel != null) {
+                avatarPhysicsEffectiveLabel
+            } else {
+                AccessibleControlsDefaults.formatSliderValue(clampedSlider, SliderValueUnit.PERCENT)
+            }
+        },
+        titleAccessory = avatarPhysicsBadgeLabel?.let { badgeLabel ->
+            {
+                BackendCapabilityBadge(
+                    label = badgeLabel,
+                    modifier = Modifier.testTag("settings_avatar_physics_governor_badge"),
+                    mergeSemantics = true,
+                )
+            }
+        },
         sliderModifier = Modifier.testTag("settings_avatar_physics_slider"),
     )
     ThemedSwitchRow(
@@ -1145,126 +1196,6 @@ internal fun GraphicsLightingTabSection(
 }
 
 @Composable
-internal fun GraphicsHardwareTabSection(
-    host: ViewerHost,
-    runtimePolicy: GraphicsRuntimePolicyState,
-) {
-    val ctx = LocalContext.current
-    val cs = MaterialTheme.colorScheme
-    val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
-    val maxTextureDimension by host.maxTextureDimension.collectAsStateWithLifecycle()
-    val stereoPreview by host.stereoPreviewEnabled.collectAsStateWithLifecycle()
-    val xrIpdMm by host.xrIpdMm.collectAsStateWithLifecycle()
-    val xrHeadTracking by host.xrHeadTrackingEnabled.collectAsStateWithLifecycle()
-    val xrStatus = remember(ctx) { OpenXrSessionManager(ctx).status.value }
-    val controlCap = runtimePolicy.capabilities
-
-    ThemedLabeledSlider(
-        label = viewerStringResource("settings_graphics_vram_budget_label", "GPU Texture Memory (VRAM Budget)"),
-        summary = viewerStringResource("settings_graphics_vram_budget_summary", "Caps decoded GPU texture memory with LRU eviction for smooth mobile performance"),
-        value = vramBudgetMb.toFloat(),
-        onValueChange = { host.setVramBudgetMb(it.toInt()) },
-        valueRange = 64f..1024f,
-        unit = SliderValueUnit.MEGABYTES,
-        sliderModifier = Modifier.testTag("settings_vram_slider"),
-    )
-    val textureBadgeLabel = controlCap.textureResolutionBadgeKey?.localizedLabel()
-    val effectiveTextureDimension = controlCap.effectiveMaxTextureDimension(maxTextureDimension)
-    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-        ) {
-            ThemedSectionTitle(
-                title = viewerStringResource("settings_graphics_max_texture_res_title", "Maximum Texture Resolution"),
-                modifier = Modifier.weight(1f, fill = false),
-            )
-            textureBadgeLabel?.let { badgeLabel ->
-                BackendCapabilityBadge(
-                    label = badgeLabel,
-                    modifier = Modifier.testTag("settings_max_texture_res_badge"),
-                )
-            }
-        }
-        ThemedSegmentedSelector(
-            options = WorldRenderOptimization.TEXTURE_RESOLUTION_TIERS.map { dim ->
-                ThemedSegmentedOption(
-                    value = dim,
-                    label = "${dim}px",
-                    enabled = controlCap.isTextureDimensionEnabled(dim),
-                    testTag = "settings_max_texture_dim_$dim",
-                )
-            },
-            selectedValue = effectiveTextureDimension,
-            onSelect = { host.setMaxTextureDimension(it) },
-            role = Role.RadioButton,
-            compact = true,
-        )
-        Text(
-            text = textureResolutionSummaryText(
-                summaryKey = controlCap.textureResolutionSummaryKey,
-                maxAllowedDimension = controlCap.maxAllowedTextureDimension,
-            ),
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.testTag("settings_max_texture_res_summary"),
-        )
-    }
-    GraphicsHardwarePromotedControls(
-        host = host,
-        controlCap = controlCap,
-    )
-    val xrRuntimeLabel = if (xrStatus.runtimeKind == XrRuntimeKind.OPENXR_PACKAGE) {
-        stringResource(
-            xrStatus.runtimeKind.labelRes,
-            xrStatus.runtimePackage ?: xrStatus.runtimeName,
-        )
-    } else {
-        stringResource(xrStatus.runtimeKind.labelRes)
-    }
-    val effectiveStereoPreview = controlCap.effectiveStereoPreviewChecked(stereoPreview)
-    val stereoBadgeLabel = controlCap.stereoPreviewBadgeKey?.localizedLabel()
-    ThemedSwitchRow(
-        title = viewerStringResource("settings_graphics_openxr_stereo", "OpenXR / Stereo Dual-Eye Mode"),
-        summary = stereoPreviewSummaryText(
-            summaryKey = controlCap.stereoPreviewSummaryKey(stereoPreview),
-            xrRuntimeLabel = xrRuntimeLabel,
-            xrIpdMm = xrIpdMm,
-        ),
-        checked = effectiveStereoPreview,
-        enabled = controlCap.stereoPreviewEnabled,
-        onCheckedChange = { host.setStereoPreviewEnabled(it) },
-        titleAccessory = stereoBadgeLabel?.let { badgeLabel ->
-            { BackendCapabilityBadge(badgeLabel) }
-        },
-        modifier = Modifier.testTag("settings_stereo_toggle"),
-    )
-    if (effectiveStereoPreview) {
-        ThemedLabeledSlider(
-            label = viewerStringResource("settings_graphics_ipd_label", "Interpupillary Distance (IPD)"),
-            value = xrIpdMm,
-            onValueChange = { host.setXrIpdMm(it) },
-            valueRange = 55f..74f,
-            unit = SliderValueUnit.MILLIMETERS,
-            sliderModifier = Modifier.testTag("settings_xr_ipd_slider"),
-        )
-        ThemedSwitchRow(
-            title = viewerStringResource("settings_graphics_imu_head_tracking", "Hardware IMU Head Tracking"),
-            summary = if (xrStatus.hasRotationSensor) {
-                viewerStringResource("settings_graphics_imu_head_tracking_summary_available", "Uses device rotation sensor to steer stereo view")
-            } else {
-                viewerStringResource("settings_graphics_imu_head_tracking_summary_unavailable", "No rotation-vector sensor detected on this device")
-            },
-            checked = xrHeadTracking,
-            onCheckedChange = { host.setXrHeadTrackingEnabled(it) },
-            enabled = xrStatus.hasRotationSensor,
-            modifier = Modifier.testTag("settings_xr_headtrack_toggle"),
-        )
-    }
-}
-
-@Composable
 internal fun GraphicsSavePresetDialog(
     host: ViewerHost,
     state: GraphicsSettingsState,
@@ -1351,7 +1282,7 @@ private fun predictivePreloadSummaryText(
 }
 
 @Composable
-private fun stereoPreviewSummaryText(
+internal fun stereoPreviewSummaryText(
     summaryKey: StereoPreviewSummaryKey,
     xrRuntimeLabel: String,
     xrIpdMm: Float,
@@ -1377,7 +1308,7 @@ private fun stereoPreviewSummaryText(
 }
 
 @Composable
-private fun AvatarLoadingSilhouetteSection(
+internal fun AvatarLoadingSilhouetteSection(
     selectedMode: app.linkpoint.core.env.AvatarLoadingSilhouetteMode,
     onSelectMode: (app.linkpoint.core.env.AvatarLoadingSilhouetteMode) -> Unit,
 ) {

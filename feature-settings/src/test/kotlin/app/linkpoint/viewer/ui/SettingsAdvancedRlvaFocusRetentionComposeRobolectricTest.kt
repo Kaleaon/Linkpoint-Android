@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.login.ProbedGridInfo
 import app.linkpoint.core.tools.RlvaOwnerVerificationMode
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
@@ -144,5 +145,48 @@ class SettingsAdvancedRlvaFocusRetentionComposeRobolectricTest {
         val _ = input.assertIsFocused()
         input.performTextInput("-4111")
         val _ = input.assertTextContains("55555555-1111-4111")
+    }
+
+    @Test
+    fun addCustomGridDialogUriInputRetainsFocusAndTextAcrossInlineFetchReflow() {
+        val containerWidth = mutableStateOf(560.dp)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(modifier = Modifier.width(containerWidth.value)) {
+                    AddCustomGridDialog(
+                        onDismiss = {},
+                        onAddGrid = { _, _ -> },
+                        onProbeGridInfo = { rawUri, _, _, _ ->
+                            ProbedGridInfo(
+                                loginUrl = rawUri,
+                                gridName = "Test Grid",
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val uriInput = composeRule.onNodeWithTag("custom_grid_uri_input")
+        val _ = uriInput.performScrollTo()
+        val _ = uriInput.requestFocus().assertIsFocused()
+        uriInput.performTextInput("https://grid.example.org")
+        composeRule.waitForIdle()
+
+        // Narrow below expanded inline row threshold so URI field and Fetch button stack vertically.
+        composeRule.runOnIdle { containerWidth.value = 280.dp }
+        composeRule.waitForIdle()
+        val _ = uriInput.assertIsFocused()
+        uriInput.performTextInput(":8002")
+        val _ = uriInput.assertTextContains("https://grid.example.org:8002")
+
+        // Expand back to wide inline Row and verify focus and text remain intact.
+        composeRule.runOnIdle { containerWidth.value = 560.dp }
+        composeRule.waitForIdle()
+        val _ = uriInput.assertIsFocused()
+        uriInput.performTextInput("/login")
+        val _ = uriInput.assertTextContains("https://grid.example.org:8002/login")
     }
 }

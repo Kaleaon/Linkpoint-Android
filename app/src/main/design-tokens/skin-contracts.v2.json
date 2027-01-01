@@ -1,13 +1,13 @@
 {
   "$schema": "https://kaleaon.github.io/linkpoint-design/skin-contracts-schema.v2.json",
   "schemaVersion": 2,
-  "sourceCommit": "96af8ce68e707ed9ff4683d8cb12f9a38de3de4c",
-  "contentHash": "sha256:0fa61ff24750cab21f12f422d4ffa13e9737131247e5a8fc472c67a4354a1e0c",
-  "sourceContentHash": "sha256:0fa61ff24750cab21f12f422d4ffa13e9737131247e5a8fc472c67a4354a1e0c",
+  "sourceCommit": "4a4430d3aebebea7f17fdf27ef47d46a77f883b9",
+  "contentHash": "sha256:2d2195e761cc7b6b4f57d421f4693168bff4fdcbf82ba8f15dccf945f7928221",
+  "sourceContentHash": "sha256:2d2195e761cc7b6b4f57d421f4693168bff4fdcbf82ba8f15dccf945f7928221",
   "metadata": {
     "id": "linkpoint-skin-contracts-v2",
     "name": "Linkpoint Canonical Skin-Control, Chamfer, Contrast, Adaptive Layout & AGSL Shader Contracts (v2)",
-    "description": "Canonical cross-platform v2 contract modeling all 6 SkinControlProfile axes (96 interactive control variants), all 21 NavChrome per-pack control profiles (including LIQUID_GLASS high-contrast frosted downgrade), 3 ChamferMode geometry policies with cut/tick stroke bounds, controlBorderFloorPolicy, searchInputPreset, AGSL shader contracts, and declarative rules for ThemedInlineStatusBanner, tactile bevel forwarding surfaces, Mac Aqua / Liquid Glass / Pip-Boy contrast policies, ThemedButtonStateSemantics, ThemedTextFieldErrorPolicy, and adaptive layouts.",
+    "description": "Canonical cross-platform v2 contract modeling all 6 SkinControlProfile axes (97 interactive control variants), all 21 NavChrome per-pack control profiles (including LIQUID_GLASS high-contrast frosted downgrade), 3 ChamferMode geometry policies with cut/tick stroke bounds, controlBorderFloorPolicy, searchInputPreset, AGSL shader contracts, and declarative rules for ThemedInlineStatusBanner, tactile bevel forwarding surfaces, Mac Aqua / Liquid Glass / Pip-Boy contrast policies, ThemedButtonStateSemantics, ThemedTextFieldErrorPolicy, and adaptive layouts.",
     "version": "2.0.0",
     "references": {
       "layoutSchema": "docs/layout-schema.v3.json",
@@ -186,7 +186,7 @@
         {
           "name": "uHighlight",
           "glslType": "float4",
-          "colorRole": "onSurface",
+          "colorRole": "specularHighlight",
           "alphaMin": 0,
           "alphaMax": 1,
           "description": "Curved upper wet-glass specular horizon highlight RGBA."

@@ -522,7 +522,7 @@ else:
                 result, _ = self._run_verify_effective(payload)
                 self.assertEqual(result.returncode, 1)
                 self.assertIn(
-                    f"pull_request.{flag} mismatch: live=true, expected=false",
+                    f"pull_request.{flag} must be false (live=true)",
                     result.stderr,
                 )
                 self.assertIn("tools/ci/apply_main_ruleset.sh", result.stderr)
@@ -559,7 +559,7 @@ else:
             "required_review_thread_resolution",
         ):
             self.assertIn(
-                f"pull_request.{flag} mismatch: live=nil, expected=false",
+                f"pull_request.{flag} must be false (live=nil)",
                 result.stderr,
             )
         for key in (
