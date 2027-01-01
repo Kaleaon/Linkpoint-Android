@@ -176,12 +176,14 @@ internal fun WearCameraScreen(
             }
         }
 
-        item {
-            WearAudioButton(
+        item(key = WearCompanionTestTags.CAMERA_SHUTTER_CHIP) {
+            WearPrimaryActionChip(
                 onClick = {
                     localCountdown = 0
                     onCapture(WearCommand.CaptureSnapshot(countdownSeconds = 0))
                 },
+                iconRes = R.drawable.ic_wear_camera,
+                iconTagKey = "camera_shutter",
                 enabled = isConnected && !isSending && !isCapturing,
                 colors = ButtonDefaults.buttonColors(),
                 transformation = SurfaceTransformation(transformationSpec),
@@ -199,12 +201,14 @@ internal fun WearCameraScreen(
             )
         }
 
-        item {
-            WearAudioButton(
+        item(key = WearCompanionTestTags.CAMERA_TIMER_CHIP) {
+            WearPrimaryActionChip(
                 onClick = {
                     localCountdown = 3
                     onCapture(WearCommand.CaptureSnapshot(countdownSeconds = 3))
                 },
+                iconRes = R.drawable.ic_wear_timer,
+                iconTagKey = "camera_timer",
                 enabled = isConnected && !isSending && !isCapturing,
                 colors = ButtonDefaults.filledTonalButtonColors(),
                 transformation = SurfaceTransformation(transformationSpec),
