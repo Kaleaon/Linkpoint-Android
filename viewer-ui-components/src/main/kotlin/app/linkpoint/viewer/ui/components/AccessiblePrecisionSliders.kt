@@ -977,10 +977,11 @@ private fun SliderNumericEntryDialog(
     val minDisplay = valueRange.start * inputScale
     val maxDisplay = valueRange.endInclusive * inputScale
     val maxDecimals = if (inputScale >= 100f || (maxDisplay - minDisplay) >= 20f) 0 else 2
-    val initialText = remember(currentValue, inputScale) {
-        LocaleFormatters.formatTrimmedDecimal((currentValue * inputScale).toDouble(), maxDecimals = maxDecimals)
+    var text by remember {
+        mutableStateOf(
+            LocaleFormatters.formatTrimmedDecimal((currentValue * inputScale).toDouble(), maxDecimals = maxDecimals),
+        )
     }
-    var text by remember(initialText) { mutableStateOf(initialText) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
 
     val minText = LocaleFormatters.formatTrimmedDecimal(minDisplay.toDouble(), maxDecimals = maxDecimals)
@@ -998,6 +999,29 @@ private fun SliderNumericEntryDialog(
         Modifier.testTag("slider_numeric_confirm")
     }
 
+    fun submitNumericEntry() {
+        val parsed = LocaleFormatters.parseDecimalFloat(text)
+        when {
+            parsed == null || parsed.isNaN() || parsed.isInfinite() -> {
+                errorMessage = invalidError
+                performHaptic(HapticEffect.REJECT)
+            }
+
+            parsed < minDisplay - 1e-4f || parsed > maxDisplay + 1e-4f -> {
+                errorMessage = rangeError
+                performHaptic(HapticEffect.REJECT)
+            }
+
+            else -> {
+                val internalValue = (parsed / inputScale).coerceIn(
+                    valueRange.start,
+                    valueRange.endInclusive,
+                )
+                onConfirm(internalValue)
+            }
+        }
+    }
+
     ThemedDialog(
         title = stringResource(UiComponentsR.string.shell_slider_numeric_dialog_title, label),
         subtitle = stringResource(UiComponentsR.string.shell_slider_numeric_dialog_range, minText, maxText),
@@ -1013,28 +1037,7 @@ private fun SliderNumericEntryDialog(
         },
         confirmButton = {
             ThemedButton(
-                onClick = {
-                    val parsed = LocaleFormatters.parseDecimalFloat(text)
-                    when {
-                        parsed == null || parsed.isNaN() || parsed.isInfinite() -> {
-                            errorMessage = invalidError
-                            performHaptic(HapticEffect.REJECT)
-                        }
-
-                        parsed < minDisplay - 1e-4f || parsed > maxDisplay + 1e-4f -> {
-                            errorMessage = rangeError
-                            performHaptic(HapticEffect.REJECT)
-                        }
-
-                        else -> {
-                            val internalValue = (parsed / inputScale).coerceIn(
-                                valueRange.start,
-                                valueRange.endInclusive,
-                            )
-                            onConfirm(internalValue)
-                        }
-                    }
-                },
+                onClick = ::submitNumericEntry,
                 playInteractionSound = false,
                 modifier = Modifier
                     .defaultMinSize(minHeight = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
@@ -1056,6 +1059,10 @@ private fun SliderNumericEntryDialog(
             supportingText = errorMessage?.let { err -> { Text(err) } },
             keyboardOptions = AccessibleControlsDefaults.sliderNumericKeyboardOptions(
                 allowsNegative = valueRange.start < 0f,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = { submitNumericEntry() },
             ),
             modifier = Modifier
                 .fillMaxWidth()

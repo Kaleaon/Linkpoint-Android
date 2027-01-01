@@ -65,7 +65,6 @@ import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.theme.LinkpointIcons
-import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -741,7 +740,7 @@ fun PoserDrawer(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                    Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.microSpacing))
                     Text(stringResource(R.string.world_poser_save))
                 }
             }
@@ -1275,7 +1274,7 @@ private fun PoserPublishAndCaptureSection(
                 .testTag("poser_capture_pose_button"),
         ) {
             Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
             Text(stringResource(R.string.world_poser_capture_pose_action))
         }
         ThemedButton(
@@ -1287,7 +1286,7 @@ private fun PoserPublishAndCaptureSection(
                 .testTag("poser_publish_anim_button"),
         ) {
             Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
             Text(stringResource(R.string.world_poser_publish_anim_action))
         }
         ThemedButton(
@@ -1344,7 +1343,7 @@ private fun PoserPublishAndCaptureSection(
                 .testTag("poser_export_anim_button"),
         ) {
             Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
             Text(stringResource(R.string.world_poser_export_anim_action))
         }
         ThemedButton(

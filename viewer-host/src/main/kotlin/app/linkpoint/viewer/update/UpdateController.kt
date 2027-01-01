@@ -4,6 +4,7 @@ import android.app.Application
 import android.content.Context
 import android.os.StatFs
 import android.os.storage.StorageManager
+import android.util.Log
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.cache.AssetCacheManager
 import app.linkpoint.core.cache.PurgeResult
@@ -549,9 +550,14 @@ class UpdateController(
                     if (e is CancellationException || _state.value !is UpdateUiState.Downloading) {
                         return@fold
                     }
+                    val _ = runCatching {
+                        Log.w("UpdateController", "Update download failed (${e::class.java.simpleName}): ${e.message}", e)
+                    }
                     val detail =
                         (e as? UpdateDownloadException)?.let { downloadDetail(it.kind) }
-                            ?: e.message
+                            ?: runCatching {
+                                ViewerHostBridge.formatExceptionUserFacing(app, e)
+                            }.getOrNull()
                                 ?.takeIf { it.isNotBlank() }
                                 ?.let { UiText.DynamicString(it) }
                     _state.value =
@@ -672,12 +678,21 @@ class UpdateController(
                     _state.value = UpdateUiState.Idle
                 }
                 .onFailure { e ->
+                    val _ = runCatching {
+                        Log.w("UpdateController", "Failed to launch update installer (${e::class.java.simpleName}): ${e.message}", e)
+                    }
+                    val fallbackResId = ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_FAILED_UNKNOWN_ERROR)
+                    val localizedDetail = runCatching {
+                        val fallback = app.getString(fallbackResId)
+                        UiText.DynamicString(ViewerHostBridge.formatExceptionUserFacing(app, e, fallbackMessage = fallback))
+                    }.getOrElse {
+                        UiText.StringResource(fallbackResId)
+                    }
                     _state.value =
                         UpdateUiState.Failed(
                             UiText.StringResource(
                                 ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_FAILED_OPEN_INSTALLER),
-                                e.message?.let { UiText.DynamicString(it) }
-                                    ?: UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_UPDATE_FAILED_UNKNOWN_ERROR)),
+                                localizedDetail,
                             ),
                             release,
                         )

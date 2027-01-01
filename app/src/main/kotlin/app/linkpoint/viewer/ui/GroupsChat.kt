@@ -561,7 +561,7 @@ internal fun GroupsChat(
                                     if (quietWindow != null) {
                                         stringResource(
                                             R.string.group_notif_rules_status_quiet,
-                                            formatQuietHoursRange(quietWindow),
+                                            formatQuietHoursRange(quietWindow, locale = groupsActiveLocale),
                                         )
                                     } else {
                                         stringResource(R.string.group_mute_chip_label)

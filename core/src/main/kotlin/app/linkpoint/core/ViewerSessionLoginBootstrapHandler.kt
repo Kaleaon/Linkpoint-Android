@@ -36,6 +36,7 @@ internal suspend fun ViewerSession.connectImpl(result: LoginResult, grid: Grid? 
     }
     val targetGridKey = normalizeGridKey(grid)
     currentGridKey = targetGridKey
+    currentGrid = grid
     _capabilities.value = emptyMap()
     _capabilitiesSettled.value = false
     clearGroupSessionReadiness()

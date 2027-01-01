@@ -40,6 +40,7 @@ data class BodyShapeEditorState(
     val redoStack: List<ShapeHistorySnapshot> = emptyList(),
     val dragStartSnapshot: ShapeHistorySnapshot? = null,
     val comparingBaseline: Boolean = false,
+    val morphBlend: BodyShapeMorphBlendState = BodyShapeMorphBlendState(),
     val wearableInvalidationRevision: Long = 0L,
     val slotRevisions: Map<Pair<WearableType, UUID?>, Long> = emptyMap(),
 ) {
@@ -65,14 +66,21 @@ data class BodyShapeEditorState(
      * previews stay intact).
      */
     val previewParams: ByteArray
-        get() = if (comparingBaseline && baselineParams != null) {
-            copySlotParamBytes(
+        get() = when {
+            comparingBaseline && baselineParams != null -> copySlotParamBytes(
                 from = padVisualParams(baselineParams),
                 into = padVisualParams(params),
                 slot = WearableType.SHAPE,
             )
-        } else {
-            params
+
+            morphBlend.active && morphBlend.canScrubOrApply(isMale) && morphBlend.targetParams != null -> blendShapeParams(
+                sourceParams = params,
+                targetParams = morphBlend.targetParams,
+                blendFactor = morphBlend.blendFactor,
+                lockedCategories = morphBlend.lockedCategories,
+            )
+
+            else -> params
         }
 
     /** True when the current [params] represent a male avatar (`IDX_MALE`, id=80 >= 0.5). */
@@ -465,6 +473,7 @@ data class BodyShapeEditorState(
             redoStack = if (shapeInvalidated) emptyList() else redoStack,
             dragStartSnapshot = if (shapeInvalidated) null else dragStartSnapshot,
             comparingBaseline = if (shapeInvalidated || !nextDirty) false else comparingBaseline,
+            morphBlend = if (shapeInvalidated) BodyShapeMorphBlendState() else morphBlend,
             slotRevisions = slotRevisions.bumpAllRevisions(keysToBump),
         )
         return if (appearance != null && appearance.visualParams.isNotEmpty() && (!hydrated || appearance.revision != lastAppearanceRevision)) {
@@ -585,6 +594,7 @@ data class BodyShapeEditorState(
             redoStack = if (isShape) emptyList() else redoStack,
             dragStartSnapshot = dragAnchor,
             comparingBaseline = false,
+            morphBlend = if (isShape && morphBlend.active) BodyShapeMorphBlendState() else morphBlend,
             slotRevisions = slotRevisions.bumpRevision(slot, key.second),
         )
     }
@@ -667,6 +677,7 @@ data class BodyShapeEditorState(
             redoStack = if (isShape) emptyList() else settled.redoStack,
             dragStartSnapshot = if (isShape) null else settled.dragStartSnapshot,
             comparingBaseline = false,
+            morphBlend = if (isShape && settled.morphBlend.active) BodyShapeMorphBlendState() else settled.morphBlend,
             slotRevisions = settled.slotRevisions.bumpRevision(slot, key.second),
         )
     }
@@ -832,6 +843,48 @@ data class BodyShapeEditorState(
             redoStack = emptyList(),
             dragStartSnapshot = null,
             comparingBaseline = false,
+            morphBlend = BodyShapeMorphBlendState(),
+            slotRevisions = settled.slotRevisions.bumpRevision(WearableType.SHAPE),
+        )
+    }
+
+    /** Atomically commit pre-blended `WearableType.SHAPE` bytes as one undoable step and close morph mode. */
+    internal fun commitBlendedShapeBytes(
+        blendedShapeParams: ByteArray,
+        itemId: UUID? = null,
+    ): BodyShapeEditorState {
+        val settled = onSliderDragFinished()
+        if (!settled.hydrated) return settled
+        val slot = WearableType.SHAPE
+        val key = settled.activeKeyFor(slot, itemId)
+        val nextParams = copySlotParamBytes(from = padVisualParams(blendedShapeParams), into = padVisualParams(settled.params), slot = slot)
+        val nextWearable = projectBlendedShapeWearable(settled.activeWearableFor(slot, key.second), nextParams)
+        val nextDraftWearables = nextWearable?.let { settled.draftWearables.putCanonical(slot, key, it) } ?: settled.draftWearables
+        if (nextParams.contentEquals(settled.params) && nextDraftWearables == settled.draftWearables) {
+            return settled.copy(comparingBaseline = false, morphBlend = BodyShapeMorphBlendState())
+        }
+        val migratedSaved = if (key.second != null && key !in settled.savedWearables) {
+            settled.savedWearables[slot to null]?.let { settled.savedWearables.putCanonical(slot, key, it) } ?: settled.savedWearables
+        } else {
+            settled.savedWearables
+        }
+        val migratedLoadStates = if (key.second != null && key !in settled.wearableLoadStates) {
+            settled.wearableLoadStates[slot to null]?.let { settled.wearableLoadStates.putCanonical(slot, key, it) } ?: settled.wearableLoadStates
+        } else {
+            settled.wearableLoadStates
+        }
+        return settled.copy(
+            params = nextParams,
+            dirty = true,
+            dirtySlots = settled.dirtySlots.addCanonical(slot, key),
+            wearableLoadStates = migratedLoadStates,
+            savedWearables = migratedSaved,
+            draftWearables = nextDraftWearables,
+            undoStack = pushHistory(settled.undoStack, settled.currentHistorySnapshot()),
+            redoStack = emptyList(),
+            dragStartSnapshot = null,
+            comparingBaseline = false,
+            morphBlend = BodyShapeMorphBlendState(),
             slotRevisions = settled.slotRevisions.bumpRevision(WearableType.SHAPE),
         )
     }
@@ -936,6 +989,7 @@ data class BodyShapeEditorState(
             redoStack = if (changed) emptyList() else settled.redoStack,
             dragStartSnapshot = null,
             comparingBaseline = false,
+            morphBlend = BodyShapeMorphBlendState(),
             slotRevisions = nextSlotRevisions,
         )
     }
@@ -961,6 +1015,7 @@ data class BodyShapeEditorState(
             redoStack = emptyList(),
             dragStartSnapshot = null,
             comparingBaseline = false,
+            morphBlend = BodyShapeMorphBlendState(),
             slotRevisions = slotRevisions.bumpAllRevisions(keysToBump),
         )
     }
@@ -1065,6 +1120,7 @@ data class BodyShapeEditorState(
             redoStack = emptyList(),
             dragStartSnapshot = null,
             comparingBaseline = false,
+            morphBlend = BodyShapeMorphBlendState(),
             wearableLoadStates = nextLoadStates,
             savedWearables = nextSaved,
             draftWearables = nextDrafts,
@@ -1885,6 +1941,7 @@ data class BodyShapeEditorState(
             redoStack == other.redoStack &&
             dragStartSnapshot == other.dragStartSnapshot &&
             comparingBaseline == other.comparingBaseline &&
+            morphBlend == other.morphBlend &&
             wearableInvalidationRevision == other.wearableInvalidationRevision &&
             slotRevisions == other.slotRevisions
     }
@@ -1908,6 +1965,7 @@ data class BodyShapeEditorState(
         result = 31 * result + redoStack.hashCode()
         result = 31 * result + (dragStartSnapshot?.hashCode() ?: 0)
         result = 31 * result + comparingBaseline.hashCode()
+        result = 31 * result + morphBlend.hashCode()
         result = 31 * result + wearableInvalidationRevision.hashCode()
         result = 31 * result + slotRevisions.hashCode()
         return result
