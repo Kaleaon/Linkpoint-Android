@@ -865,6 +865,7 @@ fun BulkUploadStudioPane(
     onToggleTransfer: () -> Unit,
     onCopyReceiptUuid: (UUID) -> Unit,
     modifier: Modifier = Modifier,
+    companionLslBanner: (@Composable () -> Unit)? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
@@ -889,6 +890,8 @@ fun BulkUploadStudioPane(
             },
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),
         ) {
+            companionLslBanner?.invoke()
+
             BulkUploadQueueSection(
                 items = items,
                 thumbnails = thumbnails,

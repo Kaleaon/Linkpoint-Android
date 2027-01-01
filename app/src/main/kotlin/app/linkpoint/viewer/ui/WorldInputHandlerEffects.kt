@@ -308,7 +308,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                     } else if (!zenMode && selectedPick == null) {
                         val focusedInline = focusInlineWorldChatOrFallback(
                             requestFocus = { worldChatFocusRequester.requestFocusSafely() },
-                            openChatDestination = onFocusChat,
+                            openChatDestination = ::releaseViewportFocusAndFocusChat,
                         )
                         resolveDiscreteWorldActionSound(
                             action = action,
@@ -316,7 +316,7 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                             opensDrawer = !focusedInline,
                         )?.let(performUiAudio)
                     } else {
-                        onFocusChat()
+                        releaseViewportFocusAndFocusChat()
                         resolveDiscreteWorldActionSound(
                             action = action,
                             executed = true,
@@ -901,6 +901,31 @@ internal fun focusInlineWorldChatOrFallback(
     val focusedInline = runCatching(requestFocus).getOrDefault(false)
     if (!focusedInline) openChatDestination()
     return focusedInline
+}
+
+internal fun WorldScreenState.releaseViewportFocusAndFocusChat() {
+    dispatchWorldFocusChatFallback(
+        haltWorldInputs = { haltWorldInputs() },
+        clearViewportFocus = {
+            surfaceHasViewFocus = false
+            host.worldInput.viewportFocused = false
+        },
+        onFocusChat = onFocusChat,
+    )
+}
+
+/**
+ * Releases active 3D viewport inputs and view focus before delegating a World chat trigger
+ * to [onFocusChat], matching [WorldAction.OPEN_QUICK_MENU]'s docked-pane focus handoff.
+ */
+internal fun dispatchWorldFocusChatFallback(
+    haltWorldInputs: () -> Unit,
+    clearViewportFocus: () -> Unit,
+    onFocusChat: () -> Unit,
+) {
+    haltWorldInputs()
+    clearViewportFocus()
+    onFocusChat()
 }
 
 /**

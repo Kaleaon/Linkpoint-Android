@@ -803,10 +803,13 @@ class ViewerHostAvatarPoserController(
 
     /**
      * End current live alignment scope. Saved presets and the legacy self pose/timeline remain
-     * local drafts, but resident-keyed overrides and history must not follow another scene.
+     * local drafts, but resident-keyed overrides, foot ground anchors, grounded-foot indicators,
+     * and history must not follow another scene.
      */
     fun clearLiveAlignmentScope() {
         multiPoseState.value = MultiAvatarPoseState.EMPTY
+        footGroundAnchorsByTarget.clear()
+        syncGroundedFeetForActiveTarget()
         clearAvatarPoseHistory()
     }
 
