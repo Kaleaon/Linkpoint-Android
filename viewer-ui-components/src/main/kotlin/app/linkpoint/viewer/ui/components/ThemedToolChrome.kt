@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.Layout
@@ -1043,7 +1044,13 @@ fun PanelChromeHeader(
     }
     val headerBgModifier = when {
         style.useMacAquaPinstripeHeader -> Modifier.macAquaPinstripe()
+
+        style.headerBackground != Color.Transparent && style.headerGradientEnd != null -> Modifier.background(
+            Brush.horizontalGradient(listOf(style.headerBackground, style.headerGradientEnd)),
+        )
+
         style.headerBackground != Color.Transparent -> Modifier.background(style.headerBackground)
+
         else -> Modifier
     }
     val headerRowArrangement = if (style.headerSpacing > 0.dp) {
