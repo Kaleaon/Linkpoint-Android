@@ -416,6 +416,7 @@ internal fun ViewerSession.onMessage(rx: Received, allowMovementRetry: Boolean =
         }
 
         is Incoming.RegionHandshake -> {
+            lastRegionHandshake = rx
             lastRegionHandshakeAt = monotonicClock()
             val previousRegion = _region.value
             if (previousRegion != null && previousRegion.name != m.regionName) {

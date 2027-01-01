@@ -207,6 +207,89 @@ def validate_candidate_provenance(
                 legacy_pre_provenance=_is_missing(actual_digest),
             )
 
+    if suite == "opensim-workload":
+        ci_dir = str(Path(__file__).resolve().parent)
+        if ci_dir not in sys.path:
+            sys.path.insert(0, ci_dir)
+        import report_benchmarks
+
+        effective_root = repo_root if repo_root is not None else Path.cwd()
+        manifest_path = effective_root / "tools" / "ci" / "canonical_workloads.json"
+        if repo_root is None and not manifest_path.is_file():
+            manifest_path = Path(__file__).resolve().parents[2] / "tools" / "ci" / "canonical_workloads.json"
+        manifest = report_benchmarks.load_canonical_workloads(manifest_path)
+        expected_suites = tuple(tier["id"] for tier in manifest["tiers"])
+        expected_fingerprints = report_benchmarks.compute_canonical_tier_fingerprints(manifest)
+        expected_manifest_sha = report_benchmarks.compute_canonical_manifest_sha256(manifest)
+
+        wc_missing: list[str] = []
+        wc_mismatched: list[str] = []
+        reasons: list[str] = []
+
+        benchmarks = document.get("benchmarks")
+        if not isinstance(benchmarks, dict):
+            wc_missing.append("benchmarks")
+            reasons.append(f"OpenSim workload candidate {filename} is missing a valid 'benchmarks' JSON object")
+        else:
+            present_suites = {
+                str(entry.get("suite") or "").strip()
+                for entry in benchmarks.values()
+                if isinstance(entry, dict)
+            }
+            missing_suites = [s for s in expected_suites if s not in present_suites]
+            if missing_suites:
+                for suite_id in missing_suites:
+                    wc_missing.append(f"benchmarks.suite:{suite_id}")
+                reasons.append(
+                    f"OpenSim workload candidate {filename} is missing canonical workload "
+                    f"suite(s): {', '.join(missing_suites)} (required: {', '.join(expected_suites)})"
+                )
+
+        workload_contract = document.get("workloadContract")
+        if not isinstance(workload_contract, dict):
+            wc_missing.append("workloadContract")
+        else:
+            if "pendingCalibration" in workload_contract:
+                wc_mismatched.append("workloadContract.pendingCalibration")
+            actual_manifest_sha = workload_contract.get("manifestSha256")
+            if _is_missing(actual_manifest_sha):
+                wc_missing.append("workloadContract.manifestSha256")
+            elif actual_manifest_sha != expected_manifest_sha:
+                wc_mismatched.append("workloadContract.manifestSha256")
+            tier_fps = workload_contract.get("tierFingerprints")
+            if not isinstance(tier_fps, dict):
+                wc_missing.append("workloadContract.tierFingerprints")
+            else:
+                for tier_id, expected_fp in expected_fingerprints.items():
+                    actual_fp = tier_fps.get(tier_id)
+                    if _is_missing(actual_fp):
+                        wc_missing.append(f"workloadContract.tierFingerprints.{tier_id}")
+                    elif actual_fp != expected_fp:
+                        wc_mismatched.append(f"workloadContract.tierFingerprints.{tier_id}")
+                for extra_tier_id in sorted(set(tier_fps.keys()) - set(expected_fingerprints.keys())):
+                    wc_mismatched.append(f"workloadContract.tierFingerprints.{extra_tier_id}")
+
+        try:
+            report_benchmarks.validate_workload_contract(
+                workload_contract,
+                manifest_path=manifest_path,
+                allow_pending_calibration=False,
+                source=filename,
+            )
+        except ValueError as exc:
+            reasons.append(str(exc))
+
+        if reasons or wc_missing or wc_mismatched:
+            raise CandidateInspectionError(
+                "; ".join(reasons)
+                if reasons
+                else f"OpenSim workload candidate {filename} failed workloadContract validation",
+                filename=filename,
+                missing_fields=wc_missing,
+                mismatched_fields=wc_mismatched,
+                legacy_pre_provenance=False,
+            )
+
 
 def inspect_candidate_archive(
     archive_path: Path,

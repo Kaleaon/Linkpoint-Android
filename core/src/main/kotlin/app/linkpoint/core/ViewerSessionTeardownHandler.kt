@@ -254,6 +254,7 @@ internal fun ViewerSession.resetEventQueueAndTeleportState() {
     teleportRetriesLeft = 0
     awaitingRetryStart = false
     arrivedAt = 0L
+    lastRegionHandshake = null
     teleportProtocolStage = TeleportProtocolStage.IDLE
     lastTeleportProgressMessage = ""
 }

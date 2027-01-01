@@ -116,6 +116,9 @@ jobs:
           fetch-depth: 1
           sparse-checkout: |
             tools/ci
+            core/src/liveTest
+            core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt
+          sparse-checkout-cone-mode: false
           persist-credentials: false
 
       - name: Resolve promotion scopes
@@ -220,6 +223,7 @@ jobs:
               --run-id "${run_id}" \
               --sha "${head_sha}" \
               --workflow "${workflow_name}" \
+              --check-instrumentation-digest \
               --json-result)" || inspect_rc=$?
             rm -f "${archive}"
 
@@ -238,8 +242,8 @@ jobs:
               CANDIDATE_SKIP_REASON="legacy pre-provenance metadata in run ${run_id} (${workflow_file}; missing ${missing_fields:-provenance fields})"
               CANDIDATE_SKIP_SUMMARY="- Skipped \`${suite}\` (\`${workflow_file}\`, run \`${run_id}\`): legacy pre-provenance metadata (missing \`${missing_fields:-provenance fields}\`). Re-run \`${workflow_file}\` on \`main\` to publish a provenance-stamped candidate."
             else
-              CANDIDATE_SKIP_REASON="run ${run_id} (${workflow_file}) failed candidate provenance validation: ${inspect_reason}"
-              CANDIDATE_SKIP_SUMMARY="- Skipped \`${suite}\` (\`${workflow_file}\`, run \`${run_id}\`): ${inspect_reason}${mismatched_fields:+ (mismatched: \`${mismatched_fields}\`)}."
+              CANDIDATE_SKIP_REASON="run ${run_id} (${workflow_file}) failed candidate validation: ${inspect_reason}${missing_fields:+ (missing: ${missing_fields})}${mismatched_fields:+ (mismatched: ${mismatched_fields})}"
+              CANDIDATE_SKIP_SUMMARY="- Skipped \`${suite}\` (\`${workflow_file}\`, run \`${run_id}\`): ${inspect_reason}${missing_fields:+ (missing: \`${missing_fields}\`)}${mismatched_fields:+ (mismatched: \`${mismatched_fields}\`)}."
             fi
             return 1
           }
