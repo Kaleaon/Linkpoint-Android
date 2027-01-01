@@ -1669,11 +1669,120 @@ class CheckXmlLocalizationGuardrailsTest(unittest.TestCase):
             result = self._run("--repo-root", str(root), "--require-tier1")
             self.assertEqual(result.returncode, 0, msg=result.stderr)
 
+    def test_auto_discovers_decentralized_gradle_modules_from_settings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            _write_minimal_valid_repo(root)
+            (root / "settings.gradle.kts").write_text(
+                'include(":app")\n'
+                'include(":feature-custom-panel")\n',
+                encoding="utf-8",
+            )
+            custom_res = root / "feature-custom-panel/src/main/res"
+            (custom_res / "values").mkdir(parents=True, exist_ok=True)
+            (custom_res / "values/strings.xml").write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="custom_panel_title">Custom Panel</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+            for locale, text in {
+                "values-es": "Panel personalizado",
+                "values-pt-rBR": "Painel personalizado",
+                "values-fr": "Panneau personnalisé",
+                "values-de": "Benutzerdefiniertes Panel",
+                "values-it": "Pannello personalizzato",
+                "values-ru": "Пользовательская панель",
+                "values-ja": "カスタムパネル",
+                "values-ko": "사용자 지정 패널",
+                "values-zh-rCN": "自定义面板",
+                "values-ar": "لوحة مخصصة",
+            }.items():
+                (custom_res / locale).mkdir(parents=True, exist_ok=True)
+                (custom_res / locale / "strings.xml").write_text(
+                    '<?xml version="1.0" encoding="utf-8"?>\n'
+                    "<resources>\n"
+                    f'    <string name="custom_panel_title">{text}</string>\n'
+                    "</resources>\n",
+                    encoding="utf-8",
+                )
+
+            ok_result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertEqual(ok_result.returncode, 0, msg=ok_result.stderr)
+            self.assertIn(":app=1", ok_result.stdout)
+            self.assertIn(":feature-custom-panel=1", ok_result.stdout)
+
+            # Introduce an unallowlisted English passthrough in the discovered module.
+            (custom_res / "values-es/strings.xml").write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                "<resources>\n"
+                '    <string name="custom_panel_title">Custom Panel</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+            bad_result = self._run("--repo-root", str(root), "--require-tier1")
+            self.assertNotEqual(bad_result.returncode, 0)
+            self.assertIn(
+                "feature-custom-panel/src/main/res/values-es/strings.xml:string:custom_panel_title",
+                bad_result.stderr,
+            )
+
+    def test_flags_fixed_or_suppressed_textures_and_triangles_plurals(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            res_dir, allowlist_path = _write_minimal_valid_repo(root)
+            base_xml = res_dir / "values/strings.xml"
+            base_xml.write_text(
+                '<?xml version="1.0" encoding="utf-8"?>\n'
+                '<resources xmlns:tools="http://schemas.android.com/tools">\n'
+                '    <string name="brush_size">%1$d px</string>\n'
+                '    <string name="cognate_date">Date</string>\n'
+                '    <string name="ease_in_unit">Ease-In (s)</string>\n'
+                '    <string name="greeting">Hello %1$s</string>\n'
+                '    <plurals name="items_count">\n'
+                '        <item quantity="one">%1$s has %2$d item</item>\n'
+                '        <item quantity="other">%1$s has %2$d items</item>\n'
+                "    </plurals>\n"
+                '    <string name="world_collada_export_cancelled_summary">COLLADA export cancelled (%1$d of %2$d textures downloaded).</string>\n'
+                '    <string name="world_collada_export_interrupted_summary" tools:ignore="PluralsCandidate">Disconnected during COLLADA export (%1$d of %2$d textures downloaded).</string>\n'
+                '    <string name="mesh_triangle_summary">Exported %1$d triangles.</string>\n'
+                '    <string name="mesh_triangle_suppressed" tools:ignore="PluralsCandidate">Exported %1$d triangles.</string>\n'
+                "</resources>\n",
+                encoding="utf-8",
+            )
+            violations = guard.check_xml_localization(
+                res_dir=res_dir,
+                allowlist_path=allowlist_path,
+                require_tier1=False,
+            )
+            by_loc = {v.location: v.category for v in violations}
+            self.assertEqual(
+                by_loc.get("values/strings.xml:string:world_collada_export_cancelled_summary"),
+                "fixed_plural_string",
+            )
+            self.assertEqual(
+                by_loc.get("values/strings.xml:string:world_collada_export_interrupted_summary"),
+                "suppressed_countable_plural",
+            )
+            self.assertEqual(
+                by_loc.get("values/strings.xml:string:mesh_triangle_summary"),
+                "fixed_plural_string",
+            )
+            self.assertEqual(
+                by_loc.get("values/strings.xml:string:mesh_triangle_suppressed"),
+                "suppressed_countable_plural",
+            )
+
     def test_passes_on_real_repository(self) -> None:
         result = self._run("--repo-root", str(REPO_ROOT), "--require-tier1", "--require-wear")
         self.assertEqual(result.returncode, 0, msg=result.stderr)
         self.assertIn(":app=", result.stdout)
         self.assertIn(":wear=", result.stdout)
+        self.assertIn(":feature-build-studio=", result.stdout)
+        self.assertIn(":feature-world-tools=", result.stdout)
+        self.assertIn(":feature-settings=", result.stdout)
+        self.assertIn(":viewer-ui-components=", result.stdout)
 
 
 if __name__ == "__main__":

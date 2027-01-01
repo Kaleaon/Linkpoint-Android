@@ -238,6 +238,7 @@ fun WinampEqVisualizer(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val highContrast = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast
     val motion = rememberEffectiveLinkpointMotion()
     val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
     val shouldAnimate =
@@ -262,8 +263,8 @@ fun WinampEqVisualizer(
     }
     val bandCount = WinampEqMath.clampBandCount(bars)
     val peaks = remember(bandCount) { FloatArray(bandCount) }
-    val peakCapColor = cs.onSurface.copy(alpha = 0.88f)
-    val unlitColor = cs.outlineVariant.copy(alpha = 0.22f)
+    val peakCapColor = if (highContrast) cs.onSurface else cs.onSurface.copy(alpha = 0.88f)
+    val unlitColor = if (highContrast) cs.outline.copy(alpha = 0.55f) else cs.outlineVariant.copy(alpha = 0.22f)
 
     Canvas(
         modifier = modifier.testTag("winamp_eq_visualizer"),

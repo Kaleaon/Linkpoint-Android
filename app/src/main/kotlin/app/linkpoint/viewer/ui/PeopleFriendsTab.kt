@@ -74,6 +74,7 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
 
 internal const val DEFAULT_FRIEND_CARD_DISCLOSURE_EXPANDED = false
 
@@ -683,7 +684,7 @@ private fun FriendsHeaderSection(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
         ) {
             Text(
                 text = host.session.selfName?.takeIf { it.isNotBlank() }
@@ -976,7 +977,7 @@ private fun FriendListCard(
             isSelected -> cs.themedSubtleContainerTint(ContainerTone.SECONDARY)
             else -> null
         },
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
+        contentPadding = PaddingValues(),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -1111,6 +1112,10 @@ private fun FriendListCard(
                 val mapGranted = (friend.rightsGiven and FriendRights.MAP) != 0
                 val modifyGranted = (friend.rightsGiven and FriendRights.MODIFY) != 0
                 val grantedPermissionsCount = listOf(onlineGranted, mapGranted, modifyGranted).count { it }
+                val hasOnline = (friend.rightsHas and FriendRights.ONLINE) != 0
+                val hasMap = (friend.rightsHas and FriendRights.MAP) != 0
+                val hasModify = (friend.rightsHas and FriendRights.MODIFY) != 0
+                val hasAnyReceivedRight = hasOnline || hasMap || hasModify
                 var disclosureExpanded by rememberSaveable(friend.id) {
                     mutableStateOf(DEFAULT_FRIEND_CARD_DISCLOSURE_EXPANDED)
                 }
@@ -1218,6 +1223,72 @@ private fun FriendListCard(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTagForPersonId("friend_row_perm_modify", friend.id),
                         )
+                    }
+
+                    ThemedFlowActionRow(
+                        modifier = Modifier
+                            .padding(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
+                            .testTagForPersonId("friend_row_received_permissions", friend.id),
+                        horizontalSpacing = look.densityTokens.listSpacing,
+                        verticalSpacing = look.densityTokens.microSpacing,
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(FeatureSocialR.string.social_people_permissions_granted_to_you),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentCs.onSurfaceVariant,
+                            modifier = Modifier.testTagForPersonId("friend_row_received_permissions_label", friend.id),
+                        )
+                        ThemedStatusBadge(
+                            label = stringResource(R.string.social_people_perm_short_online),
+                            icon = if (hasOnline) LinkpointIcons.Status.Confirm else LinkpointIcons.System.Locked,
+                            tone = if (hasOnline) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
+                            stateDescriptionText = stringResource(
+                                if (hasOnline) {
+                                    FeatureSocialR.string.social_people_permissions_received_state_granted
+                                } else {
+                                    FeatureSocialR.string.social_people_permissions_received_state_not_granted
+                                },
+                                seeOnlineLabel,
+                            ),
+                            modifier = Modifier.testTagForPersonId("friend_row_perm_has_online", friend.id),
+                        )
+                        ThemedStatusBadge(
+                            label = stringResource(R.string.social_people_perm_short_map),
+                            icon = if (hasMap) LinkpointIcons.Status.Confirm else LinkpointIcons.System.Locked,
+                            tone = if (hasMap) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
+                            stateDescriptionText = stringResource(
+                                if (hasMap) {
+                                    FeatureSocialR.string.social_people_permissions_received_state_granted
+                                } else {
+                                    FeatureSocialR.string.social_people_permissions_received_state_not_granted
+                                },
+                                mapLocationLabel,
+                            ),
+                            modifier = Modifier.testTagForPersonId("friend_row_perm_has_map", friend.id),
+                        )
+                        ThemedStatusBadge(
+                            label = stringResource(R.string.social_people_perm_short_edit),
+                            icon = if (hasModify) LinkpointIcons.Status.Confirm else LinkpointIcons.System.Locked,
+                            tone = if (hasModify) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
+                            stateDescriptionText = stringResource(
+                                if (hasModify) {
+                                    FeatureSocialR.string.social_people_permissions_received_state_granted
+                                } else {
+                                    FeatureSocialR.string.social_people_permissions_received_state_not_granted
+                                },
+                                modifyObjectsLabel,
+                            ),
+                            modifier = Modifier.testTagForPersonId("friend_row_perm_has_modify", friend.id),
+                        )
+                        if (!hasAnyReceivedRight) {
+                            Text(
+                                text = stringResource(FeatureSocialR.string.social_people_permissions_none_granted),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = contentCs.onSurfaceVariant,
+                                modifier = Modifier.testTagForPersonId("friend_row_received_permissions_none", friend.id),
+                            )
+                        }
                     }
 
                     ThemedHorizontalDivider(

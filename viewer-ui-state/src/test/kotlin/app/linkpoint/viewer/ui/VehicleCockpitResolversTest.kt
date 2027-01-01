@@ -110,6 +110,155 @@ class VehicleCockpitResolversTest {
     }
 
     @Test
+    fun dutyCycledSteeringTrimEmitsDeterministicPulsesAcrossAllTrimLevels() {
+        val slots = listOf(0L, 96L, 192L, 288L, 384L)
+
+        // Trim 0 emits no turn pulses.
+        assertEquals(
+            listOf(0, 0, 0, 0, 0),
+            slots.map { elapsed ->
+                resolveVehicleSteeringTrimPulse(
+                    controlState = VehicleCockpitControlState(steeringTrim = 0),
+                    vehicleControlActive = true,
+                    elapsedMs = elapsed,
+                )
+            },
+        )
+
+        // Positive trim levels (L1..L3) emit 1/4, 2/4, and 3/4 duty-cycled +1 pulses aligned to 96ms slots.
+        assertEquals(
+            listOf(1, 0, 0, 0, 1),
+            slots.map { elapsed ->
+                resolveVehicleSteeringTrimPulse(
+                    controlState = VehicleCockpitControlState(steeringTrim = 1),
+                    vehicleControlActive = true,
+                    elapsedMs = elapsed,
+                )
+            },
+        )
+        assertEquals(
+            listOf(1, 1, 0, 0, 1),
+            slots.map { elapsed ->
+                resolveVehicleSteeringTrimPulse(
+                    controlState = VehicleCockpitControlState(steeringTrim = 2),
+                    vehicleControlActive = true,
+                    elapsedMs = elapsed,
+                )
+            },
+        )
+        assertEquals(
+            listOf(1, 1, 1, 0, 1),
+            slots.map { elapsed ->
+                resolveVehicleSteeringTrimPulse(
+                    controlState = VehicleCockpitControlState(steeringTrim = 3),
+                    vehicleControlActive = true,
+                    elapsedMs = elapsed,
+                )
+            },
+        )
+
+        // Negative trim levels (R1..R3) emit 1/4, 2/4, and 3/4 duty-cycled -1 pulses aligned to 96ms slots.
+        assertEquals(
+            listOf(-1, 0, 0, 0, -1),
+            slots.map { elapsed ->
+                resolveVehicleSteeringTrimPulse(
+                    controlState = VehicleCockpitControlState(steeringTrim = -1),
+                    vehicleControlActive = true,
+                    elapsedMs = elapsed,
+                )
+            },
+        )
+        assertEquals(
+            listOf(-1, -1, 0, 0, -1),
+            slots.map { elapsed ->
+                resolveVehicleSteeringTrimPulse(
+                    controlState = VehicleCockpitControlState(steeringTrim = -2),
+                    vehicleControlActive = true,
+                    elapsedMs = elapsed,
+                )
+            },
+        )
+        assertEquals(
+            listOf(-1, -1, -1, 0, -1),
+            slots.map { elapsed ->
+                resolveVehicleSteeringTrimPulse(
+                    controlState = VehicleCockpitControlState(steeringTrim = -3),
+                    vehicleControlActive = true,
+                    elapsedMs = elapsed,
+                )
+            },
+        )
+
+        // Negative elapsedMs safely clamps to slot 0.
+        assertEquals(
+            1,
+            resolveVehicleSteeringTrimPulse(
+                controlState = VehicleCockpitControlState(steeringTrim = 1),
+                vehicleControlActive = true,
+                elapsedMs = -50L,
+            ),
+        )
+    }
+
+    @Test
+    fun effectiveVehicleTurnPrioritizesManualSteeringAndSuppressesTrimWhenInactive() {
+        val trimLeft = VehicleCockpitControlState(steeringTrim = 2)
+
+        // Active trim emits during ON slot when manualTurn == 0.
+        assertEquals(
+            1,
+            resolveEffectiveVehicleTurnInput(
+                controlState = trimLeft,
+                vehicleControlActive = true,
+                manualTurn = 0,
+                elapsedMs = 0L,
+            ),
+        )
+
+        // Manual right steering overrides active left trim on every tick.
+        assertEquals(
+            -1,
+            resolveEffectiveVehicleTurnInput(
+                controlState = trimLeft,
+                vehicleControlActive = true,
+                manualTurn = -1,
+                elapsedMs = 0L,
+            ),
+        )
+
+        // Manual steering still works during trim OFF slots.
+        assertEquals(
+            1,
+            resolveEffectiveVehicleTurnInput(
+                controlState = trimLeft,
+                vehicleControlActive = true,
+                manualTurn = 1,
+                elapsedMs = 288L,
+            ),
+        )
+
+        // Trim is inactive when vehicleControlActive is false or preferStandardPad is true.
+        assertEquals(
+            0,
+            resolveEffectiveVehicleTurnInput(
+                controlState = trimLeft,
+                vehicleControlActive = false,
+                manualTurn = 0,
+                elapsedMs = 0L,
+            ),
+        )
+        assertEquals(
+            0,
+            resolveEffectiveVehicleTurnInput(
+                controlState = trimLeft.copy(preferStandardPad = true),
+                vehicleControlActive = true,
+                manualTurn = 0,
+                elapsedMs = 0L,
+            ),
+        )
+    }
+
+    @Test
     fun autoSlowReleasesLatchedForwardThrottleWhenBorderRiskExceedsSpeedThreshold() {
         val fastWarning = RegionBorderGuardState(
             riskLevel = RegionBorderRiskLevel.WARNING,
