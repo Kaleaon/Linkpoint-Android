@@ -9,9 +9,11 @@ import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.LocalReflectionProbeAmbiance
 import app.linkpoint.core.scene.MAX_LOCAL_LIGHT_LUMINANCE
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.localExposureLuminanceProxy
 import app.linkpoint.core.scene.localLightExposureContribution
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.CloudShadingTier
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.Materials
 import app.linkpoint.viewer.world.SsaoQuality
@@ -434,6 +436,39 @@ internal fun resolveGlesQualityPostOptions(
 }
 
 /**
+ * Pure-Kotlin helper routing OpenGL ES sky cloud shading through
+ * [WorldRenderOptimization.resolveCloudShadingTier] so constrained ES 3.0 GPUs, ES 2.0 contexts,
+ * picture-in-picture viewports, offscreen reflection passes, disabled volumetric clouds, or
+ * throttled/overloaded frames fall back to [CloudShadingTier.LEGACY_SINGLE_TAP].
+ */
+internal fun resolveGlesCloudShadingTier(
+    presetLevel: Int,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    batterySaverEnabled: Boolean = false,
+    thermalThrottling: Boolean = false,
+    gpuOverloaded: Boolean = false,
+    allowOptionalPostFx: Boolean = true,
+    postProcessingSupported: Boolean = true,
+    volumetricCloudsEnabled: Boolean = false,
+    es3Pipeline: Boolean = true,
+    pictureInPictureMode: Boolean = false,
+    isOffscreenReflectionPass: Boolean = false,
+): CloudShadingTier {
+    if (!es3Pipeline || pictureInPictureMode || !allowOptionalPostFx || isOffscreenReflectionPass) {
+        return CloudShadingTier.LEGACY_SINGLE_TAP
+    }
+    return WorldRenderOptimization.resolveCloudShadingTier(
+        presetLevel = presetLevel,
+        deviceTier = deviceTier,
+        batterySaverEnabled = batterySaverEnabled,
+        thermalThrottling = thermalThrottling,
+        gpuOverloaded = gpuOverloaded,
+        postProcessingSupported = postProcessingSupported,
+        volumetricCloudsRequested = volumetricCloudsEnabled,
+    )
+}
+
+/**
  * Pure-Kotlin gate deciding whether OpenGL ES 3.0 refraction FBO (pre-water / pre-transmissive
  * color and depth snapshot in [GlesPostBloomPass]) may execute on the active context, [DeviceTier],
  * [AdaptiveFrameGovernor] budget, power mode, and scene debug filter.
@@ -541,6 +576,9 @@ internal fun shouldUseGlesParticleSoftDepthFade(
         batterySaverEnabled = batterySaverEnabled,
         conserveBudget = conserveBudget,
         hasSceneDepthTexture = true,
+        gpuOverloaded = gpuOverloaded,
+        thermalThrottling = thermalThrottling,
+        allowOptionalPostFx = allowOptionalPostFx,
     ) &&
     isGlesOptionalPostAllowed(
         batterySaverEnabled = batterySaverEnabled,
@@ -934,4 +972,43 @@ internal inline fun ensureGlesRefractionSnapshot(
     if (alreadyCapturedThisFrame) return true
     if (offscreenReflectionPassActive || !refractionReady) return false
     return captureSnapshot()
+}
+
+/**
+ * Pure-Kotlin gate for GLES glTF transmission and thickness texture resolution, linear texture
+ * fetches, and split transmission-thickness packing.
+ */
+internal fun isGlesRefractionMapsAllowed(
+    pbr: ResolvedPbr?,
+    deviceTier: DeviceTier,
+    optionalPostAllowed: Boolean,
+    waterRefractionReady: Boolean,
+): Boolean = pbr != null &&
+    !pbr.unlit &&
+    pbr.transmissionFactor.isFinite() &&
+    pbr.transmissionFactor > 0f &&
+    deviceTier != DeviceTier.CONSTRAINED &&
+    optionalPostAllowed &&
+    waterRefractionReady
+
+internal fun GlesWorldRenderer.isGlesRefractionMapsAllowedForFace(
+    pbr: ResolvedPbr?,
+    budget: AdaptiveFrameGovernor.BudgetSnapshot,
+): Boolean {
+    val optionalPostAllowed =
+        softwareRendererCaps.allowOffscreenPostProcessing &&
+            isGlesOptionalPostAllowed(
+                batterySaverEnabled = effectiveBatterySaver,
+                deviceTier = deviceTier,
+                allowOptionalPostFx = budget.allowOptionalPostFx,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+                thermalThrottling = effectiveThermalThrottling,
+            ) &&
+            !pictureInPictureMode
+    return isGlesRefractionMapsAllowed(
+        pbr = pbr,
+        deviceTier = deviceTier,
+        optionalPostAllowed = optionalPostAllowed,
+        waterRefractionReady = postBloomPass?.isWaterRefractionReady == true,
+    )
 }

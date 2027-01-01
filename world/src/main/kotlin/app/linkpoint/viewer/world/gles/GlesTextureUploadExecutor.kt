@@ -515,7 +515,7 @@ internal fun GlesTextureCache.uploadUncompressedTextureLevels(
         return GlesTexture(0, d.hasAlpha, d.width, d.height, d.isFullyTransparent, d.isPreviewMip)
     }
     if (!d.isPreviewMip) {
-        sharedPool?.consumeAfterGpuUpload(id)
+        sharedPool?.consumeAfterGpuUpload(id, d.usage)
     }
     return GlesTexture(
         glId = texId,
@@ -732,7 +732,7 @@ internal fun GlesTextureCache.uploadNormalMipChainTexture(
         val _ = topDownGlIds.add(texId)
     }
     if (!d.isPreviewMip) {
-        sharedPool?.consumeAfterGpuUpload(id)
+        sharedPool?.consumeAfterGpuUpload(id, d.usage)
     }
     return GlesTexture(
         glId = texId,
@@ -839,7 +839,7 @@ internal fun GlesTextureCache.uploadCompressedTexture(
     }
     val _ = topDownGlIds.add(texId)
     if (!d.isPreviewMip) {
-        sharedPool?.consumeAfterGpuUpload(id)
+        sharedPool?.consumeAfterGpuUpload(id, d.usage)
     }
     return GlesTexture(
         glId = texId,
