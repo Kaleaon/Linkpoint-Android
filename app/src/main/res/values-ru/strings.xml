@@ -307,6 +307,8 @@
     <string name="chat_composer_hint_shout">Кричать региону (или /tp, /home…)</string>
     <string name="chat_composer_hint_whisper">Шептать рядом (или /tp, /home…)</string>
     <string name="chat_composer_send_cd">Отправить</string>
+    <string name="chat_composer_sending_as">Отправка от имени %1$s</string>
+    <string name="chat_composer_sending_as_with_role">Отправка от имени %1$s (%2$s)</string>
     <string name="chat_conference_add_participant">Добавить участника</string>
     <string name="chat_conference_add_participants">Добавить участников</string>
     <string name="chat_conference_add_participants_subtitle">Пригласить резидентов в эту конференцию</string>
@@ -572,6 +574,7 @@
     <string name="commerce_linden_payment_modal_verifying_recipient">Проверка получателя…</string>
     <string name="commerce_linden_payment_modal_verifying_recipient_hint">Ожидание проверки имени симулятором перед продолжением платежа.</string>
     <string name="commerce_linden_payment_modal_verifying_recipient_timeout">Пока не удалось проверить имя получателя. Вы можете повторить попытку или отменить.</string>
+    <string name="commerce_linden_payment_paying_from">Оплата с аккаунта</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_notecard_discard_body">Ваши правки в \"%1$s\" ещё не сохранены. Если закрыть сейчас, они будут потеряны.</string>
     <string name="commerce_notecard_discard_title">Отменить несохранённые изменения?</string>
@@ -2141,7 +2144,14 @@
     <string name="inventory_quick_recents_collapse_cd">Свернуть недавние объекты</string>
     <string name="inventory_quick_recents_expand_cd">Развернуть недавние объекты</string>
     <string name="inventory_redo_target_missing">Невозможно повторить: объект или папка больше не существуют.</string>
+    <string name="inventory_search_match_creator">Создатель: %1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">Поиск по всему инвентарю…</string>
+    <string name="inventory_search_scope_all">Все</string>
+    <string name="inventory_search_scope_creator">Создатель</string>
+    <string name="inventory_search_scope_description">Описание</string>
+    <string name="inventory_search_scope_name">Имя</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">Другая панель</string>
     <string name="inventory_section_library">Библиотека</string>
     <string name="inventory_section_marketplace">Объявления Marketplace</string>
@@ -4898,6 +4908,7 @@
         <item quantity="other">Пресетов: %1$d</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">Хорошо читаемые светлые темы: бумага, аэро, гражданская и ледниковая</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">Современные тёмные темы: стекло, Metro и выразительные</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">3D-звуки объектов и окружения</string>
     <string name="settings_sound_parcel_media">Аудио и видео медиа участка</string>
@@ -6850,6 +6861,7 @@
     <string name="thumbnail_upload_confirm_insufficient">Недостаточно средств L$ (не хватает L$%1$d).</string>
     <string name="time_picker_switch_to_dial_cd">Переключиться на циферблат</string>
     <string name="time_picker_switch_to_input_cd">Переключиться на текстовый ввод</string>
+    <string name="topbar_account_identity_cd">Активный аккаунт: %1$s (%2$s)</string>
     <string name="transactions_30d_inflow">Доход за 30 дней</string>
     <string name="transactions_30d_net">Итог за 30 дней</string>
     <string name="transactions_30d_outflow">Расход за 30 дней</string>

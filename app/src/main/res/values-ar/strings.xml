@@ -335,6 +335,8 @@
     <string name="chat_composer_hint_shout">اصرخ للمنطقة (أو ⁦/tp⁩، ⁦/home⁩…)</string>
     <string name="chat_composer_hint_whisper">اهمس لمن حولك (أو ⁦/tp⁩، ⁦/home⁩…)</string>
     <string name="chat_composer_send_cd">إرسال</string>
+    <string name="chat_composer_sending_as">الإرسال باسم %1$s</string>
+    <string name="chat_composer_sending_as_with_role">الإرسال باسم %1$s (%2$s)</string>
     <string name="chat_conference_add_participant">إضافة مشارك</string>
     <string name="chat_conference_add_participants">إضافة مشاركين</string>
     <string name="chat_conference_add_participants_subtitle">دعوة مقيمين إلى هذا المؤتمر</string>
@@ -612,6 +614,7 @@
     <string name="commerce_linden_payment_modal_verifying_recipient">جارٍ التحقق من المستلم…</string>
     <string name="commerce_linden_payment_modal_verifying_recipient_hint">في انتظار تحقق المحاكي من الاسم قبل متابعة الدفع.</string>
     <string name="commerce_linden_payment_modal_verifying_recipient_timeout">تعذّر التحقق من اسم المستلم بعد. يمكنك إعادة المحاولة أو الإلغاء.</string>
+    <string name="commerce_linden_payment_paying_from">الدفع من</string>
     <string name="commerce_linden_placeholder">⁦L$ —⁩</string>
     <string name="commerce_notecard_discard_body">لم يتم حفظ تعديلاتك على \"%1$s\" بعد. سيؤدي الإغلاق الآن إلى تجاهلها.</string>
     <string name="commerce_notecard_discard_title">تجاهل التغييرات غير المحفوظة؟</string>
@@ -2301,7 +2304,14 @@
     <string name="inventory_quick_recents_collapse_cd">طي العناصر الأخيرة</string>
     <string name="inventory_quick_recents_expand_cd">توسيع العناصر الأخيرة</string>
     <string name="inventory_redo_target_missing">تعذرت الإعادة: العنصر أو المجلد لم يعد موجودا.</string>
+    <string name="inventory_search_match_creator">المنشئ: %1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">فتش كل المخزون…</string>
+    <string name="inventory_search_scope_all">الكل</string>
+    <string name="inventory_search_scope_creator">المنشئ</string>
+    <string name="inventory_search_scope_description">الوصف</string>
+    <string name="inventory_search_scope_name">الاسم</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">الجزء الآخر</string>
     <string name="inventory_section_library">المكتبة</string>
     <string name="inventory_section_marketplace">قوائم Marketplace</string>
@@ -5270,6 +5280,7 @@
         <item quantity="other">%1$d إعدادًا مسبقًا</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">سمات فاتحة عالية الوضوح: ورقية، Aero، مدنية وجليدية</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">سمات داكنة عصرية بأسلوب الزجاج وMetro والتصميم التعبيري</string>
     <string name="settings_settings_theme_style_v">%1$s ; v%2$s</string>
     <string name="settings_sound_3d_ambient">أصوات الكائنات ثلاثية الأبعاد والمحيط</string>
     <string name="settings_sound_parcel_media">صوت وفيديو وسائط القطعة</string>
@@ -7334,6 +7345,7 @@
     <string name="thumbnail_upload_confirm_insufficient">رصيد ⁦L$⁩ غير كافٍ (ينقص ⁦L$%1$d⁩).</string>
     <string name="time_picker_switch_to_dial_cd">التبديل إلى قرص الساعة</string>
     <string name="time_picker_switch_to_input_cd">التبديل إلى الإدخال النصي</string>
+    <string name="topbar_account_identity_cd">الحساب النشط: %1$s (%2$s)</string>
     <string name="transactions_30d_inflow">إيرادات 30 يومًا</string>
     <string name="transactions_30d_net">صافي 30 يوماً</string>
     <string name="transactions_30d_outflow">مصروفات 30 يومًا</string>

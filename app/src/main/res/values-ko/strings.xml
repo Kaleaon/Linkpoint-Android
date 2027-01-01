@@ -265,6 +265,8 @@
     <string name="chat_composer_hint_shout">리전에 외치기 (/tp, /home…도 가능)</string>
     <string name="chat_composer_hint_whisper">근처에 속삭이기 (/tp, /home…도 가능)</string>
     <string name="chat_composer_send_cd">보내기</string>
+    <string name="chat_composer_sending_as">%1$s(으)로 보내기</string>
+    <string name="chat_composer_sending_as_with_role">%1$s(%2$s)(으)로 보내기</string>
     <string name="chat_conference_add_participant">참가자 추가</string>
     <string name="chat_conference_add_participants">참가자 추가</string>
     <string name="chat_conference_add_participants_subtitle">이 컨퍼런스에 주민 초대</string>
@@ -512,6 +514,7 @@
     <string name="commerce_linden_payment_modal_verifying_recipient">수신자 확인 중…</string>
     <string name="commerce_linden_payment_modal_verifying_recipient_hint">결제를 계속하기 전에 시뮬레이터의 이름 확인을 기다리고 있습니다.</string>
     <string name="commerce_linden_payment_modal_verifying_recipient_timeout">아직 수신자 이름을 확인하지 못했습니다. 다시 시도하거나 취소할 수 있습니다.</string>
+    <string name="commerce_linden_payment_paying_from">결제 계정</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_notecard_discard_body">\"%1$s\"에 대한 편집 내용이 아직 저장되지 않았습니다. 지금 닫으면 삭제됩니다.</string>
     <string name="commerce_notecard_discard_title">저장되지 않은 변경 사항을 버릴까요?</string>
@@ -1901,7 +1904,14 @@
     <string name="inventory_quick_recents_collapse_cd">최근 항목 접기</string>
     <string name="inventory_quick_recents_expand_cd">최근 항목 펼치기</string>
     <string name="inventory_redo_target_missing">다시 실행할 수 없음: 항목 또는 폴더가 더 이상 존재하지 않습니다.</string>
+    <string name="inventory_search_match_creator">제작자: %1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">모든 인벤토리 검색…</string>
+    <string name="inventory_search_scope_all">전체</string>
+    <string name="inventory_search_scope_creator">제작자</string>
+    <string name="inventory_search_scope_description">설명</string>
+    <string name="inventory_search_scope_name">이름</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">다른 창</string>
     <string name="inventory_section_library">라이브러리</string>
     <string name="inventory_section_marketplace">Marketplace 등록 항목</string>
@@ -4340,6 +4350,7 @@
         <item quantity="other">프리셋 %1$d개</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">가독성 높은 페이퍼, 에어로, 시빅 및 빙하 라이트 테마</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">모던 다크 글래스, 메트로 및 익스프레시브 테마</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">3D 오브젝트 및 환경음</string>
     <string name="settings_sound_parcel_media">구획 미디어 오디오 및 비디오</string>
@@ -6124,6 +6135,7 @@
     <string name="thumbnail_upload_confirm_insufficient">L$ 잔액이 부족합니다(L$%1$d 부족).</string>
     <string name="time_picker_switch_to_dial_cd">시계 다이얼로 전환</string>
     <string name="time_picker_switch_to_input_cd">텍스트 입력으로 전환</string>
+    <string name="topbar_account_identity_cd">활성 계정: %1$s (%2$s)</string>
     <string name="transactions_30d_inflow">30일 수입</string>
     <string name="transactions_30d_net">30일 순수익</string>
     <string name="transactions_30d_outflow">30일 지출</string>

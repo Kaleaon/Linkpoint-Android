@@ -582,7 +582,8 @@ fun resolveSurfaceAndBorderTokens(
 
     val cardAccentBarWidth = when (look.card) {
         CardStyle.CAP -> lcarsTokens.cardAccentBarWidth
-        CardStyle.FLAT, CardStyle.SOFT -> 4.dp
+        CardStyle.FLAT -> 4.dp
+        CardStyle.SOFT -> 3.dp
         else -> 0.dp
     }
     val cardAccentBarColor = when (look.card) {
@@ -1447,6 +1448,32 @@ fun resolveHeaderColors(
  */
 val DEFAULT_ELEVATED_CHROME_SHADOW_ELEVATION: Dp = 4.dp
 
+private fun resolveSoftCardShadowElevation(navChrome: NavChrome): Dp = when (navChrome) {
+    NavChrome.ORBITAL_HUD -> 8.dp
+
+    NavChrome.BOTTOM_DOCK,
+    NavChrome.PSP_XMB,
+    NavChrome.MAC_AQUA,
+    NavChrome.BOTTOM_EDITORIAL,
+    NavChrome.BOTTOM_TERMINAL,
+    NavChrome.BRUTALIST,
+    NavChrome.COMPACT_DOCK,
+    NavChrome.CYBERPUNK,
+    NavChrome.FRUTIGER_AERO,
+    NavChrome.LCARS_SPLIT_FRAME,
+    NavChrome.LEFT_RAIL,
+    NavChrome.LIQUID_GLASS,
+    NavChrome.M3_EXPRESSIVE,
+    NavChrome.PIP_BOY,
+    NavChrome.SKEUOMORPH,
+    NavChrome.STARGATE_COMMAND,
+    NavChrome.SWISS_GRID,
+    NavChrome.TOP_PIVOT,
+    NavChrome.WIN95_CLASSIC,
+    NavChrome.WINAMP_CLASSIC,
+    -> 4.dp
+}
+
 /** Resolves card drop-shadow elevation for [layout] from its canonical card style and shadow policy. */
 fun resolveCardShadowElevation(
     layout: LayoutPack,
@@ -1455,7 +1482,8 @@ fun resolveCardShadowElevation(
     0.dp
 } else {
     when (layout.look.card) {
-        CardStyle.FROSTED, CardStyle.SOFT -> 6.dp
+        CardStyle.FROSTED -> 6.dp
+        CardStyle.SOFT -> resolveSoftCardShadowElevation(layout.navChrome)
         CardStyle.GLOSS, CardStyle.TONAL -> 4.dp
         CardStyle.BEVEL -> if (LookResolver.isSharpBevel(layout) || highContrast) 0.dp else 2.dp
         CardStyle.CHAMFER -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED) 2.dp else 0.dp

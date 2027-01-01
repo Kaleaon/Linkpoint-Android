@@ -265,6 +265,8 @@
     <string name="chat_composer_hint_shout">向区域喊话（或 /tp、/home…）</string>
     <string name="chat_composer_hint_whisper">在附近低语（或 /tp、/home…）</string>
     <string name="chat_composer_send_cd">发送</string>
+    <string name="chat_composer_sending_as">以 %1$s 身份发送</string>
+    <string name="chat_composer_sending_as_with_role">以 %1$s (%2$s) 身份发送</string>
     <string name="chat_conference_add_participant">添加参与者</string>
     <string name="chat_conference_add_participants">添加参与者</string>
     <string name="chat_conference_add_participants_subtitle">邀请居民加入此会议</string>
@@ -512,6 +514,7 @@
     <string name="commerce_linden_payment_modal_verifying_recipient">正在验证收款人…</string>
     <string name="commerce_linden_payment_modal_verifying_recipient_hint">正在等待模拟器验证名称，然后再继续付款。</string>
     <string name="commerce_linden_payment_modal_verifying_recipient_timeout">尚无法验证收款人名称。你可以重试或取消。</string>
+    <string name="commerce_linden_payment_paying_from">付款账号</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_notecard_discard_body">您对“%1$s”的编辑尚未保存。现在关闭将放弃这些更改。</string>
     <string name="commerce_notecard_discard_title">放弃未保存的更改？</string>
@@ -1901,7 +1904,14 @@
     <string name="inventory_quick_recents_collapse_cd">折叠最近项目</string>
     <string name="inventory_quick_recents_expand_cd">展开最近项目</string>
     <string name="inventory_redo_target_missing">无法重做：项目或文件夹已不存在。</string>
+    <string name="inventory_search_match_creator">创建者：%1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">搜索全部目录…</string>
+    <string name="inventory_search_scope_all">全部</string>
+    <string name="inventory_search_scope_creator">创建者</string>
+    <string name="inventory_search_scope_description">描述</string>
+    <string name="inventory_search_scope_name">名称</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">另一栏</string>
     <string name="inventory_section_library">库</string>
     <string name="inventory_section_marketplace">Marketplace 商品</string>
@@ -4340,6 +4350,7 @@
         <item quantity="other">%1$d 个预设</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">高可读性的纸张、Aero、市政与冰川浅色主题</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">现代深色玻璃、Metro 与表现力主题</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">3D 对象与环境音效</string>
     <string name="settings_sound_parcel_media">地块媒体音频与视频</string>
@@ -6124,6 +6135,7 @@
     <string name="thumbnail_upload_confirm_insufficient">L$ 余额不足（还差 L$%1$d）。</string>
     <string name="time_picker_switch_to_dial_cd">切换到时钟表盘</string>
     <string name="time_picker_switch_to_input_cd">切换到文本输入</string>
+    <string name="topbar_account_identity_cd">当前账号：%1$s (%2$s)</string>
     <string name="transactions_30d_inflow">30日收入</string>
     <string name="transactions_30d_net">30日净额</string>
     <string name="transactions_30d_outflow">30日支出</string>

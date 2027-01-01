@@ -293,6 +293,8 @@
     <string name="chat_composer_hint_shout">Gritar para a região (ou /tp, /home…)</string>
     <string name="chat_composer_hint_whisper">Sussurrar por perto (ou /tp, /home…)</string>
     <string name="chat_composer_send_cd">Enviar</string>
+    <string name="chat_composer_sending_as">Enviando como %1$s</string>
+    <string name="chat_composer_sending_as_with_role">Enviando como %1$s (%2$s)</string>
     <string name="chat_conference_add_participant">Adicionar participante</string>
     <string name="chat_conference_add_participants">Adicionar participantes</string>
     <string name="chat_conference_add_participants_subtitle">Convidar residentes para esta conferência</string>
@@ -552,6 +554,7 @@
     <string name="commerce_linden_payment_modal_verifying_recipient">Verificando destinatário…</string>
     <string name="commerce_linden_payment_modal_verifying_recipient_hint">Aguardando a verificação do nome pelo simulador antes de continuar o pagamento.</string>
     <string name="commerce_linden_payment_modal_verifying_recipient_timeout">Ainda não foi possível verificar o nome do destinatário. Você pode tentar novamente ou cancelar.</string>
+    <string name="commerce_linden_payment_paying_from">Pagando com</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_notecard_discard_body">Suas edições em \"%1$s\" ainda não foram salvas. Fechar agora irá descartá-las.</string>
     <string name="commerce_notecard_discard_title">Descartar alterações não salvas?</string>
@@ -2061,7 +2064,14 @@
     <string name="inventory_quick_recents_collapse_cd">Recolher itens recentes</string>
     <string name="inventory_quick_recents_expand_cd">Expandir itens recentes</string>
     <string name="inventory_redo_target_missing">Não é possível refazer: o item ou a pasta não existe mais.</string>
+    <string name="inventory_search_match_creator">Criador: %1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">Pesquise todo o inventário…</string>
+    <string name="inventory_search_scope_all">Tudo</string>
+    <string name="inventory_search_scope_creator">Criador</string>
+    <string name="inventory_search_scope_description">Descrição</string>
+    <string name="inventory_search_scope_name">Nome</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">Outro painel</string>
     <string name="inventory_section_library">Biblioteca</string>
     <string name="inventory_section_marketplace">Anúncios do Marketplace</string>
@@ -4712,6 +4722,7 @@
         <item quantity="other">%1$d predefinições</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">Temas claros muito legíveis: papel, aero, cívico e glacial</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">Temas escuros modernos: vidro, Metro e expressivos</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">Sons de objetos 3D e ambiente</string>
     <string name="settings_sound_parcel_media">Áudio e vídeo de mídia do terreno</string>
@@ -6608,6 +6619,7 @@
     <string name="thumbnail_upload_confirm_insufficient">Saldo de L$ insuficiente (faltam L$%1$d).</string>
     <string name="time_picker_switch_to_dial_cd">Alternar para o mostrador do relógio</string>
     <string name="time_picker_switch_to_input_cd">Alternar para entrada de texto</string>
+    <string name="topbar_account_identity_cd">Conta ativa: %1$s (%2$s)</string>
     <string name="transactions_30d_inflow">Entradas (30 dias)</string>
     <string name="transactions_30d_net">Líquido (30 dias)</string>
     <string name="transactions_30d_outflow">Saídas (30 dias)</string>

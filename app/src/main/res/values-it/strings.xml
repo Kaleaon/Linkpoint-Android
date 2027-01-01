@@ -293,6 +293,8 @@
     <string name="chat_composer_hint_shout">Grida alla regione (o /tp, /home…)</string>
     <string name="chat_composer_hint_whisper">Sussurra vicino (o /tp, /home…)</string>
     <string name="chat_composer_send_cd">Invia</string>
+    <string name="chat_composer_sending_as">Invio come %1$s</string>
+    <string name="chat_composer_sending_as_with_role">Invio come %1$s (%2$s)</string>
     <string name="chat_conference_add_participant">Aggiungi partecipante</string>
     <string name="chat_conference_add_participants">Aggiungi partecipanti</string>
     <string name="chat_conference_add_participants_subtitle">Invita residenti a questa conferenza</string>
@@ -552,6 +554,7 @@
     <string name="commerce_linden_payment_modal_verifying_recipient">Verifica del destinatario…</string>
     <string name="commerce_linden_payment_modal_verifying_recipient_hint">In attesa della verifica del nome dal simulatore prima di continuare il pagamento.</string>
     <string name="commerce_linden_payment_modal_verifying_recipient_timeout">Impossibile verificare ancora il nome del destinatario. Puoi riprovare o annullare.</string>
+    <string name="commerce_linden_payment_paying_from">Pagamento da</string>
     <string name="commerce_linden_placeholder">L$ —</string>
     <string name="commerce_notecard_discard_body">Le modifiche a \"%1$s\" non sono ancora state salvate. Chiudendo ora verranno scartate.</string>
     <string name="commerce_notecard_discard_title">Scartare le modifiche non salvate?</string>
@@ -2061,7 +2064,14 @@
     <string name="inventory_quick_recents_collapse_cd">Comprimi elementi recenti</string>
     <string name="inventory_quick_recents_expand_cd">Espandi elementi recenti</string>
     <string name="inventory_redo_target_missing">Impossibile ripetere: l\'elemento o la cartella non esiste più.</string>
+    <string name="inventory_search_match_creator">Creatore: %1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">Cerca in tutto l\'inventario…</string>
+    <string name="inventory_search_scope_all">Tutti</string>
+    <string name="inventory_search_scope_creator">Creatore</string>
+    <string name="inventory_search_scope_description">Descrizione</string>
+    <string name="inventory_search_scope_name">Nome</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">Altro pannello</string>
     <string name="inventory_section_library">Libreria</string>
     <string name="inventory_section_marketplace">Inserzioni Marketplace</string>
@@ -4712,6 +4722,7 @@
         <item quantity="other">%1$d preset</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">Temi chiari molto leggibili: carta, aero, civico e glaciale</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">Temi scuri moderni: vetro, Metro ed espressivi</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">Suoni ambientali e di oggetti 3D</string>
     <string name="settings_sound_parcel_media">Audio e video dei media della parcella</string>
@@ -6608,6 +6619,7 @@
     <string name="thumbnail_upload_confirm_insufficient">Saldo L$ insufficiente (mancano L$%1$d).</string>
     <string name="time_picker_switch_to_dial_cd">Passa al quadrante dell\'orologio</string>
     <string name="time_picker_switch_to_input_cd">Passa all\'inserimento testo</string>
+    <string name="topbar_account_identity_cd">Account attivo: %1$s (%2$s)</string>
     <string name="transactions_30d_inflow">Entrate (30 giorni)</string>
     <string name="transactions_30d_net">Netto (30 giorni)</string>
     <string name="transactions_30d_outflow">Spese (30 giorni)</string>
