@@ -722,6 +722,7 @@ internal class ViewerHostAccountGridDomainImpl(
             reloadPersistedGroupChatSilence(targetKey, clearUntilRelog = clearUntilRelogGroupSnoozes)
             val reloadedRlvaOwners = prefs.loadRlvaTrustedOwnersForAccount(activeAccountKey(), targetKey)
             rlvaTrustedOwners.value = reloadedRlvaOwners
+            reloadKeywordAlertAndAutoReplacePrefs()
             val reloadedRlvaPolicy = prefs.loadRlvaTrustPolicy(targetKey)
             rlvaTrustPolicy.value = reloadedRlvaPolicy
             val reloadedLovenseConfig = prefs.loadLovenseConfig(targetKey)

@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.CacheLocationChangeResult
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.chat.DefaultAutoReplaceLists
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -10,6 +11,9 @@ import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.viewer.data.SafPendingActionStore
+import app.linkpoint.viewer.data.chatAutoReplaceEnabledForAccount
+import app.linkpoint.viewer.data.loadChatAutoReplaceLists
+import app.linkpoint.viewer.data.loadKeywordAlertConfig
 import app.linkpoint.viewer.data.savePasswordEnabled
 import app.linkpoint.viewer.data.tosAccepted
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
@@ -68,7 +72,18 @@ internal fun ViewerHost.clearAccountScopedState() {
     shoppingWishlistControllerIfCreated()?.reset()
     inventoryOrganizationController.reset()
     roleplayController.resetSessionState()
+    keywordAlertConfig.value = KeywordAlertConfig()
+    companionAlertFilterPolicy.invalidateKeywordMatcher()
+    chatAutoReplaceEnabled.value = false
+    chatAutoReplaceLists.value = DefaultAutoReplaceLists.defaults()
     clearSessionTransientSkyState()
+}
+
+internal fun ViewerHost.reloadKeywordAlertAndAutoReplacePrefs(accountKey: String = activeAccountKey()) {
+    keywordAlertConfig.value = prefs.loadKeywordAlertConfig(accountKey)
+    companionAlertFilterPolicy.invalidateKeywordMatcher()
+    chatAutoReplaceEnabled.value = prefs.chatAutoReplaceEnabledForAccount(accountKey)
+    chatAutoReplaceLists.value = prefs.loadChatAutoReplaceLists(accountKey)
 }
 
 internal suspend fun ViewerHost.switchActiveGridCacheLocked(
@@ -99,6 +114,7 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
         // (login, enterWorld) are not CONNECTED, so their clear still runs.
         if (session.state.value != ConnectionState.CONNECTED) {
             clearAccountScopedState()
+            reloadKeywordAlertAndAutoReplacePrefs()
         }
     }
     if (targetKey == caches.activeGridKey()) {
@@ -116,6 +132,7 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
     clearSessionNotifications()
     if (updateLindenSession && session.state.value != ConnectionState.CONNECTED) {
         clearAccountScopedState()
+        reloadKeywordAlertAndAutoReplacePrefs()
     }
     chatTranslationController.resetSessionState()
     chatIntelligenceController.resetSessionState()
@@ -131,6 +148,9 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
         audioMode = ViewerHost.StreamingCacheResetAudioMode.FULL_RELEASE,
         afterMainTeardown = {
             clearSessionTransientStateBridge(userInitiated = false, clearTransientUserStores = true)
+            if (session.state.value != ConnectionState.CONNECTED) {
+                reloadKeywordAlertAndAutoReplacePrefs()
+            }
             webViewStorage.onGridSwitched(targetKey)
         },
     ) {
