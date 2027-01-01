@@ -147,8 +147,13 @@ class ParcelVenueProfileUiComposeRobolectricTest {
         composeRule.waitForIdle()
         assertFalse(host.parcelVenueProfileState.value.savedProfile!!.autoRevertOnExit)
 
-        // Delete / Reset to Default.
+        // Delete / Reset to Default opens ConfirmDestructiveDialog before mutating state.
         composeRule.onNodeWithTag("venue_profile_delete_button")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+        assertNotNull(host.parcelVenueProfileState.value.savedProfile)
+        composeRule.onNodeWithTag("venue_profile_delete_confirm")
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         composeRule.waitForIdle()
@@ -204,6 +209,11 @@ class ParcelVenueProfileUiComposeRobolectricTest {
         assertTrue(host.parcelVenueProfileState.value.savedProfile!!.paused)
 
         composeRule.onNodeWithTag("quick_prefs_venue_delete_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertNotNull(host.parcelVenueProfileState.value.savedProfile)
+        composeRule.onNodeWithTag("quick_prefs_venue_delete_confirm")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
         composeRule.waitForIdle()
         assertNull(host.parcelVenueProfileState.value.savedProfile)
     }

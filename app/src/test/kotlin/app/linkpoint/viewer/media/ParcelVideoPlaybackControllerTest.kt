@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.media
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.audio.MediaDomainEvaluation
 import app.linkpoint.core.audio.MediaFilterSource
@@ -9,12 +10,18 @@ import app.linkpoint.core.model.MediaState
 import app.linkpoint.core.model.ParcelMedia
 import app.linkpoint.core.scene.ObjectMediaPlayback
 import app.linkpoint.viewer.audio.AudioSettings
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 class ParcelVideoPlaybackControllerTest {
     @get:Rule
@@ -51,8 +58,11 @@ class ParcelVideoPlaybackControllerTest {
         var currentVolume = 1f
         var seekCalls = mutableListOf<Long>()
         var resizedTo: Pair<Int, Int>? = null
+        var clearIdleBuffersCalls = 0
+        var releaseCaptureSurfaceCalls = 0
         var released = false
         var nextFrame: ObjectMediaPlayback.MediaFrame? = null
+        var onCaptureFrameHook: (() -> ObjectMediaPlayback.MediaFrame?)? = null
         var onVideoSizeChanged: ((Int, Int) -> Unit)? = null
         var onPlaybackStateChanged: ((ParcelVideoBackendState) -> Unit)? = null
         var onError: ((String) -> Unit)? = null
@@ -99,14 +109,26 @@ class ParcelVideoPlaybackControllerTest {
             resizedTo = width to height
         }
 
-        override fun captureFrame(): ObjectMediaPlayback.MediaFrame? = nextFrame
+        override fun captureFrame(): ObjectMediaPlayback.MediaFrame? = onCaptureFrameHook?.invoke() ?: nextFrame
+
+        override fun clearIdleBuffers() {
+            clearIdleBuffersCalls++
+        }
+
+        override fun releaseCaptureSurface() {
+            releaseCaptureSurfaceCalls++
+        }
 
         override fun release() {
             released = true
         }
     }
 
-    private fun testFrame(w: Int = 4, h: Int = 4) = ObjectMediaPlayback.MediaFrame(
+    private fun testFrame(
+        w: Int = 4,
+        h: Int = 4,
+        onRelease: ((ByteArray) -> Unit)? = null,
+    ) = ObjectMediaPlayback.MediaFrame(
         textureWidth = w,
         textureHeight = h,
         dirtyX = 0,
@@ -114,6 +136,7 @@ class ParcelVideoPlaybackControllerTest {
         dirtyWidth = w,
         dirtyHeight = h,
         rgba = ByteArray(w * h * 4) { 0x55 },
+        onRelease = onRelease,
     )
 
     @Test
@@ -305,5 +328,232 @@ class ParcelVideoPlaybackControllerTest {
         controller.toggleMute()
         assertFalse(bridge.state.value.isMuted)
         assertEquals(0.75f, backend.currentVolume, 0.01f)
+    }
+
+    @Test
+    fun `trimMemory handles MODERATE, NORMAL downscale and throttle, and AGGRESSIVE release with cooldown recovery`() {
+        val backends = mutableListOf<FakeBackend>()
+        val bridge = ParcelVideoBridgeStore()
+        val evictions = mutableListOf<UUID>()
+        var nowMs = 1_000L
+        val controller = ParcelVideoPlaybackController(
+            submitFrame = { _, _, _ -> true },
+            requestEviction = { evictions += it },
+            evaluateMediaDomain = { _, _ -> MediaDomainEvaluation.ALLOWED },
+            backendFactory = { FakeBackend().also { backends += it } },
+            bridgeStore = bridge,
+            deviceTierProvider = { DeviceTier.STANDARD },
+            maxMediaDimensionProvider = { 1024 },
+            autoPlayEnabledProvider = { true },
+            clockMs = { nowMs },
+            normalTrimThrottleMs = 5_000L,
+            aggressiveTrimCooldownMs = 10_000L,
+        )
+
+        controller.onParcelMediaChanged(parcelMedia(url = "https://cinema.example.org/movie.mp4", width = 1280, height = 720))
+        val first = backends[0]
+        first.onPlaybackStateChanged?.invoke(ParcelVideoBackendState.READY)
+        assertEquals(1024, bridge.state.value.width)
+        assertEquals(ParcelVideoStatus.PLAYING, bridge.state.value.status)
+
+        // MODERATE clears idle buffers without releasing or resizing.
+        controller.trimMemory(MemoryTrimTier.MODERATE, nowMs = nowMs)
+        assertEquals(1, first.clearIdleBuffersCalls)
+        assertFalse(first.released)
+        assertEquals(1024, bridge.state.value.width)
+
+        // NORMAL clears idle buffers, shrinks active surface to <= 256 px, and throttles capture cadence.
+        controller.onTrimMemory(MemoryTrimTier.NORMAL, nowMs = nowMs)
+        assertEquals(2, first.clearIdleBuffersCalls)
+        assertEquals(256 to 144, first.resizedTo)
+        assertEquals(256, bridge.state.value.width)
+        assertTrue(controller.currentFrameIntervalMs(nowMs) >= ParcelVideoPlaybackController.NORMAL_TRIM_FRAME_INTERVAL_MS)
+
+        // After NORMAL throttle window expires, interval returns to normal tier cadence.
+        nowMs += 6_000L
+        assertEquals(ParcelVideoPolicy.BALANCED_FRAME_INTERVAL_MS, controller.currentFrameIntervalMs(nowMs))
+
+        // AGGRESSIVE releases backend, evicts texture, publishes PAUSED, and suppresses auto-start during cooldown.
+        controller.trimMemory(MemoryTrimTier.AGGRESSIVE, nowMs = nowMs)
+        assertTrue(first.released)
+        assertTrue(mediaIdA in evictions)
+        assertEquals(ParcelVideoStatus.PAUSED, bridge.state.value.status)
+        assertFalse(controller.pollAndSubmitFrame(nowMs))
+
+        // Switching parcel during cooldown does not auto-start.
+        nowMs += 2_000L
+        controller.onParcelMediaChanged(parcelMedia(url = "https://cinema.example.org/second.mp4", mediaId = mediaIdB))
+        assertEquals(1, backends.size)
+        assertEquals(ParcelVideoStatus.IDLE, bridge.state.value.status)
+
+        // After cooldown expires, new parcel auto-starts cleanly.
+        nowMs += 10_000L
+        controller.onParcelMediaChanged(parcelMedia(url = "https://cinema.example.org/third.mp4", mediaId = mediaIdA))
+        assertEquals(2, backends.size)
+    }
+
+    @Test
+    fun `IDLE after external stop, non-looping ENDED, and onError release backend and stop polling`() {
+        val backends = mutableListOf<FakeBackend>()
+        val bridge = ParcelVideoBridgeStore()
+        val controller = ParcelVideoPlaybackController(
+            submitFrame = { _, _, _ -> true },
+            requestEviction = {},
+            evaluateMediaDomain = { _, _ -> MediaDomainEvaluation.ALLOWED },
+            backendFactory = { FakeBackend().also { backends += it } },
+            bridgeStore = bridge,
+            autoPlayEnabledProvider = { true },
+        )
+
+        controller.onParcelMediaChanged(parcelMedia(url = "https://cinema.example.org/movie.mp4", loop = false))
+        backends[0].onPlaybackStateChanged?.invoke(ParcelVideoBackendState.READY)
+        assertEquals(ParcelVideoStatus.PLAYING, bridge.state.value.status)
+
+        // External ExoPlayer.stop() transitions to IDLE -> must release backend and transition to PAUSED.
+        backends[0].onPlaybackStateChanged?.invoke(ParcelVideoBackendState.IDLE)
+        assertTrue(backends[0].released)
+        assertEquals(ParcelVideoStatus.PAUSED, bridge.state.value.status)
+        assertFalse(controller.pollAndSubmitFrame())
+
+        // Resume, then non-looping ENDED must release backend and transition to IDLE.
+        assertTrue(controller.play())
+        assertEquals(2, backends.size)
+        backends[1].onPlaybackStateChanged?.invoke(ParcelVideoBackendState.ENDED)
+        assertTrue(backends[1].released)
+        assertEquals(ParcelVideoStatus.IDLE, bridge.state.value.status)
+
+        // Resume, then onError must release backend and transition to ERROR.
+        assertTrue(controller.play())
+        assertEquals(3, backends.size)
+        backends[2].onError?.invoke("ERROR_CODE_IO_UNSPECIFIED")
+        assertTrue(backends[2].released)
+        assertEquals(ParcelVideoStatus.ERROR, bridge.state.value.status)
+        assertEquals("ERROR_CODE_IO_UNSPECIFIED", bridge.state.value.errorMessage)
+    }
+
+    @Test
+    fun `deviceTier downgrade shrinks active capture surface to constrained cap and pause releases capture surface`() {
+        val backend = FakeBackend()
+        val bridge = ParcelVideoBridgeStore()
+        var currentTier = DeviceTier.STANDARD
+        val controller = ParcelVideoPlaybackController(
+            submitFrame = { _, _, _ -> true },
+            requestEviction = {},
+            evaluateMediaDomain = { _, _ -> MediaDomainEvaluation.ALLOWED },
+            backendFactory = { backend },
+            bridgeStore = bridge,
+            deviceTierProvider = { currentTier },
+            autoPlayEnabledProvider = { true },
+        )
+
+        controller.onParcelMediaChanged(parcelMedia(url = "https://cinema.example.org/movie.mp4", width = 1280, height = 720))
+        assertEquals(1024, bridge.state.value.width)
+
+        currentTier = DeviceTier.CONSTRAINED
+        controller.onDeviceTierChanged(DeviceTier.CONSTRAINED)
+        assertEquals(256 to 144, backend.resizedTo)
+        assertEquals(256, bridge.state.value.width)
+
+        controller.pause()
+        assertEquals(1, backend.releaseCaptureSurfaceCalls)
+        assertEquals(ParcelVideoStatus.PAUSED, bridge.state.value.status)
+    }
+
+    @Test
+    fun `SharedMediaPowerMode THROTTLED suppresses autoplay while allowing manual play and PAUSED releases backend`() {
+        val backends = mutableListOf<FakeBackend>()
+        val bridge = ParcelVideoBridgeStore()
+        val controller = ParcelVideoPlaybackController(
+            submitFrame = { _, _, _ -> true },
+            requestEviction = {},
+            evaluateMediaDomain = { _, _ -> MediaDomainEvaluation.ALLOWED },
+            backendFactory = { FakeBackend().also { backends += it } },
+            bridgeStore = bridge,
+            autoPlayEnabledProvider = { true },
+        )
+
+        controller.onPowerModeChanged(SharedMediaPowerMode.THROTTLED)
+        controller.onParcelMediaChanged(parcelMedia(url = "https://cinema.example.org/movie.mp4"))
+        assertEquals(0, backends.size)
+        assertEquals(ParcelVideoStatus.IDLE, bridge.state.value.status)
+
+        // Manual play() is allowed under THROTTLED.
+        assertTrue(controller.play())
+        assertEquals(1, backends.size)
+        backends[0].onPlaybackStateChanged?.invoke(ParcelVideoBackendState.READY)
+        assertEquals(ParcelVideoStatus.PLAYING, bridge.state.value.status)
+
+        // Transitioning to PAUSED releases the active backend.
+        controller.onPowerModeChanged(SharedMediaPowerMode.PAUSED)
+        assertTrue(backends[0].released)
+        assertEquals(ParcelVideoStatus.PAUSED, bridge.state.value.status)
+        assertFalse(controller.play())
+    }
+
+    @Test
+    fun `pollAndSubmitFrameOffMain dispatches capture off caller thread and releases frames on rejection or race`() {
+        val executor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "ParcelVideoOffMainTestWorker").apply { isDaemon = true }
+        }
+        val dispatcher = executor.asCoroutineDispatcher()
+        try {
+            val backend = FakeBackend()
+            val bridge = ParcelVideoBridgeStore()
+            var acceptFrames = true
+            var nowMs = 1_000L
+            val controller = ParcelVideoPlaybackController(
+                submitFrame = { _, _, _ -> acceptFrames },
+                requestEviction = {},
+                evaluateMediaDomain = { _, _ -> MediaDomainEvaluation.ALLOWED },
+                backendFactory = { backend },
+                bridgeStore = bridge,
+                autoPlayEnabledProvider = { true },
+                clockMs = { nowMs },
+            )
+
+            controller.onParcelMediaChanged(parcelMedia(url = "https://cinema.example.org/movie.mp4"))
+            backend.onPlaybackStateChanged?.invoke(ParcelVideoBackendState.READY)
+
+            val callerThreadName = Thread.currentThread().name
+            val captureThreadName = AtomicReference<String?>(null)
+            val releasedCount = AtomicInteger(0)
+            backend.onCaptureFrameHook = {
+                captureThreadName.set(Thread.currentThread().name)
+                testFrame(onRelease = { releasedCount.incrementAndGet() })
+            }
+
+            runBlocking {
+                assertTrue(controller.pollAndSubmitFrameOffMain(captureDispatcher = dispatcher, nowMs = nowMs))
+            }
+            assertNotEquals(callerThreadName, captureThreadName.get())
+            assertTrue(
+                "Expected capture on ParcelVideoOffMainTestWorker, got ${captureThreadName.get()}",
+                captureThreadName.get()?.startsWith("ParcelVideoOffMainTestWorker") == true,
+            )
+            assertEquals(0, releasedCount.get())
+
+            // Rejected submission releases the pooled frame immediately.
+            nowMs += 100L
+            acceptFrames = false
+            runBlocking {
+                assertFalse(controller.pollAndSubmitFrameOffMain(captureDispatcher = dispatcher, nowMs = nowMs))
+            }
+            assertEquals(1, releasedCount.get())
+
+            // If stop/release races while captureFrame() is in flight, the captured frame is released and not submitted.
+            nowMs += 100L
+            acceptFrames = true
+            backend.onCaptureFrameHook = {
+                controller.stop()
+                testFrame(onRelease = { releasedCount.incrementAndGet() })
+            }
+            runBlocking {
+                assertFalse(controller.pollAndSubmitFrameOffMain(captureDispatcher = dispatcher, nowMs = nowMs))
+            }
+            assertEquals(2, releasedCount.get())
+        } finally {
+            dispatcher.close()
+            executor.shutdownNow()
+        }
     }
 }

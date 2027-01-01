@@ -68,6 +68,7 @@ import app.linkpoint.viewer.clockDisplayMode
 import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.ThumbstickPlacement
+import app.linkpoint.viewer.setClockDisplayMode
 import app.linkpoint.viewer.theme.DensityProfile
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
@@ -1882,6 +1883,173 @@ class WorldHudTopEssentialsComposeRobolectricTest {
         clockChip.performClick()
         composeRule.waitForIdle()
         assertEquals(ClockDisplayMode.LOCAL, host.clockDisplayMode.value)
+    }
+
+    @Test
+    fun phoneTopEssentialsOmitsSltClockChipAcrossAllClockModes() {
+        val fixedClock = Clock.fixed(
+            Instant.parse("2026-01-15T20:30:00Z"),
+            ZoneId.of("America/New_York"),
+        )
+        host.setClockDisplayMode(ClockDisplayMode.BOTH)
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalWorldHudClock provides fixedClock) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.DEFAULT,
+                    ) {
+                        val worldState = rememberTestWorldScreenState(
+                            app = app,
+                            host = host,
+                            renderer = renderer,
+                        )
+                        val metrics = remember {
+                            createTestMetrics(
+                                widthDp = 390.dp,
+                                heightDp = 844.dp,
+                                isTablet = false,
+                                topStartAvailableWidth = 310.dp,
+                            )
+                        }
+                        Box(modifier = Modifier.width(310.dp)) {
+                            with(worldState) {
+                                WorldHudTopEssentialsChips(metrics = metrics)
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag(DefaultTopEssentialsChip.SOUND.testTag).assertIsDisplayed()
+            composeRule.onNodeWithTag(DefaultTopEssentialsChip.QUICK_PREFS.testTag).assertIsDisplayed()
+            composeRule.onNodeWithTag(DefaultTopEssentialsChip.TOOLS_MENU.testTag).assertIsDisplayed()
+            composeRule.onNodeWithTag(DefaultTopEssentialsChip.SLT_CLOCK.testTag).assertDoesNotExist()
+
+            host.setClockDisplayMode(ClockDisplayMode.SLT)
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag(DefaultTopEssentialsChip.SLT_CLOCK.testTag).assertDoesNotExist()
+        } finally {
+            host.setClockDisplayMode(ClockDisplayMode.LOCAL)
+        }
+    }
+
+    @Test
+    fun quickPrefsDrawerRendersLiveSltClockOnPhoneAndCyclesModeOnTap() {
+        val fixedClock = Clock.fixed(
+            Instant.parse("2026-01-15T20:30:00Z"),
+            ZoneId.of("America/New_York"),
+        )
+        host.setClockDisplayMode(ClockDisplayMode.LOCAL)
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalWorldHudClock provides fixedClock) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.DEFAULT,
+                    ) {
+                        QuickPrefsDrawer(
+                            host = host,
+                            onClose = {},
+                            showPhoneClock = true,
+                        )
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val expectedCd = app.getString(R.string.world_hud_slt_clock_cd, "12:30", "15:30")
+            val clockControl = composeRule.onNodeWithTag("quick_prefs_slt_clock_control")
+                .assertIsDisplayed()
+                .assertHasClickAction()
+                .assertHeightIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertWidthIsAtLeast(HUD_MIN_TOUCH_TARGET)
+                .assertContentDescriptionEquals(expectedCd)
+            composeRule.onNodeWithText("12:30 SLT / 15:30").assertIsDisplayed()
+
+            // Tap 1: LOCAL -> BOTH
+            clockControl.performClick()
+            composeRule.waitForIdle()
+            assertEquals(ClockDisplayMode.BOTH, host.clockDisplayMode.value)
+
+            // Tap 2: BOTH -> SLT
+            clockControl.performClick()
+            composeRule.waitForIdle()
+            assertEquals(ClockDisplayMode.SLT, host.clockDisplayMode.value)
+
+            // Tap 3: SLT -> LOCAL
+            clockControl.performClick()
+            composeRule.waitForIdle()
+            assertEquals(ClockDisplayMode.LOCAL, host.clockDisplayMode.value)
+        } finally {
+            host.setClockDisplayMode(ClockDisplayMode.LOCAL)
+        }
+    }
+
+    @Test
+    fun quickPrefsDrawerOmitsPhoneClockControlOnTablet() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                QuickPrefsDrawer(
+                    host = host,
+                    onClose = {},
+                    showPhoneClock = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("quick_prefs_slt_clock_control").assertDoesNotExist()
+    }
+
+    @Test
+    fun constrainedTabletTopEssentialsStaysSingleRowInBothClockMode() {
+        val fixedClock = Clock.fixed(
+            Instant.parse("2026-01-15T20:30:00Z"),
+            ZoneId.of("America/New_York"),
+        )
+        host.setClockDisplayMode(ClockDisplayMode.BOTH)
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalWorldHudClock provides fixedClock) {
+                    LinkpointTheme(
+                        palette = Palettes.ALL.first(),
+                        layout = LayoutPacks.DEFAULT,
+                    ) {
+                        val worldState = rememberTestWorldScreenState(
+                            app = app,
+                            host = host,
+                            renderer = renderer,
+                        )
+                        val metrics = remember {
+                            createTestMetrics(
+                                widthDp = 800.dp,
+                                heightDp = 1280.dp,
+                                isTablet = true,
+                                topStartAvailableWidth = 360.dp,
+                            )
+                        }
+                        Box(modifier = Modifier.width(360.dp)) {
+                            with(worldState) {
+                                WorldHudTopEssentialsChips(metrics = metrics)
+                            }
+                        }
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val barBounds = composeRule.onNodeWithTag("world_top_essentials_bar").getUnclippedBoundsInRoot()
+            assertTrue(
+                "Constrained tablet top bar in BOTH mode must stay single-row (~48dp, not 102dp), got ${barBounds.height}",
+                barBounds.height <= 56.dp,
+            )
+        } finally {
+            host.setClockDisplayMode(ClockDisplayMode.LOCAL)
+        }
     }
 
     @Test

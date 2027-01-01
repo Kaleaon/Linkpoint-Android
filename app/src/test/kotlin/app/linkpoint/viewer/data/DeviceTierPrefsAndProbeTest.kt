@@ -108,6 +108,7 @@ class DeviceTierPrefsAndProbeTest {
         assertFalse(prefs.glassEffectsEnabled)
         assertFalse(prefs.systemSearchIndexingEnabled)
         assertFalse(prefs.environmentAcousticsEnabled)
+        assertFalse(prefs.mediaAutoPlayEnable)
         assertEquals(512, prefs.cacheTotalLimitMb)
 
         // Reading fallbacks must never write keys into SharedPreferences.
@@ -147,6 +148,7 @@ class DeviceTierPrefsAndProbeTest {
         assertFalse(sp.contains("aurora_sky_enabled"))
         assertFalse(sp.contains(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED))
         assertFalse(sp.contains("environment_acoustics_enabled"))
+        assertFalse(sp.contains("media_auto_play_enable"))
     }
 
     @Test
@@ -179,6 +181,7 @@ class DeviceTierPrefsAndProbeTest {
             assertTrue(prefs.glassEffectsEnabled)
             assertTrue(prefs.systemSearchIndexingEnabled)
             assertTrue(prefs.environmentAcousticsEnabled)
+            assertTrue(prefs.mediaAutoPlayEnable)
             assertEquals(AssetCacheManager.DEFAULT_TOTAL_CACHE_MB, prefs.cacheTotalLimitMb)
 
             assertTrue(sp.all.isEmpty())
@@ -227,6 +230,7 @@ class DeviceTierPrefsAndProbeTest {
         firstLaunch.maxAvatarComplexity = 180_000
         firstLaunch.shadowResolutionScale = 1.25f
         firstLaunch.frameRateCapKey = FrameRateCap.FPS_60.key
+        firstLaunch.mediaAutoPlayEnable = true
 
         // Simulated restart on the same constrained device.
         val secondLaunch = Prefs(sp, DeviceTierDefaults.CONSTRAINED)
@@ -239,6 +243,7 @@ class DeviceTierPrefsAndProbeTest {
         assertEquals(180_000, secondLaunch.maxAvatarComplexity)
         assertEquals(1.25f, secondLaunch.shadowResolutionScale, 0.001f)
         assertEquals(FrameRateCap.FPS_60.key, secondLaunch.frameRateCapKey)
+        assertTrue(secondLaunch.mediaAutoPlayEnable)
         // Untouched keys still resolve to constrained defaults.
         assertFalse(secondLaunch.crtEffectsEnabled)
         assertFalse(secondLaunch.glassEffectsEnabled)
@@ -262,6 +267,7 @@ class DeviceTierPrefsAndProbeTest {
                 "max_avatar_complexity",
                 "shadow_resolution_scale",
                 "frame_rate_cap",
+                "media_auto_play_enable",
             ),
             exportedKeys,
         )

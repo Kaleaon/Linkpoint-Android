@@ -1,2 +1,0 @@
-body_shape_studio|overlay_matrix_font_scale_1.5x_320dp_ime_open|collapsed_node|text='Live Shape Morphs'
-body_shape_studio|overlay_matrix_landscape_640x360dp_ime_open|collapsed_node|text='Live Shape Morphs'

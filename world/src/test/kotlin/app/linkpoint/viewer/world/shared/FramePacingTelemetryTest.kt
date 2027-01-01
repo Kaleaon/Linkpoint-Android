@@ -1006,4 +1006,89 @@ class FramePacingTelemetryTest {
         assertEquals(26.0f, api31Ui.gpuDurationMeanMs!!, 0.01f)
         assertEquals(FramePerformanceTelemetry.GPU_SOURCE_WINDOW_FRAME_METRICS, api31Ui.gpuDurationSource)
     }
+
+    @Test
+    fun `render loop splits main and offscreen draw load sums totals propagates scope and clears on reset`() {
+        val telemetry = FramePacingTelemetry(
+            windowSize = 16,
+            drawTelemetryScope = FramePerformanceTelemetry.DRAW_SCOPE_CULLED_EXACT,
+        )
+
+        telemetry.recordRenderLoopFrame(
+            frameDurationNanos = 16_000_000L,
+            deadlineMissed = false,
+            syncNanos = 1_000_000L,
+            avatarSkinNanos = 500_000L,
+            uiNanos = 500_000L,
+            swapNanos = 1_000_000L,
+            drawCalls = 240,
+            triangleCount = 90_000,
+            textureBytes = 16L * 1024L * 1024L,
+            geometryBytes = 8L * 1024L * 1024L,
+            shadowBufferBytes = 4L * 1024L * 1024L,
+            offscreenDrawCalls = 85,
+            offscreenTriangleCount = 32_500,
+        )
+
+        val snap = telemetry.snapshot(nowNanos = 1_000_000_000L)
+        assertEquals(240, snap.mainPassDrawCalls)
+        assertEquals(90_000, snap.mainPassTriangleCount)
+        assertEquals(85, snap.offscreenDrawCalls)
+        assertEquals(32_500, snap.offscreenTriangleCount)
+        assertEquals(325, snap.drawCalls)
+        assertEquals(122_500, snap.triangleCount)
+        assertEquals(122.5f, snap.kTris, 0.01f)
+        assertEquals(FramePerformanceTelemetry.DRAW_SCOPE_CULLED_EXACT, snap.drawTelemetryScope)
+
+        val diag = telemetry.toDiagnosticsTelemetry(
+            fps = 60,
+            targetFps = 60,
+            meanFrameMs = 16.0f,
+            snapshot = snap,
+        )
+        assertEquals(325, diag.drawCalls)
+        assertEquals(122_500, diag.triangleCount)
+        assertEquals(240, diag.mainPassDrawCalls)
+        assertEquals(90_000, diag.mainPassTriangleCount)
+        assertEquals(85, diag.offscreenDrawCalls)
+        assertEquals(32_500, diag.offscreenTriangleCount)
+        assertEquals(FramePerformanceTelemetry.DRAW_SCOPE_CULLED_EXACT, diag.drawTelemetryScope)
+
+        // Negative values clamp to zero, and omitting offscreen args keeps offscreen at 0.
+        telemetry.setDrawTelemetryScope(FramePerformanceTelemetry.DRAW_SCOPE_CULLED_CPU_ESTIMATE)
+        telemetry.recordRenderLoopFrame(
+            frameDurationNanos = 16_000_000L,
+            deadlineMissed = false,
+            syncNanos = 0L,
+            avatarSkinNanos = 0L,
+            uiNanos = 0L,
+            swapNanos = 0L,
+            drawCalls = 110,
+            triangleCount = 44_000,
+            textureBytes = 0L,
+            geometryBytes = 0L,
+            shadowBufferBytes = 0L,
+            offscreenDrawCalls = -10,
+            offscreenTriangleCount = -500,
+        )
+        val clampedSnap = telemetry.snapshot(nowNanos = 2_000_000_000L)
+        assertEquals(110, clampedSnap.mainPassDrawCalls)
+        assertEquals(44_000, clampedSnap.mainPassTriangleCount)
+        assertEquals(0, clampedSnap.offscreenDrawCalls)
+        assertEquals(0, clampedSnap.offscreenTriangleCount)
+        assertEquals(110, clampedSnap.drawCalls)
+        assertEquals(44_000, clampedSnap.triangleCount)
+        assertEquals(FramePerformanceTelemetry.DRAW_SCOPE_CULLED_CPU_ESTIMATE, clampedSnap.drawTelemetryScope)
+
+        // resetWindow clears split counters while preserving configured scope.
+        telemetry.resetWindow()
+        val resetSnap = telemetry.snapshot(nowNanos = 3_000_000_000L)
+        assertEquals(0, resetSnap.drawCalls)
+        assertEquals(0, resetSnap.triangleCount)
+        assertEquals(0, resetSnap.mainPassDrawCalls)
+        assertEquals(0, resetSnap.mainPassTriangleCount)
+        assertEquals(0, resetSnap.offscreenDrawCalls)
+        assertEquals(0, resetSnap.offscreenTriangleCount)
+        assertEquals(FramePerformanceTelemetry.DRAW_SCOPE_CULLED_CPU_ESTIMATE, resetSnap.drawTelemetryScope)
+    }
 }

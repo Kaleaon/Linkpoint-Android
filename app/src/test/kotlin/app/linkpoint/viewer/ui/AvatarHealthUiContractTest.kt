@@ -15,11 +15,14 @@ class AvatarHealthUiContractTest {
 
     private fun loadPackage(moduleDir: String, packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName, symbolName = symbolName)
 
+    private fun loadFiles(vararg files: String): String =
+        files.joinToString("\n") { KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$it") }
+
     @Test
     fun avatarHealthToolUsesModalSheetPresentationAndIsReachableFromWorldTools() {
         assertEquals(WorldToolPresentationMode.MODAL_SHEET, ActiveWorldTool.AVATAR_HEALTH.presentationMode)
 
-        val worldScreen = loadPackage("app", "app.linkpoint.viewer.ui")
+        val worldScreen = loadFiles("WorldToolsMenuSheet.kt", "WorldOverlaySheetHost.kt")
         assertTrue(
             "World Tools menu must include Avatar Health chip",
             worldScreen.contains("world_avatar_health_chip") &&
@@ -38,7 +41,7 @@ class AvatarHealthUiContractTest {
 
     @Test
     fun avatarHealthSheetIncludesAllFiveRecoveryActionsLiveCountsPoliteStatusAndTouchTargets() {
-        val sheet = loadPackage("app", "app.linkpoint.viewer.ui", "AvatarHealthSheet")
+        val sheet = loadPackage("feature-world-tools", "app.linkpoint.viewer.ui", "AvatarHealthSheet")
         val requiredTags = listOf(
             "avatar_health_sheet",
             "avatar_health_diagnostic_strip",
@@ -63,7 +66,7 @@ class AvatarHealthUiContractTest {
 
     @Test
     fun outfitsScreenExposesAvatarHealthEntryShortcutNextToBomCard() {
-        val outfits = loadPackage("app", "app.linkpoint.viewer.ui")
+        val outfits = loadFiles("OutfitsWornSubView.kt", "OutfitsAppearanceScreen.kt")
         assertTrue(
             "OutfitsAppearanceScreen must include Avatar Health shortcut button",
             outfits.contains("outfits_open_avatar_health_button") &&

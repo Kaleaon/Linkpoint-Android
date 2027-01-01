@@ -5726,7 +5726,7 @@ class UiSemanticTokenGuardrailTest {
     }
 
     private val unthemedAudioInteractiveCallRegex = Regex(
-        """\.\s*(audioClickable|audioSelectable|audioToggleable)\s*(?:\(|\{)""",
+        """\.\s*(audioClickable|audioSelectable|audioToggleable|audioCombinedClickable)\s*(?:\(|\{)""",
     )
     private val themedInteractiveStateCallRegex = Regex(
         """\.\s*themedInteractiveState\s*\(""",
@@ -5908,9 +5908,9 @@ class UiSemanticTokenGuardrailTest {
                 observedUnthemedFiles += relPath
                 if (relPath !in allowlistedFiles) {
                     violations += "$relPath (lines ${unthemedLines.joinToString(", ")}): calls " +
-                        ".audioClickable/.audioSelectable/.audioToggleable without " +
+                        ".audioClickable/.audioSelectable/.audioToggleable/.audioCombinedClickable without " +
                         ".themedInteractiveState in its modifier chain (use .themedAudioClickable / " +
-                        ".themedAudioSelectable / .themedAudioToggleable or attach .themedInteractiveState)"
+                        ".themedAudioSelectable / .themedAudioToggleable / .themedAudioCombinedClickable or attach .themedInteractiveState)"
                 }
             }
         }
@@ -5952,6 +5952,14 @@ class UiSemanticTokenGuardrailTest {
             hasUnthemedAudioInteractiveWithoutThemedState(
                 """
                 Row(modifier = Modifier.audioToggleable(value = true, onValueChange = {})) {}
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(
+            "Unthemed .audioCombinedClickable without themedInteractiveState should be flagged",
+            hasUnthemedAudioInteractiveWithoutThemedState(
+                """
+                Row(modifier = Modifier.audioCombinedClickable(onClickLabel = "Open", onClick = onClick)) {}
                 """.trimIndent(),
             ),
         )
@@ -6013,6 +6021,14 @@ class UiSemanticTokenGuardrailTest {
             !hasUnthemedAudioInteractiveWithoutThemedState(
                 """
                 Row(modifier = Modifier.themedAudioToggleable(value = true, onValueChange = {})) {}
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(
+            ".themedAudioCombinedClickable should pass",
+            !hasUnthemedAudioInteractiveWithoutThemedState(
+                """
+                Row(modifier = Modifier.themedAudioCombinedClickable(onClickLabel = "Open", onClick = onClick)) {}
                 """.trimIndent(),
             ),
         )
