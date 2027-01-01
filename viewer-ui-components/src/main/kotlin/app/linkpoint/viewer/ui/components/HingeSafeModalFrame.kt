@@ -14,7 +14,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -223,7 +222,7 @@ fun resolveTabletModalBounds(
  * - In [DevicePostureKind.FLAT] posture (or when hinge bounds do not divide the container into two
  *   usable panes), preserves the unconstrained layout verbatim.
  *
- * Uses [movableContentOf] so child scroll state, focus, and unsaved form inputs survive live
+ * Uses [rememberMovableSlot] so child scroll state, focus, and unsaved form inputs survive live
  * transitions between flat, book, and tabletop postures and tabletop keyboard open/close toggles.
  */
 @Composable
@@ -293,47 +292,44 @@ fun HingeSafeModalFrame(
     val currentPaneTestTag by rememberUpdatedState(paneTestTag)
     val currentOnScrimClick by rememberUpdatedState(onScrimClick)
     val currentModifier by rememberUpdatedState(modifier)
-    val paneFocusController = rememberMovableFocusController(resolvedMetrics.isConstrained)
-    val currentPaneFocusController by rememberUpdatedState(paneFocusController)
 
-    val stablePaneContent = remember {
-        movableContentOf<HingeSafeModalPaneMetrics> { activeMetrics ->
-            CompositionLocalProvider(LocalHingeSafeModalPaneMetrics provides activeMetrics) {
+    val stablePaneContent = rememberMovableSlot<HingeSafeModalPaneMetrics>(
+        transitionKey = Pair(resolvedMetrics.isConstrained, fillWindowWhenUnconstrained),
+    ) { activeMetrics, focusModifier ->
+        CompositionLocalProvider(LocalHingeSafeModalPaneMetrics provides activeMetrics) {
+            Box(
+                modifier = focusModifier
+                    .then(
+                        if (activeMetrics.isConstrained || currentFillWindowWhenUnconstrained) {
+                            Modifier.fillMaxSize()
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .then(
+                        if (activeMetrics.isConstrained && activeMetrics.hasConsumedInsets) {
+                            Modifier.consumeWindowInsets(
+                                WindowInsets(
+                                    left = activeMetrics.consumedLeftInsetPx,
+                                    top = activeMetrics.consumedTopInsetPx,
+                                    right = activeMetrics.consumedRightInsetPx,
+                                    bottom = activeMetrics.consumedBottomInsetPx,
+                                ),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .then(
+                        currentPaneTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                    ),
+                contentAlignment = currentAlignment,
+            ) {
                 Box(
-                    modifier = Modifier
-                        .movableFocusPreserving(currentPaneFocusController)
-                        .then(
-                            if (activeMetrics.isConstrained || currentFillWindowWhenUnconstrained) {
-                                Modifier.fillMaxSize()
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .then(
-                            if (activeMetrics.isConstrained && activeMetrics.hasConsumedInsets) {
-                                Modifier.consumeWindowInsets(
-                                    WindowInsets(
-                                        left = activeMetrics.consumedLeftInsetPx,
-                                        top = activeMetrics.consumedTopInsetPx,
-                                        right = activeMetrics.consumedRightInsetPx,
-                                        bottom = activeMetrics.consumedBottomInsetPx,
-                                    ),
-                                )
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .then(
-                            currentPaneTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                        ),
+                    modifier = if (activeMetrics.isConstrained) currentModifier else Modifier,
                     contentAlignment = currentAlignment,
                 ) {
-                    Box(
-                        modifier = if (activeMetrics.isConstrained) currentModifier else Modifier,
-                        contentAlignment = currentAlignment,
-                    ) {
-                        currentContent(activeMetrics)
-                    }
+                    currentContent(activeMetrics)
                 }
             }
         }
