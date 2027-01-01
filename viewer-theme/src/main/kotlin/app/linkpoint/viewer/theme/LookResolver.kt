@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
 import kotlin.math.ceil
+import kotlin.math.round
 import kotlin.math.sqrt
 
 /**
@@ -391,6 +392,7 @@ object LookResolver {
             pillInputEndClearance = (16.dp * scale).coerceAtLeast(12.dp),
             sweepDeskBottomCornerDelta = 8.dp * scale,
             floaterElbowBadgeMaxCapRadius = 24.dp * scale,
+            floaterElbowSeparatorWidth = (2.dp * scale).coerceAtLeast(1.dp),
             toolHeaderHorizontalPadding = 12.dp * scale,
             toolHeaderVerticalPadding = 6.dp * scale,
             hudSurfaceBorderWidth = (1.5.dp * scale).coerceAtLeast(1.dp),
@@ -402,7 +404,14 @@ object LookResolver {
             desktopTaskbarPillCapHeight = 24.dp * scale,
             railMergedBadgeHeight = 20.dp * scale,
             railMergedBadgeVerticalPadding = 2.dp * scale,
+            worldTopBarVerticalPadding = 16.dp * scale,
             worldBottomBarVerticalPadding = 2.dp * scale,
+            codeBadgeDefaultVerticalPadding = 2.dp * scale,
+            worldBadgeBaseTextWidth = 60.dp * scale,
+            elbowLabelHorizontalPadding = round(6f * scale).dp,
+            elbowLabelMeasurementBuffer = (2.dp * scale).coerceAtLeast(1.dp),
+            railTwoRowMinHeight = 44.dp * scale,
+            railTwoRowMinVerticalPadding = 4.dp * scale,
             terminatorMaxHeight = 48.dp * scale,
             terminatorVerticalPadding = 3.dp * scale,
             slimRailMaxWidth = (88.dp * scale).coerceAtLeast(88.dp),
@@ -474,8 +483,19 @@ object LookResolver {
                 topEnd = 999.dp,
                 bottomEnd = 999.dp,
             ),
+            multilineInputShape = RoundedCornerShape(
+                topStart = 6.dp * scale,
+                bottomStart = 6.dp * scale,
+                topEnd = 12.dp * scale,
+                bottomEnd = 12.dp * scale,
+            ),
         )
     }
+
+    /** Resolves standard-density (`1.0x`) [LcarsChromeTokens] for pure helper defaults outside Compose. */
+    fun standardLcarsTokens(): LcarsChromeTokens = lcarsTokensFor(
+        LayoutPacks.LCARS.copy(densityProfile = DensityProfile.STANDARD),
+    )
 
     /** Resolves semantic list spacing from [densityTokensFor] so it scales monotonically with [DensityProfile]. */
     fun listSpacingFor(layout: LayoutPack): Dp = densityTokensFor(layout).listSpacing
@@ -665,7 +685,10 @@ object LookResolver {
     ): Shape = resolveInputShape(layout, lcars)
 
     /** Resolves semantic multi-line input field shape for [layout]. */
-    fun multilineInputShapeFor(layout: LayoutPack): Shape = resolveMultilineInputShape(layout)
+    fun multilineInputShapeFor(
+        layout: LayoutPack,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
+    ): Shape = resolveMultilineInputShape(layout, lcars)
 
     /** Resolves semantic progress track shape for [layout]. */
     fun trackShapeFor(layout: LayoutPack): Shape = resolveTrackShape(layout)
@@ -693,6 +716,7 @@ object LookResolver {
         accentColor: Color = colorScheme.primary,
         extra: LinkpointColors? = null,
         highContrast: Boolean = false,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
     ): ScreenHeaderStyle = app.linkpoint.viewer.theme.resolveScreenHeaderStyle(
         layout = layout,
         colorScheme = colorScheme,
@@ -700,6 +724,7 @@ object LookResolver {
         accentColor = accentColor,
         extra = extra,
         highContrast = highContrast,
+        lcars = lcars,
     )
 
     /** Resolves shared [HeadStyle] divider treatment for screen and tool panel headers. */
@@ -709,7 +734,7 @@ object LookResolver {
     fun resolveHeadStyleTitleTypography(
         layout: LayoutPack,
         typography: Typography,
-        lcarsSweepTitleLetterSpacing: TextUnit = 1.6.sp,
+        lcarsSweepTitleLetterSpacing: TextUnit = lcarsTokensFor(layout).sweepTitleLetterSpacing,
     ): TextStyle = app.linkpoint.viewer.theme.resolveHeadStyleTitleTypography(
         layout = layout,
         typography = typography,
@@ -779,7 +804,7 @@ object LookResolver {
 
     fun overlayHeaderPaddingFor(
         navChrome: NavChrome,
-        lcars: LcarsChromeTokens = LcarsChromeTokens(),
+        lcars: LcarsChromeTokens = standardLcarsTokens(),
     ): OverlayHeaderPaddingTokens = resolveOverlayHeaderPadding(navChrome, lcars)
 
     /**
@@ -1404,7 +1429,7 @@ object LookResolver {
         val buttonShape = buttonShapeFor(layout)
         val badgeShape = badgeShapeFor(layout)
         val inputShape = inputShapeFor(layout, lcarsTokens)
-        val multilineInputShape = multilineInputShapeFor(layout)
+        val multilineInputShape = multilineInputShapeFor(layout, lcarsTokens)
         val surfaceTokens = resolveSurfaceAndBorderTokens(
             layout = layout,
             look = look,

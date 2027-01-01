@@ -699,7 +699,7 @@ fun resolveFloaterChromeInternal(
         titleCapRadius = effectiveTitleCapRadius,
         accentBand = sweep.accentBand,
         separatorColor = elbowBadgeSeparatorColor,
-        separatorWidth = if (elbowBadgeVisible) LCARS_ELBOW_SEPARATOR_WIDTH else 0.dp,
+        separatorWidth = if (elbowBadgeVisible) lcars.floaterElbowSeparatorWidth else 0.dp,
     )
 
     val isBevelActionButton = isTitlebarChrome || isBevelFrame
@@ -808,7 +808,6 @@ fun resolveFloaterChromeInternal(
 }
 
 const val HIGH_CONTRAST_CHROME_FLOOR = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
-private val LCARS_ELBOW_SEPARATOR_WIDTH: Dp = 2.dp
 private const val ORBITAL_INACTIVE_BORDER_BLEND_RATIO = 0.55f
 
 /**
