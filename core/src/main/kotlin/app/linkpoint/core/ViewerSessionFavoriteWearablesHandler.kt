@@ -5,7 +5,7 @@ import app.linkpoint.core.model.FavoriteWearablesSnapshot
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Messages
-import java.util.Locale
+import app.linkpoint.core.util.LocaleCollation
 import java.util.UUID
 
 internal object FavoriteWearablesFolders {
@@ -57,7 +57,7 @@ internal fun InventoryState.extractFavoriteWearablesSnapshot(): FavoriteWearable
                 !isLibraryFolder(folder.id) &&
                 !isFolderInTrash(folder.id)
         }
-        .sortedBy { it.name.lowercase(Locale.ROOT) }
+        .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
 
     val folderOrder = ArrayList<Pair<UUID, String>>(1 + subfolders.size)
     folderOrder.add(rootFavId to "")

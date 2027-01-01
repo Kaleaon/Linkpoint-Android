@@ -6,8 +6,14 @@ import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.AttachmentPoint
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SceneStore
+import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.tools.ActiveGesture
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.util.UUID
@@ -583,5 +589,271 @@ class OutfitLinkPlannerTest {
         assertTrue(plan.desiredWearableDescriptions.isEmpty())
         assertEquals(0, plan.skippedBrokenLinkCount)
         assertEquals(2, plan.skippedLibraryItemCount)
+    }
+
+    @Test
+    fun planReconcilesLivePermanentAttachmentsAppendsMissingAndFiltersStaleCofLinks() {
+        val objectsFolderId = UUID.fromString("00000000-0000-4000-8000-000000000006")
+        val shirtId = UUID.randomUUID()
+        val wornCofObjectId = UUID.randomUUID()
+        val detachedCofObjectId = UUID.randomUUID()
+        val detachedCofMeshId = UUID.randomUUID()
+        val detachedUnloadedCofObjectId = UUID.randomUUID()
+        val unlinkedLiveLoadedId = UUID.randomUUID()
+        val unlinkedLiveUnloadedId = UUID.randomUUID()
+
+        val shirt = testItem(
+            id = shirtId,
+            parentId = clothingId,
+            name = "Shirt",
+            assetType = 5,
+            invType = 18,
+            flags = WearableType.SHIRT.code,
+        )
+        val wornCofObject = testItem(
+            id = wornCofObjectId,
+            parentId = objectsFolderId,
+            name = "Mesh Hair",
+            assetType = 6,
+            invType = 6,
+            description = "Main hair",
+        )
+        val detachedCofObject = testItem(
+            id = detachedCofObjectId,
+            parentId = objectsFolderId,
+            name = "Detached Scarf",
+            assetType = 6,
+            invType = 6,
+        )
+        val detachedCofMesh = testItem(
+            id = detachedCofMeshId,
+            parentId = objectsFolderId,
+            name = "Detached Mesh Hat",
+            assetType = 49,
+            invType = 6,
+        )
+        val unlinkedLiveLoaded = testItem(
+            id = unlinkedLiveLoadedId,
+            parentId = objectsFolderId,
+            name = "Login HUD",
+            assetType = 6,
+            invType = 17,
+            description = "Body HUD",
+        )
+
+        val cofItems = listOf(
+            testItem(id = UUID.randomUUID(), parentId = cofId, name = "Shirt", assetType = 24, invType = 18, assetId = shirtId),
+            testItem(id = UUID.randomUUID(), parentId = cofId, name = "Mesh Hair", assetType = 24, invType = 6, assetId = wornCofObjectId),
+            testItem(id = UUID.randomUUID(), parentId = cofId, name = "Detached Scarf", assetType = 24, invType = 6, assetId = detachedCofObjectId),
+            testItem(id = UUID.randomUUID(), parentId = cofId, name = "Detached Mesh Hat", assetType = 24, invType = 6, assetId = detachedCofMeshId),
+            testItem(id = UUID.randomUUID(), parentId = cofId, name = "Detached Unloaded Prop", assetType = 24, invType = 6, assetId = detachedUnloadedCofObjectId),
+        )
+
+        val inventory = InventoryState(
+            rootId = rootId,
+            folders = baseFolders() + (objectsFolderId to InventoryFolder(objectsFolderId, rootId, "Objects", 6, 1)),
+            items = mapOf(
+                clothingId to listOf(shirt),
+                objectsFolderId to listOf(wornCofObject, detachedCofObject, detachedCofMesh, unlinkedLiveLoaded),
+                cofId to cofItems,
+            ),
+        )
+
+        val plan = OutfitLinkPlanner.plan(
+            inventory = inventory,
+            cofId = cofId,
+            wornWearables = emptyMap(),
+            confirmedMissingItemIds = emptySet(),
+            liveWornAttachments = listOf(
+                LiveWornAttachment(itemId = wornCofObjectId, name = "Mesh Hair", pointId = 2),
+                LiveWornAttachment(itemId = unlinkedLiveLoadedId, name = "Fallback HUD Name", pointId = AttachmentPoint.HUD_CENTER),
+                LiveWornAttachment(itemId = unlinkedLiveUnloadedId, name = "Unloaded Wings", pointId = 1),
+            ),
+            resolveWearableSlot = { item, state ->
+                val resolved = state.resolveItem(item)
+                if (resolved.assetType == 5 || resolved.assetType == 13) WearableType.fromCode(resolved.flags and 0xFF) else null
+            },
+        )
+
+        assertEquals(
+            listOf(shirtId, wornCofObjectId, unlinkedLiveLoadedId, unlinkedLiveUnloadedId),
+            plan.desiredLinksByTarget.keys.toList(),
+        )
+        assertEquals(17, plan.desiredLinksByTarget[unlinkedLiveLoadedId]?.invType)
+        assertEquals("Login HUD", plan.desiredLinksByTarget[unlinkedLiveLoadedId]?.name)
+        assertEquals("Body HUD", plan.desiredLinksByTarget[unlinkedLiveLoadedId]?.description)
+        assertEquals(6, plan.desiredLinksByTarget[unlinkedLiveUnloadedId]?.invType)
+        assertEquals("Unloaded Wings", plan.desiredLinksByTarget[unlinkedLiveUnloadedId]?.name)
+        assertEquals(0, plan.skippedBrokenLinkCount)
+        assertEquals(0, plan.skippedLibraryItemCount)
+    }
+
+    @Test
+    fun planExcludesLibraryConfirmedMissingAndNullLiveAttachmentsAndPreservesCofWhenLiveStateNull() {
+        val libraryRootId = UUID.fromString("00000000-0000-4000-8000-000000000099")
+        val libraryObjectsId = UUID.fromString("00000000-0000-4000-8000-000000000096")
+        val objectsFolderId = UUID.fromString("00000000-0000-4000-8000-000000000006")
+
+        val cofAttachmentId = UUID.randomUUID()
+        val libraryLiveAttachmentId = UUID.randomUUID()
+        val missingLiveAttachmentId = UUID.randomUUID()
+        val loadedConfirmedMissingId = UUID.randomUUID()
+
+        val cofAttachment = testItem(
+            id = cofAttachmentId,
+            parentId = objectsFolderId,
+            name = "COF Ring",
+            assetType = 6,
+            invType = 6,
+        )
+        val libraryLiveAttachment = testItem(
+            id = libraryLiveAttachmentId,
+            parentId = libraryObjectsId,
+            name = "Starter Library Hair",
+            assetType = 6,
+            invType = 6,
+        )
+        val loadedConfirmedMissing = testItem(
+            id = loadedConfirmedMissingId,
+            parentId = objectsFolderId,
+            name = "Loaded Bracelet",
+            assetType = 6,
+            invType = 6,
+        )
+
+        val inventory = InventoryState(
+            rootId = rootId,
+            libraryRootId = libraryRootId,
+            folders = baseFolders() + mapOf(
+                objectsFolderId to InventoryFolder(objectsFolderId, rootId, "Objects", 6, 1),
+                libraryRootId to InventoryFolder(libraryRootId, UUID(0, 0), "Library", 8, 1),
+                libraryObjectsId to InventoryFolder(libraryObjectsId, libraryRootId, "Objects", 6, 1),
+            ),
+            items = mapOf(
+                objectsFolderId to listOf(cofAttachment, loadedConfirmedMissing),
+                libraryObjectsId to listOf(libraryLiveAttachment),
+                cofId to listOf(
+                    testItem(id = UUID.randomUUID(), parentId = cofId, name = "COF Ring", assetType = 24, invType = 6, assetId = cofAttachmentId),
+                ),
+            ),
+        )
+
+        // When liveWornAttachments is null (uninitialized live state), valid COF attachment links are preserved.
+        val uninitializedPlan = OutfitLinkPlanner.plan(
+            inventory = inventory,
+            cofId = cofId,
+            wornWearables = emptyMap(),
+            confirmedMissingItemIds = emptySet(),
+            liveWornAttachments = null,
+            resolveWearableSlot = { _, _ -> null },
+        )
+        assertEquals(listOf(cofAttachmentId), uninitializedPlan.desiredLinksByTarget.keys.toList())
+
+        // When liveWornAttachments is supplied, detached COF attachment is omitted, NULL_UUID / Library /
+        // unloaded confirmedMissing are skipped, and loaded item remains included.
+        val reconciledPlan = OutfitLinkPlanner.plan(
+            inventory = inventory,
+            cofId = cofId,
+            wornWearables = emptyMap(),
+            confirmedMissingItemIds = setOf(missingLiveAttachmentId, loadedConfirmedMissingId),
+            liveWornAttachments = listOf(
+                LiveWornAttachment(itemId = Messages.NULL_UUID, name = "Zero"),
+                LiveWornAttachment(itemId = libraryLiveAttachmentId, name = "Starter Library Hair"),
+                LiveWornAttachment(itemId = missingLiveAttachmentId, name = "Missing Prop"),
+                LiveWornAttachment(itemId = loadedConfirmedMissingId, name = "Loaded Bracelet"),
+            ),
+            resolveWearableSlot = { _, _ -> null },
+        )
+        assertEquals(listOf(loadedConfirmedMissingId), reconciledPlan.desiredLinksByTarget.keys.toList())
+        assertEquals(0, reconciledPlan.skippedBrokenLinkCount)
+        assertEquals(1, reconciledPlan.skippedLibraryItemCount)
+    }
+
+    @Test
+    fun livePermanentAttachmentCollectorExcludesTemporaryWorldOnlyAndDetachedAndTracksInitialization() {
+        val selfId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val objectsFolderId = UUID.fromString("00000000-0000-4000-8000-000000000006")
+        val permanentItemId = UUID.randomUUID()
+        val tempItemId = UUID.randomUUID()
+        val worldOnlyFullId = UUID.randomUUID()
+        val recentlyDetachedId = UUID.randomUUID()
+
+        val inventory = InventoryState(
+            rootId = rootId,
+            folders = baseFolders() + (objectsFolderId to InventoryFolder(objectsFolderId, rootId, "Objects", 6, 1)),
+            items = mapOf(
+                objectsFolderId to listOf(
+                    testItem(id = permanentItemId, parentId = objectsFolderId, name = "Permanent Wings", assetType = 6, invType = 6),
+                    testItem(id = tempItemId, parentId = objectsFolderId, name = "Temp Experience Prop", assetType = 6, invType = 6),
+                ),
+            ),
+        )
+
+        // Empty scene (no avatar root) + empty attachedItemIds -> uninitialized (returns null planner input).
+        val uninitialized = LivePermanentAttachmentCollector.collect(
+            inventory = inventory,
+            attachedItemIds = emptySet(),
+            scene = SceneStore(),
+            selfId = selfId,
+            resolveWearableSlot = { _, _ -> null },
+        )
+        assertFalse(uninitialized.isInitialized)
+        assertNull(uninitialized.toPlannerInputOrNull())
+
+        // Populated scene with avatar root -> initialized; filters out temporary, world-only, and recently detached items.
+        val scene = SceneStore()
+        scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        scene.putForTest(
+            SimObject(
+                localId = 101L,
+                fullId = UUID.randomUUID(),
+                parentId = selfLocalId,
+                attachmentPoint = 1,
+                attachItemId = permanentItemId,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 102L,
+                fullId = UUID.randomUUID(),
+                parentId = selfLocalId,
+                attachmentPoint = 5,
+                attachItemId = tempItemId,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 103L,
+                fullId = worldOnlyFullId,
+                parentId = selfLocalId,
+                attachmentPoint = AttachmentPoint.HUD_CENTER,
+                attachItemId = null,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 104L,
+                fullId = UUID.randomUUID(),
+                parentId = selfLocalId,
+                attachmentPoint = 6,
+                attachItemId = recentlyDetachedId,
+            ),
+        )
+
+        val initialized = LivePermanentAttachmentCollector.collect(
+            inventory = inventory,
+            attachedItemIds = setOf(permanentItemId, tempItemId, worldOnlyFullId, recentlyDetachedId),
+            scene = scene,
+            selfId = selfId,
+            resolveWearableSlot = { _, _ -> null },
+            isRecentlyDetachedSceneObject = { it.attachItemId == recentlyDetachedId },
+            isRecentlyDetachedId = { it == recentlyDetachedId },
+        )
+        assertTrue(initialized.isInitialized)
+        val planned = initialized.toPlannerInputOrNull().orEmpty()
+        assertEquals(listOf(permanentItemId), planned.map { it.itemId })
+        assertEquals("Permanent Wings", planned.single().name)
     }
 }

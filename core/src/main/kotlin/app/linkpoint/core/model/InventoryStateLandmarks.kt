@@ -1,5 +1,6 @@
 package app.linkpoint.core.model
 
+import app.linkpoint.core.util.LocaleCollation
 import java.util.UUID
 
 /** Returns all personal (non-Library) system folders matching [typeDefault] in folder iteration order. */
@@ -33,8 +34,9 @@ internal fun InventoryState.extractFavoriteLandmarksHelper(customOrder: List<UUI
         }
     }
     if (result.size > 1) {
+        val nameComparator = LocaleCollation.stringComparator()
         if (customOrder.isEmpty()) {
-            result.sortBy { it.name.lowercase() }
+            result.sortWith(compareBy(nameComparator) { it.name })
         } else {
             val orderIndex = HashMap<UUID, Int>(customOrder.size)
             for (id in customOrder) {
@@ -49,7 +51,7 @@ internal fun InventoryState.extractFavoriteLandmarksHelper(customOrder: List<UUI
                     idxA != null && idxB != null -> idxA.compareTo(idxB)
                     idxA != null -> -1
                     idxB != null -> 1
-                    else -> a.name.lowercase().compareTo(b.name.lowercase())
+                    else -> nameComparator.compare(a.name, b.name)
                 }
             }
         }
@@ -88,7 +90,7 @@ internal fun InventoryState.extractLandmarkFolderTreeHelper(): LandmarkFolderTre
             val _ = seenNameDesc.add(item.name.lowercase() to item.description.lowercase())
         }
         if (list.size > 1) {
-            list.sortBy { it.name.lowercase() }
+            list.sortWith(compareBy(LocaleCollation.stringComparator()) { it.name })
         }
         return list
     }
@@ -120,7 +122,7 @@ internal fun InventoryState.extractLandmarkFolderTreeHelper(): LandmarkFolderTre
                     !isFolderInTrash(child.id) &&
                     !isLibraryFolder(child.id)
             }
-            .sortedBy { it.name.lowercase() }
+            .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
             .map { child ->
                 buildSubfolderNode(
                     folderId = child.id,
@@ -163,7 +165,7 @@ internal fun InventoryState.extractLandmarkFolderTreeHelper(): LandmarkFolderTre
                     !isFolderInTrash(child.id) &&
                     !isLibraryFolder(child.id)
             }
-            .sortedBy { it.name.lowercase() }
+            .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
             .map { child ->
                 buildSubfolderNode(
                     folderId = child.id,
@@ -237,7 +239,7 @@ internal fun InventoryState.extractLandmarkFolderTreeHelper(): LandmarkFolderTre
         }
     }
     if (otherLandmarks.size > 1) {
-        otherLandmarks.sortBy { it.name.lowercase() }
+        otherLandmarks.sortWith(compareBy(LocaleCollation.stringComparator()) { it.name })
     }
     val otherNode = if (otherLandmarks.isNotEmpty()) {
         LandmarkFolderNode(
@@ -303,7 +305,7 @@ internal fun InventoryState.extractAllLandmarksHelper(): List<InventoryItem> {
         }
     }
     if (primary.size > 1) {
-        primary.sortBy { it.name.lowercase() }
+        primary.sortWith(compareBy(LocaleCollation.stringComparator()) { it.name })
     }
     return primary
 }

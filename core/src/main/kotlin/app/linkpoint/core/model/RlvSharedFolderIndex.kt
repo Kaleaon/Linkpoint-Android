@@ -1,5 +1,6 @@
 package app.linkpoint.core.model
 
+import app.linkpoint.core.util.LocaleCollation
 import java.util.UUID
 
 /**
@@ -188,7 +189,8 @@ class RlvSharedFolderIndex private constructor(
             }
 
             if (entries.size > 1) {
-                entries.sortWith(compareBy<RlvSharedChild> { it.name.lowercase() }.thenBy { it.name })
+                val nameComparator = LocaleCollation.stringComparator()
+                entries.sortWith(compareBy<RlvSharedChild, String>(nameComparator) { it.name }.thenBy { it.name })
             }
             return entries
         }

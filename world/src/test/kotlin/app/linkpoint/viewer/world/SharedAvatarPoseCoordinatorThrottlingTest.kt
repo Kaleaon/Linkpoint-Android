@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.AnimConstraints
 import app.linkpoint.core.scene.AnimDecoder
 import app.linkpoint.core.scene.AnimFetcher
 import app.linkpoint.core.scene.AvatarComplexity
+import app.linkpoint.core.scene.AvatarMotionPose
 import app.linkpoint.core.scene.AvatarRenderOverride
 import app.linkpoint.core.scene.AvatarRig
 import app.linkpoint.core.scene.CameraPose
@@ -1238,7 +1239,7 @@ class SharedAvatarPoseCoordinatorThrottlingTest {
     }
 
     @Test
-    fun seatedParentedAvatarUsesWorldRotationForSlopedGroundConstraintAndRecompute() {
+    fun seatedParentedAvatarTracksWorldRotationWhileSuppressingFloorPlaneAndSlopeRecompute() {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         try {
             val animId = UUID.randomUUID()
@@ -1343,20 +1344,22 @@ class SharedAvatarPoseCoordinatorThrottlingTest {
                 expectedWorldRot,
                 coordinator.stateFor(10L)!!.lastAvatarRot,
             )
+            assertEquals(AvatarMotionPose.SIT, coordinator.stateFor(10L)!!.motion)
 
+            // Floor collisionPlane is suppressed for parented avatars, so all three seated avatars keep identical
+            // ungrounded foot positions regardless of differing sloped planes or parent rotation.
             val seatedFoot180 = coordinator.poseFor(10L)!!.jointPosition("L_FOOT")
             val seatedFoot0 = coordinator.poseFor(20L)!!.jointPosition("L_FOOT")
             val unrotatedControlFoot = coordinator.poseFor(30L)!!.jointPosition("L_FOOT")
-            assertEquals("180° parent-rotated seated avatar L_FOOT.x must match 0° reference", seatedFoot0.x, seatedFoot180.x, 1e-4f)
-            assertEquals("180° parent-rotated seated avatar L_FOOT.y must match 0° reference", seatedFoot0.y, seatedFoot180.y, 1e-4f)
-            assertEquals("180° parent-rotated seated avatar L_FOOT.z must match 0° reference", seatedFoot0.z, seatedFoot180.z, 1e-4f)
-            assertTrue(
-                "Seated avatar on 180° parent must diverge from unrotated Quat.IDENTITY ground projection",
-                (seatedFoot180 - unrotatedControlFoot).length() > 0.05f,
-            )
+            assertEquals(seatedFoot0.x, seatedFoot180.x, 1e-4f)
+            assertEquals(seatedFoot0.y, seatedFoot180.y, 1e-4f)
+            assertEquals(seatedFoot0.z, seatedFoot180.z, 1e-4f)
+            assertEquals(unrotatedControlFoot.x, seatedFoot180.x, 1e-4f)
+            assertEquals(unrotatedControlFoot.y, seatedFoot180.y, 1e-4f)
+            assertEquals(unrotatedControlFoot.z, seatedFoot180.z, 1e-4f)
 
             // Rotating ONLY the parent prim on a sloped plane within active cadence (+4ms < 16ms)
-            // must trigger immediate recompute via rotChangedOnSlope even though o.rotation is unchanged.
+            // updates lastAvatarRot without triggering an unnecessary slope recompute.
             val revBeforeParentTurn = coordinator.stateFor(10L)!!.poseRevision
             scene.putForTest(
                 SimObject(
@@ -1375,8 +1378,8 @@ class SharedAvatarPoseCoordinatorThrottlingTest {
                 ownAvatarId = seatedId,
             )
             assertEquals(
-                "Rotating parent prim of seated avatar on a sloped plane must trigger immediate pose recompute",
-                revBeforeParentTurn + 1L,
+                "Rotating parent prim of seated avatar with suppressed collisionPlane must not force slope recompute",
+                revBeforeParentTurn,
                 coordinator.stateFor(10L)!!.poseRevision,
             )
             assertEquals(
@@ -1384,8 +1387,7 @@ class SharedAvatarPoseCoordinatorThrottlingTest {
                 coordinator.stateFor(10L)!!.lastAvatarRot,
             )
 
-            // Switch to a flat plane (planeChanged triggers recompute), then rotate parent prim within +4ms:
-            // must NOT force a recompute on a flat plane.
+            // Changing o.collisionPlane while seated also does not force a planeChanged recompute.
             scene.putForTest(seatedAvatar.copy(collisionPlane = flatPlane))
             val t2 = t1 + 4_000_000L
             coordinator.updatePoses(
@@ -1394,26 +1396,9 @@ class SharedAvatarPoseCoordinatorThrottlingTest {
                 nowNanos = t2,
                 ownAvatarId = seatedId,
             )
-            val revOnFlat = coordinator.stateFor(10L)!!.poseRevision
-            scene.putForTest(
-                SimObject(
-                    localId = 100L,
-                    fullId = UUID.randomUUID(),
-                    pcode = PCode.PRIM,
-                    position = pos,
-                    rotation = rot180,
-                ),
-            )
-            val t3 = t2 + 4_000_000L
-            coordinator.updatePoses(
-                scene = scene,
-                dt = 0.004f,
-                nowNanos = t3,
-                ownAvatarId = seatedId,
-            )
             assertEquals(
-                "Rotating parent prim on a flat horizontal plane within cadence must not force pose recompute",
-                revOnFlat,
+                "Changing collisionPlane on a seated parented avatar must not force a pose recompute",
+                revBeforeParentTurn,
                 coordinator.stateFor(10L)!!.poseRevision,
             )
         } finally {

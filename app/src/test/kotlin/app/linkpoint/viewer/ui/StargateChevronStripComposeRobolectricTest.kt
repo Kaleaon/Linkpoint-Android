@@ -33,6 +33,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
@@ -592,6 +593,145 @@ class StargateChevronStripComposeRobolectricTest {
     }
 
     @Test
+    fun resolveStargateHeaderAvailableWidth_deductsAdaptiveRailAndDividerOnlyWhenStartRailActive() {
+        val railBaseWidth = resolvePackRailBaseWidth(LpLayoutModel.geometryFor(CanonicalLayoutPacks.STARGATE.key))
+        val dividerThickness = 1.25.dp
+        assertEquals(87.dp, railBaseWidth)
+
+        // No start rail: returns viewport width unchanged (clamped to >= 0.dp).
+        assertEquals(
+            640.dp,
+            resolveStargateHeaderAvailableWidth(
+                viewportWidth = 640.dp,
+                useStartRail = false,
+                railBaseWidth = railBaseWidth,
+                dividerThickness = dividerThickness,
+                fontScale = 1.0f,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveStargateHeaderAvailableWidth(
+                viewportWidth = (-16).dp,
+                useStartRail = false,
+                railBaseWidth = railBaseWidth,
+                dividerThickness = dividerThickness,
+                fontScale = 1.0f,
+            ),
+        )
+
+        // 560dp at 1.0x with rail: 560 - 87 - 1.25 = 471.75dp (< 480dp -> COMPACT_HAIRLINE).
+        val width560At1x = resolveStargateHeaderAvailableWidth(
+            viewportWidth = 560.dp,
+            useStartRail = true,
+            railBaseWidth = railBaseWidth,
+            dividerThickness = dividerThickness,
+            fontScale = 1.0f,
+        )
+        assertEquals(471.75f, width560At1x.value, 0.01f)
+        assertEquals(
+            StargateHeaderChevronMode.COMPACT_HAIRLINE,
+            resolveStargateHeaderChevronLayout(
+                collapseHeaderToSingleLine = true,
+                viewportWidth = width560At1x,
+                fontScale = 1.0f,
+            ).mode,
+        )
+
+        // 640dp at 1.0x with rail: 640 - 87 - 1.25 = 551.75dp (480..599.99 -> 92dp COMPACT_INLINE).
+        val width640At1x = resolveStargateHeaderAvailableWidth(
+            viewportWidth = 640.dp,
+            useStartRail = true,
+            railBaseWidth = railBaseWidth,
+            dividerThickness = dividerThickness,
+            fontScale = 1.0f,
+        )
+        assertEquals(551.75f, width640At1x.value, 0.01f)
+        val layout640At1x = resolveStargateHeaderChevronLayout(
+            collapseHeaderToSingleLine = true,
+            viewportWidth = width640At1x,
+            fontScale = 1.0f,
+        )
+        assertEquals(StargateHeaderChevronMode.COMPACT_INLINE, layout640At1x.mode)
+        assertEquals(92.dp, layout640At1x.stripWidth)
+
+        // 640dp at 1.15x with rail: 640 - 100.05 - 1.25 = 538.7dp; 538.7 / 1.15 = 468.43dp (< 480dp -> COMPACT_HAIRLINE).
+        val width640At115x = resolveStargateHeaderAvailableWidth(
+            viewportWidth = 640.dp,
+            useStartRail = true,
+            railBaseWidth = railBaseWidth,
+            dividerThickness = dividerThickness,
+            fontScale = 1.15f,
+        )
+        assertEquals(538.7f, width640At115x.value, 0.05f)
+        assertEquals(
+            StargateHeaderChevronMode.COMPACT_HAIRLINE,
+            resolveStargateHeaderChevronLayout(
+                collapseHeaderToSingleLine = true,
+                viewportWidth = width640At115x,
+                fontScale = 1.15f,
+            ).mode,
+        )
+
+        // 700dp at 1.0x with rail: 700 - 87 - 1.25 = 611.75dp (>= 600dp -> 112dp COMPACT_INLINE).
+        val width700At1x = resolveStargateHeaderAvailableWidth(
+            viewportWidth = 700.dp,
+            useStartRail = true,
+            railBaseWidth = railBaseWidth,
+            dividerThickness = dividerThickness,
+            fontScale = 1.0f,
+        )
+        assertEquals(611.75f, width700At1x.value, 0.01f)
+        val layout700At1x = resolveStargateHeaderChevronLayout(
+            collapseHeaderToSingleLine = true,
+            viewportWidth = width700At1x,
+            fontScale = 1.0f,
+        )
+        assertEquals(StargateHeaderChevronMode.COMPACT_INLINE, layout700At1x.mode)
+        assertEquals(112.dp, layout700At1x.stripWidth)
+
+        // 700dp at 1.3x with rail: 700 - 113.1 - 1.25 = 585.65dp; 585.65 / 1.3 = 450.5dp (< 480dp -> COMPACT_HAIRLINE).
+        val width700At13x = resolveStargateHeaderAvailableWidth(
+            viewportWidth = 700.dp,
+            useStartRail = true,
+            railBaseWidth = railBaseWidth,
+            dividerThickness = dividerThickness,
+            fontScale = 1.3f,
+        )
+        assertEquals(585.65f, width700At13x.value, 0.05f)
+        assertEquals(
+            StargateHeaderChevronMode.COMPACT_HAIRLINE,
+            resolveStargateHeaderChevronLayout(
+                collapseHeaderToSingleLine = true,
+                viewportWidth = width700At13x,
+                fontScale = 1.3f,
+            ).mode,
+        )
+
+        // Tiny or uninitialized viewports with rail active never return negative widths.
+        assertEquals(
+            0.dp,
+            resolveStargateHeaderAvailableWidth(
+                viewportWidth = 0.dp,
+                useStartRail = true,
+                railBaseWidth = railBaseWidth,
+                dividerThickness = dividerThickness,
+                fontScale = 1.0f,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveStargateHeaderAvailableWidth(
+                viewportWidth = 48.dp,
+                useStartRail = true,
+                railBaseWidth = railBaseWidth,
+                dividerThickness = dividerThickness,
+                fontScale = 1.5f,
+            ),
+        )
+    }
+
+    @Test
     fun resolveStargateChevronPreferredGapAndTip_preserveWideTrapezoidProportionsInCompactInline() {
         assertEquals(6.dp, resolveStargateChevronPreferredGapDp(140.dp))
         assertEquals(6.dp, resolveStargateChevronPreferredGapDp(280.dp))
@@ -697,7 +837,8 @@ class StargateChevronStripComposeRobolectricTest {
             app.getString(NavDestination.MORE.railLabelRes),
         )
 
-        // 1.0x font scale: inline 112dp x 10dp strip + compact chevron readout inside single-line header <= 48dp.
+        // 1.0x font scale: post-rail header width is 551.75dp (480..599.99dp), so inline 92dp x 10dp strip
+        // + compact chevron readout render inside single-line header <= 48dp.
         val stripNode = composeRule.onNodeWithTag("stargate_chevron_strip")
         val _ = stripNode.assertIsDisplayed()
         val readoutNode = composeRule.onNodeWithTag("stargate_chevron_readout")
@@ -718,8 +859,8 @@ class StargateChevronStripComposeRobolectricTest {
             stripBounds.height in 9.5.dp..10.5.dp,
         )
         assertTrue(
-            "Expected inline stargate_chevron_strip width ~112.dp on 640x360dp, got $stripBounds",
-            stripBounds.width in 111.5.dp..112.5.dp,
+            "Expected inline stargate_chevron_strip width ~92.dp on 640x360dp after rail deduction, got $stripBounds",
+            stripBounds.width in 91.5.dp..92.5.dp,
         )
         assertTrue(
             "Expected inline stargate_chevron_readout to have positive width, got $readoutBounds",
@@ -793,6 +934,202 @@ class StargateChevronStripComposeRobolectricTest {
             "Expected 1.5x hairline stargate_chevron_strip and readout to sit above title slot with >= 2dp clearance: strip=$scaledStripBounds readout=$scaledReadoutBounds title=$scaledTitleBounds",
             scaledTitleBounds.top - scaledStripBounds.bottom >= 2.dp - 0.5.dp &&
                 scaledTitleBounds.top >= scaledReadoutBounds.bottom - 0.5.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun stargateCommandShell_compactLandscape560dpAt1xAnd640dpAt115xDropToHairlineAfterRailDeduction() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var viewportWidth by mutableStateOf(560.dp)
+        var activeFontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = CanonicalLayoutPacks.STARGATE) {
+                    Box(Modifier.width(viewportWidth).height(360.dp)) {
+                        StargateCommandShell(
+                            state = ShellChromeState(
+                                title = "Settings",
+                                subtitle = "P3X-888",
+                                balance = "L$1,250",
+                                isWide = false,
+                                isCompactHeight = true,
+                                viewportWidthDp = viewportWidth,
+                                layout = CanonicalLayoutPacks.STARGATE,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.MORE,
+                                onSelectDestination = {},
+                            ),
+                        ) {
+                            Text("Compact rail body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 560x360dp at 1.0x: start rail is active, leaving 471.75dp (< 480dp) -> COMPACT_HAIRLINE.
+        val _ = composeRule.onNodeWithTag("shell_stargate_rail").assertIsDisplayed()
+        val strip560 = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed().getBoundsInRoot()
+        val title560 = composeRule.onNodeWithTag("shell_header_title_slot").getBoundsInRoot()
+        assertTrue(
+            "Expected 560x360dp 1.0x hairline height ~6.dp, got $strip560",
+            strip560.height in 5.5.dp..6.5.dp,
+        )
+        assertTrue(
+            "Expected 560x360dp 1.0x hairline to sit above title slot: strip=$strip560 title=$title560",
+            title560.top - strip560.bottom >= 2.dp - 0.5.dp,
+        )
+
+        // 640x360dp at 1.15x: post-rail width 538.7dp / 1.15 = 468.43dp (< 480dp) -> COMPACT_HAIRLINE.
+        composeRule.runOnUiThread {
+            viewportWidth = 640.dp
+            activeFontScale = 1.15f
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("shell_stargate_rail").assertIsDisplayed()
+        val strip640At115x = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed().getBoundsInRoot()
+        val title640At115x = composeRule.onNodeWithTag("shell_header_title_slot").getBoundsInRoot()
+        assertTrue(
+            "Expected 640x360dp 1.15x hairline height ~6.dp, got $strip640At115x",
+            strip640At115x.height in 5.5.dp..6.5.dp,
+        )
+        assertTrue(
+            "Expected 640x360dp 1.15x hairline to sit above title slot: strip=$strip640At115x title=$title640At115x",
+            title640At115x.top - strip640At115x.bottom >= 2.dp - 0.5.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun stargateCommandShell_compactLandscape700dpUses112dpInlineAt1xAndDropsToHairlineAt13x() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var activeFontScale by mutableFloatStateOf(1.0f)
+
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = activeFontScale),
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = CanonicalLayoutPacks.STARGATE) {
+                    Box(Modifier.width(700.dp).height(360.dp)) {
+                        StargateCommandShell(
+                            state = ShellChromeState(
+                                title = "Settings",
+                                subtitle = "P3X-888",
+                                balance = "L$1,250",
+                                isWide = false,
+                                isCompactHeight = true,
+                                viewportWidthDp = 700.dp,
+                                layout = CanonicalLayoutPacks.STARGATE,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.MORE,
+                                onSelectDestination = {},
+                            ),
+                        ) {
+                            Text("Compact 700dp body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // 700x360dp at 1.0x: post-rail width 611.75dp (>= 600dp) -> 112dp COMPACT_INLINE.
+        val _ = composeRule.onNodeWithTag("shell_stargate_rail").assertIsDisplayed()
+        val stripAt1x = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(
+            "Expected 700x360dp 1.0x inline strip height ~10.dp, got $stripAt1x",
+            stripAt1x.height in 9.5.dp..10.5.dp,
+        )
+        assertTrue(
+            "Expected 700x360dp 1.0x inline strip width ~112.dp, got $stripAt1x",
+            stripAt1x.width in 111.5.dp..112.5.dp,
+        )
+
+        // 700x360dp at 1.3x: post-rail width 585.65dp / 1.3 = 450.5dp (< 480dp) -> COMPACT_HAIRLINE.
+        composeRule.runOnUiThread { activeFontScale = 1.3f }
+        composeRule.waitForIdle()
+
+        val stripAt13x = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed().getBoundsInRoot()
+        val titleAt13x = composeRule.onNodeWithTag("shell_header_title_slot").getBoundsInRoot()
+        assertTrue(
+            "Expected 700x360dp 1.3x hairline height ~6.dp, got $stripAt13x",
+            stripAt13x.height in 5.5.dp..6.5.dp,
+        )
+        assertTrue(
+            "Expected 700x360dp 1.3x hairline to sit above title slot: strip=$stripAt13x title=$titleAt13x",
+            titleAt13x.top - stripAt13x.bottom >= 2.dp - 0.5.dp,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun stargateCommandShell_compactLandscapeNoRailSkipsRailDeduction() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val activeKeypad = KeypadModeState(
+            hasNoTouchscreen = true,
+            hasDpadNavigation = true,
+            has12KeyKeyboard = true,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalKeypadMode provides activeKeypad) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = CanonicalLayoutPacks.STARGATE) {
+                    Box(Modifier.width(640.dp).height(360.dp)) {
+                        StargateCommandShell(
+                            state = ShellChromeState(
+                                title = "Settings",
+                                subtitle = "P3X-888",
+                                balance = "L$1,250",
+                                isWide = false,
+                                isCompactHeight = true,
+                                viewportWidthDp = 640.dp,
+                                layout = CanonicalLayoutPacks.STARGATE,
+                                snack = remember { SnackbarHostState() },
+                                host = app.host,
+                                onOpenBalance = {},
+                                onOpenMyProfile = {},
+                                onOpenAppearance = {},
+                                onLogout = {},
+                                selectedDestination = NavDestination.MORE,
+                                onSelectDestination = {},
+                            ),
+                        ) {
+                            Text("Keypad compact body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Keypad mode suppresses the start rail, so full 640dp width stays available -> 112dp COMPACT_INLINE.
+        composeRule.onNodeWithTag("shell_stargate_rail").assertDoesNotExist()
+        val stripBounds = composeRule.onNodeWithTag("stargate_chevron_strip").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(
+            "Expected no-rail 640x360dp inline strip height ~10.dp, got $stripBounds",
+            stripBounds.height in 9.5.dp..10.5.dp,
+        )
+        assertTrue(
+            "Expected no-rail 640x360dp inline strip width ~112.dp without rail deduction, got $stripBounds",
+            stripBounds.width in 111.5.dp..112.5.dp,
         )
     }
 

@@ -120,6 +120,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 /**
  * Behavioral unit and Robolectric Compose tests verifying Retro OS (`NavChrome.WIN95_CLASSIC`)
@@ -650,6 +651,7 @@ class Win95ControlBevelComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
     fun desktopMenuButtonsRowDropdownRendersSingleBevelFramePerContainer() {
         var activePackKey by mutableStateOf("winamp")
         composeRule.setContent {
