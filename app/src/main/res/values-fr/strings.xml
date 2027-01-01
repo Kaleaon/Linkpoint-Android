@@ -680,6 +680,7 @@
         <item quantity="many">%1$d éléments collés dans %2$s.</item>
         <item quantity="other">%1$d éléments collés dans %2$s.</item>
     </plurals>
+    <string name="inventory_copied_to_marketplace_notice">\"%1$s\" copié dans Annonces Marketplace.</string>
     <string name="inventory_dual_pane_disable_cd">Fermer l\'inventaire à double volet</string>
     <string name="inventory_dual_pane_enable_cd">Ouvrir l\'inventaire à double volet</string>
     <string name="inventory_empty_filtered">Aucun élément ne correspond à la recherche ou aux filtres actuels.</string>
@@ -741,6 +742,7 @@
     <string name="inventory_marketplace_stock_synced_notice">Stock synchronisé pour \"%1$s\" (%2$d en stock).</string>
     <string name="inventory_menu_close_all_windows">Fermer toutes les fenêtres d\'inventaire</string>
     <string name="inventory_menu_new_window">Nouvelle fenêtre d\'inventaire</string>
+    <string name="inventory_moved_to_marketplace_notice">\"%1$s\" déplacé dans Annonces Marketplace.</string>
     <string name="inventory_multi_select_clear">Effacer</string>
     <plurals name="inventory_multi_select_count">
         <item quantity="one">%1$d sélectionné</item>

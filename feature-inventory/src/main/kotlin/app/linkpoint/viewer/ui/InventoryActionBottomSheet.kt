@@ -84,6 +84,8 @@ fun InventoryActionBottomSheet(
     onCopy: (InventoryItem) -> Unit,
     onCopyToSuitcase: (InventoryItem, UUID) -> Unit = { _, _ -> },
     onMoveToSuitcase: (InventoryItem, UUID) -> Unit = { _, _ -> },
+    onCopyToMarketplace: (InventoryItem, UUID) -> Unit = { _, _ -> },
+    onMoveToMarketplace: (InventoryItem, UUID) -> Unit = { _, _ -> },
     onCopyToClipboard: (InventoryItem) -> Unit = {},
     onPasteIntoFolder: (InventoryFolder) -> Unit = {},
     onPasteLinkIntoFolder: (InventoryFolder) -> Unit = {},
@@ -261,6 +263,8 @@ fun InventoryActionBottomSheet(
                     onCopy = onCopy,
                     onCopyToSuitcase = onCopyToSuitcase,
                     onMoveToSuitcase = onMoveToSuitcase,
+                    onCopyToMarketplace = onCopyToMarketplace,
+                    onMoveToMarketplace = onMoveToMarketplace,
                     onCreateLink = onCreateLink,
                     onCopyToClipboard = onCopyToClipboard,
                     onPasteIntoFolder = onPasteIntoFolder,
@@ -1162,6 +1166,8 @@ private fun InventoryActionCommonManagementSection(
     onCopy: (InventoryItem) -> Unit,
     onCopyToSuitcase: (InventoryItem, UUID) -> Unit,
     onMoveToSuitcase: (InventoryItem, UUID) -> Unit,
+    onCopyToMarketplace: (InventoryItem, UUID) -> Unit,
+    onMoveToMarketplace: (InventoryItem, UUID) -> Unit,
     onCreateLink: (InventoryItem) -> Unit,
     onCopyToClipboard: (InventoryItem) -> Unit,
     onPasteIntoFolder: (InventoryFolder) -> Unit,
@@ -1275,6 +1281,42 @@ private fun InventoryActionCommonManagementSection(
                 enabled = canMutate,
                 role = Role.Button,
                 onClick = { onMoveToSuitcase(target.item, suitcaseFolderId) },
+            )
+        }
+    }
+
+    val marketplaceFolderId = uiState.marketplaceListingsFolderId
+    if (
+        uiState.isMarketplaceMerchantEligible &&
+        marketplaceFolderId != null &&
+        target is InventoryTarget.Item &&
+        !inv.isLibraryItem(target.item) &&
+        !inv.isItemInMarketplaceListings(target.item) &&
+        !target.item.isLink &&
+        target.item.canOwnerTransfer
+    ) {
+        if (caps.canCopy) {
+            SafeListItem(
+                headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_copy_to_marketplace)) },
+                leadingContent = { Icon(LinkpointIcons.Inventory.Package, contentDescription = null) },
+                modifier = Modifier
+                    .themedEnabledState(canMutate)
+                    .testTag("inventory_sheet_copy_to_marketplace"),
+                enabled = canMutate,
+                role = Role.Button,
+                onClick = { onCopyToMarketplace(target.item, marketplaceFolderId) },
+            )
+        }
+        if (caps.canMove) {
+            SafeListItem(
+                headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_move_to_marketplace)) },
+                leadingContent = { Icon(LinkpointIcons.Inventory.FolderImport, contentDescription = null) },
+                modifier = Modifier
+                    .themedEnabledState(canMutate)
+                    .testTag("inventory_sheet_move_to_marketplace"),
+                enabled = canMutate,
+                role = Role.Button,
+                onClick = { onMoveToMarketplace(target.item, marketplaceFolderId) },
             )
         }
     }

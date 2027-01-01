@@ -604,6 +604,7 @@
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="other">%1$d개 항목을 %2$s에 붙여넣었습니다.</item>
     </plurals>
+    <string name="inventory_copied_to_marketplace_notice">\"%1$s\"을(를) 마켓플레이스 리스팅으로 복사했습니다.</string>
     <string name="inventory_dual_pane_disable_cd">이중 창 인벤토리 닫기</string>
     <string name="inventory_dual_pane_enable_cd">이중 창 인벤토리 열기</string>
     <string name="inventory_empty_filtered">현재 검색 또는 필터와 일치하는 항목이 없습니다.</string>
@@ -661,6 +662,7 @@
     <string name="inventory_marketplace_stock_synced_notice">\"%1$s\"의 재고를 동기화했습니다(재고 %2$d개).</string>
     <string name="inventory_menu_close_all_windows">모든 인벤토리 창 닫기</string>
     <string name="inventory_menu_new_window">새 인벤토리 창</string>
+    <string name="inventory_moved_to_marketplace_notice">\"%1$s\"을(를) 마켓플레이스 리스팅으로 이동했습니다.</string>
     <string name="inventory_multi_select_clear">해제</string>
     <plurals name="inventory_multi_select_count">
         <item quantity="other">선택 %1$d</item>
