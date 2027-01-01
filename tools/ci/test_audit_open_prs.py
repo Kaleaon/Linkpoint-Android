@@ -4031,7 +4031,7 @@ class DependabotAutoRebaseTest(unittest.TestCase):
         )
 
     def test_graphql_queries_and_fetch_populate_author_login_and_comment_created_at(self) -> None:
-        self.assertIn("author {\n          login\n        }", audit.OPEN_PRS_GRAPHQL_QUERY)
+        self.assertIn("author {\n          __typename\n          login\n        }", audit.OPEN_PRS_GRAPHQL_QUERY)
         self.assertIn("createdAt", audit.OPEN_PRS_GRAPHQL_QUERY)
         self.assertIn("createdAt", audit.PR_COMMENTS_PAGE_QUERY)
 
@@ -6323,10 +6323,25 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
         self.assertTrue(results[0]["closed"])
         self.assertIn(("close_pull_request", "PR_3990"), client.calls)
 
-        # Truncated file list or missing duplicate-pr label must NOT close.
+        # Truncated file list, human comment, or preserve_duplicate_state must NOT close.
         for label, overrides in (
             ("truncated_files", {"labels": (audit.LABEL_DUPLICATE_PR,), "changed_files": (), "files_complete": False}),
-            ("not_labeled_duplicate", {"labels": (), "changed_files": (), "files_complete": True}),
+            (
+                "human_comment_on_zero_diff",
+                {
+                    "labels": (),
+                    "changed_files": (),
+                    "files_complete": True,
+                    "comments": (
+                        audit.ExistingComment(
+                            database_id=9910,
+                            author_login="Kaleaon",
+                            author_type="User",
+                            body="Keeping this open for follow-up.",
+                        ),
+                    ),
+                },
+            ),
             ("preserve_duplicate_state_no_siblings", {"labels": (audit.LABEL_DUPLICATE_PR,), "changed_files": (), "files_complete": True}),
         ):
             with self.subTest(case=label):
@@ -10403,6 +10418,660 @@ class LocalCommitReuseAndQueueTelemetryTests(unittest.TestCase):
         )
         self.assertIn("`dynamic/dependency-graph/auto-submission`: 350", summary_md)
         self.assertIn("`dynamic/github-code-scanning/codeql`: 125", summary_md)
+
+
+class GraphQLBotTypingAndDiffVerifiedDuplicateClosureTest(unittest.TestCase):
+    def test_graphql_queries_request_author_typename_and_fetch_parses_bot_vs_user(self) -> None:
+        for query_name, query_text in (
+            ("OPEN_PRS_GRAPHQL_QUERY", audit.OPEN_PRS_GRAPHQL_QUERY),
+            ("PR_THREADS_PAGE_QUERY", audit.PR_THREADS_PAGE_QUERY),
+            ("PR_COMMENTS_PAGE_QUERY", audit.PR_COMMENTS_PAGE_QUERY),
+            ("PR_LATEST_REVIEWS_PAGE_QUERY", audit.PR_LATEST_REVIEWS_PAGE_QUERY),
+        ):
+            with self.subTest(query=query_name):
+                self.assertIn("__typename", query_text)
+                self.assertIn("login", query_text)
+
+        class FakeGraphQLBotClient(audit.GitHubClient):
+            def __init__(self, pr_nodes: list[dict[str, Any]]) -> None:
+                super().__init__(repo="Kaleaon/Linkpoint-Android", token="test-token")
+                self._pr_nodes = pr_nodes
+
+            def graphql(self, query: str, variables: dict[str, Any]) -> dict[str, Any]:
+                if query == audit.OPEN_PRS_GRAPHQL_QUERY:
+                    return {
+                        "repository": {
+                            "pullRequests": {
+                                "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                "nodes": self._pr_nodes,
+                            }
+                        }
+                    }
+                raise AssertionError(f"Unexpected GraphQL query: {query}")
+
+        def _make_node(
+            number: int,
+            *,
+            comments_nodes: list[dict[str, Any]],
+            reviews_nodes: list[dict[str, Any]],
+            threads_nodes: list[dict[str, Any]],
+            comments_has_next: bool = False,
+        ) -> dict[str, Any]:
+            return {
+                "id": f"PR_{number}",
+                "number": number,
+                "title": f"Test PR #{number}",
+                "url": f"https://github.com/Kaleaon/Linkpoint-Android/pull/{number}",
+                "updatedAt": "2026-12-31T10:00:00Z",
+                "author": {"__typename": "Bot", "login": "google-labs-stitch"},
+                "isDraft": False,
+                "isCrossRepository": False,
+                "mergeable": "MERGEABLE",
+                "mergeStateStatus": "CLEAN",
+                "reviewDecision": "",
+                "baseRefName": "main",
+                "baseRefOid": "1" * 40,
+                "headRefName": f"stitch/sample-fix-jm1-00000000-0000-0000-0000-{number:012d}",
+                "headRefOid": "2" * 40,
+                "autoMergeRequest": None,
+                "mergeQueueEntry": None,
+                "labels": {"nodes": []},
+                "files": {
+                    "pageInfo": {"hasNextPage": False, "endCursor": None},
+                    "nodes": [{"path": "app/src/main/kotlin/Sample.kt"}],
+                },
+                "reviewThreads": {
+                    "pageInfo": {"hasNextPage": False, "endCursor": None},
+                    "nodes": threads_nodes,
+                },
+                "latestReviews": {
+                    "pageInfo": {"hasNextPage": False, "endCursor": None},
+                    "nodes": reviews_nodes,
+                },
+                "comments": {
+                    "pageInfo": {"hasNextPage": comments_has_next, "endCursor": None},
+                    "nodes": comments_nodes,
+                },
+                "commits": {
+                    "nodes": [
+                        {
+                            "commit": {
+                                "oid": "2" * 40,
+                                "committedDate": "2026-12-31T10:00:00Z",
+                                "statusCheckRollup": {
+                                    "contexts": {
+                                        "pageInfo": {"hasNextPage": False, "endCursor": None},
+                                        "nodes": [],
+                                    }
+                                },
+                            }
+                        }
+                    ]
+                },
+            }
+
+        bot_only_node = _make_node(
+            8685,
+            comments_nodes=[
+                {
+                    "id": "IC_1",
+                    "databaseId": 101,
+                    "body": "CodeRabbit summary",
+                    "createdAt": "2026-12-31T10:01:00Z",
+                    "author": {"__typename": "Bot", "login": "coderabbitai"},
+                },
+                {
+                    "id": "IC_2",
+                    "databaseId": 102,
+                    "body": "Revyl report",
+                    "createdAt": "2026-12-31T10:02:00Z",
+                    "author": {"__typename": "Bot", "login": "revyl"},
+                },
+                {
+                    "id": "IC_3",
+                    "databaseId": 103,
+                    "body": "Stitch note",
+                    "createdAt": "2026-12-31T10:03:00Z",
+                    "author": {"__typename": "Bot", "login": "google-labs-stitch"},
+                },
+                {
+                    "id": "IC_4",
+                    "databaseId": 104,
+                    "body": "Custom bot app",
+                    "createdAt": "2026-12-31T10:04:00Z",
+                    "author": {"__typename": "Bot", "login": "some-future-ci-app"},
+                },
+            ],
+            reviews_nodes=[
+                {"state": "COMMENTED", "author": {"__typename": "Bot", "login": "coderabbitai"}},
+                {"state": "COMMENTED", "author": {"__typename": "Bot", "login": "revyl"}},
+            ],
+            threads_nodes=[
+                {
+                    "isResolved": True,
+                    "isOutdated": False,
+                    "comments": {
+                        "pageInfo": {"hasNextPage": False},
+                        "nodes": [
+                            {"author": {"__typename": "Bot", "login": "coderabbitai"}},
+                        ],
+                    },
+                }
+            ],
+        )
+        human_thread_node = _make_node(
+            8696,
+            comments_nodes=[
+                {
+                    "id": "IC_5",
+                    "databaseId": 105,
+                    "body": "CodeRabbit summary",
+                    "createdAt": "2026-12-31T10:01:00Z",
+                    "author": {"__typename": "Bot", "login": "coderabbitai"},
+                },
+            ],
+            reviews_nodes=[],
+            threads_nodes=[
+                {
+                    "isResolved": False,
+                    "isOutdated": False,
+                    "comments": {
+                        "pageInfo": {"hasNextPage": False},
+                        "nodes": [
+                            {"author": {"__typename": "Bot", "login": "coderabbitai"}},
+                            {"author": {"__typename": "User", "login": "Kaleaon"}},
+                        ],
+                    },
+                }
+            ],
+        )
+        truncated_thread_comments_node = _make_node(
+            8697,
+            comments_nodes=[],
+            reviews_nodes=[],
+            threads_nodes=[
+                {
+                    "isResolved": True,
+                    "isOutdated": False,
+                    "comments": {
+                        "pageInfo": {"hasNextPage": True},
+                        "nodes": [
+                            {"author": {"__typename": "Bot", "login": "coderabbitai"}},
+                        ],
+                    },
+                }
+            ],
+        )
+
+        client = FakeGraphQLBotClient(
+            [bot_only_node, human_thread_node, truncated_thread_comments_node]
+        )
+        prs = {pr.number: pr for pr in client.fetch_open_pull_requests("main", skip_compare=True)}
+
+        self.assertEqual(prs[8685].author_type, "Bot")
+        self.assertEqual(prs[8685].comments[0].author_type, "Bot")
+        self.assertEqual(prs[8685].latest_reviews[0].author_type, "Bot")
+        self.assertEqual(prs[8685].review_thread_comments[0].author_type, "Bot")
+        self.assertFalse(audit.has_human_review_or_comment(prs[8685]))
+
+        self.assertTrue(audit.has_human_review_or_comment(prs[8696]))
+        self.assertFalse(prs[8697].review_thread_comments_complete)
+        self.assertTrue(audit.has_human_review_or_comment(prs[8697]))
+
+    def test_bot_author_detection_covers_typename_bot_and_known_bot_logins(self) -> None:
+        self.assertTrue(audit._is_automated_bot_login("coderabbitai", author_type="Bot"))
+        self.assertTrue(audit._is_automated_bot_login("revyl", author_type="Bot"))
+        self.assertTrue(audit._is_automated_bot_login("google-labs-stitch", author_type="Bot"))
+        self.assertTrue(audit._is_automated_bot_login("unknown-bot-app", author_type="Bot"))
+        # Known bot logins without [bot] suffix also recognized even when author_type is empty.
+        self.assertTrue(audit._is_automated_bot_login("coderabbitai"))
+        self.assertTrue(audit._is_automated_bot_login("revyl"))
+        self.assertTrue(audit._is_automated_bot_login("google-labs-stitch"))
+        # Human accounts and empty/ghost authors fail closed.
+        self.assertFalse(audit._is_automated_bot_login("Kaleaon", author_type="User"))
+        self.assertFalse(audit._is_automated_bot_login("reviewer1", author_type="User"))
+        self.assertFalse(audit._is_automated_bot_login("", author_type=""))
+        self.assertFalse(audit._is_automated_bot_login("", author_type="User"))
+
+    def test_unlabeled_zero_diff_pr_auto_closes_unless_human_comment_draft_or_opt_out(self) -> None:
+        bot_comments = (
+            audit.ExistingComment(
+                database_id=1,
+                author_login="coderabbitai",
+                author_type="Bot",
+                body="Automated review summary",
+            ),
+            audit.ExistingComment(
+                database_id=2,
+                author_login="revyl",
+                author_type="Bot",
+                body="Revyl checks",
+            ),
+            audit.ExistingComment(
+                database_id=3,
+                author_login="google-labs-stitch",
+                author_type="Bot",
+                body="Created by Stitch",
+            ),
+        )
+        unlabeled_zero_diff = make_pr(
+            number=8689,
+            node_id="PR_8689",
+            labels=(),
+            changed_files=(),
+            files_complete=True,
+            comments=bot_comments,
+            latest_reviews=(
+                audit.PullRequestReview(
+                    author_login="coderabbitai",
+                    author_type="Bot",
+                    state="COMMENTED",
+                ),
+            ),
+        )
+        client = RecordingClient()
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=[unlabeled_zero_diff],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+        )
+        self.assertTrue(results[0]["should_close"])
+        self.assertTrue(results[0]["closed"])
+        self.assertIn("0 changed files", results[0]["close_reason"] or "")
+        self.assertIn(("close_pull_request", "PR_8689"), client.calls)
+
+        # Guards that must spare unlabeled zero-diff PRs.
+        spared_cases = (
+            ("draft_zero_diff", {"is_draft": True}),
+            ("opt_out_label", {"labels": ("keep-open",)}),
+            (
+                "human_comment",
+                {
+                    "comments": (
+                        *bot_comments,
+                        audit.ExistingComment(
+                            database_id=4,
+                            author_login="Kaleaon",
+                            author_type="User",
+                            body="Wait, checking why this became empty.",
+                        ),
+                    )
+                },
+            ),
+            (
+                "human_approval",
+                {
+                    "review_decision": "APPROVED",
+                    "latest_reviews": (
+                        audit.PullRequestReview(
+                            author_login="Kaleaon",
+                            author_type="User",
+                            state="APPROVED",
+                        ),
+                    ),
+                },
+            ),
+            ("truncated_comments", {"comments_complete": False}),
+        )
+        for case_name, overrides in spared_cases:
+            with self.subTest(case=case_name):
+                pr_kwargs: dict[str, Any] = {
+                    "number": 8690,
+                    "node_id": "PR_8690",
+                    "labels": (),
+                    "changed_files": (),
+                    "files_complete": True,
+                }
+                pr_kwargs.update(overrides)
+                pr_spared = make_pr(**pr_kwargs)
+                c_spared = RecordingClient()
+                res_spared = audit.audit_pull_requests(
+                    client=c_spared,
+                    pull_requests=[pr_spared],
+                    required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+                    merge_method="MERGE",
+                )
+                self.assertFalse(res_spared[0]["should_close"], msg=f"unexpected close for {case_name}")
+                self.assertNotIn(("close_pull_request", "PR_8690"), c_spared.calls)
+
+    def test_compare_pr_diffs_and_fetch_pull_request_file_patches(self) -> None:
+        patch_a = "@@ -10,3 +10,4 @@\n line1\n+addedA\n line2\n"
+        patch_b = "@@ -20,3 +20,4 @@\n line3\n+addedB\n line4\n"
+        patch_a_shifted = "@@ -18,3 +18,4 @@\n line1\n+addedA\n line2\n"
+        patch_a_plus_extra = (
+            "@@ -10,3 +10,4 @@\n line1\n+addedA\n line2\n"
+            "@@ -50,2 +51,3 @@\n tail\n+extraCanon\n"
+        )
+        patch_a_unique_dup = "@@ -10,3 +10,4 @@\n line1\n+addedUniqueToDup\n line2\n"
+
+        # 1. Byte-identical
+        identical = audit.compare_pr_diffs(
+            {"app/A.kt": patch_a, "app/B.kt": patch_b},
+            {"app/A.kt": patch_a, "app/B.kt": patch_b},
+        )
+        self.assertTrue(identical.verified)
+        self.assertTrue(identical.is_byte_identical)
+        self.assertTrue(identical.is_strict_subset)
+
+        # 2. Strict file-and-hunk subset with shifted line numbers
+        subset = audit.compare_pr_diffs(
+            {"app/A.kt": patch_a_shifted},
+            {"app/A.kt": patch_a_plus_extra, "app/B.kt": patch_b},
+        )
+        self.assertTrue(subset.verified)
+        self.assertFalse(subset.is_byte_identical)
+        self.assertTrue(subset.is_strict_subset)
+
+        # 3. Unique file in duplicate
+        unique_file = audit.compare_pr_diffs(
+            {"app/A.kt": patch_a, "app/UniqueTest.kt": patch_b},
+            {"app/A.kt": patch_a},
+        )
+        self.assertTrue(unique_file.verified)
+        self.assertFalse(unique_file.is_strict_subset)
+        self.assertEqual(unique_file.unique_files, ("app/UniqueTest.kt",))
+
+        # 4. Unique hunk in overlapping file
+        unique_hunk = audit.compare_pr_diffs(
+            {"app/A.kt": patch_a_unique_dup},
+            {"app/A.kt": patch_a},
+        )
+        self.assertTrue(unique_hunk.verified)
+        self.assertFalse(unique_hunk.is_strict_subset)
+        self.assertEqual(unique_hunk.files_with_unique_hunks, ("app/A.kt",))
+
+        # 5. Missing patches fail closed
+        unverified = audit.compare_pr_diffs(None, {"app/A.kt": patch_a})
+        self.assertFalse(unverified.verified)
+        self.assertFalse(unverified.is_strict_subset)
+
+        # 6. GitHubClient.fetch_pull_request_file_patches happy path & fail-closed on missing patch
+        gh = audit.GitHubClient(repo="Kaleaon/Linkpoint-Android", token="tok")
+        gh._request_json = lambda method, url, payload=None: [  # type: ignore[method-assign]
+            {"filename": "app/A.kt", "patch": patch_a},
+            {"filename": "app/B.kt", "patch": patch_b},
+        ]
+        self.assertEqual(
+            gh.fetch_pull_request_file_patches(8637),
+            {"app/A.kt": patch_a, "app/B.kt": patch_b},
+        )
+        gh._request_json = lambda method, url, payload=None: [  # type: ignore[method-assign]
+            {"filename": "app/icon.png", "status": "modified"},  # binary file without patch
+        ]
+        self.assertIsNone(gh.fetch_pull_request_file_patches(8638))
+
+    def test_high_jaccard_duplicate_closes_only_when_diff_verified_and_spares_unique_test_files(
+        self,
+    ) -> None:
+        class PatchRecordingClient(RecordingClient):
+            def __init__(self, patches_by_pr: dict[int, dict[str, str] | None]) -> None:
+                super().__init__()
+                self._patches_by_pr = patches_by_pr
+
+            def fetch_pull_request_file_patches(self, pr_number: int) -> dict[str, str] | None:
+                return self._patches_by_pr.get(pr_number)
+
+        patch_1 = "@@ -1,2 +1,3 @@\n a\n+fix1\n b\n"
+        patch_2 = "@@ -1,2 +1,3 @@\n c\n+fix2\n d\n"
+        patch_2_extra = "@@ -1,2 +1,3 @@\n c\n+fix2\n d\n@@ -20,2 +21,3 @@\n e\n+extra\n f\n"
+        patch_2_unique = "@@ -1,2 +1,3 @@\n c\n+differentFix\n d\n"
+
+        # Case 1: High Jaccard (1.0) with different title & branch slug, byte-identical diff -> closes!
+        canon = make_pr(
+            number=8625,
+            node_id="PR_8625",
+            title="Fix inventory sorting order",
+            head_ref_name="stitch/inventory-sorting-order-jm0-11111111-2222-3333-4444-555555555555",
+            changed_files=("app/A.kt", "app/B.kt"),
+            mergeable="MERGEABLE",
+            merge_state_status="CLEAN",
+        )
+        dup_high_jaccard = make_pr(
+            number=8685,
+            node_id="PR_8685",
+            title="Stabilize inventory sort comparator",
+            head_ref_name="stitch/stabilize-inventory-sort-jm1-aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee",
+            changed_files=("app/A.kt", "app/B.kt"),
+            mergeable="MERGEABLE",
+            comments=(
+                audit.ExistingComment(
+                    database_id=10,
+                    author_login="coderabbitai",
+                    author_type="Bot",
+                    body="CodeRabbit summary",
+                ),
+                audit.ExistingComment(
+                    database_id=11,
+                    author_login="revyl",
+                    author_type="Bot",
+                    body="Revyl summary",
+                ),
+                audit.ExistingComment(
+                    database_id=12,
+                    author_login="google-labs-stitch",
+                    author_type="Bot",
+                    body="Stitch summary",
+                ),
+            ),
+        )
+        client_identical = PatchRecordingClient(
+            {
+                8625: {"app/A.kt": patch_1, "app/B.kt": patch_2},
+                8685: {"app/A.kt": patch_1, "app/B.kt": patch_2},
+            }
+        )
+        res_identical = audit.audit_pull_requests(
+            client=client_identical,
+            pull_requests=[canon, dup_high_jaccard],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            close_automated_duplicates=True,
+        )
+        by_num = {r["number"]: r for r in res_identical}
+        self.assertTrue(by_num[8685]["should_close"])
+        self.assertTrue(by_num[8685]["closed"])
+        self.assertIn("byte-identical diff", by_num[8685]["close_reason"] or "")
+        self.assertIn(("close_pull_request", "PR_8685"), client_identical.calls)
+
+        # Case 2: High Jaccard strict hunk subset -> closes!
+        client_subset = PatchRecordingClient(
+            {
+                8625: {"app/A.kt": patch_1, "app/B.kt": patch_2_extra},
+                8685: {"app/A.kt": patch_1, "app/B.kt": patch_2},
+            }
+        )
+        res_subset = audit.audit_pull_requests(
+            client=client_subset,
+            pull_requests=[canon, dup_high_jaccard],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            close_automated_duplicates=True,
+        )
+        by_num_subset = {r["number"]: r for r in res_subset}
+        self.assertTrue(by_num_subset[8685]["should_close"])
+        self.assertIn("strict file-and-hunk subset", by_num_subset[8685]["close_reason"] or "")
+
+        # Case 3: Duplicate with unique hunk in overlapping file -> SPARED & commented for salvage!
+        client_unique_hunk = PatchRecordingClient(
+            {
+                8625: {"app/A.kt": patch_1, "app/B.kt": patch_2},
+                8685: {"app/A.kt": patch_1, "app/B.kt": patch_2_unique},
+            }
+        )
+        res_unique_hunk = audit.audit_pull_requests(
+            client=client_unique_hunk,
+            pull_requests=[canon, dup_high_jaccard],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            close_automated_duplicates=True,
+        )
+        by_num_hunk = {r["number"]: r for r in res_unique_hunk}
+        self.assertFalse(by_num_hunk[8685]["should_close"])
+        self.assertIn(audit.LABEL_DUPLICATE_PR, by_num_hunk[8685]["desired_labels"])
+        self.assertEqual(by_num_hunk[8685]["unique_files_to_preserve"], ["app/B.kt"])
+        self.assertNotIn(("close_pull_request", "PR_8685"), client_unique_hunk.calls)
+        created_comments = [
+            c[2] for c in client_unique_hunk.calls if c[0] == "create_comment" and c[1] == 8685
+        ]
+        self.assertEqual(len(created_comments), 1)
+        self.assertIn("Unique files to preserve (manual salvage required)", created_comments[0])
+        self.assertIn("`app/B.kt`", created_comments[0])
+
+        # Case 4: Duplicate with unique test file (even with matching branch slug & title!) -> SPARED!
+        dup_unique_test = make_pr(
+            number=8688,
+            node_id="PR_8688",
+            title="Fix inventory sorting order",
+            head_ref_name="stitch/inventory-sorting-order-jm1-bbbbbbbb-cccc-dddd-eeee-ffffffffffff",
+            changed_files=("app/A.kt", "app/B.kt", "app/src/test/kotlin/InventorySortRegressionTest.kt"),
+            mergeable="MERGEABLE",
+        )
+        client_unique_test = PatchRecordingClient(
+            {
+                8625: {"app/A.kt": patch_1, "app/B.kt": patch_2},
+                8688: {
+                    "app/A.kt": patch_1,
+                    "app/B.kt": patch_2,
+                    "app/src/test/kotlin/InventorySortRegressionTest.kt": patch_1,
+                },
+            }
+        )
+        res_unique_test = audit.audit_pull_requests(
+            client=client_unique_test,
+            pull_requests=[canon, dup_unique_test],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            close_automated_duplicates=True,
+        )
+        by_num_test = {r["number"]: r for r in res_unique_test}
+        self.assertFalse(by_num_test[8688]["should_close"])
+        self.assertIn(audit.LABEL_DUPLICATE_PR, by_num_test[8688]["desired_labels"])
+        self.assertEqual(
+            by_num_test[8688]["unique_files_to_preserve"],
+            ["app/src/test/kotlin/InventorySortRegressionTest.kt"],
+        )
+        self.assertNotIn(("close_pull_request", "PR_8688"), client_unique_test.calls)
+        test_comments = [
+            c[2] for c in client_unique_test.calls if c[0] == "create_comment" and c[1] == 8688
+        ]
+        self.assertEqual(len(test_comments), 1)
+        self.assertIn("`app/src/test/kotlin/InventorySortRegressionTest.kt`", test_comments[0])
+
+    def test_dry_run_acceptance_scenario_reports_exact_closures_and_spared_prs(self) -> None:
+        class PatchRecordingClient(RecordingClient):
+            def __init__(self, patches_by_pr: dict[int, dict[str, str] | None]) -> None:
+                super().__init__()
+                self._patches_by_pr = patches_by_pr
+
+            def fetch_pull_request_file_patches(self, pr_number: int) -> dict[str, str] | None:
+                return self._patches_by_pr.get(pr_number)
+
+        bot_comments = (
+            audit.ExistingComment(database_id=1, author_login="coderabbitai", author_type="Bot", body="CR"),
+            audit.ExistingComment(database_id=2, author_login="revyl", author_type="Bot", body="Revyl"),
+            audit.ExistingComment(database_id=3, author_login="google-labs-stitch", author_type="Bot", body="Stitch"),
+        )
+        patch_x = "@@ -1,2 +1,3 @@\n x\n+y\n z\n"
+        patch_y = "@@ -5,2 +5,3 @@\n p\n+q\n r\n"
+
+        # Unlabeled zero-diff PRs: #8689, #8695, #8702 -> safe auto-closures
+        pr_8689 = make_pr(number=8689, node_id="PR_8689", title="Old PR A", changed_files=(), comments=bot_comments)
+        pr_8695 = make_pr(number=8695, node_id="PR_8695", title="Old PR B", changed_files=(), comments=bot_comments)
+        pr_8702 = make_pr(number=8702, node_id="PR_8702", title="Old PR C", changed_files=(), comments=bot_comments)
+
+        # Canonical PR #8625 + byte-identical duplicates #8637 and #8685 -> safe auto-closures
+        pr_8625 = make_pr(
+            number=8625,
+            node_id="PR_8625",
+            title="Fix packet decode",
+            head_ref_name="stitch/fix-packet-decode-jm0-11111111-2222-3333-4444-555555555555",
+            changed_files=("core/Packet.kt", "core/Decoder.kt"),
+            mergeable="MERGEABLE",
+            merge_state_status="CLEAN",
+        )
+        pr_8637 = make_pr(
+            number=8637,
+            node_id="PR_8637",
+            title="Fix packet decode",
+            head_ref_name="stitch/fix-packet-decode-jm1-aaaaaaaa-bbbb-cccc-dddd-111111111111",
+            changed_files=("core/Packet.kt", "core/Decoder.kt"),
+            comments=bot_comments,
+        )
+        pr_8685 = make_pr(
+            number=8685,
+            node_id="PR_8685",
+            title="Harden packet decoder",
+            head_ref_name="stitch/harden-packet-decoder-jm1-aaaaaaaa-bbbb-cccc-dddd-222222222222",
+            changed_files=("core/Packet.kt", "core/Decoder.kt"),
+            comments=bot_comments,
+        )
+
+        # Spared PRs: #8688 (unique test file), #8641 (unique functional file), #8696 (human comment)
+        pr_8688 = make_pr(
+            number=8688,
+            node_id="PR_8688",
+            title="Fix packet decode",
+            head_ref_name="stitch/fix-packet-decode-jm1-aaaaaaaa-bbbb-cccc-dddd-333333333333",
+            changed_files=("core/Packet.kt", "core/Decoder.kt", "core/PacketTest.kt"),
+            comments=bot_comments,
+        )
+        pr_8641 = make_pr(
+            number=8641,
+            node_id="PR_8641",
+            title="Fix packet decode",
+            head_ref_name="stitch/fix-packet-decode-jm1-aaaaaaaa-bbbb-cccc-dddd-444444444444",
+            changed_files=("core/Packet.kt", "core/Decoder.kt", "core/ExtraValidator.kt"),
+            comments=bot_comments,
+        )
+        pr_8696 = make_pr(
+            number=8696,
+            node_id="PR_8696",
+            title="Old PR with human discussion",
+            changed_files=(),
+            comments=(
+                *bot_comments,
+                audit.ExistingComment(
+                    database_id=4,
+                    author_login="Kaleaon",
+                    author_type="User",
+                    body="Please leave open while I inspect.",
+                ),
+            ),
+        )
+
+        client = PatchRecordingClient(
+            {
+                8625: {"core/Packet.kt": patch_x, "core/Decoder.kt": patch_y},
+                8637: {"core/Packet.kt": patch_x, "core/Decoder.kt": patch_y},
+                8685: {"core/Packet.kt": patch_x, "core/Decoder.kt": patch_y},
+                8688: {"core/Packet.kt": patch_x, "core/Decoder.kt": patch_y, "core/PacketTest.kt": patch_x},
+                8641: {"core/Packet.kt": patch_x, "core/Decoder.kt": patch_y, "core/ExtraValidator.kt": patch_x},
+            }
+        )
+        results = audit.audit_pull_requests(
+            client=client,
+            pull_requests=[pr_8625, pr_8637, pr_8641, pr_8685, pr_8688, pr_8689, pr_8695, pr_8696, pr_8702],
+            required_checks=audit.DEFAULT_REQUIRED_CHECKS,
+            merge_method="MERGE",
+            dry_run=True,
+            close_automated_duplicates=True,
+        )
+        by_num = {r["number"]: r for r in results}
+
+        for expected_close in (8689, 8695, 8702, 8637, 8685):
+            with self.subTest(expected_close=expected_close):
+                self.assertTrue(by_num[expected_close]["should_close"])
+                self.assertFalse(by_num[expected_close]["closed"])  # dry-run never mutates
+                self.assertTrue(by_num[expected_close]["close_reason"])
+
+        for expected_spared in (8625, 8688, 8641, 8696):
+            with self.subTest(expected_spared=expected_spared):
+                self.assertFalse(by_num[expected_spared]["should_close"])
+
+        self.assertEqual(by_num[8688]["unique_files_to_preserve"], ["core/PacketTest.kt"])
+        self.assertEqual(by_num[8641]["unique_files_to_preserve"], ["core/ExtraValidator.kt"])
+        self.assertEqual(client.calls, [])
 
 
 if __name__ == "__main__":
