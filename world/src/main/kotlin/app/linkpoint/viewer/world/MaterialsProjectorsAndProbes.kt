@@ -928,6 +928,7 @@ internal fun Materials.destroyImpl() {
     avatarSkinSss?.let { optionalAndRetired.add(it) }
     avatarSkinSssMask?.let { optionalAndRetired.add(it) }
     depthOnlyMaterial?.let { optionalAndRetired.add(it) }
+    lazyParticleMaterials?.all()?.let { optionalAndRetired.addAll(it) }
     optionalAndRetired.addAll(instancedTintMaterials.values)
     optionalAndRetired.addAll(lazyProjectorMaterials.values)
     optionalAndRetired.addAll(retiredMaterials)
@@ -966,4 +967,6 @@ internal fun Materials.destroyImpl() {
     avatarSkinSssMask = null
     depthOnlyMaterial = null
     depthOnlyLoadFailed = false
+    lazyParticleMaterials = null
+    lazyParticleLoadFailed = false
 }

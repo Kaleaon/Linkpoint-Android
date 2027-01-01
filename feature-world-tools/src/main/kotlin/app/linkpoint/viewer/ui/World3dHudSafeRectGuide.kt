@@ -28,6 +28,7 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 
 const val HUD_SAFE_RECT_HALO_ALPHA: Float = 0.94f
 
@@ -104,6 +105,7 @@ fun World3dHudSafeRectGuide(
     val colors = remember(cs, extra, look.chromeFloor) {
         resolveWorld3dHudSafeRectGuideColors(cs, extra, chromeFloor = look.chromeFloor)
     }
+    val tacticalStrokes = remember(look.highContrast) { resolveTacticalStrokeTokens(look.highContrast) }
     val framePath = remember { Path() }
     Canvas(
         modifier = Modifier
@@ -121,7 +123,7 @@ fun World3dHudSafeRectGuide(
         val top = topInset.coerceAtMost(size.height - rectH)
         val right = left + rectW
         val bottom = top + rectH
-        val strokePx = 1.25.dp.toPx()
+        val strokePx = tacticalStrokes.safeRectGuide.toPx()
         val guideHaloPadPx = 2.dp.toPx()
         val dashEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 10f), 0f)
         val dashedHaloStroke = Stroke(

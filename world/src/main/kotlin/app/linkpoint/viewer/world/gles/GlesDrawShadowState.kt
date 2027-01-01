@@ -1056,3 +1056,29 @@ internal fun bindGlesShadowMaskedUniforms(
     }
     return nextBoundTex
 }
+
+internal inline fun uploadKhrUniformWithShadowState(
+    shadowState: GlesDrawShadowState,
+    slot: Int,
+    xLoc: Int,
+    rLoc: Int,
+    khr: app.linkpoint.core.scene.TextureTransform?,
+    uploadXform: (loc: Int, offsetU: Float, offsetV: Float, scaleU: Float, scaleV: Float) -> Unit,
+    uploadRot: (loc: Int, cosRot: Float, sinRot: Float) -> Unit,
+) {
+    val ou = khr?.offsetU ?: 0f
+    val ov = khr?.offsetV ?: 0f
+    val su = khr?.scaleU ?: 1f
+    val sv = khr?.scaleV ?: 1f
+    if (shadowState.shouldUploadKhrXform(slot, xLoc, ou, ov, su, sv)) {
+        uploadXform(xLoc, ou, ov, su, sv)
+    }
+    val rot = khr?.rotation ?: 0f
+    if (shadowState.shouldUploadKhrRot(slot, rLoc, rot)) {
+        if (rot != 0f) {
+            uploadRot(rLoc, cos(rot), sin(rot))
+        } else {
+            uploadRot(rLoc, 1f, 0f)
+        }
+    }
+}

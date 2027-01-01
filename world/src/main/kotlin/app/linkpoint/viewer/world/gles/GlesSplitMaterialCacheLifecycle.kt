@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.gles
 
 import app.linkpoint.viewer.MemoryBudgetProfile
+import app.linkpoint.viewer.world.shared.DiffuseTransmissionPackCache
 import app.linkpoint.viewer.world.shared.SplitClearcoatPackCache
 import app.linkpoint.viewer.world.shared.SplitSheenPackCache
 import app.linkpoint.viewer.world.shared.SplitSpecularPackCache
@@ -47,6 +48,8 @@ internal fun evictGlesSplitMaterialCachesBySourceTextureId(
     splitSheenPackCache: SplitSheenPackCache,
     splitTransmissionThicknessGpuCache: GlesSplitTransmissionThicknessCache,
     splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache,
+    diffuseTransmissionGpuCache: GlesDiffuseTransmissionCache,
+    diffuseTransmissionPackCache: DiffuseTransmissionPackCache,
 ): Int = splitSpecularGpuCache.evictBySourceTextureId(sourceId) +
     splitSpecularPackCache.evictBySourceTextureId(sourceId) +
     splitClearcoatGpuCache.evictBySourceTextureId(sourceId) +
@@ -54,7 +57,9 @@ internal fun evictGlesSplitMaterialCachesBySourceTextureId(
     splitSheenGpuCache.evictBySourceTextureId(sourceId) +
     splitSheenPackCache.evictBySourceTextureId(sourceId) +
     splitTransmissionThicknessGpuCache.evictBySourceTextureId(sourceId) +
-    splitTransmissionThicknessPackCache.evictBySourceTextureId(sourceId)
+    splitTransmissionThicknessPackCache.evictBySourceTextureId(sourceId) +
+    diffuseTransmissionGpuCache.evictBySourceTextureId(sourceId) +
+    diffuseTransmissionPackCache.evictBySourceTextureId(sourceId)
 
 internal fun evictGlesSplitMaterialLocalTextures(
     splitSpecularGpuCache: GlesSplitSpecularCache,
@@ -65,6 +70,8 @@ internal fun evictGlesSplitMaterialLocalTextures(
     splitSheenPackCache: SplitSheenPackCache,
     splitTransmissionThicknessGpuCache: GlesSplitTransmissionThicknessCache,
     splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache,
+    diffuseTransmissionGpuCache: GlesDiffuseTransmissionCache,
+    diffuseTransmissionPackCache: DiffuseTransmissionPackCache,
 ): Int = splitSpecularGpuCache.evictLocalTextures() +
     splitSpecularPackCache.evictLocalTextures() +
     splitClearcoatGpuCache.evictLocalTextures() +
@@ -72,7 +79,9 @@ internal fun evictGlesSplitMaterialLocalTextures(
     splitSheenGpuCache.evictLocalTextures() +
     splitSheenPackCache.evictLocalTextures() +
     splitTransmissionThicknessGpuCache.evictLocalTextures() +
-    splitTransmissionThicknessPackCache.evictLocalTextures()
+    splitTransmissionThicknessPackCache.evictLocalTextures() +
+    diffuseTransmissionGpuCache.evictLocalTextures() +
+    diffuseTransmissionPackCache.evictLocalTextures()
 
 internal fun evictGlesSplitMaterialCachesOnTextureDestroy(
     textureId: UUID,
@@ -85,6 +94,8 @@ internal fun evictGlesSplitMaterialCachesOnTextureDestroy(
     splitSheenPackCache: SplitSheenPackCache,
     splitTransmissionThicknessGpuCache: GlesSplitTransmissionThicknessCache,
     splitTransmissionThicknessPackCache: SplitTransmissionThicknessPackCache,
+    diffuseTransmissionGpuCache: GlesDiffuseTransmissionCache,
+    diffuseTransmissionPackCache: DiffuseTransmissionPackCache,
 ): Int {
     if (replacementGlId != null && replacementGlId != 0) return 0
     return evictGlesSplitMaterialCachesBySourceTextureId(
@@ -97,6 +108,8 @@ internal fun evictGlesSplitMaterialCachesOnTextureDestroy(
         splitSheenPackCache = splitSheenPackCache,
         splitTransmissionThicknessGpuCache = splitTransmissionThicknessGpuCache,
         splitTransmissionThicknessPackCache = splitTransmissionThicknessPackCache,
+        diffuseTransmissionGpuCache = diffuseTransmissionGpuCache,
+        diffuseTransmissionPackCache = diffuseTransmissionPackCache,
     )
 }
 

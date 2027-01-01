@@ -153,6 +153,7 @@ internal fun resolveStringResChunk7(name: String): Int = when (name) {
     "offline_grid_pfs_recovery_available" -> R.string.offline_grid_pfs_recovery_available
     "offline_grid_pfs_save_btn" -> R.string.offline_grid_pfs_save_btn
     "offline_outbox_action_cancel" -> R.string.offline_outbox_action_cancel
+    "offline_outbox_build_allow_in_place_updates_label" -> R.string.offline_outbox_build_allow_in_place_updates_label
     "offline_outbox_build_upload_assets_label" -> R.string.offline_outbox_build_upload_assets_label
     "offline_outbox_empty_content" -> R.string.offline_outbox_empty_content
     "offline_outbox_encryption_unavailable" -> R.string.offline_outbox_encryption_unavailable
