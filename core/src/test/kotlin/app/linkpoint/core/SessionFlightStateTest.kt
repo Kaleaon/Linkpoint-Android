@@ -3120,4 +3120,83 @@ class SessionFlightStateTest {
             }
         }
     }
+
+    @Test
+    fun alwaysFlyAfterTeleportEngagesOnLocalTeleportRespectsRlvaSilentlyAndReconcilesNoFlyParcels() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val nowMs = AtomicLong(10_000L)
+            val s = createTestViewerSession(
+                noHttp,
+                sc,
+                clock = { nowMs.get() },
+                monotonicClock = { nowMs.get() },
+            )
+            val notices = mutableListOf<ViewerNotice>()
+            val noticeCollector = sc.launch { s.notices.collect { notices += it } }
+            try {
+                s.setAlwaysFlyAfterTeleport(true)
+                s.connect(login(sim.socket.localPort, sim.agent))
+                // Initial login must NOT auto-fly even when alwaysFlyAfterTeleport is enabled.
+                assertFalse("Initial login must not engage flight", s.isFlying.value)
+                assertFalse("Initial login locomotion.isFlying must remain false", s.locomotion.value.isFlying)
+
+                // 1. Local teleport engages flight and emits AgentControl.FLY in AgentUpdate.
+                sim.agentUpdates.clear()
+                val tpLocal1 = WireWriter()
+                    .uuid(sim.agent)
+                    .u32(0)
+                    .vec3(140f, 140f, 25f)
+                    .vec3(1f, 0f, 0f)
+                    .u32(0)
+                sim.inject(Outgoing(Msg.TeleportLocal, tpLocal1.toByteArray(), reliable = true))
+                val _ = s.isFlying.awaitState(what = "isFlying true after TeleportLocal") { it }
+                assertTrue("locomotion.isFlying must be true after TeleportLocal", s.locomotion.value.isFlying)
+                val flyFlags = sim.awaitState(what = "AgentUpdate with FLY after TeleportLocal") { f ->
+                    f.agentUpdates.map(::controlFlagsOf).firstOrNull { (it and AgentControl.FLY) != 0L }
+                }
+                assertTrue("AgentControl.FLY must be set on local teleport arrival", (flyFlags and AgentControl.FLY) != 0L)
+
+                // 2. No-fly parcel reconciliation: within grace window, grounded AvatarAnimation is ignored;
+                // after FLY_TRANSITION_GRACE_MS elapses, simulator AvatarAnimation clears flight cleanly.
+                val standUuid = UUID.fromString("2408fe9e-df1d-1d7d-f4ff-1384fa7b350f")
+                sim.inject(avatarAnimationPacket(sim.agent, standUuid))
+                delay(80)
+                assertTrue("Flight must remain active during FLY_TRANSITION_GRACE_MS", s.isFlying.value)
+
+                nowMs.addAndGet(FLY_TRANSITION_GRACE_MS + 100L)
+                sim.inject(avatarAnimationPacket(sim.agent, standUuid))
+                val _ = s.isFlying.awaitState(what = "isFlying false after grace window on no-fly parcel") { !it }
+                assertFalse("No-fly parcel reconciliation must clear isFlying", s.isFlying.value)
+
+                // 3. RLVa @fly=n skips flight silently on TeleportLocal without emitting an Error notice.
+                notices.clear()
+                s.setRlvaEnabled(true)
+                sim.inject(rlvaOwnerSayPacket("RLVa Relay", UUID.randomUUID(), sim.agent, "@fly=n"))
+                val _ = s.rlvaRestrictions.awaitState(what = "RLVa @fly=n active") { !s.rlva.canFly() }
+                assertFalse(s.rlva.canFly())
+
+                val tpLocal2 = WireWriter()
+                    .uuid(sim.agent)
+                    .u32(0)
+                    .vec3(150f, 150f, 25f)
+                    .vec3(1f, 0f, 0f)
+                    .u32(0)
+                sim.inject(Outgoing(Msg.TeleportLocal, tpLocal2.toByteArray(), reliable = true))
+                val _ = s.agentPosition.awaitState(what = "position updated to (150, 150, 25)") {
+                    it != null && kotlin.math.abs(it.x - 150f) < 0.5f
+                }
+                delay(80)
+                assertFalse("RLVa @fly=n must prevent auto-fly on TeleportLocal", s.isFlying.value)
+                assertTrue(
+                    "RLVa @fly=n auto-fly skip must be silent (no Error notice)",
+                    notices.none { it is ViewerNotice.Error },
+                )
+            } finally {
+                noticeCollector.cancel()
+                s.logout()
+                sc.cancel()
+            }
+        }
+    }
 }

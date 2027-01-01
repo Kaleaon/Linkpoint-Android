@@ -206,6 +206,7 @@ internal suspend fun ViewerSession.teardown(
         _isSeated.value = false
         _isGroundSitting.value = false
         _isFlying.value = false
+        pendingFlyAfterTeleportArrival = false
         _alwaysRun.value = false
         _parcelAllowsFly.value = true
         resetCombatStateInternal(clearLog = true)
