@@ -2448,6 +2448,9 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">当前设备分级、温控保护或省电模式正在禁用化身次级 PBR 贴图。</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">动态分辨率缩放需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">动态天空基于图像的照明（IBL）需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
+    <string name="settings_graphics_backend_gpu_skinning_summary_gles">通过 OpenGL ES 3.0+ 骨骼调色板在 GPU 上对绑定化身与 Animesh 进行蒙皮</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">此 GPU 驱动程序或软件渲染器不支持（已回退至 CPU 顶点蒙皮）</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">硬件骨骼蒙皮需要 OpenGL ES 3.0+（在 OpenGL ES 2.0 上使用 CPU 回退）</string>
     <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 已启用 · 动态分辨率、聚光投影、天空 IBL、FXAA 和后期特效需要 ES 3.0+；4x MSAA 仍可使用</string>
     <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 已启用 · 可使用 FXAA 和 4x MSAA；TAA 需要 Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">方向 CSM + 接触阴影 + 聚光投影</string>
@@ -2459,6 +2462,7 @@
     <string name="settings_graphics_backend_sun_moon_summary_filament">4 级联 PCF 方向太阳/月亮阴影贴图</string>
     <string name="settings_graphics_backend_sun_moon_summary_gles">OpenGL ES 3.0 上的单贴图 PCF 方向太阳/月亮阴影</string>
     <string name="settings_graphics_badge_constrained_tier">受限档位</string>
+    <string name="settings_graphics_badge_cpu_fallback">CPU 回退</string>
     <string name="settings_graphics_badge_filament_only">仅限 Filament</string>
     <string name="settings_graphics_badge_governor_balanced">调控器：均衡</string>
     <string name="settings_graphics_badge_governor_conserve">调控器：节能</string>

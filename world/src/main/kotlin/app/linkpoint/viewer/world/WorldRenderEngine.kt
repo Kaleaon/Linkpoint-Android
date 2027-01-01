@@ -62,6 +62,9 @@ private val DefaultInactiveGizmoState: StateFlow<ProjectedGizmoState> =
 private val DefaultStudioLightThermalCapState: StateFlow<Boolean> =
     MutableStateFlow(false).asStateFlow()
 
+private val DefaultGpuSkinningSupportedState: StateFlow<Boolean> =
+    MutableStateFlow(true).asStateFlow()
+
 private val DefaultLiveDofFocusDistanceState: StateFlow<Float> =
     MutableStateFlow(CinematicLookSettings.DEFAULT.dofFocusDistanceMeters).asStateFlow()
 
@@ -399,6 +402,14 @@ interface WorldRenderEngine :
      */
     val studioLightThermalCapActive: StateFlow<Boolean>
         get() = DefaultStudioLightThermalCapState
+
+    /**
+     * Live runtime support for hardware GPU bone skinning on the active renderer and driver.
+     * Emits `false` when the active context falls back to CPU vertex skinning (e.g. OpenGL ES
+     * 2.0, unsupported ES 3.x uniform limits, or software OpenGL ES renderers).
+     */
+    val gpuSkinningSupportedState: StateFlow<Boolean>
+        get() = DefaultGpuSkinningSupportedState
 
     /**
      * Live resolved Depth of Field focus distance in meters (tracking the active camera target in

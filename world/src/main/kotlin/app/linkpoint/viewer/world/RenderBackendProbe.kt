@@ -983,6 +983,10 @@ object RenderBackendProbe {
                 vulkanCapability = vulkanCapability,
             )
         }
+        val softwareGlRenderer = isFxaaUnsupportedSoftwareGlRenderer(
+            gpuRenderer = vulkanCapability.gpuRenderer,
+            deviceModel = vulkanCapability.deviceModel,
+        )
         // Unknown version (glesMajor <= 0, probe failure) is below-floor too:
         // never attempt Filament on an unverified GLES version.
         if (requested == RenderEngineBackend.FILAMENT && glesMajor < FILAMENT_MIN_GLES_MAJOR) {
@@ -997,6 +1001,7 @@ object RenderBackendProbe {
                 requestedFilamentApi = filamentApiPreference,
                 activeFilamentApi = FilamentBackendApi.OPENGL_ES,
                 vulkanCapability = vulkanCapability,
+                gpuSkinningSupported = false,
             )
         }
         if (requested != RenderEngineBackend.FILAMENT) {
@@ -1011,6 +1016,7 @@ object RenderBackendProbe {
                 requestedFilamentApi = filamentApiPreference,
                 activeFilamentApi = FilamentBackendApi.OPENGL_ES,
                 vulkanCapability = vulkanCapability,
+                gpuSkinningSupported = glesMajor !in 1..2 && !softwareGlRenderer,
             )
         }
 
@@ -1027,6 +1033,7 @@ object RenderBackendProbe {
                 requestedFilamentApi = filamentApiPreference,
                 activeFilamentApi = FilamentBackendApi.OPENGL_ES,
                 vulkanCapability = vulkanCapability,
+                gpuSkinningSupported = !softwareGlRenderer,
             )
 
             FilamentGraphicsApi.AUTO -> {
@@ -1079,6 +1086,7 @@ object RenderBackendProbe {
                         activeFilamentApi = FilamentBackendApi.OPENGL_ES,
                         vulkanCapability = vulkanCapability,
                         autoSelectionReason = selectionReason,
+                        gpuSkinningSupported = !softwareGlRenderer,
                     )
                 } else {
                     RenderBackendStatus(
@@ -1093,6 +1101,7 @@ object RenderBackendProbe {
                         activeFilamentApi = if (eligibleAutoVulkan) FilamentBackendApi.VULKAN else FilamentBackendApi.OPENGL_ES,
                         vulkanCapability = vulkanCapability,
                         autoSelectionReason = autoDowngradeReason,
+                        gpuSkinningSupported = eligibleAutoVulkan || !softwareGlRenderer,
                     )
                 }
             }
@@ -1126,6 +1135,7 @@ object RenderBackendProbe {
                         requestedFilamentApi = filamentApiPreference,
                         activeFilamentApi = FilamentBackendApi.OPENGL_ES,
                         vulkanCapability = vulkanCapability,
+                        gpuSkinningSupported = !softwareGlRenderer,
                     )
                 }
             }
@@ -1321,6 +1331,7 @@ object RenderBackendProbe {
                 detectedGlesMajor = if (incoming.detectedGlesMajor > 0) incoming.detectedGlesMajor else current.detectedGlesMajor,
                 detectedGlesMinor = if (incoming.detectedGlesMajor > 0) incoming.detectedGlesMinor else current.detectedGlesMinor,
                 vulkanCapability = nextCapability,
+                gpuSkinningSupported = incoming.gpuSkinningSupported,
             )
         }
         return incoming
@@ -1354,9 +1365,10 @@ object RenderBackendProbe {
                 detectedGlesMajor = if (glesMajor > 0) glesMajor else current.detectedGlesMajor,
                 detectedGlesMinor = if (glesMajor > 0) glesMinor else current.detectedGlesMinor,
                 vulkanCapability = vulkanCapability,
+                gpuSkinningSupported = current.gpuSkinningSupported && glesMajor !in 1..2,
             )
         }
-        return evaluatePreFlight(
+        val refreshed = evaluatePreFlight(
             requested = requestedBackend,
             glesMajor = glesMajor,
             glesMinor = glesMinor,
@@ -1364,7 +1376,18 @@ object RenderBackendProbe {
             vulkanCapability = vulkanCapability,
             vulkanRuntimeFallbackActive = vulkanRuntimeFallbackActive,
             vulkanRuntimeFallbackLatch = vulkanRuntimeFallbackLatch,
-        ).copy(noticeDismissed = current.noticeDismissed)
+        )
+        val sameActivePipeline =
+            refreshed.activeBackend == current.activeBackend &&
+                refreshed.activeFilamentApi == current.activeFilamentApi
+        return refreshed.copy(
+            noticeDismissed = current.noticeDismissed,
+            gpuSkinningSupported = if (sameActivePipeline) {
+                current.gpuSkinningSupported && refreshed.gpuSkinningSupported
+            } else {
+                refreshed.gpuSkinningSupported
+            },
+        )
     }
 
     /**
@@ -1479,7 +1502,7 @@ object RenderBackendProbe {
                     vulkanCapability = vulkanCapability,
                 )
             } ?: preFlight.copy(activeFilamentApi = filament.activeFilamentApi)
-            filament to resolvedStatus
+            filament to resolvedStatus.copy(gpuSkinningSupported = filament.gpuSkinningSupported)
         } catch (t: Throwable) {
             Log.e(TAG, "Filament initialization failed; falling back to OpenGL ES", t)
             val fallbackStatus = buildInitFailureFallback(
