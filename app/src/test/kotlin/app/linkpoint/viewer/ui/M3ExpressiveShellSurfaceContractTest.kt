@@ -17,6 +17,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -26,6 +27,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
@@ -222,6 +224,116 @@ class M3ExpressiveShellSurfaceContractTest {
             "Normal-contrast scrollable M3ExpressiveShell dock must not carry a border modifier",
             hasBorderModifierInSubtree(dockNode.layoutInfo),
         )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun scrollableBottomDockOverflowGutterMatchesSurfaceContainerHighInLtr() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-night")
+        assertScrollableDockOverflowGutterBlendsWithDock(
+            layoutDirection = LayoutDirection.Ltr,
+            highContrast = false,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun scrollableBottomDockOverflowGutterMatchesSurfaceContainerHighInRtl() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-night")
+        assertScrollableDockOverflowGutterBlendsWithDock(
+            layoutDirection = LayoutDirection.Rtl,
+            highContrast = false,
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun highContrastScrollableBottomDockOverflowGutterMatchesSurfaceContainerHighInRtl() {
+        RuntimeEnvironment.setQualifiers("w360dp-h800dp-night")
+        assertScrollableDockOverflowGutterBlendsWithDock(
+            layoutDirection = LayoutDirection.Rtl,
+            highContrast = true,
+        )
+    }
+
+    private fun assertScrollableDockOverflowGutterBlendsWithDock(
+        layoutDirection: LayoutDirection,
+        highContrast: Boolean,
+    ) {
+        val palette = Palettes.byKey("material_design_dark")
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var rootView: View? = null
+        var observedScheme: ColorScheme? = null
+
+        composeRule.setContent {
+            rootView = LocalView.current
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                LocalLayoutDirection provides layoutDirection,
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = LayoutPacks.M3_EXPRESSIVE,
+                    highContrastOverride = highContrast,
+                ) {
+                    observedScheme = MaterialTheme.colorScheme
+                    val snackState = remember { SnackbarHostState() }
+                    val shellState = ShellChromeState(
+                        title = "Settings",
+                        subtitle = "Material 3 Expressive",
+                        balance = "L$ 0",
+                        isWide = false,
+                        snack = snackState,
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.MORE,
+                        onSelectDestination = {},
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                        packGeometry = LpLayoutModel.geometryFor("m3_expressive"),
+                    )
+                    M3ExpressiveShell(state = shellState) {
+                        Box(modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val dockBounds = composeRule.onNodeWithTag("shell_m3_expressive_dock").assertIsDisplayed().getBoundsInRoot()
+        val overflowBounds = composeRule.onNodeWithTag("adaptive_nav_overflow_start").assertIsDisplayed().getBoundsInRoot()
+        if (layoutDirection == LayoutDirection.Ltr) {
+            assertTrue(
+                "Expected LTR start overflow gutter to align with left edge of dock: overflow=$overflowBounds dock=$dockBounds",
+                overflowBounds.left <= dockBounds.left + 2.dp,
+            )
+        } else {
+            assertTrue(
+                "Expected RTL start overflow gutter to align with right edge of dock: overflow=$overflowBounds dock=$dockBounds",
+                overflowBounds.right >= dockBounds.right - 2.dp,
+            )
+        }
+
+        val cs = checkNotNull(observedScheme)
+        val dockBitmap = captureNodeBitmap(checkNotNull(rootView), "shell_m3_expressive_dock")
+        val gutterX = if (layoutDirection == LayoutDirection.Ltr) 2 else dockBitmap.width - 3
+        val gutterPixel = dockBitmap.pixelColor(gutterX, 4)
+        assertColorClose(
+            message = "Scrollable M3ExpressiveShell dock overflow gutter ($layoutDirection, highContrast=$highContrast) must blend with cs.surfaceContainerHigh",
+            expected = cs.surfaceContainerHigh,
+            actual = gutterPixel,
+        )
+        if (cs.surfaceContainerHigh != cs.surface) {
+            assertColorsDiffer(
+                message = "Scrollable M3ExpressiveShell dock overflow gutter ($layoutDirection, highContrast=$highContrast) must not fall back to darker cs.surface",
+                first = gutterPixel,
+                second = cs.surface,
+            )
+        }
     }
 
     @Test

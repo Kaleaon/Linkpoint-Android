@@ -804,6 +804,14 @@ internal fun Main(
 
     val performUiAudio = rememberUiAudioPerformer()
     val currentPerformUiAudio by rememberUpdatedState(performUiAudio)
+    val openDockedPane: (SplitCockpitPane) -> Unit = { pane ->
+        val sound = resolveOpenDockedPaneSound(zenMode, splitCockpitEnabled, splitPaneTab, pane)
+        zenMode = false
+        splitCockpitEnabled = true
+        splitPaneTab = pane
+        splitCockpitFocusNonce++
+        currentPerformUiAudio(sound)
+    }
 
     // movableContentOf moves the live WorldScreen (and its active 3D WorldRenderEngine) seamlessly
     // across all 12 destination swaps, split-cockpit toggles, layout packs, and rotations!
@@ -858,19 +866,7 @@ internal fun Main(
                         isDesktopFloatersActive = isDesktopFloatersActive,
                         desktopFloaterFocused = desktopFloaterFocused && isDesktopFloatersActive,
                         desktopModalOverlayOpen = desktopModalOverlayOpen && isDesktopFloatersActive,
-                        onOpenDockedPane = { pane ->
-                            val sound = resolveOpenDockedPaneSound(
-                                wasZenMode = zenMode,
-                                wasSplitCockpitEnabled = splitCockpitEnabled,
-                                currentPane = splitPaneTab,
-                                targetPane = pane,
-                            )
-                            zenMode = false
-                            splitCockpitEnabled = true
-                            splitPaneTab = pane
-                            splitCockpitFocusNonce++
-                            currentPerformUiAudio(sound)
-                        },
+                        onOpenDockedPane = openDockedPane,
                         onOpenDesktopFloater = openDesktopFloater,
                         onToggleDesktopFloater = { floaterId ->
                             if (desktopMoreModalOpen) {
@@ -1167,6 +1163,7 @@ internal fun Main(
                     onDismissDesktopMoreModal = dismissDesktopMoreModal,
                     onReturnFocusToViewport = returnFocusToViewport,
                     onSelectSplitPaneTab = { splitPaneTab = it },
+                    onOpenDockedPane = openDockedPane,
                     onSetSplitCockpitEnabled = { splitCockpitEnabled = it },
                     onSetDestination = { destination = it },
                     onSetReturnDestination = { returnDestination = it },
