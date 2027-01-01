@@ -121,6 +121,7 @@ private data class PendingConflict(
 fun ControlsSettingsScreen(host: ViewerHost) {
     val config by host.worldInput.config.collectAsStateWithLifecycle()
     val doubleTapLandAction by host.doubleTapLandAction.collectAsStateWithLifecycle()
+    val alwaysFlyAfterTeleport by host.alwaysFlyAfterTeleport.collectAsStateWithLifecycle()
     val worldMapDoubleTapTeleport by host.worldMapDoubleTapTeleport.collectAsStateWithLifecycle()
     val gamepads by host.worldInput.connectedGamepads.collectAsStateWithLifecycle()
     val gamepadLive by host.worldInput.gamepadLive.collectAsStateWithLifecycle()
@@ -327,6 +328,23 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                         modifier = Modifier
                             .semantics(mergeDescendants = true) { stateDescription = if (config.automaticFly) onOffState.first else onOffState.second }
                             .testTag("controls_automatic_fly_toggle"),
+                    )
+
+                    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+                    ThemedSwitchRow(
+                        title = stringResource(FeatureSettingsR.string.settings_controls_always_fly_after_teleport_title),
+                        summary = stringResource(FeatureSettingsR.string.settings_controls_always_fly_after_teleport_summary),
+                        checked = alwaysFlyAfterTeleport,
+                        onCheckedChange = { host.setAlwaysFlyAfterTeleport(it) },
+                        leadingContent = {
+                            Icon(LinkpointIcons.Avatar.Fly, contentDescription = null, tint = cs.primary)
+                        },
+                        modifier = Modifier
+                            .semantics(mergeDescendants = true) {
+                                stateDescription = if (alwaysFlyAfterTeleport) onOffState.first else onOffState.second
+                            }
+                            .testTag("controls_always_fly_after_teleport_toggle"),
                     )
 
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -884,6 +902,20 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 .testTag("controls_capture_bind_esc"),
                             variant = ThemedButtonVariant.OUTLINED,
                         ) { Text(stringResource(FeatureSettingsR.string.settings_controls_settings_bind_esc)) }
+                        ThemedButton(
+                            onClick = {
+                                applyCapturedKeyboardChord(
+                                    activeCapture,
+                                    KeyChord(KeyEvent.KEYCODE_ESCAPE, shift = true),
+                                )
+                            },
+                            modifier =
+                            Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .onFocusChanged { trackButtonFocus("bind_shift_esc", it.isFocused) }
+                                .testTag("controls_capture_bind_shift_esc"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) { Text(stringResource(FeatureSettingsR.string.settings_controls_settings_bind_shift_esc)) }
                         ThemedButton(
                             onClick = { applyCapturedKeyboardChord(activeCapture, KeyChord(KeyEvent.KEYCODE_TAB)) },
                             modifier =

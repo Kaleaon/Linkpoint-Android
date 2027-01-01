@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.GraphicsPreset
 import com.github.takahirom.roborazzi.ExperimentalRoborazziApi
+import com.github.takahirom.roborazzi.RoborazziOptions
 import com.github.takahirom.roborazzi.roborazziSystemPropertyOutputDirectory
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -215,6 +216,7 @@ class LcarsVisualSnapshotTest {
         fontScale: Float? = null,
         postureKind: DevicePostureKind = DevicePostureKind.FLAT,
         layoutDirection: LayoutDirection? = null,
+        roborazziOptions: RoborazziOptions? = null,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
         val configName = VisualSnapshotTestSupport.invariantConfigNameForSnapshot(fileName)
@@ -226,6 +228,7 @@ class LcarsVisualSnapshotTest {
             fontScale = fontScale,
             postureKind = postureKind,
             layoutDirection = layoutDirection,
+            roborazziOptions = roborazziOptions,
         )
     }
 
@@ -636,7 +639,10 @@ class LcarsVisualSnapshotTest {
                 }
             }
         }
-        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE)
+        captureRootSnapshot(
+            fileName = LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE,
+            roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
+        )
     }
 
     @Test
@@ -903,6 +909,7 @@ class LcarsVisualSnapshotTest {
             fileName = LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_WORKSPACE_RTL_SCALED,
             fontScale = 1.5f,
             layoutDirection = LayoutDirection.Rtl,
+            roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
         )
     }
 
@@ -1009,7 +1016,10 @@ class LcarsVisualSnapshotTest {
         composeRule.setContent {
             LcarsDesktopFloaterSnapshotFixture(fontScale = 1.0f, layoutDirection = LayoutDirection.Ltr)
         }
-        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER)
+        captureRootSnapshot(
+            fileName = LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER,
+            roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
+        )
     }
 
     @Test
@@ -1019,7 +1029,10 @@ class LcarsVisualSnapshotTest {
         composeRule.setContent {
             LcarsDesktopFloaterSnapshotFixture(fontScale = 1.5f, layoutDirection = LayoutDirection.Ltr)
         }
-        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_150)
+        captureRootSnapshot(
+            fileName = LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_150,
+            roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
+        )
     }
 
     @Test
@@ -1029,7 +1042,10 @@ class LcarsVisualSnapshotTest {
         composeRule.setContent {
             LcarsDesktopFloaterSnapshotFixture(fontScale = 2.0f, layoutDirection = LayoutDirection.Ltr)
         }
-        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_200)
+        captureRootSnapshot(
+            fileName = LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_FONT_SCALE_200,
+            roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
+        )
     }
 
     @Test
@@ -1039,7 +1055,10 @@ class LcarsVisualSnapshotTest {
         composeRule.setContent {
             LcarsDesktopFloaterSnapshotFixture(fontScale = 1.0f, layoutDirection = LayoutDirection.Rtl)
         }
-        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_RTL)
+        captureRootSnapshot(
+            fileName = LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_FLOATER_RTL,
+            roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
+        )
     }
 
     @Test
@@ -1119,7 +1138,10 @@ class LcarsVisualSnapshotTest {
         composeRule.setContent {
             LcarsDesktopCameraHudSnapshotFixture(highContrast = false)
         }
-        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD)
+        captureRootSnapshot(
+            fileName = LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD,
+            roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
+        )
     }
 
     @Test
@@ -1129,6 +1151,9 @@ class LcarsVisualSnapshotTest {
         composeRule.setContent {
             LcarsDesktopCameraHudSnapshotFixture(highContrast = true)
         }
-        captureRootSnapshot(LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD_HIGH_CONTRAST)
+        captureRootSnapshot(
+            fileName = LcarsVisualSnapshotSpec.SNAPSHOT_TABLET_TNG_DESKTOP_CAMERA_HUD_HIGH_CONTRAST,
+            roborazziOptions = VisualSnapshotTestSupport.DESKTOP_SNAPSHOT_OPTIONS,
+        )
     }
 }

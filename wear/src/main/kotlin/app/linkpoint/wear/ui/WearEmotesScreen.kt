@@ -91,12 +91,11 @@ internal fun WearEmotesScreen(
 
         if (!isConnected) {
             item {
-                Text(
-                    text = stringResource(R.string.wear_status_disconnected_hint),
-                    color = palette.textSecondary,
-                    textAlign = TextAlign.Center,
+                WearOfflineBanner(
+                    transformation = SurfaceTransformation(transformationSpec),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
                         .testTag(WearCompanionTestTags.EMOTES_OFFLINE_TEXT),
                 )
             }

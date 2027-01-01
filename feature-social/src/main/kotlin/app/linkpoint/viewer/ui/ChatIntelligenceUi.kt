@@ -744,9 +744,7 @@ private fun PausedAiThreadsSection(
     if (confirmClearAll && optedOutThreads.size > 1) {
         ThemedAlertDialog(
             onDismissRequest = { confirmClearAll = false },
-            title = {
-                Text(text = stringResource(FeatureSocialR.string.settings_chat_ai_clear_optouts_dialog_title))
-            },
+            title = stringResource(FeatureSocialR.string.settings_chat_ai_clear_optouts_dialog_title),
             text = {
                 Text(
                     text = pluralStringResource(

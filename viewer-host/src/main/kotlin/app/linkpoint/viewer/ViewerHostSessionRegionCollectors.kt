@@ -26,6 +26,7 @@ import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.tools.WorldMapRoutePlanner
 import app.linkpoint.viewer.data.autoAcceptFriendTpForAccount
 import app.linkpoint.viewer.data.autoAwayOnBackgroundForAccount
 import app.linkpoint.viewer.data.autoAwayTimeoutSecondsForAccount
@@ -628,6 +629,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
     hoverSyncDebouncer.observeSession(session)
     scope.launch {
         var lastRegionHandle: Long? = null
+        var lastRecordedVisitHandle: Long? = null
         session.region.collect { region ->
             val handle = region?.handle
             if (handle != null && lastRegionHandle != null && handle != lastRegionHandle) {
@@ -640,6 +642,38 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                         targetDrawDistanceMeters = drawDistanceMeters.value,
                         intervalSeconds = progressiveDrawDistanceIntervalSeconds.value,
                     )
+                }
+            }
+            if (region == null || handle == null || handle == 0L) {
+                lastRecordedVisitHandle = null
+            } else if (region.access != 254 && region.access != 255) {
+                val currentRoute = activeContiguousRoute.value
+                if (currentRoute != null) {
+                    val advanced = WorldMapRoutePlanner.advanceRouteOnRegionChange(
+                        route = currentRoute,
+                        currentGridX = region.gridX,
+                        currentGridY = region.gridY,
+                    )
+                    if (advanced !== currentRoute) {
+                        setActiveContiguousRoute(advanced)
+                    }
+                }
+                val regionName = region.name?.trim().orEmpty()
+                if (regionName.isNotEmpty() && region.gridX >= 0 && region.gridY >= 0 && handle != lastRecordedVisitHandle) {
+                    lastRecordedVisitHandle = handle
+                    val accountScope = activeAccountKey()
+                    val gx = region.gridX
+                    val gy = region.gridY
+                    val visitedAt = System.currentTimeMillis()
+                    scope.launch(Dispatchers.IO) {
+                        val _ = explorationPassportStore.recordVisit(
+                            accountScope = accountScope,
+                            gridX = gx,
+                            gridY = gy,
+                            regionName = regionName,
+                            visitedAtEpochMs = visitedAt,
+                        )
+                    }
                 }
             }
             lastRegionHandle = handle

@@ -594,9 +594,7 @@ fun RuntimePermissionRecoveryDialog(
                 contentDescription = null,
             )
         },
-        title = {
-            Text(text = stringResource(config.titleRes))
-        },
+        title = stringResource(config.titleRes),
         text = {
             Text(text = stringResource(config.bodyRes))
         },

@@ -743,6 +743,21 @@
     <string name="social_presence_vip_skip_auto_reply_summary">Ne pas envoyer de réponse automatique Occupé aux amis VIP favoris</string>
     <string name="social_presence_vip_skip_auto_reply_title">Ignorer la réponse auto Occupé pour les amis VIP</string>
     <string name="social_profile_add_pick_here">Ajouter un favori à cet endroit</string>
+    <plurals name="social_profile_age_days">
+        <item quantity="one">%1$d jour</item>
+        <item quantity="many">%1$d jours</item>
+        <item quantity="other">%1$d jours</item>
+    </plurals>
+    <plurals name="social_profile_age_months">
+        <item quantity="one">%1$d&#160;mois</item>
+        <item quantity="many">%1$d mois</item>
+        <item quantity="other">%1$d mois</item>
+    </plurals>
+    <plurals name="social_profile_age_years">
+        <item quantity="one">%1$d an</item>
+        <item quantity="many">%1$d ans</item>
+        <item quantity="other">%1$d ans</item>
+    </plurals>
     <string name="social_profile_classified_ad_default_title">Petite annonce</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Renouvellement auto"</string>
     <string name="social_profile_classified_details">Détails de l\'annonce</string>
@@ -772,6 +787,7 @@
     <string name="social_profile_error_save_pick">Impossible d\'enregistrer la sélection.</string>
     <string name="social_profile_extras_auto_renew_weekly">Renouveler automatiquement chaque semaine</string>
     <string name="social_profile_extras_born">Né à %1$s</string>
+    <string name="social_profile_extras_born_with_age">Né à %1$s (%2$s)</string>
     <string name="social_profile_extras_classified_default">Petite annonce</string>
     <string name="social_profile_extras_copy_uuid">Copier UUID</string>
     <string name="social_profile_extras_delete_classified_cd">Supprimer la petite annonce</string>
@@ -798,6 +814,9 @@
     <string name="social_profile_loading_pick_details">Chargement des détails du favori…</string>
     <string name="social_profile_new_classified_listing">Nouvelle petite annonce</string>
     <string name="social_profile_new_pick">Nouveau favori</string>
+    <string name="social_profile_payment_info_none">Aucune information de paiement enregistrée</string>
+    <string name="social_profile_payment_info_on_file">Informations de paiement enregistrées</string>
+    <string name="social_profile_payment_info_used">Informations de paiement utilisées</string>
     <string name="social_profile_pick_default_name">Mon choix</string>
     <string name="social_profile_pick_details">Détails du favori</string>
     <string name="social_profile_pick_fallback_name">Sélection</string>

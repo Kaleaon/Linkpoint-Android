@@ -715,6 +715,18 @@
     <string name="social_presence_vip_skip_auto_reply_summary">Do not send Busy auto-replies to starred VIP friends so urgent conversations continue smoothly</string>
     <string name="social_presence_vip_skip_auto_reply_title">Skip Busy auto-reply for VIP friends</string>
     <string name="social_profile_add_pick_here">Add Pick at Current Location</string>
+    <plurals name="social_profile_age_days">
+        <item quantity="one">%1$d day</item>
+        <item quantity="other">%1$d days</item>
+    </plurals>
+    <plurals name="social_profile_age_months">
+        <item quantity="one">%1$d month</item>
+        <item quantity="other">%1$d months</item>
+    </plurals>
+    <plurals name="social_profile_age_years">
+        <item quantity="one">%1$d year</item>
+        <item quantity="other">%1$d years</item>
+    </plurals>
     <string name="social_profile_classified_ad_default_title">Classified Ad</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Auto-renew"</string>
     <string name="social_profile_classified_details">Classified Details</string>
@@ -742,6 +754,7 @@
     <string name="social_profile_error_save_pick">Could not save pick.</string>
     <string name="social_profile_extras_auto_renew_weekly">Auto-renew weekly</string>
     <string name="social_profile_extras_born">Born: %1$s</string>
+    <string name="social_profile_extras_born_with_age">Born: %1$s (%2$s)</string>
     <string name="social_profile_extras_classified_default">Classified</string>
     <string name="social_profile_extras_copy_uuid">Copy UUID</string>
     <string name="social_profile_extras_delete_classified_cd">Delete classified</string>
@@ -768,6 +781,9 @@
     <string name="social_profile_loading_pick_details">Loading pick details…</string>
     <string name="social_profile_new_classified_listing">New Classified Listing</string>
     <string name="social_profile_new_pick">New Pick</string>
+    <string name="social_profile_payment_info_none">No Payment Info On File</string>
+    <string name="social_profile_payment_info_on_file">Payment Info On File</string>
+    <string name="social_profile_payment_info_used">Payment Info Used</string>
     <string name="social_profile_pick_default_name">My Pick</string>
     <string name="social_profile_pick_details">Pick Details</string>
     <string name="social_profile_pick_fallback_name">Pick</string>

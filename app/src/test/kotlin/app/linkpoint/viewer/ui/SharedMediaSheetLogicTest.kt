@@ -261,6 +261,116 @@ class SharedMediaSheetLogicTest {
     }
 
     @Test
+    fun canInteractMediaAndCanEditUrlOrNavigateEnforcePermsInteractBitmasks() {
+        val anyone = MediaEntry(
+            controls = SharedMediaLogic.CONTROLS_STANDARD,
+            permsControl = ObjectMediaPlayback.PERM_ALL,
+            permsInteract = ObjectMediaPlayback.PERM_ANYONE,
+        )
+        val ownerOnly = MediaEntry(
+            controls = SharedMediaLogic.CONTROLS_STANDARD,
+            permsControl = ObjectMediaPlayback.PERM_ALL,
+            permsInteract = ObjectMediaPlayback.PERM_OWNER,
+        )
+        val groupOnly = MediaEntry(
+            controls = SharedMediaLogic.CONTROLS_STANDARD,
+            permsControl = ObjectMediaPlayback.PERM_ALL,
+            permsInteract = ObjectMediaPlayback.PERM_GROUP,
+        )
+        val displayOnly = MediaEntry(
+            controls = SharedMediaLogic.CONTROLS_STANDARD,
+            permsControl = ObjectMediaPlayback.PERM_ALL,
+            permsInteract = 0,
+        )
+
+        assertTrue(SharedMediaLogic.canInteractMedia(anyone, isOwner = false, isGroupMember = false))
+        assertTrue(SharedMediaLogic.canEditUrlOrNavigate(anyone, isOwner = false, isGroupMember = false))
+
+        assertTrue(SharedMediaLogic.canInteractMedia(ownerOnly, isOwner = true, isGroupMember = false))
+        assertTrue(SharedMediaLogic.canEditUrlOrNavigate(ownerOnly, isOwner = true, isGroupMember = false))
+        assertFalse(SharedMediaLogic.canInteractMedia(ownerOnly, isOwner = false, isGroupMember = true))
+        assertFalse(SharedMediaLogic.canEditUrlOrNavigate(ownerOnly, isOwner = false, isGroupMember = true))
+
+        assertTrue(SharedMediaLogic.canInteractMedia(groupOnly, isOwner = false, isGroupMember = true))
+        assertTrue(SharedMediaLogic.canEditUrlOrNavigate(groupOnly, isOwner = false, isGroupMember = true))
+        assertFalse(SharedMediaLogic.canInteractMedia(groupOnly, isOwner = true, isGroupMember = false))
+        assertFalse(SharedMediaLogic.canEditUrlOrNavigate(groupOnly, isOwner = true, isGroupMember = false))
+
+        assertFalse(SharedMediaLogic.canInteractMedia(displayOnly, isOwner = true, isGroupMember = true))
+        assertTrue(SharedMediaLogic.canControlMedia(displayOnly, isOwner = true, isGroupMember = true))
+        assertFalse(SharedMediaLogic.canEditUrlOrNavigate(displayOnly, isOwner = true, isGroupMember = true))
+    }
+
+    @Test
+    fun resolveMediaFaceForOpenMediaPrefersPickedFaceThenInteractiveFaceBeforeReadOnlyFallback() {
+        val ownerOnlyFace = MediaEntry(
+            homeUrl = "https://example.com/owner",
+            permsInteract = ObjectMediaPlayback.PERM_OWNER,
+        )
+        val anyoneFace = MediaEntry(
+            homeUrl = "https://example.com/public",
+            permsInteract = ObjectMediaPlayback.PERM_ANYONE,
+        )
+        val displayOnlyFace = MediaEntry(
+            homeUrl = "https://example.com/display",
+            permsInteract = 0,
+        )
+        val mixedObj = SimObject(
+            localId = 53L,
+            fullId = UUID(2, 53),
+            mediaEntries = listOf(ownerOnlyFace, anyoneFace, null),
+        )
+
+        // Picked face with media is returned even when permsInteract denies interaction (read-only view).
+        val pickedRestricted = SharedMediaLogic.resolveMediaFaceForOpenMedia(
+            obj = mixedObj,
+            pickedFaceIndex = 0,
+            isOwner = false,
+            isGroupMember = false,
+        )
+        assertNotNull(pickedRestricted)
+        assertEquals(0, pickedRestricted!!.faceIndex)
+        assertTrue(pickedRestricted.isPickedFace)
+
+        // Non-media picked face prefers the first interactive face for the actor.
+        val fallbackForGuest = SharedMediaLogic.resolveMediaFaceForOpenMedia(
+            obj = mixedObj,
+            pickedFaceIndex = 2,
+            isOwner = false,
+            isGroupMember = false,
+        )
+        assertNotNull(fallbackForGuest)
+        assertEquals(1, fallbackForGuest!!.faceIndex)
+        assertFalse(fallbackForGuest.isPickedFace)
+
+        val fallbackForOwner = SharedMediaLogic.resolveMediaFaceForOpenMedia(
+            obj = mixedObj,
+            pickedFaceIndex = 2,
+            isOwner = true,
+            isGroupMember = false,
+        )
+        assertNotNull(fallbackForOwner)
+        assertEquals(0, fallbackForOwner!!.faceIndex)
+        assertFalse(fallbackForOwner.isPickedFace)
+
+        // When all media faces restrict interaction, falls back to the first media face in read-only mode.
+        val readOnlyObj = SimObject(
+            localId = 54L,
+            fullId = UUID(2, 54),
+            mediaEntries = listOf(null, displayOnlyFace),
+        )
+        val readOnlyFallback = SharedMediaLogic.resolveMediaFaceForOpenMedia(
+            obj = readOnlyObj,
+            pickedFaceIndex = 0,
+            isOwner = false,
+            isGroupMember = false,
+        )
+        assertNotNull(readOnlyFallback)
+        assertEquals(1, readOnlyFallback!!.faceIndex)
+        assertFalse(readOnlyFallback.isPickedFace)
+    }
+
+    @Test
     fun resolvePluginWithFallbackMapsWebVideoAudioAndHls() {
         assertEquals(
             MediaPlugin.WEB,
