@@ -6,10 +6,13 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CutCornerShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
 import androidx.compose.ui.unit.sp
@@ -351,12 +354,48 @@ object LookResolver {
             dialogSweepBodyVerticalPadding = (10.dp + density.cardPadding * 0.5f).coerceAtMost(18.dp),
             cardAccentBarWidth = 10.dp * scale,
             sweepDeskTitleBarEndPadding = 5.dp * scale,
+            sweepDeskBottomCornerDelta = 8.dp * scale,
+            floaterElbowBadgeMaxCapRadius = 24.dp * scale,
             toolHeaderHorizontalPadding = 12.dp * scale,
             toolHeaderVerticalPadding = 6.dp * scale,
             hudSurfaceBorderWidth = (1.5.dp * scale).coerceAtLeast(1.dp),
             sliderSegmentGap = 4.dp * scale,
             sliderSegmentHeight = (12.dp * scale).coerceAtMost(14.dp),
             activeTabIndicatorHeight = 3.dp,
+            desktopBarSweepHeight = 6.dp * scale,
+            desktopCameraHudSweepHeight = 4.dp * scale,
+            desktopTaskbarPillCapHeight = 24.dp * scale,
+            railMergedBadgeHeight = 20.dp * scale,
+            railMergedBadgeVerticalPadding = 2.dp * scale,
+            worldBottomBarVerticalPadding = 2.dp * scale,
+            terminatorMaxHeight = 48.dp * scale,
+            terminatorVerticalPadding = 3.dp * scale,
+            slimRailMaxWidth = (88.dp * scale).coerceAtLeast(88.dp),
+            worldRailGap = 4.dp * scale,
+            worldTopBarCompactHeight = (48.dp * scale).coerceAtLeast(density.minTouchTarget),
+            worldTopBarHeight = (50.dp * scale).coerceAtLeast(density.minTouchTarget),
+            worldBottomBarHeight = (52.dp * scale).coerceAtLeast(density.minTouchTarget),
+            compactNavActiveIndicatorWidth = 24.dp * scale,
+            compactNavTabIconSize = 18.dp * scale,
+            railBaseItemHeight = (58.dp * scale).coerceAtLeast(density.minTouchTarget),
+            railBaseSubItemHeight = (48.dp * scale).coerceAtLeast(density.minTouchTarget),
+            railSubViewExtraFixedHeight = 8.dp * scale,
+            slimRailItemHorizontalPadding = 4.dp * scale,
+            wideRailItemHorizontalPadding = 6.dp * scale,
+            slimRailIconSize = 13.dp * scale,
+            wideRailIconSize = 15.dp * scale,
+            railItemCompactVerticalPadding = 1.dp * scale,
+            railItemMediumVerticalPadding = 2.dp * scale,
+            railItemExpandedVerticalPadding = 5.dp * scale,
+            railItemMediumHeightThreshold = (54.dp * scale).coerceAtLeast(density.minTouchTarget),
+            railActiveIndicatorSlimWidth = 3.dp * scale,
+            railActiveIndicatorWideWidth = 4.dp * scale,
+            railActiveIndicatorCompactHeight = 18.dp * scale,
+            railActiveIndicatorExpandedHeight = 26.dp * scale,
+            slimRailSubViewStartIndent = 2.dp * scale,
+            subViewBadgeMinSize = 16.dp * scale,
+            subViewBadgeVerticalPadding = 1.dp * scale,
+            dualRingSeparatorWidth = (1.5.dp * scale).coerceAtLeast(1.dp),
             slimRailLabelLetterSpacing = 0.2.sp,
             labelLetterSpacing = 0.8.sp,
             headerTitleLetterSpacing = 1.2.sp,
@@ -375,6 +414,30 @@ object LookResolver {
                 bottomStart = medium,
                 topEnd = lowerEnd,
                 bottomEnd = lowerEnd,
+            ),
+            panelShape = RoundedCornerShape(
+                topStart = 24.dp * scale,
+                topEnd = 10.dp * scale,
+                bottomStart = 24.dp * scale,
+                bottomEnd = 10.dp * scale,
+            ),
+            sheetTopShape = RoundedCornerShape(
+                topStart = 24.dp * scale,
+                topEnd = 10.dp * scale,
+                bottomStart = 0.dp,
+                bottomEnd = 0.dp,
+            ),
+            sheetLeadingEdgeShape = RoundedCornerShape(
+                topStart = 24.dp * scale,
+                topEnd = 0.dp,
+                bottomEnd = 0.dp,
+                bottomStart = 10.dp * scale,
+            ),
+            inputShape = RoundedCornerShape(
+                topStart = 6.dp * scale,
+                bottomStart = 6.dp * scale,
+                topEnd = 999.dp,
+                bottomEnd = 999.dp,
             ),
         )
     }
@@ -401,64 +464,7 @@ object LookResolver {
      * (`COMPACT` < `STANDARD` < `COMFORTABLE`), keeping [ResolvedDensityTokens.minTouchTarget]
      * pinned at `>= 48.dp` across every tier.
      */
-    fun densityTokensFor(profile: DensityProfile): ResolvedDensityTokens = when (profile) {
-        DensityProfile.COMPACT -> ResolvedDensityTokens(
-            densityProfile = DensityProfile.COMPACT,
-            controlHorizontalPadding = 12.dp,
-            controlVerticalPadding = 6.dp,
-            textButtonHorizontalPadding = 6.dp,
-            menuItemHorizontalPadding = 10.dp,
-            menuItemVerticalPadding = 6.dp,
-            rowVerticalPadding = 6.dp,
-            microSpacing = 2.dp,
-            compactSpacing = 4.dp,
-            listSpacing = 6.dp,
-            screenPadding = 8.dp,
-            cardPadding = 8.dp,
-            sectionSpacing = 12.dp,
-            minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
-            hudChipHorizontalPadding = 5.dp,
-            hudChipIconGap = 3.dp,
-        )
-
-        DensityProfile.STANDARD -> ResolvedDensityTokens(
-            densityProfile = DensityProfile.STANDARD,
-            controlHorizontalPadding = 18.dp,
-            controlVerticalPadding = 10.dp,
-            textButtonHorizontalPadding = 8.dp,
-            menuItemHorizontalPadding = 14.dp,
-            menuItemVerticalPadding = 8.dp,
-            rowVerticalPadding = 10.dp,
-            microSpacing = 4.dp,
-            compactSpacing = 6.dp,
-            listSpacing = 10.dp,
-            screenPadding = 12.dp,
-            cardPadding = 12.dp,
-            sectionSpacing = 16.dp,
-            minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
-            hudChipHorizontalPadding = 6.dp,
-            hudChipIconGap = 4.dp,
-        )
-
-        DensityProfile.COMFORTABLE -> ResolvedDensityTokens(
-            densityProfile = DensityProfile.COMFORTABLE,
-            controlHorizontalPadding = 24.dp,
-            controlVerticalPadding = 12.dp,
-            textButtonHorizontalPadding = 10.dp,
-            menuItemHorizontalPadding = 18.dp,
-            menuItemVerticalPadding = 12.dp,
-            rowVerticalPadding = 14.dp,
-            microSpacing = 6.dp,
-            compactSpacing = 8.dp,
-            listSpacing = 14.dp,
-            screenPadding = 16.dp,
-            cardPadding = 16.dp,
-            sectionSpacing = 20.dp,
-            minTouchTarget = ResolvedDensityTokens.MIN_TOUCH_TARGET,
-            hudChipHorizontalPadding = 7.dp,
-            hudChipIconGap = 5.dp,
-        )
-    }
+    fun densityTokensFor(profile: DensityProfile): ResolvedDensityTokens = GeneratedCanonicalDensityAndBevelTokens.densityTokensFor(profile)
 
     /**
      * Resolves [ResolvedDensityTokens] from [layout], preserving the Swiss Grid 8dp / 16dp / 24dp
@@ -475,10 +481,12 @@ object LookResolver {
         layout: LayoutPack,
         compactDensityEnabled: Boolean = false,
     ): ResolvedDensityTokens {
+        val compactGapMin = GeneratedCanonicalDensityAndBevelTokens.COMPACT_GAP_MIN
+        val compactGapMax = GeneratedCanonicalDensityAndBevelTokens.COMPACT_GAP_MAX
         if (compactDensityEnabled) {
             val compactBase = densityTokensFor(DensityProfile.COMPACT)
             return if (layout.densityProfile == DensityProfile.COMPACT && layout.look.gap > 0.dp) {
-                compactBase.copy(listSpacing = layout.look.gap.coerceIn(4.dp, 6.dp))
+                compactBase.copy(listSpacing = layout.look.gap.coerceIn(compactGapMin, compactGapMax))
             } else {
                 compactBase
             }
@@ -486,31 +494,31 @@ object LookResolver {
         val base = densityTokensFor(layout.densityProfile)
         return when {
             layout.navChrome == NavChrome.SWISS_GRID -> base.copy(
-                rowVerticalPadding = 16.dp,
-                microSpacing = 4.dp,
-                compactSpacing = 8.dp,
-                listSpacing = 16.dp,
-                screenPadding = 16.dp,
-                cardPadding = 16.dp,
-                sectionSpacing = 24.dp,
+                rowVerticalPadding = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.rowVerticalPadding,
+                microSpacing = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.microSpacing,
+                compactSpacing = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.compactSpacing,
+                listSpacing = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.listSpacing,
+                screenPadding = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.screenPadding,
+                cardPadding = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.cardPadding,
+                sectionSpacing = GeneratedCanonicalDensityAndBevelTokens.SwissGridOverride.sectionSpacing,
             )
 
             layout.navChrome == NavChrome.FRUTIGER_AERO -> base.copy(
-                microSpacing = 4.dp,
-                compactSpacing = 8.dp,
+                microSpacing = GeneratedCanonicalDensityAndBevelTokens.FrutigerAeroOverride.microSpacing,
+                compactSpacing = GeneratedCanonicalDensityAndBevelTokens.FrutigerAeroOverride.compactSpacing,
                 listSpacing = layout.look.gap,
                 screenPadding = layout.spacingUnit,
                 cardPadding = layout.spacingUnit,
             )
 
             layout.navChrome == NavChrome.BOTTOM_TERMINAL -> base.copy(
-                microSpacing = 3.dp,
-                compactSpacing = 6.dp,
+                microSpacing = GeneratedCanonicalDensityAndBevelTokens.BottomTerminalOverride.microSpacing,
+                compactSpacing = GeneratedCanonicalDensityAndBevelTokens.BottomTerminalOverride.compactSpacing,
                 listSpacing = layout.look.gap,
             )
 
             layout.densityProfile == DensityProfile.COMPACT && layout.look.gap > 0.dp ->
-                base.copy(listSpacing = layout.look.gap.coerceIn(4.dp, 6.dp))
+                base.copy(listSpacing = layout.look.gap.coerceIn(compactGapMin, compactGapMax))
 
             else -> base
         }
@@ -558,10 +566,16 @@ object LookResolver {
     fun cardShapeFor(layout: LayoutPack): Shape = resolveCardShape(layout)
 
     /** Resolves semantic panel shape for [layout]. */
-    fun panelShapeFor(layout: LayoutPack): Shape = resolvePanelShape(layout)
+    fun panelShapeFor(
+        layout: LayoutPack,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
+    ): Shape = resolvePanelShape(layout, lcars)
 
     /** Resolves semantic top-edge bottom-sheet shape for [layout]. */
-    fun sheetTopShapeFor(layout: LayoutPack): Shape = resolveSheetTopShape(layout)
+    fun sheetTopShapeFor(
+        layout: LayoutPack,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
+    ): Shape = resolveSheetTopShape(layout, lcars)
 
     /**
      * Trailing-edge rail geometry (`topEnd`/`bottomEnd` at [LayoutPack.cornerLarge], leading
@@ -604,10 +618,16 @@ object LookResolver {
     }
 
     /** Resolves semantic leading-edge side-sheet shape for [layout]. */
-    fun sheetLeadingEdgeShapeFor(layout: LayoutPack): Shape = resolveSheetLeadingEdgeShape(layout)
+    fun sheetLeadingEdgeShapeFor(
+        layout: LayoutPack,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
+    ): Shape = resolveSheetLeadingEdgeShape(layout, lcars)
 
     /** Resolves semantic input field shape for [layout]. */
-    fun inputShapeFor(layout: LayoutPack): Shape = resolveInputShape(layout)
+    fun inputShapeFor(
+        layout: LayoutPack,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
+    ): Shape = resolveInputShape(layout, lcars)
 
     /** Resolves semantic progress track shape for [layout]. */
     fun trackShapeFor(layout: LayoutPack): Shape = resolveTrackShape(layout)
@@ -626,6 +646,40 @@ object LookResolver {
         extra = extra,
         highContrast = highContrast,
     )
+
+    /** Resolves complete [ScreenHeaderStyle] tokens from [LayoutLook.head] and [LayoutLook.card]. */
+    fun resolveScreenHeaderStyle(
+        layout: LayoutPack,
+        colorScheme: ColorScheme,
+        typography: Typography,
+        accentColor: Color = colorScheme.primary,
+        extra: LinkpointColors? = null,
+        highContrast: Boolean = false,
+    ): ScreenHeaderStyle = app.linkpoint.viewer.theme.resolveScreenHeaderStyle(
+        layout = layout,
+        colorScheme = colorScheme,
+        typography = typography,
+        accentColor = accentColor,
+        extra = extra,
+        highContrast = highContrast,
+    )
+
+    /** Resolves shared [HeadStyle] divider treatment for screen and tool panel headers. */
+    fun resolveHeadStyleDivider(layout: LayoutPack): ScreenHeaderDividerStyle = app.linkpoint.viewer.theme.resolveHeadStyleDivider(layout)
+
+    /** Resolves shared [HeadStyle] title typography for screen and tool panel headers. */
+    fun resolveHeadStyleTitleTypography(
+        layout: LayoutPack,
+        typography: Typography,
+        lcarsSweepTitleLetterSpacing: TextUnit = 1.6.sp,
+    ): TextStyle = app.linkpoint.viewer.theme.resolveHeadStyleTitleTypography(
+        layout = layout,
+        typography = typography,
+        lcarsSweepTitleLetterSpacing = lcarsSweepTitleLetterSpacing,
+    )
+
+    /** Resolves shared [HeadStyle] title casing transform for screen and tool panel headers. */
+    fun resolveHeadStyleTitleCasing(layout: LayoutPack): ScreenHeaderCasing = app.linkpoint.viewer.theme.resolveHeadStyleTitleCasing(layout)
 
     /** Resolves semantic switch/toggle track shape for [layout]. */
     fun controlTrackShapeFor(layout: LayoutPack): Shape = resolveControlTrackShape(layout)
@@ -1014,6 +1068,7 @@ object LookResolver {
         paletteOverlayOpacity: Float = 0f,
         paletteOverlayBlendMode: String? = null,
         highContrast: Boolean = false,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
     ): ResolvedFloaterChrome = resolveFloaterChromeInternal(
         layout = layout,
         colorScheme = colorScheme,
@@ -1026,6 +1081,7 @@ object LookResolver {
         paletteOverlayOpacity = paletteOverlayOpacity,
         paletteOverlayBlendMode = paletteOverlayBlendMode,
         highContrast = highContrast,
+        lcars = lcars,
     )
 
     private val DAYLIGHT_FALLBACK_WINDOW_SHADOW: DesktopShadowSpec = DesktopShadowSpec(
@@ -1167,6 +1223,7 @@ object LookResolver {
         } else {
             null
         }
+        val lcarsTokens = lcarsTokensFor(layout)
         val floaterChromeStates = ResolvedFloaterChromeStates(
             activeExpanded = resolveFloaterChrome(
                 layout = layout,
@@ -1180,6 +1237,7 @@ object LookResolver {
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
                 highContrast = highContrast,
+                lcars = lcarsTokens,
             ),
             activeShaded = resolveFloaterChrome(
                 layout = layout,
@@ -1193,6 +1251,7 @@ object LookResolver {
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
                 highContrast = highContrast,
+                lcars = lcarsTokens,
             ),
             inactiveExpanded = resolveFloaterChrome(
                 layout = layout,
@@ -1206,6 +1265,7 @@ object LookResolver {
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
                 highContrast = highContrast,
+                lcars = lcarsTokens,
             ),
             inactiveShaded = resolveFloaterChrome(
                 layout = layout,
@@ -1219,15 +1279,15 @@ object LookResolver {
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
                 highContrast = highContrast,
+                lcars = lcarsTokens,
             ),
         )
         val look = layout.look
-        val lcarsTokens = lcarsTokensFor(layout)
         val cardShape = cardShapeFor(layout)
-        val panelShape = panelShapeFor(layout)
+        val panelShape = panelShapeFor(layout, lcarsTokens)
         val buttonShape = buttonShapeFor(layout)
         val badgeShape = badgeShapeFor(layout)
-        val inputShape = inputShapeFor(layout)
+        val inputShape = inputShapeFor(layout, lcarsTokens)
         val surfaceTokens = resolveSurfaceAndBorderTokens(
             layout = layout,
             look = look,
@@ -1257,6 +1317,7 @@ object LookResolver {
         val glossHighlight = surfaceTokens.glossHighlight
         val glossCardSurface = surfaceTokens.glossCardSurface
         val frostedCardEnvelope = surfaceTokens.frostedCardEnvelope
+        val aquaPorcelainCardEnvelope = surfaceTokens.aquaPorcelainCardEnvelope
         val cardContentColor = surfaceTokens.cardContentColor
         val rawBorderColor = surfaceTokens.rawBorderColor
         val cardBorder = surfaceTokens.cardBorder
@@ -1711,6 +1772,7 @@ object LookResolver {
             floaterChromeStates = floaterChromeStates,
             glossCardSurface = glossCardSurface,
             frostedCardEnvelope = frostedCardEnvelope,
+            aquaPorcelainCardEnvelope = aquaPorcelainCardEnvelope,
             macAquaPinstripeForeground = macAquaPinstripeForeground,
             macAquaPinstripeSecondaryForeground = macAquaPinstripeSecondaryForeground,
         )

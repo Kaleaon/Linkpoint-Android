@@ -87,9 +87,7 @@ class SoundFetcher(
     override fun isReady(soundId: UUID) = peek(soundId) != null
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    override fun request(soundId: UUID) {
-        val _ = requestEntry(soundId, forceRetry = false)
-    }
+    override fun request(soundId: UUID): Boolean = requestEntry(soundId, forceRetry = false) != null
 
     /**
      * Fetches and returns [Sound] (with parsed [OggInfo] duration metadata), awaiting any in-flight download.

@@ -60,6 +60,7 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -987,28 +988,34 @@ private fun AppearanceLayerChipsSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(FeatureInventoryR.string.settings_outfits_appearance_layers_header),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurfaceVariant,
-            )
-            Text(
-                text =
-                pluralStringResource(
-                    FeatureInventoryR.plurals.settings_outfits_appearance_layers_active_count,
-                    slotLayers.size,
-                    slotLayers.size,
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
+        ThemedAdaptiveKeyValueRow(
+            modifier = Modifier.padding(horizontal = 2.dp),
+            labelWeight = 0.6f,
+            valueWeight = 0.4f,
+            rowVerticalAlignment = Alignment.CenterVertically,
+            label = { labelModifier ->
+                Text(
+                    text = stringResource(FeatureInventoryR.string.settings_outfits_appearance_layers_header),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurfaceVariant,
+                    modifier = labelModifier,
+                )
+            },
+            value = { valueModifier ->
+                Text(
+                    text =
+                    pluralStringResource(
+                        FeatureInventoryR.plurals.settings_outfits_appearance_layers_active_count,
+                        slotLayers.size,
+                        slotLayers.size,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = valueModifier,
+                )
+            },
+        )
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             contentPadding = PaddingValues(horizontal = 2.dp),
@@ -1339,22 +1346,27 @@ private fun AppearanceShapeHoverHeightPanel(
             showHeader = false,
             sliderModifier = Modifier.testTag("shape_hover_slider"),
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_min")),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_max")),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
+        ThemedAdaptiveKeyValueRow(
+            labelWeight = 0.5f,
+            valueWeight = 0.5f,
+            rowVerticalAlignment = Alignment.CenterVertically,
+            label = { labelModifier ->
+                Text(
+                    text = stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_min")),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = labelModifier,
+                )
+            },
+            value = { valueModifier ->
+                Text(
+                    text = stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_max")),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = valueModifier,
+                )
+            },
+        )
         AdaptiveActionButtonGroup(
             horizontalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
             verticalAlignment = Alignment.CenterVertically,
@@ -1521,10 +1533,14 @@ private fun AppearanceShapeCategoryHeadingRow(
                 onClick = {
                     val itemId = wornItemId
                     val current = host.appearanceDraft.state.value
+                    val settled = current.onSliderDragFinished()
                     val previousWearable = current.activeWearableFor(WearableType.SHAPE, itemId)
                     val previousParams = current.params.copyOf()
                     val wasSlotDirty = current.isSlotDirty(WearableType.SHAPE, itemId)
+                    val previousUndoStack = settled.undoStack
+                    val previousRedoStack = settled.redoStack
                     val nextState = host.appearanceDraft.onResetNeutral(itemId)
+                    val expectedSlotRevision = nextState.slotRevisionFor(WearableType.SHAPE, itemId)
                     onStatusChanged(ctx.getString(FeatureInventoryR.string.social_outfits_status_reset_sliders))
                     onErrorCleared()
                     applyShapePreviewToScene(host = host, selfId = selfId, nextParams = nextState.params)
@@ -1532,6 +1548,7 @@ private fun AppearanceShapeCategoryHeadingRow(
                     val undoLabel = ctx.getString(ViewerResourceBridge.stringResByName("shell_undo_action"))
                     scope.launch {
                         val _ = showUndoSnackbar(snack, msg, undoLabel) {
+                            val beforeRestore = host.appearanceDraft.state.value
                             val restored =
                                 host.appearanceDraft.restoreSlotSnapshot(
                                     slot = WearableType.SHAPE,
@@ -1539,7 +1556,11 @@ private fun AppearanceShapeCategoryHeadingRow(
                                     previousParams = previousParams,
                                     wasSlotDirty = wasSlotDirty,
                                     itemId = itemId,
+                                    expectedSlotRevision = expectedSlotRevision,
+                                    previousUndoStack = previousUndoStack,
+                                    previousRedoStack = previousRedoStack,
                                 )
+                            if (restored === beforeRestore) return@showUndoSnackbar
                             onStatusChanged(ctx.getString(FeatureInventoryR.string.social_outfits_status_restored_sliders))
                             onErrorCleared()
                             applyShapePreviewToScene(host = host, selfId = selfId, nextParams = restored.params)

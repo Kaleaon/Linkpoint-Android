@@ -395,7 +395,7 @@ internal fun ViewerSession.muteEntityImpl(
     muteListSyncedFromServer = true
     applyMuteEntries(updated, persistToCache = true)
     circuit!!.send(Messages.updateMuteListEntry(agentId, sessionId, entry.id, entry.name, entry.type.code, entry.flags))
-    system("Muted ${cleanName.ifBlank { entry.id.toString() }}")
+    system(SystemChatReason.MutedTarget(cleanName.ifBlank { entry.id.toString() }))
 }
 
 /** Legacy name-only mute (`MuteType.BY_NAME`, null UUID). */
@@ -425,5 +425,5 @@ internal fun ViewerSession.unmuteEntityImpl(id: UUID, name: String = "") {
     }
     applyMuteEntries(updated, persistToCache = true)
     circuit!!.send(Messages.removeMuteListEntry(agentId, sessionId, id, wireName))
-    system("Unmuted ${wireName.ifBlank { id.toString() }}")
+    system(SystemChatReason.UnmutedTarget(wireName.ifBlank { id.toString() }))
 }

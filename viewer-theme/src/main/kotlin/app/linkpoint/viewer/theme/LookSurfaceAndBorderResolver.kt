@@ -26,6 +26,7 @@ data class ResolvedSurfaceAndBorderTokens(
     val glossHighlight: Color,
     val glossCardSurface: Color,
     val frostedCardEnvelope: List<Color>,
+    val aquaPorcelainCardEnvelope: List<Color>,
     val cardContentColor: Color,
     val rawBorderColor: Color,
     val cardBorder: BorderStroke?,
@@ -413,6 +414,16 @@ fun resolveSurfaceAndBorderTokens(
         isLightBackdrop = aquaPorcelainCardIsLight,
         specularHighlight = extra.specularHighlight,
     )
+    val aquaPorcelainCardEnvelope = if (isAquaPorcelain) {
+        ColorContrast.aquaPorcelainCompositeEnvelope(
+            base = cardContrastSurface,
+            highlight = aquaPorcelainCardHighlight,
+            shadow = colorScheme.scrim,
+            isLightBackdrop = aquaPorcelainCardIsLight,
+        )
+    } else {
+        emptyList()
+    }
     val aquaPorcelainBorderEnvelope = if (isAquaPorcelain) {
         val cardBases = buildList {
             add(cardContrastSurface.copy(alpha = 1f))
@@ -627,6 +638,7 @@ fun resolveSurfaceAndBorderTokens(
         glossHighlight = glossHighlight,
         glossCardSurface = glossCardSurface,
         frostedCardEnvelope = frostedCardEnvelope,
+        aquaPorcelainCardEnvelope = aquaPorcelainCardEnvelope,
         cardContentColor = cardContentColor,
         rawBorderColor = rawBorderColor,
         cardBorder = cardBorder,
@@ -1083,10 +1095,13 @@ fun resolveCardShape(layout: LayoutPack): Shape = when (layout.look.card) {
 }
 
 /** Resolves panel shape for floating [ThemedToolPanel] containers. */
-fun resolvePanelShape(layout: LayoutPack): Shape = when (layout.look.card) {
+fun resolvePanelShape(
+    layout: LayoutPack,
+    lcars: LcarsChromeTokens = LookResolver.lcarsTokensFor(layout),
+): Shape = when (layout.look.card) {
     CardStyle.FLAT -> RectangleShape
 
-    CardStyle.CAP -> LcarsChromeTokens.Default.panelShape
+    CardStyle.CAP -> lcars.panelShape
 
     CardStyle.CHAMFER -> resolveChamferShape(
         layout = layout,
@@ -1106,10 +1121,13 @@ fun resolvePanelShape(layout: LayoutPack): Shape = when (layout.look.card) {
 }
 
 /** Resolves pack-matched top sheet corner geometry for bottom sheets across all 21 packs. */
-fun resolveSheetTopShape(layout: LayoutPack): Shape = when (layout.look.card) {
+fun resolveSheetTopShape(
+    layout: LayoutPack,
+    lcars: LcarsChromeTokens = LookResolver.lcarsTokensFor(layout),
+): Shape = when (layout.look.card) {
     CardStyle.FLAT -> RectangleShape
 
-    CardStyle.CAP -> LcarsChromeTokens.Default.sheetTopShape
+    CardStyle.CAP -> lcars.sheetTopShape
 
     CardStyle.CHAMFER -> resolveTopEdgeChamferShape(layout.chamferMode)
 
@@ -1159,10 +1177,13 @@ fun resolveSheetTopShape(layout: LayoutPack): Shape = when (layout.look.card) {
 }
 
 /** Resolves leading-edge sheet corner geometry (`topStart`/`bottomStart` shaped, trailing flat) for trailing side sheets. */
-fun resolveSheetLeadingEdgeShape(layout: LayoutPack): Shape = when (layout.look.card) {
+fun resolveSheetLeadingEdgeShape(
+    layout: LayoutPack,
+    lcars: LcarsChromeTokens = LookResolver.lcarsTokensFor(layout),
+): Shape = when (layout.look.card) {
     CardStyle.FLAT -> RectangleShape
 
-    CardStyle.CAP -> LcarsChromeTokens.Default.sheetLeadingEdgeShape
+    CardStyle.CAP -> lcars.sheetLeadingEdgeShape
 
     CardStyle.CHAMFER -> resolveLeadingEdgeChamferShape(layout.chamferMode)
 
@@ -1215,10 +1236,13 @@ fun resolveSheetLeadingEdgeShape(layout: LayoutPack): Shape = when (layout.look.
 fun resolveSheetChamferDragHandleShape(resolvedLook: ResolvedLook): CutCornerShape = resolveMicroChromeChamferShape(resolvedLook.chamferMode)
 
 /** Resolves input field shape modeled on `look.js` and the Stitch LCARS mockup. */
-fun resolveInputShape(layout: LayoutPack): Shape = when (layout.look.card) {
+fun resolveInputShape(
+    layout: LayoutPack,
+    lcars: LcarsChromeTokens = LookResolver.lcarsTokensFor(layout),
+): Shape = when (layout.look.card) {
     CardStyle.FLAT -> RectangleShape
 
-    CardStyle.CAP -> LcarsChromeTokens.Default.inputShape
+    CardStyle.CAP -> lcars.inputShape
 
     CardStyle.CHAMFER -> {
         val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
@@ -1306,13 +1330,28 @@ fun resolveHeaderColors(
         }
 
         look.card == CardStyle.CHAMFER -> {
-            val bg = if (highContrast) {
-                colorScheme.surfaceContainerLow
+            if (highContrast) {
+                val bg = colorScheme.surfaceContainerLow
+                val fg = ColorContrast.ensureMinContrast(accentColor, bg, textFloor)
+                fg to bg
             } else {
-                ColorContrast.blend(colorScheme.surfaceContainerLow, accentColor, 0.14f)
+                val bg = ColorContrast.blend(colorScheme.surfaceContainerLow, accentColor, 0.14f)
+                val panelSurface = colorScheme.surfaceContainerLow.copy(alpha = 0.95f)
+                val headerTint = accentColor.copy(alpha = 0.14f)
+                val headerEnvelope = listOf(
+                    bg,
+                    ColorContrast.compositeOver(
+                        headerTint,
+                        ColorContrast.compositeOver(panelSurface, ColorContrast.BLACK),
+                    ),
+                    ColorContrast.compositeOver(
+                        headerTint,
+                        ColorContrast.compositeOver(panelSurface, ColorContrast.WHITE),
+                    ),
+                )
+                val fg = ColorContrast.ensureMinContrastAgainstAll(accentColor, headerEnvelope, textFloor)
+                fg to bg
             }
-            val fg = ColorContrast.ensureMinContrast(accentColor, bg, textFloor)
-            fg to bg
         }
 
         chromeProfile == ChromeProfile.TERMINAL_CRT -> {
@@ -1379,4 +1418,62 @@ fun resolveCardShadowElevation(
         CardStyle.BOX -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED && !layout.uppercaseHeaders) 2.dp else 0.dp
         else -> 0.dp
     }
+}
+
+/**
+ * Resolves the Orbital HUD outer shell chrome (canopy, dock capsule, wide rail, desktop bars,
+ * and desktop floaters) and beacon dot accent border color so [ColorScheme.primary] meets
+ * [ColorContrast.chromeFloor] (`3.0:1` AA, or `4.5:1` when [highContrast] is true) against opaque
+ * [ColorScheme.surfaceContainerHigh], [ColorScheme.surfaceContainer], and [ColorScheme.background]
+ * as well as the frosted composite envelopes over `#000000` and `#FFFFFF` scenes.
+ */
+fun resolveOrbitalCapsuleBorderColor(
+    colorScheme: ColorScheme,
+    highContrast: Boolean = false,
+): Color {
+    val minRatio = ColorContrast.chromeFloor(highContrast)
+    val isLight = ColorContrast.relativeLuminance(colorScheme.surfaceContainerHigh) >= 0.35
+    val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
+    val capsuleFrostedTint = ColorContrast.resolveLiquidGlassTintForContrast(
+        baseTint = colorScheme.surfaceContainerHigh,
+        alpha = 0.82f,
+        highlight = highlight,
+        isLight = isLight,
+        highContrast = highContrast,
+        refractionStrength = 0.95f,
+    )
+    val railFrostedTint = ColorContrast.resolveLiquidGlassTintForContrast(
+        baseTint = colorScheme.surfaceContainer,
+        alpha = 0.82f,
+        highlight = highlight,
+        isLight = isLight,
+        highContrast = highContrast,
+        refractionStrength = 0.95f,
+    )
+    val backgrounds = buildList {
+        add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
+        add(colorScheme.surfaceContainer.copy(alpha = 1f))
+        add(colorScheme.background.copy(alpha = 1f))
+        addAll(
+            ColorContrast.liquidGlassCompositeEnvelope(
+                tint = capsuleFrostedTint,
+                highlight = highlight,
+                isLight = isLight,
+                refractionStrength = 0.95f,
+            ),
+        )
+        addAll(
+            ColorContrast.liquidGlassCompositeEnvelope(
+                tint = railFrostedTint,
+                highlight = highlight,
+                isLight = isLight,
+                refractionStrength = 0.95f,
+            ),
+        )
+    }
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.primary,
+        backgrounds = backgrounds,
+        minRatio = minRatio,
+    )
 }

@@ -399,6 +399,21 @@ internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
             )
         }
 
+        if (
+            !isInPip &&
+            !hud2dEditLayoutMode &&
+            !isHidingCaptureOverlaysForSnapshot &&
+            !showSnapshotPreview &&
+            !capturing360
+        ) {
+            GamepadActionWheelOverlay(
+                host = host,
+                renderer = renderer,
+                onToggleTool = { tool -> toggleTool(tool) },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+
         // Static opaque scrim during 6-face 360° panorama capture so 6 rapid camera flips never flash (WCAG 2.3.1).
         if (capturing360) {
             ThemedSurface(

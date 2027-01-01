@@ -177,8 +177,11 @@ fun rememberGridLiveInfoState(
             throw e
         } catch (e: Exception) {
             liveInfo = null
-            infoError = e.message?.takeIf { it.isNotBlank() }
-                ?: context.getString(FeatureSettingsR.string.shell_grid_splash_live_status_load_failed)
+            infoError = e.toUserFacingError(
+                context = context,
+                fallbackResId = FeatureSettingsR.string.shell_grid_splash_live_status_load_failed,
+                logTag = "GridSplashPanel",
+            )
         } finally {
             loadingInfo = false
         }
@@ -821,12 +824,16 @@ fun SlurlWebViewErrorFallback(
                                     Intent(Intent.ACTION_VIEW, url.toUri()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                                 )
                             }.onFailure { err ->
+                                if (err is CancellationException) throw err
                                 browserLaunchError = when (err) {
                                     is ActivityNotFoundException ->
                                         context.getString(ViewerResourceBridge.stringResByName("world_shared_media_error_no_browser", "No browser app is available to open this link."))
 
-                                    else -> err.message?.takeIf { it.isNotBlank() }
-                                        ?: context.getString(ViewerResourceBridge.stringResByName("shell_grid_splash_open_link_failed", "Could not open link in an external browser."))
+                                    else -> err.toUserFacingError(
+                                        context = context,
+                                        fallbackResId = ViewerResourceBridge.stringResByName("shell_grid_splash_open_link_failed", "Could not open link in an external browser."),
+                                        logTag = "GridSplashPanel",
+                                    )
                                 }
                             }
                         }

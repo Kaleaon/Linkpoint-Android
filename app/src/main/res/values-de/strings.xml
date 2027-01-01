@@ -875,6 +875,10 @@
     <string name="enum_action_category_interaction">Interaktion</string>
     <string name="enum_action_category_interface">Oberfläche</string>
     <string name="enum_action_category_movement">Bewegung</string>
+    <string name="enum_action_wheel_mode_hold">Gedrückt halten</string>
+    <string name="enum_action_wheel_mode_hold_summary">Auslösetaste gedrückt halten, mit dem rechten Stick wählen und zum Bestätigen loslassen.</string>
+    <string name="enum_action_wheel_mode_toggle">Tippen zum Umschalten</string>
+    <string name="enum_action_wheel_mode_toggle_summary">Einmal drücken zum Öffnen, mit rechtem Stick oder Steuerkreuz wählen, A bestätigt, B bricht ab.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -1073,6 +1077,7 @@
     <string name="enum_world_action_jump_fly_up">Springen / Aufwärts fliegen</string>
     <string name="enum_world_action_move_backward">Rückwärts bewegen</string>
     <string name="enum_world_action_move_forward">Vorwärts bewegen</string>
+    <string name="enum_world_action_open_action_wheel">Aktionsrad</string>
     <string name="enum_world_action_open_quick_menu">Schnellmenü öffnen</string>
     <string name="enum_world_action_orbit_down">Kamera nach unten kreisen</string>
     <string name="enum_world_action_orbit_left">Kamera nach links kreisen</string>
@@ -1125,6 +1130,7 @@
     <string name="event_reminder_permission_denied_notice">Benachrichtigungen sind in den Android-Einstellungen deaktiviert. Erinnerung gespeichert, aber Hinweise erscheinen erst nach Freigabe.</string>
     <string name="event_reminder_scheduled_approximate_feedback">Teleport-Erinnerung mit ungefährem Zeitpunkt gespeichert. Erlaube Alarme &amp; Erinnerungen in den Android-Einstellungen für genaue Hinweise.</string>
     <string name="event_reminder_scheduled_feedback">Teleport-Erinnerung geplant.</string>
+    <string name="event_reminder_synced_with_grid">Mit Grid synchronisiert</string>
     <string name="experiences_detail_slurl_label">SLURL: %1$s</string>
     <string name="experiences_detail_title">Erlebnisdetails</string>
     <string name="experiences_detail_uuid_label">UUID: %1$s</string>
@@ -1339,6 +1345,18 @@
     <string name="group_tab_roles">Rollen</string>
     <string name="group_title_update_failed">Gruppentitel konnte nicht aktualisiert werden.</string>
     <string name="group_unban_failed">Einwohner konnte nicht von der Gruppen-Sperrliste entfernt werden.</string>
+    <string name="guest_handoff_payment_blocked_notice">Zahlungen sind im Gastmodus deaktiviert.</string>
+    <string name="guest_handoff_privacy_shield_locked_snackbar">Der Datenschutzschild bleibt im Gastmodus dauerhaft aktiv.</string>
+    <string name="guest_handoff_start_button">Gastmodus starten</string>
+    <string name="guest_handoff_topbar_pill_cd">Gastmodus gesperrt</string>
+    <string name="guest_handoff_topbar_pill_label">Gastmodus</string>
+    <string name="guest_handoff_topbar_state_locked">Für Gast-Erkundung gesperrt</string>
+    <string name="guest_handoff_topbar_unlock_action">Gastmodus entsperren</string>
+    <string name="guest_handoff_unavailable_notice">Für den Gastmodus ist ein Fingerabdruck, Gesichtserkennung oder eine Displaysperre in den Android-Einstellungen erforderlich.</string>
+    <string name="guest_handoff_unlock_cancelled">Entsperren abgebrochen. Gastmodus bleibt aktiv.</string>
+    <string name="guest_handoff_unlock_failed">Bestätigung fehlgeschlagen. Gastmodus bleibt aktiv.</string>
+    <string name="guest_handoff_unlock_prompt_subtitle">Bestätige deine Identität, um den vollen Kontozugriff wiederherzustellen</string>
+    <string name="guest_handoff_unlock_prompt_title">Gastmodus entsperren</string>
     <string name="hop_itinerary_action_delete">Tour löschen</string>
     <string name="hop_itinerary_action_duplicate">Tour duplizieren</string>
     <string name="hop_itinerary_action_move_down">Nach unten</string>
@@ -1427,6 +1445,8 @@
     </plurals>
     <string name="im_merchant_redeliver_action">Neu liefern</string>
     <string name="im_merchant_redeliver_cd">%1$s neu liefern</string>
+    <string name="im_merchant_send_item_action">Artikel senden</string>
+    <string name="im_merchant_send_item_cd">Artikel für %1$s senden</string>
     <string name="im_merchant_template_body_hint">Antwortnachricht</string>
     <string name="im_merchant_template_delete_cd">Vorlage %1$s löschen</string>
     <string name="im_merchant_template_edit_cd">Vorlage %1$s bearbeiten</string>
@@ -1584,6 +1604,7 @@
     <string name="inventory_bulk_verb_sharing">Teilung</string>
     <string name="inventory_bulk_verb_wearing">Tragen</string>
     <string name="inventory_bulk_wear_add">Anziehen / Hinzufügen</string>
+    <string name="inventory_calling_card_conference_unavailable">Keine gültigen Visitenkarten-Kontakte für einen Konferenzchat.</string>
     <string name="inventory_clear_filters">Filter zurücksetzen</string>
     <string name="inventory_clipboard_clear">Leeren</string>
     <string name="inventory_clipboard_copied">„%1$s“ kopiert — Ordner öffnen und Einfügen wählen.</string>
@@ -2005,14 +2026,14 @@
     <string name="material_editor_alpha_mask">Maske</string>
     <string name="material_editor_alpha_opaque">Deckend</string>
     <string name="material_editor_discard_confirm">Verwerfen</string>
-    <string name="material_editor_error_capability_unavailable">Diese Region unterstützt UpdateMaterialAgentInventory nicht.</string>
+    <string name="material_editor_error_capability_unavailable">Diese Region unterstützt das Speichern von PBR-Materialien nicht.</string>
     <string name="material_editor_error_create_timeout">Zeitüberschreitung beim Warten auf den Simulator zum Erstellen des Materials. Bitte versuche es erneut.</string>
     <string name="material_editor_error_create_timeout_named">Zeitüberschreitung beim Warten auf den Simulator zum Erstellen des Materials „%1$s“. Bitte versuche es erneut.</string>
     <string name="material_editor_error_in_trash">Stelle dieses Material vor dem Bearbeiten aus dem Papierkorb wieder her.</string>
     <string name="material_editor_error_invalid_asset_id">Die Region hat eine ungültige Material-Asset-ID zurückgegeben.</string>
     <string name="material_editor_error_library_folder_read_only">Materialien können nicht in der Bibliothek erstellt werden.</string>
     <string name="material_editor_error_library_read_only">Bibliotheksmaterialien sind schreibgeschützt. Verwende „Speichern unter“, um dieses Material in dein Inventar zu kopieren.</string>
-    <string name="material_editor_error_malformed_response">Ungültige Antwort von UpdateMaterialAgentInventory.</string>
+    <string name="material_editor_error_malformed_response">Die Region hat beim Speichern des Materials eine unerwartete Antwort zurückgegeben.</string>
     <string name="material_editor_error_no_modify">Du hast keine Änderungsberechtigung für dieses Material.</string>
     <string name="material_editor_error_no_modify_named">Du hast keine Änderungsberechtigung für „%1$s“.</string>
     <string name="material_editor_error_not_a_material">Dieses Element ist kein PBR-Material.</string>
@@ -2095,6 +2116,10 @@
     <string name="more_mcp_agent_subtitle">Local AI Bridge, Berechtigungen &amp; Kill Switch</string>
     <string name="more_my_land_label">Mein Land</string>
     <string name="more_my_land_subtitle">Eigene Parzellen, Kontingent &amp; Gruppenbeiträge</string>
+    <string name="more_nav_chat_subtitle">Lokaler Chat, IMs &amp; Gruppenunterhaltungen</string>
+    <string name="more_nav_friends_subtitle">Online-Freunde &amp; Bewohner in der Nähe</string>
+    <string name="more_nav_map_subtitle">Weltkarte, Regionen &amp; Teleport</string>
+    <string name="more_nav_radar_subtitle">Bewohner in der Nähe, Entfernung &amp; Warnungen</string>
     <string name="more_notices_label">Mitteilungen</string>
     <string name="more_notices_subtitle">Angebote, Links, Gruppenmitteilungen und Systemmeldungen</string>
     <string name="more_offline_grid_label">Offline-Netz</string>
@@ -2219,7 +2244,7 @@
     <string name="notification_external_web_link">Externer Weblink</string>
     <string name="offline_array_count">Weitere Kopien (1–64)</string>
     <string name="offline_array_invalid">Anzahl, Regionsgrenzen und Schritt (mind. 1 mm) prüfen. Maximal 512 neue Teile im verfügbaren Projektplatz.</string>
-    <string name="offline_build_advisory_li_note">Unverbindliche Schätzung — bei Verbindung ist GetObjectCost des Simulators maßgeblich.</string>
+    <string name="offline_build_advisory_li_note">Unverbindliche Schätzung — der tatsächliche Land Impact der Region ist bei Verbindung maßgeblich.</string>
     <string name="offline_build_advisory_li_summary">Geschätzter Land Impact (Hinweis): ~%1$d LI</string>
     <string name="offline_build_asset_picker_textures_only">Offline-Durchsuchen unterstützt nur lokale Texturen.</string>
     <string name="offline_build_budget_button_active">Budget: %1$d LI</string>
@@ -2759,6 +2784,20 @@
     <string name="phototools_gyro_status_locked">Ausschnitt gesperrt · 2D-Foto tippen, um ohne Kamerabewegung aufzunehmen</string>
     <string name="phototools_gyro_unavailable">Der Gyro-Sucher erfordert ein Gyroskop oder einen Rotationsvektor-Sensor.</string>
     <string name="phototools_gyro_viewfinder">Gyro-Sucher</string>
+    <string name="phototools_hyperlapse_dim_overlay_title">Himmel-Hyperlapse-Aufnahme</string>
+    <string name="phototools_hyperlapse_duration_label">Clipdauer</string>
+    <string name="phototools_hyperlapse_end_azimuth">Ziel-Sonnenazimut</string>
+    <string name="phototools_hyperlapse_end_elevation">Ziel-Sonnenhöhe</string>
+    <string name="phototools_hyperlapse_end_sky_label">Zielhimmel</string>
+    <string name="phototools_hyperlapse_preset_custom">Benutzerdefiniert</string>
+    <string name="phototools_hyperlapse_preset_dawn">Morgendämmerung</string>
+    <string name="phototools_hyperlapse_preset_golden_hour">Goldene Stunde</string>
+    <string name="phototools_hyperlapse_preset_midday">Mittag</string>
+    <string name="phototools_hyperlapse_preset_midnight">Mitternacht</string>
+    <string name="phototools_hyperlapse_preset_sunset">Sonnenuntergang</string>
+    <string name="phototools_hyperlapse_start_azimuth">Start-Sonnenazimut</string>
+    <string name="phototools_hyperlapse_start_elevation">Start-Sonnenhöhe</string>
+    <string name="phototools_hyperlapse_start_sky_label">Starthimmel</string>
     <string name="phototools_lens_caption">Rahme ein Schild, Poster oder einen QR-Code im Viewport ein, um Text auszulesen, Links sicher zu öffnen oder offline zu übersetzen.</string>
     <string name="phototools_lens_capture">Viewport einrahmen &amp; scannen</string>
     <string name="phototools_mode_lens">Linse</string>
@@ -2780,6 +2819,7 @@
     <string name="phototools_show_hud_summary">Getragene 3D-HUD-Anhänge in Schnappschüssen einschließen</string>
     <string name="phototools_show_ui_label">Benutzeroberfläche anzeigen</string>
     <string name="phototools_show_ui_summary">Viewer-Overlays und L$-Guthaben in 2D-Schnappschüssen einschließen</string>
+    <string name="phototools_sky_hyperlapse_rlva_locked">Himmel-Hyperlapse ist deaktiviert, da RLVA Umgebungsänderungen sperrt. Standard-Zeitraffer bleibt verfügbar.</string>
     <string name="phototools_split_compare">Teilen</string>
     <string name="phototools_split_compare_cd">Live-Splitscreen-Vergleich umschalten</string>
     <string name="phototools_split_fallback_battery">Live-Split-Wipe im Energiesparmodus pausiert; zum Prüfen Vergleichen gedrückt halten.</string>
@@ -2794,6 +2834,20 @@
     <string name="phototools_status_saved_2d_clamped">%1$s gespeichert (%2$d×%3$d, auf Gerätelimit begrenzt)</string>
     <string name="phototools_status_snapshot_failed">Snapshot fehlgeschlagen</string>
     <string name="phototools_status_upload_failed">Upload fehlgeschlagen: %1$s</string>
+    <string name="phototools_timelapse_dim_overlay_elapsed">Vergangen: %1$s</string>
+    <string name="phototools_timelapse_dim_overlay_frames">Bilder: %1$d</string>
+    <string name="phototools_timelapse_dim_overlay_frames_target">Bilder: %1$d / %2$d</string>
+    <string name="phototools_timelapse_dim_overlay_output">Geschätzte Ausgabe: %1$s</string>
+    <string name="phototools_timelapse_dim_overlay_stop">Aufnahme stoppen</string>
+    <string name="phototools_timelapse_dim_overlay_title">Zeitraffer-Aufnahme</string>
+    <string name="phototools_timelapse_dim_overlay_wake">Bildschirm aufwecken</string>
+    <string name="phototools_timelapse_dim_screen_summary">Blendarmes Status-Overlay während der Aufnahme anzeigen</string>
+    <string name="phototools_timelapse_dim_screen_title">Bildschirm während Aufnahme abdunkeln</string>
+    <string name="phototools_timelapse_fps_label">Wiedergaberate</string>
+    <string name="phototools_timelapse_interval_label">Aufnahmeintervall</string>
+    <string name="phototools_timelapse_muted_note">Zeitraffer · Stummgeschaltet · %1$d fps H.264 MP4</string>
+    <string name="phototools_timelapse_progress_status">%1$d Bilder · ca. %2$s Clip</string>
+    <string name="phototools_timelapse_progress_target_status">%1$d / %2$d Bilder · ca. %3$s Clip</string>
     <string name="phototools_turnaround_action_cancel">Bogen abbrechen</string>
     <string name="phototools_turnaround_action_capture">Bogen aufnehmen</string>
     <string name="phototools_turnaround_backdrop_title">Studio-Hintergrund</string>
@@ -3026,6 +3080,7 @@
     <string name="radar_action_estate_ban">Estate-Sperre</string>
     <string name="radar_action_freeze">Einfrieren</string>
     <string name="radar_action_mute_owner">Besitzer stummschalten</string>
+    <string name="radar_age_alert_indicator">Altersalarm ≤ %1$d T.</string>
     <string name="radar_alert_anonymous_resident">Jemand</string>
     <string name="radar_alert_background_desc">Standardmäßig aus, um Störungen zu reduzieren</string>
     <string name="radar_alert_background_title">Hintergrundbenachrichtigungen</string>
@@ -3050,10 +3105,12 @@
     <string name="radar_alert_sound_title">Vordergrund-Hinweiston</string>
     <string name="radar_alert_toast_title">Schwebende Hinweise</string>
     <string name="radar_alert_unknown_resident">Ein Einwohner</string>
+    <string name="radar_alert_young_avatar">%1$s hat die Region betreten (Kontoalter %2$d T.)</string>
     <string name="radar_alerts_chip_label">Hinweise</string>
     <string name="radar_alerts_sheet_title">Radar-Präsenzhinweise</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
+    <string name="radar_avatar_age_days">Alter %1$s T.</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d-Avatar · %2$d im Chat-Bereich</item>
         <item quantity="other">%1$d-Avatare · %2$d im Chat-Bereich</item>
@@ -3063,6 +3120,10 @@
         <item quantity="other">%1$d von %2$d Avataren · %3$d im Chat-Bereich</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">Keine Avatare entsprechen der aktuellen Suche oder Filterung.</string>
+    <string name="radar_badge_on_parcel">Auf Parzelle</string>
+    <string name="radar_badge_sitting">Sitzt</string>
+    <string name="radar_badge_typing">Tippt</string>
+    <string name="radar_badge_young_avatar">Jung (%1$s T.)</string>
     <string name="radar_band_chat">Chat</string>
     <string name="radar_band_far">außer Reichweite</string>
     <string name="radar_band_shout">Rufen</string>
@@ -3077,7 +3138,9 @@
     <string name="radar_filter_heavy">Schwer</string>
     <string name="radar_filter_lights">Lichter</string>
     <string name="radar_filter_same_altitude">Gleiche Höhe</string>
+    <string name="radar_filter_same_parcel">Gleiche Parzelle</string>
     <string name="radar_filter_scripted">Skripte</string>
+    <string name="radar_filters_and_utilities">Filter &amp; Werkzeuge</string>
     <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
     <string name="radar_moderation_avatar_header">MODERATOR — LANG DRÜCKEN</string>
     <string name="radar_moderation_no_land_permission">Erfordert Parzellen- oder Estate-Moderationsrechte</string>
@@ -3101,6 +3164,8 @@
     <string name="radar_object_unnamed">Unbenanntes Objekt</string>
     <string name="radar_objects_empty">Keine nahe gelegenen Szenenobjekte entdeckt.</string>
     <string name="radar_objects_filtered_empty">Keine Objekte entsprechen der aktuellen Suche oder Filterung.</string>
+    <string name="radar_overflow_object_actions">Objektaktionen</string>
+    <string name="radar_overflow_secondary_actions">Sekundäre Aktionen</string>
     <string name="radar_ring_chat_label">GESPRÄCH 20m</string>
     <string name="radar_ring_shout_label">RUFEN 100m</string>
     <string name="radar_ring_whisper_label">FLÜSTERN 10m</string>
@@ -3108,18 +3173,20 @@
     <string name="radar_search_avatars_placeholder">Avatare suchen…</string>
     <string name="radar_search_clear_cd">Suche leeren</string>
     <string name="radar_search_objects_placeholder">Objekte suchen…</string>
+    <string name="radar_sort_age">Kontoalter</string>
     <string name="radar_sort_altitude">Höhe</string>
     <string name="radar_sort_chip_label">Sortieren: %1$s</string>
     <string name="radar_sort_complexity">Komplexität (ARC)</string>
     <string name="radar_sort_distance">Entfernung</string>
     <string name="radar_sort_friends_first">Freunde zuerst</string>
     <string name="radar_sort_name">Bezeichnung</string>
+    <string name="radar_sort_time_in_region">Zeit in Region</string>
     <string name="radar_toggle_moderation_action">Moderationsaktionen umschalten</string>
     <string name="region_debug_console_copied_feedback">Konsolenausgabe in die Zwischenablage kopiert.</string>
     <string name="region_debug_console_copy_error_line">[%1$s] FEHLER: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Betreten: %1$s —</string>
     <string name="region_debug_console_error_badge">FEHLER</string>
-    <string name="region_debug_console_error_capability_unavailable">Der Simulator stellt weder SimConsoleAsync noch SimConsole bereit.</string>
+    <string name="region_debug_console_error_capability_unavailable">Diese Region unterstützt die Debug-Konsole nicht.</string>
     <string name="region_debug_console_error_http">%1$s fehlgeschlagen (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">Nicht mit einem Simulator verbunden.</string>
     <string name="region_debug_console_error_permission_denied">Estate-Manager- oder Regionsbesitzer-Berechtigungen sind erforderlich.</string>
@@ -3161,8 +3228,8 @@
     <string name="report_abuse_location_label">Region &amp; Koordinaten</string>
     <string name="report_abuse_object_label">Objekt</string>
     <string name="report_abuse_offender_label">Täter/Eigentümer</string>
-    <string name="report_abuse_screenshot_fallback_hint">Diese Region wirbt nicht für SendUserReportWithScreenshot; Berichte werden über UDP UserReport ohne Screenshot gesendet.</string>
-    <string name="report_abuse_screenshot_hint">Erfasst die aktuelle 3D-Ansicht und lädt sie über SendUserReportWithScreenshot hoch.</string>
+    <string name="report_abuse_screenshot_fallback_hint">Diese Region unterstützt keine Melde-Screenshots; deine Meldung wird dennoch ohne Screenshot gesendet.</string>
+    <string name="report_abuse_screenshot_hint">Erfasst die aktuelle 3D-Ansicht und hängt sie an deine Meldung an.</string>
     <string name="report_abuse_screenshot_label">Anhängiger Viewport Screenshot</string>
     <string name="report_abuse_submit">Bericht über die Einreichung</string>
     <string name="report_abuse_submitting">Einreichung…</string>
@@ -3902,6 +3969,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Untere Leiste &amp; Seitenleiste</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Nur untere Leiste</string>
     <string name="settings_nav_layout_status_compact_bar">Kompaktleiste &amp; Seitenleiste</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Nur Kompaktleiste</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Obere Pivot-, untere &amp; Seitenleiste</string>
     <string name="settings_nav_layout_status_dual_bars_only">Obere Pivot- &amp; untere Leiste</string>
     <string name="settings_nav_layout_status_more_hub">Mehr-Hub</string>
@@ -3911,6 +3979,7 @@
     <string name="settings_nav_layout_status_protected">Erforderlich · immer erreichbar</string>
     <string name="settings_nav_layout_status_rail_only">Breite Seitenleiste &amp; Überlauf</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Gespeichert · Kompakt &amp; Leiste</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Gespeichert · nur Kompaktleiste</string>
     <string name="settings_nav_layout_status_saved_more_hub">Gespeichert · Mehr-Hub</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Gespeichert · Breite Seitenleiste</string>
     <string name="settings_nav_layout_status_swap_source">Zum Tauschen ausgewählt · anderes Ziel wählen</string>
@@ -4064,7 +4133,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Gib eine gültige Bewohner-UUID ein (z. B. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Suche und wähle zuerst einen Bewohner aus.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Verstecken Sie den erweiterten UUID-Eintrag</string>
-    <string name="settings_parcel_admin_hide_owner_cd">3D-Hervorhebung für %1$s aufheben</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Zeigen: 3D-Hervorhebung für %1$s aufheben</string>
     <string name="settings_parcel_admin_highlight_group_label">Gruppe</string>
     <string name="settings_parcel_admin_highlight_others_label">Andere</string>
     <string name="settings_parcel_admin_highlight_owner_label">Eigentümer</string>
@@ -4149,7 +4218,7 @@
     <string name="settings_parcel_admin_show_group">Gruppe zeigen</string>
     <string name="settings_parcel_admin_show_others">Andere zeigen</string>
     <string name="settings_parcel_admin_show_owner">Zeigen</string>
-    <string name="settings_parcel_admin_show_owner_cd">Objekte von %1$s in 3D hervorheben</string>
+    <string name="settings_parcel_admin_show_owner_cd">Zeigen: Objekte von %1$s in 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Hält Gesten- und Objektgeräusche innerhalb der Parzellengrenzen</string>
     <string name="settings_parcel_admin_sound_local_title">Ton auf diese Parzelle beschränken</string>
     <string name="settings_parcel_admin_subtitle">Region: %1$s · %2$d m² · Prims %3$s/%4$s</string>
@@ -4681,10 +4750,14 @@
     <string name="shell_more_block_manager_title">Blockier- &amp; Stummschalt-Manager</string>
     <string name="shell_more_block_no_objects">Keine passenden Objekte in der Nähe gefunden. Gib unten eine UUID ein.</string>
     <string name="shell_more_block_no_residents">Keine passenden Bewohner gefunden. Gib unten einen Namen oder eine UUID ein.</string>
+    <string name="shell_more_block_no_sounds">Keine passenden aktuellen Sounds. Wähle einen aus dem Inventar oder gib unten eine UUID ein.</string>
     <string name="shell_more_block_search_objects">Objekte in der Nähe suchen</string>
     <string name="shell_more_block_search_residents">Bewohner suchen</string>
+    <string name="shell_more_block_search_sounds">Aktuelle Sounds durchsuchen</string>
     <string name="shell_more_block_sound_name_optional">Tonbezeichnung (optional)</string>
+    <string name="shell_more_block_sound_selected">Ausgewählter Sound: %1$s</string>
     <string name="shell_more_block_sound_type">Ton</string>
+    <string name="shell_more_block_sound_unnamed">Weltsound</string>
     <string name="shell_more_block_sound_uuid_label">Ton-UUID</string>
     <string name="shell_more_block_summary_counts">Gesamt: %1$d · Bewohner: %2$d · Objekte: %3$d · Töne: %4$d</string>
     <string name="shell_more_block_uuid_clip_label">Blockierte UUID</string>
@@ -4821,7 +4894,27 @@
         <item quantity="other">%1$d letzte Teleports gelöscht</item>
     </plurals>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Suchregion oder coords…</string>
+    <string name="shell_topbar_location_cluster_cd">Standortdetails für %1$s. Doppeltippen für Parzellenstatus und Schnellaktionen.</string>
+    <string name="shell_topbar_maturity_badge_cd">Altersfreigabe: %1$s</string>
     <string name="shell_topbar_notifications_count">Benachrichtigungen (%1$d)</string>
+    <string name="shell_topbar_parcel_action_about_land">Über das Land</string>
+    <string name="shell_topbar_parcel_action_add_landmark">Landmarke hinzufügen</string>
+    <string name="shell_topbar_parcel_action_copy_slurl">SLurl kopieren</string>
+    <string name="shell_topbar_parcel_location_hidden_note">Standortdetails und Freigabeaktionen sind ausgeblendet, solange der Standortschutz aktiv ist.</string>
+    <string name="shell_topbar_parcel_no_restrictions">Keine aktiven Parzelleneinschränkungen</string>
+    <string name="shell_topbar_parcel_open_details_action">Parzellenstatus öffnen</string>
+    <string name="shell_topbar_parcel_restriction_damage">Schaden aktiv</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">Zu verkaufen</string>
+    <string name="shell_topbar_parcel_restriction_no_build">Kein Bauen</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">Kein Fliegen</string>
+    <string name="shell_topbar_parcel_restriction_no_push">Kein Stoßen</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">Keine Skripte</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">Kein Voice</string>
+    <string name="shell_topbar_parcel_restrictions_heading">Parzelleneinschränkungen</string>
+    <plurals name="shell_topbar_parcel_restrictions_more_cd">
+        <item quantity="one">%1$d weitere Parzelleneinschränkung</item>
+        <item quantity="other">%1$d weitere Parzelleneinschränkungen</item>
+    </plurals>
     <string name="shell_undo_action">Rückgängig</string>
     <string name="shell_update_available_body">Sie sind auf v%1$s. Der neue Build wird von den GitHub-Versionen des Projekts heruntergeladen und installiert - Ihre Einstellungen bleiben erhalten.</string>
     <string name="shell_update_available_title">Update verfügbar</string>
@@ -4929,6 +5022,7 @@
     <string name="snapshot_preview_dest_profile_feed">Profil-Feed</string>
     <string name="snapshot_preview_dest_profile_feed_name">Second Life Profil-Feed</string>
     <string name="snapshot_preview_destination">Bestimmungsort: %1$s</string>
+    <string name="snapshot_preview_destination_group_label">Exportziel</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (SL-Upload)  ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">Codierung von JPEG2000 &amp; Anforderung von Gebührenangebot…</string>
     <string name="snapshot_preview_fee_free">Gebühr: kostenlos</string>
@@ -4979,6 +5073,8 @@
     <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Gib den Bestätigungscode von Flickr ein.</string>
     <string name="snapshot_preview_flickr_verify_action">Anmeldung abschließen</string>
+    <string name="snapshot_preview_format_group_label">Bildformat</string>
+    <string name="snapshot_preview_framing_group_label">Bildzuschnitt</string>
     <string name="snapshot_preview_freeze_frame_label">Standbild</string>
     <string name="snapshot_preview_freeze_frame_summary">Lokale Avatare, Partikel, Wasser und Wetter beim Einrichten des Bildausschnitts pausieren</string>
     <string name="snapshot_preview_image_cd">Gefrorene 3D Viewport Snapshot Vorschau</string>
@@ -4990,6 +5086,8 @@
     <string name="snapshot_preview_include_photographer_summary">Avatarnamen zu Fotometadaten und Postkarten-Badge hinzufügen</string>
     <string name="snapshot_preview_loop_badge">Schleife</string>
     <string name="snapshot_preview_motion_badge">Bewegung</string>
+    <string name="snapshot_preview_motion_photo_disabled_animated_webp">Nicht verfügbar, solange animiertes WebP aktiviert ist</string>
+    <string name="snapshot_preview_motion_photo_disabled_png">Für PNG nicht verfügbar; wähle JPEG oder Ultra HDR</string>
     <string name="snapshot_preview_motion_photo_label">Bewegungsfoto</string>
     <string name="snapshot_preview_motion_photo_summary">Letzten Replay-Clip für Google Fotos und Galerie anhängen</string>
     <string name="snapshot_preview_name_label">Schnappschuss-Name</string>
@@ -5025,6 +5123,7 @@
     <string name="snapshot_preview_profile_unavailable_disconnected">Melde dich in einer Second Life-Region an, um im Profil-Feed zu posten.</string>
     <string name="snapshot_preview_profile_unavailable_grid">Beiträge im Profil-Feed sind in diesem Grid nicht verfügbar.</string>
     <string name="snapshot_preview_quoting">Zitieren…</string>
+    <string name="snapshot_preview_resolution_group_label">Schnappschuss-Auflösung</string>
     <string name="snapshot_preview_retake">Rücknahme</string>
     <string name="snapshot_preview_save_device">Save to Device auf dem Gerät</string>
     <string name="snapshot_preview_share">Teilen</string>
@@ -5135,6 +5234,11 @@
     <string name="social_contacts_add_name_label">Bewohnername</string>
     <string name="social_contacts_add_note_label">Notiz (optional)</string>
     <string name="social_contacts_add_pick_section">Freunde &amp; kürzliche Bewohner</string>
+    <string name="social_contacts_add_rlva_hidden">Bewohnernamen und Verzeichnissuche sind ausgeblendet, solange RLVa-Datenschutzbeschränkungen aktiv sind.</string>
+    <string name="social_contacts_add_search_clear_cd">Bewohnersuche löschen</string>
+    <string name="social_contacts_add_search_empty">Keine passenden Bewohner gefunden. Gib bei Bedarf unten eine UUID manuell ein.</string>
+    <string name="social_contacts_add_search_label">Bewohner suchen</string>
+    <string name="social_contacts_add_search_placeholder">Bewohnernamen eingeben…</string>
     <string name="social_contacts_add_uuid_label">Bewohner-UUID</string>
     <string name="social_contacts_blocked_empty">Keine blockierten Bewohner, Objekte oder Gruppen.</string>
     <string name="social_contacts_blocked_filter_empty">Keine blockierten Einträge für „%1$s“.</string>
@@ -5330,6 +5434,7 @@
     <string name="social_people_perm_short_edit">BEARB.</string>
     <string name="social_people_perm_short_map">KARTE</string>
     <string name="social_people_perm_short_online">ONLINE</string>
+    <string name="social_people_permissions_and_actions">Berechtigungen &amp; Aktionen</string>
     <string name="social_people_profile">Profil</string>
     <string name="social_people_radar_legend_blocked">Blockiert</string>
     <string name="social_people_radar_legend_friend">Freund</string>
@@ -5393,6 +5498,7 @@
     <string name="social_profile_delete_pick_title">Auswahl löschen?</string>
     <string name="social_profile_err_fl_photo_uuid">Gib eine gültige Real-Life-Foto-UUID ein oder lass das Feld leer.</string>
     <string name="social_profile_err_sl_portrait_uuid">Gib eine gültige SL-Porträt-UUID ein oder lass das Feld leer.</string>
+    <string name="social_profile_error_offer_calling_card">Visitenkarte konnte nicht angeboten werden</string>
     <string name="social_profile_error_save_notes">Notizen konnten nicht gespeichert werden.</string>
     <string name="social_profile_error_save_profile">Profil konnte nicht gespeichert werden.</string>
     <string name="social_profile_error_send_friend_request">Freundschaftsanfrage konnte nicht gesendet werden.</string>
@@ -5443,6 +5549,7 @@
     <string name="social_profile_no_description">(Keine Beschreibung)</string>
     <string name="social_profile_notes_private_hint">Private Notizen im Grid gespeichert (nur für dich sichtbar)</string>
     <string name="social_profile_notes_unsaved">Ungespeicherte Änderungen · nur für dich sichtbar</string>
+    <string name="social_profile_offer_calling_card">Visitenkarte anbieten</string>
     <string name="social_profile_pick_detail_failed">Details für %1$s konnten nicht geladen werden.</string>
     <string name="social_profile_pick_loading_details">Auswahldetails werden geladen…</string>
     <string name="social_profile_pick_tap_to_inspect">Tippen, um Ort anzusehen</string>
@@ -5465,6 +5572,7 @@
         <item quantity="other">%1$d gemeinsame Gruppen</item>
     </plurals>
     <string name="social_profile_status_blocked_resident">%1$s gesperrt.</string>
+    <string name="social_profile_status_calling_card_offered">Visitenkarte an %1$s angeboten</string>
     <string name="social_profile_status_deleted_classified">Kleinanzeige gelöscht.</string>
     <string name="social_profile_status_deleted_pick">Auswahl gelöscht.</string>
     <string name="social_profile_status_saved">Profil im Grid gespeichert.</string>
@@ -5836,6 +5944,7 @@
     <string name="system_dialog_anonymous_resident">Ein Bewohner</string>
     <string name="system_dialog_block_object">Objekt blockieren</string>
     <string name="system_dialog_block_owner">Eigentümer blockieren</string>
+    <string name="system_dialog_category_calling_card_offer">VISITENKARTEN-ANGEBOT</string>
     <string name="system_dialog_category_conference_invitation">KONFERENZEINLADUNG</string>
     <string name="system_dialog_category_estate_message">ESTATE-NACHRICHT</string>
     <string name="system_dialog_category_experience_permission">EXPERIENCE-BERECHTIGUNG</string>
@@ -5869,6 +5978,7 @@
     <string name="system_dialog_lure_rlva_blocked">Blockiert durch aktive RLVa @tplure-Beschränkung.</string>
     <string name="system_dialog_object_fallback">Objekt</string>
     <string name="system_dialog_offer_accept">Annehmen</string>
+    <string name="system_dialog_offer_action_calling_card">hat dir eine Visitenkarte angeboten</string>
     <string name="system_dialog_offer_action_friend">hat eine Freundschaftsanfrage gesendet</string>
     <string name="system_dialog_offer_action_lure">hat einen Teleport angeboten</string>
     <string name="system_dialog_offer_action_tp_request">hat einen Teleport angefragt</string>
@@ -6481,7 +6591,7 @@
     <string name="world_action_arc_triage_over_limit">Über Limit</string>
     <string name="world_action_attach_blocked_rlva">Anlegen durch RLVa blockiert</string>
     <string name="world_action_attached_object">%1$s angelegt</string>
-    <string name="world_action_backup_object_chip">Objekt sichern</string>
+    <string name="world_action_backup_object_chip">Objekt exportieren</string>
     <string name="world_action_block_particle_owner">Partikelbesitzer blockieren</string>
     <string name="world_action_build_chip">Bauen</string>
     <string name="world_action_buy_linden">L$%1$d kaufen</string>
@@ -6536,6 +6646,43 @@
     <string name="world_action_touched_object">Objekt berührt</string>
     <string name="world_action_unblock_particle_owner">Partikelbesitzer entsperren</string>
     <string name="world_action_unpack_chip">Auspacken</string>
+    <string name="world_action_wheel_back">Zurück</string>
+    <string name="world_action_wheel_camera_default">Standardkamera</string>
+    <string name="world_action_wheel_camera_front">Frontansicht</string>
+    <string name="world_action_wheel_camera_left">Linke Seite</string>
+    <string name="world_action_wheel_camera_rear">Rückansicht</string>
+    <string name="world_action_wheel_camera_right">Rechte Seite</string>
+    <string name="world_action_wheel_cancel">Abbrechen</string>
+    <string name="world_action_wheel_category_audio_mute">Ton</string>
+    <string name="world_action_wheel_category_camera_presets">Kamera</string>
+    <string name="world_action_wheel_category_gestures">Gesten</string>
+    <string name="world_action_wheel_category_landmarks">Landmarken</string>
+    <string name="world_action_wheel_category_outfits">Kleidung</string>
+    <string name="world_action_wheel_category_quick_tools">Schnelltools</string>
+    <string name="world_action_wheel_category_sit_stand">Sitzen / Stehen</string>
+    <string name="world_action_wheel_category_voice">Sprache</string>
+    <string name="world_action_wheel_cd">Gamepad-Aktionsrad</string>
+    <string name="world_action_wheel_hint_hold">Rechter Stick wählt · Loslassen bestätigt</string>
+    <string name="world_action_wheel_hint_toggle">Stick wählen · A Bestätigen · B Zurück</string>
+    <string name="world_action_wheel_landmark_home">Nach Hause</string>
+    <string name="world_action_wheel_slice_mute_audio">Ton aus</string>
+    <string name="world_action_wheel_slice_mute_mic">Mikro aus</string>
+    <string name="world_action_wheel_slice_open_all">%1$s öffnen</string>
+    <string name="world_action_wheel_slice_rlva_locked">Durch RLVa gesperrt</string>
+    <string name="world_action_wheel_slice_sit">Sitzen</string>
+    <string name="world_action_wheel_slice_stand">Aufstehen</string>
+    <string name="world_action_wheel_slice_unmute_audio">Ton an</string>
+    <string name="world_action_wheel_slice_unmute_mic">Mikro an</string>
+    <string name="world_action_wheel_slice_voice_controls">Sprachfeld</string>
+    <string name="world_action_wheel_title">Aktionsrad</string>
+    <string name="world_action_wheel_tool_ao">Animations-AO</string>
+    <string name="world_action_wheel_tool_build">Bau-Studio</string>
+    <string name="world_action_wheel_tool_gestures">Gesten</string>
+    <string name="world_action_wheel_tool_outfits">Kleidung</string>
+    <string name="world_action_wheel_tool_phototools">Fototools</string>
+    <string name="world_action_wheel_tool_places">Orte</string>
+    <string name="world_action_wheel_tool_quick_prefs">Schnellwahl</string>
+    <string name="world_action_wheel_tool_tools">Werkzeugmenü</string>
     <string name="world_always_run_locked_cd">Immer rennen durch RLVa gesperrt</string>
     <string name="world_always_run_off_cd">Immer deaktiviert laufen. Tippen Sie auf laufen</string>
     <string name="world_always_run_on_cd">Immer laufen aktiviert. Tap zum Laufen</string>
@@ -7885,9 +8032,12 @@
     <string name="world_oxp_backup_badge_blocked">Export blockiert</string>
     <string name="world_oxp_backup_badge_full">Vollständiger Export erlaubt</string>
     <string name="world_oxp_backup_badge_partial">Teilexport (eingeschränkte ausgeschlossen)</string>
-    <string name="world_oxp_backup_cancelled_summary">Export abgebrochen (%1$d von %2$d Assets heruntergeladen).</string>
-    <string name="world_oxp_backup_completed_summary">%1$d Prims, %2$d Assets und %3$d Inhalte im .oxp-Archiv gespeichert.</string>
-    <string name="world_oxp_backup_completed_with_skips">%1$d eingeschränkte Assets und %2$d eingeschränkte Inhalte ausgeschlossen.</string>
+    <plurals name="world_oxp_backup_cancelled_summary">
+        <item quantity="one">Export abgebrochen (%1$d von %2$d Ressource heruntergeladen).</item>
+        <item quantity="other">Export abgebrochen (%1$d von %2$d Ressourcen heruntergeladen).</item>
+    </plurals>
+    <string name="world_oxp_backup_completed_summary">%1$s, %2$s und %3$s im .oxp-Archiv gespeichert.</string>
+    <string name="world_oxp_backup_completed_with_skips">%1$s und %2$s ausgeschlossen.</string>
     <string name="world_oxp_backup_deny_not_creator">Von anderem Bewohner erstellt</string>
     <plurals name="world_oxp_backup_failed_downloads_assets">
         <item quantity="one">%1$d Asset konnte nicht heruntergeladen werden</item>
@@ -7898,10 +8048,19 @@
         <item quantity="other">%1$d Inhaltselemente konnten nicht heruntergeladen werden</item>
     </plurals>
     <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
-    <string name="world_oxp_backup_failed_summary">Export fehlgeschlagen (%1$d von %2$d Assets heruntergeladen): %3$s</string>
-    <string name="world_oxp_backup_interrupted_summary">Verbindung während des Exports getrennt (%1$d von %2$d Assets heruntergeladen).</string>
-    <string name="world_oxp_backup_limit_exceeded_summary">Export gestoppt: Archiv überschreitet das Limit von %1$d MB für dieses Gerät (%2$d von %3$d Assets heruntergeladen).</string>
-    <string name="world_oxp_backup_summary_counts">%1$d/%2$d Prims · %3$d/%4$d Assets · %5$d/%6$d Inhalte erlaubt</string>
+    <plurals name="world_oxp_backup_failed_summary">
+        <item quantity="one">Export fehlgeschlagen (%1$d von %2$d Ressource heruntergeladen): %3$s</item>
+        <item quantity="other">Export fehlgeschlagen (%1$d von %2$d Ressourcen heruntergeladen): %3$s</item>
+    </plurals>
+    <plurals name="world_oxp_backup_interrupted_summary">
+        <item quantity="one">Verbindung während des Exports getrennt (%1$d von %2$d Ressource heruntergeladen).</item>
+        <item quantity="other">Verbindung während des Exports getrennt (%1$d von %2$d Ressourcen heruntergeladen).</item>
+    </plurals>
+    <plurals name="world_oxp_backup_limit_exceeded_summary">
+        <item quantity="one">Export gestoppt: Archiv überschreitet das Limit von %1$d MB für dieses Gerät (%2$d von %3$d Ressource heruntergeladen).</item>
+        <item quantity="other">Export gestoppt: Archiv überschreitet das Limit von %1$d MB für dieses Gerät (%2$d von %3$d Ressourcen heruntergeladen).</item>
+    </plurals>
+    <string name="world_oxp_backup_summary_counts">%1$s · %2$s · %3$s erlaubt</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="one">%1$d PBR-Material</item>
         <item quantity="other">%1$d PBR-Materialien</item>
@@ -7926,11 +8085,59 @@
         <item quantity="one">%1$d Textur</item>
         <item quantity="other">%1$d Texturen</item>
     </plurals>
+    <plurals name="world_oxp_fragment_assets">
+        <item quantity="one">%1$d Ressource</item>
+        <item quantity="other">%1$d Ressourcen</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_assets_ratio">
+        <item quantity="one">%1$d/%2$d Ressource</item>
+        <item quantity="other">%1$d/%2$d Ressourcen</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_bundled_assets">
+        <item quantity="one">%1$d gebündelter Ressource</item>
+        <item quantity="other">%1$d gebündelten Ressourcen</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents">
+        <item quantity="one">%1$d Inhalt</item>
+        <item quantity="other">%1$d Inhalte</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents_ratio">
+        <item quantity="one">%1$d/%2$d Inhalt</item>
+        <item quantity="other">%1$d/%2$d Inhalte</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_items">
+        <item quantity="one">%1$d Inhalt</item>
+        <item quantity="other">%1$d Inhalte</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_linked_prims">
+        <item quantity="one">%1$d verlinktes Primitiv</item>
+        <item quantity="other">%1$d verlinkte Primitive</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims">
+        <item quantity="one">%1$d Primitiv</item>
+        <item quantity="other">%1$d Primitive</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims_ratio">
+        <item quantity="one">%1$d/%2$d Primitiv</item>
+        <item quantity="other">%1$d/%2$d Primitive</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_assets">
+        <item quantity="one">%1$d eingeschränkte Ressource</item>
+        <item quantity="other">%1$d eingeschränkte Ressourcen</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_contents">
+        <item quantity="one">%1$d eingeschränkter Inhalt</item>
+        <item quantity="other">%1$d eingeschränkte Inhalte</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_uploads">
+        <item quantity="one">%1$d Übertragung</item>
+        <item quantity="other">%1$d Übertragungen</item>
+    </plurals>
     <string name="world_oxp_import_badge_full_permitted">Vollständiger Export erlaubt</string>
-    <string name="world_oxp_import_cancelled_summary">Import nach %1$d Prims, %2$d Uploads und %3$d Inhalten abgebrochen.</string>
-    <string name="world_oxp_import_completed_linked">%1$d verlinkte Prims importiert (%2$d Assets hochgeladen, %3$d Inhalte wiederhergestellt).</string>
-    <string name="world_oxp_import_completed_unlinked">%1$d Prims importiert (%2$d Assets hochgeladen, %3$d Inhalte wiederhergestellt).</string>
-    <string name="world_oxp_import_confirm_fee_message">Das Hochladen von %1$d gebündelten Assets in dieses Grid kostet voraussichtlich L$ %2$d. Bestätige zum Hochladen und Rezzen von %3$d Prims.</string>
+    <string name="world_oxp_import_cancelled_summary">Import nach %1$s, %2$s und %3$s abgebrochen.</string>
+    <string name="world_oxp_import_completed_linked">%1$s importiert (%2$s hochgeladen, %3$s wiederhergestellt).</string>
+    <string name="world_oxp_import_completed_unlinked">%1$s importiert (%2$s hochgeladen, %3$s wiederhergestellt).</string>
+    <string name="world_oxp_import_confirm_fee_message">Das Hochladen von %1$s in dieses Grid kostet voraussichtlich L$ %2$d. Bestätige zum Hochladen und Rezzen von %3$s.</string>
     <string name="world_oxp_import_empty_hint">Wähle ein Firestorm .oxp v2-Archiv, um Prims, Assets und Upload-Gebühren anzuzeigen.</string>
     <string name="world_oxp_import_error_too_large">Archiv überschreitet das Limit von %1$d MB für dieses Gerät.</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
@@ -7938,7 +8145,7 @@
         <item quantity="one">Import nach %1$d Prim fehlgeschlagen: %2$s</item>
         <item quantity="other">Import nach %1$d Prims fehlgeschlagen: %2$s</item>
     </plurals>
-    <string name="world_oxp_import_interrupted_summary">Verbindung getrennt nach %1$d Prims, %2$d Uploads und %3$d Inhalten.</string>
+    <string name="world_oxp_import_interrupted_summary">Verbindung getrennt nach %1$s, %2$s und %3$s.</string>
     <string name="world_oxp_import_load_error">.oxp-Archiv konnte nicht geladen werden: %1$s</string>
     <string name="world_oxp_import_memory_trimmed_notice">Das geladene Archiv wurde freigegeben, um Speicher zu sparen. Wähle die .oxp-Datei erneut aus, um fortzufahren.</string>
     <string name="world_oxp_import_permission_allowed">Objekterstellung: Erlaubt</string>
@@ -8288,9 +8495,18 @@
         <item quantity="one">Validierte .anim v1.0-Datei exportiert (%1$d Gelenk).</item>
         <item quantity="other">Validierte .anim v1.0-Datei exportiert (%1$d Gelenke).</item>
     </plurals>
+    <string name="world_poser_finger_index">Zeigefinger</string>
+    <string name="world_poser_finger_middle">Mittelfinger</string>
+    <string name="world_poser_finger_pinky">Kleiner Finger</string>
+    <string name="world_poser_finger_ring">Ringfinger</string>
+    <string name="world_poser_finger_thumb">Daumen</string>
     <string name="world_poser_flip_joint_chip">Gelenk spiegeln</string>
     <string name="world_poser_flip_pose_chip">Pose spiegeln</string>
+    <string name="world_poser_ground_left_foot">Linken Fuß fixieren</string>
+    <string name="world_poser_ground_right_foot">Rechten Fuß fixieren</string>
     <string name="world_poser_group_preset_apply_summary">Wendet Rollen lokal auf dich und nahe Avatare an</string>
+    <string name="world_poser_hand_finger_curl">%1$s krümmen</string>
+    <string name="world_poser_ik_hint">Handgelenk- oder Knöchelgriffe in der 3D-Ansicht ziehen, um Gliedmaßen per 2-Knochen-IK zu posieren.</string>
     <string name="world_poser_import_pose_action">Pose importieren</string>
     <string name="world_poser_import_pose_failed">Pose konnte nicht importiert werden: %1$s</string>
     <plurals name="world_poser_import_pose_success">
@@ -8311,6 +8527,10 @@
     <string name="world_poser_joint_yaw">%1$s Gieren</string>
     <string name="world_poser_mirror_lr_summary">Wendet symmetrisches Gieren/Rollen auf gepaarte Gliedmaßen an.</string>
     <string name="world_poser_mirror_lr_title">Links ↔ Rechts spiegeln</string>
+    <string name="world_poser_mode_fk">FK-Modus</string>
+    <string name="world_poser_mode_ik">IK-Modus</string>
+    <string name="world_poser_mode_section_title">Steuerungsmodus &amp; Gliedmaßen-IK</string>
+    <string name="world_poser_modified_badge_legend">%1$d geändert</string>
     <string name="world_poser_override_joints_summary">Überschreibt Avatar-Gelenke für Fotografie</string>
     <plurals name="world_poser_panel_subtitle_active">
         <item quantity="one">%1$d Knochen aktiv · Lokale Vorschau</item>
@@ -8322,6 +8542,7 @@
         <item quantity="other">%1$d Avatare aufgestellt</item>
     </plurals>
     <string name="world_poser_panel_title">Avatar-Poser-Studio</string>
+    <string name="world_poser_pelvis_height">Beckenhöhe</string>
     <string name="world_poser_publish_anim_action">Animation veröffentlichen</string>
     <plurals name="world_poser_publish_anim_summary">
         <item quantity="one">%1$d Gelenk · Priorität %2$d · %3$s · %4$d Bytes</item>
@@ -8384,6 +8605,14 @@
     <string name="world_poser_section_quick_presets">Schnellposen-Vorlagen</string>
     <string name="world_poser_section_spatial_alignment">Räumliche Ausrichtung (Lokal)</string>
     <string name="world_poser_section_target_avatar">Ziel-Avatar</string>
+    <string name="world_poser_silhouette_action_next_joint">Nächstes Gelenk</string>
+    <string name="world_poser_silhouette_action_prev_joint">Vorheriges Gelenk</string>
+    <string name="world_poser_silhouette_back_to_body">Körperkarte</string>
+    <string name="world_poser_silhouette_body_cd">Interaktive 2D-Avatarsilhouette. Ausgewähltes Gelenk: %1$s. %2$d geändert.</string>
+    <string name="world_poser_silhouette_hand_cd">Interaktives 2D-Bento-Handdiagramm (%1$s). Ausgewähltes Gelenk: %2$s. %3$d geändert.</string>
+    <string name="world_poser_silhouette_section_title">Körper- &amp; Hand-Auswahl</string>
+    <string name="world_poser_silhouette_zoom_left_hand">Linke Hand</string>
+    <string name="world_poser_silhouette_zoom_right_hand">Rechte Hand</string>
     <string name="world_poser_spatial_dec_cd">%1$s verringern</string>
     <string name="world_poser_spatial_degrees_value">%1$s°</string>
     <string name="world_poser_spatial_inc_cd">%1$s erhöhen</string>
@@ -8834,6 +9063,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">Sicherheit &amp; Integrationen</string>
     <string name="world_tools_sheet_title">Weltweite Werkzeuge</string>
+    <string name="world_tools_teleport_history_back">Zurück</string>
+    <string name="world_tools_teleport_history_open_full">Vollständigen Verlauf öffnen</string>
+    <string name="world_tools_teleport_history_rlva_blocked">Teleport offline oder durch RLVa gesperrt</string>
+    <string name="world_tools_teleport_history_title">Teleport-Verlauf</string>
     <string name="world_touch_cockpit_disconnected_state">Getrennt</string>
     <string name="world_touch_cockpit_exit">Kino beenden</string>
     <string name="world_touch_cockpit_exit_cd">Kinomodus beenden und 3D-Welt wieder auf diesem Bildschirm anzeigen</string>

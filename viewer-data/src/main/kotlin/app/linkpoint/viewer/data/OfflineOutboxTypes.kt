@@ -68,7 +68,20 @@ data class OfflineOutboxItem(
 }
 
 /** Process-local identity for a durably claimed outbox record. */
-internal class OfflineOutboxSyncClaim(val item: OfflineOutboxItem)
+internal class OfflineOutboxSyncClaim(
+    val item: OfflineOutboxItem,
+    val snapshotAfterClaim: List<OfflineOutboxItem>,
+)
+
+internal data class OfflineOutboxSyncClaimResult(
+    val claim: OfflineOutboxSyncClaim?,
+    val snapshot: List<OfflineOutboxItem>?,
+)
+
+internal data class OfflineOutboxSyncMutationResult(
+    val succeeded: Boolean,
+    val snapshot: List<OfflineOutboxItem>?,
+)
 
 data class CachedImPeer(
     val channelKey: String,

@@ -197,6 +197,14 @@
     <string name="inventory_action_sheet_close_cd">Закрыть %1$s</string>
     <string name="inventory_action_tags_and_label">Теги и метка</string>
     <string name="inventory_action_tags_and_label_subtitle">Добавить локальные теги или цветовую метку</string>
+    <string name="inventory_calling_card_conference_chat">Конференц-чат</string>
+    <string name="inventory_calling_card_conference_chat_desc">Начать конференц-чат с визитками из этой папки</string>
+    <string name="inventory_calling_card_offer_teleport">Предложить телепорт</string>
+    <string name="inventory_calling_card_request_teleport">Запросить телепорт</string>
+    <string name="inventory_calling_card_send_im">Отправить ЛС</string>
+    <string name="inventory_calling_card_status_offline">Не в сети</string>
+    <string name="inventory_calling_card_status_online">В сети</string>
+    <string name="inventory_calling_card_view_profile">Открыть профиль</string>
     <string name="inventory_copy_to_suitcase">Копировать в Мой чемодан</string>
     <string name="inventory_empty_marketplace">Объявления Marketplace не найдены.</string>
     <string name="inventory_favorite_wearable_add">Добавить в избранные носимые</string>

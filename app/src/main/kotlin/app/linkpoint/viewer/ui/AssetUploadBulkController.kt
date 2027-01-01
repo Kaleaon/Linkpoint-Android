@@ -17,6 +17,7 @@ import app.linkpoint.core.model.AssetUploadResult
 import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.BvhEncodeOptions
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.InboundShareStager
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
@@ -497,7 +498,7 @@ internal class BulkUploadController(
                             )
                         },
                         onItemUploaded = { uploadedItem, result ->
-                            uploadedItem.stagedFilePath?.let { path -> val _ = runCatching { File(path).delete() } }
+                            uploadedItem.stagedFilePath?.let { path -> val _ = runCatchingCancellable { File(path).delete() } }
                             val _ = BulkUploadSpooler.deletePayloadFile(uploadedItem.spooledPayloadPath)
                             thumbnails[uploadedItem.id]?.let { bmp -> if (!bmp.isRecycled) bmp.recycle() }
                             thumbnails = thumbnails - uploadedItem.id

@@ -576,7 +576,12 @@ object WorldRenderOptimization {
     fun resolveEffectiveDrawDistanceMeters(
         userDrawDistanceMeters: Float,
         drawDistanceScale: Float,
-    ): Float = resolveEffectiveDrawDistanceMetersImpl(userDrawDistanceMeters = userDrawDistanceMeters, drawDistanceScale = drawDistanceScale)
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Float = resolveEffectiveDrawDistanceMetersImpl(
+        userDrawDistanceMeters = userDrawDistanceMeters,
+        drawDistanceScale = drawDistanceScale,
+        deviceTier = deviceTier,
+    )
 
     /**
      * Resolve the far plane for frustum culling, avatar skinning ceilings, and projected world
@@ -602,7 +607,12 @@ object WorldRenderOptimization {
     fun resolveEffectiveMaxDrawnObjects(
         userMaxDrawnObjects: Int,
         drawnObjectsScale: Float,
-    ): Int = resolveEffectiveMaxDrawnObjectsImpl(userMaxDrawnObjects = userMaxDrawnObjects, drawnObjectsScale = drawnObjectsScale)
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Int = resolveEffectiveMaxDrawnObjectsImpl(
+        userMaxDrawnObjects = userMaxDrawnObjects,
+        drawnObjectsScale = drawnObjectsScale,
+        deviceTier = deviceTier,
+    )
 
     /**
      * Resolve the active runtime Avatar Rendering Cost (ARC) ceiling from the user's configured
@@ -653,7 +663,12 @@ object WorldRenderOptimization {
     fun resolveEffectiveLodFactor(
         userLodFactor: Float,
         lodScaleMultiplier: Float,
-    ): Float = resolveEffectiveLodFactorImpl(userLodFactor = userLodFactor, lodScaleMultiplier = lodScaleMultiplier)
+        deviceTier: DeviceTier = DeviceTier.STANDARD,
+    ): Float = resolveEffectiveLodFactorImpl(
+        userLodFactor = userLodFactor,
+        lodScaleMultiplier = lodScaleMultiplier,
+        deviceTier = deviceTier,
+    )
 
     /**
      * Decide whether an object should cast shadows into the sun/projector shadow maps.
@@ -972,6 +987,10 @@ object WorldRenderOptimization {
     const val SHADER_PATH_PRIM_LIT_EXT_FL2_MASK = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK
     const val SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND
     const val SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS
+    const val SHADER_PATH_PRIM_LIT_EXT_FL3 = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3
+    const val SHADER_PATH_PRIM_LIT_EXT_FL3_MASK = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK
+    const val SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND
+    const val SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND_2PASS = RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND_2PASS
     const val SHADER_PATH_AVATAR_SKIN_SSS = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS
     const val SHADER_PATH_AVATAR_SKIN_SSS_MASK = RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK
 
@@ -1041,7 +1060,7 @@ object WorldRenderOptimization {
      */
     fun shouldForceSyncOnOptionalMaterialAttach(materialName: String): Boolean = shouldForceSyncOnOptionalMaterialAttachImpl(materialName)
 
-    /** Resolve the effective lit shader label across extended PBR FL2/projector/probe/anisotropy variants. */
+    /** Resolve the effective lit shader label across extended PBR FL3/FL2/projector/probe/anisotropy variants. */
     fun selectLitExtShaderPath(
         baseShaderPath: String,
         hasExtendedTexture: Boolean,
@@ -1057,6 +1076,10 @@ object WorldRenderOptimization {
         hasLocalProbe: Boolean = false,
         extFl2MaterialReady: Boolean = false,
         extFl2TwoPassMaterialReady: Boolean = extFl2MaterialReady,
+        supportsFeatureLevel3: Boolean = false,
+        hasProjectorShadows: Boolean = false,
+        extFl3MaterialReady: Boolean = false,
+        extFl3TwoPassMaterialReady: Boolean = extFl3MaterialReady,
     ): String = selectLitExtShaderPathImpl(
         baseShaderPath = baseShaderPath,
         hasExtendedTexture = hasExtendedTexture,
@@ -1072,6 +1095,10 @@ object WorldRenderOptimization {
         hasLocalProbe = hasLocalProbe,
         extFl2MaterialReady = extFl2MaterialReady,
         extFl2TwoPassMaterialReady = extFl2TwoPassMaterialReady,
+        supportsFeatureLevel3 = supportsFeatureLevel3,
+        hasProjectorShadows = hasProjectorShadows,
+        extFl3MaterialReady = extFl3MaterialReady,
+        extFl3TwoPassMaterialReady = extFl3TwoPassMaterialReady,
     )
 
     /**
@@ -1320,6 +1347,8 @@ object WorldRenderOptimization {
         shaderPath == SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK ||
         shaderPath == SHADER_PATH_PRIM_LIT_EXT_FL2 ||
         shaderPath == SHADER_PATH_PRIM_LIT_EXT_FL2_MASK ||
+        shaderPath == SHADER_PATH_PRIM_LIT_EXT_FL3 ||
+        shaderPath == SHADER_PATH_PRIM_LIT_EXT_FL3_MASK ||
         shaderPath == "prim_lit_jelly" ||
         shaderPath == "prim_lit_fallback" ||
         shaderPath == "uninitialized"

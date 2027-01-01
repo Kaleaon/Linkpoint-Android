@@ -81,6 +81,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.DialogFooterDividerKind
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalAeroGlossHost
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -830,11 +831,8 @@ fun resolveSheetShaderBottomCornerRadius(
 }
 
 /**
- * Reusable layout-pack-native docked sheet surface for non-modal bottom sheet hosts
- * (such as `SystemDialogSheetHost` and `WorldScreen`'s docked tool host) and [ThemedBottomSheet].
- *
- * Applies [sheetTopShapeFor], [sheetDragHandleStyleFor], [modalChromeTokens],
- * [themedChromeSurfaceDecoration], and TalkBack `paneTitle` semantics across all 21 layout packs.
+ * Reusable layout-pack-native docked sheet surface for non-modal bottom sheet hosts and
+ * [ThemedBottomSheet], applying pack chrome decoration and TalkBack `paneTitle` semantics.
  */
 @Composable
 fun ThemedDockedSheetSurface(
@@ -847,6 +845,8 @@ fun ThemedDockedSheetSurface(
     applyImePadding: Boolean = true,
     shape: Shape? = null,
     insetsModifier: Modifier? = null,
+    topSurfaceColor: Color? = null,
+    frameContainerColor: Color? = null,
     dragHandle: (@Composable (SheetDragHandleStyle, Color) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -893,9 +893,16 @@ fun ThemedDockedSheetSurface(
         hasContainerColorOverride = false,
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
+        inFrostedHost = false,
     )
     val isFrostedHost = decorationKind == ChromeSurfaceDecorationKind.FROSTED
     val isAeroGlossHost = decorationKind == ChromeSurfaceDecorationKind.GLOSS
+    val frameSurfaceColors = resolveDockedSheetFrameSurfaceColors(
+        tokens = tokens,
+        hasTopDragHandle = dragHandle != null || showDragHandle,
+        topSurfaceColor = topSurfaceColor,
+        frameContainerColor = frameContainerColor,
+    )
 
     Surface(
         modifier = baseSurfaceModifier,
@@ -918,8 +925,11 @@ fun ThemedDockedSheetSurface(
                     drawRim = tokens.border == null,
                     glassEnabled = glassEnabled,
                     cornerRadii = shaderCornerRadii,
-                    frameSurfaceBackground = tokens.surfaceColor,
-                    showChevronNotches = dragHandle == null && !showDragHandle,
+                    topSurfaceColor = frameSurfaceColors.topSurfaceColor,
+                    frameContainerColor = frameSurfaceColors.frameContainerColor,
+                    frameSurfaceBackground = tokens.opaqueSurfaceRef,
+                    showChevronNotches = frameSurfaceColors.showChevronNotches,
+                    allowFrostedBackdropInHost = true,
                 )
                 .then(
                     when {
@@ -1342,6 +1352,7 @@ private fun ThemedBottomSheetImpl(
                 LocalEmbeddedInPanelSpine provides false,
                 LocalPanelSpineHeaderHeightReporter provides null,
                 LocalTonalContainerTier provides modalSheetTonalTier,
+                LocalFrostedBackdropHost provides false,
             ) {
                 var panelHasFocus by remember { mutableStateOf(false) }
                 NonModalPanelFocusEffect(

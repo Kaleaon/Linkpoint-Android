@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -11,21 +13,28 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryState
-import app.linkpoint.feature.inventory.R as FeatureInventoryR
+import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SafeListItem
+import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.UUID
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @Composable
 internal fun InventoryActionFolderSection(
     folder: InventoryFolder,
     inv: InventoryState,
+    host: ViewerHost,
     uiState: InventoryActionSheetUiState,
+    mutationBusy: Boolean,
     isCrowdDietActive: Boolean,
+    onFolderConferenceChat: (InventoryFolder, List<UUID>) -> Unit,
     onWearFolderOutfit: (InventoryFolder, Boolean) -> Unit,
     onTryOnFolderOutfit: (InventoryFolder) -> Unit,
     onRemoveFolderOutfit: (InventoryFolder) -> Unit,
@@ -37,6 +46,24 @@ internal fun InventoryActionFolderSection(
     onNewBodyParts: (UUID) -> Unit,
     onNewSettings: (UUID) -> Unit,
 ) {
+    val sessionState by host.session.state.collectAsStateWithLifecycle()
+    val isConnected = sessionState == ConnectionState.CONNECTED
+    val conferenceParticipants = remember(inv, folder.id, host.session.selfId) {
+        InventoryActionLogic.callingCardConferenceParticipantIds(inv, folder.id, selfId = host.session.selfId)
+    }
+    if (conferenceParticipants.isNotEmpty()) {
+        SafeListItem(
+            enabled = isConnected && !mutationBusy,
+            headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_calling_card_conference_chat)) },
+            supportingContent = { Text(stringResource(FeatureInventoryR.string.inventory_calling_card_conference_chat_desc)) },
+            leadingContent = { Icon(LinkpointIcons.Avatar.NearbyGroup, contentDescription = null) },
+            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                .themedEnabledState(isConnected && !mutationBusy)
+                .testTag("inventory_sheet_conference_chat"),
+            role = Role.Button,
+            onClick = { onFolderConferenceChat(folder, conferenceParticipants) },
+        )
+    }
     val canWearFolder = InventoryActionLogic.canWearFolder(inv, folder)
     if (canWearFolder) {
         SafeListItem(
@@ -98,6 +125,7 @@ internal fun InventoryActionFolderSection(
     if (uiState.caps.canCreateSubfolder) {
         InventoryActionFolderCreateRows(
             folderId = folder.id,
+            actionsEnabled = uiState.mutationGate.canMutate,
             onNewNotecard = onNewNotecard,
             onNewScript = onNewScript,
             onNewGesture = onNewGesture,

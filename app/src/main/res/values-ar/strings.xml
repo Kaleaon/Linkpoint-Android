@@ -1031,6 +1031,10 @@
     <string name="enum_action_category_interaction">التفاعل</string>
     <string name="enum_action_category_interface">الواجهة</string>
     <string name="enum_action_category_movement">الحركة</string>
+    <string name="enum_action_wheel_mode_hold">اضغط مطولًا للفتح</string>
+    <string name="enum_action_wheel_mode_hold_summary">اضغط مطولًا على زر التفعيل للفتح، ووجّه بالعصا اليمنى، ثم حرّر للتأكيد.</string>
+    <string name="enum_action_wheel_mode_toggle">اضغط للتبديل</string>
+    <string name="enum_action_wheel_mode_toggle_summary">اضغط مرة للفتح، ووجّه بالعصا اليمنى أو لوحة الاتجاهات، واضغط A للتأكيد أو B للإلغاء.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -1229,6 +1233,7 @@
     <string name="enum_world_action_jump_fly_up">قفز / طيران للأعلى</string>
     <string name="enum_world_action_move_backward">تحرك للخلف</string>
     <string name="enum_world_action_move_forward">تحرك للأمام</string>
+    <string name="enum_world_action_open_action_wheel">عجلة الإجراءات</string>
     <string name="enum_world_action_open_quick_menu">فتح القائمة السريعة</string>
     <string name="enum_world_action_orbit_down">تدوير الكاميرا للأسفل</string>
     <string name="enum_world_action_orbit_left">تدوير الكاميرا لليسار</string>
@@ -1285,6 +1290,7 @@
     <string name="event_reminder_permission_denied_notice">الإشعارات معطّلة في إعدادات Android. تم حفظ التذكير، لكن لن تظهر التنبيهات حتى يتم السماح بالإشعارات.</string>
     <string name="event_reminder_scheduled_approximate_feedback">تم حفظ تذكير الانتقال بتوقيت تقريبي. اسمح بالتنبيهات والتذكيرات في إعدادات Android للحصول على تنبيهات دقيقة.</string>
     <string name="event_reminder_scheduled_feedback">تمت جدولة تذكير الانتقال الفوري.</string>
+    <string name="event_reminder_synced_with_grid">متزامن مع الشبكة</string>
     <string name="experiences_detail_slurl_label">SLURL: %1$s</string>
     <string name="experiences_detail_title">تفاصيل التجربة</string>
     <string name="experiences_detail_uuid_label">UUID: %1$s</string>
@@ -1543,6 +1549,18 @@
     <string name="group_tab_roles">الأدوار</string>
     <string name="group_title_update_failed">تعذر تحديث لقب المجموعة.</string>
     <string name="group_unban_failed">تعذّرت إزالة المقيم من قائمة حظر المجموعة.</string>
+    <string name="guest_handoff_payment_blocked_notice">المدفوعات معطّلة أثناء نشاط وضع الضيف.</string>
+    <string name="guest_handoff_privacy_shield_locked_snackbar">درع الخصوصية مقفل ومفعّل أثناء نشاط وضع الضيف.</string>
+    <string name="guest_handoff_start_button">بدء وضع الضيف</string>
+    <string name="guest_handoff_topbar_pill_cd">وضع الضيف مقفل</string>
+    <string name="guest_handoff_topbar_pill_label">وضع الضيف</string>
+    <string name="guest_handoff_topbar_state_locked">مقفل لاستكشاف الضيف</string>
+    <string name="guest_handoff_topbar_unlock_action">إلغاء قفل وضع الضيف</string>
+    <string name="guest_handoff_unavailable_notice">يتطلب وضع الضيف بصمة إصبع أو فتح بالوجه أو قفل شاشة في إعدادات Android.</string>
+    <string name="guest_handoff_unlock_cancelled">تم إلغاء فتح القفل. يظل وضع الضيف نشطاً.</string>
+    <string name="guest_handoff_unlock_failed">فشل التحقق. يظل وضع الضيف نشطاً.</string>
+    <string name="guest_handoff_unlock_prompt_subtitle">تحقق من هويتك لاستعادة الوصول الكامل للحساب</string>
+    <string name="guest_handoff_unlock_prompt_title">إلغاء قفل وضع الضيف</string>
     <string name="hop_itinerary_action_delete">حذف الجولة</string>
     <string name="hop_itinerary_action_duplicate">تكرار الجولة</string>
     <string name="hop_itinerary_action_move_down">نقل لأسفل</string>
@@ -1639,6 +1657,8 @@
     </plurals>
     <string name="im_merchant_redeliver_action">إعادة تسليم</string>
     <string name="im_merchant_redeliver_cd">إعادة تسليم %1$s</string>
+    <string name="im_merchant_send_item_action">إرسال عنصر</string>
+    <string name="im_merchant_send_item_cd">إرسال عنصر لـ %1$s</string>
     <string name="im_merchant_template_body_hint">رسالة الرد</string>
     <string name="im_merchant_template_delete_cd">حذف القالب %1$s</string>
     <string name="im_merchant_template_edit_cd">تعديل القالب %1$s</string>
@@ -1848,6 +1868,7 @@
     <string name="inventory_bulk_verb_sharing">التقاسم</string>
     <string name="inventory_bulk_verb_wearing">ارتداء الملابس</string>
     <string name="inventory_bulk_wear_add">اللبس/الإضافة</string>
+    <string name="inventory_calling_card_conference_unavailable">لا توجد جهات اتصال صالحة في بطاقات التعريف لبدء محادثة جماعية.</string>
     <string name="inventory_clear_filters">مسح الفلاتر</string>
     <string name="inventory_clipboard_clear">مسح</string>
     <string name="inventory_clipboard_copied">تم نسخ \"%1$s\" — افتح مجلدًا واختر لصق.</string>
@@ -2341,14 +2362,14 @@
     <string name="material_editor_alpha_mask">قناع</string>
     <string name="material_editor_alpha_opaque">معتم</string>
     <string name="material_editor_discard_confirm">تجاهل</string>
-    <string name="material_editor_error_capability_unavailable">هذه المنطقة لا تدعم UpdateMaterialAgentInventory.</string>
+    <string name="material_editor_error_capability_unavailable">لا تدعم هذه المنطقة حفظ مواد PBR.</string>
     <string name="material_editor_error_create_timeout">انتهت مهلة انتظار المحاكي لإنشاء المادة. يرجى المحاولة مرة أخرى.</string>
     <string name="material_editor_error_create_timeout_named">انتهت مهلة انتظار المحاكي لإنشاء المادة «%1$s». يرجى المحاولة مرة أخرى.</string>
     <string name="material_editor_error_in_trash">استعد هذه المادة من سلة المهملات قبل التعديل.</string>
     <string name="material_editor_error_invalid_asset_id">أرجعت المنطقة معرّف أصل مادة غير صالح.</string>
     <string name="material_editor_error_library_folder_read_only">لا يمكن إنشاء مواد داخل المكتبة.</string>
     <string name="material_editor_error_library_read_only">مواد المكتبة للقراءة فقط. استخدم «حفظ باسم» لنسخ هذه المادة إلى مخزونك.</string>
-    <string name="material_editor_error_malformed_response">استجابة UpdateMaterialAgentInventory غير صالحة.</string>
+    <string name="material_editor_error_malformed_response">أعادت المنطقة استجابة غير متوقعة أثناء حفظ المادة.</string>
     <string name="material_editor_error_no_modify">ليس لديك إذن التعديل لهذه المادة.</string>
     <string name="material_editor_error_no_modify_named">ليس لديك إذن التعديل لـ «%1$s».</string>
     <string name="material_editor_error_not_a_material">هذا العنصر ليس مادة PBR.</string>
@@ -2435,6 +2456,10 @@
     <string name="more_mcp_agent_subtitle">جسر الذكاء الاصطناعي المحلي والأذونات ومفتاح الإيقاف الفوري</string>
     <string name="more_my_land_label">أرضي</string>
     <string name="more_my_land_subtitle">القطع المملوكة، حصة المستوى ومنح المجموعات</string>
+    <string name="more_nav_chat_subtitle">الدردشة المحلية والرسائل الفورية ومحادثات المجموعات</string>
+    <string name="more_nav_friends_subtitle">الأصدقاء المتصلون والسكان القريبون</string>
+    <string name="more_nav_map_subtitle">خريطة العالم والمناطق والانتقال الفوري</string>
+    <string name="more_nav_radar_subtitle">السكان القريبون والمسافة والتنبيهات</string>
     <string name="more_notices_label">الإشعارات</string>
     <string name="more_notices_subtitle">العروض والروابط وإشعارات المجموعات وتنبيهات النظام</string>
     <string name="more_offline_grid_label">الشبكة الخارجية</string>
@@ -2579,7 +2604,7 @@
     <string name="notification_external_web_link">رابط ويب خارجي</string>
     <string name="offline_array_count">نسخ إضافية (⁦1–64⁩)</string>
     <string name="offline_array_invalid">تحقق من العدد وحدود المنطقة والخطوة (1 مم على الأقل). الحد 512 جزءًا جديدًا حسب المساحة المتاحة في المشروع.</string>
-    <string name="offline_build_advisory_li_note">تقدير إرشادي — قيمة GetObjectCost من المحاكي هي المرجع المعتمد عند الاتصال.</string>
+    <string name="offline_build_advisory_li_note">تقدير استرشادي — تأثير الأرض الفعلي من المنطقة هو المرجع المعتمد عند الاتصال.</string>
     <string name="offline_build_advisory_li_summary">تأثير الأرض التقديري (إرشادي): ~%1$d LI</string>
     <string name="offline_build_asset_picker_textures_only">يدعم التصفح دون اتصال القوام المحلي فقط.</string>
     <string name="offline_build_budget_button_active">الميزانية: %1$d LI</string>
@@ -3227,6 +3252,20 @@
     <string name="phototools_gyro_status_locked">التأطير مقفل · اضغط على صورة ثنائية الأبعاد للالتقاط دون تحريك الكاميرا</string>
     <string name="phototools_gyro_unavailable">يتطلب محدد المنظر بالجيروسكوب مستشعر جيروسكوب أو متجه دوران في الجهاز.</string>
     <string name="phototools_gyro_viewfinder">محدد المنظر بالجيروسكوب</string>
+    <string name="phototools_hyperlapse_dim_overlay_title">تسجيل هايبرلابس السماء</string>
+    <string name="phototools_hyperlapse_duration_label">مدة المقطع</string>
+    <string name="phototools_hyperlapse_end_azimuth">سمت شمس النهاية</string>
+    <string name="phototools_hyperlapse_end_elevation">ارتفاع شمس النهاية</string>
+    <string name="phototools_hyperlapse_end_sky_label">سماء النهاية</string>
+    <string name="phototools_hyperlapse_preset_custom">مخصص</string>
+    <string name="phototools_hyperlapse_preset_dawn">الفجر</string>
+    <string name="phototools_hyperlapse_preset_golden_hour">الساعة الذهبية</string>
+    <string name="phototools_hyperlapse_preset_midday">الظهيرة</string>
+    <string name="phototools_hyperlapse_preset_midnight">منتصف الليل</string>
+    <string name="phototools_hyperlapse_preset_sunset">الغروب</string>
+    <string name="phototools_hyperlapse_start_azimuth">سمت شمس البداية</string>
+    <string name="phototools_hyperlapse_start_elevation">ارتفاع شمس البداية</string>
+    <string name="phototools_hyperlapse_start_sky_label">سماء البداية</string>
     <string name="phototools_lens_caption">ضع أي لافتة أو ملصق أو رمز QR داخل الإطار لاستخراج النص أو فتح الروابط بأمان أو الترجمة دون اتصال.</string>
     <string name="phototools_lens_capture">تأطير ومسح العرض</string>
     <string name="phototools_mode_lens">عدسة</string>
@@ -3248,6 +3287,7 @@
     <string name="phototools_show_hud_summary">تضمين ملحقات HUD ثلاثية الأبعاد المرتداة في اللقطات</string>
     <string name="phototools_show_ui_label">إظهار الواجهة</string>
     <string name="phototools_show_ui_summary">تضمين تراكبات العارض ورصيد ⁦L$⁩ في اللقطات ثنائية الأبعاد</string>
+    <string name="phototools_sky_hyperlapse_rlva_locked">تم تعطيل هايبرلابس السماء لأن RLVA يقفل تعديلات البيئة. يظل التصوير المتقطع العادي متاحًا.</string>
     <string name="phototools_split_compare">تقسيم</string>
     <string name="phototools_split_compare_cd">تبديل المقارنة المباشرة بتقسيم الشاشة</string>
     <string name="phototools_split_fallback_battery">تم إيقاف التقسيم المباشر في موفر البطارية؛ اضغط مع الاستمرار على مقارنة للمعاينة.</string>
@@ -3262,6 +3302,20 @@
     <string name="phototools_status_saved_2d_clamped">تم حفظ %1$s (⁦%2$d×%3$d⁩، مقيدة بحدود الجهاز)</string>
     <string name="phototools_status_snapshot_failed">فشل طلق ناري</string>
     <string name="phototools_status_upload_failed">تم تفريغها: %1$s</string>
+    <string name="phototools_timelapse_dim_overlay_elapsed">الوقت المنقضي: %1$s</string>
+    <string name="phototools_timelapse_dim_overlay_frames">الإطارات: %1$d</string>
+    <string name="phototools_timelapse_dim_overlay_frames_target">الإطارات: ⁦%1$d / %2$d⁩</string>
+    <string name="phototools_timelapse_dim_overlay_output">المخرج المقدر: %1$s</string>
+    <string name="phototools_timelapse_dim_overlay_stop">إيقاف الالتقاط</string>
+    <string name="phototools_timelapse_dim_overlay_title">تسجيل تصوير متقطع</string>
+    <string name="phototools_timelapse_dim_overlay_wake">إيقاظ الشاشة</string>
+    <string name="phototools_timelapse_dim_screen_summary">إظهار طبقة حالة خافتة أثناء التسجيل</string>
+    <string name="phototools_timelapse_dim_screen_title">تعتيم الشاشة أثناء الالتقاط</string>
+    <string name="phototools_timelapse_fps_label">سرعة التشغيل</string>
+    <string name="phototools_timelapse_interval_label">الفاصل الزمني للالتقاط</string>
+    <string name="phototools_timelapse_muted_note">تصوير متقطع · صوت مكتوم · %1$d إطار/ث H.264 MP4</string>
+    <string name="phototools_timelapse_progress_status">%1$d إطار · المدة المقدرة %2$s</string>
+    <string name="phototools_timelapse_progress_target_status">⁦%1$d / %2$d⁩ إطار · المدة المقدرة %3$s</string>
     <string name="phototools_turnaround_action_cancel">إلغاء اللوحة</string>
     <string name="phototools_turnaround_action_capture">التقاط اللوحة</string>
     <string name="phototools_turnaround_backdrop_title">خلفية الاستوديو</string>
@@ -3518,6 +3572,7 @@
     <string name="radar_action_estate_ban">حظر من العقار</string>
     <string name="radar_action_freeze">تجميد</string>
     <string name="radar_action_mute_owner">كتم المالك</string>
+    <string name="radar_age_alert_indicator">تنبيه العمر ≤ %1$d يوم</string>
     <string name="radar_alert_anonymous_resident">شخص ما</string>
     <string name="radar_alert_background_desc">متوقفة افتراضيًا لتقليل الإزعاج</string>
     <string name="radar_alert_background_title">إشعارات الخلفية</string>
@@ -3542,10 +3597,12 @@
     <string name="radar_alert_sound_title">نغمة في المقدمة</string>
     <string name="radar_alert_toast_title">إشعارات عائمة</string>
     <string name="radar_alert_unknown_resident">مقيم</string>
+    <string name="radar_alert_young_avatar">دخل %1$s المنطقة (عمر الحساب %2$d يوم)</string>
     <string name="radar_alerts_chip_label">التنبيهات</string>
     <string name="radar_alerts_sheet_title">تنبيهات حضور الرادار</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
+    <string name="radar_avatar_age_days">العمر %1$s يوم</string>
     <plurals name="radar_avatar_census">
         <item quantity="zero">لا توجد صور رمزية (%1$d) · %2$d في نطاق الدردشة</item>
         <item quantity="one">صورة رمزية واحدة (%1$d) · %2$d في نطاق الدردشة</item>
@@ -3563,6 +3620,10 @@
         <item quantity="other">%1$d من %2$d صورة رمزية · %3$d في نطاق الدردشة</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">لا توجد صور رمزية تطابق البحث أو التصفية الحالية.</string>
+    <string name="radar_badge_on_parcel">على القطعة</string>
+    <string name="radar_badge_sitting">جالس</string>
+    <string name="radar_badge_typing">يكتب</string>
+    <string name="radar_badge_young_avatar">جديد (%1$s يوم)</string>
     <string name="radar_band_chat">محادثة</string>
     <string name="radar_band_far">خارج النطاق</string>
     <string name="radar_band_shout">صياح</string>
@@ -3577,7 +3638,9 @@
     <string name="radar_filter_heavy">ثقيل</string>
     <string name="radar_filter_lights">الأضواء</string>
     <string name="radar_filter_same_altitude">نفس الارتفاع</string>
+    <string name="radar_filter_same_parcel">نفس القطعة</string>
     <string name="radar_filter_scripted">مبرمجة</string>
+    <string name="radar_filters_and_utilities">عوامل التصفية والأدوات</string>
     <string name="radar_jellydoll_toggle_enable">جيلي دول</string>
     <string name="radar_moderation_avatar_header">المشرف — ضغط مطوّل</string>
     <string name="radar_moderation_no_land_permission">يتطلب إذن إدارة القطعة أو العقار</string>
@@ -3609,6 +3672,8 @@
     <string name="radar_object_unnamed">الأجسام غير المسماة</string>
     <string name="radar_objects_empty">لم يتم اكتشاف أي أجسام مشهد قريبة</string>
     <string name="radar_objects_filtered_empty">لا توجد كائنات تطابق البحث أو التصفية الحالية.</string>
+    <string name="radar_overflow_object_actions">إجراءات الكائن</string>
+    <string name="radar_overflow_secondary_actions">إجراءات ثانوية</string>
     <string name="radar_ring_chat_label">محادثة 20م</string>
     <string name="radar_ring_shout_label">صياح 100م</string>
     <string name="radar_ring_whisper_label">همس 10م</string>
@@ -3616,18 +3681,20 @@
     <string name="radar_search_avatars_placeholder">البحث في الصور الرمزية…</string>
     <string name="radar_search_clear_cd">مسح البحث</string>
     <string name="radar_search_objects_placeholder">البحث في الكائنات…</string>
+    <string name="radar_sort_age">عمر الحساب</string>
     <string name="radar_sort_altitude">الارتفاع</string>
     <string name="radar_sort_chip_label">الفرز: %1$s</string>
     <string name="radar_sort_complexity">التعقيد (ARC)</string>
     <string name="radar_sort_distance">المسافة</string>
     <string name="radar_sort_friends_first">الأصدقاء أولاً</string>
     <string name="radar_sort_name">الاسم</string>
+    <string name="radar_sort_time_in_region">الوقت في المنطقة</string>
     <string name="radar_toggle_moderation_action">تبديل إجراءات الإشراف</string>
     <string name="region_debug_console_copied_feedback">تم نسخ مخرجات وحدة التحكم إلى الحافظة.</string>
     <string name="region_debug_console_copy_error_line">[%1$s] خطأ: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— تم الدخول إلى %1$s —</string>
     <string name="region_debug_console_error_badge">خطأ</string>
-    <string name="region_debug_console_error_capability_unavailable">لا يعلن المحاكي عن SimConsoleAsync أو SimConsole.</string>
+    <string name="region_debug_console_error_capability_unavailable">لا تدعم هذه المنطقة وحدة تحكم التصحيح.</string>
     <string name="region_debug_console_error_http">فشلت %1$s (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">غير متصل بمحاكي.</string>
     <string name="region_debug_console_error_permission_denied">يلزم توفر صلاحيات مدير العقار أو مالك المنطقة.</string>
@@ -3669,8 +3736,8 @@
     <string name="report_abuse_location_label">التنسيق في المنطقة</string>
     <string name="report_abuse_object_label">اعتراض</string>
     <string name="report_abuse_offender_label">المعتدي/المالك</string>
-    <string name="report_abuse_screenshot_fallback_hint">لا تعلن هذه المنطقة عن SendUserReportWithScreenshot؛ سيتم إرسال البلاغات عبر UDP UserReport بدون لقطة شاشة.</string>
-    <string name="report_abuse_screenshot_hint">يلتقط صورة 3D الحالية ويرفعها عن طريق رسل رابورت ويث سترينشو</string>
+    <string name="report_abuse_screenshot_fallback_hint">لا تدعم هذه المنطقة لقطات الشاشة في البلاغات؛ سيتم إرسال بلاغك بدون لقطة شاشة.</string>
+    <string name="report_abuse_screenshot_hint">يلتقط العرض ثلاثي الأبعاد الحالي ويرفقه ببلاغك.</string>
     <string name="report_abuse_screenshot_label">شاشات المشاهد</string>
     <string name="report_abuse_submit">التقرير المقدم</string>
     <string name="report_abuse_submitting">جارٍ الإرسال…</string>
@@ -4598,6 +4665,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">الشريط السفلي والشريط الجانبي</string>
     <string name="settings_nav_layout_status_bottom_bar_only">الشريط السفلي فقط</string>
     <string name="settings_nav_layout_status_compact_bar">الشريط المضغوط والشريط الجانبي</string>
+    <string name="settings_nav_layout_status_compact_bar_only">الشريط المضغوط فقط</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">المحوري العلوي والسفلي والجانبي</string>
     <string name="settings_nav_layout_status_dual_bars_only">الشريط المحوري العلوي والسفلي</string>
     <string name="settings_nav_layout_status_more_hub">مركز المزيد</string>
@@ -4607,6 +4675,7 @@
     <string name="settings_nav_layout_status_protected">مطلوب · متاح للوصول دائماً</string>
     <string name="settings_nav_layout_status_rail_only">الشريط الجانبي العريض وقائمة الفائض</string>
     <string name="settings_nav_layout_status_saved_compact_bar">محفوظ · الشريط المضغوط والجانبي</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">محفوظ · الشريط المضغوط فقط</string>
     <string name="settings_nav_layout_status_saved_more_hub">محفوظ · مركز المزيد</string>
     <string name="settings_nav_layout_status_saved_wide_rail">محفوظ · الشريط الجانبي العريض</string>
     <string name="settings_nav_layout_status_swap_source">محدد للتبديل · اختر وجهة أخرى</string>
@@ -4784,7 +4853,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">أدخل معرّف UUID صالحاً للمقيم (مثال: ⁦00000000-0000-0000-0000-000000000000⁩).</string>
     <string name="settings_parcel_admin_error_select_resident">ابحث عن مقيم وحدده أولاً.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">إخفاء إدخال UUID المتقدم</string>
-    <string name="settings_parcel_admin_hide_owner_cd">مسح التمييز ثلاثي الأبعاد لـ %1$s</string>
+    <string name="settings_parcel_admin_hide_owner_cd">إظهار كائنات %1$s بشكل ثلاثي الأبعاد — مسح التمييز</string>
     <string name="settings_parcel_admin_highlight_group_label">المجموعة</string>
     <string name="settings_parcel_admin_highlight_others_label">الآخرون</string>
     <string name="settings_parcel_admin_highlight_owner_label">المالك</string>
@@ -4873,7 +4942,7 @@
     <string name="settings_parcel_admin_show_group">إظهار المجموعة</string>
     <string name="settings_parcel_admin_show_others">إظهار الآخرين</string>
     <string name="settings_parcel_admin_show_owner">إظهار</string>
-    <string name="settings_parcel_admin_show_owner_cd">تمييز كائنات %1$s بشكل ثلاثي الأبعاد</string>
+    <string name="settings_parcel_admin_show_owner_cd">إظهار كائنات %1$s بشكل ثلاثي الأبعاد</string>
     <string name="settings_parcel_admin_sound_local_summary">يبقي أصوات الإيماءات والكائنات داخل حدود القطعة</string>
     <string name="settings_parcel_admin_sound_local_title">قصر الصوت على هذه القطعة</string>
     <string name="settings_parcel_admin_subtitle">المنطقة: %1$s · %2$d م² · الأشكال %3$s/%4$s</string>
@@ -5501,10 +5570,14 @@
     <string name="shell_more_block_manager_title">إدارة الحظر والكتم</string>
     <string name="shell_more_block_no_objects">لم يتم العثور على كائنات قريبة مطابقة. جرّب إدخال UUID أدناه.</string>
     <string name="shell_more_block_no_residents">لم يتم العثور على مقيمين مطابقين. جرّب كتابة اسم أو إدخال UUID أدناه.</string>
+    <string name="shell_more_block_no_sounds">لا توجد أصوات حديثة مطابقة. اختر صوتًا من المخزون أو أدخل UUID أدناه.</string>
     <string name="shell_more_block_search_objects">البحث عن الكائنات القريبة</string>
     <string name="shell_more_block_search_residents">البحث عن المقيمين</string>
+    <string name="shell_more_block_search_sounds">البحث في الأصوات الحديثة</string>
     <string name="shell_more_block_sound_name_optional">اسم الصوت (اختياري)</string>
+    <string name="shell_more_block_sound_selected">الصوت المحدد: %1$s</string>
     <string name="shell_more_block_sound_type">صوت</string>
+    <string name="shell_more_block_sound_unnamed">صوت العالم</string>
     <string name="shell_more_block_sound_uuid_label">معرّف الصوت UUID</string>
     <string name="shell_more_block_summary_counts">الإجمالي: %1$d · المقيمون: %2$d · الكائنات: %3$d · الأصوات: %4$d</string>
     <string name="shell_more_block_uuid_clip_label">معرّف محظور</string>
@@ -5657,7 +5730,31 @@
         <item quantity="other">تم مسح %1$d موقع انتقال حديث</item>
     </plurals>
     <string name="shell_teleport_history_dropd_search_region_or_coords">منطقة البحث أو الكود…</string>
+    <string name="shell_topbar_location_cluster_cd">تفاصيل الموقع لـ %1$s. انقر مرتين لعرض حالة القطعة والإجراءات السريعة.</string>
+    <string name="shell_topbar_maturity_badge_cd">تصنيف المحتوى: %1$s</string>
     <string name="shell_topbar_notifications_count">الإشعارات (%1$d)</string>
+    <string name="shell_topbar_parcel_action_about_land">حول الأرض</string>
+    <string name="shell_topbar_parcel_action_add_landmark">إضافة معلم</string>
+    <string name="shell_topbar_parcel_action_copy_slurl">نسخ SLurl</string>
+    <string name="shell_topbar_parcel_location_hidden_note">تفاصيل الموقع وإجراءات المشاركة مخفية أثناء تفعيل خصوصية الموقع.</string>
+    <string name="shell_topbar_parcel_no_restrictions">لا توجد قيود نشطة على القطعة</string>
+    <string name="shell_topbar_parcel_open_details_action">فتح حالة القطعة</string>
+    <string name="shell_topbar_parcel_restriction_damage">ضرر مفعل</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">للبيع</string>
+    <string name="shell_topbar_parcel_restriction_no_build">ممنوع البناء</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">ممنوع الطيران</string>
+    <string name="shell_topbar_parcel_restriction_no_push">ممنوع الدفع</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">ممنوع السكربتات</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">ممنوع الصوت</string>
+    <string name="shell_topbar_parcel_restrictions_heading">قيود القطعة</string>
+    <plurals name="shell_topbar_parcel_restrictions_more_cd">
+        <item quantity="zero">%1$d قيود إضافية على القطعة</item>
+        <item quantity="one">قيد إضافي واحد (%1$d) على القطعة</item>
+        <item quantity="two">قيدان إضافيان (%1$d) على القطعة</item>
+        <item quantity="few">%1$d قيود إضافية على القطعة</item>
+        <item quantity="many">%1$d قيدًا إضافيًا على القطعة</item>
+        <item quantity="other">%1$d قيد إضافي على القطعة</item>
+    </plurals>
     <string name="shell_undo_action">تراجع</string>
     <string name="shell_update_available_body">أنت تستخدم الإصدار v%1$s. يتم تنزيل الإصدار الجديد من إصدارات GitHub للمشروع وتثبيته فوق الحالي مع الحفاظ على إعداداتك.</string>
     <string name="shell_update_available_title">آخر المستجدات</string>
@@ -5777,6 +5874,7 @@
     <string name="snapshot_preview_dest_profile_feed">موجز الملف الشخصي</string>
     <string name="snapshot_preview_dest_profile_feed_name">موجز ملف Second Life الشخصي</string>
     <string name="snapshot_preview_destination">الوجهة: %1$s</string>
+    <string name="snapshot_preview_destination_group_label">وجهة التصدير</string>
     <string name="snapshot_preview_dimensions_summary">⁦%1$d × %2$d⁩ · JPEG2000 (عالم SL)  ·  ⁦%3$d × %4$d⁩ · %5$s</string>
     <string name="snapshot_preview_encoding_quote">جارٍ ترميز JPEG2000 وطلب تسعيرة الرسوم…</string>
     <string name="snapshot_preview_fee_free">الرسوم: مجانية</string>
@@ -5827,6 +5925,8 @@
     <string name="snapshot_preview_flickr_verifier_placeholder">⁦123–456–789⁩</string>
     <string name="snapshot_preview_flickr_verifier_required">أدخل رمز التحقق من Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">إكمال تسجيل الدخول</string>
+    <string name="snapshot_preview_format_group_label">تنسيق الصورة</string>
+    <string name="snapshot_preview_framing_group_label">تأطير الصورة</string>
     <string name="snapshot_preview_freeze_frame_label">تجميد الإطار</string>
     <string name="snapshot_preview_freeze_frame_summary">إيقاف حركة الصور الرمزية المحلية والجسيمات والمياه والطقس أثناء التأطير</string>
     <string name="snapshot_preview_image_cd">مشاهده من طراز Frozen</string>
@@ -5838,6 +5938,8 @@
     <string name="snapshot_preview_include_photographer_summary">إضافة اسم الأفاتار إلى بيانات الصورة وشارة البطاقة البريدية</string>
     <string name="snapshot_preview_loop_badge">حلقة</string>
     <string name="snapshot_preview_motion_badge">متحركة</string>
+    <string name="snapshot_preview_motion_photo_disabled_animated_webp">غير متاح أثناء تفعيل WebP المتحرك</string>
+    <string name="snapshot_preview_motion_photo_disabled_png">غير متاح لصيغة PNG؛ اختر JPEG أو Ultra HDR</string>
     <string name="snapshot_preview_motion_photo_label">صورة متحركة</string>
     <string name="snapshot_preview_motion_photo_summary">إرفاق مقطع إعادة قصير لصور Google والمعرض</string>
     <string name="snapshot_preview_name_label">اسم الناصور</string>
@@ -5873,6 +5975,7 @@
     <string name="snapshot_preview_profile_unavailable_disconnected">سجّل الدخول إلى منطقة Second Life للنشر في موجز ملفك الشخصي.</string>
     <string name="snapshot_preview_profile_unavailable_grid">النشر في موجز الملف الشخصي غير متاح على هذه الشبكة.</string>
     <string name="snapshot_preview_quoting">جارٍ طلب السعر…</string>
+    <string name="snapshot_preview_resolution_group_label">دقة اللقطة</string>
     <string name="snapshot_preview_retake">إعادة الالتقاط</string>
     <string name="snapshot_preview_save_device">حفظ على الجهاز</string>
     <string name="snapshot_preview_share">مشاركة</string>
@@ -5991,6 +6094,11 @@
     <string name="social_contacts_add_name_label">اسم المقيم</string>
     <string name="social_contacts_add_note_label">ملاحظة (اختياري)</string>
     <string name="social_contacts_add_pick_section">الأصدقاء والمقيمون الحديثون</string>
+    <string name="social_contacts_add_rlva_hidden">تُخفى أسماء السكان والبحث في الدليل أثناء تفعيل قيود خصوصية RLVa.</string>
+    <string name="social_contacts_add_search_clear_cd">مسح البحث عن السكان</string>
+    <string name="social_contacts_add_search_empty">لم يتم العثور على سكان مطابقين. أدخل UUID يدويًا أدناه إذا لزم الأمر.</string>
+    <string name="social_contacts_add_search_label">البحث عن السكان</string>
+    <string name="social_contacts_add_search_placeholder">اكتب اسم ساكن…</string>
     <string name="social_contacts_add_uuid_label">معرّف UUID للمقيم</string>
     <string name="social_contacts_blocked_empty">لا يوجد مقيمون أو كائنات أو مجموعات محظورة.</string>
     <string name="social_contacts_blocked_filter_empty">لا توجد عناصر محظورة تطابق “%1$s”.</string>
@@ -6230,6 +6338,7 @@
     <string name="social_people_perm_short_edit">تعديل</string>
     <string name="social_people_perm_short_map">خريطة</string>
     <string name="social_people_perm_short_online">متصل</string>
+    <string name="social_people_permissions_and_actions">الأذونات والإجراءات</string>
     <string name="social_people_profile">الملف الشخصي</string>
     <string name="social_people_radar_legend_blocked">مقفلة</string>
     <string name="social_people_radar_legend_friend">صديق</string>
@@ -6293,6 +6402,7 @@
     <string name="social_profile_delete_pick_title">حذف المختار؟</string>
     <string name="social_profile_err_fl_photo_uuid">أدخل معرّف UUID صالحاً لصورة الحياة الواقعية أو اتركه فارغاً.</string>
     <string name="social_profile_err_sl_portrait_uuid">أدخل معرّف UUID صالحاً لصورة SL أو اتركه فارغاً.</string>
+    <string name="social_profile_error_offer_calling_card">تعذّر تقديم بطاقة التعريف</string>
     <string name="social_profile_error_save_notes">تعذر حفظ الملاحظات.</string>
     <string name="social_profile_error_save_profile">تعذر حفظ الملف الشخصي.</string>
     <string name="social_profile_error_send_friend_request">تعذر إرسال طلب الصداقة.</string>
@@ -6347,6 +6457,7 @@
     <string name="social_profile_no_description">(بدون وصف)</string>
     <string name="social_profile_notes_private_hint">ملاحظات خاصة محفوظة على الشبكة (مرئية لك فقط)</string>
     <string name="social_profile_notes_unsaved">تغييرات غير محفوظة · مرئية لك فقط</string>
+    <string name="social_profile_offer_calling_card">تقديم بطاقة تعريف</string>
     <string name="social_profile_pick_detail_failed">تعذر تحميل تفاصيل %1$s.</string>
     <string name="social_profile_pick_loading_details">جارٍ تحميل تفاصيل الاختيار…</string>
     <string name="social_profile_pick_tap_to_inspect">انقر لفحص الموقع</string>
@@ -6373,6 +6484,7 @@
         <item quantity="other">%1$d مجموعة مشتركة</item>
     </plurals>
     <string name="social_profile_status_blocked_resident">تم حظر %1$s.</string>
+    <string name="social_profile_status_calling_card_offered">تم تقديم بطاقة التعريف إلى %1$s</string>
     <string name="social_profile_status_deleted_classified">تم حذف الإعلان المبوّب.</string>
     <string name="social_profile_status_deleted_pick">تم حذف الاختيار.</string>
     <string name="social_profile_status_saved">تم حفظ الملف الشخصي على الشبكة.</string>
@@ -6784,6 +6896,7 @@
     <string name="system_dialog_anonymous_resident">أحد المقيمين</string>
     <string name="system_dialog_block_object">حظر الكائن</string>
     <string name="system_dialog_block_owner">حظر المالك</string>
+    <string name="system_dialog_category_calling_card_offer">عرض بطاقة تعريف</string>
     <string name="system_dialog_category_conference_invitation">دعوة مؤتمر</string>
     <string name="system_dialog_category_estate_message">رسالة العقار</string>
     <string name="system_dialog_category_experience_permission">إذن التجربة</string>
@@ -6817,6 +6930,7 @@
     <string name="system_dialog_lure_rlva_blocked">مقفلة بفرض قيود فعلية على RLVa@tplure.</string>
     <string name="system_dialog_object_fallback">كائن</string>
     <string name="system_dialog_offer_accept">قبول</string>
+    <string name="system_dialog_offer_action_calling_card">قدّم لك بطاقة تعريف</string>
     <string name="system_dialog_offer_action_friend">أرسل طلب صداقة</string>
     <string name="system_dialog_offer_action_lure">عرض انتقالاً فورياً</string>
     <string name="system_dialog_offer_action_tp_request">طلب انتقالاً فورياً</string>
@@ -7521,7 +7635,7 @@
     <string name="world_action_arc_triage_over_limit">فوق الحد</string>
     <string name="world_action_attach_blocked_rlva">الإرفاق محظور بواسطة RLVa</string>
     <string name="world_action_attached_object">تم إرفاق %1$s</string>
-    <string name="world_action_backup_object_chip">نسخ احتياطي للكائن</string>
+    <string name="world_action_backup_object_chip">تصدير الكائن</string>
     <string name="world_action_block_particle_owner">حظر مالك الجسيمات</string>
     <string name="world_action_build_chip">بناء</string>
     <string name="world_action_buy_linden">شراء ⁦L$%1$d⁩</string>
@@ -7576,6 +7690,43 @@
     <string name="world_action_touched_object">تم لمس الكائن</string>
     <string name="world_action_unblock_particle_owner">إلغاء حظر مالك الجسيمات</string>
     <string name="world_action_unpack_chip">فك الحزمة</string>
+    <string name="world_action_wheel_back">رجوع</string>
+    <string name="world_action_wheel_camera_default">الكاميرا الافتراضية</string>
+    <string name="world_action_wheel_camera_front">منظر أمامي</string>
+    <string name="world_action_wheel_camera_left">الجانب الأيسر</string>
+    <string name="world_action_wheel_camera_rear">منظر خلفي</string>
+    <string name="world_action_wheel_camera_right">الجانب الأيمن</string>
+    <string name="world_action_wheel_cancel">إلغاء</string>
+    <string name="world_action_wheel_category_audio_mute">الصوتيات</string>
+    <string name="world_action_wheel_category_camera_presets">الكاميرا</string>
+    <string name="world_action_wheel_category_gestures">الإيماءات</string>
+    <string name="world_action_wheel_category_landmarks">المعالم</string>
+    <string name="world_action_wheel_category_outfits">الأزياء</string>
+    <string name="world_action_wheel_category_quick_tools">أدوات سريعة</string>
+    <string name="world_action_wheel_category_sit_stand">جلوس / وقوف</string>
+    <string name="world_action_wheel_category_voice">الصوت</string>
+    <string name="world_action_wheel_cd">عجلة إجراءات ذراع التحكم</string>
+    <string name="world_action_wheel_hint_hold">وجّه بالعصا اليمنى · حرّر للتأكيد</string>
+    <string name="world_action_wheel_hint_toggle">وجّه العصا · A تأكيد · B رجوع</string>
+    <string name="world_action_wheel_landmark_home">انتقال للمنزل</string>
+    <string name="world_action_wheel_slice_mute_audio">كتم الصوت</string>
+    <string name="world_action_wheel_slice_mute_mic">كتم الميكروفون</string>
+    <string name="world_action_wheel_slice_open_all">فتح %1$s</string>
+    <string name="world_action_wheel_slice_rlva_locked">محظور بواسطة RLVa</string>
+    <string name="world_action_wheel_slice_sit">جلوس</string>
+    <string name="world_action_wheel_slice_stand">وقوف</string>
+    <string name="world_action_wheel_slice_unmute_audio">إلغاء كتم الصوت</string>
+    <string name="world_action_wheel_slice_unmute_mic">تشغيل الميكروفون</string>
+    <string name="world_action_wheel_slice_voice_controls">لوحة الصوت</string>
+    <string name="world_action_wheel_title">عجلة الإجراءات</string>
+    <string name="world_action_wheel_tool_ao">مبدّل الحركات</string>
+    <string name="world_action_wheel_tool_build">استوديو البناء</string>
+    <string name="world_action_wheel_tool_gestures">الإيماءات</string>
+    <string name="world_action_wheel_tool_outfits">الأزياء</string>
+    <string name="world_action_wheel_tool_phototools">أدوات التصوير</string>
+    <string name="world_action_wheel_tool_places">الأماكن</string>
+    <string name="world_action_wheel_tool_quick_prefs">تفضيلات سريعة</string>
+    <string name="world_action_wheel_tool_tools">قائمة الأدوات</string>
     <string name="world_always_run_locked_cd">الجري الدائم مقفل بواسطة RLVa</string>
     <string name="world_always_run_off_cd">الركض الدائم معطّل. انقر للركض</string>
     <string name="world_always_run_on_cd">الركض الدائم مفعّل. انقر للمشي</string>
@@ -9445,9 +9596,16 @@
     <string name="world_oxp_backup_badge_blocked">التصدير محظور</string>
     <string name="world_oxp_backup_badge_full">التصدير الكامل مسموح</string>
     <string name="world_oxp_backup_badge_partial">تصدير جزئي (تم استبعاد العناصر المقيدة)</string>
-    <string name="world_oxp_backup_cancelled_summary">تم إلغاء التصدير (تم تنزيل %1$d من %2$d أصول).</string>
-    <string name="world_oxp_backup_completed_summary">تم حفظ %1$d بريم و%2$d أصل و%3$d عنصر في أرشيف .oxp.</string>
-    <string name="world_oxp_backup_completed_with_skips">تم استبعاد %1$d أصل مقيد و%2$d عنصر محتوى مقيد.</string>
+    <plurals name="world_oxp_backup_cancelled_summary">
+        <item quantity="zero">تم إلغاء التصدير (تم تنزيل %1$d من %2$d أصل).</item>
+        <item quantity="one">تم إلغاء التصدير (تم تنزيل %1$d من أصل واحد (%2$d)).</item>
+        <item quantity="two">تم إلغاء التصدير (تم تنزيل %1$d من أصلين (%2$d)).</item>
+        <item quantity="few">تم إلغاء التصدير (تم تنزيل %1$d من %2$d أصول).</item>
+        <item quantity="many">تم إلغاء التصدير (تم تنزيل %1$d من %2$d أصلًا).</item>
+        <item quantity="other">تم إلغاء التصدير (تم تنزيل %1$d من %2$d أصل).</item>
+    </plurals>
+    <string name="world_oxp_backup_completed_summary">تم حفظ %1$s و%2$s و%3$s في أرشيف .oxp.</string>
+    <string name="world_oxp_backup_completed_with_skips">تم استبعاد %1$s و%2$s.</string>
     <string name="world_oxp_backup_deny_not_creator">أنشأه مقيم آخر</string>
     <plurals name="world_oxp_backup_failed_downloads_assets">
         <item quantity="zero">لم يفشل تنزيل أي أصل (%1$d)</item>
@@ -9466,10 +9624,31 @@
         <item quantity="other">تعذّر تنزيل %1$d عنصر محتوى</item>
     </plurals>
     <string name="world_oxp_backup_failed_downloads_detail">%1$s؛ %2$s.</string>
-    <string name="world_oxp_backup_failed_summary">فشل التصدير (تم تنزيل %1$d من %2$d أصول): %3$s</string>
-    <string name="world_oxp_backup_interrupted_summary">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من %2$d أصول).</string>
-    <string name="world_oxp_backup_limit_exceeded_summary">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من %3$d أصول).</string>
-    <string name="world_oxp_backup_summary_counts">%1$d/%2$d بريم · %3$d/%4$d أصول · %5$d/%6$d محتويات مسموح بها</string>
+    <plurals name="world_oxp_backup_failed_summary">
+        <item quantity="zero">فشل التصدير (تم تنزيل %1$d من %2$d أصل): %3$s</item>
+        <item quantity="one">فشل التصدير (تم تنزيل %1$d من أصل واحد (%2$d)): %3$s</item>
+        <item quantity="two">فشل التصدير (تم تنزيل %1$d من أصلين (%2$d)): %3$s</item>
+        <item quantity="few">فشل التصدير (تم تنزيل %1$d من %2$d أصول): %3$s</item>
+        <item quantity="many">فشل التصدير (تم تنزيل %1$d من %2$d أصلًا): %3$s</item>
+        <item quantity="other">فشل التصدير (تم تنزيل %1$d من %2$d أصل): %3$s</item>
+    </plurals>
+    <plurals name="world_oxp_backup_interrupted_summary">
+        <item quantity="zero">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من %2$d أصل).</item>
+        <item quantity="one">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من أصل واحد (%2$d)).</item>
+        <item quantity="two">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من أصلين (%2$d)).</item>
+        <item quantity="few">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من %2$d أصول).</item>
+        <item quantity="many">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من %2$d أصلًا).</item>
+        <item quantity="other">انقطع الاتصال أثناء التصدير (تم تنزيل %1$d من %2$d أصل).</item>
+    </plurals>
+    <plurals name="world_oxp_backup_limit_exceeded_summary">
+        <item quantity="zero">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من %3$d أصل).</item>
+        <item quantity="one">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من أصل واحد (%3$d)).</item>
+        <item quantity="two">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من أصلين (%3$d)).</item>
+        <item quantity="few">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من %3$d أصول).</item>
+        <item quantity="many">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من %3$d أصلًا).</item>
+        <item quantity="other">توقف التصدير: تجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز (تم تنزيل %2$d من %3$d أصل).</item>
+    </plurals>
+    <string name="world_oxp_backup_summary_counts">%1$s · %2$s · %3$s مسموح بها</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="zero">%1$d مادة PBR</item>
         <item quantity="one">%1$d مادة PBR</item>
@@ -9518,11 +9697,107 @@
         <item quantity="many">%1$d خامة</item>
         <item quantity="other">%1$d خامة</item>
     </plurals>
+    <plurals name="world_oxp_fragment_assets">
+        <item quantity="zero">%1$d أصل</item>
+        <item quantity="one">أصل واحد (%1$d)</item>
+        <item quantity="two">أصلان (%1$d)</item>
+        <item quantity="few">%1$d أصول</item>
+        <item quantity="many">%1$d أصلًا</item>
+        <item quantity="other">%1$d أصل</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_assets_ratio">
+        <item quantity="zero">%1$d/%2$d أصل</item>
+        <item quantity="one">%1$d/%2$d أصل واحد</item>
+        <item quantity="two">%1$d/%2$d أصلان</item>
+        <item quantity="few">%1$d/%2$d أصول</item>
+        <item quantity="many">%1$d/%2$d أصلًا</item>
+        <item quantity="other">%1$d/%2$d أصل</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_bundled_assets">
+        <item quantity="zero">%1$d أصل مرفق</item>
+        <item quantity="one">أصل مرفق واحد (%1$d)</item>
+        <item quantity="two">أصلين مرفقين (%1$d)</item>
+        <item quantity="few">%1$d أصول مرفقة</item>
+        <item quantity="many">%1$d أصلًا مرفقًا</item>
+        <item quantity="other">%1$d أصل مرفق</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents">
+        <item quantity="zero">%1$d عنصر محتوى</item>
+        <item quantity="one">عنصر محتوى واحد (%1$d)</item>
+        <item quantity="two">عنصران من المحتوى (%1$d)</item>
+        <item quantity="few">%1$d عناصر محتوى</item>
+        <item quantity="many">%1$d عنصر محتوى</item>
+        <item quantity="other">%1$d عنصر محتوى</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents_ratio">
+        <item quantity="zero">%1$d/%2$d عنصر محتوى</item>
+        <item quantity="one">%1$d/%2$d عنصر محتوى واحد</item>
+        <item quantity="two">%1$d/%2$d عنصرا محتوى</item>
+        <item quantity="few">%1$d/%2$d عناصر محتوى</item>
+        <item quantity="many">%1$d/%2$d عنصر محتوى</item>
+        <item quantity="other">%1$d/%2$d محتوى</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_items">
+        <item quantity="zero">%1$d عنصر</item>
+        <item quantity="one">عنصر واحد (%1$d)</item>
+        <item quantity="two">عنصران (%1$d)</item>
+        <item quantity="few">%1$d عناصر</item>
+        <item quantity="many">%1$d عنصرًا</item>
+        <item quantity="other">%1$d عنصر</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_linked_prims">
+        <item quantity="zero">%1$d بريم مرتبط</item>
+        <item quantity="one">بريم مرتبط واحد (%1$d)</item>
+        <item quantity="two">بريمان مرتبطان (%1$d)</item>
+        <item quantity="few">%1$d بريمات مرتبطة</item>
+        <item quantity="many">%1$d بريمًا مرتبطًا</item>
+        <item quantity="other">%1$d بريم مرتبط</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims">
+        <item quantity="zero">%1$d بريم</item>
+        <item quantity="one">بريم واحد (%1$d)</item>
+        <item quantity="two">بريمان (%1$d)</item>
+        <item quantity="few">%1$d بريمات</item>
+        <item quantity="many">%1$d بريمًا</item>
+        <item quantity="other">%1$d بريم</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims_ratio">
+        <item quantity="zero">%1$d/%2$d بريم</item>
+        <item quantity="one">%1$d/%2$d بريم واحد</item>
+        <item quantity="two">%1$d/%2$d بريمان</item>
+        <item quantity="few">%1$d/%2$d بريمات</item>
+        <item quantity="many">%1$d/%2$d بريمًا</item>
+        <item quantity="other">%1$d/%2$d بريم</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_assets">
+        <item quantity="zero">%1$d أصل مقيد</item>
+        <item quantity="one">أصل مقيد واحد (%1$d)</item>
+        <item quantity="two">أصلان مقيدان (%1$d)</item>
+        <item quantity="few">%1$d أصول مقيدة</item>
+        <item quantity="many">%1$d أصلًا مقيدًا</item>
+        <item quantity="other">%1$d أصل مقيد</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_contents">
+        <item quantity="zero">%1$d عنصر محتوى مقيد</item>
+        <item quantity="one">عنصر محتوى مقيد واحد (%1$d)</item>
+        <item quantity="two">عنصران من المحتوى المقيد (%1$d)</item>
+        <item quantity="few">%1$d عناصر محتوى مقيدة</item>
+        <item quantity="many">%1$d عنصر محتوى مقيد</item>
+        <item quantity="other">%1$d عنصر محتوى مقيد</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_uploads">
+        <item quantity="zero">%1$d عملية رفع</item>
+        <item quantity="one">عملية رفع واحدة (%1$d)</item>
+        <item quantity="two">عمليتا رفع (%1$d)</item>
+        <item quantity="few">%1$d عمليات رفع</item>
+        <item quantity="many">%1$d عملية رفع</item>
+        <item quantity="other">%1$d عملية رفع</item>
+    </plurals>
     <string name="world_oxp_import_badge_full_permitted">التصدير الكامل مسموح</string>
-    <string name="world_oxp_import_cancelled_summary">تم إلغاء الاستيراد بعد %1$d بريم و%2$d عملية رفع و%3$d عنصر.</string>
-    <string name="world_oxp_import_completed_linked">تم استيراد %1$d بريم مرتبط (رفع %2$d أصل، استعادة %3$d عنصر).</string>
-    <string name="world_oxp_import_completed_unlinked">تم استيراد %1$d بريم (رفع %2$d أصل، استعادة %3$d عنصر).</string>
-    <string name="world_oxp_import_confirm_fee_message">تقدر تكلفة رفع %1$d أصل مرفق إلى هذه الشبكة بمبلغ ⁦L$ %2$d⁩. أكّد لبدء الرفع وإنشاء %3$d بريم.</string>
+    <string name="world_oxp_import_cancelled_summary">تم إلغاء الاستيراد بعد %1$s و%2$s و%3$s.</string>
+    <string name="world_oxp_import_completed_linked">تم استيراد %1$s (رفع %2$s، استعادة %3$s).</string>
+    <string name="world_oxp_import_completed_unlinked">تم استيراد %1$s (رفع %2$s، استعادة %3$s).</string>
+    <string name="world_oxp_import_confirm_fee_message">تقدر تكلفة رفع %1$s إلى هذه الشبكة بمبلغ ⁦L$ %2$d⁩. أكّد لبدء الرفع وإنشاء %3$s.</string>
     <string name="world_oxp_import_empty_hint">اختر أرشيف Firestorm .oxp v2 لمعاينة العناصر والأصول ورسوم الرفع.</string>
     <string name="world_oxp_import_error_too_large">يتجاوز الأرشيف حد %1$d ميجابايت لهذا الجهاز.</string>
     <string name="world_oxp_import_estimated_fee_value">⁦L$ %1$d⁩</string>
@@ -9534,7 +9809,7 @@
         <item quantity="many">فشل الاستيراد بعد %1$d بريمًا: %2$s</item>
         <item quantity="other">فشل الاستيراد بعد %1$d بريم: %2$s</item>
     </plurals>
-    <string name="world_oxp_import_interrupted_summary">انقطع الاتصال بعد %1$d بريم و%2$d عملية رفع و%3$d عنصر.</string>
+    <string name="world_oxp_import_interrupted_summary">انقطع الاتصال بعد %1$s و%2$s و%3$s.</string>
     <string name="world_oxp_import_load_error">تعذر تحميل أرشيف .oxp: %1$s</string>
     <string name="world_oxp_import_memory_trimmed_notice">تم مسح الأرشيف المحمّل لتحرير الذاكرة. اختر ملف .oxp مرة أخرى للمتابعة.</string>
     <string name="world_oxp_import_permission_allowed">إنشاء الكائنات: مسموح</string>
@@ -9928,9 +10203,18 @@
         <item quantity="many">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
         <item quantity="other">تم تصدير ملف .anim v1.0 صالح (%1$d مفصل).</item>
     </plurals>
+    <string name="world_poser_finger_index">السبابة</string>
+    <string name="world_poser_finger_middle">الوسطى</string>
+    <string name="world_poser_finger_pinky">الخنصر</string>
+    <string name="world_poser_finger_ring">البنصر</string>
+    <string name="world_poser_finger_thumb">الإبهام</string>
     <string name="world_poser_flip_joint_chip">عكس المفصل</string>
     <string name="world_poser_flip_pose_chip">عكس الوضعية</string>
+    <string name="world_poser_ground_left_foot">تثبيت القدم اليسرى</string>
+    <string name="world_poser_ground_right_foot">تثبيت القدم اليمنى</string>
     <string name="world_poser_group_preset_apply_summary">يطبق الأدوار محلياً عليك وعلى الأفاتارات القريبة</string>
+    <string name="world_poser_hand_finger_curl">ثني %1$s</string>
+    <string name="world_poser_ik_hint">اسحب مقابض المعصم أو الكاحل في المشهد ثلاثي الأبعاد لتحريك الأطراف بنظام IK ثنائي العظم.</string>
     <string name="world_poser_import_pose_action">استيراد وضعية</string>
     <string name="world_poser_import_pose_failed">تعذّر استيراد الوضعية: %1$s</string>
     <plurals name="world_poser_import_pose_success">
@@ -9959,6 +10243,10 @@
     <string name="world_poser_joint_yaw">%1$s انعطاف</string>
     <string name="world_poser_mirror_lr_summary">يطبق انعراجاً وتدحرجاً متماثلاً على الأطراف المتقابلة.</string>
     <string name="world_poser_mirror_lr_title">عكس اليسار ↔ اليمين</string>
+    <string name="world_poser_mode_fk">وضع FK المباشر</string>
+    <string name="world_poser_mode_ik">وضع IK العكسي</string>
+    <string name="world_poser_mode_section_title">وضع التحكم وتحريك الأطراف العكسي</string>
+    <string name="world_poser_modified_badge_legend">%1$d معدل</string>
     <string name="world_poser_override_joints_summary">يتجاوز مفاصل الأفاتار للتصوير الفوتوغرافي</string>
     <plurals name="world_poser_panel_subtitle_active">
         <item quantity="zero">%1$d عظمة نشطة · معاينة محلية</item>
@@ -9978,6 +10266,7 @@
         <item quantity="other">تم تنظيم %1$d أفاتار</item>
     </plurals>
     <string name="world_poser_panel_title">استوديو وضعيات الأفاتار</string>
+    <string name="world_poser_pelvis_height">ارتفاع الحوض</string>
     <string name="world_poser_publish_anim_action">نشر الحركة</string>
     <plurals name="world_poser_publish_anim_summary">
         <item quantity="zero">%1$d مفصل · الأولوية %2$d · %3$s · %4$d بايت</item>
@@ -10044,6 +10333,14 @@
     <string name="world_poser_section_quick_presets">إعدادات الوضعيات السريعة</string>
     <string name="world_poser_section_spatial_alignment">المحاذاة المكانية (محلي)</string>
     <string name="world_poser_section_target_avatar">الأفاتار المستهدف</string>
+    <string name="world_poser_silhouette_action_next_joint">المفصل التالي</string>
+    <string name="world_poser_silhouette_action_prev_joint">المفصل السابق</string>
+    <string name="world_poser_silhouette_back_to_body">مخطط الجسم</string>
+    <string name="world_poser_silhouette_body_cd">مخطط تفاعلي ثنائي الأبعاد لجسم الأفاتار. المفصل المحدد: %1$s. %2$d معدل.</string>
+    <string name="world_poser_silhouette_hand_cd">مخطط تفاعلي ثنائي الأبعاد ليد بينتو %1$s. المفصل المحدد: %2$s. %3$d معدل.</string>
+    <string name="world_poser_silhouette_section_title">منتقي الجسم واليدين</string>
+    <string name="world_poser_silhouette_zoom_left_hand">اليد اليسرى</string>
+    <string name="world_poser_silhouette_zoom_right_hand">اليد اليمنى</string>
     <string name="world_poser_spatial_dec_cd">تقليل %1$s</string>
     <string name="world_poser_spatial_degrees_value">%1$s°</string>
     <string name="world_poser_spatial_inc_cd">زيادة %1$s</string>
@@ -10510,6 +10807,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">الأمان والتكاملات</string>
     <string name="world_tools_sheet_title">الأدوات العالمية</string>
+    <string name="world_tools_teleport_history_back">رجوع</string>
+    <string name="world_tools_teleport_history_open_full">فتح السجل الكامل</string>
+    <string name="world_tools_teleport_history_rlva_blocked">الانتقال غير متاح دون اتصال أو محظور بواسطة RLVa</string>
+    <string name="world_tools_teleport_history_title">سجل الانتقال</string>
     <string name="world_touch_cockpit_disconnected_state">غير متصل</string>
     <string name="world_touch_cockpit_exit">إنهاء المسرح</string>
     <string name="world_touch_cockpit_exit_cd">إنهاء وضع المسرح وإعادة العالم ثلاثي الأبعاد إلى هذه الشاشة</string>

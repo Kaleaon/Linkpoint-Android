@@ -836,6 +836,10 @@
     <string name="enum_action_category_interaction">交互</string>
     <string name="enum_action_category_interface">界面</string>
     <string name="enum_action_category_movement">移动</string>
+    <string name="enum_action_wheel_mode_hold">按住打开</string>
+    <string name="enum_action_wheel_mode_hold_summary">按住触发键打开，用右摇杆瞄准，松开以确认。</string>
+    <string name="enum_action_wheel_mode_toggle">点按切换</string>
+    <string name="enum_action_wheel_mode_toggle_summary">按一次打开，用右摇杆或方向键选择，按 A 确认或按 B 取消。</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -1034,6 +1038,7 @@
     <string name="enum_world_action_jump_fly_up">跳跃 / 向上飞行</string>
     <string name="enum_world_action_move_backward">向后移动</string>
     <string name="enum_world_action_move_forward">向前移动</string>
+    <string name="enum_world_action_open_action_wheel">动作轮盘</string>
     <string name="enum_world_action_open_quick_menu">打开快捷菜单</string>
     <string name="enum_world_action_orbit_down">相机向下环绕</string>
     <string name="enum_world_action_orbit_left">相机向左环绕</string>
@@ -1085,6 +1090,7 @@
     <string name="event_reminder_permission_denied_notice">Android 设置中已禁用通知。提醒已保存，但在允许通知前不会弹出提示。</string>
     <string name="event_reminder_scheduled_approximate_feedback">传送提醒已按大致时间保存。请在 Android 设置中允许闹钟和提醒以接收准时通知。</string>
     <string name="event_reminder_scheduled_feedback">已安排传送提醒。</string>
+    <string name="event_reminder_synced_with_grid">已与网格同步</string>
     <string name="experiences_detail_slurl_label">SLURL：%1$s</string>
     <string name="experiences_detail_title">体验详情</string>
     <string name="experiences_detail_uuid_label">UUID：%1$s</string>
@@ -1288,6 +1294,18 @@
     <string name="group_tab_roles">角色</string>
     <string name="group_title_update_failed">更新群组头衔失败。</string>
     <string name="group_unban_failed">无法从群组封禁列表中移除该居民。</string>
+    <string name="guest_handoff_payment_blocked_notice">访客模式启用期间已禁用支付功能。</string>
+    <string name="guest_handoff_privacy_shield_locked_snackbar">访客模式启用期间隐私护盾保持锁定。</string>
+    <string name="guest_handoff_start_button">启动访客模式</string>
+    <string name="guest_handoff_topbar_pill_cd">访客模式已锁定</string>
+    <string name="guest_handoff_topbar_pill_label">访客模式</string>
+    <string name="guest_handoff_topbar_state_locked">已锁定为访客探索模式</string>
+    <string name="guest_handoff_topbar_unlock_action">解锁访客模式</string>
+    <string name="guest_handoff_unavailable_notice">访客模式需要在 Android 设置中启用指纹、面部解锁或设备锁屏。</string>
+    <string name="guest_handoff_unlock_cancelled">已取消解锁，访客模式仍处于启用状态。</string>
+    <string name="guest_handoff_unlock_failed">验证失败，访客模式仍处于启用状态。</string>
+    <string name="guest_handoff_unlock_prompt_subtitle">验证身份以恢复完整账号访问权限</string>
+    <string name="guest_handoff_unlock_prompt_title">解锁访客模式</string>
     <string name="hop_itinerary_action_delete">删除行程</string>
     <string name="hop_itinerary_action_duplicate">复制行程</string>
     <string name="hop_itinerary_action_move_down">下移</string>
@@ -1374,6 +1392,8 @@
     </plurals>
     <string name="im_merchant_redeliver_action">重新发货</string>
     <string name="im_merchant_redeliver_cd">重新发货 %1$s</string>
+    <string name="im_merchant_send_item_action">发送商品</string>
+    <string name="im_merchant_send_item_cd">为 %1$s 发送商品</string>
     <string name="im_merchant_template_body_hint">回复内容</string>
     <string name="im_merchant_template_delete_cd">删除模板 %1$s</string>
     <string name="im_merchant_template_edit_cd">编辑模板 %1$s</string>
@@ -1518,6 +1538,7 @@
     <string name="inventory_bulk_verb_sharing">共享</string>
     <string name="inventory_bulk_verb_wearing">穿着</string>
     <string name="inventory_bulk_wear_add">穿着/ 添加</string>
+    <string name="inventory_calling_card_conference_unavailable">没有有效的名片联系人可用于发起会议聊天。</string>
     <string name="inventory_clear_filters">清除筛选</string>
     <string name="inventory_clipboard_clear">清空</string>
     <string name="inventory_clipboard_copied">已复制“%1$s”——打开文件夹并选择粘贴。</string>
@@ -1921,14 +1942,14 @@
     <string name="material_editor_alpha_mask">遮罩</string>
     <string name="material_editor_alpha_opaque">不透明</string>
     <string name="material_editor_discard_confirm">放弃</string>
-    <string name="material_editor_error_capability_unavailable">此区域未提供 UpdateMaterialAgentInventory 功能。</string>
+    <string name="material_editor_error_capability_unavailable">此区域不支持保存 PBR 材质。</string>
     <string name="material_editor_error_create_timeout">等待模拟器创建材质超时。请重试。</string>
     <string name="material_editor_error_create_timeout_named">等待模拟器创建材质“%1$s”超时。请重试。</string>
     <string name="material_editor_error_in_trash">编辑前请先从回收站还原此材质。</string>
     <string name="material_editor_error_invalid_asset_id">区域返回了无效的材质资产 ID。</string>
     <string name="material_editor_error_library_folder_read_only">无法在库中创建材质。</string>
     <string name="material_editor_error_library_read_only">库中的材质为只读。请使用“另存为”将此材质复制到您的物品栏。</string>
-    <string name="material_editor_error_malformed_response">UpdateMaterialAgentInventory 响应格式错误。</string>
+    <string name="material_editor_error_malformed_response">保存材质时区域返回了意外响应。</string>
     <string name="material_editor_error_no_modify">您没有修改此材质的权限。</string>
     <string name="material_editor_error_no_modify_named">您没有修改“%1$s”的权限。</string>
     <string name="material_editor_error_not_a_material">此项目不是 PBR 材质。</string>
@@ -2010,6 +2031,10 @@
     <string name="more_mcp_agent_subtitle">本地 AI 桥接, 权限和杀关</string>
     <string name="more_my_land_label">我的土地</string>
     <string name="more_my_land_subtitle">自有地块、配额与群组捐赠</string>
+    <string name="more_nav_chat_subtitle">本地聊天、私聊与群组会话</string>
+    <string name="more_nav_friends_subtitle">在线好友与附近居民</string>
+    <string name="more_nav_map_subtitle">世界地图、区域与传送</string>
+    <string name="more_nav_radar_subtitle">附近居民、距离与提醒</string>
     <string name="more_notices_label">通知</string>
     <string name="more_notices_subtitle">邀请、链接、群组通知和系统提醒</string>
     <string name="more_offline_grid_label">离线网格</string>
@@ -2129,7 +2154,7 @@
     <string name="notification_external_web_link">外部网页链接</string>
     <string name="offline_array_count">新增副本数（1–64）</string>
     <string name="offline_array_invalid">检查数量、区域边界和步长（至少 1 毫米）。在项目剩余容量内最多新增 512 个部件。</string>
-    <string name="offline_build_advisory_li_note">仅供参考估算；联机后以模拟器 GetObjectCost 为准。</string>
+    <string name="offline_build_advisory_li_note">仅供参考估算；连接后以区域的实际土地影响值为准。</string>
     <string name="offline_build_advisory_li_summary">估算土地影响（参考）：~%1$d LI</string>
     <string name="offline_build_asset_picker_textures_only">离线浏览仅支持本地纹理。</string>
     <string name="offline_build_budget_button_active">预算：%1$d LI</string>
@@ -2642,6 +2667,20 @@
     <string name="phototools_gyro_status_locked">构图已锁定 · 点击 2D 照片在不移动相机的情况下拍摄</string>
     <string name="phototools_gyro_unavailable">陀螺仪取景器需要设备配备陀螺仪或旋转矢量传感器。</string>
     <string name="phototools_gyro_viewfinder">陀螺仪取景器</string>
+    <string name="phototools_hyperlapse_dim_overlay_title">正在录制天空移动延时</string>
+    <string name="phototools_hyperlapse_duration_label">片段时长</string>
+    <string name="phototools_hyperlapse_end_azimuth">结束太阳方位角</string>
+    <string name="phototools_hyperlapse_end_elevation">结束太阳高度角</string>
+    <string name="phototools_hyperlapse_end_sky_label">结束天空</string>
+    <string name="phototools_hyperlapse_preset_custom">自定义</string>
+    <string name="phototools_hyperlapse_preset_dawn">黎明</string>
+    <string name="phototools_hyperlapse_preset_golden_hour">黄金时刻</string>
+    <string name="phototools_hyperlapse_preset_midday">正午</string>
+    <string name="phototools_hyperlapse_preset_midnight">午夜</string>
+    <string name="phototools_hyperlapse_preset_sunset">日落</string>
+    <string name="phototools_hyperlapse_start_azimuth">起始太阳方位角</string>
+    <string name="phototools_hyperlapse_start_elevation">起始太阳高度角</string>
+    <string name="phototools_hyperlapse_start_sky_label">起始天空</string>
     <string name="phototools_lens_caption">框选视口中的标牌、海报或二维码，即可提取文字、安全打开链接或离线翻译。</string>
     <string name="phototools_lens_capture">框选并扫描视口</string>
     <string name="phototools_mode_lens">镜头</string>
@@ -2663,6 +2702,7 @@
     <string name="phototools_show_hud_summary">在快照中包含已穿戴的 3D HUD 附着物</string>
     <string name="phototools_show_ui_label">显示界面</string>
     <string name="phototools_show_ui_summary">在 2D 快照中包含查看器界面和 L$ 余额</string>
+    <string name="phototools_sky_hyperlapse_rlva_locked">由于 RLVA 锁定了环境覆盖，天空移动延时已禁用。普通延时摄影仍可使用。</string>
     <string name="phototools_split_compare">分屏</string>
     <string name="phototools_split_compare_cd">切换实时分屏对比</string>
     <string name="phototools_split_fallback_battery">省电模式下已暂停实时分屏；按住“对比”可预览原图。</string>
@@ -2677,6 +2717,20 @@
     <string name="phototools_status_saved_2d_clamped">已保存 %1$s（%2$d×%3$d，已按设备上限调整）</string>
     <string name="phototools_status_snapshot_failed">抓图失败</string>
     <string name="phototools_status_upload_failed">上传失败: %1$s</string>
+    <string name="phototools_timelapse_dim_overlay_elapsed">已用时间：%1$s</string>
+    <string name="phototools_timelapse_dim_overlay_frames">帧数：%1$d</string>
+    <string name="phototools_timelapse_dim_overlay_frames_target">帧数：%1$d / %2$d</string>
+    <string name="phototools_timelapse_dim_overlay_output">预计输出：%1$s</string>
+    <string name="phototools_timelapse_dim_overlay_stop">停止拍摄</string>
+    <string name="phototools_timelapse_dim_overlay_title">正在录制延时摄影</string>
+    <string name="phototools_timelapse_dim_overlay_wake">唤醒屏幕</string>
+    <string name="phototools_timelapse_dim_screen_summary">录制时显示低亮度状态覆盖层</string>
+    <string name="phototools_timelapse_dim_screen_title">拍摄时调暗屏幕</string>
+    <string name="phototools_timelapse_fps_label">播放帧率</string>
+    <string name="phototools_timelapse_interval_label">拍摄间隔</string>
+    <string name="phototools_timelapse_muted_note">延时摄影 · 静音 · %1$d fps H.264 MP4</string>
+    <string name="phototools_timelapse_progress_status">%1$d 帧 · 预计 %2$s 片段</string>
+    <string name="phototools_timelapse_progress_target_status">%1$d / %2$d 帧 · 预计 %3$s 片段</string>
     <string name="phototools_turnaround_action_cancel">取消样片</string>
     <string name="phototools_turnaround_action_capture">拍摄样片</string>
     <string name="phototools_turnaround_backdrop_title">影棚背景</string>
@@ -2903,6 +2957,7 @@
     <string name="radar_action_estate_ban">庄园封禁</string>
     <string name="radar_action_freeze">冻结</string>
     <string name="radar_action_mute_owner">屏蔽所有者</string>
+    <string name="radar_age_alert_indicator">账龄提醒 ≤ %1$d天</string>
     <string name="radar_alert_anonymous_resident">某人</string>
     <string name="radar_alert_background_desc">默认关闭以减少打扰</string>
     <string name="radar_alert_background_title">后台通知</string>
@@ -2927,10 +2982,12 @@
     <string name="radar_alert_sound_title">前台提示音</string>
     <string name="radar_alert_toast_title">浮动提示</string>
     <string name="radar_alert_unknown_resident">一位居民</string>
+    <string name="radar_alert_young_avatar">%1$s 进入了区域（账号创建 %2$d 天）</string>
     <string name="radar_alerts_chip_label">提醒</string>
     <string name="radar_alerts_sheet_title">雷达出现提醒</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
+    <string name="radar_avatar_age_days">账龄 %1$s天</string>
     <plurals name="radar_avatar_census">
         <item quantity="other">%1$d 位化身 · %2$d 位在聊天范围内</item>
     </plurals>
@@ -2938,6 +2995,10 @@
         <item quantity="other">%1$d / %2$d 化身 · %3$d 在聊天范围内</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">没有符合当前搜索或筛选条件的化身。</string>
+    <string name="radar_badge_on_parcel">同地块</string>
+    <string name="radar_badge_sitting">坐姿</string>
+    <string name="radar_badge_typing">输入中</string>
+    <string name="radar_badge_young_avatar">新号 (%1$s天)</string>
     <string name="radar_band_chat">聊天</string>
     <string name="radar_band_far">超出范围</string>
     <string name="radar_band_shout">喊话</string>
@@ -2952,7 +3013,9 @@
     <string name="radar_filter_heavy">高负载</string>
     <string name="radar_filter_lights">光源</string>
     <string name="radar_filter_same_altitude">同高度</string>
+    <string name="radar_filter_same_parcel">同地块</string>
     <string name="radar_filter_scripted">含脚本</string>
+    <string name="radar_filters_and_utilities">筛选与工具</string>
     <string name="radar_jellydoll_toggle_enable">果冻人</string>
     <string name="radar_moderation_avatar_header">管理 — 长按</string>
     <string name="radar_moderation_no_land_permission">需要地块或庄园管理权限</string>
@@ -2974,6 +3037,8 @@
     <string name="radar_object_unnamed">未命名对象</string>
     <string name="radar_objects_empty">没有探测到附近的场景物体 。</string>
     <string name="radar_objects_filtered_empty">没有符合当前搜索或筛选条件的物体。</string>
+    <string name="radar_overflow_object_actions">对象操作</string>
+    <string name="radar_overflow_secondary_actions">次要操作</string>
     <string name="radar_ring_chat_label">聊天 20m</string>
     <string name="radar_ring_shout_label">喊话 100m</string>
     <string name="radar_ring_whisper_label">耳语 10m</string>
@@ -2981,18 +3046,20 @@
     <string name="radar_search_avatars_placeholder">搜索化身…</string>
     <string name="radar_search_clear_cd">清除搜索</string>
     <string name="radar_search_objects_placeholder">搜索物体…</string>
+    <string name="radar_sort_age">账号年龄</string>
     <string name="radar_sort_altitude">高度</string>
     <string name="radar_sort_chip_label">排序：%1$s</string>
     <string name="radar_sort_complexity">复杂度 (ARC)</string>
     <string name="radar_sort_distance">距离</string>
     <string name="radar_sort_friends_first">好友优先</string>
     <string name="radar_sort_name">名称</string>
+    <string name="radar_sort_time_in_region">停留时长</string>
     <string name="radar_toggle_moderation_action">切换管理操作</string>
     <string name="region_debug_console_copied_feedback">控制台输出已复制到剪贴板。</string>
     <string name="region_debug_console_copy_error_line">[%1$s] 错误：%2$s</string>
     <string name="region_debug_console_copy_region_divider">— 已进入 %1$s —</string>
     <string name="region_debug_console_error_badge">错误</string>
-    <string name="region_debug_console_error_capability_unavailable">模拟器未提供 SimConsoleAsync 或 SimConsole 功能。</string>
+    <string name="region_debug_console_error_capability_unavailable">此区域不支持调试控制台。</string>
     <string name="region_debug_console_error_http">%1$s 失败（HTTP %2$d）。</string>
     <string name="region_debug_console_error_not_connected">未连接到模拟器。</string>
     <string name="region_debug_console_error_permission_denied">需要领地管理员或区域所有者权限。</string>
@@ -3034,8 +3101,8 @@
     <string name="report_abuse_location_label">区域与坐标</string>
     <string name="report_abuse_object_label">对象</string>
     <string name="report_abuse_offender_label">施虐者/ 拥有者</string>
-    <string name="report_abuse_screenshot_fallback_hint">这个区域不发布SendUser ReportWithScreenshot的广告;报告将不经截图通过UDP用户Report发送.</string>
-    <string name="report_abuse_screenshot_hint">截取当前 3D 视图并通过 SendUserReportWithScreenshot 上传。</string>
+    <string name="report_abuse_screenshot_fallback_hint">此区域不支持举报截图；您的举报仍会在不附带截图的情况下发送。</string>
+    <string name="report_abuse_screenshot_hint">截取当前 3D 视图并将其附加到您的举报中。</string>
     <string name="report_abuse_screenshot_label">附加视图端口截图</string>
     <string name="report_abuse_submit">提交报告</string>
     <string name="report_abuse_submitting">正在提交…</string>
@@ -3728,6 +3795,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">底栏与侧边栏</string>
     <string name="settings_nav_layout_status_bottom_bar_only">仅底栏</string>
     <string name="settings_nav_layout_status_compact_bar">紧凑栏与侧边栏</string>
+    <string name="settings_nav_layout_status_compact_bar_only">仅紧凑栏</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">顶部枢轴栏、底栏与侧边栏</string>
     <string name="settings_nav_layout_status_dual_bars_only">顶部枢轴栏与底栏</string>
     <string name="settings_nav_layout_status_more_hub">更多中心</string>
@@ -3737,6 +3805,7 @@
     <string name="settings_nav_layout_status_protected">必需 · 始终可访问</string>
     <string name="settings_nav_layout_status_rail_only">宽侧边栏与溢出菜单</string>
     <string name="settings_nav_layout_status_saved_compact_bar">已保存 · 紧凑栏与侧边栏</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">已保存 · 仅紧凑栏</string>
     <string name="settings_nav_layout_status_saved_more_hub">已保存 · 更多中心</string>
     <string name="settings_nav_layout_status_saved_wide_rail">已保存 · 宽侧边栏</string>
     <string name="settings_nav_layout_status_swap_source">已选为互换项 · 请选择另一个导航项</string>
@@ -3884,7 +3953,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">请输入有效的居民 UUID（例如 00000000-0000-0000-0000-000000000000）。</string>
     <string name="settings_parcel_admin_error_select_resident">请先搜索并选择一位居民。</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">隐藏高级 UUID 条目</string>
-    <string name="settings_parcel_admin_hide_owner_cd">清除 %1$s 的 3D 高亮</string>
+    <string name="settings_parcel_admin_hide_owner_cd">显示 %1$s 的 3D 物体：清除高亮</string>
     <string name="settings_parcel_admin_highlight_group_label">群组</string>
     <string name="settings_parcel_admin_highlight_others_label">其他</string>
     <string name="settings_parcel_admin_highlight_owner_label">所有者</string>
@@ -3968,7 +4037,7 @@
     <string name="settings_parcel_admin_show_group">显示群组</string>
     <string name="settings_parcel_admin_show_others">显示其他</string>
     <string name="settings_parcel_admin_show_owner">显示</string>
-    <string name="settings_parcel_admin_show_owner_cd">在 3D 中高亮 %1$s 的物体</string>
+    <string name="settings_parcel_admin_show_owner_cd">显示 %1$s 的 3D 物体</string>
     <string name="settings_parcel_admin_sound_local_summary">将手势和物体声音限制在地块边界内</string>
     <string name="settings_parcel_admin_sound_local_title">将声音限制在此地块</string>
     <string name="settings_parcel_admin_subtitle">区域：%1$s · %2$d m² · 图元 %3$s/%4$s</string>
@@ -4476,10 +4545,14 @@
     <string name="shell_more_block_manager_title">屏蔽与静音管理</string>
     <string name="shell_more_block_no_objects">未找到匹配的附近物体。请尝试在下方输入 UUID。</string>
     <string name="shell_more_block_no_residents">未找到匹配的居民。请尝试在下方输入名称或 UUID。</string>
+    <string name="shell_more_block_no_sounds">没有匹配的最近声音。请从物品栏选择或在下方手动输入 UUID。</string>
     <string name="shell_more_block_search_objects">搜索附近物体</string>
     <string name="shell_more_block_search_residents">搜索居民</string>
+    <string name="shell_more_block_search_sounds">搜索最近的声音</string>
     <string name="shell_more_block_sound_name_optional">声音标签（可选）</string>
+    <string name="shell_more_block_sound_selected">已选声音：%1$s</string>
     <string name="shell_more_block_sound_type">声音</string>
+    <string name="shell_more_block_sound_unnamed">世界声音</string>
     <string name="shell_more_block_sound_uuid_label">声音 UUID</string>
     <string name="shell_more_block_summary_counts">总计：%1$d · 居民：%2$d · 物体：%3$d · 声音：%4$d</string>
     <string name="shell_more_block_uuid_clip_label">已屏蔽 UUID</string>
@@ -4612,7 +4685,26 @@
         <item quantity="other">已清除 %1$d 条最近传送记录</item>
     </plurals>
     <string name="shell_teleport_history_dropd_search_region_or_coords">搜索区域或坐标…</string>
+    <string name="shell_topbar_location_cluster_cd">%1$s 的位置详情。双击查看地块状态和快捷操作。</string>
+    <string name="shell_topbar_maturity_badge_cd">内容分级：%1$s</string>
     <string name="shell_topbar_notifications_count">通知 (%1$d)</string>
+    <string name="shell_topbar_parcel_action_about_land">关于土地</string>
+    <string name="shell_topbar_parcel_action_add_landmark">添加地标</string>
+    <string name="shell_topbar_parcel_action_copy_slurl">复制 SLurl</string>
+    <string name="shell_topbar_parcel_location_hidden_note">启用位置隐私时，位置详情和分享操作已隐藏。</string>
+    <string name="shell_topbar_parcel_no_restrictions">当前地块无限制</string>
+    <string name="shell_topbar_parcel_open_details_action">打开地块状态</string>
+    <string name="shell_topbar_parcel_restriction_damage">允许伤害</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">出售中</string>
+    <string name="shell_topbar_parcel_restriction_no_build">禁止建造</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">禁止飞行</string>
+    <string name="shell_topbar_parcel_restriction_no_push">禁止推搡</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">禁止脚本</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">禁止语音</string>
+    <string name="shell_topbar_parcel_restrictions_heading">地块限制</string>
+    <plurals name="shell_topbar_parcel_restrictions_more_cd">
+        <item quantity="other">另外 %1$d 项地块限制</item>
+    </plurals>
     <string name="shell_undo_action">撤销</string>
     <string name="shell_update_available_body">您正在使用 v%1$s。 从项目 GitHub 的版本中新建的下载, 并安装在这个版本上 —— 您的设置被保存 。</string>
     <string name="shell_update_available_title">更新可用</string>
@@ -4717,6 +4809,7 @@
     <string name="snapshot_preview_dest_profile_feed">个人资料动态</string>
     <string name="snapshot_preview_dest_profile_feed_name">Second Life 个人资料动态</string>
     <string name="snapshot_preview_destination">目标:%1$s</string>
+    <string name="snapshot_preview_destination_group_label">导出目标</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000（SL 上传） ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">正在编码 JPEG2000 并请求费用报价…</string>
     <string name="snapshot_preview_fee_free">收费:免费</string>
@@ -4767,6 +4860,8 @@
     <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">请输入来自 Flickr 的验证码。</string>
     <string name="snapshot_preview_flickr_verify_action">完成登录</string>
+    <string name="snapshot_preview_format_group_label">图像格式</string>
+    <string name="snapshot_preview_framing_group_label">画面构图</string>
     <string name="snapshot_preview_freeze_frame_label">定格画面</string>
     <string name="snapshot_preview_freeze_frame_summary">构图时暂停本地虚拟化身、粒子、水面与天气动态</string>
     <string name="snapshot_preview_image_cd">冻结3D 视图端口快照预览</string>
@@ -4778,6 +4873,8 @@
     <string name="snapshot_preview_include_photographer_summary">将您的化身名称添加到照片元数据和明信片徽章中</string>
     <string name="snapshot_preview_loop_badge">循环</string>
     <string name="snapshot_preview_motion_badge">动态</string>
+    <string name="snapshot_preview_motion_photo_disabled_animated_webp">启用动态 WebP 时不可用</string>
+    <string name="snapshot_preview_motion_photo_disabled_png">PNG 格式不可用；请选择 JPEG 或 Ultra HDR</string>
     <string name="snapshot_preview_motion_photo_label">动态照片</string>
     <string name="snapshot_preview_motion_photo_summary">附加最近的回放片段以在 Google 相册和图库中播放</string>
     <string name="snapshot_preview_name_label">快照名称</string>
@@ -4813,6 +4910,7 @@
     <string name="snapshot_preview_profile_unavailable_disconnected">请先登录 Second Life 区域以发布到个人资料动态。</string>
     <string name="snapshot_preview_profile_unavailable_grid">当前网格不支持发布到个人资料动态。</string>
     <string name="snapshot_preview_quoting">正在报价…</string>
+    <string name="snapshot_preview_resolution_group_label">快照分辨率</string>
     <string name="snapshot_preview_retake">重拍</string>
     <string name="snapshot_preview_save_device">保存到设备</string>
     <string name="snapshot_preview_share">分享</string>
@@ -4921,6 +5019,11 @@
     <string name="social_contacts_add_name_label">居民名称</string>
     <string name="social_contacts_add_note_label">备注（可选）</string>
     <string name="social_contacts_add_pick_section">好友与最近居民</string>
+    <string name="social_contacts_add_rlva_hidden">RLVa 隐私限制生效时，居民名称和目录搜索将被隐藏。</string>
+    <string name="social_contacts_add_search_clear_cd">清除居民搜索</string>
+    <string name="social_contacts_add_search_empty">未找到匹配的居民。如有需要，请在下方手动输入 UUID。</string>
+    <string name="social_contacts_add_search_label">搜索居民</string>
+    <string name="social_contacts_add_search_placeholder">输入居民名称…</string>
     <string name="social_contacts_add_uuid_label">居民 UUID</string>
     <string name="social_contacts_blocked_empty">没有已屏蔽的居民、物体或群组。</string>
     <string name="social_contacts_blocked_filter_empty">没有与“%1$s”匹配的屏蔽项。</string>
@@ -5105,6 +5208,7 @@
     <string name="social_people_perm_short_edit">编辑</string>
     <string name="social_people_perm_short_map">地图</string>
     <string name="social_people_perm_short_online">在线</string>
+    <string name="social_people_permissions_and_actions">权限与操作</string>
     <string name="social_people_profile">简介</string>
     <string name="social_people_radar_legend_blocked">已封锁</string>
     <string name="social_people_radar_legend_friend">朋友们</string>
@@ -5168,6 +5272,7 @@
     <string name="social_profile_delete_pick_title">删除精选？</string>
     <string name="social_profile_err_fl_photo_uuid">请输入有效的现实照片 UUID 或留空。</string>
     <string name="social_profile_err_sl_portrait_uuid">请输入有效的 SL 头像 UUID 或留空。</string>
+    <string name="social_profile_error_offer_calling_card">无法发送名片</string>
     <string name="social_profile_error_save_notes">无法保存备注。</string>
     <string name="social_profile_error_save_profile">无法保存个人资料。</string>
     <string name="social_profile_error_send_friend_request">无法发送好友请求。</string>
@@ -5217,6 +5322,7 @@
     <string name="social_profile_no_description">（无描述）</string>
     <string name="social_profile_notes_private_hint">保存在网格上的私人备注（仅自己可见）</string>
     <string name="social_profile_notes_unsaved">有未保存的更改 · 仅自己可见</string>
+    <string name="social_profile_offer_calling_card">发送名片</string>
     <string name="social_profile_pick_detail_failed">无法加载 %1$s 的详情。</string>
     <string name="social_profile_pick_loading_details">正在加载精选详情…</string>
     <string name="social_profile_pick_tap_to_inspect">轻触查看位置</string>
@@ -5238,6 +5344,7 @@
         <item quantity="other">%1$d 个共同群组</item>
     </plurals>
     <string name="social_profile_status_blocked_resident">已屏蔽 %1$s。</string>
+    <string name="social_profile_status_calling_card_offered">已向 %1$s 发送名片</string>
     <string name="social_profile_status_deleted_classified">已删除分类广告。</string>
     <string name="social_profile_status_deleted_pick">已删除精选地点。</string>
     <string name="social_profile_status_saved">个人资料已保存到网格。</string>
@@ -5599,6 +5706,7 @@
     <string name="system_dialog_anonymous_resident">一位居民</string>
     <string name="system_dialog_block_object">屏蔽物体</string>
     <string name="system_dialog_block_owner">屏蔽所有者</string>
+    <string name="system_dialog_category_calling_card_offer">名片邀请</string>
     <string name="system_dialog_category_conference_invitation">会议邀请</string>
     <string name="system_dialog_category_estate_message">庄园消息</string>
     <string name="system_dialog_category_experience_permission">体验权限</string>
@@ -5632,6 +5740,7 @@
     <string name="system_dialog_lure_rlva_blocked">被活性的RLVa@tplure限制所阻挡.</string>
     <string name="system_dialog_object_fallback">物体</string>
     <string name="system_dialog_offer_accept">接受</string>
+    <string name="system_dialog_offer_action_calling_card">向你发送了名片</string>
     <string name="system_dialog_offer_action_friend">发送了好友请求</string>
     <string name="system_dialog_offer_action_lure">发送了传送邀请</string>
     <string name="system_dialog_offer_action_tp_request">发送了传送请求</string>
@@ -6221,7 +6330,7 @@
     <string name="world_action_arc_triage_over_limit">超出上限</string>
     <string name="world_action_attach_blocked_rlva">RLVa 限制了附加操作</string>
     <string name="world_action_attached_object">已附加 %1$s</string>
-    <string name="world_action_backup_object_chip">备份对象</string>
+    <string name="world_action_backup_object_chip">导出对象</string>
     <string name="world_action_block_particle_owner">屏蔽粒子所有者</string>
     <string name="world_action_build_chip">建造</string>
     <string name="world_action_buy_linden">购买 %1$d 美元</string>
@@ -6276,6 +6385,43 @@
     <string name="world_action_touched_object">已触摸物体</string>
     <string name="world_action_unblock_particle_owner">取消屏蔽粒子所有者</string>
     <string name="world_action_unpack_chip">解包</string>
+    <string name="world_action_wheel_back">返回</string>
+    <string name="world_action_wheel_camera_default">默认镜头</string>
+    <string name="world_action_wheel_camera_front">前方视角</string>
+    <string name="world_action_wheel_camera_left">左侧视角</string>
+    <string name="world_action_wheel_camera_rear">后方视角</string>
+    <string name="world_action_wheel_camera_right">右侧视角</string>
+    <string name="world_action_wheel_cancel">取消</string>
+    <string name="world_action_wheel_category_audio_mute">音频</string>
+    <string name="world_action_wheel_category_camera_presets">镜头</string>
+    <string name="world_action_wheel_category_gestures">手势</string>
+    <string name="world_action_wheel_category_landmarks">地标</string>
+    <string name="world_action_wheel_category_outfits">穿搭</string>
+    <string name="world_action_wheel_category_quick_tools">快捷工具</string>
+    <string name="world_action_wheel_category_sit_stand">坐下 / 站起</string>
+    <string name="world_action_wheel_category_voice">语音</string>
+    <string name="world_action_wheel_cd">手柄动作轮盘</string>
+    <string name="world_action_wheel_hint_hold">右摇杆瞄准 · 松开确认</string>
+    <string name="world_action_wheel_hint_toggle">摇杆选择 · A 确认 · B 返回</string>
+    <string name="world_action_wheel_landmark_home">传送回家</string>
+    <string name="world_action_wheel_slice_mute_audio">静音</string>
+    <string name="world_action_wheel_slice_mute_mic">静音麦克风</string>
+    <string name="world_action_wheel_slice_open_all">打开%1$s</string>
+    <string name="world_action_wheel_slice_rlva_locked">受 RLVa 限制</string>
+    <string name="world_action_wheel_slice_sit">坐下</string>
+    <string name="world_action_wheel_slice_stand">站起</string>
+    <string name="world_action_wheel_slice_unmute_audio">取消静音</string>
+    <string name="world_action_wheel_slice_unmute_mic">开启麦克风</string>
+    <string name="world_action_wheel_slice_voice_controls">语音面板</string>
+    <string name="world_action_wheel_title">动作轮盘</string>
+    <string name="world_action_wheel_tool_ao">动作覆盖</string>
+    <string name="world_action_wheel_tool_build">建造工作室</string>
+    <string name="world_action_wheel_tool_gestures">手势</string>
+    <string name="world_action_wheel_tool_outfits">穿搭</string>
+    <string name="world_action_wheel_tool_phototools">摄影工具</string>
+    <string name="world_action_wheel_tool_places">地点</string>
+    <string name="world_action_wheel_tool_quick_prefs">快捷偏好</string>
+    <string name="world_action_wheel_tool_tools">工具菜单</string>
     <string name="world_always_run_locked_cd">始终奔跑已被 RLVa 锁定</string>
     <string name="world_always_run_off_cd">始终奔跑已禁用。点击以奔跑</string>
     <string name="world_always_run_on_cd">始终奔跑已启用。点击切换行走</string>
@@ -7495,9 +7641,11 @@
     <string name="world_oxp_backup_badge_blocked">禁止导出</string>
     <string name="world_oxp_backup_badge_full">允许完整导出</string>
     <string name="world_oxp_backup_badge_partial">部分导出（已排除受限项）</string>
-    <string name="world_oxp_backup_cancelled_summary">导出已取消（已下载 %1$d/%2$d 项资产）。</string>
-    <string name="world_oxp_backup_completed_summary">已将 %1$d 个图元、%2$d 项资产和 %3$d 项内容保存到 .oxp 压缩包。</string>
-    <string name="world_oxp_backup_completed_with_skips">已排除 %1$d 项受限资产和 %2$d 项受限内容。</string>
+    <plurals name="world_oxp_backup_cancelled_summary">
+        <item quantity="other">导出已取消（已下载 %1$d/%2$d 项资产）。</item>
+    </plurals>
+    <string name="world_oxp_backup_completed_summary">已将 %1$s、%2$s和%3$s保存到 .oxp 压缩包。</string>
+    <string name="world_oxp_backup_completed_with_skips">已排除 %1$s和%2$s。</string>
     <string name="world_oxp_backup_deny_not_creator">由其他居民创建</string>
     <plurals name="world_oxp_backup_failed_downloads_assets">
         <item quantity="other">%1$d 项资产下载失败</item>
@@ -7506,10 +7654,16 @@
         <item quantity="other">%1$d 项内容下载失败</item>
     </plurals>
     <string name="world_oxp_backup_failed_downloads_detail">%1$s；%2$s。</string>
-    <string name="world_oxp_backup_failed_summary">导出失败（已下载 %1$d/%2$d 项资产）：%3$s</string>
-    <string name="world_oxp_backup_interrupted_summary">导出期间断开连接（已下载 %1$d/%2$d 项资产）。</string>
-    <string name="world_oxp_backup_limit_exceeded_summary">导出已停止：归档超出此设备的 %1$d MB 限制（已下载 %2$d/%3$d 项资产）。</string>
-    <string name="world_oxp_backup_summary_counts">%1$d/%2$d 图元 · %3$d/%4$d 资产 · %5$d/%6$d 内容允许</string>
+    <plurals name="world_oxp_backup_failed_summary">
+        <item quantity="other">导出失败（已下载 %1$d/%2$d 项资产）：%3$s</item>
+    </plurals>
+    <plurals name="world_oxp_backup_interrupted_summary">
+        <item quantity="other">导出期间断开连接（已下载 %1$d/%2$d 项资产）。</item>
+    </plurals>
+    <plurals name="world_oxp_backup_limit_exceeded_summary">
+        <item quantity="other">导出已停止：归档超出此设备的 %1$d MB 限制（已下载 %2$d/%3$d 项资产）。</item>
+    </plurals>
+    <string name="world_oxp_backup_summary_counts">%1$s · %2$s · %3$s允许</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="other">%1$d 个 PBR 材质</item>
     </plurals>
@@ -7528,18 +7682,54 @@
     <plurals name="world_oxp_count_textures">
         <item quantity="other">%1$d 张纹理</item>
     </plurals>
+    <plurals name="world_oxp_fragment_assets">
+        <item quantity="other">%1$d 项资产</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_assets_ratio">
+        <item quantity="other">%1$d/%2$d 资产</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_bundled_assets">
+        <item quantity="other">%1$d 项打包资产</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents">
+        <item quantity="other">%1$d 项内容</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents_ratio">
+        <item quantity="other">%1$d/%2$d 内容</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_items">
+        <item quantity="other">%1$d 项内容</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_linked_prims">
+        <item quantity="other">%1$d 个已链接图元</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims">
+        <item quantity="other">%1$d 个图元</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims_ratio">
+        <item quantity="other">%1$d/%2$d 图元</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_assets">
+        <item quantity="other">%1$d 项受限资产</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_contents">
+        <item quantity="other">%1$d 项受限内容</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_uploads">
+        <item quantity="other">%1$d 项上传</item>
+    </plurals>
     <string name="world_oxp_import_badge_full_permitted">允许完整导出</string>
-    <string name="world_oxp_import_cancelled_summary">已在 %1$d 个图元、%2$d 项上传和 %3$d 项内容后取消导入。</string>
-    <string name="world_oxp_import_completed_linked">已导入 %1$d 个已链接图元（上传 %2$d 项资产，恢复 %3$d 项内容）。</string>
-    <string name="world_oxp_import_completed_unlinked">已导入 %1$d 个图元（上传 %2$d 项资产，恢复 %3$d 项内容）。</string>
-    <string name="world_oxp_import_confirm_fee_message">将 %1$d 项打包资产上传到此网格预计费用为 L$ %2$d。确认以开始上传并生成 %3$d 个图元。</string>
+    <string name="world_oxp_import_cancelled_summary">已在 %1$s、%2$s和%3$s后取消导入。</string>
+    <string name="world_oxp_import_completed_linked">已导入 %1$s（上传 %2$s，恢复 %3$s）。</string>
+    <string name="world_oxp_import_completed_unlinked">已导入 %1$s（上传 %2$s，恢复 %3$s）。</string>
+    <string name="world_oxp_import_confirm_fee_message">将 %1$s上传到此网格预计费用为 L$ %2$d。确认以开始上传并生成 %3$s。</string>
     <string name="world_oxp_import_empty_hint">选择 Firestorm .oxp v2 链接组归档以预览图元、资产和上传费用。</string>
     <string name="world_oxp_import_error_too_large">归档超出此设备的 %1$d MB 限制。</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
     <plurals name="world_oxp_import_failed_summary">
         <item quantity="other">导入 %1$d 个图元后失败：%2$s</item>
     </plurals>
-    <string name="world_oxp_import_interrupted_summary">已在 %1$d 个图元、%2$d 项上传和 %3$d 项内容后断开连接。</string>
+    <string name="world_oxp_import_interrupted_summary">已在 %1$s、%2$s和%3$s后断开连接。</string>
     <string name="world_oxp_import_load_error">无法加载 .oxp 归档：%1$s</string>
     <string name="world_oxp_import_memory_trimmed_notice">已清除已加载的归档以释放内存。请重新选择 .oxp 文件以继续。</string>
     <string name="world_oxp_import_permission_allowed">对象创建：允许</string>
@@ -7878,9 +8068,18 @@
     <plurals name="world_poser_export_success">
         <item quantity="other">已导出通过校验的 .anim v1.0（%1$d 个关节）。</item>
     </plurals>
+    <string name="world_poser_finger_index">食指</string>
+    <string name="world_poser_finger_middle">中指</string>
+    <string name="world_poser_finger_pinky">小指</string>
+    <string name="world_poser_finger_ring">无名指</string>
+    <string name="world_poser_finger_thumb">拇指</string>
     <string name="world_poser_flip_joint_chip">翻转骨骼</string>
     <string name="world_poser_flip_pose_chip">翻转姿势</string>
+    <string name="world_poser_ground_left_foot">锁定左脚接地</string>
+    <string name="world_poser_ground_right_foot">锁定右脚接地</string>
     <string name="world_poser_group_preset_apply_summary">在本地为你和附近的虚拟形象应用角色姿势</string>
+    <string name="world_poser_hand_finger_curl">%1$s弯曲</string>
+    <string name="world_poser_ik_hint">在 3D 视口中拖动手腕或脚踝手柄，使用双骨骼 IK 调整肢体姿态。</string>
     <string name="world_poser_import_pose_action">导入姿势</string>
     <string name="world_poser_import_pose_failed">无法导入姿势：%1$s</string>
     <plurals name="world_poser_import_pose_success">
@@ -7899,6 +8098,10 @@
     <string name="world_poser_joint_yaw">%1$s 偏航</string>
     <string name="world_poser_mirror_lr_summary">对成对肢体应用对称偏航/翻滚。</string>
     <string name="world_poser_mirror_lr_title">左右镜像 ↔</string>
+    <string name="world_poser_mode_fk">FK 模式</string>
+    <string name="world_poser_mode_ik">IK 模式</string>
+    <string name="world_poser_mode_section_title">控制模式与肢体 IK</string>
+    <string name="world_poser_modified_badge_legend">已修改 %1$d 项</string>
     <string name="world_poser_override_joints_summary">覆盖化身关节用于摄影摆姿</string>
     <plurals name="world_poser_panel_subtitle_active">
         <item quantity="other">%1$d 根骨骼生效中 · 本地预览</item>
@@ -7908,6 +8111,7 @@
         <item quantity="other">已编排 %1$d 个虚拟形象</item>
     </plurals>
     <string name="world_poser_panel_title">化身摆姿工作室</string>
+    <string name="world_poser_pelvis_height">骨盆高度</string>
     <string name="world_poser_publish_anim_action">发布动画</string>
     <plurals name="world_poser_publish_anim_summary">
         <item quantity="other">%1$d 个关节 · 优先级 %2$d · %3$s · %4$d 字节</item>
@@ -7969,6 +8173,14 @@
     <string name="world_poser_section_quick_presets">快捷姿势预设</string>
     <string name="world_poser_section_spatial_alignment">空间对齐（本地）</string>
     <string name="world_poser_section_target_avatar">目标虚拟形象</string>
+    <string name="world_poser_silhouette_action_next_joint">下一个关节</string>
+    <string name="world_poser_silhouette_action_prev_joint">上一个关节</string>
+    <string name="world_poser_silhouette_back_to_body">身体图示</string>
+    <string name="world_poser_silhouette_body_cd">交互式 2D 化身身体轮廓。已选关节：%1$s。已修改 %2$d 项。</string>
+    <string name="world_poser_silhouette_hand_cd">交互式 2D %1$s Bento 手部图示。已选关节：%2$s。已修改 %3$d 项。</string>
+    <string name="world_poser_silhouette_section_title">身体与手部选择器</string>
+    <string name="world_poser_silhouette_zoom_left_hand">左手</string>
+    <string name="world_poser_silhouette_zoom_right_hand">右手</string>
     <string name="world_poser_spatial_dec_cd">减小 %1$s</string>
     <string name="world_poser_spatial_degrees_value">%1$s°</string>
     <string name="world_poser_spatial_inc_cd">增大 %1$s</string>
@@ -8415,6 +8627,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">安全和一体化</string>
     <string name="world_tools_sheet_title">世界工具协会</string>
+    <string name="world_tools_teleport_history_back">返回</string>
+    <string name="world_tools_teleport_history_open_full">打开完整历史</string>
+    <string name="world_tools_teleport_history_rlva_blocked">离线或受 RLVa 限制时无法传送</string>
+    <string name="world_tools_teleport_history_title">传送历史</string>
     <string name="world_touch_cockpit_disconnected_state">已断开连接</string>
     <string name="world_touch_cockpit_exit">退出影院</string>
     <string name="world_touch_cockpit_exit_cd">退出影院模式并将3D世界恢复到此屏幕</string>

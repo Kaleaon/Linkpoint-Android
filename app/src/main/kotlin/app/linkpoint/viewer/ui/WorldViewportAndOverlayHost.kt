@@ -414,11 +414,11 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                 modifier = hudInsetModifier,
                 keypadActive = keypadActive,
             )
-            WorldRadialAndCaptureOverlays(
-                boxScope = this,
-                shellOverlayInsets = shellOverlayInsets,
-            )
-            if (hudLoupeActive && !zenMode && !hud2dEditLayoutMode) {
+            if (shouldShowHudPrecisionLoupeOverlay(
+                    hudLoupeActive = hudLoupeActive,
+                    isolationState = isolationState,
+                )
+            ) {
                 HudPrecisionLoupeOverlay(
                     snapshotBitmap = hudLoupeSnapshotBitmap,
                     reticleX = hudLoupeX,
@@ -433,8 +433,29 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+            WorldRadialAndCaptureOverlays(
+                boxScope = this,
+                shellOverlayInsets = shellOverlayInsets,
+            )
         }
         WorldTheaterAndSnapshotOverlays()
+        if (dimScreenDuringTimelapse && !timelapseDimScreenDismissed) {
+            val videoState by renderer.videoRecordingState.collectAsStateWithLifecycle()
+            if (videoState.isRecording && videoState.isTimelapseMode) {
+                TimelapseDimScreenOverlay(
+                    videoRecordingState = videoState,
+                    onWakeScreen = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        timelapseDimScreenDismissed = true
+                    },
+                    onStopCapture = {
+                        performHaptic(HapticEffect.CHIP_TAP)
+                        renderer.stopVideoRecording(app.linkpoint.viewer.world.VideoStopReason.USER_STOPPED)
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
     }
 }
 

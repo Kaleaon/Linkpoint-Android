@@ -534,6 +534,7 @@ internal class ViewerHostGraphicsCameraDomainImpl(
 
     /** Routes a tapped background notification deep link to the target chat thread or drawer. */
     override fun handleNotificationDeepLink(deepLink: NotificationDeepLink) = with(host) {
+        if (isGuestHandoffActive) return@with
         handleNotificationDeepLinkImpl(deepLink)
     }
 

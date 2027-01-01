@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -49,6 +48,7 @@ import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.UUID
+import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 /**
  * Target reference for an offline staged task-inventory item (prim `localId` + item `itemId`).
@@ -113,6 +113,7 @@ fun OfflineBuildStudioContentEditorsHost(
             onDismissNotecardReader()
         } else {
             val isLocked = state.isPrimLocked(viewingNotecardTarget.localId)
+            val lockedObjectMsg = stringResource(BuildStudioR.string.offline_build_error_locked_object)
             val rawBody = backend.taskNotecardBodyFor(item)
             val parsed = remember(rawBody) {
                 NotecardParser.parse(rawBody.toByteArray(Charsets.UTF_8))
@@ -129,7 +130,7 @@ fun OfflineBuildStudioContentEditorsHost(
                 onRetryLoad = {},
                 onEdit = {
                     if (isLocked) {
-                        onStatus(OfflineSceneBuildBackend.OFFLINE_LOCKED_OBJECT_MESSAGE, true)
+                        onStatus(lockedObjectMsg, true)
                     } else {
                         onDismissNotecardReader()
                         onOpenNotecardEditor(viewingNotecardTarget)
@@ -634,10 +635,9 @@ fun OfflineNotecardEditorModal(
                     .testTag("offline_notecard_editor_input"),
             )
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
+            ThemedFlowActionRow(
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
                     text = viewerPluralStringResource(

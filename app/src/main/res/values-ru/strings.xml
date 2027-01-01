@@ -953,6 +953,10 @@
     <string name="enum_action_category_interaction">Взаимодействие</string>
     <string name="enum_action_category_interface">Интерфейс</string>
     <string name="enum_action_category_movement">Движение</string>
+    <string name="enum_action_wheel_mode_hold">Удерживать для открытия</string>
+    <string name="enum_action_wheel_mode_hold_summary">Удерживайте кнопку для открытия, выберите правым стиком и отпустите для подтверждения.</string>
+    <string name="enum_action_wheel_mode_toggle">Нажать для переключения</string>
+    <string name="enum_action_wheel_mode_toggle_summary">Нажмите один раз для открытия, выберите правым стиком или крестовиной, A — подтвердить, B — отменить.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -1151,6 +1155,7 @@
     <string name="enum_world_action_jump_fly_up">Прыжок / Взлёт</string>
     <string name="enum_world_action_move_backward">Движение назад</string>
     <string name="enum_world_action_move_forward">Движение вперёд</string>
+    <string name="enum_world_action_open_action_wheel">Колесо действий</string>
     <string name="enum_world_action_open_quick_menu">Открыть быстрое меню</string>
     <string name="enum_world_action_orbit_down">Орбита камеры вниз</string>
     <string name="enum_world_action_orbit_left">Орбита камеры влево</string>
@@ -1205,6 +1210,7 @@
     <string name="event_reminder_permission_denied_notice">Уведомления отключены в настройках Android. Напоминание сохранено, но оповещения не появятся, пока уведомления не будут разрешены.</string>
     <string name="event_reminder_scheduled_approximate_feedback">Напоминание о телепорте сохранено с примерным временем. Разрешите будильники и напоминания в настройках Android для точных оповещений.</string>
     <string name="event_reminder_scheduled_feedback">Напоминание о телепорте запланировано.</string>
+    <string name="event_reminder_synced_with_grid">Синхронизировано с сеткой</string>
     <string name="experiences_detail_slurl_label">SLURL: %1$s</string>
     <string name="experiences_detail_title">Сведения о впечатлении</string>
     <string name="experiences_detail_uuid_label">UUID: %1$s</string>
@@ -1441,6 +1447,18 @@
     <string name="group_tab_roles">Роли</string>
     <string name="group_title_update_failed">Не удалось обновить звание группы.</string>
     <string name="group_unban_failed">Не удалось убрать жителя из списка банов группы.</string>
+    <string name="guest_handoff_payment_blocked_notice">Платежи отключены во время гостевого режима.</string>
+    <string name="guest_handoff_privacy_shield_locked_snackbar">Щит приватности заблокирован во время гостевого режима.</string>
+    <string name="guest_handoff_start_button">Включить гостевой режим</string>
+    <string name="guest_handoff_topbar_pill_cd">Гостевой режим заблокирован</string>
+    <string name="guest_handoff_topbar_pill_label">Гостевой режим</string>
+    <string name="guest_handoff_topbar_state_locked">Заблокировано для гостевого просмотра</string>
+    <string name="guest_handoff_topbar_unlock_action">Выйти из гостевого режима</string>
+    <string name="guest_handoff_unavailable_notice">Для гостевого режима требуется отпечаток пальца, распознавание лица или блокировка экрана в настройках Android.</string>
+    <string name="guest_handoff_unlock_cancelled">Разблокировка отменена. Гостевой режим остаётся активным.</string>
+    <string name="guest_handoff_unlock_failed">Ошибка проверки. Гостевой режим остаётся активным.</string>
+    <string name="guest_handoff_unlock_prompt_subtitle">Подтвердите личность, чтобы восстановить полный доступ</string>
+    <string name="guest_handoff_unlock_prompt_title">Выйти из гостевого режима</string>
     <string name="hop_itinerary_action_delete">Удалить маршрут</string>
     <string name="hop_itinerary_action_duplicate">Дублировать маршрут</string>
     <string name="hop_itinerary_action_move_down">Вниз</string>
@@ -1533,6 +1551,8 @@
     </plurals>
     <string name="im_merchant_redeliver_action">Повторить</string>
     <string name="im_merchant_redeliver_cd">Повторно доставить %1$s</string>
+    <string name="im_merchant_send_item_action">Отправить товар</string>
+    <string name="im_merchant_send_item_cd">Отправить товар для %1$s</string>
     <string name="im_merchant_template_body_hint">Текст ответа</string>
     <string name="im_merchant_template_delete_cd">Удалить шаблон %1$s</string>
     <string name="im_merchant_template_edit_cd">Редактировать шаблон %1$s</string>
@@ -1716,6 +1736,7 @@
     <string name="inventory_bulk_verb_sharing">Отправка</string>
     <string name="inventory_bulk_verb_wearing">Надевание</string>
     <string name="inventory_bulk_wear_add">Надеть / Добавить</string>
+    <string name="inventory_calling_card_conference_unavailable">Нет действительных контактов в визитках для начала конференц-чата.</string>
     <string name="inventory_clear_filters">Сбросить фильтры</string>
     <string name="inventory_clipboard_clear">Очистить</string>
     <string name="inventory_clipboard_copied">«%1$s» скопировано — откройте папку и выберите «Вставить».</string>
@@ -2173,14 +2194,14 @@
     <string name="material_editor_alpha_mask">Маска</string>
     <string name="material_editor_alpha_opaque">Непрозрачный</string>
     <string name="material_editor_discard_confirm">Отбросить</string>
-    <string name="material_editor_error_capability_unavailable">Этот регион не поддерживает UpdateMaterialAgentInventory.</string>
+    <string name="material_editor_error_capability_unavailable">Этот регион не поддерживает сохранение PBR-материалов.</string>
     <string name="material_editor_error_create_timeout">Истекло время ожидания создания материала симулятором. Попробуйте снова.</string>
     <string name="material_editor_error_create_timeout_named">Истекло время ожидания создания материала «%1$s» симулятором. Попробуйте снова.</string>
     <string name="material_editor_error_in_trash">Восстановите этот материал из Корзины перед редактированием.</string>
     <string name="material_editor_error_invalid_asset_id">Регион вернул недопустимый идентификатор ассета материала.</string>
     <string name="material_editor_error_library_folder_read_only">Невозможно создавать материалы внутри Библиотеки.</string>
     <string name="material_editor_error_library_read_only">Материалы из Библиотеки доступны только для чтения. Используйте «Сохранить как», чтобы скопировать материал в инвентарь.</string>
-    <string name="material_editor_error_malformed_response">Некорректный ответ UpdateMaterialAgentInventory.</string>
+    <string name="material_editor_error_malformed_response">Регион вернул неожиданный ответ при сохранении материала.</string>
     <string name="material_editor_error_no_modify">У вас нет прав на изменение этого материала.</string>
     <string name="material_editor_error_no_modify_named">У вас нет прав на изменение «%1$s».</string>
     <string name="material_editor_error_not_a_material">Этот объект не является PBR-материалом.</string>
@@ -2265,6 +2286,10 @@
     <string name="more_mcp_agent_subtitle">Локальный ИИ-мост, разрешения и аварийная остановка</string>
     <string name="more_my_land_label">Мои земли</string>
     <string name="more_my_land_subtitle">Свои участки, лимит площади и взносы в группы</string>
+    <string name="more_nav_chat_subtitle">Локальный чат, личные сообщения и чаты групп</string>
+    <string name="more_nav_friends_subtitle">Друзья в сети и жители поблизости</string>
+    <string name="more_nav_map_subtitle">Карта мира, регионы и телепорт</string>
+    <string name="more_nav_radar_subtitle">Жители поблизости, расстояние и оповещения</string>
     <string name="more_notices_label">Уведомления</string>
     <string name="more_notices_subtitle">Предложения, ссылки, уведомления групп и системные оповещения</string>
     <string name="more_offline_grid_label">Офлайн-грид</string>
@@ -2399,7 +2424,7 @@
     <string name="notification_external_web_link">Внешняя веб-ссылка</string>
     <string name="offline_array_count">Дополнительные копии (1–64)</string>
     <string name="offline_array_invalid">Проверьте количество, границы региона и шаг (от 1 мм). До 512 новых частей в пределах ёмкости проекта.</string>
-    <string name="offline_build_advisory_li_note">Ориентировочная оценка — при подключении официальным значением является GetObjectCost симулятора.</string>
+    <string name="offline_build_advisory_li_note">Ориентировочная оценка — при подключении официальным считается фактический Land Impact региона.</string>
     <string name="offline_build_advisory_li_summary">Оценка Land Impact (справочно): ~%1$d LI</string>
     <string name="offline_build_asset_picker_textures_only">Автономный просмотр поддерживает только локальные текстуры.</string>
     <string name="offline_build_budget_button_active">Бюджет: %1$d LI</string>
@@ -2993,6 +3018,20 @@
     <string name="phototools_gyro_status_locked">Кадр зафиксирован · Нажмите «2D-фото», чтобы снять без движения камеры</string>
     <string name="phototools_gyro_unavailable">Гировидоискатель требует гироскоп или датчик вектора вращения на устройстве.</string>
     <string name="phototools_gyro_viewfinder">Гировидоискатель</string>
+    <string name="phototools_hyperlapse_dim_overlay_title">Запись небесного гиперлапса</string>
+    <string name="phototools_hyperlapse_duration_label">Длительность клипа</string>
+    <string name="phototools_hyperlapse_end_azimuth">Конечный азимут солнца</string>
+    <string name="phototools_hyperlapse_end_elevation">Конечная высота солнца</string>
+    <string name="phototools_hyperlapse_end_sky_label">Конечное небо</string>
+    <string name="phototools_hyperlapse_preset_custom">Вручную</string>
+    <string name="phototools_hyperlapse_preset_dawn">Рассвет</string>
+    <string name="phototools_hyperlapse_preset_golden_hour">Золотой час</string>
+    <string name="phototools_hyperlapse_preset_midday">Полдень</string>
+    <string name="phototools_hyperlapse_preset_midnight">Полночь</string>
+    <string name="phototools_hyperlapse_preset_sunset">Закат</string>
+    <string name="phototools_hyperlapse_start_azimuth">Начальный азимут солнца</string>
+    <string name="phototools_hyperlapse_start_elevation">Начальная высота солнца</string>
+    <string name="phototools_hyperlapse_start_sky_label">Начальное небо</string>
     <string name="phototools_lens_caption">Выделите вывеску, постер или QR-код на экране, чтобы распознать текст, безопасно открыть ссылки или перевести офлайн.</string>
     <string name="phototools_lens_capture">Выделить и сканировать экран</string>
     <string name="phototools_mode_lens">Линза</string>
@@ -3014,6 +3053,7 @@
     <string name="phototools_show_hud_summary">Включать надетые 3D HUD-вложения в снимки</string>
     <string name="phototools_show_ui_label">Показывать интерфейс</string>
     <string name="phototools_show_ui_summary">Включать элементы интерфейса и баланс L$ в 2D-снимки</string>
+    <string name="phototools_sky_hyperlapse_rlva_locked">Небесный гиперлапс отключён, так как RLVA блокирует изменение окружения. Обычный таймлапс доступен.</string>
     <string name="phototools_split_compare">Шторка</string>
     <string name="phototools_split_compare_cd">Переключить живое сравнение со шторкой</string>
     <string name="phototools_split_fallback_battery">Живая шторка приостановлена в режиме энергосбережения; удерживайте «Сравнить» для предпросмотра.</string>
@@ -3028,6 +3068,20 @@
     <string name="phototools_status_saved_2d_clamped">Сохранено %1$s (%2$d×%3$d, ограничено устройством)</string>
     <string name="phototools_status_snapshot_failed">Ошибка снимка</string>
     <string name="phototools_status_upload_failed">Ошибка загрузки: %1$s</string>
+    <string name="phototools_timelapse_dim_overlay_elapsed">Прошло: %1$s</string>
+    <string name="phototools_timelapse_dim_overlay_frames">Кадров: %1$d</string>
+    <string name="phototools_timelapse_dim_overlay_frames_target">Кадров: %1$d / %2$d</string>
+    <string name="phototools_timelapse_dim_overlay_output">Оцен. длина: %1$s</string>
+    <string name="phototools_timelapse_dim_overlay_stop">Остановить съёмку</string>
+    <string name="phototools_timelapse_dim_overlay_title">Запись таймлапса</string>
+    <string name="phototools_timelapse_dim_overlay_wake">Включить экран</string>
+    <string name="phototools_timelapse_dim_screen_summary">Показывать тёмный оверлей состояния во время записи</string>
+    <string name="phototools_timelapse_dim_screen_title">Затемнять экран при съёмке</string>
+    <string name="phototools_timelapse_fps_label">Частота воспроизведения</string>
+    <string name="phototools_timelapse_interval_label">Интервал съёмки</string>
+    <string name="phototools_timelapse_muted_note">Таймлапс · Без звука · %1$d кадр/с H.264 MP4</string>
+    <string name="phototools_timelapse_progress_status">%1$d кадров · Оцен. клип %2$s</string>
+    <string name="phototools_timelapse_progress_target_status">%1$d / %2$d кадров · Оцен. клип %3$s</string>
     <string name="phototools_turnaround_action_cancel">Отменить лист</string>
     <string name="phototools_turnaround_action_capture">Снять лист</string>
     <string name="phototools_turnaround_backdrop_title">Студийный фон</string>
@@ -3272,6 +3326,7 @@
     <string name="radar_action_estate_ban">Заблокировать в имении</string>
     <string name="radar_action_freeze">Заморозить</string>
     <string name="radar_action_mute_owner">Заглушить владельца</string>
+    <string name="radar_age_alert_indicator">Возраст ≤ %1$d дн.</string>
     <string name="radar_alert_anonymous_resident">Кто-то</string>
     <string name="radar_alert_background_desc">По умолчанию выключено для снижения шума</string>
     <string name="radar_alert_background_title">Фоновые уведомления</string>
@@ -3296,10 +3351,12 @@
     <string name="radar_alert_sound_title">Звуковой сигнал</string>
     <string name="radar_alert_toast_title">Всплывающие уведомления</string>
     <string name="radar_alert_unknown_resident">Житель</string>
+    <string name="radar_alert_young_avatar">%1$s вошёл в регион (возраст аккаунта %2$d дн.)</string>
     <string name="radar_alerts_chip_label">Оповещения</string>
     <string name="radar_alerts_sheet_title">Оповещения радара</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
+    <string name="radar_avatar_age_days">Возраст %1$s дн.</string>
     <plurals name="radar_avatar_census">
         <item quantity="one">%1$d аватар · %2$d в радиусе чата</item>
         <item quantity="few">%1$d аватара · %2$d в радиусе чата</item>
@@ -3313,6 +3370,10 @@
         <item quantity="other">%1$d из %2$d аватаров · %3$d в радиусе чата</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">Нет аватаров, соответствующих текущему поиску или фильтру.</string>
+    <string name="radar_badge_on_parcel">На участке</string>
+    <string name="radar_badge_sitting">Сидит</string>
+    <string name="radar_badge_typing">Печатает</string>
+    <string name="radar_badge_young_avatar">Новый (%1$s дн.)</string>
     <string name="radar_band_chat">чат</string>
     <string name="radar_band_far">вне зоны</string>
     <string name="radar_band_shout">крик</string>
@@ -3327,7 +3388,9 @@
     <string name="radar_filter_heavy">Тяжёлые</string>
     <string name="radar_filter_lights">Источники света</string>
     <string name="radar_filter_same_altitude">Та же высота</string>
+    <string name="radar_filter_same_parcel">Тот же участок</string>
     <string name="radar_filter_scripted">Со скриптом</string>
+    <string name="radar_filters_and_utilities">Фильтры и утилиты</string>
     <string name="radar_jellydoll_toggle_enable">JellyDoll</string>
     <string name="radar_moderation_avatar_header">МОДЕРАТОР — ДОЛГОЕ НАЖАТИЕ</string>
     <string name="radar_moderation_no_land_permission">Требуются права модерации участка или имения</string>
@@ -3355,6 +3418,8 @@
     <string name="radar_object_unnamed">Безымянный объект</string>
     <string name="radar_objects_empty">Поблизости не обнаружено объектов сцены.</string>
     <string name="radar_objects_filtered_empty">Нет объектов, соответствующих текущему поиску или фильтру.</string>
+    <string name="radar_overflow_object_actions">Действия с объектом</string>
+    <string name="radar_overflow_secondary_actions">Дополнительные действия</string>
     <string name="radar_ring_chat_label">ЧАТ 20м</string>
     <string name="radar_ring_shout_label">КРИК 100м</string>
     <string name="radar_ring_whisper_label">ШЁПОТ 10м</string>
@@ -3362,18 +3427,20 @@
     <string name="radar_search_avatars_placeholder">Поиск аватаров…</string>
     <string name="radar_search_clear_cd">Очистить поиск</string>
     <string name="radar_search_objects_placeholder">Поиск объектов…</string>
+    <string name="radar_sort_age">Возраст аккаунта</string>
     <string name="radar_sort_altitude">Высота</string>
     <string name="radar_sort_chip_label">Сортировка: %1$s</string>
     <string name="radar_sort_complexity">Сложность (ARC)</string>
     <string name="radar_sort_distance">Дистанция</string>
     <string name="radar_sort_friends_first">Сначала друзья</string>
     <string name="radar_sort_name">Имя</string>
+    <string name="radar_sort_time_in_region">Время в регионе</string>
     <string name="radar_toggle_moderation_action">Переключить действия модерации</string>
     <string name="region_debug_console_copied_feedback">Вывод консоли скопирован в буфер обмена.</string>
     <string name="region_debug_console_copy_error_line">[%1$s] ОШИБКА: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Вход в %1$s —</string>
     <string name="region_debug_console_error_badge">ОШИБКА</string>
-    <string name="region_debug_console_error_capability_unavailable">Симулятор не поддерживает SimConsoleAsync или SimConsole.</string>
+    <string name="region_debug_console_error_capability_unavailable">Этот регион не поддерживает консоль отладки.</string>
     <string name="region_debug_console_error_http">Ошибка %1$s (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">Нет подключения к симулятору.</string>
     <string name="region_debug_console_error_permission_denied">Требуются права управляющего поместьем или владельца региона.</string>
@@ -3415,8 +3482,8 @@
     <string name="report_abuse_location_label">Регион и координаты</string>
     <string name="report_abuse_object_label">Объект</string>
     <string name="report_abuse_offender_label">Нарушитель / Владелец</string>
-    <string name="report_abuse_screenshot_fallback_hint">Этот регион не поддерживает SendUserReportWithScreenshot; жалоба будет отправлена по UDP UserReport без снимка.</string>
-    <string name="report_abuse_screenshot_hint">Делает снимок текущего 3D-вида и отправляет его через SendUserReportWithScreenshot.</string>
+    <string name="report_abuse_screenshot_fallback_hint">Этот регион не поддерживает скриншоты в жалобах; жалоба всё равно будет отправлена без скриншота.</string>
+    <string name="report_abuse_screenshot_hint">Делает снимок текущего 3D-вида и прикрепляет его к жалобе.</string>
     <string name="report_abuse_screenshot_label">Прикрепить снимок 3D-экрана</string>
     <string name="report_abuse_submit">Отправить жалобу</string>
     <string name="report_abuse_submitting">Отправка…</string>
@@ -4250,6 +4317,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Нижняя и боковая панели</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Только нижняя панель</string>
     <string name="settings_nav_layout_status_compact_bar">Компактная панель и боковая панель</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Только компактная панель</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Верхняя, нижняя и боковая панели</string>
     <string name="settings_nav_layout_status_dual_bars_only">Верхняя и нижняя панели</string>
     <string name="settings_nav_layout_status_more_hub">Раздел «Ещё»</string>
@@ -4259,6 +4327,7 @@
     <string name="settings_nav_layout_status_protected">Обязательно · всегда доступно</string>
     <string name="settings_nav_layout_status_rail_only">Широкая боковая панель и меню</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Сохранено · компактная и боковая</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Сохранено · только компактная панель</string>
     <string name="settings_nav_layout_status_saved_more_hub">Сохранено · раздел «Ещё»</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Сохранено · широкая панель</string>
     <string name="settings_nav_layout_status_swap_source">Выбрано для обмена · выберите другой раздел</string>
@@ -4424,7 +4493,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Введите корректный UUID резидента (напр., 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Сначала найдите и выберите резидента.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Скрыть расширенный ввод UUID</string>
-    <string name="settings_parcel_admin_hide_owner_cd">Снять 3D-подсветку для %1$s</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Показать объекты %1$s в 3D: снять подсветку</string>
     <string name="settings_parcel_admin_highlight_group_label">Группа</string>
     <string name="settings_parcel_admin_highlight_others_label">Прочие</string>
     <string name="settings_parcel_admin_highlight_owner_label">Владелец</string>
@@ -4511,7 +4580,7 @@
     <string name="settings_parcel_admin_show_group">Показать группу</string>
     <string name="settings_parcel_admin_show_others">Показать прочих</string>
     <string name="settings_parcel_admin_show_owner">Показать</string>
-    <string name="settings_parcel_admin_show_owner_cd">Подсветить объекты %1$s в 3D</string>
+    <string name="settings_parcel_admin_show_owner_cd">Показать объекты %1$s в 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Ограничивает звуки жестов и объектов границами участка</string>
     <string name="settings_parcel_admin_sound_local_title">Ограничить звук этим участком</string>
     <string name="settings_parcel_admin_subtitle">Регион: %1$s · %2$d м² · Примы %3$s/%4$s</string>
@@ -5091,10 +5160,14 @@
     <string name="shell_more_block_manager_title">Менеджер блокировок и заглушения</string>
     <string name="shell_more_block_no_objects">Подходящие объекты рядом не найдены. Попробуйте ввести UUID ниже.</string>
     <string name="shell_more_block_no_residents">Подходящие жители не найдены. Попробуйте ввести имя или UUID ниже.</string>
+    <string name="shell_more_block_no_sounds">Подходящие недавние звуки не найдены. Выберите звук из инвентаря или введите UUID ниже.</string>
     <string name="shell_more_block_search_objects">Поиск объектов рядом</string>
     <string name="shell_more_block_search_residents">Поиск жителей</string>
+    <string name="shell_more_block_search_sounds">Поиск недавних звуков</string>
     <string name="shell_more_block_sound_name_optional">Название звука (необязательно)</string>
+    <string name="shell_more_block_sound_selected">Выбранный звук: %1$s</string>
     <string name="shell_more_block_sound_type">Звук</string>
+    <string name="shell_more_block_sound_unnamed">Звук мира</string>
     <string name="shell_more_block_sound_uuid_label">UUID звука</string>
     <string name="shell_more_block_summary_counts">Всего: %1$d · Жители: %2$d · Объекты: %3$d · Звуки: %4$d</string>
     <string name="shell_more_block_uuid_clip_label">Заблокированный UUID</string>
@@ -5239,7 +5312,29 @@
         <item quantity="other">Очищено %1$d недавних телепортаций</item>
     </plurals>
     <string name="shell_teleport_history_dropd_search_region_or_coords">Поиск региона или координат…</string>
+    <string name="shell_topbar_location_cluster_cd">Сведения о местоположении для %1$s. Коснитесь дважды, чтобы открыть статус участка и быстрые действия.</string>
+    <string name="shell_topbar_maturity_badge_cd">Возрастной рейтинг: %1$s</string>
     <string name="shell_topbar_notifications_count">Уведомления (%1$d)</string>
+    <string name="shell_topbar_parcel_action_about_land">Об участке</string>
+    <string name="shell_topbar_parcel_action_add_landmark">Добавить закладку</string>
+    <string name="shell_topbar_parcel_action_copy_slurl">Копировать SLurl</string>
+    <string name="shell_topbar_parcel_location_hidden_note">Сведения о местоположении и действия отправки скрыты, пока активна приватность местоположения.</string>
+    <string name="shell_topbar_parcel_no_restrictions">Нет активных ограничений участка</string>
+    <string name="shell_topbar_parcel_open_details_action">открыть статус участка</string>
+    <string name="shell_topbar_parcel_restriction_damage">Урон включён</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">Продаётся</string>
+    <string name="shell_topbar_parcel_restriction_no_build">Без строительства</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">Без полёта</string>
+    <string name="shell_topbar_parcel_restriction_no_push">Без толчков</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">Без скриптов</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">Без голоса</string>
+    <string name="shell_topbar_parcel_restrictions_heading">Ограничения участка</string>
+    <plurals name="shell_topbar_parcel_restrictions_more_cd">
+        <item quantity="one">Ещё %1$d ограничение участка</item>
+        <item quantity="few">Ещё %1$d ограничения участка</item>
+        <item quantity="many">Ещё %1$d ограничений участка</item>
+        <item quantity="other">Ещё %1$d ограничений участка</item>
+    </plurals>
     <string name="shell_undo_action">Отменить</string>
     <string name="shell_update_available_body">У вас установлена v%1$s. Новая сборка загружается из релизов проекта на GitHub и устанавливается поверх текущей — все настройки сохранятся.</string>
     <string name="shell_update_available_title">Доступно обновление</string>
@@ -5353,6 +5448,7 @@
     <string name="snapshot_preview_dest_profile_feed">Лента профиля</string>
     <string name="snapshot_preview_dest_profile_feed_name">Лента профиля Second Life</string>
     <string name="snapshot_preview_destination">Назначение: %1$s</string>
+    <string name="snapshot_preview_destination_group_label">Место экспорта</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (загрузка SL)  ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">Кодирование JPEG2000 и запрос стоимости…</string>
     <string name="snapshot_preview_fee_free">Стоимость: Бесплатно</string>
@@ -5403,6 +5499,8 @@
     <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Введите код подтверждения от Flickr.</string>
     <string name="snapshot_preview_flickr_verify_action">Завершить вход</string>
+    <string name="snapshot_preview_format_group_label">Формат изображения</string>
+    <string name="snapshot_preview_framing_group_label">Кадрирование изображения</string>
     <string name="snapshot_preview_freeze_frame_label">Стоп-кадр</string>
     <string name="snapshot_preview_freeze_frame_summary">Приостановить движение локальных аватаров, частиц, воды и погоды при кадрировании</string>
     <string name="snapshot_preview_image_cd">Зафиксированный предпросмотр 3D-снимка</string>
@@ -5414,6 +5512,8 @@
     <string name="snapshot_preview_include_photographer_summary">Добавить имя вашего аватара в метаданные фото и рамку открытки</string>
     <string name="snapshot_preview_loop_badge">Петля</string>
     <string name="snapshot_preview_motion_badge">Движение</string>
+    <string name="snapshot_preview_motion_photo_disabled_animated_webp">Недоступно, пока включён анимированный WebP</string>
+    <string name="snapshot_preview_motion_photo_disabled_png">Недоступно для PNG; выберите JPEG или Ultra HDR</string>
     <string name="snapshot_preview_motion_photo_label">Живое фото</string>
     <string name="snapshot_preview_motion_photo_summary">Прикрепить недавний клип повтора для Google Фото и Галереи</string>
     <string name="snapshot_preview_name_label">Название снимка</string>
@@ -5449,6 +5549,7 @@
     <string name="snapshot_preview_profile_unavailable_disconnected">Войдите в регион Second Life, чтобы публиковать в ленте профиля.</string>
     <string name="snapshot_preview_profile_unavailable_grid">Публикация в ленте профиля недоступна в этой сети.</string>
     <string name="snapshot_preview_quoting">Расчёт стоимости…</string>
+    <string name="snapshot_preview_resolution_group_label">Разрешение снимка</string>
     <string name="snapshot_preview_retake">Переснять</string>
     <string name="snapshot_preview_save_device">Сохранить на устройство</string>
     <string name="snapshot_preview_share">Поделиться</string>
@@ -5563,6 +5664,11 @@
     <string name="social_contacts_add_name_label">Имя жителя</string>
     <string name="social_contacts_add_note_label">Заметка (необязательно)</string>
     <string name="social_contacts_add_pick_section">Друзья и недавние жители</string>
+    <string name="social_contacts_add_rlva_hidden">Имена жителей и поиск по каталогу скрыты, пока активны ограничения приватности RLVa.</string>
+    <string name="social_contacts_add_search_clear_cd">Очистить поиск жителей</string>
+    <string name="social_contacts_add_search_empty">Подходящие жители не найдены. При необходимости введите UUID вручную ниже.</string>
+    <string name="social_contacts_add_search_label">Поиск жителей</string>
+    <string name="social_contacts_add_search_placeholder">Введите имя жителя…</string>
     <string name="social_contacts_add_uuid_label">UUID жителя</string>
     <string name="social_contacts_blocked_empty">Нет заблокированных жителей, объектов или групп.</string>
     <string name="social_contacts_blocked_filter_empty">Нет заблокированных записей по запросу «%1$s».</string>
@@ -5780,6 +5886,7 @@
     <string name="social_people_perm_short_edit">ПРАВКА</string>
     <string name="social_people_perm_short_map">КАРТА</string>
     <string name="social_people_perm_short_online">В СЕТИ</string>
+    <string name="social_people_permissions_and_actions">Права и действия</string>
     <string name="social_people_profile">Профиль</string>
     <string name="social_people_radar_legend_blocked">Заблокирован</string>
     <string name="social_people_radar_legend_friend">Друг</string>
@@ -5843,6 +5950,7 @@
     <string name="social_profile_delete_pick_title">Удалить избранное?</string>
     <string name="social_profile_err_fl_photo_uuid">Введите корректный UUID фото реальной жизни или оставьте пустым.</string>
     <string name="social_profile_err_sl_portrait_uuid">Введите корректный UUID портрета SL или оставьте пустым.</string>
+    <string name="social_profile_error_offer_calling_card">Не удалось предложить визитку</string>
     <string name="social_profile_error_save_notes">Не удалось сохранить заметки.</string>
     <string name="social_profile_error_save_profile">Не удалось сохранить профиль.</string>
     <string name="social_profile_error_send_friend_request">Не удалось отправить запрос в друзья.</string>
@@ -5895,6 +6003,7 @@
     <string name="social_profile_no_description">(Нет описания)</string>
     <string name="social_profile_notes_private_hint">Личные заметки в сети (видны только вам)</string>
     <string name="social_profile_notes_unsaved">Несохранённые изменения · видны только вам</string>
+    <string name="social_profile_offer_calling_card">Предложить визитку</string>
     <string name="social_profile_pick_detail_failed">Не удалось загрузить сведения о %1$s.</string>
     <string name="social_profile_pick_loading_details">Загрузка сведений об избранном…</string>
     <string name="social_profile_pick_tap_to_inspect">Нажмите, чтобы просмотреть место</string>
@@ -5919,6 +6028,7 @@
         <item quantity="other">%1$d общей группы</item>
     </plurals>
     <string name="social_profile_status_blocked_resident">%1$s заблокирован(а).</string>
+    <string name="social_profile_status_calling_card_offered">Визитка предложена пользователю %1$s</string>
     <string name="social_profile_status_deleted_classified">Объявление удалено.</string>
     <string name="social_profile_status_deleted_pick">Избранное место удалено.</string>
     <string name="social_profile_status_saved">Профиль сохранён в гриде.</string>
@@ -6310,6 +6420,7 @@
     <string name="system_dialog_anonymous_resident">Житель</string>
     <string name="system_dialog_block_object">Заблокировать объект</string>
     <string name="system_dialog_block_owner">Заблокировать владельца</string>
+    <string name="system_dialog_category_calling_card_offer">ПРЕДЛОЖЕНИЕ ВИЗИТКИ</string>
     <string name="system_dialog_category_conference_invitation">ПРИГЛАШЕНИЕ В КОНФЕРЕНЦИЮ</string>
     <string name="system_dialog_category_estate_message">СООБЩЕНИЕ ВЛАДЕНИЯ</string>
     <string name="system_dialog_category_experience_permission">РАЗРЕШЕНИЕ ОПЫТА</string>
@@ -6343,6 +6454,7 @@
     <string name="system_dialog_lure_rlva_blocked">Заблокировано активным ограничением RLVa @tplure.</string>
     <string name="system_dialog_object_fallback">Объект</string>
     <string name="system_dialog_offer_accept">Принять</string>
+    <string name="system_dialog_offer_action_calling_card">предложил вам визитку</string>
     <string name="system_dialog_offer_action_friend">отправил(а) запрос на дружбу</string>
     <string name="system_dialog_offer_action_lure">предложил(а) телепортацию</string>
     <string name="system_dialog_offer_action_tp_request">запросил(а) телепортацию</string>
@@ -7001,7 +7113,7 @@
     <string name="world_action_arc_triage_over_limit">Выше лимита</string>
     <string name="world_action_attach_blocked_rlva">Прикрепление заблокировано RLVa</string>
     <string name="world_action_attached_object">Прикреплено: %1$s</string>
-    <string name="world_action_backup_object_chip">Резервная копия объекта</string>
+    <string name="world_action_backup_object_chip">Экспорт объекта</string>
     <string name="world_action_block_particle_owner">Заблокировать владельца частиц</string>
     <string name="world_action_build_chip">Строить</string>
     <string name="world_action_buy_linden">Купить за L$%1$d</string>
@@ -7056,6 +7168,43 @@
     <string name="world_action_touched_object">Объект затронут</string>
     <string name="world_action_unblock_particle_owner">Разблокировать владельца частиц</string>
     <string name="world_action_unpack_chip">Распаковать</string>
+    <string name="world_action_wheel_back">Назад</string>
+    <string name="world_action_wheel_camera_default">Обычная камера</string>
+    <string name="world_action_wheel_camera_front">Вид спереди</string>
+    <string name="world_action_wheel_camera_left">Вид слева</string>
+    <string name="world_action_wheel_camera_rear">Вид сзади</string>
+    <string name="world_action_wheel_camera_right">Вид справа</string>
+    <string name="world_action_wheel_cancel">Отмена</string>
+    <string name="world_action_wheel_category_audio_mute">Звук</string>
+    <string name="world_action_wheel_category_camera_presets">Камера</string>
+    <string name="world_action_wheel_category_gestures">Жесты</string>
+    <string name="world_action_wheel_category_landmarks">Закладки</string>
+    <string name="world_action_wheel_category_outfits">Наряды</string>
+    <string name="world_action_wheel_category_quick_tools">Инструменты</string>
+    <string name="world_action_wheel_category_sit_stand">Сесть / Встать</string>
+    <string name="world_action_wheel_category_voice">Голос</string>
+    <string name="world_action_wheel_cd">Колесо действий геймпада</string>
+    <string name="world_action_wheel_hint_hold">Правый стик · Отпустите для выбора</string>
+    <string name="world_action_wheel_hint_toggle">Стик · A Подтвердить · B Назад</string>
+    <string name="world_action_wheel_landmark_home">Телепорт домой</string>
+    <string name="world_action_wheel_slice_mute_audio">Выкл. звук</string>
+    <string name="world_action_wheel_slice_mute_mic">Выкл. микр.</string>
+    <string name="world_action_wheel_slice_open_all">Открыть %1$s</string>
+    <string name="world_action_wheel_slice_rlva_locked">Заблокировано RLVa</string>
+    <string name="world_action_wheel_slice_sit">Сесть</string>
+    <string name="world_action_wheel_slice_stand">Встать</string>
+    <string name="world_action_wheel_slice_unmute_audio">Вкл. звук</string>
+    <string name="world_action_wheel_slice_unmute_mic">Вкл. микр.</string>
+    <string name="world_action_wheel_slice_voice_controls">Панель голоса</string>
+    <string name="world_action_wheel_title">Колесо действий</string>
+    <string name="world_action_wheel_tool_ao">Аниматор AO</string>
+    <string name="world_action_wheel_tool_build">Студия сборки</string>
+    <string name="world_action_wheel_tool_gestures">Жесты</string>
+    <string name="world_action_wheel_tool_outfits">Наряды</string>
+    <string name="world_action_wheel_tool_phototools">Фотоинструменты</string>
+    <string name="world_action_wheel_tool_places">Места</string>
+    <string name="world_action_wheel_tool_quick_prefs">Быстрые настр.</string>
+    <string name="world_action_wheel_tool_tools">Меню утилит</string>
     <string name="world_always_run_locked_cd">Постоянный бег заблокирован RLVa</string>
     <string name="world_always_run_off_cd">Постоянный бег выключен. Нажмите для бега</string>
     <string name="world_always_run_on_cd">Постоянный бег включён. Нажмите для ходьбы</string>
@@ -8665,9 +8814,14 @@
     <string name="world_oxp_backup_badge_blocked">Экспорт заблокирован</string>
     <string name="world_oxp_backup_badge_full">Полный экспорт разрешён</string>
     <string name="world_oxp_backup_badge_partial">Частичный экспорт (ограниченные исключены)</string>
-    <string name="world_oxp_backup_cancelled_summary">Экспорт отменён (загружено %1$d из %2$d ресурсов).</string>
-    <string name="world_oxp_backup_completed_summary">Сохранено %1$d примов, %2$d ресурсов и %3$d элементов в архив .oxp.</string>
-    <string name="world_oxp_backup_completed_with_skips">Исключено %1$d ограниченных ресурсов и %2$d элементов содержимого.</string>
+    <plurals name="world_oxp_backup_cancelled_summary">
+        <item quantity="one">Экспорт отменён (загружено %1$d из %2$d ресурса).</item>
+        <item quantity="few">Экспорт отменён (загружено %1$d из %2$d ресурсов).</item>
+        <item quantity="many">Экспорт отменён (загружено %1$d из %2$d ресурсов).</item>
+        <item quantity="other">Экспорт отменён (загружено %1$d из %2$d ресурса).</item>
+    </plurals>
+    <string name="world_oxp_backup_completed_summary">Сохранено %1$s, %2$s и %3$s в архив .oxp.</string>
+    <string name="world_oxp_backup_completed_with_skips">Исключено %1$s и %2$s.</string>
     <string name="world_oxp_backup_deny_not_creator">Создано другим жителем</string>
     <plurals name="world_oxp_backup_failed_downloads_assets">
         <item quantity="one">Не удалось загрузить %1$d ресурс</item>
@@ -8682,10 +8836,25 @@
         <item quantity="other">не удалось загрузить %1$d элемента содержимого</item>
     </plurals>
     <string name="world_oxp_backup_failed_downloads_detail">%1$s; %2$s.</string>
-    <string name="world_oxp_backup_failed_summary">Ошибка экспорта (загружено %1$d из %2$d ресурсов): %3$s</string>
-    <string name="world_oxp_backup_interrupted_summary">Соединение прервано при экспорте (загружено %1$d из %2$d ресурсов).</string>
-    <string name="world_oxp_backup_limit_exceeded_summary">Экспорт остановлен: архив превысил лимит %1$d МБ для этого устройства (загружено %2$d из %3$d ресурсов).</string>
-    <string name="world_oxp_backup_summary_counts">%1$d/%2$d примов · %3$d/%4$d ресурсов · %5$d/%6$d элементов разрешено</string>
+    <plurals name="world_oxp_backup_failed_summary">
+        <item quantity="one">Ошибка экспорта (загружено %1$d из %2$d ресурса): %3$s</item>
+        <item quantity="few">Ошибка экспорта (загружено %1$d из %2$d ресурсов): %3$s</item>
+        <item quantity="many">Ошибка экспорта (загружено %1$d из %2$d ресурсов): %3$s</item>
+        <item quantity="other">Ошибка экспорта (загружено %1$d из %2$d ресурса): %3$s</item>
+    </plurals>
+    <plurals name="world_oxp_backup_interrupted_summary">
+        <item quantity="one">Соединение прервано при экспорте (загружено %1$d из %2$d ресурса).</item>
+        <item quantity="few">Соединение прервано при экспорте (загружено %1$d из %2$d ресурсов).</item>
+        <item quantity="many">Соединение прервано при экспорте (загружено %1$d из %2$d ресурсов).</item>
+        <item quantity="other">Соединение прервано при экспорте (загружено %1$d из %2$d ресурса).</item>
+    </plurals>
+    <plurals name="world_oxp_backup_limit_exceeded_summary">
+        <item quantity="one">Экспорт остановлен: архив превысил лимит %1$d МБ для этого устройства (загружено %2$d из %3$d ресурса).</item>
+        <item quantity="few">Экспорт остановлен: архив превысил лимит %1$d МБ для этого устройства (загружено %2$d из %3$d ресурсов).</item>
+        <item quantity="many">Экспорт остановлен: архив превысил лимит %1$d МБ для этого устройства (загружено %2$d из %3$d ресурсов).</item>
+        <item quantity="other">Экспорт остановлен: архив превысил лимит %1$d МБ для этого устройства (загружено %2$d из %3$d ресурса).</item>
+    </plurals>
+    <string name="world_oxp_backup_summary_counts">%1$s · %2$s · %3$s разрешено</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="one">%1$d материал PBR</item>
         <item quantity="few">%1$d материала PBR</item>
@@ -8722,11 +8891,83 @@
         <item quantity="many">%1$d текстур</item>
         <item quantity="other">%1$d текстуры</item>
     </plurals>
+    <plurals name="world_oxp_fragment_assets">
+        <item quantity="one">%1$d ресурс</item>
+        <item quantity="few">%1$d ресурса</item>
+        <item quantity="many">%1$d ресурсов</item>
+        <item quantity="other">%1$d ресурса</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_assets_ratio">
+        <item quantity="one">%1$d/%2$d ресурс</item>
+        <item quantity="few">%1$d/%2$d ресурса</item>
+        <item quantity="many">%1$d/%2$d ресурсов</item>
+        <item quantity="other">%1$d/%2$d ресурса</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_bundled_assets">
+        <item quantity="one">%1$d вложенный ресурс</item>
+        <item quantity="few">%1$d вложенных ресурса</item>
+        <item quantity="many">%1$d вложенных ресурсов</item>
+        <item quantity="other">%1$d вложенного ресурса</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents">
+        <item quantity="one">%1$d элемент содержимого</item>
+        <item quantity="few">%1$d элемента содержимого</item>
+        <item quantity="many">%1$d элементов содержимого</item>
+        <item quantity="other">%1$d элемента содержимого</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents_ratio">
+        <item quantity="one">%1$d/%2$d элемент</item>
+        <item quantity="few">%1$d/%2$d элемента</item>
+        <item quantity="many">%1$d/%2$d элементов</item>
+        <item quantity="other">%1$d/%2$d элемента</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_items">
+        <item quantity="one">%1$d элемент</item>
+        <item quantity="few">%1$d элемента</item>
+        <item quantity="many">%1$d элементов</item>
+        <item quantity="other">%1$d элемента</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_linked_prims">
+        <item quantity="one">%1$d связанный прим</item>
+        <item quantity="few">%1$d связанных прима</item>
+        <item quantity="many">%1$d связанных примов</item>
+        <item quantity="other">%1$d связанных прима</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims">
+        <item quantity="one">%1$d прим</item>
+        <item quantity="few">%1$d прима</item>
+        <item quantity="many">%1$d примов</item>
+        <item quantity="other">%1$d прима</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims_ratio">
+        <item quantity="one">%1$d/%2$d прим</item>
+        <item quantity="few">%1$d/%2$d прима</item>
+        <item quantity="many">%1$d/%2$d примов</item>
+        <item quantity="other">%1$d/%2$d прима</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_assets">
+        <item quantity="one">%1$d ограниченный ресурс</item>
+        <item quantity="few">%1$d ограниченных ресурса</item>
+        <item quantity="many">%1$d ограниченных ресурсов</item>
+        <item quantity="other">%1$d ограниченных ресурса</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_contents">
+        <item quantity="one">%1$d ограниченный элемент содержимого</item>
+        <item quantity="few">%1$d ограниченных элемента содержимого</item>
+        <item quantity="many">%1$d ограниченных элементов содержимого</item>
+        <item quantity="other">%1$d ограниченных элемента содержимого</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_uploads">
+        <item quantity="one">%1$d загрузка</item>
+        <item quantity="few">%1$d загрузки</item>
+        <item quantity="many">%1$d загрузок</item>
+        <item quantity="other">%1$d загрузки</item>
+    </plurals>
     <string name="world_oxp_import_badge_full_permitted">Полный экспорт разрешён</string>
-    <string name="world_oxp_import_cancelled_summary">Импорт отменён после %1$d примов, %2$d загрузок и %3$d элементов.</string>
-    <string name="world_oxp_import_completed_linked">Импортировано %1$d связанных примов (загружено %2$d ресурсов, восстановлено %3$d элементов).</string>
-    <string name="world_oxp_import_completed_unlinked">Импортировано %1$d примов (загружено %2$d ресурсов, восстановлено %3$d элементов).</string>
-    <string name="world_oxp_import_confirm_fee_message">Загрузка %1$d вложенных ресурсов в эту сеть оценена в L$ %2$d. Подтвердите для загрузки и создания %3$d примов.</string>
+    <string name="world_oxp_import_cancelled_summary">Импорт отменён после %1$s, %2$s и %3$s.</string>
+    <string name="world_oxp_import_completed_linked">Импортировано %1$s (загружено %2$s, восстановлено %3$s).</string>
+    <string name="world_oxp_import_completed_unlinked">Импортировано %1$s (загружено %2$s, восстановлено %3$s).</string>
+    <string name="world_oxp_import_confirm_fee_message">Отправка в эту сеть (%1$s) оценена в L$ %2$d. Подтвердите для загрузки и создания %3$s.</string>
     <string name="world_oxp_import_empty_hint">Выберите архив Firestorm .oxp v2 для просмотра примов, ресурсов и стоимости загрузки.</string>
     <string name="world_oxp_import_error_too_large">Архив превышает лимит %1$d МБ для этого устройства.</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
@@ -8736,7 +8977,7 @@
         <item quantity="many">Ошибка импорта после %1$d примов: %2$s</item>
         <item quantity="other">Ошибка импорта после %1$d примов: %2$s</item>
     </plurals>
-    <string name="world_oxp_import_interrupted_summary">Разрыв связи после %1$d примов, %2$d загрузок и %3$d элементов.</string>
+    <string name="world_oxp_import_interrupted_summary">Разрыв связи после %1$s, %2$s и %3$s.</string>
     <string name="world_oxp_import_load_error">Не удалось загрузить архив .oxp: %1$s</string>
     <string name="world_oxp_import_memory_trimmed_notice">Загруженный архив очищен для освобождения памяти. Выберите файл .oxp снова, чтобы продолжить.</string>
     <string name="world_oxp_import_permission_allowed">Создание объектов: Разрешено</string>
@@ -9108,9 +9349,18 @@
         <item quantity="many">Экспортирован проверенный файл .anim v1.0 (%1$d суставов).</item>
         <item quantity="other">Экспортирован проверенный файл .anim v1.0 (%1$d суставов).</item>
     </plurals>
+    <string name="world_poser_finger_index">Указательный</string>
+    <string name="world_poser_finger_middle">Средний</string>
+    <string name="world_poser_finger_pinky">Мизинец</string>
+    <string name="world_poser_finger_ring">Безымянный</string>
+    <string name="world_poser_finger_thumb">Большой</string>
     <string name="world_poser_flip_joint_chip">Отразить кость</string>
     <string name="world_poser_flip_pose_chip">Отразить позу</string>
+    <string name="world_poser_ground_left_foot">Фикс. лев. стопу</string>
+    <string name="world_poser_ground_right_foot">Фикс. прав. стопу</string>
     <string name="world_poser_group_preset_apply_summary">Локально применяет роли к вам и ближайшим аватарам</string>
+    <string name="world_poser_hand_finger_curl">Сгиб: %1$s</string>
+    <string name="world_poser_ik_hint">Перетаскивайте маркеры запястий или лодыжек в 3D-окне для 2-костной IK конечностей.</string>
     <string name="world_poser_import_pose_action">Импорт позы</string>
     <string name="world_poser_import_pose_failed">Не удалось импортировать позу: %1$s</string>
     <plurals name="world_poser_import_pose_success">
@@ -9135,6 +9385,10 @@
     <string name="world_poser_joint_yaw">%1$s Рыскание</string>
     <string name="world_poser_mirror_lr_summary">Применяет симметричный поворот и крен к парным конечностям.</string>
     <string name="world_poser_mirror_lr_title">Отразить лево ↔ право</string>
+    <string name="world_poser_mode_fk">Режим FK</string>
+    <string name="world_poser_mode_ik">Режим IK</string>
+    <string name="world_poser_mode_section_title">Режим управления и IK конечностей</string>
+    <string name="world_poser_modified_badge_legend">Изменено: %1$d</string>
     <string name="world_poser_override_joints_summary">Переопределяет суставы аватара для фотосъёмки</string>
     <plurals name="world_poser_panel_subtitle_active">
         <item quantity="one">Активна кость: %1$d · Локальный предпросмотр</item>
@@ -9150,6 +9404,7 @@
         <item quantity="other">Расставлено %1$d аватаров</item>
     </plurals>
     <string name="world_poser_panel_title">Студия поз аватара</string>
+    <string name="world_poser_pelvis_height">Высота таза</string>
     <string name="world_poser_publish_anim_action">Опубликовать анимацию</string>
     <plurals name="world_poser_publish_anim_summary">
         <item quantity="one">%1$d сустав · Приоритет %2$d · %3$s · %4$d байт</item>
@@ -9214,6 +9469,14 @@
     <string name="world_poser_section_quick_presets">Быстрые заготовки поз</string>
     <string name="world_poser_section_spatial_alignment">Пространственное выравнивание (локально)</string>
     <string name="world_poser_section_target_avatar">Целевой аватар</string>
+    <string name="world_poser_silhouette_action_next_joint">Следующий сустав</string>
+    <string name="world_poser_silhouette_action_prev_joint">Предыдущий сустав</string>
+    <string name="world_poser_silhouette_back_to_body">Силуэт тела</string>
+    <string name="world_poser_silhouette_body_cd">Интерактивный 2D-силуэт аватара. Выбран сустав: %1$s. Изменено: %2$d.</string>
+    <string name="world_poser_silhouette_hand_cd">Интерактивная 2D-схема кисти Bento (%1$s). Выбран сустав: %2$s. Изменено: %3$d.</string>
+    <string name="world_poser_silhouette_section_title">Выбор тела и кистей</string>
+    <string name="world_poser_silhouette_zoom_left_hand">Левая кисть</string>
+    <string name="world_poser_silhouette_zoom_right_hand">Правая кисть</string>
     <string name="world_poser_spatial_dec_cd">Уменьшить %1$s</string>
     <string name="world_poser_spatial_degrees_value">%1$s°</string>
     <string name="world_poser_spatial_inc_cd">Увеличить %1$s</string>
@@ -9672,6 +9935,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">Безопасность и интеграции</string>
     <string name="world_tools_sheet_title">Инструменты мира</string>
+    <string name="world_tools_teleport_history_back">Назад</string>
+    <string name="world_tools_teleport_history_open_full">Открыть полную историю</string>
+    <string name="world_tools_teleport_history_rlva_blocked">Телепорт недоступен офлайн или ограничен RLVa</string>
+    <string name="world_tools_teleport_history_title">История телепортов</string>
     <string name="world_touch_cockpit_disconnected_state">Отключено</string>
     <string name="world_touch_cockpit_exit">Выйти из театра</string>
     <string name="world_touch_cockpit_exit_cd">Выйти из режима театра и вернуть 3D-мир на этот экран</string>

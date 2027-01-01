@@ -55,23 +55,25 @@ internal object BatchAttachmentBudgeter {
         }
 
         val activeWornIds = LinkedHashSet<UUID>()
-        val activeByPoint = HashMap<Int, MutableSet<UUID>>()
+        val activeByPoint = HashMap<Int, LinkedHashMap<UUID, Boolean>>()
         for (slot in occupancy.slots) {
             if (slot.items.isNotEmpty()) {
-                val pointIds = LinkedHashSet<UUID>(slot.items.size)
+                val pointEntries = LinkedHashMap<UUID, Boolean>(slot.items.size)
                 for (entry in slot.items) {
                     if (entry.itemId != Messages.NULL_UUID) {
-                        pointIds += entry.itemId
-                        activeWornIds += entry.itemId
+                        pointEntries[entry.itemId] = entry.isTemporary
+                        if (!entry.isTemporary) {
+                            activeWornIds += entry.itemId
+                        }
                     }
                 }
-                if (pointIds.isNotEmpty()) {
-                    activeByPoint[slot.pointId] = pointIds
+                if (pointEntries.isNotEmpty()) {
+                    activeByPoint[slot.pointId] = pointEntries
                 }
             }
         }
         for (entry in occupancy.unknownPointItems) {
-            if (entry.itemId != Messages.NULL_UUID) {
+            if (entry.itemId != Messages.NULL_UUID && !entry.isTemporary) {
                 activeWornIds += entry.itemId
             }
         }
@@ -93,13 +95,25 @@ internal object BatchAttachmentBudgeter {
                 if (onPoint.isEmpty()) {
                     emptySet()
                 } else {
-                    val excludeIds = LinkedHashSet<UUID>(replaceExcludeIdsForPoint(replacePoint).size + candidateIds.size + 1)
-                    excludeIds += replaceExcludeIdsForPoint(replacePoint)
-                    excludeIds += candidateIds
+                    val pointExcludeIds = replaceExcludeIdsForPoint(replacePoint)
+                    val permanentExcludeIds = LinkedHashSet<UUID>(pointExcludeIds.size + candidateIds.size + 1)
+                    permanentExcludeIds += pointExcludeIds
+                    permanentExcludeIds += candidateIds
                     if (canonicalId != Messages.NULL_UUID) {
-                        excludeIds += canonicalId
+                        permanentExcludeIds += canonicalId
                     }
-                    onPoint.filterNotTo(LinkedHashSet()) { it in excludeIds }
+                    val displaced = LinkedHashSet<UUID>()
+                    for ((entryId, isTemp) in onPoint) {
+                        val excluded = if (isTemp) {
+                            entryId in pointExcludeIds
+                        } else {
+                            entryId in permanentExcludeIds
+                        }
+                        if (!excluded) {
+                            displaced += entryId
+                        }
+                    }
+                    displaced
                 }
             } else {
                 emptySet()
@@ -115,7 +129,12 @@ internal object BatchAttachmentBudgeter {
             if (replacePoint != null) {
                 clearedPoints += replacePoint
                 if (displacedIds.isNotEmpty()) {
-                    activeByPoint[replacePoint]?.minusAssign(displacedIds)
+                    val pointEntries = activeByPoint[replacePoint]
+                    if (pointEntries != null) {
+                        for (displacedId in displacedIds) {
+                            val _ = pointEntries.remove(displacedId)
+                        }
+                    }
                     activeWornIds -= displacedIds
                 }
             }
@@ -123,16 +142,16 @@ internal object BatchAttachmentBudgeter {
                 if (canonicalId != Messages.NULL_UUID) {
                     activeWornIds += canonicalId
                     if (replacePoint != null) {
-                        activeByPoint.getOrPut(replacePoint) { LinkedHashSet() } += canonicalId
+                        activeByPoint.getOrPut(replacePoint) { LinkedHashMap() }[canonicalId] = false
                     }
                 }
             } else if (replacePoint != null && canonicalId != Messages.NULL_UUID) {
-                for ((pt, ids) in activeByPoint) {
-                    if (pt != replacePoint) {
-                        ids -= canonicalId
+                for ((pt, entries) in activeByPoint) {
+                    if (pt != replacePoint && entries[canonicalId] == false) {
+                        val _ = entries.remove(canonicalId)
                     }
                 }
-                activeByPoint.getOrPut(replacePoint) { LinkedHashSet() } += canonicalId
+                activeByPoint.getOrPut(replacePoint) { LinkedHashMap() }[canonicalId] = false
             }
             currentWornCount = nextWornCount
         }

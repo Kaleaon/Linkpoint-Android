@@ -93,7 +93,7 @@
     <plurals name="group_bans_bulk_unban_action">
         <item quantity="other">解封 %1$d 位成员</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">此区域未提供 GroupBanList 功能，因此群组封禁控制在此处已禁用。</string>
+    <string name="group_bans_cap_unavailable_body">此区域不支持群组封禁列表，因此此处已禁用群组封禁控制。</string>
     <string name="group_bans_cap_unavailable_title">群组封禁列表不可用</string>
     <string name="group_bans_empty">目前没有居民被此群组封禁。</string>
     <string name="group_bans_loading">正在加载封禁列表…</string>
@@ -370,7 +370,15 @@
     <string name="pocket_mode_voice_route_hearing_aid">助听器</string>
     <string name="pocket_mode_voice_route_speaker">扬声器</string>
     <string name="pocket_mode_voice_standby">语音待机</string>
+    <string name="radar_alert_young_avatar_custom_days">最大账号年龄</string>
+    <string name="radar_alert_young_avatar_days_short">%1$d天</string>
+    <string name="radar_alert_young_avatar_decrease_cd">减少最大账号年龄</string>
+    <string name="radar_alert_young_avatar_desc">当新创建的账号进入区域时发出提醒</string>
+    <string name="radar_alert_young_avatar_increase_cd">增加最大账号年龄</string>
+    <string name="radar_alert_young_avatar_threshold_label">提醒阈值</string>
+    <string name="radar_alert_young_avatar_title">新账号提醒</string>
     <string name="radar_alerts_section_delivery">推送方式</string>
+    <string name="radar_alerts_section_young_avatar">新账号提醒</string>
     <string name="radar_alerts_section_zones">提醒区域</string>
     <string name="radar_elevation_level">级别</string>
     <string name="roleplay_dice_expression_hint">例如 2d6+3 或 1d20</string>

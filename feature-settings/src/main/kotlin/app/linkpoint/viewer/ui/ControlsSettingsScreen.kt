@@ -8,6 +8,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -51,6 +52,8 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.DoubleTapLandAction
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.input.ActionCategory
+import app.linkpoint.viewer.input.ActionWheelActivationMode
+import app.linkpoint.viewer.input.ActionWheelCategory
 import app.linkpoint.viewer.input.CapturedInput
 import app.linkpoint.viewer.input.GamepadButtonCatalog
 import app.linkpoint.viewer.input.InputConfig
@@ -395,6 +398,132 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             }
                         },
                     )
+                }
+
+                item(key = "controls_action_wheel") {
+                    ThemedToolPanel(
+                        title = stringResource(FeatureSettingsR.string.settings_controls_action_wheel_title),
+                        subtitle = stringResource(FeatureSettingsR.string.settings_controls_action_wheel_subtitle),
+                    ) {
+                        Text(
+                            text = stringResource(FeatureSettingsR.string.settings_controls_action_wheel_mode_label),
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        ThemedFlowActionRow(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .selectableGroup(),
+                        ) {
+                            for (mode in ActionWheelActivationMode.entries) {
+                                ThemedChip(
+                                    selected = config.actionWheelMode == mode,
+                                    onClick = { host.updateInputConfig(config.copy(actionWheelMode = mode)) },
+                                    label = { Text(stringResource(mode.labelRes)) },
+                                    modifier = Modifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("controls_action_wheel_mode_${mode.name.lowercase()}"),
+                                )
+                            }
+                        }
+                        Text(
+                            text = stringResource(config.actionWheelMode.summaryRes),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = cs.onSurfaceVariant,
+                        )
+
+                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = stringResource(FeatureSettingsR.string.settings_controls_action_wheel_slots_label),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = stringResource(FeatureSettingsR.string.settings_controls_action_wheel_slots_summary),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = cs.onSurfaceVariant,
+                                )
+                            }
+                            ThemedButton(
+                                onClick = {
+                                    host.updateInputConfig(
+                                        config.withActionWheelSlots(ActionWheelCategory.DEFAULT_SLOTS),
+                                    )
+                                },
+                                variant = ThemedButtonVariant.OUTLINED,
+                                modifier = Modifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag("controls_action_wheel_reset_slots"),
+                            ) {
+                                Text(stringResource(FeatureSettingsR.string.settings_controls_action_wheel_reset_slots))
+                            }
+                        }
+
+                        val normalizedSlots = remember(config.actionWheelSlots) {
+                            ActionWheelCategory.normalizeSlots(config.actionWheelSlots)
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
+                            normalizedSlots.forEachIndexed { index, category ->
+                                val slotLabel = stringResource(actionWheelCategoryLabelRes(category))
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("controls_action_wheel_slot_row_$index"),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                                ) {
+                                    Text(
+                                        text = "${index + 1}. $slotLabel",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    ThemedIconButton(
+                                        onClick = {
+                                            val prevIndex = (index + normalizedSlots.size - 1) % normalizedSlots.size
+                                            host.updateInputConfig(config.swapActionWheelSlots(index, prevIndex))
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("controls_action_wheel_slot_prev_$index"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Nav.ChevronLeft,
+                                            contentDescription = stringResource(
+                                                FeatureSettingsR.string.settings_controls_action_wheel_move_prev_cd,
+                                                slotLabel,
+                                            ),
+                                        )
+                                    }
+                                    ThemedIconButton(
+                                        onClick = {
+                                            val nextIndex = (index + 1) % normalizedSlots.size
+                                            host.updateInputConfig(config.swapActionWheelSlots(index, nextIndex))
+                                        },
+                                        modifier = Modifier
+                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                            .testTag("controls_action_wheel_slot_next_$index"),
+                                    ) {
+                                        Icon(
+                                            imageVector = LinkpointIcons.Nav.ChevronRight,
+                                            contentDescription = stringResource(
+                                                FeatureSettingsR.string.settings_controls_action_wheel_move_next_cd,
+                                                slotLabel,
+                                            ),
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 
@@ -1004,4 +1133,16 @@ private fun findDialogWindow(view: View): Window? {
         current = current.parent
     }
     return null
+}
+
+@StringRes
+private fun actionWheelCategoryLabelRes(category: ActionWheelCategory): Int = when (category) {
+    ActionWheelCategory.GESTURES -> FeatureSettingsR.string.settings_controls_action_wheel_slot_gestures
+    ActionWheelCategory.OUTFITS -> FeatureSettingsR.string.settings_controls_action_wheel_slot_outfits
+    ActionWheelCategory.CAMERA_PRESETS -> FeatureSettingsR.string.settings_controls_action_wheel_slot_camera_presets
+    ActionWheelCategory.LANDMARKS -> FeatureSettingsR.string.settings_controls_action_wheel_slot_landmarks
+    ActionWheelCategory.QUICK_TOOLS -> FeatureSettingsR.string.settings_controls_action_wheel_slot_quick_tools
+    ActionWheelCategory.VOICE -> FeatureSettingsR.string.settings_controls_action_wheel_slot_voice
+    ActionWheelCategory.SIT_STAND -> FeatureSettingsR.string.settings_controls_action_wheel_slot_sit_stand
+    ActionWheelCategory.AUDIO_MUTE -> FeatureSettingsR.string.settings_controls_action_wheel_slot_audio_mute
 }

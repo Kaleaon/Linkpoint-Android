@@ -55,6 +55,7 @@ import app.linkpoint.viewer.ui.components.PIP_BOY_MIN_TOUCH_TARGET
 import app.linkpoint.viewer.ui.components.PipBoyTerminalPromptPrefix
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
@@ -279,8 +280,7 @@ internal fun InventoryUtilityChipRow(
                     )
                 }
                 if (!demoTrashPlan.isEmpty) {
-                    ThemedChip(
-                        selected = false,
+                    ThemedActionChip(
                         enabled = !mutationBusy,
                         onClick = { pendingDemoTrashPlan = demoTrashPlan },
                         label = {
@@ -340,8 +340,7 @@ internal fun InventoryUtilityChipRow(
                     .testTag("inventory_filters_button"),
             )
             if (activeFilterCount > 0) {
-                ThemedChip(
-                    selected = false,
+                ThemedActionChip(
                     enabled = !mutationBusy,
                     onClick = { clearSearchAndFilters() },
                     label = { Text(stringResource(R.string.inventory_multi_select_clear), maxLines = 1, overflow = TextOverflow.Ellipsis) },

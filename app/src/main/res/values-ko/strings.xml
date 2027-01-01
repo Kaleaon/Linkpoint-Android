@@ -836,6 +836,10 @@
     <string name="enum_action_category_interaction">상호작용</string>
     <string name="enum_action_category_interface">인터페이스</string>
     <string name="enum_action_category_movement">이동</string>
+    <string name="enum_action_wheel_mode_hold">길게 눌러 열기</string>
+    <string name="enum_action_wheel_mode_hold_summary">트리거 버튼을 길게 눌러 열고 오른쪽 스틱으로 선택한 뒤 놓아 확정합니다.</string>
+    <string name="enum_action_wheel_mode_toggle">탭하여 전환</string>
+    <string name="enum_action_wheel_mode_toggle_summary">한 번 눌러 열고 오른쪽 스틱 또는 방향 패드로 선택한 뒤 A로 확정하거나 B로 취소합니다.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -1034,6 +1038,7 @@
     <string name="enum_world_action_jump_fly_up">점프 / 위로 비행</string>
     <string name="enum_world_action_move_backward">뒤로 이동</string>
     <string name="enum_world_action_move_forward">앞으로 이동</string>
+    <string name="enum_world_action_open_action_wheel">액션 휠</string>
     <string name="enum_world_action_open_quick_menu">빠른 메뉴 열기</string>
     <string name="enum_world_action_orbit_down">카메라 아래로 공전</string>
     <string name="enum_world_action_orbit_left">카메라 왼쪽으로 공전</string>
@@ -1085,6 +1090,7 @@
     <string name="event_reminder_permission_denied_notice">Android 설정에서 알림이 비활성화되어 있습니다. 알림은 저장되었지만 권한을 허용해야 표시됩니다.</string>
     <string name="event_reminder_scheduled_approximate_feedback">텔레포트 알림이 대략적인 시간으로 저장되었습니다. 정확한 알림을 받으려면 Android 설정에서 알람 및 리마인더를 허용하세요.</string>
     <string name="event_reminder_scheduled_feedback">텔레포트 알림이 예약되었습니다.</string>
+    <string name="event_reminder_synced_with_grid">그리드와 동기화됨</string>
     <string name="experiences_detail_slurl_label">SLURL: %1$s</string>
     <string name="experiences_detail_title">익스피리언스 세부정보</string>
     <string name="experiences_detail_uuid_label">UUID: %1$s</string>
@@ -1288,6 +1294,18 @@
     <string name="group_tab_roles">역할</string>
     <string name="group_title_update_failed">그룹 칭호를 업데이트하지 못했습니다.</string>
     <string name="group_unban_failed">그룹 차단 목록에서 주민을 제거하지 못했습니다.</string>
+    <string name="guest_handoff_payment_blocked_notice">게스트 모드가 활성화된 동안 결제가 비활성화됩니다.</string>
+    <string name="guest_handoff_privacy_shield_locked_snackbar">게스트 모드가 활성화된 동안 프라이버시 실드가 잠겨 있습니다.</string>
+    <string name="guest_handoff_start_button">게스트 모드 시작</string>
+    <string name="guest_handoff_topbar_pill_cd">게스트 모드 잠김</string>
+    <string name="guest_handoff_topbar_pill_label">게스트 모드</string>
+    <string name="guest_handoff_topbar_state_locked">게스트 탐색용으로 잠김</string>
+    <string name="guest_handoff_topbar_unlock_action">게스트 모드 잠금 해제</string>
+    <string name="guest_handoff_unavailable_notice">게스트 모드를 사용하려면 Android 설정에 지문, 얼굴 인식 또는 화면 잠금이 등록되어 있어야 합니다.</string>
+    <string name="guest_handoff_unlock_cancelled">잠금 해제가 취소되었습니다. 게스트 모드가 유지됩니다.</string>
+    <string name="guest_handoff_unlock_failed">인증에 실패했습니다. 게스트 모드가 유지됩니다.</string>
+    <string name="guest_handoff_unlock_prompt_subtitle">본인 확인 후 전체 계정 접근 권한을 복원합니다</string>
+    <string name="guest_handoff_unlock_prompt_title">게스트 모드 잠금 해제</string>
     <string name="hop_itinerary_action_delete">투어 삭제</string>
     <string name="hop_itinerary_action_duplicate">투어 복제</string>
     <string name="hop_itinerary_action_move_down">아래로 이동</string>
@@ -1374,6 +1392,8 @@
     </plurals>
     <string name="im_merchant_redeliver_action">재전송</string>
     <string name="im_merchant_redeliver_cd">%1$s 재전송</string>
+    <string name="im_merchant_send_item_action">항목 보내기</string>
+    <string name="im_merchant_send_item_cd">%1$s 항목 보내기</string>
     <string name="im_merchant_template_body_hint">답장 메시지</string>
     <string name="im_merchant_template_delete_cd">템플릿 %1$s 삭제</string>
     <string name="im_merchant_template_edit_cd">템플릿 %1$s 편집</string>
@@ -1518,6 +1538,7 @@
     <string name="inventory_bulk_verb_sharing">공유하기</string>
     <string name="inventory_bulk_verb_wearing">착용 중</string>
     <string name="inventory_bulk_wear_add">착용 / 추가</string>
+    <string name="inventory_calling_card_conference_unavailable">회의 채팅을 시작할 유효한 콜링 카드 연락처가 없습니다.</string>
     <string name="inventory_clear_filters">필터 지우기</string>
     <string name="inventory_clipboard_clear">비우기</string>
     <string name="inventory_clipboard_copied">\"%1$s\" 복사됨 — 폴더를 열고 붙여넣기를 선택하세요.</string>
@@ -1921,14 +1942,14 @@
     <string name="material_editor_alpha_mask">마스크</string>
     <string name="material_editor_alpha_opaque">불투명</string>
     <string name="material_editor_discard_confirm">버리기</string>
-    <string name="material_editor_error_capability_unavailable">이 리전은 UpdateMaterialAgentInventory를 지원하지 않습니다.</string>
+    <string name="material_editor_error_capability_unavailable">이 리전은 PBR 머티리얼 저장을 지원하지 않습니다.</string>
     <string name="material_editor_error_create_timeout">시뮬레이터에서 머티리얼 생성을 기다리는 중 시간이 초과되었습니다. 다시 시도해 주세요.</string>
     <string name="material_editor_error_create_timeout_named">시뮬레이터에서 “%1$s” 머티리얼 생성을 기다리는 중 시간이 초과되었습니다. 다시 시도해 주세요.</string>
     <string name="material_editor_error_in_trash">편집하기 전에 휴지통에서 이 머티리얼을 복원하세요.</string>
     <string name="material_editor_error_invalid_asset_id">리전이 잘못된 머티리얼 에셋 ID를 반환했습니다.</string>
     <string name="material_editor_error_library_folder_read_only">라이브러리 안에는 머티리얼을 만들 수 없습니다.</string>
     <string name="material_editor_error_library_read_only">라이브러리 머티리얼은 읽기 전용입니다. 다른 이름으로 저장을 사용해 인벤토리로 복사하세요.</string>
-    <string name="material_editor_error_malformed_response">잘못된 형식의 UpdateMaterialAgentInventory 응답입니다.</string>
+    <string name="material_editor_error_malformed_response">머티리얼을 저장하는 동안 리전에서 예기치 않은 응답을 반환했습니다.</string>
     <string name="material_editor_error_no_modify">이 머티리얼을 수정할 권한이 없습니다.</string>
     <string name="material_editor_error_no_modify_named">“%1$s”을(를) 수정할 권한이 없습니다.</string>
     <string name="material_editor_error_not_a_material">이 항목은 PBR 머티리얼이 아닙니다.</string>
@@ -2010,6 +2031,10 @@
     <string name="more_mcp_agent_subtitle">로컬 AI 브리지, 권한 및 킬 스위치</string>
     <string name="more_my_land_label">내 토지</string>
     <string name="more_my_land_subtitle">소유 구획, 티어 한도 및 그룹 기부</string>
+    <string name="more_nav_chat_subtitle">로컬 채팅, IM 및 그룹 대화</string>
+    <string name="more_nav_friends_subtitle">온라인 친구 및 주변 주민</string>
+    <string name="more_nav_map_subtitle">월드 지도, 리전 및 텔레포트</string>
+    <string name="more_nav_radar_subtitle">주변 주민, 거리 및 알림</string>
     <string name="more_notices_label">알림</string>
     <string name="more_notices_subtitle">제안, 링크, 그룹 공지 및 시스템 알림</string>
     <string name="more_offline_grid_label">Offline 그리드</string>
@@ -2129,7 +2154,7 @@
     <string name="notification_external_web_link">외부 웹 링크</string>
     <string name="offline_array_count">추가 복사본 수 (1~64)</string>
     <string name="offline_array_invalid">수량, 지역 경계와 간격(최소 1mm)을 확인하세요. 프로젝트 여유 공간 내에서 최대 512개 부품입니다.</string>
-    <string name="offline_build_advisory_li_note">참고용 추정치입니다. 연결 시 시뮬레이터의 GetObjectCost가 공식 값입니다.</string>
+    <string name="offline_build_advisory_li_note">참고 추정치입니다. 연결 시 리전의 실제 랜드 임팩트가 공식 기준이 됩니다.</string>
     <string name="offline_build_advisory_li_summary">추정 랜드 임팩트(참고): ~%1$d LI</string>
     <string name="offline_build_asset_picker_textures_only">오프라인 탐색은 로컬 텍스처만 지원합니다.</string>
     <string name="offline_build_budget_button_active">예산: %1$d LI</string>
@@ -2642,6 +2667,20 @@
     <string name="phototools_gyro_status_locked">구도 잠김 · 카메라를 움직이지 않고 촬영하려면 2D 사진 탭</string>
     <string name="phototools_gyro_unavailable">자이로 뷰파인더에는 자이로스코프 또는 회전 벡터 센서가 필요합니다.</string>
     <string name="phototools_gyro_viewfinder">자이로 뷰파인더</string>
+    <string name="phototools_hyperlapse_dim_overlay_title">하늘 하이퍼랩스 녹화 중</string>
+    <string name="phototools_hyperlapse_duration_label">클립 길이</string>
+    <string name="phototools_hyperlapse_end_azimuth">종료 태양 방위각</string>
+    <string name="phototools_hyperlapse_end_elevation">종료 태양 고도</string>
+    <string name="phototools_hyperlapse_end_sky_label">종료 하늘</string>
+    <string name="phototools_hyperlapse_preset_custom">사용자 지정</string>
+    <string name="phototools_hyperlapse_preset_dawn">새벽</string>
+    <string name="phototools_hyperlapse_preset_golden_hour">골든 아워</string>
+    <string name="phototools_hyperlapse_preset_midday">정오</string>
+    <string name="phototools_hyperlapse_preset_midnight">자정</string>
+    <string name="phototools_hyperlapse_preset_sunset">일몰</string>
+    <string name="phototools_hyperlapse_start_azimuth">시작 태양 방위각</string>
+    <string name="phototools_hyperlapse_start_elevation">시작 태양 고도</string>
+    <string name="phototools_hyperlapse_start_sky_label">시작 하늘</string>
     <string name="phototools_lens_caption">뷰포트의 표지판, 포스터 또는 QR 코드를 프레임으로 지정해 텍스트를 추출하고 안전하게 링크를 열거나 오프라인 번역합니다.</string>
     <string name="phototools_lens_capture">뷰포트 영역 지정 및 스캔</string>
     <string name="phototools_mode_lens">렌즈</string>
@@ -2663,6 +2702,7 @@
     <string name="phototools_show_hud_summary">착용 중인 3D HUD 부착물을 스냅샷에 포함</string>
     <string name="phototools_show_ui_label">UI 표시</string>
     <string name="phototools_show_ui_summary">2D 스냅샷에 뷰어 오버레이 및 L$ 잔액 포함</string>
+    <string name="phototools_sky_hyperlapse_rlva_locked">RLVA가 환경 재정의를 잠그고 있어 하늘 하이퍼랩스가 비활성화되었습니다. 일반 타임랩스는 계속 사용할 수 있습니다.</string>
     <string name="phototools_split_compare">분할</string>
     <string name="phototools_split_compare_cd">실시간 분할 화면 비교 전환</string>
     <string name="phototools_split_fallback_battery">배터리 절약 모드에서는 실시간 분할이 일시 중지됩니다. 비교를 길게 눌러 미리 보세요.</string>
@@ -2677,6 +2717,20 @@
     <string name="phototools_status_saved_2d_clamped">%1$s 저장됨 (%2$d×%3$d, 기기 한도로 제한됨)</string>
     <string name="phototools_status_snapshot_failed">스냅 샷 실패</string>
     <string name="phototools_status_upload_failed">업로드 실패: %1$s</string>
+    <string name="phototools_timelapse_dim_overlay_elapsed">경과 시간: %1$s</string>
+    <string name="phototools_timelapse_dim_overlay_frames">프레임: %1$d</string>
+    <string name="phototools_timelapse_dim_overlay_frames_target">프레임: %1$d / %2$d</string>
+    <string name="phototools_timelapse_dim_overlay_output">예상 출력: %1$s</string>
+    <string name="phototools_timelapse_dim_overlay_stop">촬영 중지</string>
+    <string name="phototools_timelapse_dim_overlay_title">타임랩스 녹화 중</string>
+    <string name="phototools_timelapse_dim_overlay_wake">화면 켜기</string>
+    <string name="phototools_timelapse_dim_screen_summary">녹화 중 저휘도 상태 오버레이 표시</string>
+    <string name="phototools_timelapse_dim_screen_title">촬영 중 화면 어둡게</string>
+    <string name="phototools_timelapse_fps_label">재생 속도</string>
+    <string name="phototools_timelapse_interval_label">촬영 간격</string>
+    <string name="phototools_timelapse_muted_note">타임랩스 · 오디오 음소거 · %1$d fps H.264 MP4</string>
+    <string name="phototools_timelapse_progress_status">%1$d프레임 · 예상 %2$s 클립</string>
+    <string name="phototools_timelapse_progress_target_status">%1$d / %2$d프레임 · 예상 %3$s 클립</string>
     <string name="phototools_turnaround_action_cancel">시트 취소</string>
     <string name="phototools_turnaround_action_capture">시트 촬영</string>
     <string name="phototools_turnaround_backdrop_title">스튜디오 배경</string>
@@ -2903,6 +2957,7 @@
     <string name="radar_action_estate_ban">에스테이트 차단</string>
     <string name="radar_action_freeze">동결</string>
     <string name="radar_action_mute_owner">소유자 음소거</string>
+    <string name="radar_age_alert_indicator">연령 알림 ≤ %1$d일</string>
     <string name="radar_alert_anonymous_resident">누군가</string>
     <string name="radar_alert_background_desc">소음을 줄이기 위해 기본 꺼짐</string>
     <string name="radar_alert_background_title">백그라운드 알림</string>
@@ -2927,10 +2982,12 @@
     <string name="radar_alert_sound_title">포그라운드 알림음</string>
     <string name="radar_alert_toast_title">플로팅 토스트</string>
     <string name="radar_alert_unknown_resident">거주민</string>
+    <string name="radar_alert_young_avatar">%1$s 님이 지역에 입장했습니다 (계정 %2$d일)</string>
     <string name="radar_alerts_chip_label">알림</string>
     <string name="radar_alerts_sheet_title">레이더 감지 알림</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
+    <string name="radar_avatar_age_days">%1$s일</string>
     <plurals name="radar_avatar_census">
         <item quantity="other">%1$d avatars · %2$d 채팅 범위</item>
     </plurals>
@@ -2938,6 +2995,10 @@
         <item quantity="other">%1$d / %2$d 아바타 · %3$d 채팅 범위</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">현재 검색 또는 필터와 일치하는 아바타가 없습니다.</string>
+    <string name="radar_badge_on_parcel">같은 구획</string>
+    <string name="radar_badge_sitting">앉아 있음</string>
+    <string name="radar_badge_typing">입력 중</string>
+    <string name="radar_badge_young_avatar">신규 (%1$s일)</string>
     <string name="radar_band_chat">채팅</string>
     <string name="radar_band_far">범위 밖</string>
     <string name="radar_band_shout">외치기</string>
@@ -2952,7 +3013,9 @@
     <string name="radar_filter_heavy">고부하</string>
     <string name="radar_filter_lights">조명</string>
     <string name="radar_filter_same_altitude">같은 고도</string>
+    <string name="radar_filter_same_parcel">같은 구획</string>
     <string name="radar_filter_scripted">스크립트</string>
+    <string name="radar_filters_and_utilities">필터 및 유틸리티</string>
     <string name="radar_jellydoll_toggle_enable">젤리돌</string>
     <string name="radar_moderation_avatar_header">관리자 — 길게 누르기</string>
     <string name="radar_moderation_no_land_permission">토지 또는 영지 관리 권한이 필요합니다</string>
@@ -2974,6 +3037,8 @@
     <string name="radar_object_unnamed">의문자</string>
     <string name="radar_objects_empty">주변 장면 객체가 감지되지 않았습니다.</string>
     <string name="radar_objects_filtered_empty">현재 검색 또는 필터와 일치하는 오브젝트가 없습니다.</string>
+    <string name="radar_overflow_object_actions">오브젝트 작업</string>
+    <string name="radar_overflow_secondary_actions">보조 작업</string>
     <string name="radar_ring_chat_label">채팅 20m</string>
     <string name="radar_ring_shout_label">외치기 100m</string>
     <string name="radar_ring_whisper_label">속삭임 10m</string>
@@ -2981,18 +3046,20 @@
     <string name="radar_search_avatars_placeholder">아바타 검색…</string>
     <string name="radar_search_clear_cd">검색 지우기</string>
     <string name="radar_search_objects_placeholder">오브젝트 검색…</string>
+    <string name="radar_sort_age">계정 연령</string>
     <string name="radar_sort_altitude">고도</string>
     <string name="radar_sort_chip_label">정렬: %1$s</string>
     <string name="radar_sort_complexity">복잡도 (ARC)</string>
     <string name="radar_sort_distance">거리</string>
     <string name="radar_sort_friends_first">친구 우선</string>
     <string name="radar_sort_name">이름</string>
+    <string name="radar_sort_time_in_region">지역 체류 시간</string>
     <string name="radar_toggle_moderation_action">관리 작업 전환</string>
     <string name="region_debug_console_copied_feedback">콘솔 출력이 클립보드에 복사되었습니다.</string>
     <string name="region_debug_console_copy_error_line">[%1$s] 오류: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— %1$s 입장 —</string>
     <string name="region_debug_console_error_badge">오류</string>
-    <string name="region_debug_console_error_capability_unavailable">시뮬레이터가 SimConsoleAsync 또는 SimConsole을 지원하지 않습니다.</string>
+    <string name="region_debug_console_error_capability_unavailable">이 리전은 디버그 콘솔을 지원하지 않습니다.</string>
     <string name="region_debug_console_error_http">%1$s 실패(HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">시뮬레이터에 연결되어 있지 않습니다.</string>
     <string name="region_debug_console_error_permission_denied">에스테이트 관리자 또는 리전 소유자 권한이 필요합니다.</string>
@@ -3034,8 +3101,8 @@
     <string name="report_abuse_location_label">지역 및 좌표</string>
     <string name="report_abuse_object_label">의 특징</string>
     <string name="report_abuse_offender_label">Abuser / 소유자</string>
-    <string name="report_abuse_screenshot_fallback_hint">이 지역은 SendUserReportWithScreenshot 광고하지 않습니다. 이 보고서는 스크린 샷없이 UDP UserReport를 통해 전송됩니다.</string>
-    <string name="report_abuse_screenshot_hint">현재 3D보기를 캡처하고 SendUserReportWithScreenshot을 통해 업로드합니다.</string>
+    <string name="report_abuse_screenshot_fallback_hint">이 리전은 신고 스크린샷을 지원하지 않습니다. 스크린샷 없이 신고가 전송됩니다.</string>
+    <string name="report_abuse_screenshot_hint">현재 3D 화면을 캡처하여 신고에 첨부합니다.</string>
     <string name="report_abuse_screenshot_label">첨부파일 viewport 스크린샷</string>
     <string name="report_abuse_submit">제출하기</string>
     <string name="report_abuse_submitting">제출 …</string>
@@ -3728,6 +3795,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">하단 바 및 레일</string>
     <string name="settings_nav_layout_status_bottom_bar_only">하단 바 전용</string>
     <string name="settings_nav_layout_status_compact_bar">컴팩트 바 및 레일</string>
+    <string name="settings_nav_layout_status_compact_bar_only">컴팩트 바 전용</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">상단 피벗, 하단 바 및 레일</string>
     <string name="settings_nav_layout_status_dual_bars_only">상단 피벗 및 하단 바</string>
     <string name="settings_nav_layout_status_more_hub">더 보기 허브</string>
@@ -3737,6 +3805,7 @@
     <string name="settings_nav_layout_status_protected">필수 · 항상 접근 가능</string>
     <string name="settings_nav_layout_status_rail_only">와이드 레일 및 오버플로</string>
     <string name="settings_nav_layout_status_saved_compact_bar">저장됨 · 컴팩트 및 레일</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">저장됨 · 컴팩트 바 전용</string>
     <string name="settings_nav_layout_status_saved_more_hub">저장됨 · 더보기 허브</string>
     <string name="settings_nav_layout_status_saved_wide_rail">저장됨 · 와이드 레일</string>
     <string name="settings_nav_layout_status_swap_source">교체 대상으로 선택됨 · 다른 항목을 선택하세요</string>
@@ -3884,7 +3953,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">올바른 주민 UUID를 입력하세요(예: 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">먼저 주민을 검색하여 선택해 주세요.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">UUID 항목 숨기기</string>
-    <string name="settings_parcel_admin_hide_owner_cd">%1$s의 3D 강조 표시 해제</string>
+    <string name="settings_parcel_admin_hide_owner_cd">표시: %1$s의 3D 강조 표시 해제</string>
     <string name="settings_parcel_admin_highlight_group_label">그룹</string>
     <string name="settings_parcel_admin_highlight_others_label">기타</string>
     <string name="settings_parcel_admin_highlight_owner_label">소유자</string>
@@ -3968,7 +4037,7 @@
     <string name="settings_parcel_admin_show_group">그룹 표시</string>
     <string name="settings_parcel_admin_show_others">기타 표시</string>
     <string name="settings_parcel_admin_show_owner">표시</string>
-    <string name="settings_parcel_admin_show_owner_cd">%1$s의 오브젝트를 3D로 강조 표시</string>
+    <string name="settings_parcel_admin_show_owner_cd">표시: %1$s의 오브젝트를 3D로 강조 표시</string>
     <string name="settings_parcel_admin_sound_local_summary">제스처 및 오브젝트 소리를 토지 경계 내로 제한합니다</string>
     <string name="settings_parcel_admin_sound_local_title">이 토지로 소리 제한</string>
     <string name="settings_parcel_admin_subtitle">지역: %1$s · %2$d m² · 프림 %3$s/%4$s</string>
@@ -4476,10 +4545,14 @@
     <string name="shell_more_block_manager_title">차단 및 음소거 관리자</string>
     <string name="shell_more_block_no_objects">일치하는 주변 오브젝트가 없습니다. 아래에 UUID를 입력해 보세요.</string>
     <string name="shell_more_block_no_residents">일치하는 주민이 없습니다. 아래에 이름 또는 UUID를 입력해 보세요.</string>
+    <string name="shell_more_block_no_sounds">일치하는 최근 사운드가 없습니다. 인벤토리에서 선택하거나 아래에 UUID를 입력하세요.</string>
     <string name="shell_more_block_search_objects">주변 오브젝트 검색</string>
     <string name="shell_more_block_search_residents">주민 검색</string>
+    <string name="shell_more_block_search_sounds">최근 사운드 검색</string>
     <string name="shell_more_block_sound_name_optional">사운드 이름(선택 사항)</string>
+    <string name="shell_more_block_sound_selected">선택된 사운드: %1$s</string>
     <string name="shell_more_block_sound_type">사운드</string>
+    <string name="shell_more_block_sound_unnamed">월드 사운드</string>
     <string name="shell_more_block_sound_uuid_label">사운드 UUID</string>
     <string name="shell_more_block_summary_counts">전체: %1$d · 주민: %2$d · 오브젝트: %3$d · 사운드: %4$d</string>
     <string name="shell_more_block_uuid_clip_label">차단된 UUID</string>
@@ -4612,7 +4685,26 @@
         <item quantity="other">최근 텔레포트 %1$d개를 지웠습니다</item>
     </plurals>
     <string name="shell_teleport_history_dropd_search_region_or_coords">검색 지역 또는 coords …</string>
+    <string name="shell_topbar_location_cluster_cd">%1$s 위치 세부 정보입니다. 두 번 탭하여 구획 상태 및 빠른 작업을 봅니다.</string>
+    <string name="shell_topbar_maturity_badge_cd">등급: %1$s</string>
     <string name="shell_topbar_notifications_count">알림 (%1$d)</string>
+    <string name="shell_topbar_parcel_action_about_land">토지 정보</string>
+    <string name="shell_topbar_parcel_action_add_landmark">랜드마크 추가</string>
+    <string name="shell_topbar_parcel_action_copy_slurl">SLurl 복사</string>
+    <string name="shell_topbar_parcel_location_hidden_note">위치 개인정보 보호가 활성화된 동안 위치 세부 정보와 공유 작업이 숨겨집니다.</string>
+    <string name="shell_topbar_parcel_no_restrictions">활성 구획 제한 없음</string>
+    <string name="shell_topbar_parcel_open_details_action">구획 상태 열기</string>
+    <string name="shell_topbar_parcel_restriction_damage">피해 허용</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">판매 중</string>
+    <string name="shell_topbar_parcel_restriction_no_build">건축 금지</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">비행 금지</string>
+    <string name="shell_topbar_parcel_restriction_no_push">밀기 금지</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">스크립트 금지</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">음성 금지</string>
+    <string name="shell_topbar_parcel_restrictions_heading">구획 제한</string>
+    <plurals name="shell_topbar_parcel_restrictions_more_cd">
+        <item quantity="other">구획 제한 %1$d개 더 보기</item>
+    </plurals>
     <string name="shell_undo_action">실행 취소</string>
     <string name="shell_update_available_body">v%1$s에 있습니다. 프로젝트의 GitHub 릴리스에서 새로운 빌드 다운로드를 시작하고이 작업을 통해 설치됩니다. 설정이 유지됩니다.</string>
     <string name="shell_update_available_title">업데이트 가능</string>
@@ -4717,6 +4809,7 @@
     <string name="snapshot_preview_dest_profile_feed">프로필 피드</string>
     <string name="snapshot_preview_dest_profile_feed_name">Second Life 프로필 피드</string>
     <string name="snapshot_preview_destination">대상 : %1$s</string>
+    <string name="snapshot_preview_destination_group_label">내보내기 대상</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (SL 업로드)  ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">JPEG2000 및 요청 수수료 견적을 인코딩 …</string>
     <string name="snapshot_preview_fee_free">요금: 무료</string>
@@ -4767,6 +4860,8 @@
     <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Flickr 인증 코드를 입력하세요.</string>
     <string name="snapshot_preview_flickr_verify_action">로그인 완료</string>
+    <string name="snapshot_preview_format_group_label">이미지 형식</string>
+    <string name="snapshot_preview_framing_group_label">이미지 프레이밍</string>
     <string name="snapshot_preview_freeze_frame_label">화면 정지</string>
     <string name="snapshot_preview_freeze_frame_summary">구도를 잡는 동안 주변 아바타, 파티클, 물, 날씨 움직임을 일시 정지합니다</string>
     <string name="snapshot_preview_image_cd">냉동 3D 뷰포트 스냅샷 미리보기</string>
@@ -4778,6 +4873,8 @@
     <string name="snapshot_preview_include_photographer_summary">사진 메타데이터와 엽서 배지에 아바타 이름을 추가합니다</string>
     <string name="snapshot_preview_loop_badge">루프</string>
     <string name="snapshot_preview_motion_badge">모션</string>
+    <string name="snapshot_preview_motion_photo_disabled_animated_webp">애니메이션 WebP가 켜져 있는 동안 사용할 수 없습니다</string>
+    <string name="snapshot_preview_motion_photo_disabled_png">PNG에서는 사용할 수 없으므로 JPEG 또는 Ultra HDR을 선택하세요</string>
     <string name="snapshot_preview_motion_photo_label">모션 포토</string>
     <string name="snapshot_preview_motion_photo_summary">Google 포토 및 갤러리용 최근 리플레이 클립 첨부</string>
     <string name="snapshot_preview_name_label">Snapshot 이름</string>
@@ -4813,6 +4910,7 @@
     <string name="snapshot_preview_profile_unavailable_disconnected">프로필 피드에 게시하려면 Second Life 지역에 로그인하세요.</string>
     <string name="snapshot_preview_profile_unavailable_grid">이 그리드에서는 프로필 피드 게시를 사용할 수 없습니다.</string>
     <string name="snapshot_preview_quoting">쿼터 …</string>
+    <string name="snapshot_preview_resolution_group_label">스냅샷 해상도</string>
     <string name="snapshot_preview_retake">관련 기사</string>
     <string name="snapshot_preview_save_device">관련 상품</string>
     <string name="snapshot_preview_share">공유</string>
@@ -4921,6 +5019,11 @@
     <string name="social_contacts_add_name_label">주민 이름</string>
     <string name="social_contacts_add_note_label">메모 (선택 사항)</string>
     <string name="social_contacts_add_pick_section">친구 및 최근 주민</string>
+    <string name="social_contacts_add_rlva_hidden">RLVa 개인정보 제한이 활성화된 동안 주민 이름과 디렉터리 검색이 숨겨집니다.</string>
+    <string name="social_contacts_add_search_clear_cd">주민 검색 지우기</string>
+    <string name="social_contacts_add_search_empty">일치하는 주민을 찾을 수 없습니다. 필요한 경우 아래에 UUID를 직접 입력하세요.</string>
+    <string name="social_contacts_add_search_label">주민 검색</string>
+    <string name="social_contacts_add_search_placeholder">주민 이름 입력…</string>
     <string name="social_contacts_add_uuid_label">주민 UUID</string>
     <string name="social_contacts_blocked_empty">차단된 주민, 오브젝트 또는 그룹이 없습니다.</string>
     <string name="social_contacts_blocked_filter_empty">“%1$s”와 일치하는 차단 항목이 없습니다.</string>
@@ -5105,6 +5208,7 @@
     <string name="social_people_perm_short_edit">편집</string>
     <string name="social_people_perm_short_map">지도</string>
     <string name="social_people_perm_short_online">온라인</string>
+    <string name="social_people_permissions_and_actions">권한 및 작업</string>
     <string name="social_people_profile">프로필</string>
     <string name="social_people_radar_legend_blocked">팟캐스트</string>
     <string name="social_people_radar_legend_friend">친구</string>
@@ -5168,6 +5272,7 @@
     <string name="social_profile_delete_pick_title">추천 장소를 삭제하시겠습니까?</string>
     <string name="social_profile_err_fl_photo_uuid">올바른 현실 사진 UUID를 입력하거나 비워 두세요.</string>
     <string name="social_profile_err_sl_portrait_uuid">올바른 SL 프로필 사진 UUID를 입력하거나 비워 두세요.</string>
+    <string name="social_profile_error_offer_calling_card">콜링 카드를 제안할 수 없습니다</string>
     <string name="social_profile_error_save_notes">메모를 저장할 수 없습니다.</string>
     <string name="social_profile_error_save_profile">프로필을 저장할 수 없습니다.</string>
     <string name="social_profile_error_send_friend_request">친구 요청을 보낼 수 없습니다.</string>
@@ -5217,6 +5322,7 @@
     <string name="social_profile_no_description">(설명 없음)</string>
     <string name="social_profile_notes_private_hint">그리드에 저장되는 개인 메모 (본인에게만 표시)</string>
     <string name="social_profile_notes_unsaved">저장되지 않은 변경 · 본인에게만 표시</string>
+    <string name="social_profile_offer_calling_card">콜링 카드 제안</string>
     <string name="social_profile_pick_detail_failed">%1$s의 세부 정보를 불러올 수 없습니다.</string>
     <string name="social_profile_pick_loading_details">추천 장소 세부 정보 불러오는 중…</string>
     <string name="social_profile_pick_tap_to_inspect">탭하여 위치 확인</string>
@@ -5238,6 +5344,7 @@
         <item quantity="other">공통 그룹 %1$d개</item>
     </plurals>
     <string name="social_profile_status_blocked_resident">%1$s을(를) 차단했습니다.</string>
+    <string name="social_profile_status_calling_card_offered">%1$s님에게 콜링 카드를 제안했습니다</string>
     <string name="social_profile_status_deleted_classified">광고를 삭제했습니다.</string>
     <string name="social_profile_status_deleted_pick">추천 장소를 삭제했습니다.</string>
     <string name="social_profile_status_saved">프로필이 그리드에 저장되었습니다.</string>
@@ -5599,6 +5706,7 @@
     <string name="system_dialog_anonymous_resident">한 주민</string>
     <string name="system_dialog_block_object">오브젝트 차단</string>
     <string name="system_dialog_block_owner">소유자 차단</string>
+    <string name="system_dialog_category_calling_card_offer">콜링 카드 제안</string>
     <string name="system_dialog_category_conference_invitation">회의 초대</string>
     <string name="system_dialog_category_estate_message">에스테이트 메시지</string>
     <string name="system_dialog_category_experience_permission">익스피리언스 권한</string>
@@ -5632,6 +5740,7 @@
     <string name="system_dialog_lure_rlva_blocked">활성 RLVa @tplure 제한에 의해 차단.</string>
     <string name="system_dialog_object_fallback">오브젝트</string>
     <string name="system_dialog_offer_accept">수락</string>
+    <string name="system_dialog_offer_action_calling_card">님이 콜링 카드를 제안했습니다</string>
     <string name="system_dialog_offer_action_friend">님이 친구 요청을 보냈습니다</string>
     <string name="system_dialog_offer_action_lure">님이 텔레포트를 초대했습니다</string>
     <string name="system_dialog_offer_action_tp_request">님이 텔레포트를 요청했습니다</string>
@@ -6221,7 +6330,7 @@
     <string name="world_action_arc_triage_over_limit">한도 초과</string>
     <string name="world_action_attach_blocked_rlva">RLVa에 의해 부착이 차단되었습니다</string>
     <string name="world_action_attached_object">%1$s을(를) 부착했습니다</string>
-    <string name="world_action_backup_object_chip">오브젝트 백업</string>
+    <string name="world_action_backup_object_chip">오브젝트 내보내기</string>
     <string name="world_action_block_particle_owner">파티클 소유자 차단</string>
     <string name="world_action_build_chip">빌드</string>
     <string name="world_action_buy_linden">L$%1$d 구매</string>
@@ -6276,6 +6385,43 @@
     <string name="world_action_touched_object">오브젝트를 터치했습니다</string>
     <string name="world_action_unblock_particle_owner">파티클 소유자 차단 해제</string>
     <string name="world_action_unpack_chip">압축 풀기</string>
+    <string name="world_action_wheel_back">뒤로</string>
+    <string name="world_action_wheel_camera_default">기본 카메라</string>
+    <string name="world_action_wheel_camera_front">정면 시점</string>
+    <string name="world_action_wheel_camera_left">왼쪽 시점</string>
+    <string name="world_action_wheel_camera_rear">후면 시점</string>
+    <string name="world_action_wheel_camera_right">오른쪽 시점</string>
+    <string name="world_action_wheel_cancel">취소</string>
+    <string name="world_action_wheel_category_audio_mute">오디오</string>
+    <string name="world_action_wheel_category_camera_presets">카메라</string>
+    <string name="world_action_wheel_category_gestures">제스처</string>
+    <string name="world_action_wheel_category_landmarks">랜드마크</string>
+    <string name="world_action_wheel_category_outfits">의상</string>
+    <string name="world_action_wheel_category_quick_tools">빠른 도구</string>
+    <string name="world_action_wheel_category_sit_stand">앉기 / 서기</string>
+    <string name="world_action_wheel_category_voice">음성</string>
+    <string name="world_action_wheel_cd">게임패드 액션 휠</string>
+    <string name="world_action_wheel_hint_hold">오른쪽 스틱으로 선택 · 놓아 확정</string>
+    <string name="world_action_wheel_hint_toggle">스틱 선택 · A 확정 · B 뒤로</string>
+    <string name="world_action_wheel_landmark_home">홈으로 이동</string>
+    <string name="world_action_wheel_slice_mute_audio">음소거</string>
+    <string name="world_action_wheel_slice_mute_mic">마이크 끄기</string>
+    <string name="world_action_wheel_slice_open_all">%1$s 열기</string>
+    <string name="world_action_wheel_slice_rlva_locked">RLVa로 제한됨</string>
+    <string name="world_action_wheel_slice_sit">앉기</string>
+    <string name="world_action_wheel_slice_stand">일어서기</string>
+    <string name="world_action_wheel_slice_unmute_audio">음소거 해제</string>
+    <string name="world_action_wheel_slice_unmute_mic">마이크 켜기</string>
+    <string name="world_action_wheel_slice_voice_controls">음성 패널</string>
+    <string name="world_action_wheel_title">액션 휠</string>
+    <string name="world_action_wheel_tool_ao">애니메이션 AO</string>
+    <string name="world_action_wheel_tool_build">빌드 스튜디오</string>
+    <string name="world_action_wheel_tool_gestures">제스처</string>
+    <string name="world_action_wheel_tool_outfits">의상</string>
+    <string name="world_action_wheel_tool_phototools">포토툴</string>
+    <string name="world_action_wheel_tool_places">장소</string>
+    <string name="world_action_wheel_tool_quick_prefs">빠른 설정</string>
+    <string name="world_action_wheel_tool_tools">도구 메뉴</string>
     <string name="world_always_run_locked_cd">항상 달리기가 RLVa에 의해 잠겨 있습니다</string>
     <string name="world_always_run_off_cd">항상 비활성화를 실행합니다. 실행 탭</string>
     <string name="world_always_run_on_cd">항상 실행 가능. 탭을 걸어</string>
@@ -7495,9 +7641,11 @@
     <string name="world_oxp_backup_badge_blocked">내보내기 차단됨</string>
     <string name="world_oxp_backup_badge_full">전체 내보내기 허용</string>
     <string name="world_oxp_backup_badge_partial">부분 내보내기(제한 항목 제외)</string>
-    <string name="world_oxp_backup_cancelled_summary">내보내기 취소됨(%1$d/%2$d개 에셋 다운로드 완료).</string>
-    <string name="world_oxp_backup_completed_summary">프림 %1$d개, 에셋 %2$d개, 콘텐츠 %3$d개를 .oxp 아카이브에 저장했습니다.</string>
-    <string name="world_oxp_backup_completed_with_skips">제한된 에셋 %1$d개와 콘텐츠 %2$d개를 제외했습니다.</string>
+    <plurals name="world_oxp_backup_cancelled_summary">
+        <item quantity="other">내보내기 취소됨(%1$d/%2$d개 에셋 다운로드 완료).</item>
+    </plurals>
+    <string name="world_oxp_backup_completed_summary">%1$s, %2$s, %3$s를 .oxp 아카이브에 저장했습니다.</string>
+    <string name="world_oxp_backup_completed_with_skips">%1$s와 %2$s를 제외했습니다.</string>
     <string name="world_oxp_backup_deny_not_creator">다른 주민이 제작함</string>
     <plurals name="world_oxp_backup_failed_downloads_assets">
         <item quantity="other">에셋 %1$d개 다운로드 실패</item>
@@ -7506,10 +7654,16 @@
         <item quantity="other">콘텐츠 항목 %1$d개 다운로드 실패</item>
     </plurals>
     <string name="world_oxp_backup_failed_downloads_detail">%1$s, %2$s.</string>
-    <string name="world_oxp_backup_failed_summary">내보내기 실패(%1$d/%2$d개 에셋 다운로드됨): %3$s</string>
-    <string name="world_oxp_backup_interrupted_summary">내보내기 중 연결 끊김(%1$d/%2$d개 에셋 다운로드됨).</string>
-    <string name="world_oxp_backup_limit_exceeded_summary">내보내기 중지됨: 아카이브가 이 기기의 %1$d MB 한도를 초과했습니다(%2$d/%3$d개 에셋 다운로드됨).</string>
-    <string name="world_oxp_backup_summary_counts">프림 %1$d/%2$d · 에셋 %3$d/%4$d · 콘텐츠 %5$d/%6$d 허용됨</string>
+    <plurals name="world_oxp_backup_failed_summary">
+        <item quantity="other">내보내기 실패(%1$d/%2$d개 에셋 다운로드됨): %3$s</item>
+    </plurals>
+    <plurals name="world_oxp_backup_interrupted_summary">
+        <item quantity="other">내보내기 중 연결 끊김(%1$d/%2$d개 에셋 다운로드됨).</item>
+    </plurals>
+    <plurals name="world_oxp_backup_limit_exceeded_summary">
+        <item quantity="other">내보내기 중지됨: 아카이브가 이 기기의 %1$d MB 한도를 초과했습니다(%2$d/%3$d개 에셋 다운로드됨).</item>
+    </plurals>
+    <string name="world_oxp_backup_summary_counts">%1$s · %2$s · %3$s 허용됨</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="other">PBR 재질 %1$d개</item>
     </plurals>
@@ -7528,18 +7682,54 @@
     <plurals name="world_oxp_count_textures">
         <item quantity="other">텍스처 %1$d개</item>
     </plurals>
+    <plurals name="world_oxp_fragment_assets">
+        <item quantity="other">에셋 %1$d개</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_assets_ratio">
+        <item quantity="other">에셋 %1$d/%2$d</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_bundled_assets">
+        <item quantity="other">포함된 에셋 %1$d개</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents">
+        <item quantity="other">콘텐츠 %1$d개</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents_ratio">
+        <item quantity="other">콘텐츠 %1$d/%2$d</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_items">
+        <item quantity="other">항목 %1$d개</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_linked_prims">
+        <item quantity="other">연결된 프림 %1$d개</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims">
+        <item quantity="other">프림 %1$d개</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims_ratio">
+        <item quantity="other">프림 %1$d/%2$d</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_assets">
+        <item quantity="other">제한된 에셋 %1$d개</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_contents">
+        <item quantity="other">제한된 콘텐츠 %1$d개</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_uploads">
+        <item quantity="other">업로드 %1$d건</item>
+    </plurals>
     <string name="world_oxp_import_badge_full_permitted">전체 내보내기 허용</string>
-    <string name="world_oxp_import_cancelled_summary">프림 %1$d개, 업로드 %2$d건, 항목 %3$d개 후 가져오기 취소됨.</string>
-    <string name="world_oxp_import_completed_linked">연결된 프림 %1$d개 가져오기 완료(에셋 %2$d개 업로드, 항목 %3$d개 복원).</string>
-    <string name="world_oxp_import_completed_unlinked">프림 %1$d개 가져오기 완료(에셋 %2$d개 업로드, 항목 %3$d개 복원).</string>
-    <string name="world_oxp_import_confirm_fee_message">포함된 에셋 %1$d개를 이 그리드에 업로드하는 예상 비용은 L$ %2$d입니다. 확인하면 업로드를 시작하고 프림 %3$d개를 레즈합니다.</string>
+    <string name="world_oxp_import_cancelled_summary">%1$s, %2$s, %3$s 후 가져오기 취소됨.</string>
+    <string name="world_oxp_import_completed_linked">%1$s 가져오기 완료(%2$s 업로드, %3$s 복원).</string>
+    <string name="world_oxp_import_completed_unlinked">%1$s 가져오기 완료(%2$s 업로드, %3$s 복원).</string>
+    <string name="world_oxp_import_confirm_fee_message">%1$s를 이 그리드에 업로드하는 예상 비용은 L$ %2$d입니다. 확인하면 업로드를 시작하고 %3$s를 레즈합니다.</string>
     <string name="world_oxp_import_empty_hint">Firestorm .oxp v2 아카이브를 선택해 프림, 에셋 및 업로드 비용을 미리 확인하세요.</string>
     <string name="world_oxp_import_error_too_large">아카이브가 이 기기의 %1$d MB 한도를 초과합니다.</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
     <plurals name="world_oxp_import_failed_summary">
         <item quantity="other">프림 %1$d개 후 가져오기 실패: %2$s</item>
     </plurals>
-    <string name="world_oxp_import_interrupted_summary">프림 %1$d개, 업로드 %2$d건, 항목 %3$d개 후 연결 끊김.</string>
+    <string name="world_oxp_import_interrupted_summary">%1$s, %2$s, %3$s 후 연결 끊김.</string>
     <string name="world_oxp_import_load_error">.oxp 아카이브를 불러올 수 없습니다: %1$s</string>
     <string name="world_oxp_import_memory_trimmed_notice">메모리를 확보하기 위해 불러온 아카이브를 지웠습니다. 계속하려면 .oxp 파일을 다시 선택하세요.</string>
     <string name="world_oxp_import_permission_allowed">오브젝트 생성: 허용됨</string>
@@ -7878,9 +8068,18 @@
     <plurals name="world_poser_export_success">
         <item quantity="other">검증된 .anim v1.0 파일을 내보냈습니다(관절 %1$d개).</item>
     </plurals>
+    <string name="world_poser_finger_index">검지</string>
+    <string name="world_poser_finger_middle">중지</string>
+    <string name="world_poser_finger_pinky">새끼</string>
+    <string name="world_poser_finger_ring">약지</string>
+    <string name="world_poser_finger_thumb">엄지</string>
     <string name="world_poser_flip_joint_chip">관절 반전</string>
     <string name="world_poser_flip_pose_chip">포즈 반전</string>
+    <string name="world_poser_ground_left_foot">왼발 접지 고정</string>
+    <string name="world_poser_ground_right_foot">오른발 접지 고정</string>
     <string name="world_poser_group_preset_apply_summary">나와 주변 아바타에게 로컬로 역할을 적용합니다</string>
+    <string name="world_poser_hand_finger_curl">%1$s 굽힘</string>
+    <string name="world_poser_ik_hint">3D 뷰포트에서 손목 또는 발목 핸들을 드래그하여 2본 IK로 포즈를 잡습니다.</string>
     <string name="world_poser_import_pose_action">포즈 가져오기</string>
     <string name="world_poser_import_pose_failed">포즈를 가져올 수 없습니다: %1$s</string>
     <plurals name="world_poser_import_pose_success">
@@ -7899,6 +8098,10 @@
     <string name="world_poser_joint_yaw">%1$s 요</string>
     <string name="world_poser_mirror_lr_summary">쌍을 이루는 팔다리에 대칭 요/롤을 적용합니다.</string>
     <string name="world_poser_mirror_lr_title">좌우 대칭 ↔</string>
+    <string name="world_poser_mode_fk">FK 모드</string>
+    <string name="world_poser_mode_ik">IK 모드</string>
+    <string name="world_poser_mode_section_title">제어 모드 및 사지 IK</string>
+    <string name="world_poser_modified_badge_legend">%1$d개 수정됨</string>
     <string name="world_poser_override_joints_summary">사진 촬영을 위해 아바타 관절을 덮어씁니다</string>
     <plurals name="world_poser_panel_subtitle_active">
         <item quantity="other">활성 본 %1$d개 · 로컬 미리보기</item>
@@ -7908,6 +8111,7 @@
         <item quantity="other">아바타 %1$d명 배치됨</item>
     </plurals>
     <string name="world_poser_panel_title">아바타 포저 스튜디오</string>
+    <string name="world_poser_pelvis_height">골반 높이</string>
     <string name="world_poser_publish_anim_action">애니메이션 게시</string>
     <plurals name="world_poser_publish_anim_summary">
         <item quantity="other">관절 %1$d개 · 우선순위 %2$d · %3$s · %4$d바이트</item>
@@ -7969,6 +8173,14 @@
     <string name="world_poser_section_quick_presets">빠른 포즈 프리셋</string>
     <string name="world_poser_section_spatial_alignment">공간 정렬 (로컬)</string>
     <string name="world_poser_section_target_avatar">대상 아바타</string>
+    <string name="world_poser_silhouette_action_next_joint">다음 관절</string>
+    <string name="world_poser_silhouette_action_prev_joint">이전 관절</string>
+    <string name="world_poser_silhouette_back_to_body">신체 맵</string>
+    <string name="world_poser_silhouette_body_cd">대화형 2D 아바타 신체 실루엣. 선택한 관절: %1$s. %2$d개 수정됨.</string>
+    <string name="world_poser_silhouette_hand_cd">대화형 2D %1$s Bento 손 다이어그램. 선택한 관절: %2$s. %3$d개 수정됨.</string>
+    <string name="world_poser_silhouette_section_title">신체 및 손 선택기</string>
+    <string name="world_poser_silhouette_zoom_left_hand">왼손</string>
+    <string name="world_poser_silhouette_zoom_right_hand">오른손</string>
     <string name="world_poser_spatial_dec_cd">%1$s 감소</string>
     <string name="world_poser_spatial_degrees_value">%1$s°</string>
     <string name="world_poser_spatial_inc_cd">%1$s 증가</string>
@@ -8415,6 +8627,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">안전 및 통합</string>
     <string name="world_tools_sheet_title">세계 도구</string>
+    <string name="world_tools_teleport_history_back">뒤로</string>
+    <string name="world_tools_teleport_history_open_full">전체 기록 열기</string>
+    <string name="world_tools_teleport_history_rlva_blocked">오프라인이거나 RLVa 제한으로 텔레포트할 수 없습니다</string>
+    <string name="world_tools_teleport_history_title">텔레포트 기록</string>
     <string name="world_touch_cockpit_disconnected_state">연결 끊김</string>
     <string name="world_touch_cockpit_exit">시어터 종료</string>
     <string name="world_touch_cockpit_exit_cd">시어터 모드를 종료하고 이 화면으로 3D 월드 복귀</string>

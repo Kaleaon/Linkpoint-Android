@@ -33,6 +33,7 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.NetworkMonitor
 import app.linkpoint.core.net.ProxyConfig
 import app.linkpoint.core.parcel.BanLineMode
+import app.linkpoint.core.resolveLocalBakedTextureData
 import app.linkpoint.core.scene.AssetBlacklistStore
 import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.FileStudioBuildSyncManifestStore
@@ -173,6 +174,7 @@ interface ViewerHostRuntimeApi {
     val documentAudioReader: DocumentAudioReaderController
     val lastDisconnectNotice: MutableStateFlow<DisconnectNotice?>
     val rentLeaseStore: app.linkpoint.viewer.data.RentLeaseStore
+    val tenantLeaseStore: app.linkpoint.viewer.data.TenantLeaseStore
     val roleplayController: RoleplaySessionController
     val palette: MutableStateFlow<String>
     val showPropertyLines: MutableStateFlow<Boolean>
@@ -542,6 +544,9 @@ internal class ViewerHostRuntime(
     @Volatile
     internal var scriptRevisionStoreRef: ScriptRevisionStore? = null
 
+    @Volatile
+    internal var merchantReplyTemplateStoreRef: MerchantReplyTemplateStore? = null
+
     internal var trackJournalStoreRef: TrackJournalStore? = null
 
     @Volatile
@@ -561,6 +566,9 @@ internal class ViewerHostRuntime(
 
     @Volatile
     internal var rentLeaseStoreRef: RentLeaseStore? = null
+
+    @Volatile
+    internal var tenantLeaseStoreRef: TenantLeaseStore? = null
 
     @Volatile
     internal var studioLocalAssetStoreRef: StudioLocalAssetStore? = null
@@ -763,6 +771,21 @@ internal class ViewerHostRuntime(
                 prefs.loadGroupChatMuteRules(gridScope = gridScope, nowMs = nowMs)
             }
         },
+        keywordConfigLoader = { accountScope ->
+            with(host) {
+                val profile = companionSessionManagerRef?.profileFor(accountScope)
+                if (profile != null) {
+                    prefs.loadKeywordAlertConfig(prefs.canonicalAccountScope(profile.gridKey, profile.residentName))
+                } else {
+                    null
+                }
+            }
+        },
+        avatarNameFallbackProvider = { accountScope ->
+            with(host) {
+                companionSessionManagerRef?.profileFor(accountScope)?.residentName
+            }
+        },
     )
 
     /** Standalone, project-scoped disk-backed Local Texture store persisted across sessions. */
@@ -798,6 +821,7 @@ internal class ViewerHostRuntime(
         generateCpuMipChain = false,
         maxStagedRawBytes = memoryBudgetProfile.textureStagedRawBytes,
         localTextureResolver = { host.resolveLocalTextureData(it) },
+        bakedTextureResolver = { host.session.resolveLocalBakedTextureData(it) },
     )
 
     /** Shared Android OS audio policy gate (audio mode, ringer mode, DND, sound effects). */
@@ -887,6 +911,10 @@ internal class ViewerHostRuntime(
     override val rentLeaseStore = RentLeaseStore(
         rootDir = File(app.filesDir, RentLeaseStore.DIRECTORY_NAME),
     ).also { rentLeaseStoreRef = it }
+
+    override val tenantLeaseStore = TenantLeaseStore(
+        rootDir = File(app.filesDir, TenantLeaseStore.DIRECTORY_NAME),
+    ).also { tenantLeaseStoreRef = it }
 
     override val roleplayController = createViewerHostRoleplayController(this)
 

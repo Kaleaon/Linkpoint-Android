@@ -836,6 +836,10 @@
     <string name="enum_action_category_interaction">操作・インタラクション</string>
     <string name="enum_action_category_interface">インターフェース</string>
     <string name="enum_action_category_movement">移動</string>
+    <string name="enum_action_wheel_mode_hold">長押しで開く</string>
+    <string name="enum_action_wheel_mode_hold_summary">トリガーボタンを長押しして開き、右スティックで選択して離すと確定します。</string>
+    <string name="enum_action_wheel_mode_toggle">タップで切替</string>
+    <string name="enum_action_wheel_mode_toggle_summary">1回押して開き、右スティックまたは十字キーで選び、Aで確定・Bでキャンセルします。</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -1034,6 +1038,7 @@
     <string name="enum_world_action_jump_fly_up">ジャンプ / 上昇飛行</string>
     <string name="enum_world_action_move_backward">後退</string>
     <string name="enum_world_action_move_forward">前進</string>
+    <string name="enum_world_action_open_action_wheel">アクションホイール</string>
     <string name="enum_world_action_open_quick_menu">クイックメニューを開く</string>
     <string name="enum_world_action_orbit_down">カメラを下に回転</string>
     <string name="enum_world_action_orbit_left">カメラを左に回転</string>
@@ -1085,6 +1090,7 @@
     <string name="event_reminder_permission_denied_notice">Android設定で通知が無効になっています。リマインダーは保存されましたが、通知を許可するまで表示されません。</string>
     <string name="event_reminder_scheduled_approximate_feedback">テレポートリマインダーをおおよその時刻で保存しました。正確な通知を受け取るには、Android設定でアラームとリマインダーを許可してください。</string>
     <string name="event_reminder_scheduled_feedback">テレポートリマインダーを設定しました。</string>
+    <string name="event_reminder_synced_with_grid">グリッドと同期済み</string>
     <string name="experiences_detail_slurl_label">SLURL: %1$s</string>
     <string name="experiences_detail_title">エクスペリエンスの詳細</string>
     <string name="experiences_detail_uuid_label">UUID: %1$s</string>
@@ -1288,6 +1294,18 @@
     <string name="group_tab_roles">役職</string>
     <string name="group_title_update_failed">グループタイトルを更新できませんでした。</string>
     <string name="group_unban_failed">住人をグループの追放リストから削除できませんでした。</string>
+    <string name="guest_handoff_payment_blocked_notice">ゲストモード中は支払いが無効です。</string>
+    <string name="guest_handoff_privacy_shield_locked_snackbar">ゲストモード中はプライバシーシールドが固定されます。</string>
+    <string name="guest_handoff_start_button">ゲストモードを開始</string>
+    <string name="guest_handoff_topbar_pill_cd">ゲストモードでロック中</string>
+    <string name="guest_handoff_topbar_pill_label">ゲストモード</string>
+    <string name="guest_handoff_topbar_state_locked">ゲスト探索用にロック中</string>
+    <string name="guest_handoff_topbar_unlock_action">ゲストモードを解除</string>
+    <string name="guest_handoff_unavailable_notice">ゲストモードには、Android設定で指紋・顔認証または画面ロックの登録が必要です。</string>
+    <string name="guest_handoff_unlock_cancelled">解除がキャンセルされました。ゲストモードは継続されます。</string>
+    <string name="guest_handoff_unlock_failed">認証に失敗しました。ゲストモードは継続されます。</string>
+    <string name="guest_handoff_unlock_prompt_subtitle">本人確認を行ってアカウントの全機能を復元します</string>
+    <string name="guest_handoff_unlock_prompt_title">ゲストモードを解除</string>
     <string name="hop_itinerary_action_delete">ツアーを削除</string>
     <string name="hop_itinerary_action_duplicate">ツアーを複製</string>
     <string name="hop_itinerary_action_move_down">下へ移動</string>
@@ -1374,6 +1392,8 @@
     </plurals>
     <string name="im_merchant_redeliver_action">再配達</string>
     <string name="im_merchant_redeliver_cd">%1$sを再配達</string>
+    <string name="im_merchant_send_item_action">商品を送信</string>
+    <string name="im_merchant_send_item_cd">%1$sの商品を送信</string>
     <string name="im_merchant_template_body_hint">返信メッセージ</string>
     <string name="im_merchant_template_delete_cd">テンプレート%1$sを削除</string>
     <string name="im_merchant_template_edit_cd">テンプレート%1$sを編集</string>
@@ -1518,6 +1538,7 @@
     <string name="inventory_bulk_verb_sharing">シェアリング</string>
     <string name="inventory_bulk_verb_wearing">ウェアリング</string>
     <string name="inventory_bulk_wear_add">着用 / 追加</string>
+    <string name="inventory_calling_card_conference_unavailable">グループチャットを開始できる有効なコーリングカードの連絡先がありません。</string>
     <string name="inventory_clear_filters">フィルターをクリア</string>
     <string name="inventory_clipboard_clear">消去</string>
     <string name="inventory_clipboard_copied">「%1$s」をコピーしました。フォルダを開いて貼り付けを選んでください。</string>
@@ -1921,14 +1942,14 @@
     <string name="material_editor_alpha_mask">マスク</string>
     <string name="material_editor_alpha_opaque">不透明</string>
     <string name="material_editor_discard_confirm">破棄</string>
-    <string name="material_editor_error_capability_unavailable">このリージョンは UpdateMaterialAgentInventory をサポートしていません。</string>
+    <string name="material_editor_error_capability_unavailable">このリージョンは PBR マテリアルの保存に対応していません。</string>
     <string name="material_editor_error_create_timeout">シミュレーターによるマテリアル作成の待機がタイムアウトしました。もう一度お試しください。</string>
     <string name="material_editor_error_create_timeout_named">シミュレーターによるマテリアル「%1$s」の作成待機がタイムアウトしました。もう一度お試しください。</string>
     <string name="material_editor_error_in_trash">編集する前にこのマテリアルをゴミ箱から復元してください。</string>
     <string name="material_editor_error_invalid_asset_id">リージョンが無効なマテリアルアセットIDを返しました。</string>
     <string name="material_editor_error_library_folder_read_only">ライブラリ内にはマテリアルを作成できません。</string>
     <string name="material_editor_error_library_read_only">ライブラリのマテリアルは読み取り専用です。「名前を付けて保存」でインベントリにコピーしてください。</string>
-    <string name="material_editor_error_malformed_response">UpdateMaterialAgentInventory の応答が不正です。</string>
+    <string name="material_editor_error_malformed_response">マテリアルの保存中にリージョンから予期しない応答が返されました。</string>
     <string name="material_editor_error_no_modify">このマテリアルを変更する権限がありません。</string>
     <string name="material_editor_error_no_modify_named">「%1$s」を変更する権限がありません。</string>
     <string name="material_editor_error_not_a_material">このアイテムはPBRマテリアルではありません。</string>
@@ -2010,6 +2031,10 @@
     <string name="more_mcp_agent_subtitle">ローカルAIブリッジ、パーミッション&amp;キルスイッチ</string>
     <string name="more_my_land_label">所有土地</string>
     <string name="more_my_land_subtitle">所有区画、土地枠、グループ寄付</string>
+    <string name="more_nav_chat_subtitle">ローカルチャット、IM、グループ会話</string>
+    <string name="more_nav_friends_subtitle">オンラインのフレンドと付近の住人</string>
+    <string name="more_nav_map_subtitle">ワールドマップ、リージョン、テレポート</string>
+    <string name="more_nav_radar_subtitle">付近の住人、距離、アラート</string>
     <string name="more_notices_label">通知</string>
     <string name="more_notices_subtitle">オファー、リンク、グループ通知、システムアラート</string>
     <string name="more_offline_grid_label">オフライングリッド</string>
@@ -2129,7 +2154,7 @@
     <string name="notification_external_web_link">外部ウェブリンク</string>
     <string name="offline_array_count">追加コピー数（1～64）</string>
     <string name="offline_array_invalid">個数、地域の境界、間隔（最小 1 mm）を確認してください。プロジェクトの空き容量内で最大 512 パーツです。</string>
-    <string name="offline_build_advisory_li_note">参考推定値です。接続時はシミュレーターの GetObjectCost が正式値になります。</string>
+    <string name="offline_build_advisory_li_note">参考推定値です。接続時はリージョンの実際のランドインパクトが正式な値になります。</string>
     <string name="offline_build_advisory_li_summary">推定ランドインパクト (参考): ~%1$d LI</string>
     <string name="offline_build_asset_picker_textures_only">オフラインブラウズはローカルテクスチャのみに対応しています。</string>
     <string name="offline_build_budget_button_active">予算: %1$d LI</string>
@@ -2642,6 +2667,20 @@
     <string name="phototools_gyro_status_locked">構図ロック中 · 2D写真をタップしてカメラを動かさずに撮影</string>
     <string name="phototools_gyro_unavailable">ジャイロファインダーにはジャイロスコープまたは回転ベクトルセンサーが必要です。</string>
     <string name="phototools_gyro_viewfinder">ジャイロファインダー</string>
+    <string name="phototools_hyperlapse_dim_overlay_title">スカイハイパーラプス録画中</string>
+    <string name="phototools_hyperlapse_duration_label">クリップ長さ</string>
+    <string name="phototools_hyperlapse_end_azimuth">終了時の太陽方位角</string>
+    <string name="phototools_hyperlapse_end_elevation">終了時の太陽高度</string>
+    <string name="phototools_hyperlapse_end_sky_label">終了の空</string>
+    <string name="phototools_hyperlapse_preset_custom">カスタム</string>
+    <string name="phototools_hyperlapse_preset_dawn">夜明け</string>
+    <string name="phototools_hyperlapse_preset_golden_hour">ゴールデンアワー</string>
+    <string name="phototools_hyperlapse_preset_midday">正午</string>
+    <string name="phototools_hyperlapse_preset_midnight">深夜</string>
+    <string name="phototools_hyperlapse_preset_sunset">夕暮れ</string>
+    <string name="phototools_hyperlapse_start_azimuth">開始時の太陽方位角</string>
+    <string name="phototools_hyperlapse_start_elevation">開始時の太陽高度</string>
+    <string name="phototools_hyperlapse_start_sky_label">開始の空</string>
     <string name="phototools_lens_caption">ビューポート内の看板・ポスター・QRコードを枠で囲み、文字抽出・安全なリンク確認・オフライン翻訳を行います。</string>
     <string name="phototools_lens_capture">ビューポートを枠指定してスキャン</string>
     <string name="phototools_mode_lens">レンズ</string>
@@ -2663,6 +2702,7 @@
     <string name="phototools_show_hud_summary">装着中の3D HUDをスナップショットに含める</string>
     <string name="phototools_show_ui_label">UIを表示</string>
     <string name="phototools_show_ui_summary">2DスナップショットにビューアーのオーバーレイとL$残高を含める</string>
+    <string name="phototools_sky_hyperlapse_rlva_locked">RLVAが環境変更をロックしているためスカイハイパーラプスは無効です。通常のタイムラプスは利用できます。</string>
     <string name="phototools_split_compare">分割</string>
     <string name="phototools_split_compare_cd">ライブ分割比較を切り替え</string>
     <string name="phototools_split_fallback_battery">バッテリーセーバー中はライブ分割を一時停止します。比較を長押しして確認してください。</string>
@@ -2677,6 +2717,20 @@
     <string name="phototools_status_saved_2d_clamped">%1$s を保存しました（%2$d×%3$d、端末上限に調整）</string>
     <string name="phototools_status_snapshot_failed">スナップショットが失敗しました</string>
     <string name="phototools_status_upload_failed">アップロード失敗: %1$s</string>
+    <string name="phototools_timelapse_dim_overlay_elapsed">経過時間: %1$s</string>
+    <string name="phototools_timelapse_dim_overlay_frames">フレーム: %1$d</string>
+    <string name="phototools_timelapse_dim_overlay_frames_target">フレーム: %1$d / %2$d</string>
+    <string name="phototools_timelapse_dim_overlay_output">推定出力: %1$s</string>
+    <string name="phototools_timelapse_dim_overlay_stop">撮影を停止</string>
+    <string name="phototools_timelapse_dim_overlay_title">タイムラプス録画中</string>
+    <string name="phototools_timelapse_dim_overlay_wake">画面を復帰</string>
+    <string name="phototools_timelapse_dim_screen_summary">録画中に低輝度のステータスオーバーレイを表示</string>
+    <string name="phototools_timelapse_dim_screen_title">撮影中に画面を暗くする</string>
+    <string name="phototools_timelapse_fps_label">再生フレームレート</string>
+    <string name="phototools_timelapse_interval_label">撮影間隔</string>
+    <string name="phototools_timelapse_muted_note">タイムラプス · 音声ミュート · %1$d fps H.264 MP4</string>
+    <string name="phototools_timelapse_progress_status">%1$dフレーム · 推定 %2$s クリップ</string>
+    <string name="phototools_timelapse_progress_target_status">%1$d / %2$dフレーム · 推定 %3$s クリップ</string>
     <string name="phototools_turnaround_action_cancel">シート撮影を中止</string>
     <string name="phototools_turnaround_action_capture">シートを撮影</string>
     <string name="phototools_turnaround_backdrop_title">スタジオ背景</string>
@@ -2903,6 +2957,7 @@
     <string name="radar_action_estate_ban">エステート追放</string>
     <string name="radar_action_freeze">フリーズ</string>
     <string name="radar_action_mute_owner">所有者をミュート</string>
+    <string name="radar_age_alert_indicator">年齢アラート ≤ %1$d日</string>
     <string name="radar_alert_anonymous_resident">誰か</string>
     <string name="radar_alert_background_desc">通知過多を防ぐため既定でオフ</string>
     <string name="radar_alert_background_title">バックグラウンド通知</string>
@@ -2927,10 +2982,12 @@
     <string name="radar_alert_sound_title">フォアグラウンド通知音</string>
     <string name="radar_alert_toast_title">フローティングトースト</string>
     <string name="radar_alert_unknown_resident">住人</string>
+    <string name="radar_alert_young_avatar">%1$s がリージョンに入りました（アカウント歴 %2$d日）</string>
     <string name="radar_alerts_chip_label">アラート</string>
     <string name="radar_alerts_sheet_title">レーダー在席アラート</string>
     <string name="radar_arc_badge_jellydoll_label">ARC %1$s · JD</string>
     <string name="radar_arc_badge_label">ARC %1$s</string>
+    <string name="radar_avatar_age_days">歴 %1$s日</string>
     <plurals name="radar_avatar_census">
         <item quantity="other">%1$d アバター・%2$dチャット範囲</item>
     </plurals>
@@ -2938,6 +2995,10 @@
         <item quantity="other">%1$d / %2$d アバター・%3$d チャット範囲</item>
     </plurals>
     <string name="radar_avatars_filtered_empty">現在の検索またはフィルターに一致するアバターはありません。</string>
+    <string name="radar_badge_on_parcel">同じ区画</string>
+    <string name="radar_badge_sitting">着席中</string>
+    <string name="radar_badge_typing">入力中</string>
+    <string name="radar_badge_young_avatar">新規 (%1$s日)</string>
     <string name="radar_band_chat">チャット</string>
     <string name="radar_band_far">範囲外</string>
     <string name="radar_band_shout">シャウト</string>
@@ -2952,7 +3013,9 @@
     <string name="radar_filter_heavy">高負荷</string>
     <string name="radar_filter_lights">ライト</string>
     <string name="radar_filter_same_altitude">同じ高度</string>
+    <string name="radar_filter_same_parcel">同じ区画</string>
     <string name="radar_filter_scripted">スクリプト</string>
+    <string name="radar_filters_and_utilities">フィルターとユーティリティ</string>
     <string name="radar_jellydoll_toggle_enable">ジェリードール</string>
     <string name="radar_moderation_avatar_header">モデレーター — 長押し</string>
     <string name="radar_moderation_no_land_permission">区画またはエステートの管理権限が必要です</string>
@@ -2974,6 +3037,8 @@
     <string name="radar_object_unnamed">未名称のオブジェクト</string>
     <string name="radar_objects_empty">近くのシーンオブジェクトが検出されない。</string>
     <string name="radar_objects_filtered_empty">現在の検索またはフィルターに一致するオブジェクトはありません。</string>
+    <string name="radar_overflow_object_actions">オブジェクト操作</string>
+    <string name="radar_overflow_secondary_actions">その他の操作</string>
     <string name="radar_ring_chat_label">チャット 20m</string>
     <string name="radar_ring_shout_label">シャウト 100m</string>
     <string name="radar_ring_whisper_label">ささやき 10m</string>
@@ -2981,18 +3046,20 @@
     <string name="radar_search_avatars_placeholder">アバターを検索…</string>
     <string name="radar_search_clear_cd">検索をクリア</string>
     <string name="radar_search_objects_placeholder">オブジェクトを検索…</string>
+    <string name="radar_sort_age">アカウント歴</string>
     <string name="radar_sort_altitude">高度</string>
     <string name="radar_sort_chip_label">並び替え: %1$s</string>
     <string name="radar_sort_complexity">複雑度 (ARC)</string>
     <string name="radar_sort_distance">距離</string>
     <string name="radar_sort_friends_first">フレンド優先</string>
     <string name="radar_sort_name">名前</string>
+    <string name="radar_sort_time_in_region">滞在時間</string>
     <string name="radar_toggle_moderation_action">モデレーション操作を切り替え</string>
     <string name="region_debug_console_copied_feedback">コンソール出力をクリップボードにコピーしました。</string>
     <string name="region_debug_console_copy_error_line">[%1$s] エラー: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— %1$s に移動 —</string>
     <string name="region_debug_console_error_badge">エラー</string>
-    <string name="region_debug_console_error_capability_unavailable">シミュレーターは SimConsoleAsync または SimConsole を提供していません。</string>
+    <string name="region_debug_console_error_capability_unavailable">このリージョンはデバッグコンソールに対応していません。</string>
     <string name="region_debug_console_error_http">%1$s に失敗しました（HTTP %2$d）。</string>
     <string name="region_debug_console_error_not_connected">シミュレーターに接続されていません。</string>
     <string name="region_debug_console_error_permission_denied">エステート管理者またはリージョン所有者の権限が必要です。</string>
@@ -3034,8 +3101,8 @@
     <string name="report_abuse_location_label">地域と座標</string>
     <string name="report_abuse_object_label">オブジェクト</string>
     <string name="report_abuse_offender_label">アブザー/所有者</string>
-    <string name="report_abuse_screenshot_fallback_hint">この領域は、SendUserReportWithScreenshot を宣伝しません。 スクリーンショットなしで UDP UserReport 経由でレポートが送信されます。</string>
-    <string name="report_abuse_screenshot_hint">現在の3Dビューをキャプチャし、SendUserReportWithScreenshot 経由でアップロードします。</string>
+    <string name="report_abuse_screenshot_fallback_hint">このリージョンは通報のスクリーンショットに対応していません。スクリーンショットなしで通報が送信されます。</string>
+    <string name="report_abuse_screenshot_hint">現在の 3D ビューを撮影して通報に添付します。</string>
     <string name="report_abuse_screenshot_label">ビューポートのスクリーンショットを添付</string>
     <string name="report_abuse_submit">レポートの提出</string>
     <string name="report_abuse_submitting">提出する…</string>
@@ -3728,6 +3795,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">下部バーとレール</string>
     <string name="settings_nav_layout_status_bottom_bar_only">下部バーのみ</string>
     <string name="settings_nav_layout_status_compact_bar">コンパクトバーとレール</string>
+    <string name="settings_nav_layout_status_compact_bar_only">コンパクトバーのみ</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">上部ピボット・下部バーとレール</string>
     <string name="settings_nav_layout_status_dual_bars_only">上部ピボットと下部バー</string>
     <string name="settings_nav_layout_status_more_hub">その他ハブ</string>
@@ -3737,6 +3805,7 @@
     <string name="settings_nav_layout_status_protected">必須 · 常にアクセス可能</string>
     <string name="settings_nav_layout_status_rail_only">ワイドレールとオーバーフロー</string>
     <string name="settings_nav_layout_status_saved_compact_bar">保存済み・コンパクトとレール</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">保存済み・コンパクトバーのみ</string>
     <string name="settings_nav_layout_status_saved_more_hub">保存済み・その他ハブ</string>
     <string name="settings_nav_layout_status_saved_wide_rail">保存済み・ワイドレール</string>
     <string name="settings_nav_layout_status_swap_source">入れ替え元として選択中 · 別の移動先を選択</string>
@@ -3884,7 +3953,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">有効な住人UUIDを入力してください（例: 00000000-0000-0000-0000-000000000000）。</string>
     <string name="settings_parcel_admin_error_select_resident">先に住人を検索して選択してください。</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">高度なUUIDエントリを隠す</string>
-    <string name="settings_parcel_admin_hide_owner_cd">%1$s の3Dハイライトを解除</string>
+    <string name="settings_parcel_admin_hide_owner_cd">表示: %1$s の3Dハイライトを解除</string>
     <string name="settings_parcel_admin_highlight_group_label">グループ</string>
     <string name="settings_parcel_admin_highlight_others_label">その他</string>
     <string name="settings_parcel_admin_highlight_owner_label">所有者</string>
@@ -3968,7 +4037,7 @@
     <string name="settings_parcel_admin_show_group">グループを表示</string>
     <string name="settings_parcel_admin_show_others">その他を表示</string>
     <string name="settings_parcel_admin_show_owner">表示</string>
-    <string name="settings_parcel_admin_show_owner_cd">%1$s のオブジェクトを3Dでハイライト</string>
+    <string name="settings_parcel_admin_show_owner_cd">表示: %1$s のオブジェクトを3Dでハイライト</string>
     <string name="settings_parcel_admin_sound_local_summary">ジェスチャーやオブジェクトの音をパーセル境界内に限定します</string>
     <string name="settings_parcel_admin_sound_local_title">サウンドをこのパーセルに制限</string>
     <string name="settings_parcel_admin_subtitle">リージョン: %1$s · %2$d m² · プリム %3$s/%4$s</string>
@@ -4476,10 +4545,14 @@
     <string name="shell_more_block_manager_title">ブロック・ミュート管理</string>
     <string name="shell_more_block_no_objects">一致する近くのオブジェクトが見つかりません。下にUUIDを入力してください。</string>
     <string name="shell_more_block_no_residents">一致する住人が見つかりません。下に名前またはUUIDを入力してください。</string>
+    <string name="shell_more_block_no_sounds">一致する最近のサウンドはありません。インベントリから選択するか、下のUUID手動入力を使用してください。</string>
     <string name="shell_more_block_search_objects">近くのオブジェクトを検索</string>
     <string name="shell_more_block_search_residents">住人を検索</string>
+    <string name="shell_more_block_search_sounds">最近のサウンドを検索</string>
     <string name="shell_more_block_sound_name_optional">サウンドラベル（任意）</string>
+    <string name="shell_more_block_sound_selected">選択中のサウンド: %1$s</string>
     <string name="shell_more_block_sound_type">サウンド</string>
+    <string name="shell_more_block_sound_unnamed">ワールドサウンド</string>
     <string name="shell_more_block_sound_uuid_label">サウンドUUID</string>
     <string name="shell_more_block_summary_counts">合計: %1$d · 住人: %2$d · オブジェクト: %3$d · サウンド: %4$d</string>
     <string name="shell_more_block_uuid_clip_label">ブロック済みUUID</string>
@@ -4612,7 +4685,26 @@
         <item quantity="other">%1$d 件の最近のテレポートを消去しました</item>
     </plurals>
     <string name="shell_teleport_history_dropd_search_region_or_coords">地域検索やコーディネート…</string>
+    <string name="shell_topbar_location_cluster_cd">%1$s の位置詳細。ダブルタップで区画のステータスとクイックアクションを表示します。</string>
+    <string name="shell_topbar_maturity_badge_cd">レーティング: %1$s</string>
     <string name="shell_topbar_notifications_count">通知 (%1$d)</string>
+    <string name="shell_topbar_parcel_action_about_land">土地について</string>
+    <string name="shell_topbar_parcel_action_add_landmark">ランドマークを追加</string>
+    <string name="shell_topbar_parcel_action_copy_slurl">SLurlをコピー</string>
+    <string name="shell_topbar_parcel_location_hidden_note">位置情報プライバシーが有効な間は、位置の詳細と共有アクションが非表示になります。</string>
+    <string name="shell_topbar_parcel_no_restrictions">有効な区画制限はありません</string>
+    <string name="shell_topbar_parcel_open_details_action">区画ステータスを開く</string>
+    <string name="shell_topbar_parcel_restriction_damage">ダメージ有効</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">販売中</string>
+    <string name="shell_topbar_parcel_restriction_no_build">建築禁止</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">飛行禁止</string>
+    <string name="shell_topbar_parcel_restriction_no_push">プッシュ禁止</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">スクリプト禁止</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">ボイス禁止</string>
+    <string name="shell_topbar_parcel_restrictions_heading">区画の制限</string>
+    <plurals name="shell_topbar_parcel_restrictions_more_cd">
+        <item quantity="other">他 %1$d 件の区画制限</item>
+    </plurals>
     <string name="shell_undo_action">ユダ</string>
     <string name="shell_update_available_body">v%1$s にインストールします。新しいビルドは、プロジェクトの GitHub リリースからダウンロードし、このバージョンにインストールします。設定は保存されます。</string>
     <string name="shell_update_available_title">更新可能</string>
@@ -4717,6 +4809,7 @@
     <string name="snapshot_preview_dest_profile_feed">プロフィールフィード</string>
     <string name="snapshot_preview_dest_profile_feed_name">Second Life プロフィールフィード</string>
     <string name="snapshot_preview_destination">宛先: %1$s</string>
+    <string name="snapshot_preview_destination_group_label">書き出し先</string>
     <string name="snapshot_preview_dimensions_summary">%1$d × %2$d · JPEG2000 (SL送信用)  ·  %3$d × %4$d · %5$s</string>
     <string name="snapshot_preview_encoding_quote">JPEG2000 のリクエストと手数料の見積りをエンコードする…</string>
     <string name="snapshot_preview_fee_free">料金:無料</string>
@@ -4767,6 +4860,8 @@
     <string name="snapshot_preview_flickr_verifier_placeholder">123–456–789</string>
     <string name="snapshot_preview_flickr_verifier_required">Flickr の確認コードを入力してください。</string>
     <string name="snapshot_preview_flickr_verify_action">サインインを完了</string>
+    <string name="snapshot_preview_format_group_label">画像形式</string>
+    <string name="snapshot_preview_framing_group_label">フレーミング</string>
     <string name="snapshot_preview_freeze_frame_label">フリーズフレーム</string>
     <string name="snapshot_preview_freeze_frame_summary">構図調整中に周囲のアバター、パーティクル、水面、天候を一時停止します</string>
     <string name="snapshot_preview_image_cd">冷凍3Dビューポートスナップショットプレビュー</string>
@@ -4778,6 +4873,8 @@
     <string name="snapshot_preview_include_photographer_summary">写真のメタデータとポストカードバッジにアバター名を追加します</string>
     <string name="snapshot_preview_loop_badge">ループ</string>
     <string name="snapshot_preview_motion_badge">モーション</string>
+    <string name="snapshot_preview_motion_photo_disabled_animated_webp">アニメーション WebP が有効な間は利用できません</string>
+    <string name="snapshot_preview_motion_photo_disabled_png">PNG では利用できないため、JPEG または Ultra HDR を選択してください</string>
     <string name="snapshot_preview_motion_photo_label">モーションフォト</string>
     <string name="snapshot_preview_motion_photo_summary">Google フォトやギャラリー用に直前のリプレイクリップを添付</string>
     <string name="snapshot_preview_name_label">スナップショット名</string>
@@ -4813,6 +4910,7 @@
     <string name="snapshot_preview_profile_unavailable_disconnected">プロフィールフィードに投稿するには Second Life リージョンにサインインしてください。</string>
     <string name="snapshot_preview_profile_unavailable_grid">このグリッドではプロフィールフィード投稿を利用できません。</string>
     <string name="snapshot_preview_quoting">キュート…</string>
+    <string name="snapshot_preview_resolution_group_label">スナップショット解像度</string>
     <string name="snapshot_preview_retake">リテーク</string>
     <string name="snapshot_preview_save_device">デバイスに保存</string>
     <string name="snapshot_preview_share">共有</string>
@@ -4921,6 +5019,11 @@
     <string name="social_contacts_add_name_label">住人名</string>
     <string name="social_contacts_add_note_label">メモ（任意）</string>
     <string name="social_contacts_add_pick_section">フレンドと最近の住人</string>
+    <string name="social_contacts_add_rlva_hidden">RLVaプライバシー制限が有効な間、住人名とディレクトリ検索は非表示になります。</string>
+    <string name="social_contacts_add_search_clear_cd">住人検索をクリア</string>
+    <string name="social_contacts_add_search_empty">一致する住人が見つかりません。必要に応じて下でUUIDを手動入力してください。</string>
+    <string name="social_contacts_add_search_label">住人を検索</string>
+    <string name="social_contacts_add_search_placeholder">住人名を入力…</string>
     <string name="social_contacts_add_uuid_label">住人UUID</string>
     <string name="social_contacts_blocked_empty">ブロックした住人・オブジェクト・グループはありません。</string>
     <string name="social_contacts_blocked_filter_empty">「%1$s」に一致するブロック項目はありません。</string>
@@ -5105,6 +5208,7 @@
     <string name="social_people_perm_short_edit">編集</string>
     <string name="social_people_perm_short_map">マップ</string>
     <string name="social_people_perm_short_online">オンライン</string>
+    <string name="social_people_permissions_and_actions">権限と操作</string>
     <string name="social_people_profile">プロフィール</string>
     <string name="social_people_radar_legend_blocked">ブロック</string>
     <string name="social_people_radar_legend_friend">フリンダー</string>
@@ -5168,6 +5272,7 @@
     <string name="social_profile_delete_pick_title">ピックを削除しますか？</string>
     <string name="social_profile_err_fl_photo_uuid">有効な現実の写真UUIDを入力するか、空欄にしてください。</string>
     <string name="social_profile_err_sl_portrait_uuid">有効なSLポートレートUUIDを入力するか、空欄にしてください。</string>
+    <string name="social_profile_error_offer_calling_card">コーリングカードをオファーできませんでした</string>
     <string name="social_profile_error_save_notes">メモを保存できませんでした。</string>
     <string name="social_profile_error_save_profile">プロフィールを保存できませんでした。</string>
     <string name="social_profile_error_send_friend_request">フレンド申請を送信できませんでした。</string>
@@ -5217,6 +5322,7 @@
     <string name="social_profile_no_description">(説明なし)</string>
     <string name="social_profile_notes_private_hint">グリッドに保存される個人メモ (自分のみ閲覧可能)</string>
     <string name="social_profile_notes_unsaved">未保存の変更 · 自分のみ閲覧可能</string>
+    <string name="social_profile_offer_calling_card">コーリングカードをオファー</string>
     <string name="social_profile_pick_detail_failed">%1$s の詳細を読み込めませんでした。</string>
     <string name="social_profile_pick_loading_details">ピックの詳細を読み込み中…</string>
     <string name="social_profile_pick_tap_to_inspect">タップして場所を確認</string>
@@ -5238,6 +5344,7 @@
         <item quantity="other">共通グループ %1$d 件</item>
     </plurals>
     <string name="social_profile_status_blocked_resident">%1$s をブロックしました。</string>
+    <string name="social_profile_status_calling_card_offered">%1$s にコーリングカードをオファーしました</string>
     <string name="social_profile_status_deleted_classified">クラシファイドを削除しました。</string>
     <string name="social_profile_status_deleted_pick">ピックを削除しました。</string>
     <string name="social_profile_status_saved">プロフィールをグリッドに保存しました。</string>
@@ -5599,6 +5706,7 @@
     <string name="system_dialog_anonymous_resident">ある住人</string>
     <string name="system_dialog_block_object">オブジェクトをブロック</string>
     <string name="system_dialog_block_owner">所有者をブロック</string>
+    <string name="system_dialog_category_calling_card_offer">コーリングカードのオファー</string>
     <string name="system_dialog_category_conference_invitation">グループチャット招待</string>
     <string name="system_dialog_category_estate_message">エステートメッセージ</string>
     <string name="system_dialog_category_experience_permission">エクスペリエンス権限</string>
@@ -5632,6 +5740,7 @@
     <string name="system_dialog_lure_rlva_blocked">アクティブRLVa@tplure制限でブロック</string>
     <string name="system_dialog_object_fallback">オブジェクト</string>
     <string name="system_dialog_offer_accept">承認</string>
+    <string name="system_dialog_offer_action_calling_card">がコーリングカードをオファーしました</string>
     <string name="system_dialog_offer_action_friend">がフレンド申請を送りました</string>
     <string name="system_dialog_offer_action_lure">がテレポートを招待しました</string>
     <string name="system_dialog_offer_action_tp_request">がテレポートを要求しました</string>
@@ -6221,7 +6330,7 @@
     <string name="world_action_arc_triage_over_limit">上限超過</string>
     <string name="world_action_attach_blocked_rlva">RLVaにより装着が制限されています</string>
     <string name="world_action_attached_object">%1$s を装着しました</string>
-    <string name="world_action_backup_object_chip">オブジェクトをバックアップ</string>
+    <string name="world_action_backup_object_chip">オブジェクトをエクスポート</string>
     <string name="world_action_block_particle_owner">パーティクル所有者をブロック</string>
     <string name="world_action_build_chip">ビルド</string>
     <string name="world_action_buy_linden">L$%1$dを購入する</string>
@@ -6276,6 +6385,43 @@
     <string name="world_action_touched_object">オブジェクトにタッチしました</string>
     <string name="world_action_unblock_particle_owner">パーティクル所有者のブロック解除</string>
     <string name="world_action_unpack_chip">展開</string>
+    <string name="world_action_wheel_back">戻る</string>
+    <string name="world_action_wheel_camera_default">標準カメラ</string>
+    <string name="world_action_wheel_camera_front">正面ビュー</string>
+    <string name="world_action_wheel_camera_left">左側ビュー</string>
+    <string name="world_action_wheel_camera_rear">背面ビュー</string>
+    <string name="world_action_wheel_camera_right">右側ビュー</string>
+    <string name="world_action_wheel_cancel">キャンセル</string>
+    <string name="world_action_wheel_category_audio_mute">オーディオ</string>
+    <string name="world_action_wheel_category_camera_presets">カメラ</string>
+    <string name="world_action_wheel_category_gestures">ジェスチャー</string>
+    <string name="world_action_wheel_category_landmarks">ランドマーク</string>
+    <string name="world_action_wheel_category_outfits">アウトフィット</string>
+    <string name="world_action_wheel_category_quick_tools">クイックツール</string>
+    <string name="world_action_wheel_category_sit_stand">座る / 立つ</string>
+    <string name="world_action_wheel_category_voice">ボイス</string>
+    <string name="world_action_wheel_cd">ゲームパッドアクションホイール</string>
+    <string name="world_action_wheel_hint_hold">右スティックで選択・離して確定</string>
+    <string name="world_action_wheel_hint_toggle">スティック選択・A 確定・B 戻る</string>
+    <string name="world_action_wheel_landmark_home">ホームへ移動</string>
+    <string name="world_action_wheel_slice_mute_audio">ミュート</string>
+    <string name="world_action_wheel_slice_mute_mic">マイク切</string>
+    <string name="world_action_wheel_slice_open_all">%1$sを開く</string>
+    <string name="world_action_wheel_slice_rlva_locked">RLVaにより制限</string>
+    <string name="world_action_wheel_slice_sit">座る</string>
+    <string name="world_action_wheel_slice_stand">立つ</string>
+    <string name="world_action_wheel_slice_unmute_audio">ミュート解除</string>
+    <string name="world_action_wheel_slice_unmute_mic">マイク入</string>
+    <string name="world_action_wheel_slice_voice_controls">ボイスパネル</string>
+    <string name="world_action_wheel_title">アクションホイール</string>
+    <string name="world_action_wheel_tool_ao">アニメ上書き</string>
+    <string name="world_action_wheel_tool_build">ビルドスタジオ</string>
+    <string name="world_action_wheel_tool_gestures">ジェスチャー</string>
+    <string name="world_action_wheel_tool_outfits">アウトフィット</string>
+    <string name="world_action_wheel_tool_phototools">フォトツール</string>
+    <string name="world_action_wheel_tool_places">場所</string>
+    <string name="world_action_wheel_tool_quick_prefs">クイック設定</string>
+    <string name="world_action_wheel_tool_tools">ツールメニュー</string>
     <string name="world_always_run_locked_cd">常に走るはRLVaによりロックされています</string>
     <string name="world_always_run_off_cd">常に無効に実行します。 タップして実行します</string>
     <string name="world_always_run_on_cd">常に実行可能。 タップして歩く</string>
@@ -7495,9 +7641,11 @@
     <string name="world_oxp_backup_badge_blocked">エクスポート不可</string>
     <string name="world_oxp_backup_badge_full">完全エクスポート許可</string>
     <string name="world_oxp_backup_badge_partial">部分エクスポート（制限項目を除外）</string>
-    <string name="world_oxp_backup_cancelled_summary">エクスポートをキャンセルしました（%1$d/%2$d 件のアセットをダウンロード済み）。</string>
-    <string name="world_oxp_backup_completed_summary">%1$d プリム、%2$d アセット、%3$d コンテンツを .oxp アーカイブに保存しました。</string>
-    <string name="world_oxp_backup_completed_with_skips">制限されたアセット %1$d 件とコンテンツ %2$d 件を除外しました。</string>
+    <plurals name="world_oxp_backup_cancelled_summary">
+        <item quantity="other">エクスポートをキャンセルしました（%1$d/%2$d 件のアセットをダウンロード済み）。</item>
+    </plurals>
+    <string name="world_oxp_backup_completed_summary">%1$s、%2$s、%3$sを .oxp アーカイブに保存しました。</string>
+    <string name="world_oxp_backup_completed_with_skips">%1$sと%2$sを除外しました。</string>
     <string name="world_oxp_backup_deny_not_creator">他の住人が作成しました</string>
     <plurals name="world_oxp_backup_failed_downloads_assets">
         <item quantity="other">%1$d 件のアセットのダウンロードに失敗しました</item>
@@ -7506,10 +7654,16 @@
         <item quantity="other">%1$d 件のコンテンツのダウンロードに失敗しました</item>
     </plurals>
     <string name="world_oxp_backup_failed_downloads_detail">%1$s。%2$s。</string>
-    <string name="world_oxp_backup_failed_summary">エクスポート失敗（%1$d/%2$d 件のアセットをダウンロード済み）: %3$s</string>
-    <string name="world_oxp_backup_interrupted_summary">エクスポート中に切断されました（%1$d/%2$d 件のアセットをダウンロード済み）。</string>
-    <string name="world_oxp_backup_limit_exceeded_summary">エクスポートを停止しました: アーカイブがこの端末の上限 %1$d MB を超えました（%2$d/%3$d 件のアセットをダウンロード済み）。</string>
-    <string name="world_oxp_backup_summary_counts">プリム %1$d/%2$d · アセット %3$d/%4$d · 内容 %5$d/%6$d 件許可</string>
+    <plurals name="world_oxp_backup_failed_summary">
+        <item quantity="other">エクスポート失敗（%1$d/%2$d 件のアセットをダウンロード済み）: %3$s</item>
+    </plurals>
+    <plurals name="world_oxp_backup_interrupted_summary">
+        <item quantity="other">エクスポート中に切断されました（%1$d/%2$d 件のアセットをダウンロード済み）。</item>
+    </plurals>
+    <plurals name="world_oxp_backup_limit_exceeded_summary">
+        <item quantity="other">エクスポートを停止しました: アーカイブがこの端末の上限 %1$d MB を超えました（%2$d/%3$d 件のアセットをダウンロード済み）。</item>
+    </plurals>
+    <string name="world_oxp_backup_summary_counts">%1$s · %2$s · %3$s許可</string>
     <plurals name="world_oxp_count_materials">
         <item quantity="other">%1$d PBRマテリアル</item>
     </plurals>
@@ -7528,18 +7682,54 @@
     <plurals name="world_oxp_count_textures">
         <item quantity="other">%1$d テクスチャ</item>
     </plurals>
+    <plurals name="world_oxp_fragment_assets">
+        <item quantity="other">%1$d アセット</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_assets_ratio">
+        <item quantity="other">アセット %1$d/%2$d</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_bundled_assets">
+        <item quantity="other">同梱された %1$d 件のアセット</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents">
+        <item quantity="other">%1$d コンテンツ</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_contents_ratio">
+        <item quantity="other">内容 %1$d/%2$d 件</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_items">
+        <item quantity="other">%1$d 項目</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_linked_prims">
+        <item quantity="other">%1$d 個のリンク済みプリム</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims">
+        <item quantity="other">%1$d プリム</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_prims_ratio">
+        <item quantity="other">プリム %1$d/%2$d</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_assets">
+        <item quantity="other">制限されたアセット %1$d 件</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_restricted_contents">
+        <item quantity="other">制限されたコンテンツ %1$d 件</item>
+    </plurals>
+    <plurals name="world_oxp_fragment_uploads">
+        <item quantity="other">%1$d アップロード</item>
+    </plurals>
     <string name="world_oxp_import_badge_full_permitted">完全エクスポート許可</string>
-    <string name="world_oxp_import_cancelled_summary">%1$d プリム、%2$d アップロード、%3$d 項目後にインポートをキャンセルしました。</string>
-    <string name="world_oxp_import_completed_linked">%1$d 個のリンク済みプリムをインポートしました（アセット %2$d 件送信、項目 %3$d 件復元）。</string>
-    <string name="world_oxp_import_completed_unlinked">%1$d 個のプリムをインポートしました（アセット %2$d 件送信、項目 %3$d 件復元）。</string>
-    <string name="world_oxp_import_confirm_fee_message">同梱された %1$d 件のアセットをこのグリッドへアップロードする見積額は L$ %2$d です。承認すると送信と %3$d プリムの Rez を開始します。</string>
+    <string name="world_oxp_import_cancelled_summary">%1$s、%2$s、%3$s後にインポートをキャンセルしました。</string>
+    <string name="world_oxp_import_completed_linked">%1$sをインポートしました（%2$s送信、%3$s復元）。</string>
+    <string name="world_oxp_import_completed_unlinked">%1$sをインポートしました（%2$s送信、%3$s復元）。</string>
+    <string name="world_oxp_import_confirm_fee_message">%1$sをこのグリッドへアップロードする見積額は L$ %2$d です。承認すると送信と %3$sの Rez を開始します。</string>
     <string name="world_oxp_import_empty_hint">Firestorm .oxp v2 アーカイブを選択してプリム・アセット・アップロード料金を確認します。</string>
     <string name="world_oxp_import_error_too_large">アーカイブがこの端末の上限 %1$d MB を超えています。</string>
     <string name="world_oxp_import_estimated_fee_value">L$ %1$d</string>
     <plurals name="world_oxp_import_failed_summary">
         <item quantity="other">%1$d プリム後にインポート失敗: %2$s</item>
     </plurals>
-    <string name="world_oxp_import_interrupted_summary">%1$d プリム、%2$d アップロード、%3$d 項目後に切断されました。</string>
+    <string name="world_oxp_import_interrupted_summary">%1$s、%2$s、%3$s後に切断されました。</string>
     <string name="world_oxp_import_load_error">.oxp アーカイブを読み込めませんでした: %1$s</string>
     <string name="world_oxp_import_memory_trimmed_notice">メモリを解放するため読み込み済みのアーカイブをクリアしました。続行するには .oxp ファイルをもう一度選択してください。</string>
     <string name="world_oxp_import_permission_allowed">オブジェクト作成: 許可</string>
@@ -7878,9 +8068,18 @@
     <plurals name="world_poser_export_success">
         <item quantity="other">検証済み .anim v1.0 を書き出しました（%1$d 関節）。</item>
     </plurals>
+    <string name="world_poser_finger_index">人差し指</string>
+    <string name="world_poser_finger_middle">中指</string>
+    <string name="world_poser_finger_pinky">小指</string>
+    <string name="world_poser_finger_ring">薬指</string>
+    <string name="world_poser_finger_thumb">親指</string>
     <string name="world_poser_flip_joint_chip">関節を反転</string>
     <string name="world_poser_flip_pose_chip">ポーズ反転</string>
+    <string name="world_poser_ground_left_foot">左足を接地固定</string>
+    <string name="world_poser_ground_right_foot">右足を接地固定</string>
     <string name="world_poser_group_preset_apply_summary">自分と近くのアバターにロールをローカル適用します</string>
+    <string name="world_poser_hand_finger_curl">%1$sの曲げ</string>
+    <string name="world_poser_ik_hint">3Dビューで手首や足首のハンドルをドラッグして2ボーンIKでポーズを調整します。</string>
     <string name="world_poser_import_pose_action">ポーズを読み込む</string>
     <string name="world_poser_import_pose_failed">ポーズを読み込めませんでした: %1$s</string>
     <plurals name="world_poser_import_pose_success">
@@ -7899,6 +8098,10 @@
     <string name="world_poser_joint_yaw">%1$s ヨー</string>
     <string name="world_poser_mirror_lr_summary">対になる手足へ対称なヨー/ロールを適用します。</string>
     <string name="world_poser_mirror_lr_title">左右をミラー反転 ↔</string>
+    <string name="world_poser_mode_fk">FKモード</string>
+    <string name="world_poser_mode_ik">IKモード</string>
+    <string name="world_poser_mode_section_title">操作モードと四肢IK</string>
+    <string name="world_poser_modified_badge_legend">%1$d個変更</string>
     <string name="world_poser_override_joints_summary">撮影用にアバター関節を上書きします</string>
     <plurals name="world_poser_panel_subtitle_active">
         <item quantity="other">%1$dボーン有効 · ローカルプレビュー</item>
@@ -7908,6 +8111,7 @@
         <item quantity="other">%1$d体のアバターを配置中</item>
     </plurals>
     <string name="world_poser_panel_title">アバターポーザースタジオ</string>
+    <string name="world_poser_pelvis_height">骨盤の高さ</string>
     <string name="world_poser_publish_anim_action">アニメーションを公開</string>
     <plurals name="world_poser_publish_anim_summary">
         <item quantity="other">%1$d 関節 · 優先度 %2$d · %3$s · %4$d バイト</item>
@@ -7969,6 +8173,14 @@
     <string name="world_poser_section_quick_presets">クイックポーズプリセット</string>
     <string name="world_poser_section_spatial_alignment">空間配置（ローカル）</string>
     <string name="world_poser_section_target_avatar">対象アバター</string>
+    <string name="world_poser_silhouette_action_next_joint">次の関節</string>
+    <string name="world_poser_silhouette_action_prev_joint">前の関節</string>
+    <string name="world_poser_silhouette_back_to_body">全身マップ</string>
+    <string name="world_poser_silhouette_body_cd">2Dアバターシルエット。選択中の関節: %1$s。%2$d個変更済み。</string>
+    <string name="world_poser_silhouette_hand_cd">2D %1$s Bentoハンド図。選択中の関節: %2$s。%3$d個変更済み。</string>
+    <string name="world_poser_silhouette_section_title">ボディ・ハンド選択</string>
+    <string name="world_poser_silhouette_zoom_left_hand">左手</string>
+    <string name="world_poser_silhouette_zoom_right_hand">右手</string>
     <string name="world_poser_spatial_dec_cd">%1$s を減らす</string>
     <string name="world_poser_spatial_degrees_value">%1$s°</string>
     <string name="world_poser_spatial_inc_cd">%1$s を増やす</string>
@@ -8415,6 +8627,10 @@
     <string name="world_tools_rlva_count">RLVa (%1$d)</string>
     <string name="world_tools_section_safety">安全と統合</string>
     <string name="world_tools_sheet_title">ワールドツール</string>
+    <string name="world_tools_teleport_history_back">戻る</string>
+    <string name="world_tools_teleport_history_open_full">すべての履歴を開く</string>
+    <string name="world_tools_teleport_history_rlva_blocked">オフラインまたはRLVa制限のためテレポートできません</string>
+    <string name="world_tools_teleport_history_title">テレポート履歴</string>
     <string name="world_touch_cockpit_disconnected_state">未接続</string>
     <string name="world_touch_cockpit_exit">シアター終了</string>
     <string name="world_touch_cockpit_exit_cd">シアターモードを終了してこの画面に3Dワールドを戻す</string>

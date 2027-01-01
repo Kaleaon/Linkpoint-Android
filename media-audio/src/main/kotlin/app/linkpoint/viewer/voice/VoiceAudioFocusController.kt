@@ -101,6 +101,15 @@ class VoiceAudioFocusController constructor(
         defaultHandheldSpeaker = defaultHandheldSpeaker,
     )
 
+    private enum class RawFocusAcquireOutcome {
+        GRANTED,
+        DENIED,
+        SUPERSEDED,
+    }
+
+    private val stateLock = Any()
+    private var stateGeneration: Long = 0L
+
     private val acquired = AtomicBoolean(false)
 
     @Volatile
@@ -175,27 +184,55 @@ class VoiceAudioFocusController constructor(
      * and listeners are released cleanly without disrupting the active lease.
      */
     fun setTelecomManaged(managed: Boolean) {
-        if (telecomManaged == managed) return
-        telecomManaged = managed
         if (managed) {
-            if (rawFocusActive) {
+            val shouldReleaseRaw: Boolean
+            synchronized(stateLock) {
+                if (telecomManaged) return
+                telecomManaged = true
+                stateGeneration++
+                shouldReleaseRaw = rawFocusActive
+                if (shouldReleaseRaw) {
+                    rawFocusActive = false
+                }
+            }
+            if (shouldReleaseRaw) {
                 releaseRawAudioManagerResources(externalLoss = false)
             }
-            if (acquired.get()) {
+            val shouldNotifyTelecomActive = synchronized(stateLock) {
+                telecomManaged && acquired.get()
+            }
+            if (shouldNotifyTelecomActive) {
                 val _ = runCatching { bridge.setTelecomVoiceActive(true) }
             }
         } else {
+            val shouldFallback: Boolean
+            val fallbackGeneration: Long
+            val wasFocusMuted: Boolean
+            synchronized(stateLock) {
+                if (!telecomManaged) return
+                telecomManaged = false
+                fallbackGeneration = ++stateGeneration
+                shouldFallback = acquired.get() && !rawFocusActive
+                wasFocusMuted = isFocusMuted
+            }
             val _ = runCatching { bridge.setTelecomVoiceActive(false) }
-            if (acquired.get() && !rawFocusActive) {
-                val wasFocusMuted = isFocusMuted
-                val granted = acquireRawAudioManagerResources()
-                if (granted) {
+            if (!shouldFallback) return
+            val stillNeedsFallback = synchronized(stateLock) {
+                stateGeneration == fallbackGeneration && acquired.get() && !telecomManaged && !rawFocusActive
+            }
+            if (!stillNeedsFallback) return
+            when (acquireRawAudioManagerResources(expectedGeneration = fallbackGeneration)) {
+                RawFocusAcquireOutcome.GRANTED -> {
                     if (wasFocusMuted) {
                         onFocusRestored()
                     }
-                } else {
-                    activeCommunicationDeviceType = null
-                    activeCommunicationEndpointId = null
+                }
+
+                RawFocusAcquireOutcome.DENIED -> {
+                    synchronized(stateLock) {
+                        activeCommunicationDeviceType = null
+                        activeCommunicationEndpointId = null
+                    }
                     publishRoutingState(devices = emptyList(), activeType = null)
                     if (!wasFocusMuted) {
                         onFocusSuspended()
@@ -204,6 +241,8 @@ class VoiceAudioFocusController constructor(
                         onFocusLostPermanently()
                     }
                 }
+
+                RawFocusAcquireOutcome.SUPERSEDED -> Unit
             }
         }
     }
@@ -241,14 +280,14 @@ class VoiceAudioFocusController constructor(
      * abandoning voice audio focus permanently.
      */
     fun onTelecomHoldChanged(held: Boolean) {
-        isFocusDucked = false
+        synchronized(stateLock) {
+            isFocusDucked = false
+            isFocusMuted = held
+        }
+        val _ = runCatching { bridge.setTelecomVoiceHeld(held) }
         if (held) {
-            isFocusMuted = true
-            val _ = runCatching { bridge.setTelecomVoiceHeld(true) }
             onFocusSuspended()
         } else {
-            isFocusMuted = false
-            val _ = runCatching { bridge.setTelecomVoiceHeld(false) }
             onFocusRestored()
         }
     }
@@ -260,37 +299,76 @@ class VoiceAudioFocusController constructor(
      * Idempotent when already acquired. Returns `true` when focus is held.
      */
     fun acquire(): Boolean {
-        if (!acquired.compareAndSet(false, true)) return !isFocusMuted
-        if (telecomManaged) {
-            isFocusMuted = false
-            isFocusDucked = false
-            routingSuspended = false
+        val isTelecom: Boolean
+        val expectedGeneration: Long
+        synchronized(stateLock) {
+            if (!acquired.compareAndSet(false, true)) return !isFocusMuted
+            expectedGeneration = ++stateGeneration
+            isTelecom = telecomManaged
+            if (isTelecom) {
+                isFocusMuted = false
+                isFocusDucked = false
+                routingSuspended = false
+            }
+        }
+        if (isTelecom) {
             val _ = runCatching { bridge.setTelecomVoiceActive(true) }
             return true
         }
-        return acquireRawAudioManagerResources()
+        return when (acquireRawAudioManagerResources(expectedGeneration = expectedGeneration)) {
+            RawFocusAcquireOutcome.GRANTED -> true
+
+            RawFocusAcquireOutcome.DENIED -> false
+
+            RawFocusAcquireOutcome.SUPERSEDED -> synchronized(stateLock) {
+                acquired.get() && telecomManaged && !isFocusMuted
+            }
+        }
     }
 
-    private fun acquireRawAudioManagerResources(): Boolean {
-        previousAudioMode = sanitizeRestorableAudioMode(bridge.getMode())
-        if (sdkInt < Build.VERSION_CODES.S) {
-            previousSpeakerphoneOn = bridge.isSpeakerphoneOn()
+    private fun acquireRawAudioManagerResources(expectedGeneration: Long): RawFocusAcquireOutcome {
+        val restoredMode = sanitizeRestorableAudioMode(bridge.getMode())
+        val restoredSpeakerphone = if (sdkInt < Build.VERSION_CODES.S) {
+            bridge.isSpeakerphoneOn()
+        } else {
+            false
         }
         val result = runCatching {
             bridge.requestAudioFocus { focusChange -> onAudioFocusChange(focusChange) }
         }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
-        if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            isFocusMuted = true
-            isFocusDucked = false
-            routingSuspended = false
-            rawFocusActive = false
-            acquired.set(false)
-            return false
+
+        var shouldAbandonSuperseded = false
+        val outcome = synchronized(stateLock) {
+            if (stateGeneration != expectedGeneration || !acquired.get() || telecomManaged) {
+                shouldAbandonSuperseded = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+                RawFocusAcquireOutcome.SUPERSEDED
+            } else if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                isFocusMuted = true
+                isFocusDucked = false
+                routingSuspended = false
+                rawFocusActive = false
+                acquired.set(false)
+                stateGeneration++
+                RawFocusAcquireOutcome.DENIED
+            } else {
+                previousAudioMode = restoredMode
+                if (sdkInt < Build.VERSION_CODES.S) {
+                    previousSpeakerphoneOn = restoredSpeakerphone
+                }
+                rawFocusActive = true
+                isFocusMuted = false
+                isFocusDucked = false
+                routingSuspended = false
+                RawFocusAcquireOutcome.GRANTED
+            }
         }
-        rawFocusActive = true
-        isFocusMuted = false
-        isFocusDucked = false
-        routingSuspended = false
+        if (outcome != RawFocusAcquireOutcome.GRANTED) {
+            if (shouldAbandonSuperseded) {
+                val _ = runCatching { bridge.abandonAudioFocus(externalLoss = false) }
+            }
+            return outcome
+        }
+
         setAudioMode(AudioManager.MODE_IN_COMMUNICATION)
         val _ = runCatching { bridge.registerAudioBecomingNoisyReceiver { onAudioBecomingNoisy() } }
 
@@ -319,7 +397,7 @@ class VoiceAudioFocusController constructor(
             val _ = runCatching { bridge.registerAudioDeviceCallback { refreshLegacyRouting() } }
             refreshLegacyRouting()
         }
-        return true
+        return RawFocusAcquireOutcome.GRANTED
     }
 
     /**
@@ -327,29 +405,66 @@ class VoiceAudioFocusController constructor(
      * suspended by a transient loss. Restores `MODE_IN_COMMUNICATION` and routing when focus is granted.
      */
     fun reacquire(): Boolean {
-        if (telecomManaged) {
+        val shouldCallAcquire: Boolean
+        val isTelecom: Boolean
+        val shouldRequestTelecomResume: Boolean
+        val expectedGeneration: Long
+        synchronized(stateLock) {
+            isTelecom = telecomManaged
             if (!acquired.get()) {
-                return acquire()
+                shouldCallAcquire = true
+                shouldRequestTelecomResume = false
+                expectedGeneration = stateGeneration
+            } else if (isTelecom) {
+                shouldCallAcquire = false
+                shouldRequestTelecomResume = isFocusMuted
+                expectedGeneration = stateGeneration
+            } else if (!isFocusMuted && !routingSuspended) {
+                return true
+            } else {
+                shouldCallAcquire = false
+                shouldRequestTelecomResume = false
+                expectedGeneration = stateGeneration
             }
-            if (isFocusMuted) {
-                val _ = runCatching { telecomResumeRequester?.invoke() }
-            }
-            return !isFocusMuted
         }
-        if (!acquired.get()) {
+        if (shouldCallAcquire) {
             return acquire()
         }
-        if (!isFocusMuted && !routingSuspended) return true
+        if (isTelecom) {
+            if (shouldRequestTelecomResume) {
+                val _ = runCatching { telecomResumeRequester?.invoke() }
+            }
+            return synchronized(stateLock) { acquired.get() && !isFocusMuted }
+        }
         val result = runCatching {
             bridge.requestAudioFocus { focusChange -> onAudioFocusChange(focusChange) }
         }.getOrDefault(AudioManager.AUDIOFOCUS_REQUEST_FAILED)
-        if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
-            return false
+
+        var shouldAbandonSuperseded = false
+        val outcome = synchronized(stateLock) {
+            if (stateGeneration != expectedGeneration || !acquired.get() || telecomManaged) {
+                shouldAbandonSuperseded = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED
+                RawFocusAcquireOutcome.SUPERSEDED
+            } else if (result != AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                RawFocusAcquireOutcome.DENIED
+            } else {
+                rawFocusActive = true
+                isFocusMuted = false
+                isFocusDucked = false
+                routingSuspended = false
+                RawFocusAcquireOutcome.GRANTED
+            }
         }
-        rawFocusActive = true
-        isFocusMuted = false
-        isFocusDucked = false
-        routingSuspended = false
+        if (outcome != RawFocusAcquireOutcome.GRANTED) {
+            if (shouldAbandonSuperseded) {
+                val _ = runCatching { bridge.abandonAudioFocus(externalLoss = false) }
+            }
+            return if (outcome == RawFocusAcquireOutcome.SUPERSEDED) {
+                synchronized(stateLock) { acquired.get() && telecomManaged && !isFocusMuted }
+            } else {
+                false
+            }
+        }
         setAudioMode(AudioManager.MODE_IN_COMMUNICATION)
         if (sdkInt >= Build.VERSION_CODES.S) {
             refreshCommunicationRouting()
@@ -583,26 +698,39 @@ class VoiceAudioFocusController constructor(
     }
 
     private fun suspendRoutingAndMode() {
-        if (routingSuspended) return
-        routingSuspended = true
-        activeCommunicationDeviceType = null
-        activeCommunicationEndpointId = null
+        val modeToRestore: Int
+        val speakerphoneToRestore: Boolean
+        val shouldStopSco: Boolean
+        synchronized(stateLock) {
+            if (routingSuspended) return
+            routingSuspended = true
+            activeCommunicationDeviceType = null
+            activeCommunicationEndpointId = null
+            modeToRestore = previousAudioMode
+            speakerphoneToRestore = previousSpeakerphoneOn
+            shouldStopSco = scoRequested
+            if (sdkInt < Build.VERSION_CODES.S && shouldStopSco) {
+                scoRequested = false
+            }
+        }
         if (sdkInt >= Build.VERSION_CODES.S) {
             val _ = runCatching { bridge.clearCommunicationDevice() }
         } else {
-            if (scoRequested) {
-                scoRequested = false
+            if (shouldStopSco) {
                 val _ = runCatching { bridge.setBluetoothScoOn(false) }
                 val _ = runCatching { bridge.stopBluetoothSco() }
             }
-            val _ = runCatching { bridge.setSpeakerphoneOn(previousSpeakerphoneOn) }
+            val _ = runCatching { bridge.setSpeakerphoneOn(speakerphoneToRestore) }
         }
-        setAudioMode(previousAudioMode)
+        setAudioMode(modeToRestore)
         publishRoutingState(devices = emptyList(), activeType = null)
     }
 
     private fun releaseRawAudioManagerResources(externalLoss: Boolean) {
-        rawFocusActive = false
+        val wasSuspended = synchronized(stateLock) {
+            rawFocusActive = false
+            routingSuspended
+        }
         val _ = runCatching { bridge.unregisterAudioBecomingNoisyReceiver() }
         val _ = runCatching { bridge.unregisterAudioDeviceCallback() }
         if (sdkInt >= Build.VERSION_CODES.S) {
@@ -610,30 +738,42 @@ class VoiceAudioFocusController constructor(
         } else {
             val _ = runCatching { bridge.unregisterScoStateReceiver() }
         }
-        val wasSuspended = routingSuspended
         suspendRoutingAndMode()
         if (wasSuspended) {
             publishRoutingState(devices = emptyList(), activeType = null)
         }
-        routingSuspended = false
+        synchronized(stateLock) {
+            routingSuspended = false
+        }
         val _ = runCatching { bridge.abandonAudioFocus(externalLoss = externalLoss) }
     }
 
     private fun releaseInternal(externalLoss: Boolean) {
-        if (!acquired.compareAndSet(true, false)) return
-        isFocusDucked = false
-        userPreferredDeviceType = null
-        userPreferredEndpointId = null
-        observedHeadsetDeviceTypes = null
-        if (rawFocusActive) {
+        val shouldReleaseRaw: Boolean
+        val shouldNotifyTelecomInactive: Boolean
+        synchronized(stateLock) {
+            if (!acquired.compareAndSet(true, false)) return
+            stateGeneration++
+            isFocusDucked = false
+            userPreferredDeviceType = null
+            userPreferredEndpointId = null
+            observedHeadsetDeviceTypes = null
+            shouldReleaseRaw = rawFocusActive
+            if (shouldReleaseRaw) {
+                rawFocusActive = false
+            } else {
+                routingSuspended = false
+                activeCommunicationDeviceType = null
+                activeCommunicationEndpointId = null
+            }
+            shouldNotifyTelecomInactive = telecomManaged
+        }
+        if (shouldReleaseRaw) {
             releaseRawAudioManagerResources(externalLoss = externalLoss)
         } else {
-            routingSuspended = false
-            activeCommunicationDeviceType = null
-            activeCommunicationEndpointId = null
             publishRoutingState(devices = emptyList(), activeType = null)
         }
-        if (telecomManaged) {
+        if (shouldNotifyTelecomInactive) {
             val _ = runCatching { bridge.setTelecomVoiceActive(false) }
         }
     }
@@ -644,25 +784,36 @@ class VoiceAudioFocusController constructor(
     }
 
     internal fun onAudioFocusChange(focusChange: Int) {
-        if (!acquired.get()) return
         when (focusChange) {
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT -> {
-                isFocusDucked = false
-                isFocusMuted = true
+                synchronized(stateLock) {
+                    if (!acquired.get() || telecomManaged) return
+                    isFocusDucked = false
+                    isFocusMuted = true
+                }
                 onFocusSuspended()
                 suspendRoutingAndMode()
             }
 
             AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> {
-                isFocusDucked = true
+                synchronized(stateLock) {
+                    if (!acquired.get() || telecomManaged) return
+                    isFocusDucked = true
+                }
             }
 
             AudioManager.AUDIOFOCUS_GAIN -> {
-                val shouldRestore = isFocusMuted || routingSuspended
-                isFocusDucked = false
+                val shouldRestore = synchronized(stateLock) {
+                    if (!acquired.get() || telecomManaged) return
+                    val restore = isFocusMuted || routingSuspended
+                    isFocusDucked = false
+                    if (restore) {
+                        isFocusMuted = false
+                        routingSuspended = false
+                    }
+                    restore
+                }
                 if (shouldRestore) {
-                    isFocusMuted = false
-                    routingSuspended = false
                     setAudioMode(AudioManager.MODE_IN_COMMUNICATION)
                     if (sdkInt >= Build.VERSION_CODES.S) {
                         refreshCommunicationRouting()
@@ -674,8 +825,11 @@ class VoiceAudioFocusController constructor(
             }
 
             AudioManager.AUDIOFOCUS_LOSS -> {
-                isFocusDucked = false
-                isFocusMuted = true
+                synchronized(stateLock) {
+                    if (!acquired.get() || telecomManaged) return
+                    isFocusDucked = false
+                    isFocusMuted = true
+                }
                 onFocusSuspended()
                 releaseInternal(externalLoss = true)
                 if (onFocusLostPermanently !== onFocusSuspended) {

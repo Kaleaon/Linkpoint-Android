@@ -15,6 +15,7 @@ import android.provider.Settings
 import androidx.core.content.edit
 import androidx.core.net.toUri
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.login.LoginEventNotification
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.notifyEventReminders
 import app.linkpoint.viewer.host.ViewerHostBridge
@@ -125,6 +126,25 @@ data class EventReadyKit(
     }
 }
 
+/** Sync status of a [ScheduledEventReminder] relative to the grid's `event_notifications` list. */
+enum class EventReminderSyncState {
+    LOCAL_ONLY,
+    GRID_SYNCED,
+    ;
+
+    companion object {
+        fun fromWire(raw: String?): EventReminderSyncState = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) } ?: LOCAL_ONLY
+    }
+}
+
+/** Result of reconciling login `event_notifications` into [EventReminderStore] for a single grid scope. */
+data class GridEventReconciliationResult(
+    val added: List<ScheduledEventReminder> = emptyList(),
+    val updated: List<ScheduledEventReminder> = emptyList(),
+    val removed: List<ScheduledEventReminder> = emptyList(),
+    val activeForGrid: List<ScheduledEventReminder> = emptyList(),
+)
+
 /** Persisted local teleport reminder for a Second Life event or tracked rent lease. */
 data class ScheduledEventReminder(
     val id: String,
@@ -147,10 +167,16 @@ data class ScheduledEventReminder(
     val stageIndex: Int = 0,
     val recurrenceIntervalMs: Long = 0L,
     val readyKit: EventReadyKit? = null,
+    val gridEventId: Long? = null,
+    val syncState: EventReminderSyncState = EventReminderSyncState.LOCAL_ONLY,
 ) {
     /** True when this reminder carries at least one configured [EventReadyKit] action. */
     val hasReadyKit: Boolean
         get() = readyKit != null && !readyKit.isEmpty
+
+    /** True when this reminder is synced with the grid's server-side event notification list. */
+    val isGridSynced: Boolean
+        get() = syncState == EventReminderSyncState.GRID_SYNCED && (gridEventId ?: 0L) > 0L
 
     /** Rolls a recurring reminder forward by whole multiples of [recurrenceIntervalMs] past [nowMs]. */
     fun rolledOverPast(nowMs: Long): ScheduledEventReminder = rolledOverPast(nowMs, ZoneId.systemDefault())
@@ -197,6 +223,10 @@ data class ScheduledEventReminder(
         put("stageIndex", stageIndex)
         put("recurrenceIntervalMs", recurrenceIntervalMs)
         readyKit?.sanitized()?.let { put("readyKit", encodeReadyKit(it)) }
+        gridEventId?.takeIf { it > 0L }?.let { put("gridEventId", it) }
+        if (syncState != EventReminderSyncState.LOCAL_ONLY) {
+            put("syncState", syncState.name)
+        }
     }
 
     companion object {
@@ -282,6 +312,8 @@ data class ScheduledEventReminder(
                 stageIndex = obj.strictInt("stageIndex", 0).coerceAtLeast(0),
                 recurrenceIntervalMs = obj.strictLong("recurrenceIntervalMs", 0L).coerceAtLeast(0L),
                 readyKit = readyKit?.sanitized(),
+                gridEventId = obj.strictNullableLong("gridEventId")?.takeIf { it > 0L },
+                syncState = EventReminderSyncState.fromWire(obj.strictNullableString("syncState")),
             )
         }.getOrNull()
 
@@ -334,11 +366,13 @@ data class ScheduledEventReminder(
             leadTime: ReminderLeadTime,
             nowMs: Long = System.currentTimeMillis(),
             readyKit: EventReadyKit? = null,
+            syncState: EventReminderSyncState = draft.syncState,
         ): ScheduledEventReminder = fromDraftMinutes(
             draft = draft,
             leadTimeMinutes = leadTime.minutes,
             nowMs = nowMs,
             readyKit = readyKit,
+            syncState = syncState,
         )
 
         fun fromDraftMinutes(
@@ -350,6 +384,8 @@ data class ScheduledEventReminder(
             stageIndex: Int = 0,
             recurrenceIntervalMs: Long = 0L,
             readyKit: EventReadyKit? = null,
+            gridEventId: Long? = draft.gridEventId?.takeIf { it > 0L },
+            syncState: EventReminderSyncState = draft.syncState,
         ): ScheduledEventReminder {
             val safeLead = leadTimeMinutes.coerceAtLeast(1)
             val desiredTrigger = draft.startTimeUtcMs - safeLead * 60_000L
@@ -373,6 +409,8 @@ data class ScheduledEventReminder(
                 stageIndex = stageIndex.coerceAtLeast(0),
                 recurrenceIntervalMs = recurrenceIntervalMs.coerceAtLeast(0L),
                 readyKit = readyKit?.sanitized(),
+                gridEventId = gridEventId?.takeIf { it > 0L },
+                syncState = if ((gridEventId ?: 0L) > 0L) syncState else EventReminderSyncState.LOCAL_ONLY,
             )
         }
     }
@@ -734,6 +772,173 @@ object EventReminderStore {
         }
         reconcileBootReceiverOnceWithLoaded(context, active, nowMs)
         return active
+    }
+
+    /**
+     * Reconciles server-side login `event_notifications` into the persisted reminder store for
+     * [gridScope].
+     *
+     * - When [remoteSupported] is `false` (for example on OpenSim grids that omit
+     *   `event_notifications` at login), this is a no-op so local Android reminders stay intact.
+     * - Scopes all additions, updates, and removals strictly to [gridScope].
+     * - Preserves all `LOCAL_ONLY` custom events, group notices, rent leases, and Ready Kits.
+     * - Preserves custom local lead times and Ready Kits on existing directory reminders that match
+     *   an incoming remote event ID.
+     * - Removes previously `GRID_SYNCED` reminders for [gridScope] whose `gridEventId` is no longer
+     *   present in [notifications].
+     */
+    fun reconcileGridEventNotifications(
+        context: Context,
+        gridScope: String,
+        notifications: List<LoginEventNotification>,
+        remoteSupported: Boolean = true,
+        defaultLeadTimeMinutes: Int = ReminderLeadTime.MINUTES_15.minutes,
+        nowMs: Long = System.currentTimeMillis(),
+    ): GridEventReconciliationResult {
+        val scope = normalizeScope(gridScope)
+        if (!remoteSupported) {
+            return GridEventReconciliationResult(
+                activeForGrid = loadForGrid(context, scope),
+            )
+        }
+        val safeDefaultLead = defaultLeadTimeMinutes.coerceAtLeast(1)
+        val defaultDurationMs = 60L * 60_000L
+        val validRemotes = buildList {
+            val seen = HashSet<Long>()
+            for (n in notifications) {
+                if (n.eventId <= 0L || n.eventDateUtc <= 0L) continue
+                if (!seen.add(n.eventId)) continue
+                val startMs = n.eventDateUtc * 1_000L
+                val endMs = startMs + defaultDurationMs
+                if (endMs <= nowMs) continue
+                add(n)
+            }
+        }
+        val remoteById = validRemotes.associateBy { it.eventId }
+
+        return synchronized(lock) {
+            val sp = prefs(context)
+            val current = readFromPrefs(sp)
+            var changed = false
+            val normalized = current.map { item ->
+                if (item.gridScope.isBlank()) {
+                    changed = true
+                    item.copy(gridScope = scope)
+                } else {
+                    item
+                }
+            }
+            val (inScope, otherScopes) = normalized.partition { normalizeScope(it.gridScope) == scope }
+
+            val maxExistingId = normalized.maxOfOrNull { it.numericId } ?: 0
+            var nextId = maxOf(sp.getInt(KEY_NEXT_NUMERIC_ID, 1), maxExistingId + 1, 1)
+
+            val matchedRemoteIds = HashSet<Long>()
+            val added = ArrayList<ScheduledEventReminder>()
+            val updated = ArrayList<ScheduledEventReminder>()
+            val removed = ArrayList<ScheduledEventReminder>()
+            val nextInScope = ArrayList<ScheduledEventReminder>(inScope.size + validRemotes.size)
+
+            for (item in inScope) {
+                val effectiveEventId = item.gridEventId?.takeIf { it > 0L }
+                    ?: parseDirectoryEventIdFromReminderId(item.id, scope)
+                val remote = effectiveEventId?.let { remoteById[it] }
+                when {
+                    remote != null -> {
+                        val _ = matchedRemoteIds.add(remote.eventId)
+                        val remoteStartMs = remote.eventDateUtc * 1_000L
+                        val preservedDurationMs = (item.endTimeUtcMs - item.startTimeUtcMs).coerceAtLeast(60_000L)
+                        val nextStartMs = remoteStartMs
+                        val nextEndMs = if (remoteStartMs != item.startTimeUtcMs) {
+                            nextStartMs + preservedDurationMs
+                        } else {
+                            item.endTimeUtcMs.coerceAtLeast(nextStartMs + 60_000L)
+                        }
+                        val nextTriggerMs = if (remoteStartMs != item.startTimeUtcMs) {
+                            (nextStartMs - item.leadTimeMinutes.coerceAtLeast(1) * 60_000L)
+                                .coerceAtLeast(nowMs + 5_000L)
+                        } else {
+                            item.triggerAtUtcMs
+                        }
+                        val merged = item.copy(
+                            title = remote.eventName.trim().ifBlank { item.title },
+                            startTimeUtcMs = nextStartMs,
+                            endTimeUtcMs = nextEndMs,
+                            triggerAtUtcMs = nextTriggerMs,
+                            deliveredAtUtcMs = if (remoteStartMs != item.startTimeUtcMs) 0L else item.deliveredAtUtcMs,
+                            gridScope = scope,
+                            gridEventId = remote.eventId,
+                            syncState = EventReminderSyncState.GRID_SYNCED,
+                        )
+                        val _ = nextInScope.add(merged)
+                        if (merged != item) {
+                            changed = true
+                            val _ = updated.add(merged)
+                        }
+                    }
+
+                    item.isGridSynced -> {
+                        changed = true
+                        val _ = removed.add(item)
+                    }
+
+                    else -> {
+                        val _ = nextInScope.add(item)
+                    }
+                }
+            }
+
+            for (remote in validRemotes) {
+                if (remote.eventId in matchedRemoteIds) continue
+                val startMs = remote.eventDateUtc * 1_000L
+                val endMs = startMs + defaultDurationMs
+                val triggerMs = (startMs - safeDefaultLead * 60_000L).coerceAtLeast(nowMs + 5_000L)
+                val allocatedNumericId = nextId++
+                val created = ScheduledEventReminder(
+                    id = EventCalendarIntents.eventDirectoryReminderId(remote.eventId, scope),
+                    title = remote.eventName.trim().ifBlank { "Event #${remote.eventId}" },
+                    regionName = "",
+                    localX = 128,
+                    localY = 128,
+                    localZ = 25,
+                    slurl = "",
+                    startTimeUtcMs = startMs,
+                    endTimeUtcMs = endMs,
+                    leadTimeMinutes = safeDefaultLead,
+                    triggerAtUtcMs = triggerMs,
+                    numericId = allocatedNumericId,
+                    gridScope = scope,
+                    gridEventId = remote.eventId,
+                    syncState = EventReminderSyncState.GRID_SYNCED,
+                )
+                changed = true
+                val _ = nextInScope.add(created)
+                val _ = added.add(created)
+            }
+
+            val finalAll = (otherScopes + nextInScope).sortedBy { it.startTimeUtcMs }
+            if (changed) {
+                writeToPrefs(sp, finalAll, nextNumericId = nextId)
+            }
+            syncFlowsLocked(finalAll)
+            GridEventReconciliationResult(
+                added = added,
+                updated = updated,
+                removed = removed,
+                activeForGrid = nextInScope.sortedBy { it.startTimeUtcMs },
+            )
+        }
+    }
+
+    private fun parseDirectoryEventIdFromReminderId(reminderId: String, scope: String): Long? {
+        val scopedPrefix = "event_${scope}_"
+        if (reminderId.startsWith(scopedPrefix)) {
+            return reminderId.removePrefix(scopedPrefix).toLongOrNull()?.takeIf { it > 0L }
+        }
+        if (reminderId.startsWith("event_")) {
+            return reminderId.removePrefix("event_").toLongOrNull()?.takeIf { it > 0L }
+        }
+        return null
     }
 
     fun clearAllForTesting(context: Context) {
@@ -1186,6 +1391,53 @@ object EventReminderScheduler {
             val _ = syncBootReceiverState(context, nowMs = nowMs)
         }
         return removed.size
+    }
+
+    /**
+     * Reconciles server-side login `event_notifications` into [EventReminderStore], cancels
+     * alarms for remotely removed events, and schedules Android alarms for newly added or updated
+     * synced events.
+     */
+    fun reconcileGridEventNotifications(
+        context: Context,
+        gridScope: String,
+        notifications: List<LoginEventNotification>,
+        remoteSupported: Boolean = true,
+        defaultLeadTimeMinutes: Int = ReminderLeadTime.MINUTES_15.minutes,
+        nowMs: Long = System.currentTimeMillis(),
+        sdkInt: Int = Build.VERSION.SDK_INT,
+    ): GridEventReconciliationResult {
+        val result = EventReminderStore.reconcileGridEventNotifications(
+            context = context,
+            gridScope = gridScope,
+            notifications = notifications,
+            remoteSupported = remoteSupported,
+            defaultLeadTimeMinutes = defaultLeadTimeMinutes,
+            nowMs = nowMs,
+        )
+        val alarmManager = context.getSystemService(AlarmManager::class.java)
+        for (removed in result.removed) {
+            val existingPi = buildCancelPendingIntent(context, removed.id, removed.numericId)
+            if (existingPi != null) {
+                alarmManager?.cancel(existingPi)
+                existingPi.cancel()
+            }
+            EventReminderNotification.cancel(context, removed.id, removed.numericId)
+        }
+        for (reminder in result.added) {
+            if (reminder.triggerAtUtcMs > nowMs) {
+                val _ = scheduleAlarmOnly(context, reminder, nowMs, sdkInt)
+            }
+        }
+        for (reminder in result.updated) {
+            if (reminder.triggerAtUtcMs > nowMs) {
+                val _ = scheduleAlarmOnly(context, reminder, nowMs, sdkInt)
+            }
+        }
+        if (result.added.isNotEmpty() || result.updated.isNotEmpty() || result.removed.isNotEmpty()) {
+            val _ = syncBootReceiverState(context, nowMs = nowMs)
+        }
+        return result
     }
 
     /**

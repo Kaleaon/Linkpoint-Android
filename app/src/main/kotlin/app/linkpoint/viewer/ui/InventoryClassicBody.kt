@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.material.icons.filled.Map
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -462,6 +461,15 @@ internal fun handleInventoryPrimaryItemTap(
         InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW,
         InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW,
         -> uiState.previewingMedia = item
+
+        InventoryPrimaryTapDecision.OPEN_CALLING_CARD_PROFILE -> {
+            val creatorId = InventoryActionLogic.callingCardRecipientId(inv, item)
+            if (creatorId != null) {
+                host.openProfile(creatorId, resolved.name.ifBlank { item.name })
+            } else {
+                uiState.activeSheetTarget = InventoryTarget.Item(item)
+            }
+        }
 
         InventoryPrimaryTapDecision.OPEN_ACTION_SHEET -> uiState.activeSheetTarget = InventoryTarget.Item(item)
     }
