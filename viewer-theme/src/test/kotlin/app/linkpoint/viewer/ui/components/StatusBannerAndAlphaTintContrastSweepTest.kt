@@ -126,25 +126,34 @@ class StatusBannerAndAlphaTintContrastSweepTest {
 
             for (palette in Palettes.ALL) {
                 val cs = buildLinkpointColorScheme(palette, LayoutPacks.WIN95, highContrast = highContrast)
-                val titlebar = resolveWin95TitlebarGradientColors(
-                    colorScheme = cs,
-                    highContrast = highContrast,
+                val variants = listOf(
+                    Triple("active", cs.primary, cs.onPrimary),
+                    Triple("inactive-secondary", cs.secondary, cs.onSecondary),
+                    Triple("inactive-surfaceVariant", cs.surfaceVariant, cs.onSurfaceVariant),
                 )
+                for ((variantLabel, startColor, preferredContent) in variants) {
+                    val titlebar = resolveWin95TitlebarGradientColors(
+                        colorScheme = cs,
+                        highContrast = highContrast,
+                        startColor = startColor,
+                        preferredContent = preferredContent,
+                    )
 
-                if (titlebar.start.alpha < 1f) {
-                    failures += "${palette.key} [$modeLabel] titlebar start must be opaque (alpha=${titlebar.start.alpha})"
-                }
-                if (titlebar.end.alpha < 1f) {
-                    failures += "${palette.key} [$modeLabel] titlebar end must be opaque (alpha=${titlebar.end.alpha})"
-                }
-                if (titlebar.content.alpha < 1f) {
-                    failures += "${palette.key} [$modeLabel] titlebar content must be opaque (alpha=${titlebar.content.alpha})"
-                }
-                for (t in sampleStops) {
-                    val stopColor = lerp(titlebar.start, titlebar.end, t)
-                    val ratio = ColorContrast.contrastRatio(titlebar.content, stopColor)
-                    if (ratio < textFloor) {
-                        failures += "${palette.key} [$modeLabel] titlebar t=$t text=${"%.2f".format(ratio)} < $textFloor"
+                    if (titlebar.start.alpha < 1f) {
+                        failures += "${palette.key} [$modeLabel/$variantLabel] titlebar start must be opaque (alpha=${titlebar.start.alpha})"
+                    }
+                    if (titlebar.end.alpha < 1f) {
+                        failures += "${palette.key} [$modeLabel/$variantLabel] titlebar end must be opaque (alpha=${titlebar.end.alpha})"
+                    }
+                    if (titlebar.content.alpha < 1f) {
+                        failures += "${palette.key} [$modeLabel/$variantLabel] titlebar content must be opaque (alpha=${titlebar.content.alpha})"
+                    }
+                    for (t in sampleStops) {
+                        val stopColor = lerp(titlebar.start, titlebar.end, t)
+                        val ratio = ColorContrast.contrastRatio(titlebar.content, stopColor)
+                        if (ratio < textFloor) {
+                            failures += "${palette.key} [$modeLabel/$variantLabel] titlebar t=$t text=${"%.2f".format(ratio)} < $textFloor"
+                        }
                     }
                 }
             }

@@ -53,9 +53,7 @@ object LayoutPacks {
         desktopAdaptation = BRUTALIST_DESKTOP_ADAPTATION,
     )
 
-    val SKEUOMORPH: LayoutPack = CanonicalLayoutPacks.SKEUOMORPH.copy(
-        desktopAdaptation = SKEUOMORPH_DESKTOP_ADAPTATION,
-    )
+    val SKEUOMORPH: LayoutPack = CanonicalLayoutPacks.SKEUOMORPH
 
     val LCARS: LayoutPack = CanonicalLayoutPacks.LCARS.copy(
         desktopAdaptation = LCARS_DESKTOP_ADAPTATION,
