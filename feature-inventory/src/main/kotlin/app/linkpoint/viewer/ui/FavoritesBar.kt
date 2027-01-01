@@ -108,7 +108,7 @@ fun FavoritesBar(
                     LazyRow(
                         modifier = Modifier.weight(1f),
                         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                        contentPadding = PaddingValues(end = 4.dp),
+                        contentPadding = PaddingValues(end = LocalLinkpointDensity.current.microSpacing),
                     ) {
                         items(favorites, key = { it.id }) { item ->
                             val resolvedAssetId = remember(item, inv) {

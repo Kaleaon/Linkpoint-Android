@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import app.linkpoint.viewer.ui.components.panelChromeStyle
 import app.linkpoint.viewer.ui.components.resolveArtDecoMetallicStyle
 import app.linkpoint.viewer.ui.components.resolveArtDecoSteppedFrameTopStyle
 import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
@@ -686,6 +688,165 @@ class ArtDecoMetallicContrastGuardrailTest {
 
         assertTrue(
             "Art Deco MoreHubTile frames failed WCAG 2.1 AA contrast across 64 palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun standardModeRulePanelHeadersMeetWcagAaOverBlackAndWhiteViewportsAcrossAll64Palettes() {
+        assertEquals(64, Palettes.ALL.size)
+        val typography = Typography()
+        val failures = mutableListOf<String>()
+        val ruleLayouts = listOf(LayoutPacks.RULE_RAIL, LayoutPacks.SWISS)
+
+        for (baseLayout in ruleLayouts) {
+            assertEquals("${baseLayout.key} must use CardStyle.RULE", CardStyle.RULE, baseLayout.look.card)
+            for (palette in Palettes.ALL) {
+                for (oledVoid in listOf(false, true)) {
+                    val layout = baseLayout.copy(useVoidBackground = oledVoid)
+                    val cs = buildLinkpointColorScheme(palette, layout, highContrast = false)
+                    val extra = buildLinkpointExtraColors(palette, layout, cs, highContrast = false)
+                    val resolved = LookResolver.resolve(layout, cs, extra, highContrast = false)
+                    val mode = if (oledVoid) "void" else "std"
+                    val tag = "${layout.key}/${palette.key}[$mode]"
+
+                    val panelAccents = listOf(
+                        "primary" to cs.primary,
+                        "secondary" to cs.secondary,
+                        "tertiary" to cs.tertiary,
+                        "error" to cs.error,
+                        "ok" to extra.ok,
+                        "warn" to extra.warn,
+                        "info" to extra.info,
+                    )
+
+                    for ((accentName, accentColor) in panelAccents) {
+                        val (headerFg, headerBg) = LookResolver.headerColorsFor(
+                            layout = layout,
+                            accentColor = accentColor,
+                            colorScheme = cs,
+                            extra = extra,
+                            highContrast = false,
+                        )
+                        assertEquals(
+                            "$tag headerColorsFor($accentName) opaque bg ref must remain unchanged",
+                            cs.surfaceContainer,
+                            headerBg,
+                        )
+
+                        val panel = panelChromeStyle(
+                            pack = layout,
+                            accentColor = accentColor,
+                            colorScheme = cs,
+                            typography = typography,
+                            extra = extra,
+                            resolvedLook = resolved,
+                        )
+                        assertEquals(
+                            "$tag panel($accentName) must preserve 0.96 container alpha",
+                            0.96f,
+                            panel.containerColor.alpha,
+                            0.001f,
+                        )
+                        assertEquals(
+                            "$tag panel($accentName) must preserve transparent header background",
+                            Color.Transparent,
+                            panel.headerBackground,
+                        )
+
+                        val panelSurface = cs.surfaceContainer.copy(alpha = 0.96f)
+                        val headerOverBlack = ColorContrast.compositeOver(panelSurface, ColorContrast.BLACK)
+                        val headerOverWhite = ColorContrast.compositeOver(panelSurface, ColorContrast.WHITE)
+
+                        for ((backdropName, backdrop) in listOf(
+                            "opaque" to headerBg,
+                            "black" to headerOverBlack,
+                            "white" to headerOverWhite,
+                        )) {
+                            checkOpaqueContrast(
+                                failures = failures,
+                                label = "$tag headerColorsFor($accentName) vs $backdropName",
+                                fg = headerFg,
+                                bg = backdrop,
+                                minRatio = ColorContrast.WCAG_AA_TEXT,
+                            )
+                            checkOpaqueContrast(
+                                failures = failures,
+                                label = "$tag panel titleColor($accentName) vs $backdropName",
+                                fg = panel.titleColor,
+                                bg = backdrop,
+                                minRatio = ColorContrast.WCAG_AA_TEXT,
+                            )
+                            checkOpaqueContrast(
+                                failures = failures,
+                                label = "$tag panel headerSubtitleColor($accentName) vs $backdropName",
+                                fg = panel.headerSubtitleColor,
+                                bg = backdrop,
+                                minRatio = ColorContrast.WCAG_AA_TEXT,
+                            )
+                            checkOpaqueContrast(
+                                failures = failures,
+                                label = "$tag panel closeIconTint($accentName) vs $backdropName",
+                                fg = panel.closeIconTint,
+                                bg = backdrop,
+                                minRatio = ColorContrast.WCAG_AA_TEXT,
+                            )
+                            checkOpaqueContrast(
+                                failures = failures,
+                                label = "$tag panel leadingBadgeColor($accentName) vs $backdropName",
+                                fg = panel.leadingBadgeColor,
+                                bg = backdrop,
+                                minRatio = ColorContrast.WCAG_AA_CHROME,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Standard-mode CardStyle.RULE panel headers failed WCAG 2.1 AA contrast over black/white viewports:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun highContrastRulePanelHeadersRemainOpaqueAndMeetHighContrastFloorsAcrossAll64Palettes() {
+        val typography = Typography()
+        val failures = mutableListOf<String>()
+        val ruleLayouts = listOf(LayoutPacks.RULE_RAIL, LayoutPacks.SWISS)
+
+        for (layout in ruleLayouts) {
+            for (palette in Palettes.ALL) {
+                val cs = buildLinkpointColorScheme(palette, layout, highContrast = true)
+                val extra = buildLinkpointExtraColors(palette, layout, cs, highContrast = true)
+                val resolved = LookResolver.resolve(layout, cs, extra, highContrast = true)
+                val tag = "${layout.key}/${palette.key}[hc]"
+                val panel = panelChromeStyle(
+                    pack = layout,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = resolved,
+                )
+
+                assertEquals("$tag high-contrast containerColor must remain opaque", 1f, panel.containerColor.alpha, 0.001f)
+                assertEquals("$tag high-contrast headerBackground must remain transparent", Color.Transparent, panel.headerBackground)
+                checkOpaqueContrast(
+                    failures = failures,
+                    label = "$tag titleColor",
+                    fg = panel.titleColor,
+                    bg = panel.containerColor,
+                    minRatio = resolved.textFloor,
+                )
+            }
+        }
+
+        assertTrue(
+            "High-contrast CardStyle.RULE panel headers failed contrast checks:\n" +
                 failures.joinToString("\n"),
             failures.isEmpty(),
         )

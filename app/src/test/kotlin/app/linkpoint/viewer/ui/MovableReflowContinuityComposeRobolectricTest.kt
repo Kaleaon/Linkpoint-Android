@@ -73,6 +73,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -94,8 +95,17 @@ class MovableReflowContinuityComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private var previousAnimatorDurationScale: Float? = null
+
+    @Before
+    fun enableOsReducedMotionForIdle() {
+        previousAnimatorDurationScale = ReducedMotionTestHarness.enableOsReducedMotion()
+    }
+
     @After
     fun tearDownSessionState() {
+        ReducedMotionTestHarness.restoreOsReducedMotion(previousAnimatorDurationScale)
+        previousAnimatorDurationScale = null
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val session = app.host.session
         setSessionFlow(session, "_state", ConnectionState.DISCONNECTED)

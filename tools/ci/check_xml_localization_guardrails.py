@@ -42,6 +42,7 @@ _TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_CI_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_CI_DIR)
 
+from android_res_modules import discover_android_string_res_modules  # noqa: E402
 from kotlin_lexing_helpers import strip_kotlin_comments as _strip_kotlin_comments  # noqa: E402
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -151,13 +152,13 @@ TOOLS_IGNORE_ATTR = "{http://schemas.android.com/tools}ignore"
 COUNTABLE_NOUN_RE = re.compile(
     r"%\d+\$[ds]\+?\s+(?:[A-Za-z]+\s+){0,2}"
     r"(?:angles?|assets?|avatars?|bytes?|contents?|demos?|faces?|folders?|frames?|groups?|items?|layers?|linksets?|"
-    r"notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|uploads?|wearables?)\b",
+    r"notices?|overrides?|parts?|prims?|seconds?|sliders?|slots?|steps?|swatch(?:es)?|textures?|triangles?|uploads?|wearables?)\b",
     re.IGNORECASE,
 )
 UNSUPPRESSED_INTEGER_COUNT_PLURAL_RE = re.compile(
     r"%\d+\$d\+?\s+(?:[A-Za-z]+\s+){0,2}"
     r"(?:angles|assets|avatars|bytes|contents|demos|faces|folders|frames|groups|items|layers|linksets|"
-    r"notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|uploads|wearables)\b",
+    r"notices|overrides|parts|prims|seconds|sliders|slots|steps|swatches|textures|triangles|uploads|wearables)\b",
     re.IGNORECASE,
 )
 KNOWN_MULTI_COUNT_PLURAL_EXEMPTIONS: frozenset[str] = frozenset(
@@ -1473,23 +1474,55 @@ def main(argv: list[str] | None = None) -> int:
         )
         validated_modules.append(("custom", len(discover_base_string_catalogs(res_dir / "values"))))
     else:
-        app_res_dir = repo_root / DEFAULT_RES_REL_PATH
         app_allowlist_path = (
             args.allowlist.resolve()
             if args.allowlist is not None
             else (repo_root / DEFAULT_ALLOWLIST_REL_PATH)
         )
-        violations.extend(
-            check_xml_localization(
-                res_dir=app_res_dir,
-                allowlist_path=app_allowlist_path,
-                require_tier1=args.require_tier1,
-            )
-        )
-        validated_modules.append((":app", len(discover_base_string_catalogs(app_res_dir / "values"))))
+        discovered_modules = discover_android_string_res_modules(repo_root)
+        discovered_names = {module.module_name for module in discovered_modules}
 
-        wear_res_dir = repo_root / WEAR_RES_REL_PATH
-        if wear_res_dir.is_dir() or args.require_wear:
+        if "app" not in discovered_names:
+            app_res_dir = repo_root / DEFAULT_RES_REL_PATH
+            violations.extend(
+                check_xml_localization(
+                    res_dir=app_res_dir,
+                    allowlist_path=app_allowlist_path,
+                    require_tier1=args.require_tier1,
+                )
+            )
+            validated_modules.append((":app", len(discover_base_string_catalogs(app_res_dir / "values"))))
+
+        for module in discovered_modules:
+            if module.module_name == "app":
+                allowlist_path = app_allowlist_path
+                location_prefix = ""
+            elif module.module_name == "wear":
+                allowlist_path = repo_root / WEAR_ALLOWLIST_REL_PATH
+                location_prefix = f"{module.rel_res_dir.as_posix()}/"
+            else:
+                module_allowlist = (
+                    repo_root
+                    / module.module_name
+                    / "src/test/resources/localization/english_passthrough_allowlist.txt"
+                )
+                allowlist_path = module_allowlist if module_allowlist.is_file() else app_allowlist_path
+                location_prefix = f"{module.rel_res_dir.as_posix()}/"
+
+            violations.extend(
+                check_xml_localization(
+                    res_dir=module.res_dir,
+                    allowlist_path=allowlist_path,
+                    require_tier1=args.require_tier1,
+                    location_prefix=location_prefix,
+                )
+            )
+            validated_modules.append(
+                (module.gradle_path, len(discover_base_string_catalogs(module.res_dir / "values")))
+            )
+
+        if "wear" not in discovered_names and args.require_wear:
+            wear_res_dir = repo_root / WEAR_RES_REL_PATH
             wear_allowlist_path = repo_root / WEAR_ALLOWLIST_REL_PATH
             violations.extend(
                 check_xml_localization(
@@ -1502,16 +1535,6 @@ def main(argv: list[str] | None = None) -> int:
             validated_modules.append(
                 (":wear", len(discover_base_string_catalogs(wear_res_dir / "values")))
             )
-
-        for feature_res_rel in MOBILE_FEATURE_RES_REL_PATHS:
-            feature_res_dir = repo_root / feature_res_rel
-            if feature_res_dir.is_dir():
-                violations.extend(
-                    check_protocol_jargon_in_res_dir(
-                        res_dir=feature_res_dir,
-                        location_prefix=f"{feature_res_rel.as_posix()}/",
-                    )
-                )
 
     if args.app_test_dir is not None:
         violations.extend(
