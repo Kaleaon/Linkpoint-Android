@@ -69,6 +69,8 @@ internal data class WorldHudBaseMetrics(
     val sideToolbarReserves: WorldSideToolbarEdgeBandReserves = WorldSideToolbarEdgeBandReserves(),
     val topLeadingChromeClearanceDp: Dp = 0.dp,
     val topLeadingChromeOccupiedWidthDp: Dp = 0.dp,
+    val topCenterChromeClearanceDp: Dp = 0.dp,
+    val topCenterChromeOccupiedWidthDp: Dp = 0.dp,
 )
 
 internal data class WorldHudMacroAndDesktopState(

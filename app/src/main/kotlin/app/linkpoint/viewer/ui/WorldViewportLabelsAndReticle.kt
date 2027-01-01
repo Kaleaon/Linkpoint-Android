@@ -187,6 +187,7 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
             val regionBlocksTerraform = terrainRegion?.blockTerraform == true
             val screenPadding = LocalLinkpointDensity.current.screenPadding
             val topLeadingClearance = LocalShellTopLeadingClearance.current
+            val topCenterClearance = LocalShellTopCenterClearance.current
             val composeDensity = LocalDensity.current
             val layoutDirection = LocalLayoutDirection.current
             val topSafeAreaInsetDp = with(composeDensity) { WindowInsets.safeDrawing.getTop(this).toDp() }
@@ -226,14 +227,25 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
                 } else {
                     minOf(maxPillWidth, 320.dp)
                 }
-                val effectiveTerrainTopClearance = topLeadingClearance.resolveCenteredOverlayTopClearanceDp(
-                    baseTopClearanceDp = hudTopClearance,
-                    topSafeAreaInsetDp = topSafeAreaInsetDp,
-                    containerWidthDp = overlayMetrics.paneWidthDp,
-                    centeredWidthDp = effectiveTerrainPillWidthDp,
-                    startPaddingDp = safeStartDp + screenPadding,
-                    endPaddingDp = safeEndDp + screenPadding,
-                    clearanceGapDp = HUD_SLOT_VERTICAL_GUTTER,
+                val effectiveTerrainTopClearance = maxOf(
+                    topLeadingClearance.resolveCenteredOverlayTopClearanceDp(
+                        baseTopClearanceDp = hudTopClearance,
+                        topSafeAreaInsetDp = topSafeAreaInsetDp,
+                        containerWidthDp = overlayMetrics.paneWidthDp,
+                        centeredWidthDp = effectiveTerrainPillWidthDp,
+                        startPaddingDp = safeStartDp + screenPadding,
+                        endPaddingDp = safeEndDp + screenPadding,
+                        clearanceGapDp = HUD_SLOT_VERTICAL_GUTTER,
+                    ),
+                    topCenterClearance.resolveCenteredOverlayTopClearanceDp(
+                        baseTopClearanceDp = hudTopClearance,
+                        topSafeAreaInsetDp = topSafeAreaInsetDp,
+                        containerWidthDp = overlayMetrics.paneWidthDp,
+                        centeredWidthDp = effectiveTerrainPillWidthDp,
+                        startPaddingDp = safeStartDp + screenPadding,
+                        endPaddingDp = safeEndDp + screenPadding,
+                        clearanceGapDp = HUD_SLOT_VERTICAL_GUTTER,
+                    ),
                 )
                 TerrainSculptTopStatusPill(
                     elevationMeters = terrainSculptLiveElevation,
