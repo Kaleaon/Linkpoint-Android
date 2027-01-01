@@ -19,6 +19,8 @@ import app.linkpoint.core.scene.PhotoLookFilter
 import app.linkpoint.core.scene.StudioBackdropMode
 import app.linkpoint.core.scene.ToneMapperCurve
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.UnifiedPresetSkipReason
+import app.linkpoint.viewer.resolvePostFxBlockReason
 import app.linkpoint.viewer.ui.PhototoolsCapabilityMode
 import app.linkpoint.viewer.ui.resolvePhototoolsBackendCapability
 import app.linkpoint.viewer.world.gles.GLES_GOD_RAYS_MIN_STRENGTH
@@ -623,6 +625,181 @@ class GlesPostProcessWeatherParityTest {
         assertEquals(PhototoolsCapabilityMode.BATTERY_SAVER, batteryAndThermal.mode)
         assertFalse(batteryAndThermal.gradingAndDofEnabled)
 
+        val constrainedFilament =
+            resolvePhototoolsBackendCapability(
+                status =
+                RenderBackendStatus(
+                    requestedBackend = RenderEngineBackend.FILAMENT,
+                    activeBackend = RenderEngineBackend.FILAMENT,
+                    detectedGlesMajor = 3,
+                    detectedGlesMinor = 2,
+                ),
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+        assertEquals(PhototoolsCapabilityMode.CONSTRAINED_TIER, constrainedFilament.mode)
+        assertEquals("Filament", constrainedFilament.backendLabel)
+        assertFalse(constrainedFilament.gradingAndDofEnabled)
+
+        val constrainedGles3 =
+            resolvePhototoolsBackendCapability(
+                status =
+                RenderBackendStatus(
+                    requestedBackend = RenderEngineBackend.OPENGL_ES,
+                    activeBackend = RenderEngineBackend.OPENGL_ES,
+                    detectedGlesMajor = 3,
+                    detectedGlesMinor = 2,
+                ),
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+            )
+        assertEquals(PhototoolsCapabilityMode.CONSTRAINED_TIER, constrainedGles3.mode)
+        assertEquals("OpenGL ES 3.2", constrainedGles3.backendLabel)
+        assertFalse(constrainedGles3.gradingAndDofEnabled)
+
+        val preThrottleFilament =
+            resolvePhototoolsBackendCapability(
+                status =
+                RenderBackendStatus(
+                    requestedBackend = RenderEngineBackend.FILAMENT,
+                    activeBackend = RenderEngineBackend.FILAMENT,
+                    detectedGlesMajor = 3,
+                    detectedGlesMinor = 2,
+                ),
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.HIGH_END,
+                thermalPreThrottle = true,
+            )
+        assertEquals(PhototoolsCapabilityMode.THERMAL_PRE_THROTTLE, preThrottleFilament.mode)
+        assertEquals("Filament", preThrottleFilament.backendLabel)
+        assertFalse(preThrottleFilament.gradingAndDofEnabled)
+
+        val preThrottleGles3 =
+            resolvePhototoolsBackendCapability(
+                status =
+                RenderBackendStatus(
+                    requestedBackend = RenderEngineBackend.OPENGL_ES,
+                    activeBackend = RenderEngineBackend.OPENGL_ES,
+                    detectedGlesMajor = 3,
+                    detectedGlesMinor = 0,
+                ),
+                batterySaverEnabled = false,
+                deviceTier = DeviceTier.STANDARD,
+                thermalPreThrottle = true,
+            )
+        assertEquals(PhototoolsCapabilityMode.THERMAL_PRE_THROTTLE, preThrottleGles3.mode)
+        assertEquals("OpenGL ES 3.0", preThrottleGles3.backendLabel)
+        assertFalse(preThrottleGles3.gradingAndDofEnabled)
+
+        // Verify shared precedence order matches resolvePostFxBlockReason:
+        // battery saver > thermal protection > thermal pre-throttle > constrained tier > GLES2.
+        val gles2Status = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 2,
+            detectedGlesMinor = 0,
+        )
+        assertEquals(
+            UnifiedPresetSkipReason.POSTFX_BATTERY_SAVER,
+            resolvePostFxBlockReason(
+                renderBackendStatus = gles2Status,
+                deviceTier = DeviceTier.CONSTRAINED,
+                effectiveBatterySaver = true,
+                thermalProtectionActive = true,
+                thermalPreThrottle = true,
+            ),
+        )
+        assertEquals(
+            PhototoolsCapabilityMode.BATTERY_SAVER,
+            resolvePhototoolsBackendCapability(
+                status = gles2Status,
+                batterySaverEnabled = true,
+                thermalProtectionActive = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                thermalPreThrottle = true,
+            ).mode,
+        )
+        assertEquals(
+            UnifiedPresetSkipReason.POSTFX_THERMAL_THROTTLING,
+            resolvePostFxBlockReason(
+                renderBackendStatus = gles2Status,
+                deviceTier = DeviceTier.CONSTRAINED,
+                effectiveBatterySaver = false,
+                thermalProtectionActive = true,
+                thermalPreThrottle = true,
+            ),
+        )
+        assertEquals(
+            PhototoolsCapabilityMode.THERMAL_THROTTLING,
+            resolvePhototoolsBackendCapability(
+                status = gles2Status,
+                batterySaverEnabled = false,
+                thermalProtectionActive = true,
+                deviceTier = DeviceTier.CONSTRAINED,
+                thermalPreThrottle = true,
+            ).mode,
+        )
+        assertEquals(
+            UnifiedPresetSkipReason.POSTFX_THERMAL_PRE_THROTTLE,
+            resolvePostFxBlockReason(
+                renderBackendStatus = gles2Status,
+                deviceTier = DeviceTier.CONSTRAINED,
+                effectiveBatterySaver = false,
+                thermalProtectionActive = false,
+                thermalPreThrottle = true,
+            ),
+        )
+        assertEquals(
+            PhototoolsCapabilityMode.THERMAL_PRE_THROTTLE,
+            resolvePhototoolsBackendCapability(
+                status = gles2Status,
+                batterySaverEnabled = false,
+                thermalProtectionActive = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+                thermalPreThrottle = true,
+            ).mode,
+        )
+        assertEquals(
+            UnifiedPresetSkipReason.POSTFX_CONSTRAINED_TIER,
+            resolvePostFxBlockReason(
+                renderBackendStatus = gles2Status,
+                deviceTier = DeviceTier.CONSTRAINED,
+                effectiveBatterySaver = false,
+                thermalProtectionActive = false,
+                thermalPreThrottle = false,
+            ),
+        )
+        assertEquals(
+            PhototoolsCapabilityMode.CONSTRAINED_TIER,
+            resolvePhototoolsBackendCapability(
+                status = gles2Status,
+                batterySaverEnabled = false,
+                thermalProtectionActive = false,
+                deviceTier = DeviceTier.CONSTRAINED,
+                thermalPreThrottle = false,
+            ).mode,
+        )
+        assertEquals(
+            UnifiedPresetSkipReason.POSTFX_GLES2_UNSUPPORTED,
+            resolvePostFxBlockReason(
+                renderBackendStatus = gles2Status,
+                deviceTier = DeviceTier.STANDARD,
+                effectiveBatterySaver = false,
+                thermalProtectionActive = false,
+                thermalPreThrottle = false,
+            ),
+        )
+        assertEquals(
+            PhototoolsCapabilityMode.GLES2_DIRECT,
+            resolvePhototoolsBackendCapability(
+                status = gles2Status,
+                batterySaverEnabled = false,
+                thermalProtectionActive = false,
+                deviceTier = DeviceTier.STANDARD,
+                thermalPreThrottle = false,
+            ).mode,
+        )
+
         // Verify PhototoolsDrawer observes both flows, renders capability chip, disables offscreen-only controls,
         // and keeps backdrop, avatar isolation, and weather interactive.
         val drawerSrc = readAppSource("src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsDrawer.kt") + "\n" +
@@ -635,8 +812,12 @@ class GlesPostProcessWeatherParityTest {
         assertTrue(drawerSrc.contains("R.string.phototools_backend_gles_full"))
         assertTrue(drawerSrc.contains("R.string.phototools_backend_gles2_direct"))
         assertTrue(drawerSrc.contains("R.string.phototools_backend_battery_saver"))
+        assertTrue(drawerSrc.contains("R.string.phototools_backend_thermal_pre_throttle"))
+        assertTrue(drawerSrc.contains("R.string.phototools_backend_constrained_tier"))
         assertTrue(drawerSrc.contains("R.string.phototools_offscreen_disabled_es2"))
         assertTrue(drawerSrc.contains("R.string.phototools_offscreen_disabled_battery_saver"))
+        assertTrue(drawerSrc.contains("R.string.phototools_offscreen_disabled_thermal_pre_throttle"))
+        assertTrue(drawerSrc.contains("R.string.phototools_offscreen_disabled_constrained"))
         assertTrue(drawerSrc.contains("R.string.phototools_dof_summary"))
         assertFalse(
             "PhototoolsDrawer must not hardcode Filament-only DoF summary",
@@ -647,8 +828,12 @@ class GlesPostProcessWeatherParityTest {
         assertTrue(stringsXml.contains("name=\"phototools_backend_gles_full\""))
         assertTrue(stringsXml.contains("name=\"phototools_backend_gles2_direct\""))
         assertTrue(stringsXml.contains("name=\"phototools_backend_battery_saver\""))
+        assertTrue(stringsXml.contains("name=\"phototools_backend_thermal_pre_throttle\""))
+        assertTrue(stringsXml.contains("name=\"phototools_backend_constrained_tier\""))
         assertTrue(stringsXml.contains("name=\"phototools_offscreen_disabled_es2\""))
         assertTrue(stringsXml.contains("name=\"phototools_offscreen_disabled_battery_saver\""))
+        assertTrue(stringsXml.contains("name=\"phototools_offscreen_disabled_thermal_pre_throttle\""))
+        assertTrue(stringsXml.contains("name=\"phototools_offscreen_disabled_constrained\""))
         assertTrue(stringsXml.contains("name=\"phototools_dof_summary\""))
     }
 

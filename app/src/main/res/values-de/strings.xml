@@ -1148,10 +1148,12 @@
     <string name="phototools_action_upload_sl">Upload auf SL</string>
     <string name="phototools_action_uploading">Hochladen…</string>
     <string name="phototools_backend_battery_saver">%1$s · Batteriesparer</string>
+    <string name="phototools_backend_constrained_tier">%1$s · Eingeschränkte Stufe</string>
     <string name="phototools_backend_filament_full">Filament · Volle Parität</string>
     <string name="phototools_backend_gles2_direct">%1$s: Direktmodus</string>
     <string name="phototools_backend_gles_full">%1$s · Volle Parität</string>
     <string name="phototools_backend_thermal_limit">%1$s · Thermisches Limit</string>
+    <string name="phototools_backend_thermal_pre_throttle">%1$s · Thermische Vorbegrenzung</string>
     <string name="phototools_camera_rail_clear">Leeren</string>
     <string name="phototools_camera_rail_delete">Kamerafahrt löschen</string>
     <string name="phototools_camera_rail_direction_ccw">Gegen UZ</string>
@@ -1203,8 +1205,10 @@
     <string name="phototools_mode_turnaround">Rundumaufnahme</string>
     <string name="phototools_mode_video">Videomodus</string>
     <string name="phototools_offscreen_disabled_battery_saver">Farbgrading und Bokeh werden angehalten, während Battery Saver aktiviert ist. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
+    <string name="phototools_offscreen_disabled_constrained">Farbgrading, Tiefenschärfe und Vignette sind auf eingeschränkten Geräten pausiert. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_offscreen_disabled_es2">Farbgrading und Bokeh erfordern OpenGL ES 3.0+. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_offscreen_disabled_thermal">Farbgrading und Bokeh sind pausiert, solange der Überhitzungsschutz aktiv ist. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
+    <string name="phototools_offscreen_disabled_thermal_pre_throttle">Farbgrading, Tiefenschärfe und Vignette sind während der thermischen Vorbegrenzung pausiert. Studio-Hintergründe, Avatar-Isolation und dynamisches Wetter bleiben aktiv.</string>
     <string name="phototools_show_hud_label">HUDs anzeigen</string>
     <string name="phototools_show_hud_summary">Getragene 3D-HUD-Anhänge in Schnappschüssen einschließen</string>
     <string name="phototools_show_ui_label">Benutzeroberfläche anzeigen</string>
