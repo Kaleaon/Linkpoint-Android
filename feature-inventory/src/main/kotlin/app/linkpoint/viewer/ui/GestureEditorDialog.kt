@@ -1014,10 +1014,9 @@ fun GestureEditorDialogContent(
                             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
+                        ThemedFlowActionRow(
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                            itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
                             ThemedSectionTitle(
                                 title = stringResource(

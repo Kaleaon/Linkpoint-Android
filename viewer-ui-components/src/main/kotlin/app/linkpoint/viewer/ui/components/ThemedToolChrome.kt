@@ -381,7 +381,11 @@ fun ThemedToolPanel(
     )
     val porcelainOwnsFill = decorationKind == ChromeSurfaceDecorationKind.AQUA_PORCELAIN &&
         effectiveContainerColor != Color.Transparent
-    val baseSurfaceModifier = modifier.semantics { paneTitle = title }
+    val baseSurfaceModifier = if (embeddedInSheet || effectiveEmbeddedInFloater) {
+        modifier
+    } else {
+        modifier.semantics { paneTitle = title }
+    }
     // On unconstrained flat postures (fillWindowWhenUnconstrained = false),
     // HingeSafeModalFrame applies [baseSurfaceModifier] to its outermost Box so
     // parent-data modifiers (Row/Column weight, align) remain visible to the

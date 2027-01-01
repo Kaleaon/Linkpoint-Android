@@ -110,6 +110,45 @@ def _terminate_children(children: dict[str, tuple[subprocess.Popen[bytes], objec
     children.clear()
 
 
+def _capture_tombstones(
+    adb_bin: str,
+    serial: str,
+    output_dir: Path,
+    timeout_seconds: float = 10.0,
+) -> bool:
+    """Best-effort snapshot of Android native tombstones while the emulator is still online."""
+    sections: list[str] = []
+    queries = (
+        ("ls /data/tombstones", [adb_bin, "-s", serial, "shell", "ls", "-la", "/data/tombstones"]),
+        (
+            "dumpsys dropbox SYSTEM_TOMBSTONE",
+            [adb_bin, "-s", serial, "shell", "dumpsys", "dropbox", "--print", "SYSTEM_TOMBSTONE"],
+        ),
+    )
+    for label, cmd in queries:
+        try:
+            proc = subprocess.run(
+                cmd,
+                capture_output=True,
+                text=True,
+                timeout=timeout_seconds,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            continue
+        body = (proc.stdout or "").strip()
+        err = (proc.stderr or "").strip()
+        if body or err:
+            header = f"=== {label} (rc={proc.returncode}) ==="
+            content = "\n".join(part for part in (header, body, err) if part)
+            sections.append(content)
+    if not sections:
+        return False
+    tombstones_path = output_dir / "tombstones.txt"
+    tombstones_path.write_text("\n\n".join(sections) + "\n", encoding="utf-8")
+    return True
+
+
 def capture_loop(
     *,
     adb_bin: str,
@@ -118,6 +157,7 @@ def capture_loop(
     poll_interval_seconds: float = DEFAULT_POLL_INTERVAL_SECONDS,
     preferred_prefix: str = "emulator-",
     max_duration_seconds: float | None = None,
+    capture_tombstones: bool = False,
 ) -> int:
     """Watch for an online device and stream each requested logcat buffer until signalled."""
     output_dir.mkdir(parents=True, exist_ok=True)
@@ -133,6 +173,8 @@ def capture_loop(
     active_serial: str | None = None
     children: dict[str, tuple[subprocess.Popen[bytes], object]] = {}
     started_at = time.monotonic()
+    last_crash_size = 0
+    crash_log_path = output_dir / "logcat-crash.txt"
 
     try:
         while not stop_requested:
@@ -183,8 +225,19 @@ def capture_loop(
                     except OSError:
                         pass
 
+            if capture_tombstones and active_serial is not None:
+                try:
+                    crash_size = crash_log_path.stat().st_size if crash_log_path.is_file() else 0
+                except OSError:
+                    crash_size = last_crash_size
+                if crash_size > last_crash_size:
+                    last_crash_size = crash_size
+                    _capture_tombstones(adb_bin, active_serial, output_dir)
+
             time.sleep(poll_interval_seconds)
     finally:
+        if capture_tombstones and active_serial is not None:
+            _capture_tombstones(adb_bin, active_serial, output_dir)
         _terminate_children(children)
         signal.signal(signal.SIGTERM, previous_sigterm)
         signal.signal(signal.SIGINT, previous_sigint)
@@ -223,6 +276,11 @@ def main(argv: Sequence[str] | None = None) -> int:
         default=None,
         help="Optional maximum runtime in seconds before exiting cleanly.",
     )
+    parser.add_argument(
+        "--capture-tombstones",
+        action="store_true",
+        help="Also snapshot available native tombstone output (dropbox SYSTEM_TOMBSTONE / /data/tombstones) into tombstones.txt.",
+    )
     args = parser.parse_args(argv)
 
     buffers = tuple(b.strip() for b in args.buffers.split(",") if b.strip())
@@ -247,6 +305,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         buffers=buffers,
         poll_interval_seconds=max(0.05, args.poll_interval),
         max_duration_seconds=args.max_duration_seconds,
+        capture_tombstones=args.capture_tombstones,
     )
 
 

@@ -16,6 +16,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.benchmark.CanonicalWorkloadTier
 import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.login.Grid
@@ -211,7 +212,12 @@ class MultiTeleportPssSoakInstrumentationTest {
     fun simulatedLeakAndBypassedTrimFailEvaluatorsOnDevice() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val profile = MemoryBudgetProfile.forAndroidContext(context)
-        val ceiling = MemorySoakBudgetCeiling.fromProfile(profile, warmupCycles = 2)
+        val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
+        val ceiling = MemorySoakBudgetCeiling.fromProfile(
+            profile = profile,
+            warmupCycles = 2,
+            isSoftwareEmulator = isSoftwareEmulator,
+        )
 
         // Simulated leak: +16 MB retained every teleport across 10+ cycles.
         val leakingSamples = List(12) { idx ->
@@ -266,11 +272,13 @@ class MultiTeleportPssSoakInstrumentationTest {
         val leakedNativeBuffers = ArrayList<ByteBuffer>()
         try {
             val context = ApplicationProvider.getApplicationContext<Context>()
+            val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
             val ceiling = MemorySoakBudgetCeiling.fromProfile(
                 profile = MemoryBudgetProfile.forAndroidContext(context),
                 warmupCycles = WARMUP_CYCLES,
                 maxPostWarmupSlopeKbPerCycle = 1_024.0,
                 maxPostWarmupMedianGrowthKb = 4_096L,
+                isSoftwareEmulator = isSoftwareEmulator,
             )
             val samples = ArrayList<PssMemorySample>()
             val leakChunkBytes = 2 * 1024 * 1024 // 2 MiB direct buffer + GPU texture retained per cycle
@@ -423,8 +431,12 @@ class MultiTeleportPssSoakInstrumentationTest {
                     File(context.filesDir, "soak_reports")
                 }
                 val _ = dir.mkdirs()
-                File(dir, progressFileName)
-                    .appendText("$stage\n", Charsets.UTF_8)
+                val progressFile = File(dir, progressFileName)
+                java.io.FileOutputStream(progressFile, true).use { fos ->
+                    fos.write("$stage\n".toByteArray(Charsets.UTF_8))
+                    fos.flush()
+                    val _ = runCatching { fos.fd.sync() }
+                }
             }
         }
         markStage("start")
@@ -474,7 +486,12 @@ class MultiTeleportPssSoakInstrumentationTest {
             vramBudgetMb = host.prefs.vramBudgetMb,
             deviceTier = app.deviceTier,
         )
-        val ceiling = MemorySoakBudgetCeiling.fromProfile(profile, warmupCycles = WARMUP_CYCLES)
+        val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
+        val ceiling = MemorySoakBudgetCeiling.fromProfile(
+            profile = profile,
+            warmupCycles = WARMUP_CYCLES,
+            isSoftwareEmulator = isSoftwareEmulator,
+        )
         val workloadTierId = if (useRegionCrossing) {
             CanonicalWorkloads.REGION_CROSSING_ID
         } else {
@@ -557,7 +574,6 @@ class MultiTeleportPssSoakInstrumentationTest {
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
                 assertEquals(Lifecycle.State.RESUMED, scenario.state)
-                val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
                 val attachError = AtomicReference<Throwable?>()
                 val surfaceAttached = CountDownLatch(1)
                 val surfaceReady = CountDownLatch(1)
@@ -804,6 +820,15 @@ class MultiTeleportPssSoakInstrumentationTest {
                                 "[$backendName] Expected >= $cycle completed region crossings, got ${crossingResult.completedCrossingCount}",
                                 crossingResult.completedCrossingCount >= cycle,
                             )
+                            markStage("crossing-cycle-$cycle-settled")
+                            if (!useGles) {
+                                // Proactively evict the departed region's textures and meshes from
+                                // Filament before enabling the next neighbour simulator so SwiftShader
+                                // never retains two regions' worth of native allocations simultaneously.
+                                val departedRegion = localGrid.regions[cycle - 1]
+                                filamentRenderer?.evictTextures(departedRegion.primTextureIds)
+                                filamentRenderer?.evictMeshes(departedRegion.meshAssetIds)
+                            }
                         } else {
                             runBlocking {
                                 host.session.teleport(targetName)
@@ -819,6 +844,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                                 logTag = "PssSoakSuite",
                                 baseDeviceTier = app.deviceTier,
                             )
+                            markStage("teleport-cycle-$cycle-settled")
                         }
                         android.util.Log.i(
                             "PssSoakSuite",
@@ -929,12 +955,23 @@ class MultiTeleportPssSoakInstrumentationTest {
                         residency = snapshotResidency(),
                     )
                     val allowSoftwareGlFallback = isSoftwareEmulator
+                    val uiHiddenMinCacheDropFraction = MemorySoakEvaluator.defaultMinCacheDropFraction(
+                        stageName = "TRIM_MEMORY_UI_HIDDEN",
+                        trimTier = uiHiddenTier,
+                    )
+                    val uiHiddenRequireNativeOrGraphicsPssDrop =
+                        MemorySoakEvaluator.requireNativeOrGraphicsPssDropForStage(
+                            stageName = "TRIM_MEMORY_UI_HIDDEN",
+                            isSoftwareEmulator = isSoftwareEmulator,
+                            trimTier = uiHiddenTier,
+                        )
                     val uiHiddenTrimEval = MemorySoakEvaluator.evaluateTrimReclamation(
                         stageName = "TRIM_MEMORY_UI_HIDDEN",
                         preTrimSample = preTrimSample,
                         postTrimSample = postUiHidden,
                         requireCacheResidencyDrop = uiHiddenExpectsCacheDrop,
-                        requireNativeOrGraphicsPssDrop = false,
+                        requireNativeOrGraphicsPssDrop = uiHiddenRequireNativeOrGraphicsPssDrop,
+                        minCacheDropFraction = uiHiddenMinCacheDropFraction,
                         allowSoftwareGlFallback = allowSoftwareGlFallback,
                     )
                     trimEvaluations += uiHiddenTrimEval
@@ -1071,11 +1108,15 @@ class MultiTeleportPssSoakInstrumentationTest {
                     // Stop Choreographer frame submission first so Filament's backend thread
                     // (SwiftShader) can drain any in-flight frame while we disconnect the session,
                     // before WorldRenderer.destroy() calls flushAndWait + engine.destroy().
+                    markStage("teardown-stop-renderers")
                     val stopLatch = CountDownLatch(1)
                     val _ = teardownHandler.post {
                         try {
                             surfaceReadyCallbackRef.getAndSet(null)?.let { (holder, callback) ->
                                 holder.removeCallback(callback)
+                            }
+                            filamentRenderer?.let { renderer ->
+                                surfaceViewRef?.holder?.removeCallback(renderer)
                             }
                             stopActiveRenderersOnMainThread()
                         } finally {
@@ -1083,6 +1124,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         }
                     }
                     val stopped = stopLatch.await(5, TimeUnit.SECONDS)
+                    markStage("teardown-logout")
                     if (host.session.state.value != ConnectionState.DISCONNECTED) {
                         val _ = runCatching { host.logout() }
                         val _ = awaitCondition(timeoutMs = 3_000L) {
@@ -1093,6 +1135,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                     // (before ActivityScenario.close() tears down the window/surface). Wait long
                     // enough for SwiftShader to finish engine.destroy() so ActivityScenario.close()
                     // never races with Filament teardown or hits an Activity destroy ANR.
+                    markStage("teardown-destroy-renderers")
                     val teardownLatch = CountDownLatch(1)
                     val _ = teardownHandler.post {
                         try {
@@ -1101,19 +1144,24 @@ class MultiTeleportPssSoakInstrumentationTest {
                             teardownLatch.countDown()
                         }
                     }
-                    val destroyed = teardownLatch.await(20, TimeUnit.SECONDS)
-                    val teardownElapsedMs = System.currentTimeMillis() - teardownStartMs
-                    Log.i(
-                        LOG_TAG,
-                        "teardown[$backendName]: stopped=$stopped destroyed=$destroyed abandoned=${filamentTeardownAbandoned.get()} elapsedMs=$teardownElapsedMs",
-                    )
+                    var destroyed = teardownLatch.await(20, TimeUnit.SECONDS)
                     if (!destroyed) {
+                        filamentTeardownAbandoned.set(true)
                         val mainThread = android.os.Looper.getMainLooper().thread
                         Log.e(LOG_TAG, "teardown[$backendName]: renderer destroy timed out; main state=${mainThread.state}")
                         for (frame in mainThread.stackTrace.take(24)) {
                             Log.e(LOG_TAG, "teardown[$backendName]:   at $frame")
                         }
+                        // Allow a brief final grace window so an almost-finished engine.destroy()
+                        // does not race ActivityScenario.close().
+                        destroyed = teardownLatch.await(5, TimeUnit.SECONDS)
                     }
+                    val teardownElapsedMs = System.currentTimeMillis() - teardownStartMs
+                    Log.i(
+                        LOG_TAG,
+                        "teardown[$backendName]: stopped=$stopped destroyed=$destroyed abandoned=${filamentTeardownAbandoned.get()} elapsedMs=$teardownElapsedMs",
+                    )
+                    markStage(if (destroyed) "teardown-complete" else "teardown-destroy-timeout")
                     markStage("scenario-close")
                 }
             } finally {
@@ -1143,6 +1191,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                     LOG_TAG,
                     "scenario-close[$backendName]: closed=$closed abandoned=$abandoned elapsedMs=${System.currentTimeMillis() - closeStartMs}",
                 )
+                markStage(if (closed) "scenario-closed" else "scenario-close-timeout")
             }
         } finally {
             if (filamentRenderer != null || glesRenderer != null) {

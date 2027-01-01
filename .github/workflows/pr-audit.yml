@@ -14,11 +14,14 @@ name: PR Conflict & Merge Queue Audit
 #   Fails closed when all three are unset so `GITHUB_TOKEN` never suppresses
 #   required `pull_request` workflows: verifies configured credentials with
 #   non-mutating `--verify-refresh-token`, completes full PR triage and
-#   `GITHUB_STEP_SUMMARY` reporting with a warning, and exits 1 by default on
-#   `schedule` and `workflow_dispatch` runs unless opted out via
-#   `vars.PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=false` (while `pull_request` and
-#   `pull_request_review` remain non-blocking unless explicitly set to `true`,
-#   and manual `workflow_dispatch` with `recover_stalled=true` always fails
+#   `GITHUB_STEP_SUMMARY` reporting with a warning, and defaults to non-blocking
+#   triage-only mode when all three credential slots are `unset`, while enabling
+#   strict `--require-branch-update-token` enforcement automatically on
+#   `schedule` and `workflow_dispatch` when a configured credential is present
+#   or fails verification (`verification-failed`), or on any trigger when
+#   `vars.PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN=true` (with explicit `false`
+#   opting out, `pull_request_review` remaining non-blocking by default, and
+#   manual `workflow_dispatch` with `recover_stalled=true` always failing
 #   closed); schedules
 #   refreshes via two-pass readiness-prioritized recency-fair ordering, bounded
 #   by configurable per-run caps (`vars.PR_AUDIT_MAX_BRANCH_UPDATES`, default 10)
@@ -43,9 +46,6 @@ name: PR Conflict & Merge Queue Audit
 on:
   schedule:
     - cron: '*/30 * * * *'
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
   pull_request_review:
     types: [submitted]
   workflow_dispatch:
@@ -71,10 +71,10 @@ concurrency:
     ${{
       (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.pr_number == '')) && 'pr-audit-sweep' ||
       (github.event_name == 'workflow_dispatch' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && inputs.pr_number != '') && format('pr-audit-pr-{0}', inputs.pr_number) ||
-      ((github.event_name == 'pull_request' || github.event_name == 'pull_request_review') && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository) && format('pr-audit-pr-{0}', github.event.pull_request.number) ||
+      (github.event_name == 'pull_request_review' && !github.event.pull_request.draft && github.event.pull_request.head.repo.full_name == github.repository) && format('pr-audit-pr-{0}', github.event.pull_request.number) ||
       format('pr-audit-noop-{0}', github.run_id)
     }}
-  cancel-in-progress: false
+  cancel-in-progress: ${{ github.event_name == 'pull_request_review' }}
 
 jobs:
   audit-open-prs:
@@ -85,7 +85,7 @@ jobs:
       github.event_name == 'schedule' ||
       (github.event_name == 'workflow_dispatch' &&
        github.ref == format('refs/heads/{0}', github.event.repository.default_branch)) ||
-      ((github.event_name == 'pull_request' || github.event_name == 'pull_request_review') &&
+      (github.event_name == 'pull_request_review' &&
        !github.event.pull_request.draft &&
        github.event.pull_request.head.repo.full_name == github.repository)
     environment: ${{ github.ref == format('refs/heads/{0}', github.event.repository.default_branch) && 'pr-automation' || '' }}
@@ -137,21 +137,29 @@ jobs:
           GITHUB_EVENT_NAME: ${{ github.event_name }}
         run: |
           set -euo pipefail
+          APP_CREDENTIAL_STATUS="${APP_CREDENTIAL_STATUS:-unset}"
+          BRANCH_UPDATE_TOKEN_SLOT_STATUS="${BRANCH_UPDATE_TOKEN_SLOT_STATUS:-unset}"
+          PR_AUTOMATION_TOKEN_SLOT_STATUS="${PR_AUTOMATION_TOKEN_SLOT_STATUS:-unset}"
+          BRANCH_UPDATE_TOKEN_SOURCE="${BRANCH_UPDATE_TOKEN_SOURCE:-unset}"
+
           RAW_REQUIRE_BRANCH_UPDATE_TOKEN="$(printf '%s' "${PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN:-}" | tr '[:upper:]' '[:lower:]' | xargs)"
+          HAS_CONFIGURED_OR_FAILED_CREDENTIAL="false"
+          if [ "${APP_CREDENTIAL_STATUS}" != "unset" ] || \
+             [ "${BRANCH_UPDATE_TOKEN_SLOT_STATUS}" != "unset" ] || \
+             [ "${PR_AUTOMATION_TOKEN_SLOT_STATUS}" != "unset" ]; then
+            HAS_CONFIGURED_OR_FAILED_CREDENTIAL="true"
+          fi
           if [ "${RAW_REQUIRE_BRANCH_UPDATE_TOKEN}" = "false" ]; then
             REQUIRE_BRANCH_UPDATE_TOKEN="false"
           elif [ "${RAW_REQUIRE_BRANCH_UPDATE_TOKEN}" = "true" ]; then
             REQUIRE_BRANCH_UPDATE_TOKEN="true"
-          elif [ "${GITHUB_EVENT_NAME:-}" = "schedule" ] || [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ]; then
+          elif { [ "${GITHUB_EVENT_NAME:-}" = "schedule" ] || [ "${GITHUB_EVENT_NAME:-}" = "workflow_dispatch" ]; } && \
+               [ "${HAS_CONFIGURED_OR_FAILED_CREDENTIAL}" = "true" ]; then
             REQUIRE_BRANCH_UPDATE_TOKEN="true"
           else
             REQUIRE_BRANCH_UPDATE_TOKEN="false"
           fi
 
-          APP_CREDENTIAL_STATUS="${APP_CREDENTIAL_STATUS:-unset}"
-          BRANCH_UPDATE_TOKEN_SLOT_STATUS="${BRANCH_UPDATE_TOKEN_SLOT_STATUS:-unset}"
-          PR_AUTOMATION_TOKEN_SLOT_STATUS="${PR_AUTOMATION_TOKEN_SLOT_STATUS:-unset}"
-          BRANCH_UPDATE_TOKEN_SOURCE="${BRANCH_UPDATE_TOKEN_SOURCE:-unset}"
           export BRANCH_UPDATE_TOKEN
           export BRANCH_UPDATE_TOKEN_SOURCE
 
@@ -164,9 +172,6 @@ jobs:
               fi
               exit 1
             fi
-          fi
-          if [ "${GITHUB_EVENT_NAME:-}" = "pull_request" ]; then
-            MAX_BRANCH_UPDATES="0"
           fi
           ARGS=(
             --repo "${GITHUB_REPOSITORY}"

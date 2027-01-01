@@ -13,8 +13,11 @@ import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.model.RegionInfo
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.FilamentLightSpec
+import app.linkpoint.core.scene.LightSyncGate
 import app.linkpoint.core.scene.MaterialFetcher
 import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.NearbyLightFader
 import app.linkpoint.core.scene.SculptFetcher
 import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.gles.GlesSkipFrameStatsTracker
@@ -22,6 +25,7 @@ import app.linkpoint.viewer.world.gles.GlesWorldRenderer
 import app.linkpoint.viewer.world.gles.updateSceneAndCamera
 import app.linkpoint.viewer.world.shared.FramePacingTelemetry
 import app.linkpoint.viewer.world.shared.NeighborTrimCooldown
+import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SharedFramePacingCoordinator
 import app.linkpoint.viewer.world.shared.SharedRenderResourcePool
 import app.linkpoint.viewer.world.shared.ThrottledPssSampler
@@ -256,32 +260,66 @@ class RegionChangeTelemetryResetTest {
         setField(terrain, "secondaryTrimCooldown", TerrainSecondaryTrimCooldown())
         setField(renderer, "terrain", terrain)
         setField(renderer, "neighborTrimCooldown", NeighborTrimCooldown())
+        setField(renderer, "lightFader", NearbyLightFader())
+        setField(renderer, "lightSyncGate", LightSyncGate())
+        setField(renderer, "lightSpecsScratch", ArrayList<FilamentLightSpec>())
+        setField(renderer, "appliedLightVisibility", HashMap<Long, Float>())
+        setField(renderer, "avatarRevealCoordinator", SharedAvatarRevealCoordinator())
         setField(renderer, "frameTelemetry", frameTelemetry)
         setField(renderer, "skipFrameStats", skipFrameStats)
         setField(renderer, "lastLightRegionHandle", 0L)
         setField(renderer, "forceSync", false)
+
+        val diagnosticsDelegate = WorldRendererDiagnosticsDelegate(renderer)
+        var destroyedEntities = 0
+        var evictedCaches = 0
 
         frameTelemetry.recordSkippedFrame(targetFrameIntervalNanos = 16_666_667L, workNanos = 4_000_000L)
         skipFrameStats.record(Renderer.SkipFrameHint.IDLE)
         skipFrameStats.record(Renderer.SkipFrameHint.DISPLAY_STUFFED)
 
         // Initial login (lastLightRegionHandle == 0L) must not drop startup telemetry.
-        renderer.handleRegionChangeForFrame(regionHandleForFrame = 1001L)
+        assertTrue(
+            diagnosticsDelegate.onRegionChangedBeforeSync(
+                regionHandle = 1001L,
+                destroyPriorRegionEntities = { destroyedEntities++ },
+                evictInactiveCaches = { evictedCaches++ },
+            ),
+        )
+        assertEquals(1001L, renderer.lastLightRegionHandle)
         assertEquals(1, frameTelemetry.snapshot().sampleCount)
         assertEquals(2L, skipFrameStats.totalCount)
+        assertEquals(0, destroyedEntities)
+        assertEquals(0, evictedCaches)
         assertFalse(renderer.forceSync)
 
         // Same region frame must preserve telemetry.
-        renderer.lastLightRegionHandle = 1001L
-        renderer.handleRegionChangeForFrame(regionHandleForFrame = 1001L)
+        assertFalse(
+            diagnosticsDelegate.onRegionChangedBeforeSync(
+                regionHandle = 1001L,
+                destroyPriorRegionEntities = { destroyedEntities++ },
+                evictInactiveCaches = { evictedCaches++ },
+            ),
+        )
         assertEquals(1, frameTelemetry.snapshot().sampleCount)
         assertEquals(2L, skipFrameStats.totalCount)
+        assertEquals(0, destroyedEntities)
+        assertEquals(0, evictedCaches)
         assertFalse(renderer.forceSync)
 
         // Region transition (1001L -> 2002L) resets frame pacing window and skip-frame counters.
-        renderer.handleRegionChangeForFrame(regionHandleForFrame = 2002L)
+        assertTrue(
+            diagnosticsDelegate.onRegionChangedBeforeSync(
+                regionHandle = 2002L,
+                destroyPriorRegionEntities = { destroyedEntities++ },
+                evictInactiveCaches = { evictedCaches++ },
+            ),
+        )
+        assertEquals(2002L, renderer.lastLightRegionHandle)
         assertEquals(0, frameTelemetry.snapshot().sampleCount)
         assertEquals(0L, skipFrameStats.totalCount)
+        assertEquals(1, destroyedEntities)
+        assertEquals(1, evictedCaches)
         assertTrue(renderer.forceSync)
     }
 

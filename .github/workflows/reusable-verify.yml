@@ -2846,6 +2846,20 @@ jobs:
         continue-on-error: ${{ inputs.instrumentation_non_blocking }}
         run: |
           set -euo pipefail
+          diag_dir="app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/diagnostics"
+          mkdir -p "$diag_dir"
+          python3 tools/ci/capture_gmd_logcat_diagnostics.py \
+            --output-dir "$diag_dir" \
+            --buffers crash,events \
+            --capture-tombstones &
+          diag_pid=$!
+          stop_diag() {
+            if kill -0 "$diag_pid" 2>/dev/null; then
+              kill -TERM "$diag_pid" 2>/dev/null || true
+              wait "$diag_pid" 2>/dev/null || true
+            fi
+          }
+          trap stop_diag EXIT
           ./gradlew \
             --init-script tools/ci/gradle-cache-retention.init.gradle.kts \
             :app:pixel6Api34AtdDebugAndroidTest \
@@ -2881,6 +2895,7 @@ jobs:
           path: |
             app/build/outputs/androidTest-results/managedDevice/debug/pixel6Api34Atd/**
             app/build/reports/androidTests/managedDevice/debug/pixel6Api34Atd/**
+            app/build/outputs/managed_device_android_test_additional_output/**/*.txt
           if-no-files-found: ignore
 
       - name: Upload multi-teleport PSS soak and trim summary reports
