@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.defaultMinSize
@@ -835,6 +836,7 @@ internal fun GamepadActionWheelContent(
     onBackOrClose: () -> Unit,
     modifier: Modifier = Modifier,
     horizontalAnchor: HingeSafeOverlayHorizontalAnchor = HingeSafeOverlayHorizontalAnchor.TRAILING,
+    shellOverlayInsets: PaddingValues = LocalShellOverlayInsets.current,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -924,6 +926,7 @@ internal fun GamepadActionWheelContent(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(shellOverlayInsets)
                 .semantics { contentDescription = wheelCd }
                 .testTag("gamepad_action_wheel_overlay"),
             contentAlignment = Alignment.Center,
