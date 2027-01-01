@@ -291,9 +291,9 @@ class StargateTokenContractParityTest {
             val controlRadius: Int,
         )
         val expectedByKey = mapOf(
-            "stargate_atlantis" to ExpectedPaletteChrome(DesktopHeaderStyle.GLASS, DesktopCornerStyle.ROUNDED, 16, 14),
-            "stargate_sg1" to ExpectedPaletteChrome(DesktopHeaderStyle.GEOMETRIC_STEPPED, DesktopCornerStyle.SHARP, 6, 4),
-            "stargate_destiny" to ExpectedPaletteChrome(DesktopHeaderStyle.GEOMETRIC_STEPPED, DesktopCornerStyle.SHARP, 6, 4),
+            "stargate_atlantis" to ExpectedPaletteChrome(DesktopHeaderStyle.STANDARD, DesktopCornerStyle.SHARP, 6, 4),
+            "stargate_sg1" to ExpectedPaletteChrome(DesktopHeaderStyle.STANDARD, DesktopCornerStyle.SHARP, 6, 4),
+            "stargate_destiny" to ExpectedPaletteChrome(DesktopHeaderStyle.STANDARD, DesktopCornerStyle.SHARP, 6, 4),
         )
         for (palette in stargatePalettes) {
             val expected = expectedByKey.getValue(palette.key)

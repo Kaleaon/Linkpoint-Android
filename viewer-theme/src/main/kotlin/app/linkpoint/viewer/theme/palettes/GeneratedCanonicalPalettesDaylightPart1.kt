@@ -51,9 +51,9 @@ internal fun paletteRetroOs(): PaletteDef =
             effects = PaletteEffects(
                 shadows = ShadowEffect(
                     enabled = true,
-                    elevation = 3.0f,
-                    blur = 6.0f,
-                    color = 0x55000000,
+                    elevation = 2.0f,
+                    blur = 0.0f,
+                    color = 0x73000000,
                 ),
                 metallic = MetallicEffect(
                     enabled = false,
@@ -124,12 +124,16 @@ internal fun paletteRetroOs(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF234466,
             onSecondaryContainer = 0xFFE6F0FA,
+            onTertiary = 0xFFFFFFFF,
             tertiaryContainer = 0xFF5A5A5A,
             onTertiaryContainer = 0xFFF0F0F0,
             errorContainer = 0xFF7A0000,
             onErrorContainer = 0xFFFFDAD2,
             surfaceVariant = 0xFFD6D3CE,
             outline = 0xFF4A4A4A,
+            inverseSurface = 0xFF101010,
+            inverseOnSurface = 0xFFC3C7CB,
+            inversePrimary = 0xFF3A6EA5,
         ),
     )
 
@@ -251,12 +255,16 @@ internal fun paletteCassette(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF454A3A,
             onSecondaryContainer = 0xFFE8EBD8,
+            onTertiary = 0xFFFFF6E0,
             tertiaryContainer = 0xFF54401F,
             onTertiaryContainer = 0xFFF5E8CC,
             errorContainer = 0xFF7A1E12,
             onErrorContainer = 0xFFFFDAD2,
             surfaceVariant = 0xFFE0D6BE,
             outline = 0xFF8A7554,
+            inverseSurface = 0xFF2B2118,
+            inverseOnSurface = 0xFFEDE6D6,
+            inversePrimary = 0xFFA48367,
         ),
     )
 
@@ -378,12 +386,16 @@ internal fun paletteBauhaus(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF173F7A,
             onSecondaryContainer = 0xFFD9E8FF,
+            onTertiary = 0xFFFFFFFF,
             tertiaryContainer = 0xFF2E2E2A,
             onTertiaryContainer = 0xFFEDEDE6,
             errorContainer = 0xFF6B1220,
             onErrorContainer = 0xFFFFD9DE,
             surfaceVariant = 0xFFE9E2D0,
             outline = 0xFF6E675A,
+            inverseSurface = 0xFF141414,
+            inverseOnSurface = 0xFFFAF6EC,
+            inversePrimary = 0xFFBD636A,
         ),
     )
 
@@ -505,12 +517,16 @@ internal fun paletteMidcentury(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF8A6A1F,
             onSecondaryContainer = 0xFFFFF3D0,
+            onTertiary = 0xFFFFF8E6,
             tertiaryContainer = 0xFF5C4522,
             onTertiaryContainer = 0xFFF5EAD0,
             errorContainer = 0xFF7C2A18,
             onErrorContainer = 0xFFFFDAD0,
             surfaceVariant = 0xFFE7DCC4,
             outline = 0xFF8A7C62,
+            inverseSurface = 0xFF2E2A24,
+            inverseOnSurface = 0xFFF7F1E3,
+            inversePrimary = 0xFF659B96,
         ),
     )
 
@@ -657,12 +673,16 @@ internal fun paletteAero(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFFC6F4CC,
             onSecondaryContainer = 0xFF113D17,
+            onTertiary = 0xFFFFFFFF,
             tertiaryContainer = 0xFFDAEEFF,
             onTertiaryContainer = 0xFF123659,
             errorContainer = 0xFFFFDAD6,
             onErrorContainer = 0xFF410002,
             surfaceVariant = 0xFFDDF1FF,
             outline = 0xFF6189A4,
+            inverseSurface = 0xFF173A52,
+            inverseOnSurface = 0xFFEAF7FF,
+            inversePrimary = 0xFF7CCBFF,
         ),
     )
 
@@ -773,12 +793,16 @@ internal fun palettePaper(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF737373,
             onSecondaryContainer = 0xFFFCFBF9,
+            onTertiary = 0xFFFAF9F6,
             tertiaryContainer = 0xFF828282,
             onTertiaryContainer = 0xFF1C180F,
             errorContainer = 0xFFFFDAD6,
             onErrorContainer = 0xFF410002,
             surfaceVariant = 0xFFEBEAE4,
             outline = 0xFF282828,
+            inverseSurface = 0xFF2C2C2C,
+            inverseOnSurface = 0xFFFAF9F6,
+            inversePrimary = 0xFF9A9A9A,
         ),
     )
 
@@ -895,12 +919,16 @@ internal fun paletteNouveau(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFFCFE4BF,
             onSecondaryContainer = 0xFF24371A,
+            onTertiary = 0xFFFFFFFF,
             tertiaryContainer = 0xFFF1C9AF,
             onTertiaryContainer = 0xFF43210D,
             errorContainer = 0xFFFFDAD6,
             onErrorContainer = 0xFF410002,
             surfaceVariant = 0xFFE7D8C7,
             outline = 0xFF8A7461,
+            inverseSurface = 0xFF372C22,
+            inverseOnSurface = 0xFFFDEDDD,
+            inversePrimary = 0xFFE7C8A8,
         ),
     )
 
@@ -1011,12 +1039,16 @@ internal fun paletteCalm(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFFC4EBDA,
             onSecondaryContainer = 0xFF0E3324,
+            onTertiary = 0xFFFFFFFF,
             tertiaryContainer = 0xFFCFE2EA,
             onTertiaryContainer = 0xFF152E38,
             errorContainer = 0xFFFFDAD6,
             onErrorContainer = 0xFF410002,
             surfaceVariant = 0xFFDCF0E8,
             outline = 0xFF527A70,
+            inverseSurface = 0xFF13332C,
+            inverseOnSurface = 0xFFF2FAF7,
+            inversePrimary = 0xFF7BC7BA,
         ),
     )
 
@@ -1163,11 +1195,15 @@ internal fun paletteSolarpunk(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFFC8E9FF,
             onSecondaryContainer = 0xFF103A57,
+            onTertiary = 0xFFFFFFFF,
             tertiaryContainer = 0xFFFFE8BA,
             onTertiaryContainer = 0xFF5A420F,
             errorContainer = 0xFFFFDAD6,
             onErrorContainer = 0xFF410002,
             surfaceVariant = 0xFFDDF5EE,
             outline = 0xFF668977,
+            inverseSurface = 0xFF1C3A28,
+            inverseOnSurface = 0xFFEAF8EF,
+            inversePrimary = 0xFF6CA985,
         ),
     )

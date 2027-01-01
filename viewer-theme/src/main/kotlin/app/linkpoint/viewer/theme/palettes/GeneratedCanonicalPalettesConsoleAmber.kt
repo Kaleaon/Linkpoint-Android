@@ -124,12 +124,16 @@ internal fun paletteVaulttec(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF1E4470,
             onSecondaryContainer = 0xFFCFE6FF,
+            onTertiary = 0xFF1A1400,
             tertiaryContainer = 0xFF7A5F00,
             onTertiaryContainer = 0xFFFFF3C4,
             errorContainer = 0xFF7A2E14,
             onErrorContainer = 0xFFFFDAD0,
             surfaceVariant = 0xFF16386B,
             outline = 0xFF6E95CE,
+            inverseSurface = 0xFFFFF3C4,
+            inverseOnSurface = 0xFF0A1A33,
+            inversePrimary = 0xFF2E5FA3,
         ),
     )
 
@@ -251,12 +255,16 @@ internal fun paletteLcars(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF220D40,
             onSecondaryContainer = 0xFFF0E6FF,
+            onTertiary = 0xFF170F2E,
             tertiaryContainer = 0xFF5C4332,
             onTertiaryContainer = 0xFFF5ECE2,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF26153A,
             outline = 0xFFA382B8,
+            inverseSurface = 0xFFF0E6FF,
+            inverseOnSurface = 0xFF1A0A30,
+            inversePrimary = 0xFF8A5F28,
         ),
     )
 
@@ -367,12 +375,16 @@ internal fun paletteLcarsBlue(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF5200A3,
             onSecondaryContainer = 0xFFFFFFFF,
+            onTertiary = 0xFF000000,
             tertiaryContainer = 0xFFA66300,
             onTertiaryContainer = 0xFFFFFFFF,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF281E3D,
             outline = 0xFFD5CEE5,
+            inverseSurface = 0xFFF0E6FF,
+            inverseOnSurface = 0xFF000000,
+            inversePrimary = 0xFF3164CA,
         ),
     )
 
@@ -483,12 +495,16 @@ internal fun paletteLcarsTng(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF5F305F,
             onSecondaryContainer = 0xFFFFFFFF,
+            onTertiary = 0xFF000000,
             tertiaryContainer = 0xFF953263,
             onTertiaryContainer = 0xFFFFFFFF,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF1F1F3D,
             outline = 0xFFF6EEF6,
+            inverseSurface = 0xFFFFCC99,
+            inverseOnSurface = 0xFF000000,
+            inversePrimary = 0xFF8A5F28,
         ),
     )
 
@@ -555,10 +571,10 @@ internal fun paletteStargateAtlantis(): PaletteDef =
         desktopAdaptation = DesktopAdaptation(
             windowChrome = DesktopWindowChromeTokens(
                 titleBarHeight = 26.dp,
-                headerStyle = DesktopHeaderStyle.GLASS,
-                cornerStyle = DesktopCornerStyle.ROUNDED,
-                panelRadius = 16.dp,
-                controlRadius = 14.dp,
+                headerStyle = DesktopHeaderStyle.STANDARD,
+                cornerStyle = DesktopCornerStyle.SHARP,
+                panelRadius = 6.dp,
+                controlRadius = 4.dp,
                 borderWidth = 1.dp,
                 shadow = DesktopShadowSpec(
                     enabled = true,
@@ -573,7 +589,7 @@ internal fun paletteStargateAtlantis(): PaletteDef =
                 fontSize = 11.sp,
                 letterSpacingEm = 0.06f,
                 textTransform = DesktopTextTransform.UPPERCASE,
-                dropdownRadius = 14.dp,
+                dropdownRadius = 6.dp,
                 dropdownShadow = DesktopShadowSpec(
                     enabled = true,
                     offsetX = 0.dp,
@@ -584,13 +600,13 @@ internal fun paletteStargateAtlantis(): PaletteDef =
             ),
             taskbar = DesktopTaskbarTokens(
                 height = 40.dp,
-                buttonRadius = 14.dp,
+                buttonRadius = 4.dp,
                 dockAlignment = DesktopDockAlignment.LEFT,
-                quickChatBorderRadius = 14.dp,
+                quickChatBorderRadius = 4.dp,
             ),
             cameraHud = DesktopAdaptationCameraHudTokens(
-                panelRadius = 16.dp,
-                buttonRadius = 14.dp,
+                panelRadius = 6.dp,
+                buttonRadius = 4.dp,
                 shadow = DesktopShadowSpec(
                     enabled = true,
                     offsetX = 0.dp,
@@ -601,7 +617,7 @@ internal fun paletteStargateAtlantis(): PaletteDef =
             ),
             sweep = DesktopSweepTokens(
                 elbowWidth = 30.dp,
-                titleCapRadius = 16.dp,
+                titleCapRadius = 6.dp,
                 accentBand = DesktopAccentBand.PRIMARY,
                 showElbowBar = false,
             ),
@@ -609,12 +625,16 @@ internal fun paletteStargateAtlantis(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF136277,
             onSecondaryContainer = 0xFFFFFFFF,
+            onTertiary = 0xFF0B1B2E,
             tertiaryContainer = 0xFFCCA633,
             onTertiaryContainer = 0xFF0B1B2E,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF133F69,
             outline = 0xFF609ED7,
+            inverseSurface = 0xFFE8EFF7,
+            inverseOnSurface = 0xFF0B1B2E,
+            inversePrimary = 0xFF8A6E3D,
         ),
     )
 
@@ -671,7 +691,7 @@ internal fun paletteStargateSg1(): PaletteDef =
         desktopAdaptation = DesktopAdaptation(
             windowChrome = DesktopWindowChromeTokens(
                 titleBarHeight = 26.dp,
-                headerStyle = DesktopHeaderStyle.GEOMETRIC_STEPPED,
+                headerStyle = DesktopHeaderStyle.STANDARD,
                 cornerStyle = DesktopCornerStyle.SHARP,
                 panelRadius = 6.dp,
                 controlRadius = 4.dp,
@@ -725,12 +745,16 @@ internal fun paletteStargateSg1(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF006D85,
             onSecondaryContainer = 0xFFFFFFFF,
+            onTertiary = 0xFF1A0E04,
             tertiaryContainer = 0xFF8600EB,
             onTertiaryContainer = 0xFFFFFFFF,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF143A52,
             outline = 0xFF4FA1CC,
+            inverseSurface = 0xFFE8F4FF,
+            inverseOnSurface = 0xFF04141C,
+            inversePrimary = 0xFFB07820,
         ),
     )
 
@@ -841,12 +865,16 @@ internal fun paletteObsidianCopper(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF3B3E42,
             onSecondaryContainer = 0xFFF7ECE6,
+            onTertiary = 0xFF0E0C0C,
             tertiaryContainer = 0xFF4E3F2C,
             onTertiaryContainer = 0xFFF7ECE6,
             errorContainer = 0xFF592B2F,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF2B2422,
             outline = 0xFF91847E,
+            inverseSurface = 0xFFF9F0EB,
+            inverseOnSurface = 0xFF0E0C0C,
+            inversePrimary = 0xFF6F3E22,
         ),
     )
 
@@ -957,12 +985,16 @@ internal fun paletteLcarsPicard(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF282E47,
             onSecondaryContainer = 0xFFFFECE0,
+            onTertiary = 0xFF000000,
             tertiaryContainer = 0xFF411E27,
             onTertiaryContainer = 0xFFFFECE0,
             errorContainer = 0xFF592429,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF221933,
             outline = 0xFF9B869D,
+            inverseSurface = 0xFFFFF0E6,
+            inverseOnSurface = 0xFF000000,
+            inversePrimary = 0xFF8C481B,
         ),
     )
 
@@ -1019,7 +1051,7 @@ internal fun paletteStargateDestiny(): PaletteDef =
         desktopAdaptation = DesktopAdaptation(
             windowChrome = DesktopWindowChromeTokens(
                 titleBarHeight = 26.dp,
-                headerStyle = DesktopHeaderStyle.GEOMETRIC_STEPPED,
+                headerStyle = DesktopHeaderStyle.STANDARD,
                 cornerStyle = DesktopCornerStyle.SHARP,
                 panelRadius = 6.dp,
                 controlRadius = 4.dp,
@@ -1073,12 +1105,16 @@ internal fun paletteStargateDestiny(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF284552,
             onSecondaryContainer = 0xFFEDF3FA,
+            onTertiary = 0xFF0A0E14,
             tertiaryContainer = 0xFF44352D,
             onTertiaryContainer = 0xFFEDF3FA,
             errorContainer = 0xFF592929,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF212E3C,
             outline = 0xFF8694A4,
+            inverseSurface = 0xFFF1F5FB,
+            inverseOnSurface = 0xFF0A0E14,
+            inversePrimary = 0xFF6B4F24,
         ),
     )
 
@@ -1200,11 +1236,15 @@ internal fun paletteXmbWave(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF3E3E5F,
             onSecondaryContainer = 0xFFF0F5FF,
+            onTertiary = 0xFF0B1121,
             tertiaryContainer = 0xFF264D4B,
             onTertiaryContainer = 0xFFF0F5FF,
             errorContainer = 0xFF592B31,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF242D50,
             outline = 0xFF8C9CBC,
+            inverseSurface = 0xFFF3F7FF,
+            inverseOnSurface = 0xFF0B1121,
+            inversePrimary = 0xFF1D4D7A,
         ),
     )

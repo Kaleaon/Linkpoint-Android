@@ -2,8 +2,8 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/schemas/android-canonical-tokens.schema.v7.json",
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 7,
-  "sourceCommit": "f7f019c71444fe15ca91740792a5754237d95b08",
-  "contentHash": "sha256:57f32b47b32543dd841eff9c2fd79e4049774369601d0c2a1ceef1b96eafa392",
+  "sourceCommit": "4a4430d3aebebea7f17fdf27ef47d46a77f883b9",
+  "contentHash": "sha256:115b10254e64fffe94cf111109246ced0072001928ff5bed2d47a6599bacc25a",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -420,9 +420,9 @@
           "shadow": {
             "enabled": true,
             "offsetXDp": 0,
-            "offsetYDp": 14,
-            "blurRadiusDp": 36,
-            "color": "#00000080"
+            "offsetYDp": 12,
+            "blurRadiusDp": 32,
+            "color": "#00000099"
           }
         },
         "menuBar": {
@@ -435,8 +435,8 @@
             "enabled": true,
             "offsetXDp": 0,
             "offsetYDp": 12,
-            "blurRadiusDp": 28,
-            "color": "#00000066"
+            "blurRadiusDp": 30,
+            "color": "#00000099"
           }
         },
         "taskbar": {
@@ -453,7 +453,7 @@
             "offsetXDp": 0,
             "offsetYDp": 8,
             "blurRadiusDp": 20,
-            "color": "#0000004D"
+            "color": "#00000080"
           }
         },
         "sweep": {
@@ -515,9 +515,9 @@
           "shadow": {
             "enabled": true,
             "offsetXDp": 0,
-            "offsetYDp": 14,
-            "blurRadiusDp": 36,
-            "color": "#00000080"
+            "offsetYDp": 12,
+            "blurRadiusDp": 32,
+            "color": "#00000099"
           }
         },
         "menuBar": {
@@ -530,8 +530,8 @@
             "enabled": true,
             "offsetXDp": 0,
             "offsetYDp": 12,
-            "blurRadiusDp": 28,
-            "color": "#00000066"
+            "blurRadiusDp": 30,
+            "color": "#00000099"
           }
         },
         "taskbar": {
@@ -548,7 +548,7 @@
             "offsetXDp": 0,
             "offsetYDp": 8,
             "blurRadiusDp": 20,
-            "color": "#0000004D"
+            "color": "#00000080"
           }
         },
         "sweep": {
@@ -1651,7 +1651,7 @@
           "headerStyle": "GEOMETRIC_STEPPED",
           "cornerStyle": "SHARP",
           "panelRadiusDp": 0,
-          "controlRadiusDp": 4,
+          "controlRadiusDp": 0,
           "borderWidthDp": 1,
           "shadow": {
             "enabled": true,
@@ -1666,7 +1666,7 @@
           "fontSizeSp": 11,
           "letterSpacingEm": 0.08,
           "textTransform": "UPPERCASE",
-          "dropdownRadiusDp": 6,
+          "dropdownRadiusDp": 0,
           "dropdownShadow": {
             "enabled": true,
             "offsetXDp": 0,
@@ -1677,13 +1677,13 @@
         },
         "taskbar": {
           "heightDp": 40,
-          "buttonRadiusDp": 4,
+          "buttonRadiusDp": 0,
           "dockAlignment": "LEFT",
-          "quickChatBorderRadiusDp": 4
+          "quickChatBorderRadiusDp": 0
         },
         "cameraHud": {
-          "panelRadiusDp": 6,
-          "buttonRadiusDp": 4,
+          "panelRadiusDp": 0,
+          "buttonRadiusDp": 0,
           "shadow": {
             "enabled": true,
             "offsetXDp": 0,
@@ -1694,7 +1694,7 @@
         },
         "sweep": {
           "elbowWidthDp": 30,
-          "titleCapRadiusDp": 4,
+          "titleCapRadiusDp": 0,
           "accentBand": "PRIMARY",
           "showElbowBar": false
         }
@@ -1898,7 +1898,7 @@
       "canonicalName": "Compact Dock",
       "subtitle": "Ultra-slim spatial dock and rail with tight chrome for maximum world area",
       "navChrome": "COMPACT_DOCK",
-      "sliderTrackStyle": "SHARP",
+      "sliderTrackStyle": "ROUNDED",
       "loginHeaderStyle": "COMPACT_STRIP",
       "previewCardChrome": "STANDARD",
       "cornerSmallDp": 6,
@@ -2525,15 +2525,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#101A1C",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#101A1C",
+          "onSurface": "#D7F5E6",
+          "primary": "#6CFF9A",
+          "onPrimary": "#03240F",
+          "secondary": "#7F8A96",
+          "onSecondary": "#000000",
+          "outline": "#6E8D82"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#99AFA4",
+          "accentHex": "#51BE73",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#2A3644",
         "onSecondaryContainer": "#D8E6F4",
+        "onTertiary": "#0E3021",
         "tertiaryContainer": "#4A7A63",
         "onTertiaryContainer": "#EDF9F3",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#1B2A2D",
-        "outline": "#6E8D82"
+        "outline": "#6E8D82",
+        "inverseSurface": "#D7F5E6",
+        "inverseOnSurface": "#0A1112",
+        "inversePrimary": "#1F7B45"
       }
     },
     {
@@ -2654,15 +2686,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#062613",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#062613",
+          "onSurface": "#A8FFBE",
+          "primary": "#00FF69",
+          "onPrimary": "#02150A",
+          "secondary": "#619476",
+          "onSecondary": "#000000",
+          "outline": "#368F5A"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#79B889",
+          "accentHex": "#00C451",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#0E4524",
         "onSecondaryContainer": "#A8FFBE",
+        "onTertiary": "#04240F",
         "tertiaryContainer": "#1E5C36",
         "onTertiaryContainer": "#D9FFE2",
         "errorContainer": "#7A1E12",
         "onErrorContainer": "#FFDAD2",
         "surfaceVariant": "#0A381C",
-        "outline": "#368F5A"
+        "outline": "#368F5A",
+        "inverseSurface": "#A8FFBE",
+        "inverseOnSurface": "#021207",
+        "inversePrimary": "#14532D"
       }
     },
     {
@@ -2783,15 +2847,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#2A1804",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#2A1804",
+          "onSurface": "#FFD9A0",
+          "primary": "#FFB52E",
+          "onPrimary": "#1F1200",
+          "secondary": "#9A875F",
+          "onSecondary": "#000000",
+          "outline": "#A88235"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#C2A57A",
+          "accentHex": "#DE9E28",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#54400F",
         "onSecondaryContainer": "#FFEFC4",
+        "onTertiary": "#241A00",
         "tertiaryContainer": "#6B4A14",
         "onTertiaryContainer": "#FFE9BE",
         "errorContainer": "#7A2E14",
         "onErrorContainer": "#FFDAD0",
         "surfaceVariant": "#3A2208",
-        "outline": "#A88235"
+        "outline": "#A88235",
+        "inverseSurface": "#FFD9A0",
+        "inverseOnSurface": "#140B02",
+        "inversePrimary": "#7A4D00"
       }
     },
     {
@@ -2912,15 +3008,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#241040",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#241040",
+          "onSurface": "#F5E9FF",
+          "primary": "#FF71CE",
+          "onPrimary": "#2B0A1E",
+          "secondary": "#01CDFE",
+          "onSecondary": "#04222B",
+          "outline": "#8A6BB8"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#AFA7B6",
+          "accentHex": "#FF71CE",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#0B4A63",
         "onSecondaryContainer": "#C9F2FF",
+        "onTertiary": "#1E0533",
         "tertiaryContainer": "#4A2380",
         "onTertiaryContainer": "#EBD9FF",
         "errorContainer": "#7A1225",
         "onErrorContainer": "#FFD9DE",
         "surfaceVariant": "#2E1854",
-        "outline": "#8A6BB8"
+        "outline": "#8A6BB8",
+        "inverseSurface": "#F5E9FF",
+        "inverseOnSurface": "#1A0B2E",
+        "inversePrimary": "#7A1E5C"
       }
     },
     {
@@ -2982,9 +3110,9 @@
         },
         "shadows": {
           "enabled": true,
-          "elevation": 3,
-          "blur": 6,
-          "color": "#00000055"
+          "elevation": 2,
+          "blur": 0,
+          "color": "#00000073"
         }
       },
       "desktopAdaptation": {
@@ -3041,15 +3169,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#101B1A",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#101B1A",
+          "onSurface": "#E4F2F0",
+          "primary": "#7EA6FF",
+          "onPrimary": "#001440",
+          "secondary": "#6BC4BD",
+          "onSecondary": "#042422",
+          "outline": "#628280"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A2ACAA",
+          "accentHex": "#7EA6FF",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#234466",
         "onSecondaryContainer": "#E6F0FA",
+        "onTertiary": "#FFFFFF",
         "tertiaryContainer": "#5A5A5A",
         "onTertiaryContainer": "#F0F0F0",
         "errorContainer": "#7A0000",
         "onErrorContainer": "#FFDAD2",
         "surfaceVariant": "#D6D3CE",
-        "outline": "#4A4A4A"
+        "outline": "#4A4A4A",
+        "inverseSurface": "#101010",
+        "inverseOnSurface": "#C3C7CB",
+        "inversePrimary": "#3A6EA5"
       }
     },
     {
@@ -3170,15 +3330,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#1A1612",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#1A1612",
+          "onSurface": "#ECE2D0",
+          "primary": "#FF9248",
+          "onPrimary": "#331200",
+          "secondary": "#C4BA9B",
+          "onSecondary": "#242014",
+          "outline": "#8A7E66"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#B0A99B",
+          "accentHex": "#F98E46",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#454A3A",
         "onSecondaryContainer": "#E8EBD8",
+        "onTertiary": "#FFF6E0",
         "tertiaryContainer": "#54401F",
         "onTertiaryContainer": "#F5E8CC",
         "errorContainer": "#7A1E12",
         "onErrorContainer": "#FFDAD2",
         "surfaceVariant": "#E0D6BE",
-        "outline": "#8A7554"
+        "outline": "#8A7554",
+        "inverseSurface": "#2B2118",
+        "inverseOnSurface": "#EDE6D6",
+        "inversePrimary": "#A48367"
       }
     },
     {
@@ -3299,15 +3491,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#181614",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#181614",
+          "onSurface": "#F2EDE4",
+          "primary": "#FF6B70",
+          "onPrimary": "#330407",
+          "secondary": "#78A9FF",
+          "onSecondary": "#071E42",
+          "outline": "#8C8479"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#ADA9A3",
+          "accentHex": "#FF6B70",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#173F7A",
         "onSecondaryContainer": "#D9E8FF",
+        "onTertiary": "#FFFFFF",
         "tertiaryContainer": "#2E2E2A",
         "onTertiaryContainer": "#EDEDE6",
         "errorContainer": "#6B1220",
         "onErrorContainer": "#FFD9DE",
         "surfaceVariant": "#E9E2D0",
-        "outline": "#6E675A"
+        "outline": "#6E675A",
+        "inverseSurface": "#141414",
+        "inverseOnSurface": "#FAF6EC",
+        "inversePrimary": "#BD636A"
       }
     },
     {
@@ -3428,15 +3652,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#191612",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#191612",
+          "onSurface": "#EFE7D8",
+          "primary": "#4CC2B7",
+          "onPrimary": "#032623",
+          "secondary": "#E6B85C",
+          "onSecondary": "#2B1E04",
+          "outline": "#877B69"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#AFA99E",
+          "accentHex": "#49BBB0",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#8A6A1F",
         "onSecondaryContainer": "#FFF3D0",
+        "onTertiary": "#FFF8E6",
         "tertiaryContainer": "#5C4522",
         "onTertiaryContainer": "#F5EAD0",
         "errorContainer": "#7C2A18",
         "onErrorContainer": "#FFDAD0",
         "surfaceVariant": "#E7DCC4",
-        "outline": "#8A7C62"
+        "outline": "#8A7C62",
+        "inverseSurface": "#2E2A24",
+        "inverseOnSurface": "#F7F1E3",
+        "inversePrimary": "#659B96"
       }
     },
     {
@@ -3557,15 +3813,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#0F2A52",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#0F2A52",
+          "onSurface": "#FFF3C4",
+          "primary": "#FFD23F",
+          "onPrimary": "#1A1400",
+          "secondary": "#4A90D9",
+          "onSecondary": "#06182E",
+          "outline": "#6E95CE"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#B2AA89",
+          "accentHex": "#CAA632",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#1E4470",
         "onSecondaryContainer": "#CFE6FF",
+        "onTertiary": "#1A1400",
         "tertiaryContainer": "#7A5F00",
         "onTertiaryContainer": "#FFF3C4",
         "errorContainer": "#7A2E14",
         "onErrorContainer": "#FFDAD0",
         "surfaceVariant": "#16386B",
-        "outline": "#6E95CE"
+        "outline": "#6E95CE",
+        "inverseSurface": "#FFF3C4",
+        "inverseOnSurface": "#0A1A33",
+        "inversePrimary": "#2E5FA3"
       }
     },
     {
@@ -3686,15 +3974,38 @@
           "showElbowBar": true
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#191323",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": null,
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#AEA7B7",
+          "accentHex": "#FF7722",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#220D40",
         "onSecondaryContainer": "#F0E6FF",
+        "onTertiary": "#170F2E",
         "tertiaryContainer": "#5C4332",
         "onTertiaryContainer": "#F5ECE2",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#26153A",
-        "outline": "#A382B8"
+        "outline": "#A382B8",
+        "inverseSurface": "#F0E6FF",
+        "inverseOnSurface": "#1A0A30",
+        "inversePrimary": "#8A5F28"
       }
     },
     {
@@ -3804,15 +4115,38 @@
           "showElbowBar": true
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#191326",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": null,
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#AEA7B9",
+          "accentHex": "#5599FF",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#5200A3",
         "onSecondaryContainer": "#FFFFFF",
+        "onTertiary": "#000000",
         "tertiaryContainer": "#A66300",
         "onTertiaryContainer": "#FFFFFF",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#281E3D",
-        "outline": "#D5CEE5"
+        "outline": "#D5CEE5",
+        "inverseSurface": "#F0E6FF",
+        "inverseOnSurface": "#000000",
+        "inversePrimary": "#3164CA"
       }
     },
     {
@@ -3933,15 +4267,38 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#161616",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": null,
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A5AAAF",
+          "accentHex": "#00AEEF",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#232930",
         "onSecondaryContainer": "#E8F0F5",
+        "onTertiary": "#001021",
         "tertiaryContainer": "#2A4A5A",
         "onTertiaryContainer": "#E8F7FF",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#1F1F1F",
-        "outline": "#8897A4"
+        "outline": "#8897A4",
+        "inverseSurface": "#E8F0F5",
+        "inverseOnSurface": "#1A1F24",
+        "inversePrimary": "#0080A0"
       }
     },
     {
@@ -4051,15 +4408,38 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#161616",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": null,
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#AAAAAA",
+          "accentHex": "#EF9509",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#525252",
         "onSecondaryContainer": "#FFFFFF",
+        "onTertiary": "#000000",
         "tertiaryContainer": "#4A4A4A",
         "onTertiaryContainer": "#FFFFFF",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#242424",
-        "outline": "#949494"
+        "outline": "#949494",
+        "inverseSurface": "#FFFFFF",
+        "inverseOnSurface": "#000000",
+        "inversePrimary": "#9F6306"
       }
     },
     {
@@ -4169,15 +4549,38 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#161616",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": null,
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#AAAAAA",
+          "accentHex": "#FF2E93",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#960043",
         "onSecondaryContainer": "#FFFFFF",
+        "onTertiary": "#000000",
         "tertiaryContainer": "#FF0273",
         "onTertiaryContainer": "#000000",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#282828",
-        "outline": "#C0C0C0"
+        "outline": "#C0C0C0",
+        "inverseSurface": "#FFFFFF",
+        "inverseOnSurface": "#000000",
+        "inversePrimary": "#A00040"
       }
     },
     {
@@ -4332,15 +4735,38 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#0F2438",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": "aero-aurora",
+        "derivedDarkTokens": null,
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A2ABB0",
+          "accentHex": "#48B7D4",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#C6F4CC",
         "onSecondaryContainer": "#113D17",
+        "onTertiary": "#FFFFFF",
         "tertiaryContainer": "#DAEEFF",
         "onTertiaryContainer": "#123659",
         "errorContainer": "#FFDAD6",
         "onErrorContainer": "#410002",
         "surfaceVariant": "#DDF1FF",
-        "outline": "#6189A4"
+        "outline": "#6189A4",
+        "inverseSurface": "#173A52",
+        "inverseOnSurface": "#EAF7FF",
+        "inversePrimary": "#7CCBFF"
       }
     },
     {
@@ -4467,15 +4893,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#1A2645",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#1A2645",
+          "onSurface": "#E8E3D8",
+          "primary": "#F5CE4E",
+          "onPrimary": "#0A1630",
+          "secondary": "#84B9F5",
+          "onSecondary": "#0A182E",
+          "outline": "#B4B2AA"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#ADA9A1",
+          "accentHex": "#C6A73F",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#2C5F9E",
         "onSecondaryContainer": "#E3F2FD",
+        "onTertiary": "#1A1610",
         "tertiaryContainer": "#6B5D4F",
         "onTertiaryContainer": "#F5E6D3",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#2A3655",
-        "outline": "#B4B2AA"
+        "outline": "#B4B2AA",
+        "inverseSurface": "#E8E3D8",
+        "inverseOnSurface": "#0A1630",
+        "inversePrimary": "#6D5D28"
       }
     },
     {
@@ -4585,15 +5043,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#161614",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#161614",
+          "onSurface": "#F0F0EB",
+          "primary": "#D6D6CF",
+          "onPrimary": "#141412",
+          "secondary": "#B0B0A8",
+          "onSecondary": "#1A1A18",
+          "outline": "#7A7A73"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#AAAAA6",
+          "accentHex": "#AAAAA4",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#737373",
         "onSecondaryContainer": "#FCFBF9",
+        "onTertiary": "#FAF9F6",
         "tertiaryContainer": "#828282",
         "onTertiaryContainer": "#1C180F",
         "errorContainer": "#FFDAD6",
         "onErrorContainer": "#410002",
         "surfaceVariant": "#EBEAE4",
-        "outline": "#282828"
+        "outline": "#282828",
+        "inverseSurface": "#2C2C2C",
+        "inverseOnSurface": "#FAF9F6",
+        "inversePrimary": "#9A9A9A"
       }
     },
     {
@@ -4720,15 +5210,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#1B150D",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#1B150D",
+          "onSurface": "#FBF0D9",
+          "primary": "#E8BD38",
+          "onPrimary": "#171204",
+          "secondary": "#F7E4B5",
+          "onSecondary": "#1E1608",
+          "outline": "#A89572"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#B1A999",
+          "accentHex": "#CBA531",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#382E1E",
         "onSecondaryContainer": "#F7E4B5",
+        "onTertiary": "#0D1824",
         "tertiaryContainer": "#223040",
         "onTertiaryContainer": "#E8F2FC",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#2B2114",
-        "outline": "#A89572"
+        "outline": "#A89572",
+        "inverseSurface": "#FBF0D9",
+        "inverseOnSurface": "#17120A",
+        "inversePrimary": "#7A5F1D"
       }
     },
     {
@@ -4855,15 +5377,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#111621",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#111621",
+          "onSurface": "#EDF2FF",
+          "primary": "#B25BFF",
+          "onPrimary": "#090A10",
+          "secondary": "#00D1FF",
+          "onSecondary": "#00222B",
+          "outline": "#A0A7B7"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A6AAB3",
+          "accentHex": "#B25BFF",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#005E73",
         "onSecondaryContainer": "#C5F4FF",
+        "onTertiary": "#2C0018",
         "tertiaryContainer": "#7A2454",
         "onTertiaryContainer": "#FFD1EA",
         "errorContainer": "#CC0000",
         "onErrorContainer": "#FFDADA",
         "surfaceVariant": "#1C202B",
-        "outline": "#A0A7B7"
+        "outline": "#A0A7B7",
+        "inverseSurface": "#E7EAF7",
+        "inverseOnSurface": "#090A10",
+        "inversePrimary": "#6D2DA3"
       }
     },
     {
@@ -4984,15 +5538,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#154436",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#154436",
+          "onSurface": "#E8F5E8",
+          "primary": "#D4D4D4",
+          "onPrimary": "#0D3B2E",
+          "secondary": "#50C878",
+          "onSecondary": "#444444",
+          "outline": "#C3CDC8"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A3ACA3",
+          "accentHex": "#AAAAAA",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#2E7D5A",
         "onSecondaryContainer": "#E7F9F1",
+        "onTertiary": "#373737",
         "tertiaryContainer": "#5D7A5A",
         "onTertiaryContainer": "#F6FBF6",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#2A6554",
-        "outline": "#C3CDC8"
+        "outline": "#C3CDC8",
+        "inverseSurface": "#E8F5E8",
+        "inverseOnSurface": "#0D3B2E",
+        "inversePrimary": "#6B6B6B"
       }
     },
     {
@@ -5113,15 +5699,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#15202E",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#15202E",
+          "onSurface": "#E8EEF5",
+          "primary": "#FFBF00",
+          "onPrimary": "#0C1824",
+          "secondary": "#D4A76A",
+          "onSecondary": "#0C1824",
+          "outline": "#747F8B"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A6AAAF",
+          "accentHex": "#D7A100",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#15202E",
         "onSecondaryContainer": "#E8EEF5",
+        "onTertiary": "#0C1824",
         "tertiaryContainer": "#A68254",
         "onTertiaryContainer": "#2D1E0A",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#253447",
-        "outline": "#747F8B"
+        "outline": "#747F8B",
+        "inverseSurface": "#E8EEF5",
+        "inverseOnSurface": "#0C1824",
+        "inversePrimary": "#8A6F00"
       }
     },
     {
@@ -5242,15 +5860,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#161616",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#161616",
+          "onSurface": "#F5F5F5",
+          "primary": "#F37D95",
+          "onPrimary": "#1F1F1F",
+          "secondary": "#BB767E",
+          "onSecondary": "#000000",
+          "outline": "#8A8A8A"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#AAAAAA",
+          "accentHex": "#F37D95",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#141414",
         "onSecondaryContainer": "#F5F5F5",
+        "onTertiary": "#1C080B",
         "tertiaryContainer": "#7D3C45",
         "onTertiaryContainer": "#F5D9DC",
         "errorContainer": "#CC0000",
         "onErrorContainer": "#FFDADA",
         "surfaceVariant": "#2D2D2D",
-        "outline": "#8A8A8A"
+        "outline": "#8A8A8A",
+        "inverseSurface": "#F5F5F5",
+        "inverseOnSurface": "#0A0A0A",
+        "inversePrimary": "#8A0F28"
       }
     },
     {
@@ -5366,15 +6016,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#161A13",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#161A13",
+          "onSurface": "#EDF2E7",
+          "primary": "#D7B284",
+          "onPrimary": "#2A1B0A",
+          "secondary": "#A5C487",
+          "onSecondary": "#14240B",
+          "outline": "#7A876E"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A7ABA3",
+          "accentHex": "#C6A47A",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#CFE4BF",
         "onSecondaryContainer": "#24371A",
+        "onTertiary": "#FFFFFF",
         "tertiaryContainer": "#F1C9AF",
         "onTertiaryContainer": "#43210D",
         "errorContainer": "#FFDAD6",
         "onErrorContainer": "#410002",
         "surfaceVariant": "#E7D8C7",
-        "outline": "#8A7461"
+        "outline": "#8A7461",
+        "inverseSurface": "#372C22",
+        "inverseOnSurface": "#FDEDDD",
+        "inversePrimary": "#E7C8A8"
       }
     },
     {
@@ -5395,7 +6077,7 @@
         "onpri": "#03212A",
         "priC": "#2A6F85",
         "onpriC": "#EEFCFF",
-        "sec": "#8376FF",
+        "sec": "#FF96AE",
         "onsec": "#1A133C",
         "sec2": "#88F6D4",
         "bdg": "#8C7CFF",
@@ -5414,13 +6096,13 @@
         "gnd2": "#0A1224"
       },
       "surfaceTokens": {
-        "surfaceDim": "#0A1224",
-        "surfaceContainerLowest": "#0D172B",
-        "surfaceContainerLow": "#101C33",
-        "surfaceContainer": "#16233E",
-        "surfaceContainerHigh": "#1D2B4A",
-        "surfaceContainerHighest": "#253557",
-        "surfaceBright": "#2E3F64"
+        "surfaceDim": "#071428",
+        "surfaceContainerLowest": "#09162B",
+        "surfaceContainerLow": "#0B182F",
+        "surfaceContainer": "#081E3B",
+        "surfaceContainerHigh": "#042445",
+        "surfaceContainerHighest": "#00294E",
+        "surfaceBright": "#022B50"
       },
       "effects": {
         "metallic": {
@@ -5505,15 +6187,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#0B182F",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#0B182F",
+          "onSurface": "#DDE4F7",
+          "primary": "#6DE8FF",
+          "onPrimary": "#03212A",
+          "secondary": "#FF96AE",
+          "onSecondary": "#1A133C",
+          "outline": "#8F9EBF"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A4AAB8",
+          "accentHex": "#56B7C9",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#4B4299",
         "onSecondaryContainer": "#E3DDFF",
+        "onTertiary": "#053425",
         "tertiaryContainer": "#2A7B63",
         "onTertiaryContainer": "#D5FFEF",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#00294E",
-        "outline": "#8F9EBF"
+        "outline": "#8F9EBF",
+        "inverseSurface": "#E7F0FF",
+        "inverseOnSurface": "#0A1224",
+        "inversePrimary": "#2D8CA8"
       }
     },
     {
@@ -5640,15 +6354,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#2C0B18",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#2C0B18",
+          "onSurface": "#FFF0F4",
+          "primary": "#F0B4BD",
+          "onPrimary": "#240812",
+          "secondary": "#E899AA",
+          "onSecondary": "#240812",
+          "outline": "#BA8896"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#B2A7AA",
+          "accentHex": "#D09CA4",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#3D1222",
         "onSecondaryContainer": "#FFF0F4",
+        "onTertiary": "#260B08",
         "tertiaryContainer": "#4D1D24",
         "onTertiaryContainer": "#FFF0F4",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#401224",
-        "outline": "#BA8896"
+        "outline": "#BA8896",
+        "inverseSurface": "#FFF0F4",
+        "inverseOnSurface": "#1E0710",
+        "inversePrimary": "#8A4A58"
       }
     },
     {
@@ -5758,15 +6504,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#101A18",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#101A18",
+          "onSurface": "#E8F6F2",
+          "primary": "#5CD1BE",
+          "onPrimary": "#042620",
+          "secondary": "#7AD0A8",
+          "onSecondary": "#062619",
+          "outline": "#5D857D"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A2ACA9",
+          "accentHex": "#52BAAA",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#C4EBDA",
         "onSecondaryContainer": "#0E3324",
+        "onTertiary": "#FFFFFF",
         "tertiaryContainer": "#CFE2EA",
         "onTertiaryContainer": "#152E38",
         "errorContainer": "#FFDAD6",
         "onErrorContainer": "#410002",
         "surfaceVariant": "#DCF0E8",
-        "outline": "#527A70"
+        "outline": "#527A70",
+        "inverseSurface": "#13332C",
+        "inverseOnSurface": "#F2FAF7",
+        "inversePrimary": "#7BC7BA"
       }
     },
     {
@@ -5887,15 +6665,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#23201B",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#23201B",
+          "onSurface": "#FAF3E8",
+          "primary": "#FCEAD0",
+          "onPrimary": "#1A1610",
+          "secondary": "#D9B98A",
+          "onSecondary": "#1D160B",
+          "outline": "#A39682"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#AEA9A1",
+          "accentHex": "#B5A895",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#2E281F",
         "onSecondaryContainer": "#FAF3E8",
+        "onTertiary": "#1D160B",
         "tertiaryContainer": "#3A3226",
         "onTertiaryContainer": "#FAF3E8",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#332E26",
-        "outline": "#A39682"
+        "outline": "#A39682",
+        "inverseSurface": "#FAF3E8",
+        "inverseOnSurface": "#171512",
+        "inversePrimary": "#7A6546"
       }
     },
     {
@@ -6016,15 +6826,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#1B102E",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#1B102E",
+          "onSurface": "#F7F4FF",
+          "primary": "#F2EFFA",
+          "onPrimary": "#120924",
+          "secondary": "#B8A3E8",
+          "onSecondary": "#140A29",
+          "outline": "#9D8EC0"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#ABA9B0",
+          "accentHex": "#ABA9B0",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#251442",
         "onSecondaryContainer": "#F7F4FF",
+        "onTertiary": "#0B1B2E",
         "tertiaryContainer": "#1D334D",
         "onTertiaryContainer": "#E8F4FF",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#251442",
-        "outline": "#9D8EC0"
+        "outline": "#9D8EC0",
+        "inverseSurface": "#F7F4FF",
+        "inverseOnSurface": "#0E071B",
+        "inversePrimary": "#5C4D82"
       }
     },
     {
@@ -6145,15 +6987,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#152915",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#152915",
+          "onSurface": "#E8F5E8",
+          "primary": "#DBAA7C",
+          "onPrimary": "#0D1E0D",
+          "secondary": "#749074",
+          "onSecondary": "#000000",
+          "outline": "#7B9A7B"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A3ACA3",
+          "accentHex": "#CFA175",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#152915",
         "onSecondaryContainer": "#E8F5E8",
+        "onTertiary": "#0D1F0D",
         "tertiaryContainer": "#6D7D68",
         "onTertiaryContainer": "#040A04",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#2A4D2A",
-        "outline": "#7B9A7B"
+        "outline": "#7B9A7B",
+        "inverseSurface": "#E8F5E8",
+        "inverseOnSurface": "#0D1F0D",
+        "inversePrimary": "#7A4F28"
       }
     },
     {
@@ -6280,15 +7154,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#4D2B39",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#4D2B39",
+          "onSurface": "#FFF4F0",
+          "primary": "#F2BFA6",
+          "onPrimary": "#2B1410",
+          "secondary": "#F5D0B8",
+          "onSecondary": "#2B1710",
+          "outline": "#D4B4B8"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#B0A8A5",
+          "accentHex": "#CBA18C",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#7A4C58",
         "onSecondaryContainer": "#FFF4F0",
+        "onTertiary": "#2E121E",
         "tertiaryContainer": "#7A485C",
         "onTertiaryContainer": "#FFF4F0",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#613A4A",
-        "outline": "#D4B4B8"
+        "outline": "#D4B4B8",
+        "inverseSurface": "#FFF4F0",
+        "inverseOnSurface": "#3B1E2A",
+        "inversePrimary": "#8A544A"
       }
     },
     {
@@ -6409,15 +7315,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#220D40",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#220D40",
+          "onSurface": "#F0E6FF",
+          "primary": "#CF853B",
+          "onPrimary": "#1A0A30",
+          "secondary": "#9381AE",
+          "onSecondary": "#000000",
+          "outline": "#8C6F99"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#AEA7B9",
+          "accentHex": "#CF853B",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#220D40",
         "onSecondaryContainer": "#F0E6FF",
+        "onTertiary": "#171717",
         "tertiaryContainer": "#775D48",
         "onTertiaryContainer": "#F0E6D9",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#3D1F5C",
-        "outline": "#8C6F99"
+        "outline": "#8C6F99",
+        "inverseSurface": "#F0E6FF",
+        "inverseOnSurface": "#1A0A30",
+        "inversePrimary": "#8A5F28"
       }
     },
     {
@@ -6538,15 +7476,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#211A40",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#211A40",
+          "onSurface": "#F0EBFF",
+          "primary": "#C0C0C0",
+          "onPrimary": "#1A1535",
+          "secondary": "#8C84AA",
+          "onSecondary": "#000000",
+          "outline": "#8A7DA0"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#ABA8B6",
+          "accentHex": "#AAAAAA",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#211A40",
         "onSecondaryContainer": "#F0EBFF",
+        "onTertiary": "#1A1535",
         "tertiaryContainer": "#847AA0",
         "onTertiaryContainer": "#140052",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#3D2F5C",
-        "outline": "#8A7DA0"
+        "outline": "#8A7DA0",
+        "inverseSurface": "#F0EBFF",
+        "inverseOnSurface": "#1A1535",
+        "inversePrimary": "#7A7A7A"
       }
     },
     {
@@ -6667,15 +7637,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#132634",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#132634",
+          "onSurface": "#E6F7FF",
+          "primary": "#00D8FF",
+          "onPrimary": "#0C1821",
+          "secondary": "#6AD4F0",
+          "onSecondary": "#071E26",
+          "outline": "#7E9FB3"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A0ACB1",
+          "accentHex": "#00B9DB",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#163040",
         "onSecondaryContainer": "#E6F7FF",
+        "onTertiary": "#071E26",
         "tertiaryContainer": "#1B3B4D",
         "onTertiaryContainer": "#E6F7FF",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#1D3A4E",
-        "outline": "#7E9FB3"
+        "outline": "#7E9FB3",
+        "inverseSurface": "#E6F7FF",
+        "inverseOnSurface": "#0C1821",
+        "inversePrimary": "#006D87"
       }
     },
     {
@@ -6796,15 +7798,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#293434",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#293434",
+          "onSurface": "#EBF4F4",
+          "primary": "#BFCFD0",
+          "onPrimary": "#141D1D",
+          "secondary": "#A5BEBB",
+          "onSecondary": "#101E1C",
+          "outline": "#94ABA8"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A5ABAB",
+          "accentHex": "#9FACAD",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#273232",
         "onSecondaryContainer": "#EBF4F4",
+        "onTertiary": "#121E1B",
         "tertiaryContainer": "#324440",
         "onTertiaryContainer": "#EBF4F4",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#414F4E",
-        "outline": "#94ABA8"
+        "outline": "#94ABA8",
+        "inverseSurface": "#EBF4F4",
+        "inverseOnSurface": "#1C2424",
+        "inversePrimary": "#4A6160"
       }
     },
     {
@@ -6959,15 +7993,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#0F1A15",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#0F1A15",
+          "onSurface": "#E8F9F1",
+          "primary": "#5CD685",
+          "onPrimary": "#042912",
+          "secondary": "#5CC8FF",
+          "onSecondary": "#002338",
+          "outline": "#5F8A73"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A1ACA7",
+          "accentHex": "#52BE76",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#C8E9FF",
         "onSecondaryContainer": "#103A57",
+        "onTertiary": "#FFFFFF",
         "tertiaryContainer": "#FFE8BA",
         "onTertiaryContainer": "#5A420F",
         "errorContainer": "#FFDAD6",
         "onErrorContainer": "#410002",
         "surfaceVariant": "#DDF5EE",
-        "outline": "#668977"
+        "outline": "#668977",
+        "inverseSurface": "#1C3A28",
+        "inverseOnSurface": "#EAF8EF",
+        "inversePrimary": "#6CA985"
       }
     },
     {
@@ -7088,15 +8154,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#111827",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#111827",
+          "onSurface": "#F9FAFB",
+          "primary": "#38BDF8",
+          "onPrimary": "#030712",
+          "secondary": "#818CF8",
+          "onSecondary": "#030712",
+          "outline": "#6C87AC"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A9AAAA",
+          "accentHex": "#36B5EE",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#081591",
         "onSecondaryContainer": "#FFFFFF",
+        "onTertiary": "#030712",
         "tertiaryContainer": "#BC0B29",
         "onTertiaryContainer": "#FFFFFF",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#1F2937",
-        "outline": "#6C87AC"
+        "outline": "#6C87AC",
+        "inverseSurface": "#F9FAFB",
+        "inverseOnSurface": "#030712",
+        "inversePrimary": "#0369A1"
       }
     },
     {
@@ -7217,15 +8315,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#141722",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#141722",
+          "onSurface": "#F3F4F6",
+          "primary": "#D4AF37",
+          "onPrimary": "#0A0D14",
+          "secondary": "#818CF8",
+          "onSecondary": "#0A0D14",
+          "outline": "#6A83B4"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A9AAAB",
+          "accentHex": "#C9A634",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#081591",
         "onSecondaryContainer": "#FFFFFF",
+        "onTertiary": "#0A0D14",
         "tertiaryContainer": "#0787C0",
         "onTertiaryContainer": "#0A0D14",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#1F293D",
-        "outline": "#6A83B4"
+        "outline": "#6A83B4",
+        "inverseSurface": "#F3F4F6",
+        "inverseOnSurface": "#0A0D14",
+        "inversePrimary": "#856D34"
       }
     },
     {
@@ -7335,15 +8465,38 @@
           "showElbowBar": true
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#161616",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": null,
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#CBA27A",
+          "accentHex": "#F49300",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#5F305F",
         "onSecondaryContainer": "#FFFFFF",
+        "onTertiary": "#000000",
         "tertiaryContainer": "#953263",
         "onTertiaryContainer": "#FFFFFF",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#1F1F3D",
-        "outline": "#F6EEF6"
+        "outline": "#F6EEF6",
+        "inverseSurface": "#FFCC99",
+        "inverseOnSurface": "#000000",
+        "inversePrimary": "#8A5F28"
       }
     },
     {
@@ -7453,15 +8606,38 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#061E24",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": null,
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#99AEAA",
+          "accentHex": "#00BFAA",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#12383D",
         "onSecondaryContainer": "#E0FFF9",
+        "onTertiary": "#001F1C",
         "tertiaryContainer": "#174247",
         "onTertiaryContainer": "#E0FFF9",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#0E333C",
-        "outline": "#6EAFA8"
+        "outline": "#6EAFA8",
+        "inverseSurface": "#E0FFF9",
+        "inverseOnSurface": "#001412",
+        "inversePrimary": "#007367"
       }
     },
     {
@@ -7530,10 +8706,10 @@
       "desktopAdaptation": {
         "windowChrome": {
           "titleBarHeightDp": 26,
-          "headerStyle": "GLASS",
-          "cornerStyle": "ROUNDED",
-          "panelRadiusDp": 16,
-          "controlRadiusDp": 14,
+          "headerStyle": "STANDARD",
+          "cornerStyle": "SHARP",
+          "panelRadiusDp": 6,
+          "controlRadiusDp": 4,
           "borderWidthDp": 1,
           "shadow": {
             "enabled": true,
@@ -7548,7 +8724,7 @@
           "fontSizeSp": 11,
           "letterSpacingEm": 0.06,
           "textTransform": "UPPERCASE",
-          "dropdownRadiusDp": 14,
+          "dropdownRadiusDp": 6,
           "dropdownShadow": {
             "enabled": true,
             "offsetXDp": 0,
@@ -7559,13 +8735,13 @@
         },
         "taskbar": {
           "heightDp": 40,
-          "buttonRadiusDp": 14,
+          "buttonRadiusDp": 4,
           "dockAlignment": "LEFT",
-          "quickChatBorderRadiusDp": 14
+          "quickChatBorderRadiusDp": 4
         },
         "cameraHud": {
-          "panelRadiusDp": 16,
-          "buttonRadiusDp": 14,
+          "panelRadiusDp": 6,
+          "buttonRadiusDp": 4,
           "shadow": {
             "enabled": true,
             "offsetXDp": 0,
@@ -7576,20 +8752,52 @@
         },
         "sweep": {
           "elbowWidthDp": 30,
-          "titleCapRadiusDp": 16,
+          "titleCapRadiusDp": 6,
           "accentBand": "PRIMARY",
           "showElbowBar": false
+        }
+      },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#123356",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#123356",
+          "onSurface": "#E8EFF7",
+          "primary": "#C5A368",
+          "onPrimary": "#0B1B2E",
+          "secondary": "#6FCFE8",
+          "onSecondary": "#001E2B",
+          "outline": "#609ED7"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A5AAB0",
+          "accentHex": "#C5A368",
+          "minTextContrastRatio": 4.5
         }
       },
       "colorScheme": {
         "secondaryContainer": "#136277",
         "onSecondaryContainer": "#FFFFFF",
+        "onTertiary": "#0B1B2E",
         "tertiaryContainer": "#CCA633",
         "onTertiaryContainer": "#0B1B2E",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#133F69",
-        "outline": "#609ED7"
+        "outline": "#609ED7",
+        "inverseSurface": "#E8EFF7",
+        "inverseOnSurface": "#0B1B2E",
+        "inversePrimary": "#8A6E3D"
       }
     },
     {
@@ -7648,7 +8856,7 @@
       "desktopAdaptation": {
         "windowChrome": {
           "titleBarHeightDp": 26,
-          "headerStyle": "GEOMETRIC_STEPPED",
+          "headerStyle": "STANDARD",
           "cornerStyle": "SHARP",
           "panelRadiusDp": 6,
           "controlRadiusDp": 4,
@@ -7699,15 +8907,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#0E2C3E",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#0E2C3E",
+          "onSurface": "#E8F4FF",
+          "primary": "#FFC15A",
+          "onPrimary": "#1A0E04",
+          "secondary": "#4FE0FF",
+          "onSecondary": "#001E2B",
+          "outline": "#4FA1CC"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A2ABB2",
+          "accentHex": "#D4A14B",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#006D85",
         "onSecondaryContainer": "#FFFFFF",
+        "onTertiary": "#1A0E04",
         "tertiaryContainer": "#8600EB",
         "onTertiaryContainer": "#FFFFFF",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#143A52",
-        "outline": "#4FA1CC"
+        "outline": "#4FA1CC",
+        "inverseSurface": "#E8F4FF",
+        "inverseOnSurface": "#04141C",
+        "inversePrimary": "#B07820"
       }
     },
     {
@@ -7817,15 +9057,38 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#17151B",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": "material-design-dark",
+        "derivedDarkTokens": null,
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#ADA8AF",
+          "accentHex": "#B2A1DA",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#CAC7D2",
         "onSecondaryContainer": "#21005D",
+        "onTertiary": "#FFFFFF",
         "tertiaryContainer": "#DBC8CE",
         "onTertiaryContainer": "#21005D",
         "errorContainer": "#FFDAD6",
         "onErrorContainer": "#410002",
         "surfaceVariant": "#E7E0EC",
-        "outline": "#877A93"
+        "outline": "#877A93",
+        "inverseSurface": "#1D1B20",
+        "inverseOnSurface": "#FEF7FF",
+        "inversePrimary": "#EADDFF"
       }
     },
     {
@@ -7935,15 +9198,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#17151B",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#17151B",
+          "onSurface": "#E6E0E9",
+          "primary": "#D0BCFF",
+          "onPrimary": "#381E72",
+          "secondary": "#CCC2DC",
+          "onSecondary": "#332D41",
+          "outline": "#A7A3AE"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#ADA8AF",
+          "accentHex": "#B2A1DA",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#4C3B68",
         "onSecondaryContainer": "#FFFFFF",
+        "onTertiary": "#1F1F1F",
         "tertiaryContainer": "#B8305B",
         "onTertiaryContainer": "#FFFFFF",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#49454F",
-        "outline": "#A7A3AE"
+        "outline": "#A7A3AE",
+        "inverseSurface": "#E6E0E9",
+        "inverseOnSurface": "#141218",
+        "inversePrimary": "#4F378B"
       }
     },
     {
@@ -8063,15 +9358,38 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#161616",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": "liquid-glass-dark",
+        "derivedDarkTokens": null,
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#AAAAAA",
+          "accentHex": "#0091FF",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#AEA9EF",
         "onSecondaryContainer": "#000000",
+        "onTertiary": "#FFFFFF",
         "tertiaryContainer": "#A3F1FF",
         "onTertiaryContainer": "#000000",
         "errorContainer": "#FFDAD6",
         "onErrorContainer": "#410002",
         "surfaceVariant": "#F2F2F7",
-        "outline": "#84848F"
+        "outline": "#84848F",
+        "inverseSurface": "#000000",
+        "inverseOnSurface": "#FFFFFF",
+        "inversePrimary": "#E4EEFE"
       }
     },
     {
@@ -8191,15 +9509,38 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#161616",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": null,
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#AAAAAA",
+          "accentHex": "#0091FF",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#000F94",
         "onSecondaryContainer": "#FFFFFF",
+        "onTertiary": "#000000",
         "tertiaryContainer": "#008B94",
         "onTertiaryContainer": "#000000",
         "errorContainer": "#93000A",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#1C1C1E",
-        "outline": "#6A6A6F"
+        "outline": "#6A6A6F",
+        "inverseSurface": "#FFFFFF",
+        "inverseOnSurface": "#000000",
+        "inversePrimary": "#002C4C"
       }
     },
     {
@@ -8309,15 +9650,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#181327",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#181327",
+          "onSurface": "#ECE6FE",
+          "primary": "#DB77ED",
+          "onPrimary": "#0A0914",
+          "secondary": "#5EE4E8",
+          "onSecondary": "#0A0914",
+          "outline": "#837DA0"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#ACA7B9",
+          "accentHex": "#DB77ED",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#21454F",
         "onSecondaryContainer": "#EDE8FF",
+        "onTertiary": "#0A0914",
         "tertiaryContainer": "#4F2546",
         "onTertiaryContainer": "#EDE8FF",
         "errorContainer": "#592531",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#26213F",
-        "outline": "#837DA0"
+        "outline": "#837DA0",
+        "inverseSurface": "#F1EDFF",
+        "inverseOnSurface": "#0A0914",
+        "inversePrimary": "#53287A"
       }
     },
     {
@@ -8427,15 +9800,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#0D1B12",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#0D1B12",
+          "onSurface": "#E3FCEC",
+          "primary": "#67FF7D",
+          "onPrimary": "#061009",
+          "secondary": "#72E5D4",
+          "onSecondary": "#061009",
+          "outline": "#75917E"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#9DAEA3",
+          "accentHex": "#4DC05E",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#244C42",
         "onSecondaryContainer": "#E3FCEC",
+        "onTertiary": "#061009",
         "tertiaryContainer": "#385320",
         "onTertiaryContainer": "#E3FCEC",
         "errorContainer": "#592932",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#182C1F",
-        "outline": "#75917E"
+        "outline": "#75917E",
+        "inverseSurface": "#E9FDF0",
+        "inverseOnSurface": "#061009",
+        "inversePrimary": "#1B572A"
       }
     },
     {
@@ -8545,15 +9950,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#1A1616",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#1A1616",
+          "onSurface": "#FFEDE3",
+          "primary": "#E59866",
+          "onPrimary": "#0E0C0C",
+          "secondary": "#B3BECD",
+          "onSecondary": "#0E0C0C",
+          "outline": "#91847E"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#B4A7A0",
+          "accentHex": "#E59866",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#3B3E42",
         "onSecondaryContainer": "#F7ECE6",
+        "onTertiary": "#0E0C0C",
         "tertiaryContainer": "#4E3F2C",
         "onTertiaryContainer": "#F7ECE6",
         "errorContainer": "#592B2F",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#2B2422",
-        "outline": "#91847E"
+        "outline": "#91847E",
+        "inverseSurface": "#F9F0EB",
+        "inverseOnSurface": "#0E0C0C",
+        "inversePrimary": "#6F3E22"
       }
     },
     {
@@ -8674,15 +10111,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#111C2B",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#111C2B",
+          "onSurface": "#EAF3FF",
+          "primary": "#5CB7FF",
+          "onPrimary": "#08111E",
+          "secondary": "#B69CFF",
+          "onSecondary": "#08111E",
+          "outline": "#7C8CA5"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A4AAB3",
+          "accentHex": "#59B0F6",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#393A5D",
         "onSecondaryContainer": "#EAF3FF",
+        "onTertiary": "#08111E",
         "tertiaryContainer": "#284D52",
         "onTertiaryContainer": "#EAF3FF",
         "errorContainer": "#592B32",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#1F3048",
-        "outline": "#7C8CA5"
+        "outline": "#7C8CA5",
+        "inverseSurface": "#EEF5FF",
+        "inverseOnSurface": "#08111E",
+        "inversePrimary": "#1E4F7D"
       }
     },
     {
@@ -8792,15 +10261,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#11171F",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#11171F",
+          "onSurface": "#EAF1F8",
+          "primary": "#7AB3FF",
+          "onPrimary": "#062042",
+          "secondary": "#54C7AE",
+          "onSecondary": "#03241C",
+          "outline": "#667C94"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A5AAAF",
+          "accentHex": "#75ACF5",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#CFE2DC",
         "onSecondaryContainer": "#172A3A",
+        "onTertiary": "#FFFFFF",
         "tertiaryContainer": "#D8E2EA",
         "onTertiaryContainer": "#172A3A",
         "errorContainer": "#F3D6D6",
         "onErrorContainer": "#410002",
         "surfaceVariant": "#DEE9F1",
-        "outline": "#728597"
+        "outline": "#728597",
+        "inverseSurface": "#152634",
+        "inverseOnSurface": "#FAFCFF",
+        "inversePrimary": "#3171BE"
       }
     },
     {
@@ -8910,15 +10411,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#1C1510",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#1C1510",
+          "onSurface": "#FAF0E4",
+          "primary": "#F0946E",
+          "onPrimary": "#331104",
+          "secondary": "#7CC49E",
+          "onSecondary": "#082416",
+          "outline": "#917B6B"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#B0A9A0",
+          "accentHex": "#EE936D",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#D5DFD7",
         "onSecondaryContainer": "#2A1F18",
+        "onTertiary": "#FFFFFF",
         "tertiaryContainer": "#E6DED2",
         "onTertiaryContainer": "#2A1F18",
         "errorContainer": "#F3D6D6",
         "onErrorContainer": "#410002",
         "surfaceVariant": "#F4EBD8",
-        "outline": "#8B7E6D"
+        "outline": "#8B7E6D",
+        "inverseSurface": "#261C16",
+        "inverseOnSurface": "#FFFBF2",
+        "inversePrimary": "#A05535"
       }
     },
     {
@@ -9028,15 +10561,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#081726",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#081726",
+          "onSurface": "#D8F5FF",
+          "primary": "#00E0FF",
+          "onPrimary": "#040C14",
+          "secondary": "#5CA8FF",
+          "onSecondary": "#040C14",
+          "outline": "#6E97AE"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#99ADB4",
+          "accentHex": "#00BAD4",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#213856",
         "onSecondaryContainer": "#D8F5FF",
+        "onTertiary": "#040C14",
         "tertiaryContainer": "#1D504D",
         "onTertiaryContainer": "#D8F5FF",
         "errorContainer": "#59272F",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#00273D",
-        "outline": "#6E97AE"
+        "outline": "#6E97AE",
+        "inverseSurface": "#E0F7FF",
+        "inverseOnSurface": "#040C14",
+        "inversePrimary": "#10526B"
       }
     },
     {
@@ -9146,15 +10711,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#121715",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#121715",
+          "onSurface": "#F4FBF0",
+          "primary": "#F2FCF3",
+          "onPrimary": "#060807",
+          "secondary": "#97DDC8",
+          "onSecondary": "#060807",
+          "outline": "#8D9C95"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A6ABA4",
+          "accentHex": "#A5ABA5",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#2F433B",
         "onSecondaryContainer": "#F2FAF5",
+        "onTertiary": "#060807",
         "tertiaryContainer": "#3B423E",
         "onTertiaryContainer": "#F2FAF5",
         "errorContainer": "#59292F",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#0B1300",
-        "outline": "#8D9C95"
+        "outline": "#8D9C95",
+        "inverseSurface": "#F5FBF7",
+        "inverseOnSurface": "#060807",
+        "inversePrimary": "#3D4F47"
       }
     },
     {
@@ -9264,15 +10861,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#19112E",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#19112E",
+          "onSurface": "#F7EBFF",
+          "primary": "#FF4FD8",
+          "onPrimary": "#0B0618",
+          "secondary": "#38F2FF",
+          "onSecondary": "#0B0618",
+          "outline": "#9080AF"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#AFA7B5",
+          "accentHex": "#FF4FD8",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#184859",
         "onSecondaryContainer": "#F7EBFF",
+        "onTertiary": "#0B0618",
         "tertiaryContainer": "#4F3827",
         "onTertiaryContainer": "#F7EBFF",
         "errorContainer": "#59252B",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#251847",
-        "outline": "#9080AF"
+        "outline": "#9080AF",
+        "inverseSurface": "#F9EFFF",
+        "inverseOnSurface": "#0B0618",
+        "inversePrimary": "#751D62"
       }
     },
     {
@@ -9382,15 +11011,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#0B1A24",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#0B1A24",
+          "onSurface": "#E8FAFF",
+          "primary": "#5CEEFF",
+          "onPrimary": "#050D12",
+          "secondary": "#66FFCC",
+          "onSecondary": "#050D12",
+          "outline": "#7797A6"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A0ACAF",
+          "accentHex": "#47B9C6",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#205146",
         "onSecondaryContainer": "#E8FAFF",
+        "onTertiary": "#050D12",
         "tertiaryContainer": "#2A3D54",
         "onTertiaryContainer": "#E8FAFF",
         "errorContainer": "#592730",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#152E3D",
-        "outline": "#7797A6"
+        "outline": "#7797A6",
+        "inverseSurface": "#EDFBFF",
+        "inverseOnSurface": "#050D12",
+        "inversePrimary": "#125466"
       }
     },
     {
@@ -9500,15 +11161,38 @@
           "showElbowBar": true
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#17151E",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": null,
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#B5A79F",
+          "accentHex": "#F09354",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#282E47",
         "onSecondaryContainer": "#FFECE0",
+        "onTertiary": "#000000",
         "tertiaryContainer": "#411E27",
         "onTertiaryContainer": "#FFECE0",
         "errorContainer": "#592429",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#221933",
-        "outline": "#9B869D"
+        "outline": "#9B869D",
+        "inverseSurface": "#FFF0E6",
+        "inverseOnSurface": "#000000",
+        "inversePrimary": "#8C481B"
       }
     },
     {
@@ -9567,7 +11251,7 @@
       "desktopAdaptation": {
         "windowChrome": {
           "titleBarHeightDp": 26,
-          "headerStyle": "GEOMETRIC_STEPPED",
+          "headerStyle": "STANDARD",
           "cornerStyle": "SHARP",
           "panelRadiusDp": 6,
           "controlRadiusDp": 4,
@@ -9618,15 +11302,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#121924",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#121924",
+          "onSurface": "#F4F6FF",
+          "primary": "#EBBB71",
+          "onPrimary": "#0A0E14",
+          "secondary": "#6ED7F4",
+          "onSecondary": "#0A0E14",
+          "outline": "#8694A4"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A8A9B0",
+          "accentHex": "#CDA362",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#284552",
         "onSecondaryContainer": "#EDF3FA",
+        "onTertiary": "#0A0E14",
         "tertiaryContainer": "#44352D",
         "onTertiaryContainer": "#EDF3FA",
         "errorContainer": "#592929",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#212E3C",
-        "outline": "#8694A4"
+        "outline": "#8694A4",
+        "inverseSurface": "#F1F5FB",
+        "inverseOnSurface": "#0A0E14",
+        "inversePrimary": "#6B4F24"
       }
     },
     {
@@ -9736,15 +11452,38 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#062613",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": "pipboy",
+        "derivedDarkTokens": null,
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#79B889",
+          "accentHex": "#00C451",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#CEDEE5",
         "onSecondaryContainer": "#1B2B20",
+        "onTertiary": "#FFFFFF",
         "tertiaryContainer": "#E5DBCB",
         "onTertiaryContainer": "#1B2B20",
         "errorContainer": "#F2D6D8",
         "onErrorContainer": "#410002",
         "surfaceVariant": "#E6E2CE",
-        "outline": "#797D6A"
+        "outline": "#797D6A",
+        "inverseSurface": "#18271D",
+        "inverseOnSurface": "#FCFBF5",
+        "inversePrimary": "#327D53"
       }
     },
     {
@@ -9864,15 +11603,38 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#0B182F",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": "aurora-glass-night",
+        "derivedDarkTokens": null,
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A4AAB8",
+          "accentHex": "#56B7C9",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#CBE2E0",
         "onSecondaryContainer": "#10243B",
+        "onTertiary": "#FFFFFF",
         "tertiaryContainer": "#E6D7EA",
         "onTertiaryContainer": "#10243B",
         "errorContainer": "#F4D7DC",
         "onErrorContainer": "#410002",
         "surfaceVariant": "#E5F1FF",
-        "outline": "#72859A"
+        "outline": "#72859A",
+        "inverseSurface": "#0E2035",
+        "inverseOnSurface": "#FFFFFF",
+        "inversePrimary": "#1068D4"
       }
     },
     {
@@ -9982,15 +11744,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#1A1F29",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#1A1F29",
+          "onSurface": "#E8FFF0",
+          "primary": "#00F160",
+          "onPrimary": "#07140A",
+          "secondary": "#6EC6FF",
+          "onSecondary": "#07121C",
+          "outline": "#8FA1AB"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#9EAEA3",
+          "accentHex": "#00C44E",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#274254",
         "onSecondaryContainer": "#E8FFF0",
+        "onTertiary": "#0B0E12",
         "tertiaryContainer": "#4F4225",
         "onTertiaryContainer": "#E8FFF0",
         "errorContainer": "#592528",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#28303E",
-        "outline": "#8FA1AB"
+        "outline": "#8FA1AB",
+        "inverseSurface": "#EDFFF3",
+        "inverseOnSurface": "#0B0E12",
+        "inversePrimary": "#1A572A"
       }
     },
     {
@@ -10110,15 +11904,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#0F2438",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#0F2438",
+          "onSurface": "#EAF8FF",
+          "primary": "#56DCFF",
+          "onPrimary": "#041420",
+          "secondary": "#6CEB9B",
+          "onSecondary": "#051A0F",
+          "outline": "#83A5BD"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A2ABB0",
+          "accentHex": "#48B7D4",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#235144",
         "onSecondaryContainer": "#EAF8FF",
+        "onTertiary": "#071522",
         "tertiaryContainer": "#4C4A35",
         "onTertiaryContainer": "#EAF8FF",
         "errorContainer": "#59292E",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#193752",
-        "outline": "#83A5BD"
+        "outline": "#83A5BD",
+        "inverseSurface": "#EEF9FF",
+        "inverseOnSurface": "#071522",
+        "inversePrimary": "#135578"
       }
     },
     {
@@ -10239,15 +12065,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#161F3B",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#161F3B",
+          "onSurface": "#E1F8FF",
+          "primary": "#A5DCFF",
+          "onPrimary": "#081426",
+          "secondary": "#C5B8FF",
+          "onSecondary": "#110D26",
+          "outline": "#8C9CBC"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#9CACB1",
+          "accentHex": "#84AFCB",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#3E3E5F",
         "onSecondaryContainer": "#F0F5FF",
+        "onTertiary": "#0B1121",
         "tertiaryContainer": "#264D4B",
         "onTertiaryContainer": "#F0F5FF",
         "errorContainer": "#592B31",
         "onErrorContainer": "#FFDAD6",
         "surfaceVariant": "#242D50",
-        "outline": "#8C9CBC"
+        "outline": "#8C9CBC",
+        "inverseSurface": "#F3F7FF",
+        "inverseOnSurface": "#0B1121",
+        "inversePrimary": "#1D4D7A"
       }
     },
     {
@@ -10357,15 +12215,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#101B1A",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#101B1A",
+          "onSurface": "#E4F2F0",
+          "primary": "#7EA6FF",
+          "onPrimary": "#001440",
+          "secondary": "#6BC4BD",
+          "onSecondary": "#042422",
+          "outline": "#628280"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A2ACAA",
+          "accentHex": "#7EA6FF",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#C7DBDC",
         "onSecondaryContainer": "#0B0E12",
+        "onTertiary": "#FFFFFF",
         "tertiaryContainer": "#E2D6C7",
         "onTertiaryContainer": "#0B0E12",
         "errorContainer": "#F0D5D7",
         "onErrorContainer": "#410002",
         "surfaceVariant": "#C9CFD6",
-        "outline": "#434950"
+        "outline": "#434950",
+        "inverseSurface": "#0A0D10",
+        "inverseOnSurface": "#EAECEF",
+        "inversePrimary": "#435DA5"
       }
     },
     {
@@ -10475,15 +12365,47 @@
           "showElbowBar": false
         }
       },
+      "wearableAdaptation": {
+        "oledCanvas": "#000000",
+        "surfaceElevationBounds": {
+          "minLuminance": 0,
+          "maxLuminance": 0.06,
+          "maxSurfaceHex": "#12171F",
+          "maxElevationDp": 4
+        },
+        "darkCounterpartId": null,
+        "derivedDarkTokens": {
+          "background": "#000000",
+          "surface": "#12171F",
+          "onSurface": "#EBF2FA",
+          "primary": "#6AB2FF",
+          "onPrimary": "#001C3B",
+          "secondary": "#94B3D8",
+          "onSecondary": "#0B1E33",
+          "outline": "#5C718C"
+        },
+        "ambientAod": {
+          "lowBitColorBudget": 4,
+          "maxOnPixelRatio": 0.15,
+          "maxLuminance": 0.45,
+          "textHex": "#A5AAB0",
+          "accentHex": "#68AEF9",
+          "minTextContrastRatio": 4.5
+        }
+      },
       "colorScheme": {
         "secondaryContainer": "#D5DAE0",
         "onSecondaryContainer": "#141B26",
+        "onTertiary": "#FFFFFF",
         "tertiaryContainer": "#CBE0DE",
         "onTertiaryContainer": "#141B26",
         "errorContainer": "#F2D6D9",
         "onErrorContainer": "#410002",
         "surfaceVariant": "#E1EAF8",
-        "outline": "#535F6F"
+        "outline": "#535F6F",
+        "inverseSurface": "#121822",
+        "inverseOnSurface": "#F8FAFD",
+        "inversePrimary": "#1363C4"
       }
     }
   ]

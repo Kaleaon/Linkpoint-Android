@@ -101,9 +101,9 @@ object CanonicalLayoutPacks {
                 shadow = DesktopShadowSpec(
                     enabled = true,
                     offsetX = 0.dp,
-                    offsetY = 14.dp,
-                    blurRadius = 36.dp,
-                    color = Color(0x80000000),
+                    offsetY = 12.dp,
+                    blurRadius = 32.dp,
+                    color = Color(0x99000000),
                 ),
             ),
             menuBar = DesktopMenuBarTokens(
@@ -116,8 +116,8 @@ object CanonicalLayoutPacks {
                     enabled = true,
                     offsetX = 0.dp,
                     offsetY = 12.dp,
-                    blurRadius = 28.dp,
-                    color = Color(0x66000000),
+                    blurRadius = 30.dp,
+                    color = Color(0x99000000),
                 ),
             ),
             taskbar = DesktopTaskbarTokens(
@@ -134,7 +134,7 @@ object CanonicalLayoutPacks {
                     offsetX = 0.dp,
                     offsetY = 8.dp,
                     blurRadius = 20.dp,
-                    color = Color(0x4D000000),
+                    color = Color(0x80000000),
                 ),
             ),
             sweep = DesktopSweepTokens(
@@ -184,9 +184,9 @@ object CanonicalLayoutPacks {
                 shadow = DesktopShadowSpec(
                     enabled = true,
                     offsetX = 0.dp,
-                    offsetY = 14.dp,
-                    blurRadius = 36.dp,
-                    color = Color(0x80000000),
+                    offsetY = 12.dp,
+                    blurRadius = 32.dp,
+                    color = Color(0x99000000),
                 ),
             ),
             menuBar = DesktopMenuBarTokens(
@@ -199,8 +199,8 @@ object CanonicalLayoutPacks {
                     enabled = true,
                     offsetX = 0.dp,
                     offsetY = 12.dp,
-                    blurRadius = 28.dp,
-                    color = Color(0x66000000),
+                    blurRadius = 30.dp,
+                    color = Color(0x99000000),
                 ),
             ),
             taskbar = DesktopTaskbarTokens(
@@ -217,7 +217,7 @@ object CanonicalLayoutPacks {
                     offsetX = 0.dp,
                     offsetY = 8.dp,
                     blurRadius = 20.dp,
-                    color = Color(0x4D000000),
+                    color = Color(0x80000000),
                 ),
             ),
             sweep = DesktopSweepTokens(
@@ -1176,7 +1176,7 @@ object CanonicalLayoutPacks {
                 headerStyle = DesktopHeaderStyle.GEOMETRIC_STEPPED,
                 cornerStyle = DesktopCornerStyle.SHARP,
                 panelRadius = 0.dp,
-                controlRadius = 4.dp,
+                controlRadius = 0.dp,
                 borderWidth = 1.dp,
                 shadow = DesktopShadowSpec(
                     enabled = true,
@@ -1191,7 +1191,7 @@ object CanonicalLayoutPacks {
                 fontSize = 11.sp,
                 letterSpacingEm = 0.08f,
                 textTransform = DesktopTextTransform.UPPERCASE,
-                dropdownRadius = 6.dp,
+                dropdownRadius = 0.dp,
                 dropdownShadow = DesktopShadowSpec(
                     enabled = true,
                     offsetX = 0.dp,
@@ -1202,13 +1202,13 @@ object CanonicalLayoutPacks {
             ),
             taskbar = DesktopTaskbarTokens(
                 height = 40.dp,
-                buttonRadius = 4.dp,
+                buttonRadius = 0.dp,
                 dockAlignment = DesktopDockAlignment.LEFT,
-                quickChatBorderRadius = 4.dp,
+                quickChatBorderRadius = 0.dp,
             ),
             cameraHud = DesktopAdaptationCameraHudTokens(
-                panelRadius = 6.dp,
-                buttonRadius = 4.dp,
+                panelRadius = 0.dp,
+                buttonRadius = 0.dp,
                 shadow = DesktopShadowSpec(
                     enabled = true,
                     offsetX = 0.dp,
@@ -1219,7 +1219,7 @@ object CanonicalLayoutPacks {
             ),
             sweep = DesktopSweepTokens(
                 elbowWidth = 30.dp,
-                titleCapRadius = 4.dp,
+                titleCapRadius = 0.dp,
                 accentBand = DesktopAccentBand.PRIMARY,
                 showElbowBar = false,
             ),

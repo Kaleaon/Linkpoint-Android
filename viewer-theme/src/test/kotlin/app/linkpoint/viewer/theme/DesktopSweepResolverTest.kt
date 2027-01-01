@@ -192,19 +192,24 @@ class DesktopSweepResolverTest {
                     0.dp,
                     look.desktopAdaptation.windowChrome.panelRadius,
                 )
+                assertEquals(
+                    "cyberpunk must align cameraHud.buttonRadius with canonical 0dp corners",
+                    0.dp,
+                    look.desktopAdaptation.cameraHud.buttonRadius,
+                )
             } else {
                 assertTrue(
                     "${pack.key} must preserve non-zero windowChrome.panelRadius",
                     look.desktopAdaptation.windowChrome.panelRadius > 0.dp,
                 )
+                assertTrue(
+                    "${pack.key} must preserve non-zero cameraHud.buttonRadius",
+                    look.desktopAdaptation.cameraHud.buttonRadius > 0.dp,
+                )
             }
-            assertTrue(
-                "${pack.key} must preserve non-zero cameraHud.buttonRadius",
-                look.desktopAdaptation.cameraHud.buttonRadius > 0.dp,
-            )
         }
         assertEquals(
-            cyberpunkChamferShape(4.dp),
+            cyberpunkChamferShape(2.dp),
             LayoutPacks.CYBERPUNK.cameraHudButtonShape(LayoutPacks.CYBERPUNK.desktopAdaptation.cameraHud),
         )
         assertEquals(
