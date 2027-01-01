@@ -784,6 +784,7 @@ private fun LocalChatComposerSection(
                         containerColor = channelBg,
                         contentColor = channelFg,
                         useDefaultBorder = false,
+                        allowBorderlessInBrutalist = false,
                         modifier = Modifier
                             .widthIn(max = 60.dp)
                             .semantics(mergeDescendants = true) {}

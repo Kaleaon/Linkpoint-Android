@@ -2620,7 +2620,7 @@
     <string name="settings_graphics_aa_summary">Smooths bordes de jagged usando FXAA, TAA temporal, o MSAA 4x en Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">TAA y MSAA se detuvo mientras que el guardabosques está activo</string>
     <string name="settings_graphics_aa_summary_constrained">TAA y MSAA 4x están desactivados en dispositivos limitados; Ninguno y FXAA siguen disponibles</string>
-    <string name="settings_graphics_aa_summary_gles">Los modos anti-aliasing requieren el motor Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles">OpenGL ES admite FXAA y 4x MSAA (ES 2.0 admite 4x MSAA); TAA requiere Filament PBR</string>
     <string name="settings_graphics_aa_summary_thermal">TAA y MSAA en pausa mientras la protección térmica está activa</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">En pausa mientras el ahorro de batería está activo para proteger la batería</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">Desactivado en dispositivos limitados mientras los efectos posteriores opcionales están bloqueados</string>
@@ -2640,8 +2640,8 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">La categoría del dispositivo, la protección térmica o el ahorro de batería están desactivando actualmente los mapas PBR secundarios en avatares.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">La escala de resolución dinámica requiere OpenGL ES 3.0+ (no disponible en OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">La iluminación dinámica del cielo basada en imágenes (IBL) requiere OpenGL ES 3.0+ (no disponible en OpenGL ES 2.0)</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 activo · La resolución dinámica, los proyectores puntuales, Sky IBL y el posprocesado requieren ES 3.0+; el antialiasing requiere Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES activo · El antialiasing requiere Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 activo · La resolución dinámica, los proyectores puntuales, Sky IBL, FXAA y el posprocesado requieren ES 3.0+; 4x MSAA sigue disponible</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES activo · FXAA y 4x MSAA disponibles; TAA requiere Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM direccional + sombras de contacto + proyectores puntuales</string>
     <string name="settings_graphics_backend_projectors_summary_gles">Sombras direccionales PCF de mapa único y proyectores puntuales en OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">GPU detectada: %1$s · Activo: %2$s · %3$s</string>

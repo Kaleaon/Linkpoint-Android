@@ -123,7 +123,6 @@ feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt::Sett
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatLogHistorySheet.kt::ChatLogHistorySheet 690
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatVoiceBar.kt::ChatVoiceBar 533
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupNoticeCard.kt::GroupNoticeCard 544
-feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupNotificationRulesSheet.kt::GroupNotificationRulesSheetContent 562
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupsNoticesDigestSubView.kt::GroupsNoticesDigestSubView 646
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/PocketModeCommuterDeck.kt::PocketModeCommuterDeckContent 514
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/PostGroupNoticeDialogContent.kt::PostGroupNoticeDialogContent 571

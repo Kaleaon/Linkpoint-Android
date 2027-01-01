@@ -134,6 +134,7 @@ fun NotificationBellButton(
                     containerColor = if (hasCaution) cs.error else cs.primaryContainer,
                     contentColor = if (hasCaution) cs.onError else cs.onPrimaryContainer,
                     useDefaultBorder = false,
+                    allowBorderlessInBrutalist = false,
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(start = badgeStartPadding, bottom = badgeBottomPadding)
