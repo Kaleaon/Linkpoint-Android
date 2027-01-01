@@ -1848,6 +1848,8 @@
     <string name="world_map_copied_slurl">SLurl copiata: %1$s</string>
     <string name="world_map_destination_invalid">Inserisci un nome di regione valido, Regione/x/y/z o un SLurl</string>
     <string name="world_map_destination_label">Destinazione: %1$s</string>
+    <string name="world_map_double_tap_teleport_summary">Teletrasportati subito quando tocchi due volte una regione online</string>
+    <string name="world_map_double_tap_teleport_title">Doppio tocco sulla mappa del mondo per teletrasportarsi</string>
     <string name="world_map_enter_valid_destination">Inserisci un nome regione valido, Regione/x/y/z o SLurl</string>
     <string name="world_map_find">Trova</string>
     <string name="world_map_friend_dismiss">Chiudi</string>
