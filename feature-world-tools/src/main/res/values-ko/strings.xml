@@ -740,6 +740,7 @@
     <string name="offline_outbox_sync_error_build_fee_approval_required">업로드 요금이 승인된 L$ 한도를 초과합니다. 항목을 편집하여 승인하세요.</string>
     <string name="offline_outbox_sync_error_build_fee_approval_required_quoted">업로드 수수료(L$%1$d)가 승인된 L$ 한도를 초과합니다. 대기 항목을 편집하여 승인하세요.</string>
     <string name="offline_outbox_sync_error_build_file_unavailable">대기 중인 .pfs 빌드 파일을 읽을 수 없습니다.</string>
+    <string name="offline_outbox_sync_error_build_in_place_approval_required">기존 라이브 프림의 제자리 업데이트에는 승인이 필요합니다. 편집을 열어 제자리 업데이트를 허용한 뒤 다시 시도하세요.</string>
     <string name="offline_outbox_sync_error_build_interrupted">빌드 동기화가 중단되었습니다. 프림 중복 없이 재개하려면 다시 시도하세요.</string>
     <string name="offline_outbox_sync_error_build_preflight_blocked">구획 권한, 랜드 임팩트 또는 RLVa가 이 빌드를 차단했습니다.</string>
     <string name="offline_outbox_sync_error_build_region_mismatch">이 대기 빌드의 대상 지역에 있지 않습니다.</string>

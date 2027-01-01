@@ -70,8 +70,6 @@ import app.linkpoint.core.scene.planAssetUploads
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.viewer.LocalGridRuntime
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.data.OfflineOutboxItem
-import app.linkpoint.viewer.data.OfflineOutboxResult
 import app.linkpoint.viewer.data.OfflineOutboxStore
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -104,7 +102,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withContext
 import java.io.FileNotFoundException
-import java.io.FileOutputStream
 import java.io.IOException
 import java.util.UUID
 import app.linkpoint.feature.buildstudio.R as BuildStudioR
@@ -124,7 +121,7 @@ fun RezStudioPlanWizardDialog(
     manifestStore: StudioBuildSyncManifestStore? = null,
     accountScope: String = "",
     outboxStore: OfflineOutboxStore? = null,
-    onQueueOfflineBuild: ((project: PrimforgeProject, writeArchive: (FileOutputStream) -> Unit, uploadBundledAssets: Boolean, approvedUploadFeeLinden: Int?) -> OfflineOutboxResult<OfflineOutboxItem>)? = null,
+    onQueueOfflineBuild: QueueOfflineStudioBuildCallback? = null,
     initialTargetParcelBudget: Int? = null,
     deviceTierDefaults: DeviceTierDefaults? = null,
     oxpBackupTrimEvent: StateFlow<ViewerHost.MemoryTrimEvent>? = null,
@@ -185,7 +182,7 @@ fun RezStudioPlanWizardDialog(
     manifestStore: StudioBuildSyncManifestStore? = null,
     accountScope: String = "",
     outboxStore: OfflineOutboxStore? = null,
-    onQueueOfflineBuild: ((project: PrimforgeProject, writeArchive: (FileOutputStream) -> Unit, uploadBundledAssets: Boolean, approvedUploadFeeLinden: Int?) -> OfflineOutboxResult<OfflineOutboxItem>)? = null,
+    onQueueOfflineBuild: QueueOfflineStudioBuildCallback? = null,
     initialTargetParcelBudget: Int? = null,
     rezObjectTimeoutMs: Long = StudioPlanRezCoordinator.DEFAULT_REZ_OBJECT_TIMEOUT_MS,
     deviceTierDefaults: DeviceTierDefaults? = null,
@@ -599,6 +596,14 @@ fun RezStudioPlanWizardDialog(
         if (project != null && callback != null && !state.isRunning && !state.isLoadingFile && !state.isQueueing) {
             val queuedUploadLocalTextures = state.uploadLocalTextures
             val queuedQuoteTotal = if (state.confirmUploadFee) activeQuoteSummary?.totalUploadPrice else null
+            val queuedAllowInPlaceUpdates = state.confirmInPlaceUpdates
+            val queuedConflictResolution = StudioBuildConflictResolution.PAUSE_ON_CONFLICT
+            val queuedManifestProvenanceToken = resolveQueuedManifestProvenanceToken(
+                effectiveManifestProvenance = effectiveManifestProvenance,
+                verifiedManifest = verifiedManifest,
+                outcome = state.outcome,
+                projectId = project.manifest.projectId,
+            )
             state.queueError = null
             state.isQueueing = true
             scope.launch {
@@ -611,6 +616,9 @@ fun RezStudioPlanWizardDialog(
                         resolvedTierDefaults = resolvedTierDefaults,
                         queuedUploadLocalTextures = queuedUploadLocalTextures,
                         queuedQuoteTotal = queuedQuoteTotal,
+                        queuedConflictResolution = queuedConflictResolution,
+                        queuedManifestProvenanceToken = queuedManifestProvenanceToken,
+                        queuedAllowInPlaceUpdates = queuedAllowInPlaceUpdates,
                         callback = callback,
                         onQueueError = { state.queueError = it },
                         onQueued = { label ->
