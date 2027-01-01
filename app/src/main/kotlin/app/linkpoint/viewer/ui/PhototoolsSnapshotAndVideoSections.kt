@@ -670,6 +670,8 @@ internal fun CustomSnapshotDimensionsRow(
                     cs.surfaceContainerLow
                 },
                 borderColor = if (clamped.lockAspectRatio) cs.primaryContainer else null,
+                bevelRaised = !clamped.lockAspectRatio,
+                enabled = enabled,
                 modifier = Modifier.size(48.dp),
             ) {
                 val contentCs = MaterialTheme.colorScheme
@@ -697,6 +699,7 @@ internal fun CustomSnapshotDimensionsRow(
                 role = ThemedSurfaceRole.TILE,
                 shape = look.chipShape,
                 containerColor = cs.surfaceContainerLow,
+                enabled = enabled,
                 modifier = Modifier.size(48.dp),
             ) {
                 val frostedCs = MaterialTheme.colorScheme

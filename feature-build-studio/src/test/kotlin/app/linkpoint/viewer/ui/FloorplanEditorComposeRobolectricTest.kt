@@ -4,9 +4,11 @@ import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.DpRect
@@ -61,6 +63,8 @@ class FloorplanEditorComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("floorplan_canvas").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floorplan_grid_badge").assertIsDisplayed()
+        val _ = composeRule.onNodeWithText("Grid 0.5m").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("floorplan_tool_draw_wall")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
@@ -308,6 +312,30 @@ class FloorplanEditorComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("floorplan_queue_outbox")
             .performScrollTo()
             .assertIsEnabled()
+    }
+
+    @Test
+    fun floorplanEditorRendersGridBadgeUnderBrutalistLayout() {
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.light },
+                layout = LayoutPacks.BRUTALIST,
+            ) {
+                FloorplanEditorDialog(
+                    mode = FloorplanEditorMode.OFFLINE,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                    onDismiss = {},
+                    onInsertOfflineProject = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("floorplan_canvas").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floorplan_grid_badge")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(1.dp)
+            .assertHeightIsAtLeast(1.dp)
+        val _ = composeRule.onNodeWithText("Grid 0.5m").assertIsDisplayed()
     }
 
     private fun assertSideBySidePanes(leading: DpRect, trailing: DpRect, label: String) {

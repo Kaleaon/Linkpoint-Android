@@ -329,6 +329,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                         selfLocalId = ownLocalId,
                         ownAvatarId = session.selfId,
                     ),
+                    worldDrawDistanceMeters = worldDrawDist,
                 )
             }
             ownerTransformCache.beginFrame()

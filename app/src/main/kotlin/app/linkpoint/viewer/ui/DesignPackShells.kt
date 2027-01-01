@@ -393,6 +393,7 @@ internal fun LiquidGlassShell(
                             labelLineHeight = railLabelLineHeight,
                             overflowFadeColor = cs.surfaceContainerHigh,
                             surfaceTreatment = look.surfaceTreatment,
+                            fillMaxHeight = false,
                         ) {
                             val isCompressed = fitMetrics.compressionPass > 0
                             if (compactPolicy.mergeHeaderIntoRail) {

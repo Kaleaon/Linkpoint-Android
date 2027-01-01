@@ -192,6 +192,35 @@ class HardwareInputUiAudioTest {
     }
 
     @Test
+    fun focusChatFallbackHaltsInputsClearsViewportFocusBeforeDelegatingWithoutDuplicateAudio() {
+        val events = mutableListOf<String>()
+        val focusedInline = focusInlineWorldChatOrFallback(
+            requestFocus = { false },
+            openChatDestination = {
+                dispatchWorldFocusChatFallback(
+                    haltWorldInputs = { events += "halt_inputs" },
+                    clearViewportFocus = { events += "clear_viewport_focus" },
+                    onFocusChat = { events += "on_focus_chat" },
+                )
+            },
+        )
+
+        assertFalse(focusedInline)
+        assertEquals(
+            listOf("halt_inputs", "clear_viewport_focus", "on_focus_chat"),
+            events,
+        )
+        assertNull(
+            "FOCUS_CHAT fallback must remain silent so onOpenDockedPane / shell navigation owns UI audio",
+            resolveDiscreteWorldActionSound(
+                action = WorldAction.FOCUS_CHAT,
+                executed = true,
+                opensDrawer = !focusedInline,
+            ),
+        )
+    }
+
+    @Test
     fun toggleMasterMuteWithUiAudioTogglesFirstAndPlaysToggleOnOnlyWhenUnmuting() {
         var muted = true
         val events = mutableListOf<String>()

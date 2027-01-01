@@ -54,6 +54,7 @@ import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -638,12 +639,9 @@ fun MoreScreen(
 
         val tileShape = look.tileShape
         val sectionShape = look.cardShape
+        val inFrostedBackdropHost = LocalFrostedBackdropHost.current
         val isFrosted = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
-        val hubChrome = resolveMoreHubChromeConfig(
-            layout = layout,
-            look = look,
-            glassEnabled = glassEnabled,
-        )
+        val hubChrome = resolveMoreHubChromeConfig(layout, look, glassEnabled, inFrostedBackdropHost, cs)
         val tileSurfaceColor = hubChrome.tileSurfaceColor
         val sectionSurfaceColor = hubChrome.sectionSurfaceColor
         val cardBorder = hubChrome.sectionCardBorder
@@ -876,7 +874,7 @@ fun MoreScreen(
                                             else -> Modifier
                                         }
                                     ThemedFrostedGlassHost(
-                                        active = isFrosted,
+                                        active = isFrosted && !inFrostedBackdropHost,
                                         cornerRadius = layout.cornerMedium,
                                         glassAlpha = MORE_SECTION_FROSTED_ALPHA,
                                         refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
