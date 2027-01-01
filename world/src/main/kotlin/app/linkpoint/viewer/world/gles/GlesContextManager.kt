@@ -247,7 +247,10 @@ internal object GlesAnisotropyPolicy {
  * [TexturePixelFormat] values to their OpenGL ES linear or hardware sRGB internal format enums.
  *
  * Priority order matches Filament (`GpuTextures.selectCompressionProfile`):
- * 1. `GL_KHR_texture_compression_astc_ldr` (`GL_COMPRESSED_RGBA_ASTC_4x4_KHR`, 1.0 B/px)
+ * 1. `GL_KHR_texture_compression_astc_ldr` (`GL_COMPRESSED_RGBA_ASTC_4x4_KHR`, 1.0 B/px) for
+ *    high-detail avatars, HUDs, and linear/PBR data maps, paired with `ASTC_6X6` (0.44 B/px) for
+ *    standard world diffuse textures and `ASTC_8X8` (0.25 B/px) for distant or pressured world
+ *    diffuse textures when supported by the driver.
  * 2. OpenGL ES 3.0 mandatory `ETC2_RGB8` (0.5 B/px) + `ETC2_EAC_RGBA8` (1.0 B/px)
  * 3. `TextureCompressionProfile.UNCOMPRESSED` (`RGBA8`) fallback on legacy ES 2.0 devices.
  */
@@ -273,17 +276,43 @@ internal object GlesTextureCompressionPolicy {
         extensions: String?,
         compressedFormats: IntArray,
     ): TextureCompressionProfile {
+        val isEs3 = glMajorVersion >= 3
         val hasAstcExt = extensions
             ?.split(' ', '\t', '\n', '\r')
             ?.any { it == EXT_ASTC_LDR } == true
         val hasAstcFmt = compressedFormats.any { it == GL_COMPRESSED_RGBA_ASTC_4x4_KHR }
         if (hasAstcExt || hasAstcFmt) {
+            val worldDiffuse: TexturePixelFormat
+            val pressureDiffuse: TexturePixelFormat
+            if (hasAstcExt) {
+                worldDiffuse = TexturePixelFormat.ASTC_6X6
+                pressureDiffuse = TexturePixelFormat.ASTC_8X8
+            } else {
+                val hasSrgbAstc4x4 = isEs3 && compressedFormats.any { it == GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR }
+                val hasLinearAstc6x6 = compressedFormats.any { it == GL_COMPRESSED_RGBA_ASTC_6x6_KHR }
+                val hasSrgbAstc6x6 = compressedFormats.any { it == GL_COMPRESSED_SRGB8_ALPHA8_ASTC_6x6_KHR }
+                val hasLinearAstc8x8 = compressedFormats.any { it == GL_COMPRESSED_RGBA_ASTC_8x8_KHR }
+                val hasSrgbAstc8x8 = compressedFormats.any { it == GL_COMPRESSED_SRGB8_ALPHA8_ASTC_8x8_KHR }
+                worldDiffuse = if (hasLinearAstc6x6 && (hasSrgbAstc6x6 || !hasSrgbAstc4x4)) {
+                    TexturePixelFormat.ASTC_6X6
+                } else {
+                    TexturePixelFormat.ASTC_4X4
+                }
+                pressureDiffuse = if (hasLinearAstc8x8 && (hasSrgbAstc8x8 || !hasSrgbAstc4x4)) {
+                    TexturePixelFormat.ASTC_8X8
+                } else {
+                    worldDiffuse
+                }
+            }
             return TextureCompressionProfile(
                 opaqueFormat = TexturePixelFormat.ASTC_4X4,
                 alphaFormat = TexturePixelFormat.ASTC_4X4,
+                worldDiffuseOpaqueFormat = worldDiffuse,
+                worldDiffuseAlphaFormat = worldDiffuse,
+                pressureDiffuseOpaqueFormat = pressureDiffuse,
+                pressureDiffuseAlphaFormat = pressureDiffuse,
             )
         }
-        val isEs3 = glMajorVersion >= 3
         val hasEtc2Rgb = isEs3 || compressedFormats.any { it == GL_COMPRESSED_RGB8_ETC2 }
         val hasEtc2Rgba = isEs3 || compressedFormats.any { it == GL_COMPRESSED_RGBA8_ETC2_EAC }
         val opaque = when {
@@ -457,14 +486,17 @@ internal object GlesEglConfigPolicy {
         }
     }
 
-    fun buildConfigCandidates(preferEs3: Boolean): List<ConfigCandidate> {
+    fun buildConfigCandidates(
+        preferEs3: Boolean,
+        allowEs2WindowMsaa: Boolean = false,
+    ): List<ConfigCandidate> {
         val renderableType = if (preferEs3) {
             GlesVersionPolicy.EGL_OPENGL_ES3_BIT_KHR
         } else {
             EGL_OPENGL_ES2_BIT
         }
         val depthCandidates = intArrayOf(24, 16)
-        val sampleCandidates = if (preferEs3) intArrayOf(0) else intArrayOf(4, 2, 0)
+        val sampleCandidates = if (!preferEs3 && allowEs2WindowMsaa) intArrayOf(4, 2, 0) else intArrayOf(0)
         val out = ArrayList<ConfigCandidate>(depthCandidates.size * sampleCandidates.size)
         for (samples in sampleCandidates) {
             for (depthBits in depthCandidates) {
@@ -562,7 +594,7 @@ class GlesContextManager {
      * Initialize EGL display, choose an RGBA8 + Depth24 (fallback Depth16) config, create an
      * OpenGL ES 3.0 context (falling back cleanly to ES 2.0), and bind the persistent 1x1 pbuffer.
      */
-    fun initialize(): Boolean {
+    fun initialize(allowEs2WindowMsaa: Boolean = false): Boolean {
         if (isInitialized) return true
         lastError = null
 
@@ -584,7 +616,7 @@ class GlesContextManager {
         var ctx = chosenConfig?.let { createContext(dpy, it, clientVersion = 3) } ?: EGL14.EGL_NO_CONTEXT
         var activeMajor = 3
         if (ctx == EGL14.EGL_NO_CONTEXT) {
-            chosenConfig = chooseConfig(dpy, preferEs3 = false)
+            chosenConfig = chooseConfig(dpy, preferEs3 = false, allowEs2WindowMsaa = allowEs2WindowMsaa)
             ctx = chosenConfig?.let { createContext(dpy, it, clientVersion = 2) } ?: EGL14.EGL_NO_CONTEXT
             activeMajor = 2
         }
@@ -625,8 +657,11 @@ class GlesContextManager {
     }
 
     /** Attach a [Surface] from [android.view.SurfaceHolder] as the active swap target and return its EGL status. */
-    fun attachWindowSurfaceStatus(surface: Surface): GlesEglStatus = GlesEglErrorPolicy.attachWindowSurface(
-        ensureReady = { (isInitialized || initialize()) && config != null },
+    fun attachWindowSurfaceStatus(
+        surface: Surface,
+        allowEs2WindowMsaa: Boolean = false,
+    ): GlesEglStatus = GlesEglErrorPolicy.attachWindowSurface(
+        ensureReady = { (isInitialized || initialize(allowEs2WindowMsaa = allowEs2WindowMsaa)) && config != null },
         detachCurrent = ::detachWindowSurface,
         createWindowSurface = {
             val cfg = config
@@ -653,7 +688,10 @@ class GlesContextManager {
     )
 
     /** Attach a [Surface] from [android.view.SurfaceHolder] as the active swap target. */
-    fun attachWindowSurface(surface: Surface): Boolean = attachWindowSurfaceStatus(surface) == GlesEglStatus.OK
+    fun attachWindowSurface(
+        surface: Surface,
+        allowEs2WindowMsaa: Boolean = false,
+    ): Boolean = attachWindowSurfaceStatus(surface, allowEs2WindowMsaa = allowEs2WindowMsaa) == GlesEglStatus.OK
 
     /**
      * Release the window [EGLSurface] while keeping the [EGLContext] alive on the 1x1 pbuffer so
@@ -760,8 +798,17 @@ class GlesContextManager {
         swapIntervalState.onDestroyed()
     }
 
-    private fun chooseConfig(dpy: EGLDisplay, preferEs3: Boolean): EGLConfig? {
-        for (candidate in GlesEglConfigPolicy.buildConfigCandidates(preferEs3 = preferEs3)) {
+    private fun chooseConfig(
+        dpy: EGLDisplay,
+        preferEs3: Boolean,
+        allowEs2WindowMsaa: Boolean = false,
+    ): EGLConfig? {
+        for (
+        candidate in GlesEglConfigPolicy.buildConfigCandidates(
+            preferEs3 = preferEs3,
+            allowEs2WindowMsaa = allowEs2WindowMsaa,
+        )
+        ) {
             val configs = arrayOfNulls<EGLConfig>(1)
             val numConfigs = IntArray(1)
             if (EGL14.eglChooseConfig(dpy, candidate.attribs, 0, configs, 0, 1, numConfigs, 0) &&

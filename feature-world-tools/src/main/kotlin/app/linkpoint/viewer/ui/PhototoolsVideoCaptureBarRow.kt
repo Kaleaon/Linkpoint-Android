@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -14,6 +13,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.scene.VideoCaptureMode
@@ -27,6 +27,8 @@ import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -63,33 +65,36 @@ fun PhototoolsVideoCaptureBarRow(
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {
         if (!activeVideoState.isReplayArmed) {
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 4.dp,
-                verticalSpacing = 4.dp,
-            ) {
-                ThemedChip(
-                    selected = videoCaptureMode == VideoCaptureMode.VIDEO,
-                    enabled = modeEditable,
-                    onClick = { onSelectVideoCaptureMode(VideoCaptureMode.VIDEO) },
-                    label = { Text(stringResource(FeatureWorldToolsR.string.phototools_video_mode_video)) },
-                    modifier = Modifier.testTag("phototools_video_mode_video"),
-                )
-                ThemedChip(
-                    selected = videoCaptureMode == VideoCaptureMode.TIMELAPSE,
-                    enabled = modeEditable,
-                    onClick = { onSelectVideoCaptureMode(VideoCaptureMode.TIMELAPSE) },
-                    label = { Text(stringResource(FeatureWorldToolsR.string.phototools_video_mode_timelapse)) },
-                    modifier = Modifier.testTag("phototools_video_mode_timelapse"),
-                )
-                ThemedChip(
-                    selected = videoCaptureMode == VideoCaptureMode.SKY_HYPERLAPSE,
-                    enabled = modeEditable && !envLockedByRlva,
-                    onClick = { if (!envLockedByRlva) onSelectVideoCaptureMode(VideoCaptureMode.SKY_HYPERLAPSE) },
-                    label = { Text(stringResource(FeatureWorldToolsR.string.phototools_video_mode_sky_hyperlapse)) },
-                    modifier = Modifier.testTag("phototools_video_mode_sky_hyperlapse"),
-                )
-            }
+            ThemedSegmentedSelector(
+                options = listOf(
+                    ThemedSegmentedOption(
+                        value = VideoCaptureMode.VIDEO,
+                        label = stringResource(FeatureWorldToolsR.string.phototools_video_mode_video),
+                        enabled = modeEditable,
+                        testTag = "phototools_video_mode_video",
+                    ),
+                    ThemedSegmentedOption(
+                        value = VideoCaptureMode.TIMELAPSE,
+                        label = stringResource(FeatureWorldToolsR.string.phototools_video_mode_timelapse),
+                        enabled = modeEditable,
+                        testTag = "phototools_video_mode_timelapse",
+                    ),
+                    ThemedSegmentedOption(
+                        value = VideoCaptureMode.SKY_HYPERLAPSE,
+                        label = stringResource(FeatureWorldToolsR.string.phototools_video_mode_sky_hyperlapse),
+                        enabled = modeEditable && !envLockedByRlva,
+                        testTag = "phototools_video_mode_sky_hyperlapse",
+                    ),
+                ),
+                selectedValue = videoCaptureMode,
+                onSelect = { mode ->
+                    if (mode != VideoCaptureMode.SKY_HYPERLAPSE || !envLockedByRlva) {
+                        onSelectVideoCaptureMode(mode)
+                    }
+                },
+                role = Role.RadioButton,
+                compact = true,
+            )
         }
         ThemedFlowActionRow(
             horizontalSpacing = 6.dp,

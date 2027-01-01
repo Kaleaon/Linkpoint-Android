@@ -431,6 +431,8 @@
     </plurals>
     <string name="im_merchant_redeliver_action">재전송</string>
     <string name="im_merchant_redeliver_cd">%1$s 재전송</string>
+    <string name="im_merchant_send_item_action">항목 보내기</string>
+    <string name="im_merchant_send_item_cd">%1$s 항목 보내기</string>
     <string name="im_merchant_template_body_hint">답장 메시지</string>
     <string name="im_merchant_template_delete_cd">템플릿 %1$s 삭제</string>
     <string name="im_merchant_template_edit_cd">템플릿 %1$s 편집</string>

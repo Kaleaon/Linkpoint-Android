@@ -60,7 +60,10 @@ import app.linkpoint.core.scene.WorldBeacon
 import app.linkpoint.viewer.LinkpointApp
 import app.linkpoint.viewer.ParcelVenueLocation
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.SpatialTargetSource
+import app.linkpoint.viewer.SpatialWayfindingTarget
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.WayfindingGuidanceState
 import app.linkpoint.viewer.clockDisplayMode
 import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
@@ -1186,6 +1189,14 @@ class WorldHudTopEssentialsComposeRobolectricTest {
         (field.get(session) as MutableStateFlow<T>).value = value
     }
 
+    @Suppress("UNCHECKED_CAST")
+    private fun setWayfindingGuidanceState(state: WayfindingGuidanceState) {
+        val target: Any = host.haptics
+        val field = target::class.java.getDeclaredField("_wayfindingGuidanceState")
+        field.isAccessible = true
+        (field.get(target) as MutableStateFlow<WayfindingGuidanceState>).value = state
+    }
+
     @Test
     fun activeBeaconChipFormattingHelperHandlesDistanceBlankLabelsNonFiniteAndRedaction() {
         assertEquals(
@@ -1911,7 +1922,7 @@ class WorldHudTopEssentialsComposeRobolectricTest {
             }
             composeRule.waitForIdle()
 
-            composeRule.onNodeWithTag(DefaultTopEssentialsChip.VOICE.testTag).assertIsDisplayed()
+            composeRule.onNodeWithTag(DefaultTopEssentialsChip.SOUND.testTag).assertIsDisplayed()
             composeRule.onNodeWithTag(DefaultTopEssentialsChip.QUICK_PREFS.testTag).assertIsDisplayed()
             composeRule.onNodeWithTag(DefaultTopEssentialsChip.TOOLS_MENU.testTag).assertIsDisplayed()
             composeRule.onNodeWithTag(DefaultTopEssentialsChip.SLT_CLOCK.testTag).assertDoesNotExist()
@@ -2039,5 +2050,265 @@ class WorldHudTopEssentialsComposeRobolectricTest {
         } finally {
             host.setClockDisplayMode(ClockDisplayMode.LOCAL)
         }
+    }
+
+    @Test
+    fun continuousMovementAndGuidanceFloatUpdatesDoNotRecomposeSiblingTopEssentialsChips() {
+        val probe = WorldHudTopEssentialsPerfProbe()
+        val beaconPos = Vec3(128f, 140f, 25f)
+        val beacon = WorldBeacon(label = "Sunset Lamp v3", position = beaconPos)
+        val target = SpatialWayfindingTarget(
+            id = "beacon:sunset",
+            label = "Sunset Lamp v3",
+            position = beaconPos,
+            source = SpatialTargetSource.BEACON,
+        )
+        setSessionFlow<Vec3?>(host.session, "_agentPosition", Vec3(128.0f, 128.0f, 25.0f))
+        host.haptics.setWayfindingHapticsEnabled(false)
+        host.setActiveBeacon(beacon)
+        setWayfindingGuidanceState(
+            WayfindingGuidanceState(
+                activeTarget = target,
+                distanceMeters = 12.0f,
+                bearingErrorDegrees = 90.0f,
+                isBearingLocked = false,
+                isArrived = false,
+            ),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWorldHudTopEssentialsPerfProbe provides probe) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    val worldState = rememberTestWorldScreenState(
+                        app = app,
+                        host = host,
+                        renderer = renderer,
+                    )
+                    val metrics = remember {
+                        createTestMetrics(
+                            widthDp = 800.dp,
+                            heightDp = 1280.dp,
+                            isTablet = true,
+                            topStartAvailableWidth = 680.dp,
+                        )
+                    }
+                    Box(modifier = Modifier.width(680.dp)) {
+                        with(worldState) {
+                            WorldHudTopEssentialsChips(metrics = metrics)
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val beaconChip = composeRule.onNodeWithTag("world_clear_beacon_chip")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals("Clear beacon: Sunset Lamp v3, 12 meters")
+        val compassChip = composeRule.onNodeWithTag("world_compass_guidance_chip")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(app.getString(R.string.world_compass_guidance_chip_cd_off))
+        val _ = composeRule.onNodeWithTag("world_quick_prefs_chip").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_tools_menu_chip").assertIsDisplayed()
+
+        val initialChipsContent = probe.chipsContentCompositions
+        val initialQuickPrefs = probe.quickPrefsChipCompositions
+        val initialToolsMenu = probe.toolsMenuChipCompositions
+        val initialBeacon = probe.activeBeaconChipCompositions
+        val initialCompass = probe.compassGuidanceChipCompositions
+        assertTrue("Expected initial chipsContent composition", initialChipsContent >= 1)
+        assertTrue("Expected initial quick prefs composition", initialQuickPrefs >= 1)
+        assertTrue("Expected initial tools menu composition", initialToolsMenu >= 1)
+        assertTrue("Expected initial beacon composition", initialBeacon >= 1)
+        assertTrue("Expected initial compass composition", initialCompass >= 1)
+
+        // Emit 20 continuous sub-meter agentPosition updates (still rounding to 12 m) and 20
+        // continuous WayfindingGuidanceState float updates (distanceMeters & bearingErrorDegrees).
+        for (i in 1..20) {
+            composeRule.runOnIdle {
+                val subMeterY = 128.0f + i * 0.02f
+                setSessionFlow<Vec3?>(host.session, "_agentPosition", Vec3(128.0f, subMeterY, 25.0f))
+                setWayfindingGuidanceState(
+                    WayfindingGuidanceState(
+                        activeTarget = target,
+                        distanceMeters = 12.0f - i * 0.02f,
+                        bearingErrorDegrees = 90.0f - i * 0.8f,
+                        isBearingLocked = false,
+                        isArrived = false,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+        }
+
+        assertEquals(
+            "chipsContent must recompose 0 times during 20 continuous movement/guidance float updates",
+            0,
+            probe.chipsContentCompositions - initialChipsContent,
+        )
+        assertEquals(
+            "world_quick_prefs_chip must recompose 0 times during 20 continuous movement/guidance float updates",
+            0,
+            probe.quickPrefsChipCompositions - initialQuickPrefs,
+        )
+        assertEquals(
+            "world_tools_menu_chip must recompose 0 times during 20 continuous movement/guidance float updates",
+            0,
+            probe.toolsMenuChipCompositions - initialToolsMenu,
+        )
+        assertEquals(
+            "WorldActiveBeaconHudChip must recompose 0 times during sub-meter updates within 12 m",
+            0,
+            probe.activeBeaconChipCompositions - initialBeacon,
+        )
+        assertEquals(
+            "WorldCompassGuidanceHudChip must recompose 0 times when only continuous float fields change",
+            0,
+            probe.compassGuidanceChipCompositions - initialCompass,
+        )
+
+        // Crossing a 1 m boundary updates only the beacon chip (12 m -> 11 m), leaving siblings idle.
+        composeRule.runOnIdle {
+            setSessionFlow<Vec3?>(host.session, "_agentPosition", Vec3(128.0f, 129.0f, 25.0f))
+        }
+        composeRule.waitForIdle()
+        val _ = beaconChip.assertContentDescriptionEquals("Clear beacon: Sunset Lamp v3, 11 meters")
+        val distanceBounds = composeRule.onNodeWithTag("world_clear_beacon_distance", useUnmergedTree = true)
+            .assertExists()
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected distance suffix to render with positive width (width=${distanceBounds.width})",
+            distanceBounds.width > 0.dp,
+        )
+        assertEquals(0, probe.chipsContentCompositions - initialChipsContent)
+        assertEquals(0, probe.quickPrefsChipCompositions - initialQuickPrefs)
+        assertEquals(0, probe.toolsMenuChipCompositions - initialToolsMenu)
+        assertEquals(0, probe.compassGuidanceChipCompositions - initialCompass)
+        assertEquals(1, probe.activeBeaconChipCompositions - initialBeacon)
+
+        val beaconAfterStep = probe.activeBeaconChipCompositions
+
+        // Enabling wayfinding haptics recomposes only the compass chip and updates its CD.
+        composeRule.runOnIdle {
+            host.haptics.setWayfindingHapticsEnabled(true)
+        }
+        composeRule.waitForIdle()
+        val _ = compassChip.assertContentDescriptionEquals(app.getString(R.string.world_compass_guidance_chip_cd_on))
+        assertEquals(0, probe.chipsContentCompositions - initialChipsContent)
+        assertEquals(0, probe.quickPrefsChipCompositions - initialQuickPrefs)
+        assertEquals(0, probe.toolsMenuChipCompositions - initialToolsMenu)
+        assertEquals(0, probe.activeBeaconChipCompositions - beaconAfterStep)
+        assertEquals(1, probe.compassGuidanceChipCompositions - initialCompass)
+
+        val compassAfterEnable = probe.compassGuidanceChipCompositions
+
+        // Locking bearing recomposes only the compass chip and updates its label & CD.
+        composeRule.runOnIdle {
+            setWayfindingGuidanceState(
+                WayfindingGuidanceState(
+                    activeTarget = target,
+                    distanceMeters = 11.0f,
+                    bearingErrorDegrees = 2.0f,
+                    isBearingLocked = true,
+                    isArrived = false,
+                ),
+            )
+        }
+        composeRule.waitForIdle()
+        val _ = compassChip
+            .assertIsDisplayed()
+            .assertIsOn()
+            .assertContentDescriptionEquals(app.getString(R.string.world_compass_guidance_chip_cd_locked))
+        assertEquals(0, probe.chipsContentCompositions - initialChipsContent)
+        assertEquals(0, probe.quickPrefsChipCompositions - initialQuickPrefs)
+        assertEquals(0, probe.toolsMenuChipCompositions - initialToolsMenu)
+        assertEquals(0, probe.activeBeaconChipCompositions - beaconAfterStep)
+        assertEquals(1, probe.compassGuidanceChipCompositions - compassAfterEnable)
+    }
+
+    @Test
+    fun tourStopGuidanceUpdatesWithoutActiveBeaconDoNotRecomposeSiblingChips() {
+        val probe = WorldHudTopEssentialsPerfProbe()
+        val tourStopTarget = SpatialWayfindingTarget(
+            id = "tour:stop-1",
+            label = "Gallery Plaza",
+            position = Vec3(160f, 128f, 25f),
+            source = SpatialTargetSource.TOUR_STOP,
+        )
+        setSessionFlow<Vec3?>(host.session, "_agentPosition", Vec3(128.0f, 128.0f, 25.0f))
+        host.haptics.setWayfindingHapticsEnabled(false)
+        host.setActiveBeacon(null)
+        setWayfindingGuidanceState(
+            WayfindingGuidanceState(
+                activeTarget = tourStopTarget,
+                distanceMeters = 32.0f,
+                bearingErrorDegrees = 45.0f,
+                isBearingLocked = false,
+                isArrived = false,
+            ),
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalWorldHudTopEssentialsPerfProbe provides probe) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("ink"),
+                    layout = LayoutPacks.byKey("polished"),
+                ) {
+                    val worldState = rememberTestWorldScreenState(
+                        app = app,
+                        host = host,
+                        renderer = renderer,
+                    )
+                    val metrics = remember {
+                        createTestMetrics(
+                            widthDp = 800.dp,
+                            heightDp = 1280.dp,
+                            isTablet = true,
+                            topStartAvailableWidth = 680.dp,
+                        )
+                    }
+                    Box(modifier = Modifier.width(680.dp)) {
+                        with(worldState) {
+                            WorldHudTopEssentialsChips(metrics = metrics)
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("world_clear_beacon_chip").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("world_compass_guidance_chip")
+            .assertIsDisplayed()
+            .assertContentDescriptionEquals(app.getString(R.string.world_compass_guidance_chip_cd_off))
+
+        val initialChipsContent = probe.chipsContentCompositions
+        val initialQuickPrefs = probe.quickPrefsChipCompositions
+        val initialToolsMenu = probe.toolsMenuChipCompositions
+        val initialCompass = probe.compassGuidanceChipCompositions
+
+        for (i in 1..20) {
+            composeRule.runOnIdle {
+                setSessionFlow<Vec3?>(host.session, "_agentPosition", Vec3(128.0f + i * 0.5f, 128.0f, 25.0f))
+                setWayfindingGuidanceState(
+                    WayfindingGuidanceState(
+                        activeTarget = tourStopTarget,
+                        distanceMeters = 32.0f - i * 0.5f,
+                        bearingErrorDegrees = 45.0f - i * 1.1f,
+                        isBearingLocked = false,
+                        isArrived = false,
+                    ),
+                )
+            }
+            composeRule.waitForIdle()
+        }
+
+        assertEquals(0, probe.chipsContentCompositions - initialChipsContent)
+        assertEquals(0, probe.quickPrefsChipCompositions - initialQuickPrefs)
+        assertEquals(0, probe.toolsMenuChipCompositions - initialToolsMenu)
+        assertEquals(0, probe.compassGuidanceChipCompositions - initialCompass)
     }
 }

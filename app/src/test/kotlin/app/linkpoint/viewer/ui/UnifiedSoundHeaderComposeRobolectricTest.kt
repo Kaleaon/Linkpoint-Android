@@ -136,7 +136,7 @@ class UnifiedSoundHeaderComposeRobolectricTest {
             val _ = composeRule.onNodeWithTag("topbar_sound_sheet").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("sound_sheet_master_section").assertIsDisplayed()
             val _ = composeRule.onNodeWithTag("sound_sheet_music_section").assertIsDisplayed()
-            val _ = composeRule.onNodeWithTag("sound_sheet_voice_section").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("sound_sheet_voice_section").performScrollTo().assertIsDisplayed()
 
             val _ = composeRule.onNodeWithTag("sound_sheet_master_mute").performClick()
             composeRule.waitForIdle()

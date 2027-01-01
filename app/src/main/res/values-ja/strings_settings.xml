@@ -69,6 +69,10 @@
     <string name="enum_action_category_interaction">操作・インタラクション</string>
     <string name="enum_action_category_interface">インターフェース</string>
     <string name="enum_action_category_movement">移動</string>
+    <string name="enum_action_wheel_mode_hold">長押しで開く</string>
+    <string name="enum_action_wheel_mode_hold_summary">トリガーボタンを長押しして開き、右スティックで選択して離すと確定します。</string>
+    <string name="enum_action_wheel_mode_toggle">タップで切替</string>
+    <string name="enum_action_wheel_mode_toggle_summary">1回押して開き、右スティックまたは十字キーで選び、Aで確定・Bでキャンセルします。</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -194,6 +198,7 @@
     <string name="enum_world_action_jump_fly_up">ジャンプ / 上昇飛行</string>
     <string name="enum_world_action_move_backward">後退</string>
     <string name="enum_world_action_move_forward">前進</string>
+    <string name="enum_world_action_open_action_wheel">アクションホイール</string>
     <string name="enum_world_action_open_quick_menu">クイックメニューを開く</string>
     <string name="enum_world_action_orbit_down">カメラを下に回転</string>
     <string name="enum_world_action_orbit_left">カメラを左に回転</string>
@@ -250,7 +255,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] エラー: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— %1$s に移動 —</string>
     <string name="region_debug_console_error_badge">エラー</string>
-    <string name="region_debug_console_error_capability_unavailable">シミュレーターは SimConsoleAsync または SimConsole を提供していません。</string>
+    <string name="region_debug_console_error_capability_unavailable">このリージョンはデバッグコンソールに対応していません。</string>
     <string name="region_debug_console_error_http">%1$s に失敗しました（HTTP %2$d）。</string>
     <string name="region_debug_console_error_not_connected">シミュレーターに接続されていません。</string>
     <string name="region_debug_console_error_permission_denied">エステート管理者またはリージョン所有者の権限が必要です。</string>
@@ -854,6 +859,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">下部バーとレール</string>
     <string name="settings_nav_layout_status_bottom_bar_only">下部バーのみ</string>
     <string name="settings_nav_layout_status_compact_bar">コンパクトバーとレール</string>
+    <string name="settings_nav_layout_status_compact_bar_only">コンパクトバーのみ</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">上部ピボット・下部バーとレール</string>
     <string name="settings_nav_layout_status_dual_bars_only">上部ピボットと下部バー</string>
     <string name="settings_nav_layout_status_more_hub">その他ハブ</string>
@@ -863,6 +869,7 @@
     <string name="settings_nav_layout_status_protected">必須 · 常にアクセス可能</string>
     <string name="settings_nav_layout_status_rail_only">ワイドレールとオーバーフロー</string>
     <string name="settings_nav_layout_status_saved_compact_bar">保存済み・コンパクトとレール</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">保存済み・コンパクトバーのみ</string>
     <string name="settings_nav_layout_status_saved_more_hub">保存済み・その他ハブ</string>
     <string name="settings_nav_layout_status_saved_wide_rail">保存済み・ワイドレール</string>
     <string name="settings_nav_layout_status_swap_source">入れ替え元として選択中 · 別の移動先を選択</string>

@@ -68,8 +68,9 @@ class LocalUiSoundsSilentPrecedenceTest {
 
         override fun isAssetReady(soundId: UUID): Boolean = soundId in readyIds
 
-        override fun preload(soundIds: Collection<UUID>) {
+        override fun preload(soundIds: Collection<UUID>): List<UUID> {
             preloadedIds += soundIds
+            return soundIds.toList()
         }
 
         override fun play(

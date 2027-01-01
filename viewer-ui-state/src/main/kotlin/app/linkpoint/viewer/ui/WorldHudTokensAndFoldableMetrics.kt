@@ -86,14 +86,9 @@ enum class DefaultTopEssentialsChip(
     val tabletOnly: Boolean = false,
     val hasLeadingIcon: Boolean = true,
 ) {
-    AUDIO_MUTE(
-        testTag = "world_audio_mute_chip",
-        estimatedLabelWidthDp = 48f,
-        tabletOnly = true,
-    ),
-    VOICE(
-        testTag = "voice_cockpit_pill",
-        estimatedLabelWidthDp = 30f,
+    SOUND(
+        testTag = "world_sound_hud_pill",
+        estimatedLabelWidthDp = 32f,
     ),
     QUICK_PREFS(
         testTag = "world_quick_prefs_chip",

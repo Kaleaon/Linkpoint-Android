@@ -93,7 +93,7 @@
     <plurals name="group_bans_bulk_unban_action">
         <item quantity="other">%1$d 人のBANを解除</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">このリージョンは GroupBanList 機能を公開していないため、グループ追放操作は無効です。</string>
+    <string name="group_bans_cap_unavailable_body">このリージョンはグループの禁止リストに対応していないため、禁止設定は無効になっています。</string>
     <string name="group_bans_cap_unavailable_title">グループ追放リストは利用不可</string>
     <string name="group_bans_empty">現在このグループから追放されている住人はいません。</string>
     <string name="group_bans_loading">追放リストを読み込み中…</string>

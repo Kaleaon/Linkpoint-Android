@@ -526,6 +526,8 @@
     </plurals>
     <string name="im_merchant_redeliver_action">إعادة تسليم</string>
     <string name="im_merchant_redeliver_cd">إعادة تسليم %1$s</string>
+    <string name="im_merchant_send_item_action">إرسال عنصر</string>
+    <string name="im_merchant_send_item_cd">إرسال عنصر لـ %1$s</string>
     <string name="im_merchant_template_body_hint">رسالة الرد</string>
     <string name="im_merchant_template_delete_cd">حذف القالب %1$s</string>
     <string name="im_merchant_template_edit_cd">تعديل القالب %1$s</string>

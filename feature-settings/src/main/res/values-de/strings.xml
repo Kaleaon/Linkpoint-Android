@@ -343,7 +343,7 @@
     <string name="settings_auto_replace_entries_in_list">Einträge in %1$s</string>
     <string name="settings_auto_replace_export_failed">Listen konnten nicht exportiert werden: %1$s</string>
     <string name="settings_auto_replace_export_list">Liste exportieren</string>
-    <string name="settings_auto_replace_export_success">Auto-Ersetzungslisten als LLSD-XML exportiert.</string>
+    <string name="settings_auto_replace_export_success">Auto-Ersetzungslisten wurden in eine kompatible XML-Datei exportiert.</string>
     <string name="settings_auto_replace_import_list">Liste importieren</string>
     <string name="settings_auto_replace_import_read_error">Datei konnte nicht gelesen werden: %1$s</string>
     <string name="settings_auto_replace_import_too_large">Die ausgewählte Datei ist zu groß für den Import.</string>
@@ -467,7 +467,7 @@
     <string name="settings_cache_settings_purge_older_assets_now">Säubern Sie ältere Vermögenswerte jetzt</string>
     <string name="settings_cache_settings_remove_passwords">Passwörter entfernen</string>
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">Entfernt alle gespeicherten verschlüsselten Passwörter von diesem Gerät. Sie müssen Ihr Passwort das nächste Mal erneut eingeben, wenn Sie sich anmelden.</string>
-    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Gespeicherte Login-Passwörter (AES-GCM Keystore)</string>
+    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Gespeicherte Anmeldepasswörter (auf Gerät verschlüsselt)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">Speichern von Caches im App-Private External Storage</string>
     <string name="settings_cache_shared_appsearch_index_label">Älterer Suchindex</string>
     <string name="settings_cache_shared_bug_reports_label">Diagnose-Fehlerberichte</string>
@@ -662,6 +662,7 @@
     <string name="settings_controller_action_short_jump_fly_up">Springen / Hoch</string>
     <string name="settings_controller_action_short_move_backward">Rückwärts</string>
     <string name="settings_controller_action_short_move_forward">Vorwärts</string>
+    <string name="settings_controller_action_short_open_action_wheel">Rad</string>
     <string name="settings_controller_action_short_open_quick_menu">Schnellmenü</string>
     <string name="settings_controller_action_short_orbit_down">Orbit runter</string>
     <string name="settings_controller_action_short_orbit_left">Orbit links</string>
@@ -714,6 +715,22 @@
     <string name="settings_controller_stick_deflection_left">links %1$d%%</string>
     <string name="settings_controller_stick_deflection_right">rechts %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">nach oben %1$d%%</string>
+    <string name="settings_controls_action_wheel_mode_label">Aktivierungsmodus</string>
+    <string name="settings_controls_action_wheel_move_next_cd">%1$s nach hinten verschieben</string>
+    <string name="settings_controls_action_wheel_move_prev_cd">%1$s nach vorne verschieben</string>
+    <string name="settings_controls_action_wheel_reset_slots">Positionen zurücksetzen</string>
+    <string name="settings_controls_action_wheel_slot_audio_mute">Stummschaltung</string>
+    <string name="settings_controls_action_wheel_slot_camera_presets">Kamerapresets</string>
+    <string name="settings_controls_action_wheel_slot_gestures">Gesten</string>
+    <string name="settings_controls_action_wheel_slot_landmarks">Landmarken</string>
+    <string name="settings_controls_action_wheel_slot_outfits">Kleidung</string>
+    <string name="settings_controls_action_wheel_slot_quick_tools">Schnelltools</string>
+    <string name="settings_controls_action_wheel_slot_sit_stand">Sitzen / Stehen</string>
+    <string name="settings_controls_action_wheel_slot_voice">Sprache</string>
+    <string name="settings_controls_action_wheel_slots_label">Rad-Positionen</string>
+    <string name="settings_controls_action_wheel_slots_summary">Ordne die 8 Kategorien rund um das Rad neu an.</string>
+    <string name="settings_controls_action_wheel_subtitle">Schnelles 8-teiliges Radialmenü für Gesten, Outfits, Kamerapresets, Landmarken, Werkzeuge, Sprache, Sitzen/Stehen und Stummschaltung.</string>
+    <string name="settings_controls_action_wheel_title">Gamepad-Aktionsrad</string>
     <string name="settings_controls_camera_look_sensitivity">Kamera-Umschaueempfindlichkeit</string>
     <string name="settings_controls_clear_pad_undo">Alle Gamepad-Bindungen gelöscht</string>
     <string name="settings_controls_hardware_input_connected">Verbunden: %1$s</string>
@@ -1249,7 +1266,7 @@
     <string name="shell_bug_report_auto_reporting_title">Automatische Fehlerberichte</string>
     <string name="shell_bug_report_auto_save_summary">Speichert bereinigte Markdown-Kopien automatisch in Downloads/Linkpoint, wenn Abstürze oder Fehler erfasst werden (Android 10+).</string>
     <string name="shell_bug_report_auto_save_title">Berichte automatisch in Downloads speichern</string>
-    <string name="shell_bug_report_auto_upload_summary">Sendet bereinigte Schema-v1-JSON-Fehlerberichte automatisch im Hintergrund beim Start, nach der Erfassung, beim Login und bei wiederhergestellter Verbindung.</string>
+    <string name="shell_bug_report_auto_upload_summary">Lädt bereinigte Absturzberichte automatisch im Hintergrund beim Start, nach der Erfassung, bei der Anmeldung und bei wiederhergestellter Verbindung hoch.</string>
     <string name="shell_bug_report_auto_upload_title">Automatisch an Protokoll-/Melde-Endpunkt hochladen</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">Bug Collector HTTPS Endpunkt</string>
     <string name="shell_bug_report_capabilities">Kapazitäten (%1$s): %2$s</string>
