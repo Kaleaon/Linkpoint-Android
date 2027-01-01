@@ -341,6 +341,7 @@ class Prefs private constructor(
         const val KEY_VOICE_SHORTCUTS_SYNC_ENABLED = "voice_shortcuts_sync_enabled"
         const val KEY_VOICE_SHORTCUTS_CONFIRM_ROUTINES = "voice_shortcuts_confirm_routines"
         const val KEY_AUTO_BACKUP_SETTINGS_ENABLED = "auto_backup_settings_enabled"
+        const val KEY_AUTO_BACKUP_RESIDENT_STORES_ENABLED = "auto_backup_resident_stores_enabled"
         const val KEY_DESKTOP_FLOATERS_ENABLED = "desktop_floaters_enabled"
         const val KEY_COMPACT_DENSITY_ENABLED = "compact_density_enabled"
         const val KEY_MAX_BANDWIDTH_KBPS = "max_bandwidth_kbps"
