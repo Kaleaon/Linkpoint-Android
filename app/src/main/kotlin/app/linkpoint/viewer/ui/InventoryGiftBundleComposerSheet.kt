@@ -52,7 +52,6 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -341,7 +340,7 @@ internal fun InventoryGiftBundleComposerSheet(
         paneTitleText = stringResource(R.string.inventory_gift_bundle_title),
         canDismiss = !isDelivering,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 200.dp * currentEffectiveFontScale().coerceAtLeast(1f),
+        compactBodyHeaderReserve = 200.dp,
         modifier = Modifier.testTag("inventory_gift_bundle_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
