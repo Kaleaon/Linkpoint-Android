@@ -51,10 +51,13 @@ fun resolveSegmentedSubViewBarContainerBorder(
     nestedInFrostedHost: Boolean = false,
     useHudScrim: Boolean = false,
     isStargateCommand: Boolean = !isPipBoy && segStyle == SegStyle.FILL && look.navChrome == NavChrome.STARGATE_COMMAND,
+    isCyberpunk: Boolean = !isPipBoy && segStyle == SegStyle.FILL && look.navChrome == NavChrome.CYBERPUNK,
 ): BorderStroke? = when {
     isPipBoy -> null
 
     isStargateCommand -> null
+
+    isCyberpunk -> null
 
     useFrostedGlass -> null
 
@@ -498,6 +501,7 @@ data class SegmentedSelectorVisualTokens(
     val isRetroBevel: Boolean,
     val isSkeuomorphBevel: Boolean,
     val isStargateCommand: Boolean,
+    val isCyberpunk: Boolean,
     val segShape: Shape,
     val containerColor: Color,
     val containerBorder: BorderStroke?,
@@ -542,6 +546,7 @@ fun resolveSegmentedSelectorVisualTokens(
     val isRetroBevel = !isPipBoy && look.usesRetroBevelChrome()
     val isSkeuomorphBevel = !isPipBoy && look.usesSkeuomorphTactileBevel()
     val isStargateCommand = !isPipBoy && segStyle == SegStyle.FILL && look.navChrome == NavChrome.STARGATE_COMMAND
+    val isCyberpunk = !isPipBoy && segStyle == SegStyle.FILL && look.navChrome == NavChrome.CYBERPUNK
     val pipBoyRuleWidth = look.panelBorder?.width ?: 1.5.dp
     val pipBoySurface = colorScheme.surface
     val activeContainer = if (isPipBoy) colorScheme.primary else look.segActiveContainer
@@ -620,6 +625,7 @@ fun resolveSegmentedSelectorVisualTokens(
         nestedInFrostedHost = nestedInFrostedHost,
         useHudScrim = useHudScrim,
         isStargateCommand = isStargateCommand,
+        isCyberpunk = isCyberpunk,
     )
     val stargateOpaqueContainerColor = if (containerColor.alpha > 0f) {
         containerColor.copy(alpha = 1f)
@@ -682,6 +688,7 @@ fun resolveSegmentedSelectorVisualTokens(
         isRetroBevel = isRetroBevel,
         isSkeuomorphBevel = isSkeuomorphBevel,
         isStargateCommand = isStargateCommand,
+        isCyberpunk = isCyberpunk,
         segShape = segShape,
         containerColor = containerColor,
         containerBorder = containerBorder,

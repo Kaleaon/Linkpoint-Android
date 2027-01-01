@@ -957,6 +957,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     val legacyAccount = connectedScope.legacyAccountKey
                     chatDrafts.bindAccount(accountKey)
                     scriptEditorDrafts.bindAccount(accountKey)
+                    notecardEditorSessions.bindAccount(accountKey)
                     chatSentHistory.bindAccount(accountKey)
                     dismissedImThreads.bindAccount(accountKey)
                     chatNavigationState.bindAccount(accountKey)
