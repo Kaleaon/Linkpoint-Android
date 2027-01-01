@@ -15,6 +15,7 @@ import app.linkpoint.core.model.GroupSessionParticipant
 import app.linkpoint.core.model.InventoryOfferAutoDeclineReason
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteListCodec
+import app.linkpoint.core.model.NotificationResolutionReason
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RentalDetectionSource
@@ -892,7 +893,12 @@ internal fun ViewerSession.handleChatterBoxForceClose(body: Map<String, Any?>) {
     val hadPendingInvite = _offers.value.any { it is PendingOffer.ConferenceInvitation && it.sessionId == sid }
     if (hadPendingInvite) {
         _offers.update { list -> list.filterNot { it is PendingOffer.ConferenceInvitation && it.sessionId == sid } }
-        resolveNotificationsByReference(sid.toString(), NotificationStatus.EXPIRED, "Closed")
+        resolveNotificationsByReference(
+            referenceId = sid.toString(),
+            status = NotificationStatus.EXPIRED,
+            resolutionSummary = "Closed",
+            resolutionReason = NotificationResolutionReason.Closed,
+        )
     }
     synchronized(groupSessionOrder) {
         if (groupSessionOrder.remove(sid)) {

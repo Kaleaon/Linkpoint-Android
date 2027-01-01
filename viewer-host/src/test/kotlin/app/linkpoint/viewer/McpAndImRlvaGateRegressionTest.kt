@@ -1473,4 +1473,76 @@ class McpAndImRlvaGateRegressionTest {
         assertFalse("Should not be blocked by @showinv when rlvaEnabled=false", disabledRlvaRes.text.contains("@showinv"))
         assertTrue("Expected lookup to find ClassifiedMidnightSky when rlvaEnabled=false, got ${disabledRlvaRes.text}", disabledRlvaRes.text.contains("ClassifiedMidnightSky"))
     }
+
+    @Test
+    fun wearOpaqueImReplyTokenRoutesToRealPeerAndFailsClosedAfterToggleOrDisconnect() = runTest {
+        val host = newHost("wear_opaque_im_reply")
+        markSessionConnected(host)
+        val rlvObjectId = UUID.randomUUID()
+        val peerUuid = UUID.fromString("11111111-2222-3333-4444-555555555555")
+        val sessionId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee")
+        val chatEntry = ChatEntry(
+            id = 42L,
+            kind = ChatKind.IM,
+            fromId = peerUuid,
+            fromName = "Alice",
+            text = "Meet at SecretRegion secondlife://SecretRegion/128/128/25",
+            sessionId = sessionId,
+            outgoing = false,
+            timestampMs = 5_000L,
+            peerName = "Alice",
+        )
+
+        host.setRlvaEnabled(true)
+        val _ = host.session.rlva.processCommand(rlvObjectId, "Test Relay", "@shownames=n,showloc=n")
+        val policy = host.currentWearCompanionPrivacyPolicy()
+        val snap = app.linkpoint.viewer.wear.WearCompanionSnapshotMapper.mapUnreadIms(
+            connectionState = ConnectionState.CONNECTED,
+            chatEntries = listOf(chatEntry),
+            unreadImCounts = mapOf(sessionId to 1),
+            privacyPolicy = policy,
+            regionName = "SecretRegion",
+            parcelName = "HiddenParcel",
+        )
+        val thread = snap.threads.single()
+        assertTrue(app.linkpoint.core.wear.WearOpaquePeerToken.isValidToken(thread.peerId))
+        assertFalse(thread.peerId.contains(peerUuid.toString()))
+        assertFalse(thread.lastMessagePreview.contains("SecretRegion"))
+        assertFalse(thread.lastMessagePreview.contains("secondlife://"))
+
+        val sent = mutableListOf<UUID>()
+        assertTrue(
+            handleWearImReply(host, thread.peerId, "On my way", thread.peerName) { id, _, _ ->
+                val _ = sent.add(id)
+            },
+        )
+        assertEquals(listOf(peerUuid), sent)
+
+        // Privacy toggle (@shownames=y) must invalidate opaque token and fail closed.
+        val _ = host.session.rlva.processCommand(rlvObjectId, "Test Relay", "@shownames=y")
+        assertFalse(
+            handleWearImReply(host, thread.peerId, "Stale after toggle", "Resident") { id, _, _ ->
+                val _ = sent.add(id)
+            },
+        )
+        assertEquals(listOf(peerUuid), sent)
+
+        // Re-enabling @shownames=n and disconnecting invalidates tokens cleanly.
+        val _ = host.session.rlva.processCommand(rlvObjectId, "Test Relay", "@shownames=n")
+        val snap2 = app.linkpoint.viewer.wear.WearCompanionSnapshotMapper.mapUnreadIms(
+            connectionState = ConnectionState.CONNECTED,
+            chatEntries = listOf(chatEntry),
+            unreadImCounts = mapOf(sessionId to 1),
+            privacyPolicy = host.currentWearCompanionPrivacyPolicy(),
+        )
+        val token2 = snap2.threads.single().peerId
+        assertTrue(app.linkpoint.core.wear.WearOpaquePeerToken.isValidToken(token2))
+        app.linkpoint.viewer.wear.WearOpaqueImTokenStore.invalidateAll()
+        assertFalse(
+            handleWearImReply(host, token2, "Stale after disconnect", "Resident") { id, _, _ ->
+                val _ = sent.add(id)
+            },
+        )
+        assertEquals(listOf(peerUuid), sent)
+    }
 }

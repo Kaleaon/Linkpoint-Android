@@ -1,9 +1,18 @@
 package app.linkpoint.viewer.ui
 
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.InterceptPlatformTextInput
+import androidx.compose.ui.platform.PlatformTextInputInterceptor
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -11,9 +20,12 @@ import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.text.input.ImeAction
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.inventory.NotecardParser
@@ -273,5 +285,92 @@ class OfflineBuildStudioScriptNotecardEditorRobolectricTest {
         composeRule.onNodeWithTag("offline_notecard_editor_discard_confirm").performClick()
         composeRule.waitForIdle()
         assertTrue(dismissed)
+    }
+
+    @OptIn(ExperimentalComposeUiApi::class)
+    @Test
+    fun offlineScriptEditorDisablesAutocorrectAndSubmitsReplaceViaImeOnlyWithMatches() {
+        var lastEditorInfo: EditorInfo? = null
+        val interceptor = PlatformTextInputInterceptor { request, nextHandler ->
+            val captured = EditorInfo()
+            val _ = request.createInputConnection(captured)
+            lastEditorInfo = captured
+            nextHandler.startInputMethod(request)
+        }
+
+        composeRule.setContent {
+            InterceptPlatformTextInput(interceptor = interceptor) {
+                LinkpointTheme(palette = Palettes.byKey(app.host.palette.value)) {
+                    OfflineLslScriptEditorModal(
+                        scriptName = "OfflineScript",
+                        initialSource = OfflineSceneBuildBackend.DEFAULT_OFFLINE_LSL_SOURCE,
+                        readOnly = false,
+                        onDismiss = {},
+                        onSave = { _, _ -> true },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val sourceInput = composeRule.onNodeWithTag("offline_script_editor_input")
+        val _ = sourceInput.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+
+        val sourceEditorInfo = lastEditorInfo
+        assertNotNull("Expected EditorInfo for offline_script_editor_input", sourceEditorInfo)
+        val sourceInputType = sourceEditorInfo!!.inputType
+        assertEquals(
+            "offline_script_editor_input must disable autocorrect",
+            0,
+            sourceInputType and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT,
+        )
+        val capMask = InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS or
+            InputType.TYPE_TEXT_FLAG_CAP_WORDS or
+            InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+        assertEquals(
+            "offline_script_editor_input must disable auto-capitalization",
+            0,
+            sourceInputType and capMask,
+        )
+
+        // Open Find & Replace bar and verify Replace IME configuration.
+        val _ = composeRule.onNodeWithTag("offline_script_editor_find_toggle").performClick()
+        composeRule.waitForIdle()
+
+        val findInput = composeRule.onNodeWithTag("offline_script_editor_find_input")
+        val replaceInput = composeRule.onNodeWithTag("offline_script_editor_replace_input")
+        val _ = replaceInput.assert(SemanticsMatcher.expectValue(SemanticsProperties.ImeAction, ImeAction.Done))
+
+        lastEditorInfo = null
+        val _ = replaceInput.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val replaceEditorInfo = lastEditorInfo
+        assertNotNull("Expected EditorInfo for offline_script_editor_replace_input", replaceEditorInfo)
+        assertEquals(
+            "offline_script_editor_replace_input must disable autocorrect",
+            0,
+            replaceEditorInfo!!.inputType and InputType.TYPE_TEXT_FLAG_AUTO_CORRECT,
+        )
+        assertEquals(
+            "offline_script_editor_replace_input must expose IME_ACTION_DONE",
+            EditorInfo.IME_ACTION_DONE,
+            replaceEditorInfo.imeOptions and EditorInfo.IME_MASK_ACTION,
+        )
+
+        // No-op when matches is empty.
+        findInput.performTextInput("NO_SUCH_IDENTIFIER")
+        replaceInput.performTextInput("Greetings")
+        composeRule.waitForIdle()
+        replaceInput.performImeAction()
+        composeRule.waitForIdle()
+        val _ = sourceInput.assertTextContains("Hello, Avatar!", substring = true)
+
+        // Replaces current match when matches is non-empty.
+        findInput.performTextReplacement("Hello")
+        composeRule.waitForIdle()
+        replaceInput.performImeAction()
+        composeRule.waitForIdle()
+        val _ = sourceInput.assertTextContains("Greetings, Avatar!", substring = true)
     }
 }

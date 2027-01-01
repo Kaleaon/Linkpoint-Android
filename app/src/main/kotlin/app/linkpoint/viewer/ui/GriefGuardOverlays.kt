@@ -43,6 +43,7 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.setVisualComfortMode
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -534,7 +535,7 @@ private fun GriefGuardIncidentCard(
                     )
                     Text(
                         text = stringResource(R.string.world_grief_guard_action_restore),
-                        modifier = Modifier.padding(start = 6.dp),
+                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
                     )
                 }
                 ThemedButton(
@@ -552,7 +553,7 @@ private fun GriefGuardIncidentCard(
                     )
                     Text(
                         text = stringResource(R.string.world_grief_guard_action_blacklist),
-                        modifier = Modifier.padding(start = 6.dp),
+                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
                     )
                 }
                 ThemedButton(
@@ -569,7 +570,7 @@ private fun GriefGuardIncidentCard(
                     )
                     Text(
                         text = stringResource(R.string.world_grief_guard_action_report_abuse),
-                        modifier = Modifier.padding(start = 6.dp),
+                        modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
                     )
                 }
             }

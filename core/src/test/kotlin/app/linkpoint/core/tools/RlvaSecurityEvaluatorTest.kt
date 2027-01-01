@@ -39,6 +39,8 @@ class RlvaSecurityEvaluatorTest {
             "@share_sec=n",
             "@setgroup=n",
             "@shownearby=n",
+            "@shownames_sec=n",
+            "@shownametags_sec=n",
             "@touchhud_sec=n",
             "@touchworld_sec=n",
             "@touchattach_sec=n",
@@ -471,5 +473,69 @@ class RlvaSecurityEvaluatorTest {
         assertTrue(rlva.canSendIm(groupId, isGroup = true, groupName = "Builders Brewery"))
         assertTrue(rlva.canReceiveIm(groupId, isGroup = true, groupName = "Builders Brewery"))
         assertTrue(rlva.canStartIm(groupId, isGroup = true, groupName = "Builders Brewery"))
+    }
+
+    @Test
+    fun showNamesSecAndShowNametagsSecEnforcePerObjectExceptionOwnershipAndPermissiveScoping() {
+        val rlva = enabledEngine()
+        val collarA = UUID.randomUUID()
+        val relayB = UUID.randomUUID()
+        val lockC = UUID.randomUUID()
+        val partner = UUID.randomUUID()
+        val stranger = UUID.randomUUID()
+
+        assertTrue("shownames_sec" in SUPPORTED_RESTRICTION_BEHAVIOURS)
+        assertTrue("shownametags_sec" in SUPPORTED_RESTRICTION_BEHAVIOURS)
+
+        // 1. Cross-object @shownames:<uuid>=add cannot bypass collarA's @shownames_sec=n.
+        val _ = rlva.processCommand(collarA, "CollarA", "@shownames_sec=n")
+        val _ = rlva.processCommand(relayB, "RelayB", "@shownames:$partner=add")
+        assertFalse("Cross-object exception must not bypass @shownames_sec=n", rlva.canShowNames(partner))
+        assertFalse("Cross-object exception must not bypass nametags under @shownames_sec=n", rlva.canShowNametags(partner))
+
+        // Verify exception is stored as an exception entry in activeRestrictions().
+        val exceptionEntry = rlva.activeRestrictions().firstOrNull {
+            it.objectId == relayB && it.behaviour == "shownames" && it.option == partner.toString()
+        }
+        assertTrue("shownames:<uuid>=add must be stored in exceptionsByObject", exceptionEntry?.isException == true)
+
+        // Same-object exception satisfies collarA's @shownames_sec=n for partner only.
+        val _ = rlva.processCommand(collarA, "CollarA", "@shownames:$partner=add")
+        assertTrue(rlva.canShowNames(partner))
+        assertTrue(rlva.canShowNametags(partner))
+        assertFalse(rlva.canShowNames(stranger))
+        assertFalse(rlva.canShowNametags(stranger))
+
+        // 2. Conflicting second secure lock without exception re-hides partner.
+        val _ = rlva.processCommand(lockC, "LockC", "@shownames_sec=n")
+        assertFalse("Every @shownames_sec holder must grant the exception", rlva.canShowNames(partner))
+        assertFalse(rlva.canShowNametags(partner))
+        val _ = rlva.processCommand(lockC, "LockC", "@clear")
+        assertTrue(rlva.canShowNames(partner))
+
+        // 3. @shownametags_sec=n enforces per-object ownership for both shownametags and shownames exceptions.
+        val _ = rlva.processCommand(collarA, "CollarA", "@clear,shownametags_sec=n")
+        val _ = rlva.processCommand(relayB, "RelayB", "@clear,shownametags:$partner=add,shownames:$partner=add")
+        assertFalse(rlva.canShowNametags(partner))
+        assertTrue(rlva.canShowNames(partner))
+        val _ = rlva.processCommand(collarA, "CollarA", "@shownametags:$partner=add")
+        assertTrue(rlva.canShowNametags(partner))
+        assertFalse(rlva.canShowNametags(stranger))
+
+        // 4. @permissive=n enforces per-object scoping on plain @shownames=n and @shownametags=n.
+        val _ = rlva.processCommand(collarA, "CollarA", "@clear,shownames=n")
+        val _ = rlva.processCommand(relayB, "RelayB", "@clear,shownames:$partner=add")
+        assertTrue("Without @permissive=n, cross-object exception satisfies plain @shownames=n", rlva.canShowNames(partner))
+        val _ = rlva.processCommand(lockC, "LockC", "@permissive=n")
+        assertFalse("Under @permissive=n, cross-object exception must not bypass plain @shownames=n", rlva.canShowNames(partner))
+        assertFalse(rlva.canShowNametags(partner))
+        val _ = rlva.processCommand(collarA, "CollarA", "@shownames:$partner=add")
+        assertTrue(rlva.canShowNames(partner))
+        assertTrue(rlva.canShowNametags(partner))
+
+        // 5. Disabling RLVa immediately opens all name and nametag gates.
+        rlva.enabled = false
+        assertTrue(rlva.canShowNames(stranger))
+        assertTrue(rlva.canShowNametags(stranger))
     }
 }

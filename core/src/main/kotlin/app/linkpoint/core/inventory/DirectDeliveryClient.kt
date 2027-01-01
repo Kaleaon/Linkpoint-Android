@@ -182,7 +182,8 @@ class HttpDirectDeliveryTransport(
  * Second Life Marketplace (SLM) DirectDelivery REST client matching Firestorm `llmarketplacefunctions.cpp`.
  *
  * Calls `/merchant`, `/listings`, `/listing/{id}`, and `/associate_inventory/{id}` against the
- * simulator-issued `DirectDelivery` capability URL. All calls run off the main thread on [dispatcher].
+ * simulator-issued `DirectDelivery` capability URL (including `POST /listings` and
+ * `DELETE /listing/{id}`). All calls run off the main thread on [dispatcher].
  */
 class DirectDeliveryClient(
     private val transport: DirectDeliveryTransport,
@@ -343,18 +344,79 @@ class DirectDeliveryClient(
         }
     }
 
+    /**
+     * Creates a new Marketplace listing for [listingFolderId] via `POST {DirectDelivery}/listings`,
+     * matching Firestorm `createSLMListing`. New listings start inactive (`is_listed = false`).
+     */
+    suspend fun createListing(
+        listingFolderId: UUID,
+        versionFolderId: UUID? = null,
+        title: String? = null,
+        countOnHand: Int? = null,
+    ): MarketplaceListing = withContext(dispatcher) {
+        if (countOnHand != null) {
+            require(countOnHand >= 0) { "countOnHand must be non-negative, got $countOnHand" }
+        }
+        val payload = buildListingPayload(
+            listingId = null,
+            isListed = false,
+            listingFolderId = listingFolderId,
+            versionFolderId = versionFolderId,
+            countOnHand = countOnHand,
+            title = title?.trim()?.takeIf { it.isNotEmpty() },
+        )
+        val response = transport.execute(
+            method = "POST",
+            url = "$baseUrl/listings",
+            body = payload,
+            headers = JSON_BODY_HEADERS,
+        )
+        if (response.statusCode !in 200..299) {
+            throw httpError("POST /listings", response)
+        }
+        val parsed = parseSingleListingResponse(response.body, fallbackListingId = null)
+        parsed.copy(
+            listingUuid = parsed.listingUuid ?: listingFolderId,
+            versionFolderUuid = parsed.versionFolderUuid ?: versionFolderId,
+            countOnHand = parsed.countOnHand ?: countOnHand,
+            title = parsed.title ?: title?.trim()?.takeIf { it.isNotEmpty() },
+        )
+    }
+
+    /**
+     * Disassociates / deletes a Marketplace listing link via `DELETE {DirectDelivery}/listing/{id}`,
+     * matching Firestorm `deleteSLMListing`. Does not modify local inventory folders or items.
+     */
+    suspend fun deleteListing(listingId: Int): Unit = withContext(dispatcher) {
+        require(listingId > 0) { "listingId must be positive, got $listingId" }
+        val response = transport.execute(
+            method = "DELETE",
+            url = "$baseUrl/listing/$listingId",
+            headers = JSON_ACCEPT_HEADERS,
+        )
+        if (response.statusCode !in 200..299) {
+            throw httpError("DELETE /listing/$listingId", response)
+        }
+    }
+
     private fun buildListingPayload(
-        listingId: Int,
+        listingId: Int?,
         isListed: Boolean?,
         listingFolderId: UUID?,
         versionFolderId: UUID?,
         countOnHand: Int?,
+        title: String? = null,
     ): String {
         val root = buildJsonObject {
             put(
                 "listing",
                 buildJsonObject {
-                    put("id", listingId)
+                    if (listingId != null) {
+                        put("id", listingId)
+                    }
+                    if (!title.isNullOrBlank()) {
+                        put("title", title)
+                    }
                     if (isListed != null) {
                         put("is_listed", isListed)
                     }
@@ -426,7 +488,7 @@ class DirectDeliveryClient(
 
     private fun parseSingleListingResponse(
         body: String,
-        fallbackListingId: Int,
+        fallbackListingId: Int?,
     ): MarketplaceListing {
         val root = parseJsonObjectOrNull(body) ?: throw DirectDeliveryHttpException(
             statusCode = 200,

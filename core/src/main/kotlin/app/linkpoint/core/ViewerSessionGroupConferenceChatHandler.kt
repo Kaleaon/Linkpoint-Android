@@ -281,7 +281,12 @@ internal fun ViewerSession.acceptConferenceInvitationResultImpl(invitation: Pend
         scope.launch { postChatSessionRequest(capUrl, "accept invitation", confId) }
     }
     _offers.update { list -> list.filterNot { it.id == invitation.id } }
-    resolveNotificationsByReference(invitation.id.toString(), NotificationStatus.RESOLVED, "Joined")
+    resolveNotificationsByReference(
+        referenceId = invitation.id.toString(),
+        status = NotificationStatus.RESOLVED,
+        resolutionSummary = "Joined",
+        resolutionReason = NotificationResolutionReason.Joined,
+    )
     return SessionActionResult.Executed
 }
 
@@ -306,7 +311,12 @@ internal fun ViewerSession.declineConferenceInvitationImpl(invitation: PendingOf
         )
     }
     _offers.update { list -> list.filterNot { it.id == invitation.id } }
-    resolveNotificationsByReference(invitation.id.toString(), NotificationStatus.DISMISSED, "Declined")
+    resolveNotificationsByReference(
+        referenceId = invitation.id.toString(),
+        status = NotificationStatus.DISMISSED,
+        resolutionSummary = "Declined",
+        resolutionReason = NotificationResolutionReason.Declined,
+    )
 }
 
 /** Explicitly leave an active ad-hoc conference session (`IM_SESSION_LEAVE`, dialog = 18). */
@@ -416,6 +426,7 @@ internal fun ViewerSession.acceptGroupNoticeAttachmentImpl(notice: GroupNotice) 
         referenceId = notice.id.toString(),
         status = NotificationStatus.RESOLVED,
         resolutionSummary = "Saved to Inventory",
+        resolutionReason = NotificationResolutionReason.SavedToInventory,
     )
 }
 
@@ -441,5 +452,6 @@ internal fun ViewerSession.declineGroupNoticeAttachmentImpl(notice: GroupNotice)
         referenceId = notice.id.toString(),
         status = NotificationStatus.RESOLVED,
         resolutionSummary = "Declined",
+        resolutionReason = NotificationResolutionReason.Declined,
     )
 }

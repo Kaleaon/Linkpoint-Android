@@ -433,8 +433,15 @@ class RlvaEngine(
     fun canViewTexture(): Boolean = !isRestricted("viewtexture")
     fun canOpenWorldMap(): Boolean = !isRestricted("showworldmap")
     fun canShowMinimap(): Boolean = !isRestricted("showminimap")
-    fun canShowNames(): Boolean = !isRestricted("shownames")
-    fun canShowNametags(): Boolean = !isRestricted("shownames") && !isRestricted("shownametags")
+    fun canShowNames(targetId: UUID? = null): Boolean = canPerformExceptable("shownames", targetId)
+    fun canShowNametags(targetId: UUID? = null): Boolean = canShowNames(targetId) &&
+        canPerformExceptable(
+            behaviour = "shownametags",
+            targetId = targetId,
+            additionalExceptionBehaviours = listOf("shownames"),
+        )
+    fun hasNametagExceptions(): Boolean = enabled &&
+        (store.hasUuidException("shownames") || store.hasUuidException("shownametags"))
     fun canShowLocation(): Boolean = !isRestricted("showloc")
     fun canShowNearby(): Boolean = !isRestricted("shownearby")
     fun canSetGroup(): Boolean = !isRestricted("setgroup")
