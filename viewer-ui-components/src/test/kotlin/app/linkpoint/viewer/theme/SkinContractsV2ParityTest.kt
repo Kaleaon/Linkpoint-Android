@@ -37,6 +37,7 @@ class SkinContractsV2ParityTest {
         val candidates = listOf(
             File("src/main/design-tokens/skin-contracts.v2.json"),
             File("app/src/main/design-tokens/skin-contracts.v2.json"),
+            File("../app/src/main/design-tokens/skin-contracts.v2.json"),
         )
         val file = candidates.firstOrNull { it.isFile }
             ?: error("Could not locate skin-contracts.v2.json from ${File(".").absolutePath}")

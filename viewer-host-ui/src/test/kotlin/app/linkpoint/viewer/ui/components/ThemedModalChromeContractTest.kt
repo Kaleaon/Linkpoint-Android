@@ -53,14 +53,11 @@ import java.io.File
  */
 class ThemedModalChromeContractTest {
 
-    private fun resolveUiDir(): File {
-        val candidates = listOf(
-            File("src/main/kotlin/app/linkpoint/viewer/ui"),
-            File("app/src/main/kotlin/app/linkpoint/viewer/ui"),
-        )
-        return candidates.firstOrNull { it.isDirectory }
-            ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
-    }
+    private fun resolveUiDir(): File = listOf(
+        File("app/src/main/kotlin/app/linkpoint/viewer/ui"),
+        File("../app/src/main/kotlin/app/linkpoint/viewer/ui"),
+        File("src/main/kotlin/app/linkpoint/viewer/ui"),
+    ).firstOrNull { it.isDirectory } ?: error("Could not locate viewer/ui directory from ${File(".").absolutePath}")
 
     private fun resolveRepoRoot(): File = listOf(File("."), File(".."))
         .firstOrNull { File(it, "tools/ci/ui_token_exemption_manifest.json").isFile }

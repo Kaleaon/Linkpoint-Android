@@ -45,6 +45,7 @@ class LiquidGlassShaderContractTest {
         val candidates = listOf(
             File("src/main/design-tokens/skin-contracts.v1.json"),
             File("app/src/main/design-tokens/skin-contracts.v1.json"),
+            File("../app/src/main/design-tokens/skin-contracts.v1.json"),
         )
         return candidates.firstOrNull { it.isFile }
             ?: error("Could not locate skin-contracts.v1.json from ${File(".").absolutePath}")
