@@ -9,7 +9,9 @@ import app.linkpoint.core.model.EstateAccessListFlags
 import app.linkpoint.core.model.EstateOwnerReply
 import app.linkpoint.core.model.RegionFlags
 import app.linkpoint.core.model.RegionInfo
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.SimWideDeletesFlags
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -1106,6 +1108,119 @@ class RegionEstateAdminTest {
             uploadDeferred.await()
             assertArrayEquals(validRaw, assembledUpload.toByteArray())
             assertTrue(uploadProgress.any { it.first == validRaw.size && it.second == validRaw.size })
+
+            session.logout()
+        } finally {
+            eqQueue.close()
+            sim.close()
+            scope.cancel()
+            dispatcher.close()
+        }
+    }
+
+    @Test
+    fun estateReturnAndTerrainOwnerMessagesBlockUnderRlvaAndRecoverWhenDisabled(): Unit = runBlocking {
+        val eqQueue = ScriptedEventQueue()
+        val sim = FakeSim()
+        val sessionId = UUID.randomUUID()
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://cap.test/seed" -> HttpResponse(200, Llsd.toXml(mapOf("EventQueueGet" to "https://cap.test/eq")).toByteArray())
+                "https://cap.test/eq" -> eqQueue.pollResponse()
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val session = createTestViewerSession(
+            scope = scope,
+            http = http,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        val notices = session.notices.recordIn(scope)
+        try {
+            session.connect(
+                LoginResult(
+                    agentId = sim.agent.toString(),
+                    sessionId = sessionId.toString(),
+                    secureSessionId = "",
+                    circuitCode = 90,
+                    simIp = "127.0.0.1",
+                    simPort = sim.socket.localPort,
+                    seedCapability = "https://cap.test/seed",
+                    firstName = "Estate",
+                    lastName = "Guard",
+                    regionX = 256000,
+                    regionY = 256256,
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = null,
+                    mfaHash = null,
+                    raw = emptyMap(),
+                ),
+            )
+            val _ = session.region.awaitState(what = "initial FakeSim RegionHandshake") { it?.name == sim.regionName }
+
+            val controllerId = UUID.randomUUID()
+            val targetId = UUID.randomUUID()
+            session.setRlvaEnabled(true)
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@interact=n")
+
+            sim.packets.clear()
+            val noticesBefore = notices.value.size
+
+            session.returnEstateObjects(targetId = targetId, scriptedOnly = true, othersLandOnly = false, allEstateRegions = false)
+            session.returnEstateObjects(targetId = targetId, scriptedOnly = false, othersLandOnly = true, allEstateRegions = true)
+            session.sendEstateOwnerMessage("estateobjectreturn", listOf("2", targetId.toString()))
+
+            val recorded = notices.awaitState(what = "3 blocked RLVa interact notices") {
+                it.drop(noticesBefore).filterIsInstance<ViewerNotice.Error>().size >= 3
+            }
+            assertTrue(
+                sim.packets.none { (id, body) ->
+                    id == Msg.SimWideDeletes || (
+                        id == Msg.EstateOwnerMessage &&
+                            (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method == "estateobjectreturn"
+                        )
+                },
+            )
+            val emittedReasons = recorded.drop(noticesBefore)
+                .filterIsInstance<ViewerNotice.Error>()
+                .mapNotNull { it.typedReason }
+            assertEquals(
+                listOf(
+                    SessionNoticeReason.RlvaInteractRestricted,
+                    SessionNoticeReason.RlvaInteractRestricted,
+                    SessionNoticeReason.RlvaInteractRestricted,
+                ),
+                emittedReasons,
+            )
+
+            // Disabling RLVa immediately allows both SimWideDeletes and estateobjectreturn.
+            session.setRlvaEnabled(false)
+            sim.packets.clear()
+            session.returnEstateObjects(targetId = targetId, scriptedOnly = true, othersLandOnly = false, allEstateRegions = false)
+            val _ = sim.awaitPacket(Msg.SimWideDeletes)
+
+            session.returnEstateObjects(targetId = targetId, scriptedOnly = false, othersLandOnly = true, allEstateRegions = true)
+            val _ = sim.awaitPacketMatching(what = "estateobjectreturn after RLVa disabled") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method == "estateobjectreturn"
+            }
 
             session.logout()
         } finally {

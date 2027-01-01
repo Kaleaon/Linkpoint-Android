@@ -11,6 +11,7 @@ import java.util.Locale
 import java.util.UUID
 
 internal fun ViewerSession.setRegionTerrainTexturesInternal(textureIds: List<UUID>) {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return
     require(textureIds.size == 4) { "Expected exactly 4 terrain detail textures (got ${textureIds.size})." }
     val params = textureIds.mapIndexed { slot, id -> "$slot $id" }
     sendEstateOwnerMessage(method = "texturedetail", params = params)
@@ -20,6 +21,7 @@ internal fun ViewerSession.setRegionTerrainHeightsInternal(
     startHeights: FloatArray,
     heightRanges: FloatArray,
 ) {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return
     require(startHeights.size == 4 && heightRanges.size == 4) {
         "Expected 4 corner start heights and 4 height ranges."
     }
@@ -36,6 +38,7 @@ internal fun ViewerSession.setRegionTerrainInternal(
     terrainRaiseLimit: Float,
     terrainLowerLimit: Float,
 ) {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return
     fun yn(v: Boolean): String = if (v) "Y" else "N"
     fun fmt(v: Float): String = String.format(Locale.US, "%.2f", v)
 
@@ -72,6 +75,7 @@ internal suspend fun ViewerSession.setRegionTerrainMaterialsInternal(
     materialIds: List<UUID?>,
     transforms: List<TextureTransform>,
 ): Boolean {
+    if (!worldInteractionRlvaGate.requireRlvaLandEditAllowed().isAllowed) return false
     requireConnected()
     require(materialIds.size == 4 && transforms.size == 4) {
         "Expected 4 PBR terrain materials and 4 UV transforms."
@@ -147,6 +151,10 @@ internal suspend fun ViewerSession.uploadRawTerrainInternal(
     payload: ByteArray,
     onProgress: (Float) -> Unit,
 ): Result<Unit> = try {
+    val decision = worldInteractionRlvaGate.requireRlvaLandEditAllowed()
+    if (decision is WorldInteractionRlvaGate.Decision.Blocked) {
+        return Result.failure(IllegalStateException(decision.reason))
+    }
     requireConnected()
     terrainRawXferManager.uploadRawTerrain(
         filename = filename,

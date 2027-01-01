@@ -1,8 +1,10 @@
 package app.linkpoint.core
 
+import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
 import app.linkpoint.core.login.LoginRequest
+import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.mock.MockGrid
 import app.linkpoint.core.model.EstateCovenantInfo
 import app.linkpoint.core.model.ParcelFlags
@@ -13,21 +15,32 @@ import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TerraformAction
 import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.EndpointPolicy
+import app.linkpoint.core.net.Http
+import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
+import app.linkpoint.core.net.Received
 import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.net.WireWriter
+import app.linkpoint.core.scene.TextureTransform
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.util.UUID
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.Executors
 
 class RlvaLandOperationsGateTest {
     @get:Rule
@@ -280,6 +293,226 @@ class RlvaLandOperationsGateTest {
                 session.logout()
                 scope.cancel()
             }
+        }
+    }
+
+    @Test
+    fun `region terrain, estate return, and direct estate owner terrain RPCs block under edit, editworld, and interact locks with single notice and recover after disable or clear`() = runBlocking {
+        val sim = FakeSim()
+        val dispatcher = Executors.newFixedThreadPool(2).asCoroutineDispatcher()
+        val scope = CoroutineScope(SupervisorJob() + dispatcher)
+        val eqQueue = ScriptedEventQueue()
+        val postedModifyRegionBodies = CopyOnWriteArrayList<String>()
+        val fakeHttp = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://cap.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(
+                        linkedMapOf(
+                            "EventQueueGet" to "https://cap.test/eq",
+                            "ModifyRegion" to "https://cap.test/modify-region",
+                        ),
+                    ).toByteArray(Charsets.UTF_8),
+                )
+
+                "https://cap.test/eq" -> eqQueue.pollResponse()
+
+                "https://cap.test/modify-region" -> {
+                    postedModifyRegionBodies += String(body, Charsets.UTF_8)
+                    HttpResponse(200, Llsd.toXml(mapOf("success" to true)).toByteArray(Charsets.UTF_8))
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+        val session = createTestViewerSession(
+            http = fakeHttp,
+            scope = scope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        val notices = session.notices.recordIn(scope)
+        try {
+            val sessionId = UUID.randomUUID()
+            session.connect(
+                LoginResult(
+                    agentId = sim.agent.toString(),
+                    sessionId = sessionId.toString(),
+                    secureSessionId = "",
+                    circuitCode = 12346,
+                    simIp = "127.0.0.1",
+                    simPort = sim.socket.localPort,
+                    regionX = 256000,
+                    regionY = 256000,
+                    seedCapability = "https://cap.test/seed",
+                    firstName = "Estate",
+                    lastName = "Owner",
+                    message = "",
+                    buddies = emptyList(),
+                    inventoryRootId = null,
+                    mfaHash = null,
+                    raw = emptyMap(),
+                ),
+            )
+            val _ = session.capabilities.awaitState(what = "ModifyRegion cap") { "ModifyRegion" in it }
+            val _ = session.region.awaitState(what = "initial FakeSim RegionHandshake") { it?.name == sim.regionName }
+
+            val controllerId = UUID.fromString("bbbbbbbb-0000-4000-8000-000000000021")
+            val targetId = UUID.fromString("cccccccc-0000-4000-8000-000000000022")
+            val texIds = List(4) { UUID.randomUUID() }
+            val starts = floatArrayOf(10f, 12f, 14f, 16f)
+            val ranges = floatArrayOf(30f, 32f, 34f, 36f)
+            val matIds = listOf(UUID.randomUUID(), null, UUID.randomUUID(), UUID.randomUUID())
+            val transforms = List(4) { TextureTransform() }
+            val validRaw = ByteArray(ViewerSession.TERRAIN_RAW_SIZE_BYTES) { (it and 0xFF).toByte() }
+
+            session.setRlvaEnabled(true)
+
+            val lockCases = listOf(
+                "@edit=n" to SessionNoticeReason.RlvaEditRestricted,
+                "@editworld=n" to SessionNoticeReason.RlvaEditRestricted,
+                "@interact=n" to SessionNoticeReason.RlvaInteractRestricted,
+            )
+
+            for ((command, expectedReason) in lockCases) {
+                val _ = session.rlva.processCommand(controllerId, "Collar", "@clear")
+                val _ = session.rlva.processCommand(controllerId, "Collar", command)
+                sim.packets.clear()
+                postedModifyRegionBodies.clear()
+                val noticesBefore = notices.value.size
+
+                // LandEstateTerrainHandler methods (6)
+                session.setTerrainDetailTextures(texIds)
+                session.setTerrainElevationRanges(starts, ranges)
+                session.commitTerrainTextures()
+                session.bakeTerrain()
+                session.uploadTerrainRaw(validRaw, "blocked_legacy.raw")
+                session.applyRegionTerrainTexturesAndHeights(texIds, starts, ranges)
+
+                // TerrainHandler methods (5)
+                session.setRegionTerrainTextures(texIds)
+                session.setRegionTerrainHeights(starts, ranges)
+                session.setRegionTerrain(20f, 4f, -4f)
+                assertFalse(session.setRegionTerrainMaterials(matIds, transforms))
+                val uploadRes = session.uploadRawTerrain("blocked_mgr.raw", validRaw)
+                assertTrue("uploadRawTerrain must fail under $command", uploadRes.isFailure)
+
+                // EstateHandler returnEstateObjects (2: SimWideDeletes + estateobjectreturn)
+                session.returnEstateObjects(targetId = targetId, allEstateRegions = false)
+                session.returnEstateObjects(targetId = targetId, allEstateRegions = true)
+
+                // Direct sendEstateOwnerMessage calls for guarded methods (7)
+                session.sendEstateOwnerMessage("texturedetail", listOf("0 ${texIds[0]}"))
+                session.sendEstateOwnerMessage("textureheights", listOf("0 10.00 40.00"))
+                session.sendEstateOwnerMessage("texturecommit", emptyList())
+                session.sendEstateOwnerMessage("setregionterrain", listOf("20.00"))
+                session.sendEstateOwnerMessage("estateobjectreturn", listOf("2", targetId.toString()))
+                session.sendEstateOwnerMessage("terrain", listOf("bake"))
+                session.sendEstateOwnerMessage("terrain", listOf("upload filename", "direct.raw"))
+
+                val recorded = notices.awaitState(what = "20 blocked RLVa notices under $command") {
+                    it.drop(noticesBefore).filterIsInstance<ViewerNotice.Error>().size >= 20
+                }
+                yield()
+                val forbiddenPackets = sim.packets.filter { (id, body) ->
+                    id == Msg.SimWideDeletes || id == Msg.SendXferPacket || (
+                        id == Msg.EstateOwnerMessage &&
+                            (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method in setOf(
+                                "texturedetail",
+                                "textureheights",
+                                "texturecommit",
+                                "setregionterrain",
+                                "estateobjectreturn",
+                                "terrain",
+                            )
+                        )
+                }
+                assertTrue(
+                    "Expected zero terrain/return packets under $command, got ${forbiddenPackets.map { it.first }}",
+                    forbiddenPackets.isEmpty(),
+                )
+                assertTrue(
+                    "Expected zero ModifyRegion HTTP requests under $command",
+                    postedModifyRegionBodies.isEmpty(),
+                )
+
+                val emittedReasons = recorded.drop(noticesBefore)
+                    .filterIsInstance<ViewerNotice.Error>()
+                    .mapNotNull { it.typedReason }
+                assertEquals(
+                    "Expected exactly 20 single-notice emissions (1 per blocked action) under $command",
+                    20,
+                    emittedReasons.size,
+                )
+                assertTrue(emittedReasons.all { it == expectedReason })
+            }
+
+            // Read-only downloadTerrainRaw and unrelated estate commands remain allowed under @edit=n
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@clear")
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@edit=n")
+            sim.packets.clear()
+            session.sendEstateOwnerMessage("getinfo")
+            val _ = sim.awaitPacketMatching(what = "EstateOwnerMessage getinfo under @edit=n") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.method == "getinfo"
+            }
+
+            val expectedDownload = ByteArray(512) { (it % 251).toByte() }
+            val dlJob = async(dispatcher) { session.downloadTerrainRaw("allowed_download.raw") }
+            val _ = sim.awaitPacketMatching(what = "EstateOwnerMessage terrain download under @edit=n") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.let {
+                        it.method == "terrain" && it.params == listOf("download filename", "allowed_download.raw")
+                    } == true
+            }
+            val initDownloadBody = WireWriter()
+                .uuid(sim.agent)
+                .str1("sim_allowed_download.raw")
+                .str1("allowed_download.raw")
+                .toByteArray()
+            session.dispatchMessageForTest(Received(Msg.InitiateDownload, initDownloadBody))
+            val (_, reqXferBody) = sim.awaitPacketMatching(what = "RequestXfer for allowed RAW download") { (id, _) ->
+                id == Msg.RequestXfer
+            }
+            val reqXfer = Messages.parse(Msg.RequestXfer, reqXferBody) as Incoming.RequestXfer
+            val pkt0 = Messages.sendXferPacket(reqXfer.xferId, 0, expectedDownload, isLast = true, totalSizePrefix = expectedDownload.size)
+            session.dispatchMessageForTest(Received(Msg.SendXferPacket, pkt0.body))
+            assertArrayEquals(expectedDownload, dlJob.await())
+
+            // Disabling RLVa immediately restores terrain & estate return operations without relog
+            session.setRlvaEnabled(false)
+            sim.packets.clear()
+            postedModifyRegionBodies.clear()
+            session.bakeTerrain()
+            session.returnEstateObjects(targetId = targetId, allEstateRegions = false)
+            assertTrue(session.setRegionTerrainMaterials(matIds, transforms))
+            val _ = sim.awaitPacketMatching(what = "terrain bake after RLVa disabled") { (id, body) ->
+                id == Msg.EstateOwnerMessage &&
+                    (Messages.parse(Msg.EstateOwnerMessage, body) as? Incoming.EstateOwnerMessage)?.let {
+                        it.method == "terrain" && it.params == listOf("bake")
+                    } == true
+            }
+            val _ = sim.awaitPacket(Msg.SimWideDeletes)
+            assertEquals(1, postedModifyRegionBodies.size)
+        } finally {
+            session.logout()
+            eqQueue.close()
+            sim.close()
+            scope.cancel()
+            dispatcher.close()
         }
     }
 }
