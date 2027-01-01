@@ -3046,6 +3046,140 @@ class VerifyThermalStabilityReportTest(unittest.TestCase):
             self.assertTrue(any("metric=jankPercent" in e for e in errors), errors)
             self.assertTrue(any("metric=p95Ms" in e for e in errors), errors)
 
+    def test_phased_report_rejects_peak_pacing_jank_and_p95_budget_breaches(self) -> None:
+        # Healthy finalEma (12.5ms, ratio=0.75x) but mid-phase peak EMA spike (50.0ms, peak=3.00x > 2.50x),
+        # high jankPercent (32.0% > 25.0%), and high p95Ms (70.0ms > 55.0ms).
+        breach_report = _valid_report(
+            "filament",
+            nominal_final_ema=12.5,
+            nominal_max_ema=50.0,
+            nominal_jank_percent=32.0,
+            nominal_p95_ms=70.0,
+        )
+        _, errors = verifier.validate_report_payload(breach_report, "phased_breach.json")
+        self.assertTrue(any("exceeds maxPeakPacingRatio 2.50" in e for e in errors), errors)
+        self.assertTrue(any("exceeds maxJankPercent 25.00%" in e for e in errors), errors)
+        self.assertTrue(any("exceeds maxP95FrameTimeMs 55.00ms" in e for e in errors), errors)
+
+        # Software emulator profile allows wider peak/jank/p95 budgets (4.50x, 55%, 220ms)
+        # while still rejecting breaches above emulator limits.
+        emu_ok = _valid_report(
+            "filament",
+            nominal_final_ema=12.5,
+            nominal_max_ema=60.0,  # 60.0 / 16.67 = 3.60x <= 4.50x
+            nominal_jank_percent=35.0,
+            nominal_p95_ms=150.0,
+        )
+        emu_ok["executionProfile"] = "software_emulator"
+        emu_ok["isSoftwareEmulator"] = True
+        _, emu_ok_errors = verifier.validate_report_payload(emu_ok, "emu_ok.json")
+        self.assertEqual(emu_ok_errors, [])
+
+        emu_breach = _valid_report(
+            "filament",
+            nominal_final_ema=12.5,
+            nominal_max_ema=85.0,  # 85.0 / 16.67 = 5.10x > 4.50x
+            nominal_jank_percent=65.0,
+            nominal_p95_ms=260.0,
+        )
+        emu_breach["executionProfile"] = "software_emulator"
+        emu_breach["isSoftwareEmulator"] = True
+        _, emu_breach_errors = verifier.validate_report_payload(emu_breach, "emu_breach.json")
+        self.assertTrue(any("exceeds maxPeakPacingRatio 4.50" in e for e in emu_breach_errors), emu_breach_errors)
+        self.assertTrue(any("exceeds maxJankPercent 55.00%" in e for e in emu_breach_errors), emu_breach_errors)
+        self.assertTrue(any("exceeds maxP95FrameTimeMs 220.00ms" in e for e in emu_breach_errors), emu_breach_errors)
+
+    def test_live_soak_report_rejects_zero_teleports_peak_spike_jank_and_tail_latency(self) -> None:
+        bad_live = self._valid_live_soak_report(
+            final_ema_ms=15.2,
+            max_ema_ms=48.0,  # 48.0 / 16.67 = 2.88x > 2.50x
+            target_ms=16.67,
+        )
+        bad_live["teleportsCompleted"] = 0
+        bad_live["framePacing"]["jankPercent"] = 30.0
+        bad_live["framePacing"]["p95Ms"] = 65.0
+        bad_live["framePacing"]["p99Ms"] = 95.0
+
+        _, errors = verifier.validate_live_soak_report_payload(bad_live, "live_breach.json")
+        self.assertTrue(any("teleportsCompleted 0 is below minimum 1" in e for e in errors), errors)
+        self.assertTrue(any("peakPacingRatio" in e and "exceeds maxPeakPacingRatio 2.50" in e for e in errors), errors)
+        self.assertTrue(any("jankPercent 30.00% exceeds maxJankPercent 25.00%" in e for e in errors), errors)
+        self.assertTrue(any("p95Ms 65.00ms exceeds maxP95FrameTimeMs 55.00ms" in e for e in errors), errors)
+        self.assertTrue(any("p99Ms 95.00ms exceeds maxP99FrameTimeMs 85.00ms" in e for e in errors), errors)
+
+        # In refresh candidate mode, soft budget/teleport breaches downgrade to warnings.
+        breach_warnings: list[str] = []
+        _, candidate_errors = verifier.validate_live_soak_report_payload(
+            bad_live,
+            "live_breach.json",
+            allow_ceiling_breach_candidate=True,
+            breach_warnings_out=breach_warnings,
+        )
+        self.assertEqual(candidate_errors, [])
+        self.assertTrue(any("teleportsCompleted 0" in w for w in breach_warnings), breach_warnings)
+        self.assertTrue(any("peakPacingRatio" in w for w in breach_warnings), breach_warnings)
+
+    def test_live_soak_baseline_regression_checks_against_physical_baseline(self) -> None:
+        baseline_path = os.path.join(os.path.dirname(__file__), "thermal_stability_baseline_physical.json")
+        baseline = verifier.load_baseline(baseline_path)
+        assert baseline is not None
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Include valid phased reports for both physical baseline backends.
+            (root / "thermal-stability-report-filament.json").write_text(
+                json.dumps(_valid_report("filament")), encoding="utf-8"
+            )
+            (root / "thermal-stability-report-gles.json").write_text(
+                json.dumps(_valid_report("gles")), encoding="utf-8"
+            )
+            (root / "thermal-stability-diagnostics-filament-nominal.json").write_text(
+                json.dumps(_valid_diagnostics_snapshot()), encoding="utf-8"
+            )
+
+            # 1) Healthy live soak report passes against physical baseline.
+            healthy_live = self._valid_live_soak_report("filament-vulkan")
+            (root / "thermal-live-soak-report-filament-vulkan.json").write_text(
+                json.dumps(healthy_live), encoding="utf-8"
+            )
+            _, _, ok_errors, _, ok_comp = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=baseline,
+            )
+            self.assertEqual(ok_errors, [])
+            self.assertTrue(ok_comp["liveSoakSummaries"][0]["passed"])
+            ok_by_key = {row["key"]: row["status"] for row in ok_comp["rows"]}
+            self.assertIn("filament-vulkan::live_soak::finalEmaFrameTimeMs", ok_by_key)
+
+            # 2) Regressed live soak report (still under absolute caps: final=31ms/16.67=1.86x <= 2.0x,
+            #    max=41ms/16.67=2.46x <= 2.5x, p95=48ms <= 55ms, jank=22% <= 25%) breaches physical
+            #    baseline hardThresholdPct (+35% vs filament elevated baseline 22.0ms / 32.0ms / 15.0%).
+            regressed_live = self._valid_live_soak_report(
+                "filament-vulkan",
+                final_ema_ms=31.0,
+                max_ema_ms=41.0,
+                target_ms=16.67,
+            )
+            regressed_live["framePacing"]["jankPercent"] = 22.0
+            regressed_live["framePacing"]["p95Ms"] = 48.0
+            (root / "thermal-live-soak-report-filament-vulkan.json").write_text(
+                json.dumps(regressed_live), encoding="utf-8"
+            )
+            _, _, reg_errors, _, reg_comp = verifier.verify_directory_with_baseline(
+                str(root),
+                baseline=baseline,
+            )
+            self.assertTrue(
+                any("Hard live-soak thermal pacing regression" in e and "metric=finalEmaFrameTimeMs" in e for e in reg_errors),
+                reg_errors,
+            )
+            self.assertTrue(
+                any("Hard live-soak thermal pacing regression" in e and "metric=p95Ms" in e for e in reg_errors),
+                reg_errors,
+            )
+            self.assertFalse(reg_comp["liveSoakSummaries"][0]["passed"])
+
+
     def test_discovers_orchestrator_isolated_thermal_reports_and_diagnostics(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

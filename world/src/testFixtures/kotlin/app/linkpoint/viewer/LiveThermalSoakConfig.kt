@@ -38,6 +38,11 @@ object LiveThermalSoakConfig {
     const val DEFAULT_PRIMS_PER_LINKSET: Int = 3
     const val DEFAULT_SCULPT_COUNT: Int = 20
     const val DEFAULT_MAX_PACING_RATIO: Float = 2.00f
+    const val DEFAULT_MAX_PEAK_PACING_RATIO: Float = 2.50f
+    const val DEFAULT_MAX_JANK_PERCENT: Float = 25.0f
+    const val DEFAULT_MAX_P95_FRAME_TIME_MS: Float = 55.0f
+    const val DEFAULT_MAX_P99_FRAME_TIME_MS: Float = 85.0f
+    const val DEFAULT_MIN_REQUIRED_TELEPORTS: Int = 1
     const val DEFAULT_MIN_LOCAL_ID_STRIDE: Long = 64L
     const val FIXED_REGION_OBJECTS_ABOVE_BASE: Long = 1L
     const val OBJECTS_PER_EXTRA_AVATAR: Long = 2L
@@ -58,6 +63,11 @@ object LiveThermalSoakConfig {
         val meshesPerRegion: Int = DEFAULT_MESHES_PER_REGION,
         val extraAvatarsPerRegion: Int = DEFAULT_EXTRA_AVATARS_PER_REGION,
         val maxAllowedPacingRatio: Float = DEFAULT_MAX_PACING_RATIO,
+        val maxPeakPacingRatio: Float = DEFAULT_MAX_PEAK_PACING_RATIO,
+        val maxJankPercent: Float = DEFAULT_MAX_JANK_PERCENT,
+        val maxP95FrameTimeMs: Float = DEFAULT_MAX_P95_FRAME_TIME_MS,
+        val maxP99FrameTimeMs: Float = DEFAULT_MAX_P99_FRAME_TIME_MS,
+        val minRequiredTeleports: Int = DEFAULT_MIN_REQUIRED_TELEPORTS,
     ) {
         val durationMs: Long
             get() = durationSeconds.toLong() * 1_000L
@@ -171,6 +181,15 @@ object LiveThermalSoakConfig {
         maxEmaFrameTimeMs: Float,
         targetFrameTimeMs: Float,
         maxAllowedPacingRatio: Float,
+        maxPeakPacingRatio: Float = DEFAULT_MAX_PEAK_PACING_RATIO,
+        teleportsCompleted: Int = DEFAULT_MIN_REQUIRED_TELEPORTS,
+        minRequiredTeleports: Int = DEFAULT_MIN_REQUIRED_TELEPORTS,
+        jankPercent: Float = 0f,
+        maxJankPercent: Float = DEFAULT_MAX_JANK_PERCENT,
+        p95Ms: Float = 0f,
+        maxP95FrameTimeMs: Float = DEFAULT_MAX_P95_FRAME_TIME_MS,
+        p99Ms: Float = 0f,
+        maxP99FrameTimeMs: Float = DEFAULT_MAX_P99_FRAME_TIME_MS,
         oscillationCount: Int,
         maxAllowedOscillations: Int,
         baselineCaptureMode: Boolean = false,
@@ -181,6 +200,12 @@ object LiveThermalSoakConfig {
         }
         if (sampleCount < minRequiredSamples) {
             violations += "[$backendName] Live thermal soak recorded only $sampleCount samples (min=$minRequiredSamples)"
+        }
+        if (minRequiredTeleports < 0) {
+            violations += "[$backendName] Invalid minRequiredTeleports=$minRequiredTeleports"
+        } else if (teleportsCompleted < minRequiredTeleports) {
+            violations += "[$backendName] Live thermal soak completed only $teleportsCompleted teleport(s) " +
+                "(min=$minRequiredTeleports)"
         }
         if (maxOsThermalStatus < 0) {
             violations += "[$backendName] Invalid OS thermal status $maxOsThermalStatus"
@@ -208,12 +233,44 @@ object LiveThermalSoakConfig {
         }
         if (!targetFrameTimeMs.isFinite() || targetFrameTimeMs <= 0f) {
             violations += "[$backendName] Invalid targetFrameTimeMs=$targetFrameTimeMs"
-        } else if (finalEmaFrameTimeMs.isFinite() && finalEmaFrameTimeMs > 0f) {
-            val pacingRatio = finalEmaFrameTimeMs / targetFrameTimeMs
-            if (pacingRatio > maxAllowedPacingRatio) {
-                violations += "[$backendName] Live soak pacing ratio $pacingRatio exceeded limit $maxAllowedPacingRatio " +
-                    "(finalEma=${finalEmaFrameTimeMs}ms, target=${targetFrameTimeMs}ms)"
+        } else {
+            if (finalEmaFrameTimeMs.isFinite() && finalEmaFrameTimeMs > 0f) {
+                val pacingRatio = finalEmaFrameTimeMs / targetFrameTimeMs
+                if (pacingRatio > maxAllowedPacingRatio) {
+                    violations += "[$backendName] Live soak pacing ratio $pacingRatio exceeded limit $maxAllowedPacingRatio " +
+                        "(finalEma=${finalEmaFrameTimeMs}ms, target=${targetFrameTimeMs}ms)"
+                }
             }
+            if (!maxPeakPacingRatio.isFinite() || maxPeakPacingRatio <= 0f) {
+                violations += "[$backendName] Invalid maxPeakPacingRatio=$maxPeakPacingRatio"
+            } else if (maxEmaFrameTimeMs.isFinite() && maxEmaFrameTimeMs > 0f) {
+                val peakPacingRatio = maxEmaFrameTimeMs / targetFrameTimeMs
+                if (peakPacingRatio > maxPeakPacingRatio) {
+                    violations += "[$backendName] Live soak peak pacing ratio $peakPacingRatio exceeded limit " +
+                        "$maxPeakPacingRatio (maxEma=${maxEmaFrameTimeMs}ms, target=${targetFrameTimeMs}ms)"
+                }
+            }
+        }
+        if (!jankPercent.isFinite() || jankPercent < 0f || jankPercent > 100f) {
+            violations += "[$backendName] Invalid jankPercent=$jankPercent"
+        } else if (!maxJankPercent.isFinite() || maxJankPercent < 0f || maxJankPercent > 100f) {
+            violations += "[$backendName] Invalid maxJankPercent=$maxJankPercent"
+        } else if (jankPercent > maxJankPercent) {
+            violations += "[$backendName] Live soak jankPercent $jankPercent% exceeded limit $maxJankPercent%"
+        }
+        if (!p95Ms.isFinite() || p95Ms < 0f) {
+            violations += "[$backendName] Invalid p95Ms=$p95Ms"
+        } else if (!maxP95FrameTimeMs.isFinite() || maxP95FrameTimeMs <= 0f) {
+            violations += "[$backendName] Invalid maxP95FrameTimeMs=$maxP95FrameTimeMs"
+        } else if (p95Ms > maxP95FrameTimeMs) {
+            violations += "[$backendName] Live soak p95Ms ${p95Ms}ms exceeded limit ${maxP95FrameTimeMs}ms"
+        }
+        if (!p99Ms.isFinite() || p99Ms < 0f) {
+            violations += "[$backendName] Invalid p99Ms=$p99Ms"
+        } else if (!maxP99FrameTimeMs.isFinite() || maxP99FrameTimeMs <= 0f) {
+            violations += "[$backendName] Invalid maxP99FrameTimeMs=$maxP99FrameTimeMs"
+        } else if (p99Ms > maxP99FrameTimeMs) {
+            violations += "[$backendName] Live soak p99Ms ${p99Ms}ms exceeded limit ${maxP99FrameTimeMs}ms"
         }
         if (oscillationCount < 0 || oscillationCount > maxAllowedOscillations) {
             violations += "[$backendName] Live soak tier oscillation count $oscillationCount exceeded max $maxAllowedOscillations"

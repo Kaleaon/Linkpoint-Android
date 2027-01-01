@@ -112,5 +112,92 @@ class ThermalSoakExecutionConfigTest {
         assertEquals(ThermalSoakExecutionConfig.HARDWARE_ELEVATED_MAX_PACING_RATIO, physicalDevice.elevatedMaxPacingRatio)
         assertEquals(ThermalSoakExecutionConfig.HARDWARE_THROTTLING_MAX_PACING_RATIO, physicalDevice.throttlingMaxPacingRatio)
         assertEquals(ThermalSoakExecutionConfig.HARDWARE_RECOVERY_MAX_PACING_RATIO, physicalDevice.recoveryMaxPacingRatio)
+        assertEquals(ThermalSoakExecutionConfig.HARDWARE_MAX_PEAK_PACING_RATIO, physicalDevice.maxPeakPacingRatio)
+        assertEquals(ThermalSoakExecutionConfig.HARDWARE_MAX_JANK_PERCENT, physicalDevice.maxJankPercent)
+        assertEquals(ThermalSoakExecutionConfig.HARDWARE_MAX_P95_FRAME_TIME_MS, physicalDevice.maxP95FrameTimeMs)
+    }
+
+    @Test
+    fun emulatorPeakPacingAndTailLatencyBudgetsAreWiderThanPhysicalDevice() {
+        val emulator = ThermalSoakExecutionConfig.resolve(
+            isSoftwareEmulator = true,
+            detectedDeviceTier = DeviceTier.STANDARD,
+        )
+        val physical = ThermalSoakExecutionConfig.resolve(
+            isSoftwareEmulator = false,
+            detectedDeviceTier = DeviceTier.HIGH_END,
+        )
+        assertEquals(ThermalSoakExecutionConfig.EMULATOR_MAX_PEAK_PACING_RATIO, emulator.maxPeakPacingRatio)
+        assertEquals(ThermalSoakExecutionConfig.EMULATOR_MAX_JANK_PERCENT, emulator.maxJankPercent)
+        assertEquals(ThermalSoakExecutionConfig.EMULATOR_MAX_P95_FRAME_TIME_MS, emulator.maxP95FrameTimeMs)
+        assertTrue(emulator.maxPeakPacingRatio > physical.maxPeakPacingRatio)
+        assertTrue(emulator.maxJankPercent > physical.maxJankPercent)
+        assertTrue(emulator.maxP95FrameTimeMs > physical.maxP95FrameTimeMs)
+    }
+
+    @Test
+    fun evaluatePhasePacingBudgetFailsOnPeakSpikeJankOrP95EvenWhenFinalEmaRecovers() {
+        val physical = ThermalSoakExecutionConfig.resolve(
+            isSoftwareEmulator = false,
+            detectedDeviceTier = DeviceTier.HIGH_END,
+        )
+
+        val healthy = ThermalSoakExecutionConfig.evaluatePhasePacingBudget(
+            finalEmaFrameTimeMs = 15.0f,
+            maxEmaFrameTimeMs = 24.0f,
+            targetFrameTimeMs = 16.67f,
+            maxAllowedPacingRatio = physical.nominalMaxPacingRatio,
+            maxPeakPacingRatio = physical.maxPeakPacingRatio,
+            jankPercent = 5.0f,
+            maxJankPercent = physical.maxJankPercent,
+            p95Ms = 22.0f,
+            maxP95FrameTimeMs = physical.maxP95FrameTimeMs,
+        )
+        assertTrue("Expected healthy phase to pass: ${healthy.violations}", healthy.passed)
+
+        // Mid-phase EMA spike (48ms / 16.67ms = 2.88x > 2.50x) even though finalEma recovered to 15ms (0.90x).
+        val peakSpike = ThermalSoakExecutionConfig.evaluatePhasePacingBudget(
+            finalEmaFrameTimeMs = 15.0f,
+            maxEmaFrameTimeMs = 48.0f,
+            targetFrameTimeMs = 16.67f,
+            maxAllowedPacingRatio = physical.nominalMaxPacingRatio,
+            maxPeakPacingRatio = physical.maxPeakPacingRatio,
+            jankPercent = 5.0f,
+            maxJankPercent = physical.maxJankPercent,
+            p95Ms = 22.0f,
+            maxP95FrameTimeMs = physical.maxP95FrameTimeMs,
+        )
+        assertFalse(peakSpike.passed)
+        assertTrue(peakSpike.violations.any { it.contains("peakPacingRatio") })
+
+        // Excessive jankPercent (> 25%) with healthy final/peak EMA.
+        val jankBreach = ThermalSoakExecutionConfig.evaluatePhasePacingBudget(
+            finalEmaFrameTimeMs = 15.0f,
+            maxEmaFrameTimeMs = 22.0f,
+            targetFrameTimeMs = 16.67f,
+            maxAllowedPacingRatio = physical.nominalMaxPacingRatio,
+            maxPeakPacingRatio = physical.maxPeakPacingRatio,
+            jankPercent = 32.0f,
+            maxJankPercent = physical.maxJankPercent,
+            p95Ms = 22.0f,
+            maxP95FrameTimeMs = physical.maxP95FrameTimeMs,
+        )
+        assertFalse(jankBreach.passed)
+        assertTrue(jankBreach.violations.any { it.contains("jankPercent") })
+
+        // Excessive p95Ms (> 55ms) with healthy final/peak EMA.
+        val p95Breach = ThermalSoakExecutionConfig.evaluatePhasePacingBudget(
+            finalEmaFrameTimeMs = 15.0f,
+            maxEmaFrameTimeMs = 22.0f,
+            targetFrameTimeMs = 16.67f,
+            maxAllowedPacingRatio = physical.nominalMaxPacingRatio,
+            maxPeakPacingRatio = physical.maxPeakPacingRatio,
+            jankPercent = 5.0f,
+            maxJankPercent = physical.maxJankPercent,
+            p95Ms = 70.0f,
+            maxP95FrameTimeMs = physical.maxP95FrameTimeMs,
+        )
+        assertFalse(p95Breach.passed)
+        assertTrue(p95Breach.violations.any { it.contains("p95Ms") })
     }
 }
