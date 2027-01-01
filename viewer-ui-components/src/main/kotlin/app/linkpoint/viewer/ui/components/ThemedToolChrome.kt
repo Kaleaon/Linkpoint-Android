@@ -54,6 +54,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.Layout
@@ -590,23 +591,23 @@ fun ThemedToolPanel(
                     PaddingValues(0.dp)
                 }
                 Column(modifier = Modifier.fillMaxWidth()) {
-                    if (style.divider == PanelDividerStyle.ART_DECO_RULE) {
-                        val dividerInputs = resolveArtDecoPanelDividerInputs(
-                            style = style,
-                            colorScheme = cs,
-                        )
-                        ArtDecoRuleHeaderDivider(
-                            modifier = Modifier.testTag("tool_panel_footer_divider"),
-                            metallic = lp.metallic,
-                            fallbackAccent = dividerInputs.fallbackAccent,
-                            showSteppedTicks = true,
-                            surfaceBackground = dividerInputs.surfaceBackground,
-                        )
-                    } else {
-                        ThemedHorizontalDivider(
-                            modifier = Modifier.testTag("tool_panel_footer_divider"),
-                            style = resolveToolChromeFooterDividerStyle(pack.navChrome),
-                        )
+                    val footerDivider = resolveToolPanelFooterDivider(style.divider, pack.navChrome)
+                    when (footerDivider) {
+                        ToolChromeFooterDivider.None -> Unit
+
+                        ToolChromeFooterDivider.ArtDecoRule -> {
+                            val dividerInputs = resolveArtDecoPanelDividerInputs(style = style, colorScheme = cs)
+                            ArtDecoRuleHeaderDivider(
+                                modifier = Modifier.testTag("tool_panel_footer_divider"),
+                                metallic = lp.metallic,
+                                fallbackAccent = dividerInputs.fallbackAccent,
+                                showSteppedTicks = true,
+                                surfaceBackground = dividerInputs.surfaceBackground,
+                            )
+                        }
+
+                        is ToolChromeFooterDivider.Horizontal ->
+                            ThemedHorizontalDivider(modifier = Modifier.testTag("tool_panel_footer_divider"), style = footerDivider.style)
                     }
                     Box(
                         modifier = Modifier.fillMaxWidth(),
@@ -1043,7 +1044,13 @@ fun PanelChromeHeader(
     }
     val headerBgModifier = when {
         style.useMacAquaPinstripeHeader -> Modifier.macAquaPinstripe()
+
+        style.headerBackground != Color.Transparent && style.headerGradientEnd != null -> Modifier.background(
+            Brush.horizontalGradient(listOf(style.headerBackground, style.headerGradientEnd)),
+        )
+
         style.headerBackground != Color.Transparent -> Modifier.background(style.headerBackground)
+
         else -> Modifier
     }
     val headerRowArrangement = if (style.headerSpacing > 0.dp) {
