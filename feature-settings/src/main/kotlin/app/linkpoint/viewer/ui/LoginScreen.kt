@@ -34,7 +34,7 @@ import kotlinx.coroutines.launch
 
 enum class StartupOverlay { NONE, SOUND, SETTINGS, CONTROLS, DEVELOPER_SETTINGS, DEBUG_SETTINGS, DIAGNOSTICS, MCP_AGENT, OFFLINE_HUB, OFFLINE_BUILD_STUDIO }
 enum class CompactLoginPane { SIGN_IN, SPLASH }
-enum class LoginCredentialFocusField { NAME, PASSWORD }
+enum class LoginCredentialFocusField { NAME, PASSWORD, MFA, CUSTOM_START }
 
 val LOGIN_WIDE_MAX_WIDTH = 1100.dp
 val LOGIN_COMPACT_MAX_WIDTH = 520.dp
@@ -93,6 +93,8 @@ fun LoginScreen(host: ViewerHost) {
     var saveProfileFeedbackIsError by rememberSaveable { mutableStateOf(false) }
     var saveProfileFeedbackToken by rememberSaveable { mutableLongStateOf(0L) }
     val passwordFocusRequester = remember { FocusRequester() }
+    val mfaFocusRequester = remember { FocusRequester() }
+    val customStartFocusRequester = remember { FocusRequester() }
     var hasSavedPasswordForAccount by remember { mutableStateOf(prefs.hasSavedPassword(gridKey, name)) }
     var password by remember {
         if (initialDraft != null) {
@@ -437,6 +439,8 @@ fun LoginScreen(host: ViewerHost) {
         saveProfileFeedbackIsError = saveProfileFeedbackIsError,
         saveProfileFeedbackToken = saveProfileFeedbackToken,
         passwordFocusRequester = passwordFocusRequester,
+        mfaFocusRequester = mfaFocusRequester,
+        customStartFocusRequester = customStartFocusRequester,
         hasOfflineData = hasOfflineData,
         gridHealthByKey = gridHealthByKey,
         gridHealthRefreshing = gridHealthRefreshing,
