@@ -18,7 +18,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -40,7 +39,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -65,11 +63,11 @@ import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -397,32 +395,29 @@ internal fun OfflineChatLogsTab(
                     )
 
                     if (window.channels.size > 1) {
-                        ThemedFlowActionRow(
-                            modifier = Modifier
-                                .selectableGroup()
-                                .testTag("offline_hub_chat_channels"),
-                            horizontalSpacing = 6.dp,
-                        ) {
-                            for ((key, label) in window.channels) {
-                                val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) {
-                                    stringResource(R.string.offline_hub_chat_all_channel, window.totalStoredCount)
-                                } else {
-                                    label
-                                }
-                                ThemedChip(
-                                    label = chipLabel,
-                                    selected = selectedChannel == key,
-                                    role = Role.Tab,
-                                    onClick = {
-                                        selectedChannel = key
-                                        displayLimit = pageSize
-                                    },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("offline_hub_chat_channel_$key"),
-                                )
+                        val channelOptions = window.channels.map { (key, label) ->
+                            val chipLabel = if (key == ChatLogStore.CHANNEL_ALL) {
+                                stringResource(R.string.offline_hub_chat_all_channel, window.totalStoredCount)
+                            } else {
+                                label
                             }
+                            ThemedSegmentedOption(
+                                value = key,
+                                label = chipLabel,
+                                testTag = "offline_hub_chat_channel_$key",
+                            )
                         }
+                        ThemedSegmentedSelector(
+                            options = channelOptions,
+                            selectedValue = selectedChannel,
+                            onSelect = { key ->
+                                selectedChannel = key
+                                displayLimit = pageSize
+                            },
+                            scrollable = true,
+                            compact = true,
+                            containerTestTag = "offline_hub_chat_channels",
+                        )
                     }
 
                     status?.let { currentStatus ->
