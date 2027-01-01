@@ -245,6 +245,13 @@ class QuickPrefsAndSoundAccordionsOverflowRobolectricTest {
         val _ = composeRule.onNodeWithTag("sound_panel_toggle_parcel_music").performClick()
         composeRule.waitForIdle()
 
+        // Saved bookmarks accordion starts collapsed by default; expand to inspect rows.
+        val _ = list.performScrollToNode(hasTestTag("sound_bookmarks_accordion"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sound_bookmark_row_$bookmarkId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("sound_bookmarks_accordion").performClick()
+        composeRule.waitForIdle()
+
         // Bookmark row exposes Play + More (>= 48dp), hiding Rename & Delete inside overflow menu.
         val _ = list.performScrollToNode(hasTestTag("sound_bookmark_row_$bookmarkId"))
         composeRule.waitForIdle()
@@ -273,6 +280,13 @@ class QuickPrefsAndSoundAccordionsOverflowRobolectricTest {
             host.parcelAudio.bookmarks.value.none { it.id == bookmarkId },
         )
 
+        // Recent tracks accordion starts collapsed by default; expand to inspect rows.
+        val _ = list.performScrollToNode(hasTestTag("sound_recent_tracks_accordion"))
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("sound_recent_track_copy_${track.id}").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("sound_recent_tracks_accordion").performClick()
+        composeRule.waitForIdle()
+
         // Recent track row exposes Copy + More (>= 48dp), hiding Share & Search inside overflow menu.
         // Scroll the next panel into view so the bottom of the expanded Parcel Music panel is on screen.
         val _ = list.performScrollToNode(hasTestTag("sound_panel_toggle_local_3d"))
@@ -289,5 +303,59 @@ class QuickPrefsAndSoundAccordionsOverflowRobolectricTest {
         val _ = composeRule.onNodeWithTag("sound_recent_track_menu_${track.id}").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("sound_recent_track_share_${track.id}").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("sound_recent_track_search_${track.id}").assertIsDisplayed()
+    }
+
+    @Test
+    fun soundUiSoundsAccordionsCollapseByDefaultAndShowActiveOverrideBadges() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val collapsedLabel = app.getString(R.string.world_action_accordion_collapsed)
+        val expandedLabel = app.getString(R.string.world_action_accordion_expanded)
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_SOUND, "ui_sounds")
+        host.setAudio {
+            it.copy(
+                uiSoundsOn = true,
+                chatSoundsOn = false,
+            )
+        }
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                SoundScreen(host = host)
+            }
+        }
+        composeRule.waitForIdle()
+
+        val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
+        val accordionTags = listOf(
+            "sound_ui_categories_accordion",
+            "sound_ui_preview_accordion",
+            "sound_spatial_radar_accordion",
+        )
+        for (tag in accordionTags) {
+            val _ = list.performScrollToNode(hasTestTag(tag))
+            composeRule.waitForIdle()
+            val header = composeRule.onNodeWithTag(tag)
+            val _ = header.assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+            val _ = header.assert(
+                SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, collapsedLabel),
+            )
+        }
+        // Active-override badge appears on Categories when a category switch is non-default.
+        val _ = list.performScrollToNode(hasTestTag("sound_ui_categories_accordion"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sound_ui_categories_accordion_override_badge", useUnmergedTree = true)
+            .assertIsDisplayed()
+
+        // Expanding reveals child category switches.
+        composeRule.onNodeWithTag("sound_category_chat").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("sound_ui_categories_accordion").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sound_ui_categories_accordion").assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, expandedLabel),
+        )
+        val _ = list.performScrollToNode(hasTestTag("sound_category_chat"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sound_category_chat").assertIsDisplayed()
     }
 }

@@ -102,6 +102,11 @@ class SoundScreenAudioGuardsComposeRobolectricTest {
         )
         val list = composeRule.onNodeWithTag("sound_ui_sounds_list")
 
+        val _ = list.performScrollToNode(hasTestTag("sound_ui_categories_accordion"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sound_ui_categories_accordion").performClick()
+        composeRule.waitForIdle()
+
         for (tag in categoryTags) {
             val _ = list.performScrollToNode(hasTestTag(tag))
             composeRule.waitForIdle()
