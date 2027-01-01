@@ -2,8 +2,8 @@ package app.linkpoint.core.inventory
 
 import app.linkpoint.core.FakeSim
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.awaitStateValue
+import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.login.LoginResult
@@ -437,7 +437,7 @@ class GiftBundleDeliveryTest {
         val uploadedNotecards = CopyOnWriteArrayList<String>()
         FakeSim().use { sim ->
             val scope = liveIoTestScope()
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = buildTestHttp(calls, uploadedNotecards),
                 scope = scope,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
@@ -515,7 +515,7 @@ class GiftBundleDeliveryTest {
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
         FakeSim().use { sim ->
             val scope = liveIoTestScope()
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = buildTestHttp(calls),
                 scope = scope,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
@@ -560,7 +560,7 @@ class GiftBundleDeliveryTest {
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
         FakeSim().use { sim ->
             val scope = liveIoTestScope()
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = buildTestHttp(calls),
                 scope = scope,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
@@ -626,7 +626,7 @@ class GiftBundleDeliveryTest {
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
         FakeSim().use { sim ->
             val scope = liveIoTestScope()
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = buildTestHttp(calls),
                 scope = scope,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
@@ -684,7 +684,7 @@ class GiftBundleDeliveryTest {
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
         FakeSim().use { sim ->
             val scope = liveIoTestScope()
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = buildTestHttp(calls),
                 scope = scope,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
@@ -725,7 +725,7 @@ class GiftBundleDeliveryTest {
         val calls = CopyOnWriteArrayList<RecordedHttpCall>()
         FakeSim().use { sim ->
             val scope = liveIoTestScope()
-            val session = ViewerSession(
+            val session = createTestViewerSession(
                 http = buildTestHttp(calls),
                 scope = scope,
                 endpointPolicy = EndpointPolicy.ALLOW_LOCAL,

@@ -25,6 +25,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -33,6 +34,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.diagnostics.MouselookSelfVisibility
 import app.linkpoint.core.diagnostics.RenderDebugFilter
 import app.linkpoint.core.diagnostics.RenderMetadataOverlay
 import app.linkpoint.core.diagnostics.RenderMetadataOverlayGroup
@@ -52,6 +54,7 @@ import app.linkpoint.viewer.theme.family
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -60,7 +63,6 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.roundToInt
@@ -132,8 +134,8 @@ fun DeveloperSettingsScreen(
 
     val diagAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.DIAGNOSTICS, group, cs, lp)
     val perfAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.GRAPHICS, group, cs, lp)
-    val exportAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.STORAGE, group, cs, lp)
     val density = LocalLinkpointLook.current.densityTokens
+    val disclosure = rememberSettingsSubSectionDisclosureState()
 
     Box(
         modifier = Modifier
@@ -147,10 +149,17 @@ fun DeveloperSettingsScreen(
             applyShellOverlayBottomPadding = true,
         ) {
             item(key = "dev_settings_overview_panel") {
-                ThemedToolPanel(
+                val overviewActiveCount = (if (diagnosticHudEnabled) 1 else 0) +
+                    (if (fileLogExportEnabled) 1 else 0) +
+                    (if (perfMonitorEnabled) 1 else 0) +
+                    (if (keypadModeOverride != KeypadModeOverride.AUTO) 1 else 0)
+                ThemedAccordionSection(
                     title = stringResource(FeatureSettingsR.string.shell_dev_overlays_logging_title),
-                    subtitle = stringResource(FeatureSettingsR.string.shell_dev_overlays_logging_subtitle),
-                    accentColor = diagAccent,
+                    summary = stringResource(FeatureSettingsR.string.shell_dev_overlays_logging_subtitle),
+                    expanded = disclosure.isExpanded(SettingsSubSectionIds.DEV_OVERVIEW),
+                    onToggle = { disclosure.toggle(SettingsSubSectionIds.DEV_OVERVIEW) },
+                    activeCount = overviewActiveCount,
+                    hasActiveOverride = overviewActiveCount > 0,
                     modifier = Modifier.testTag("developer_settings_overview_panel"),
                 ) {
                     FlowRow(
@@ -241,12 +250,18 @@ fun DeveloperSettingsScreen(
             }
 
             item(key = "dev_settings_3d_hud_panel") {
-                ThemedToolPanel(
+                val hud3dActiveCount = (if (diagnosticHudEnabled) 1 else 0) +
+                    (if (mouselookSelfVisibility != MouselookSelfVisibility.HIDE_ALL) 1 else 0) +
+                    (if (!showHudsInMouselook) 1 else 0)
+                ThemedAccordionSection(
                     title = stringResource(FeatureSettingsR.string.shell_dev_3d_hud_title),
-                    subtitle = stringResource(
+                    summary = stringResource(
                         if (diagnosticHudEnabled) FeatureSettingsR.string.shell_dev_3d_hud_active_subtitle else FeatureSettingsR.string.shell_dev_3d_hud_hidden_subtitle,
                     ),
-                    accentColor = diagAccent,
+                    expanded = disclosure.isExpanded(SettingsSubSectionIds.DEV_3D_HUD),
+                    onToggle = { disclosure.toggle(SettingsSubSectionIds.DEV_3D_HUD) },
+                    activeCount = hud3dActiveCount,
+                    hasActiveOverride = hud3dActiveCount > 0,
                     modifier = Modifier.testTag("dev_settings_3d_hud_panel"),
                 ) {
                     ThemedSwitchRow(
@@ -280,9 +295,10 @@ fun DeveloperSettingsScreen(
             }
 
             item(key = "dev_settings_keypad_mode_panel") {
-                ThemedToolPanel(
+                val keypadActiveCount = if (keypadModeOverride != KeypadModeOverride.AUTO) 1 else 0
+                ThemedAccordionSection(
                     title = stringResource(FeatureSettingsR.string.shell_dev_keypad_mode_title),
-                    subtitle = when (keypadModeOverride) {
+                    summary = when (keypadModeOverride) {
                         KeypadModeOverride.FORCE_ON -> stringResource(FeatureSettingsR.string.shell_dev_keypad_mode_active_subtitle)
 
                         KeypadModeOverride.FORCE_OFF -> viewerStringResource("shell_dev_keypad_mode_forced_off_subtitle", "Keypad mode forced off — standard touch navigation active")
@@ -293,7 +309,10 @@ fun DeveloperSettingsScreen(
                             stringResource(FeatureSettingsR.string.shell_dev_keypad_mode_inactive_subtitle)
                         }
                     },
-                    accentColor = diagAccent,
+                    expanded = disclosure.isExpanded(SettingsSubSectionIds.DEV_KEYPAD_MODE),
+                    onToggle = { disclosure.toggle(SettingsSubSectionIds.DEV_KEYPAD_MODE) },
+                    activeCount = keypadActiveCount,
+                    hasActiveOverride = keypadActiveCount > 0,
                     modifier = Modifier.testTag("dev_settings_keypad_mode_panel"),
                 ) {
                     Column(
@@ -348,129 +367,23 @@ fun DeveloperSettingsScreen(
             }
 
             item(key = "dev_settings_beacons_panel") {
-                ThemedToolPanel(
-                    title = viewerStringResource("world_beacons_highlights_section", "Beacons & Highlights"),
-                    subtitle = stringResource(FeatureSettingsR.string.world_beacons_highlights_subtitle),
-                    accentColor = diagAccent,
-                    modifier = Modifier.testTag("dev_settings_beacons_panel"),
-                ) {
-                    ThemedSwitchRow(
-                        title = viewerStringResource("world_wireframe_mode_title", "Wireframe Mode"),
-                        summary = viewerStringResource("world_wireframe_mode_summary", "Draw triangle edges for meshes and prims"),
-                        checked = renderDebugFilter.showWireframe,
-                        onCheckedChange = host::setShowWireframe,
-                        modifier = Modifier.testTag("dev_settings_wireframe_mode_toggle"),
-                    )
-                    ThemedSwitchRow(
-                        title = viewerStringResource("world_physics_shapes_title", "Physics Shapes"),
-                        summary = viewerStringResource("world_physics_shapes_summary", "Load and show exact collision hulls in range"),
-                        checked = renderDebugFilter.showPhysicsShapes,
-                        onCheckedChange = host::setShowPhysicsShapes,
-                        modifier = Modifier.testTag("dev_settings_physics_shapes_toggle"),
-                    )
-                    if (renderDebugFilter.showPhysicsShapes) {
-                        PhysicsShapesLegendRow(
-                            modifier = Modifier.testTag("dev_settings_physics_legend"),
-                        )
-                        ThemedLabeledSlider(
-                            label = viewerStringResource("world_physics_range_label", "Physics Range"),
-                            value = renderDebugFilter.physicsOverlayRangeMeters,
-                            onValueChange = host::setPhysicsOverlayRangeMeters,
-                            valueRange = RenderDebugFilter.MIN_PHYSICS_OVERLAY_RANGE_METERS..RenderDebugFilter.MAX_PHYSICS_OVERLAY_RANGE_METERS,
-                            unit = SliderValueUnit.METERS,
-                            valueFormatter = { "${it.roundToInt()} m" },
-                            sliderModifier = Modifier.testTag("dev_settings_physics_range_slider"),
-                        )
-                        ThemedLabeledSlider(
-                            label = stringResource(FeatureSettingsR.string.world_physics_opacity_label),
-                            value = renderDebugFilter.physicsOverlayOpacity,
-                            onValueChange = host::setPhysicsOverlayOpacity,
-                            valueRange = RenderDebugFilter.MIN_PHYSICS_OVERLAY_OPACITY..RenderDebugFilter.MAX_PHYSICS_OVERLAY_OPACITY,
-                            unit = SliderValueUnit.PERCENT,
-                            valueFormatter = { "${(it * 100f).roundToInt()}%" },
-                            sliderModifier = Modifier.testTag("dev_settings_physics_opacity_slider"),
-                        )
-                    }
-                    ThemedSwitchRow(
-                        title = viewerStringResource("world_show_object_updates_title", "Show Object Updates"),
-                        summary = viewerStringResource(
-                            "world_show_object_updates_summary",
-                            "Flash rising 3D blips for terse, full, kill, and material updates",
-                        ),
-                        checked = renderDebugFilter.showObjectUpdates,
-                        onCheckedChange = host::setShowObjectUpdates,
-                        modifier = Modifier.testTag("dev_settings_show_object_updates_toggle"),
-                    )
-                    if (renderDebugFilter.showObjectUpdates) {
-                        ObjectUpdatesLegendRow(
-                            modifier = Modifier.testTag("dev_settings_object_updates_legend"),
-                        )
-                    }
-                    ThemedSwitchRow(
-                        title = viewerStringResource("world_highlight_transparent_title", "Highlight Transparent"),
-                        summary = viewerStringResource("world_highlight_transparent_summary", "Tint invisible and semi-transparent prim and mesh faces in translucent red"),
-                        checked = renderDebugFilter.highlightTransparent,
-                        onCheckedChange = host::setHighlightTransparent,
-                        modifier = Modifier.testTag("dev_settings_highlight_transparent_toggle"),
-                    )
-                    val categoryRows = listOf(
-                        BeaconCategory.SCRIPTED to FeatureSettingsR.string.world_beacon_scripted_title,
-                        BeaconCategory.TOUCH_SCRIPTED to FeatureSettingsR.string.world_beacon_touch_scripted_title,
-                        BeaconCategory.PHYSICAL to FeatureSettingsR.string.world_beacon_physical_title,
-                        BeaconCategory.SOUND to FeatureSettingsR.string.world_beacon_sound_title,
-                        BeaconCategory.PARTICLE to FeatureSettingsR.string.world_beacon_particle_title,
-                        BeaconCategory.MEDIA to FeatureSettingsR.string.world_beacon_media_title,
-                    )
-                    for ((category, titleRes) in categoryRows) {
-                        ThemedSwitchRow(
-                            title = stringResource(titleRes),
-                            checked = renderDebugFilter.isBeaconCategoryEnabled(category),
-                            onCheckedChange = { enabled -> host.setBeaconCategoryEnabled(category, enabled) },
-                            modifier = Modifier.testTag("dev_settings_beacon_${category.name.lowercase()}_toggle"),
-                        )
-                    }
-                    ThemedLabeledSlider(
-                        label = stringResource(FeatureSettingsR.string.world_beacon_range_label),
-                        value = renderDebugFilter.beaconRangeMeters,
-                        onValueChange = host::setBeaconRangeMeters,
-                        valueRange = RenderDebugFilter.MIN_BEACON_RANGE_METERS..RenderDebugFilter.MAX_BEACON_RANGE_METERS,
-                        unit = SliderValueUnit.METERS,
-                        valueFormatter = { "${it.roundToInt()} m" },
-                        sliderModifier = Modifier.testTag("dev_settings_beacon_range_slider"),
-                    )
-                    ThemedLabeledSlider(
-                        label = stringResource(FeatureSettingsR.string.world_beacon_width_label),
-                        value = renderDebugFilter.beaconWidthMeters,
-                        onValueChange = host::setBeaconWidthMeters,
-                        valueRange = RenderDebugFilter.MIN_BEACON_WIDTH_METERS..RenderDebugFilter.MAX_BEACON_WIDTH_METERS,
-                        unit = SliderValueUnit.METERS,
-                        valueFormatter = { "${(it * 100f).roundToInt()} cm" },
-                        sliderModifier = Modifier.testTag("dev_settings_beacon_width_slider"),
-                    )
-                    if (renderDebugFilter.hasActiveDiagnosticOverlays) {
-                        val clearOverlaysCd = viewerStringResource("world_clear_overlays_cd", "Clear all active category beacons and transparent highlights")
-                        ThemedButton(
-                            onClick = { host.clearDiagnosticOverlays() },
-                            shape = buttonShape,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 48.dp)
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .semantics { contentDescription = clearOverlaysCd }
-                                .testTag("dev_settings_clear_overlays_button"),
-                            variant = ThemedButtonVariant.OUTLINED,
-                        ) {
-                            Text(text = viewerStringResource("world_clear_overlays_chip", "Clear Overlays"))
-                        }
-                    }
-                }
+                DeveloperBeaconsHighlightsAccordion(
+                    host = host,
+                    renderDebugFilter = renderDebugFilter,
+                    disclosure = disclosure,
+                    buttonShape = buttonShape,
+                )
             }
 
             item(key = "dev_settings_render_metadata_panel") {
-                ThemedToolPanel(
+                val renderMetadataActiveCount = RenderMetadataOverlay.entries.count { renderDebugFilter.isRenderMetadataEnabled(it) }
+                ThemedAccordionSection(
                     title = viewerStringResource("world_render_metadata_section_title", "Render Metadata"),
-                    subtitle = stringResource(FeatureSettingsR.string.world_render_metadata_section_subtitle),
-                    accentColor = diagAccent,
+                    summary = stringResource(FeatureSettingsR.string.world_render_metadata_section_subtitle),
+                    expanded = disclosure.isExpanded(SettingsSubSectionIds.DEV_RENDER_METADATA),
+                    onToggle = { disclosure.toggle(SettingsSubSectionIds.DEV_RENDER_METADATA) },
+                    activeCount = renderMetadataActiveCount,
+                    hasActiveOverride = renderMetadataActiveCount > 0,
                     modifier = Modifier.testTag("dev_settings_render_metadata_panel"),
                 ) {
                     val groupedOverlays = listOf(
@@ -533,12 +446,16 @@ fun DeveloperSettingsScreen(
             }
 
             item(key = "dev_settings_perf_panel") {
-                ThemedToolPanel(
+                val perfActiveCount = if (perfMonitorEnabled) 1 else 0
+                ThemedAccordionSection(
                     title = viewerStringResource("shell_dev_perf_overlay_title", "Performance Monitor Overlay"),
-                    subtitle = stringResource(
+                    summary = stringResource(
                         if (perfMonitorEnabled) FeatureSettingsR.string.shell_dev_perf_overlay_enabled_subtitle else FeatureSettingsR.string.shell_dev_perf_overlay_disabled_subtitle,
                     ),
-                    accentColor = perfAccent,
+                    expanded = disclosure.isExpanded(SettingsSubSectionIds.DEV_PERF_MONITOR),
+                    onToggle = { disclosure.toggle(SettingsSubSectionIds.DEV_PERF_MONITOR) },
+                    activeCount = perfActiveCount,
+                    hasActiveOverride = perfActiveCount > 0,
                     modifier = Modifier.testTag("dev_settings_perf_panel"),
                 ) {
                     ThemedSwitchRow(
@@ -603,10 +520,15 @@ fun DeveloperSettingsScreen(
                 val exportModeLabel = stringResource(
                     if (fileLogExportEnabled) FeatureSettingsR.string.shell_dev_auto_export_on else FeatureSettingsR.string.shell_dev_manual_export,
                 )
-                ThemedToolPanel(
+                val fileLogActiveCount = (if (fileLogExportEnabled) 1 else 0) +
+                    (if (autoCaptureEnabled) 1 else 0)
+                ThemedAccordionSection(
                     title = stringResource(FeatureSettingsR.string.shell_dev_file_log_export_title),
-                    subtitle = viewerPluralStringResource("shell_dev_file_log_export_subtitle", "%1\$d stored report · %2\$s", "%1\$d stored reports · %2\$s", reports.size, reports.size, exportModeLabel),
-                    accentColor = exportAccent,
+                    summary = viewerPluralStringResource("shell_dev_file_log_export_subtitle", "%1\$d stored report · %2\$s", "%1\$d stored reports · %2\$s", reports.size, reports.size, exportModeLabel),
+                    expanded = disclosure.isExpanded(SettingsSubSectionIds.DEV_FILE_LOG_EXPORT),
+                    onToggle = { disclosure.toggle(SettingsSubSectionIds.DEV_FILE_LOG_EXPORT) },
+                    activeCount = fileLogActiveCount,
+                    hasActiveOverride = fileLogActiveCount > 0,
                     modifier = Modifier.testTag("dev_settings_file_log_panel"),
                 ) {
                     ThemedSwitchRow(
@@ -788,6 +710,139 @@ fun DeveloperSettingsScreen(
             host = host,
             onDismiss = { showTextureConsoleSheet = false },
         )
+    }
+}
+
+@Composable
+private fun DeveloperBeaconsHighlightsAccordion(
+    host: ViewerHost,
+    renderDebugFilter: RenderDebugFilter,
+    disclosure: SettingsSubSectionDisclosureState,
+    buttonShape: Shape,
+) {
+    val beaconsActiveCount = (if (renderDebugFilter.showWireframe) 1 else 0) +
+        (if (renderDebugFilter.showPhysicsShapes) 1 else 0) +
+        (if (renderDebugFilter.showObjectUpdates) 1 else 0) +
+        (if (renderDebugFilter.highlightTransparent) 1 else 0) +
+        BeaconCategory.entries.count { renderDebugFilter.isBeaconCategoryEnabled(it) }
+    ThemedAccordionSection(
+        title = viewerStringResource("world_beacons_highlights_section", "Beacons & Highlights"),
+        summary = stringResource(FeatureSettingsR.string.world_beacons_highlights_subtitle),
+        expanded = disclosure.isExpanded(SettingsSubSectionIds.DEV_BEACONS_HIGHLIGHTS),
+        onToggle = { disclosure.toggle(SettingsSubSectionIds.DEV_BEACONS_HIGHLIGHTS) },
+        activeCount = beaconsActiveCount,
+        hasActiveOverride = beaconsActiveCount > 0,
+        modifier = Modifier.testTag("dev_settings_beacons_panel"),
+    ) {
+        ThemedSwitchRow(
+            title = viewerStringResource("world_wireframe_mode_title", "Wireframe Mode"),
+            summary = viewerStringResource("world_wireframe_mode_summary", "Draw triangle edges for meshes and prims"),
+            checked = renderDebugFilter.showWireframe,
+            onCheckedChange = host::setShowWireframe,
+            modifier = Modifier.testTag("dev_settings_wireframe_mode_toggle"),
+        )
+        ThemedSwitchRow(
+            title = viewerStringResource("world_physics_shapes_title", "Physics Shapes"),
+            summary = viewerStringResource("world_physics_shapes_summary", "Load and show exact collision hulls in range"),
+            checked = renderDebugFilter.showPhysicsShapes,
+            onCheckedChange = host::setShowPhysicsShapes,
+            modifier = Modifier.testTag("dev_settings_physics_shapes_toggle"),
+        )
+        if (renderDebugFilter.showPhysicsShapes) {
+            PhysicsShapesLegendRow(
+                modifier = Modifier.testTag("dev_settings_physics_legend"),
+            )
+            ThemedLabeledSlider(
+                label = viewerStringResource("world_physics_range_label", "Physics Range"),
+                value = renderDebugFilter.physicsOverlayRangeMeters,
+                onValueChange = host::setPhysicsOverlayRangeMeters,
+                valueRange = RenderDebugFilter.MIN_PHYSICS_OVERLAY_RANGE_METERS..RenderDebugFilter.MAX_PHYSICS_OVERLAY_RANGE_METERS,
+                unit = SliderValueUnit.METERS,
+                valueFormatter = { "${it.roundToInt()} m" },
+                sliderModifier = Modifier.testTag("dev_settings_physics_range_slider"),
+            )
+            ThemedLabeledSlider(
+                label = stringResource(FeatureSettingsR.string.world_physics_opacity_label),
+                value = renderDebugFilter.physicsOverlayOpacity,
+                onValueChange = host::setPhysicsOverlayOpacity,
+                valueRange = RenderDebugFilter.MIN_PHYSICS_OVERLAY_OPACITY..RenderDebugFilter.MAX_PHYSICS_OVERLAY_OPACITY,
+                unit = SliderValueUnit.PERCENT,
+                valueFormatter = { "${(it * 100f).roundToInt()}%" },
+                sliderModifier = Modifier.testTag("dev_settings_physics_opacity_slider"),
+            )
+        }
+        ThemedSwitchRow(
+            title = viewerStringResource("world_show_object_updates_title", "Show Object Updates"),
+            summary = viewerStringResource(
+                "world_show_object_updates_summary",
+                "Flash rising 3D blips for terse, full, kill, and material updates",
+            ),
+            checked = renderDebugFilter.showObjectUpdates,
+            onCheckedChange = host::setShowObjectUpdates,
+            modifier = Modifier.testTag("dev_settings_show_object_updates_toggle"),
+        )
+        if (renderDebugFilter.showObjectUpdates) {
+            ObjectUpdatesLegendRow(
+                modifier = Modifier.testTag("dev_settings_object_updates_legend"),
+            )
+        }
+        ThemedSwitchRow(
+            title = viewerStringResource("world_highlight_transparent_title", "Highlight Transparent"),
+            summary = viewerStringResource("world_highlight_transparent_summary", "Tint invisible and semi-transparent prim and mesh faces in translucent red"),
+            checked = renderDebugFilter.highlightTransparent,
+            onCheckedChange = host::setHighlightTransparent,
+            modifier = Modifier.testTag("dev_settings_highlight_transparent_toggle"),
+        )
+        val categoryRows = listOf(
+            BeaconCategory.SCRIPTED to FeatureSettingsR.string.world_beacon_scripted_title,
+            BeaconCategory.TOUCH_SCRIPTED to FeatureSettingsR.string.world_beacon_touch_scripted_title,
+            BeaconCategory.PHYSICAL to FeatureSettingsR.string.world_beacon_physical_title,
+            BeaconCategory.SOUND to FeatureSettingsR.string.world_beacon_sound_title,
+            BeaconCategory.PARTICLE to FeatureSettingsR.string.world_beacon_particle_title,
+            BeaconCategory.MEDIA to FeatureSettingsR.string.world_beacon_media_title,
+        )
+        for ((category, titleRes) in categoryRows) {
+            ThemedSwitchRow(
+                title = stringResource(titleRes),
+                checked = renderDebugFilter.isBeaconCategoryEnabled(category),
+                onCheckedChange = { enabled -> host.setBeaconCategoryEnabled(category, enabled) },
+                modifier = Modifier.testTag("dev_settings_beacon_${category.name.lowercase()}_toggle"),
+            )
+        }
+        ThemedLabeledSlider(
+            label = stringResource(FeatureSettingsR.string.world_beacon_range_label),
+            value = renderDebugFilter.beaconRangeMeters,
+            onValueChange = host::setBeaconRangeMeters,
+            valueRange = RenderDebugFilter.MIN_BEACON_RANGE_METERS..RenderDebugFilter.MAX_BEACON_RANGE_METERS,
+            unit = SliderValueUnit.METERS,
+            valueFormatter = { "${it.roundToInt()} m" },
+            sliderModifier = Modifier.testTag("dev_settings_beacon_range_slider"),
+        )
+        ThemedLabeledSlider(
+            label = stringResource(FeatureSettingsR.string.world_beacon_width_label),
+            value = renderDebugFilter.beaconWidthMeters,
+            onValueChange = host::setBeaconWidthMeters,
+            valueRange = RenderDebugFilter.MIN_BEACON_WIDTH_METERS..RenderDebugFilter.MAX_BEACON_WIDTH_METERS,
+            unit = SliderValueUnit.METERS,
+            valueFormatter = { "${(it * 100f).roundToInt()} cm" },
+            sliderModifier = Modifier.testTag("dev_settings_beacon_width_slider"),
+        )
+        if (renderDebugFilter.hasActiveDiagnosticOverlays) {
+            val clearOverlaysCd = viewerStringResource("world_clear_overlays_cd", "Clear all active category beacons and transparent highlights")
+            ThemedButton(
+                onClick = { host.clearDiagnosticOverlays() },
+                shape = buttonShape,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 48.dp)
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .semantics { contentDescription = clearOverlaysCd }
+                    .testTag("dev_settings_clear_overlays_button"),
+                variant = ThemedButtonVariant.OUTLINED,
+            ) {
+                Text(text = viewerStringResource("world_clear_overlays_chip", "Clear Overlays"))
+            }
+        }
     }
 }
 

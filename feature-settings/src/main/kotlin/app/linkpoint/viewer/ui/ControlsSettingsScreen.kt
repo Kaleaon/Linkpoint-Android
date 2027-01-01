@@ -8,6 +8,7 @@ import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -66,6 +67,7 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -78,7 +80,6 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
@@ -223,6 +224,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
+    val disclosure = rememberSettingsSubSectionDisclosureState()
     val showController = sectionFilter == ControlsSectionFilter.ALL || sectionFilter == ControlsSectionFilter.CONTROLLER
     val showTuning = sectionFilter == ControlsSectionFilter.ALL || sectionFilter == ControlsSectionFilter.TUNING
     val showBindings = sectionFilter == ControlsSectionFilter.ALL || sectionFilter == ControlsSectionFilter.BINDINGS
@@ -234,8 +236,9 @@ fun ControlsSettingsScreen(host: ViewerHost) {
             applyShellOverlayBottomPadding = true,
         ) {
             item(key = "controls_section_filter") {
-                ThemedFlowActionRow(
+                FlowRow(
                     modifier = Modifier
+                        .fillMaxWidth()
                         .selectableGroup()
                         .then(
                             if (look.cardStackSpacing == 0.dp) {
@@ -244,6 +247,8 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                                 Modifier
                             },
                         ),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 ) {
                     for (tab in ControlsSectionFilter.entries) {
                         ThemedChip(
@@ -260,9 +265,14 @@ fun ControlsSettingsScreen(host: ViewerHost) {
             }
 
             item(key = "controls_device_status") {
-                ThemedToolPanel(
+                val hardwareInputOverrides = (if (!config.keyboardEnabled) 1 else 0) +
+                    (if (!config.gamepadEnabled) 1 else 0) +
+                    (if (config.automaticFly != InputConfig.DEFAULT.automaticFly) 1 else 0) +
+                    (if (alwaysFlyAfterTeleport) 1 else 0) +
+                    (if (config.tapTapHoldRun != InputConfig.DEFAULT.tapTapHoldRun) 1 else 0)
+                ThemedAccordionSection(
                     title = stringResource(FeatureSettingsR.string.settings_controls_hardware_input_title),
-                    subtitle =
+                    summary =
                     if (gamepads.isEmpty()) {
                         stringResource(FeatureSettingsR.string.settings_controls_hardware_input_no_gamepad)
                     } else {
@@ -271,7 +281,11 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             gamepads.joinToString(", "),
                         )
                     },
-                    headerActions = {
+                    expanded = disclosure.isExpanded(SettingsSubSectionIds.CONTROLS_HARDWARE_INPUT),
+                    onToggle = { disclosure.toggle(SettingsSubSectionIds.CONTROLS_HARDWARE_INPUT) },
+                    activeCount = hardwareInputOverrides,
+                    hasActiveOverride = hardwareInputOverrides > 0,
+                    headerAccessory = {
                         ThemedIconButton(
                             onClick = { host.worldInput.refreshConnectedGamepads() },
                             modifier =
@@ -282,6 +296,7 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                             Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(FeatureSettingsR.string.settings_controls_scan_controllers_cd))
                         }
                     },
+                    modifier = Modifier.testTag("controls_accordion_hardware_input"),
                 ) {
                     val onOffState = viewerStringResource("world_always_run_state_on", "On") to viewerStringResource("world_always_run_state_off", "Off")
                     ThemedSwitchRow(
@@ -368,15 +383,24 @@ fun ControlsSettingsScreen(host: ViewerHost) {
             }
 
             item(key = "controls_double_tap_land") {
-                ThemedToolPanel(
+                val doubleTapOverrides = (if (doubleTapLandAction != DoubleTapLandAction.NONE) 1 else 0) +
+                    (if (worldMapDoubleTapTeleport) 1 else 0)
+                ThemedAccordionSection(
                     title = viewerStringResource("world_quick_prefs_double_tap_land_section", "Double-Tap on Land"),
-                    subtitle = stringResource(FeatureSettingsR.string.world_quick_prefs_double_tap_land_summary),
+                    summary = stringResource(FeatureSettingsR.string.world_quick_prefs_double_tap_land_summary),
+                    expanded = disclosure.isExpanded(SettingsSubSectionIds.CONTROLS_DOUBLE_TAP_LAND),
+                    onToggle = { disclosure.toggle(SettingsSubSectionIds.CONTROLS_DOUBLE_TAP_LAND) },
+                    activeCount = doubleTapOverrides,
+                    hasActiveOverride = doubleTapOverrides > 0,
+                    modifier = Modifier.testTag("controls_accordion_double_tap_land"),
                 ) {
-                    ThemedFlowActionRow(
+                    FlowRow(
                         modifier =
                         Modifier
                             .fillMaxWidth()
                             .selectableGroup(),
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
                     ) {
                         for (action in DoubleTapLandAction.entries) {
                             ThemedChip(
@@ -438,135 +462,32 @@ fun ControlsSettingsScreen(host: ViewerHost) {
                 }
 
                 item(key = "controls_action_wheel") {
-                    ThemedToolPanel(
-                        title = stringResource(FeatureSettingsR.string.settings_controls_action_wheel_title),
-                        subtitle = stringResource(FeatureSettingsR.string.settings_controls_action_wheel_subtitle),
-                    ) {
-                        Text(
-                            text = stringResource(FeatureSettingsR.string.settings_controls_action_wheel_mode_label),
-                            style = MaterialTheme.typography.labelMedium,
-                            fontWeight = FontWeight.SemiBold,
-                        )
-                        ThemedFlowActionRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .selectableGroup(),
-                        ) {
-                            for (mode in ActionWheelActivationMode.entries) {
-                                ThemedChip(
-                                    selected = config.actionWheelMode == mode,
-                                    onClick = { host.updateInputConfig(config.copy(actionWheelMode = mode)) },
-                                    label = { Text(stringResource(mode.labelRes)) },
-                                    modifier = Modifier
-                                        .defaultMinSize(minHeight = 48.dp)
-                                        .testTag("controls_action_wheel_mode_${mode.name.lowercase()}"),
-                                )
-                            }
-                        }
-                        Text(
-                            text = stringResource(config.actionWheelMode.summaryRes),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = cs.onSurfaceVariant,
-                        )
-
-                        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(FeatureSettingsR.string.settings_controls_action_wheel_slots_label),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                Text(
-                                    text = stringResource(FeatureSettingsR.string.settings_controls_action_wheel_slots_summary),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = cs.onSurfaceVariant,
-                                )
-                            }
-                            ThemedButton(
-                                onClick = {
-                                    host.updateInputConfig(
-                                        config.withActionWheelSlots(ActionWheelCategory.DEFAULT_SLOTS),
-                                    )
-                                },
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("controls_action_wheel_reset_slots"),
-                            ) {
-                                Text(stringResource(FeatureSettingsR.string.settings_controls_action_wheel_reset_slots))
-                            }
-                        }
-
-                        val normalizedSlots = remember(config.actionWheelSlots) {
-                            ActionWheelCategory.normalizeSlots(config.actionWheelSlots)
-                        }
-                        Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
-                            normalizedSlots.forEachIndexed { index, category ->
-                                val slotLabel = stringResource(actionWheelCategoryLabelRes(category))
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("controls_action_wheel_slot_row_$index"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
-                                ) {
-                                    Text(
-                                        text = "${index + 1}. $slotLabel",
-                                        style = MaterialTheme.typography.bodyMedium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f),
-                                    )
-                                    ThemedIconButton(
-                                        onClick = {
-                                            val prevIndex = (index + normalizedSlots.size - 1) % normalizedSlots.size
-                                            host.updateInputConfig(config.swapActionWheelSlots(index, prevIndex))
-                                        },
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("controls_action_wheel_slot_prev_$index"),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Nav.ChevronLeft,
-                                            contentDescription = stringResource(
-                                                FeatureSettingsR.string.settings_controls_action_wheel_move_prev_cd,
-                                                slotLabel,
-                                            ),
-                                        )
-                                    }
-                                    ThemedIconButton(
-                                        onClick = {
-                                            val nextIndex = (index + 1) % normalizedSlots.size
-                                            host.updateInputConfig(config.swapActionWheelSlots(index, nextIndex))
-                                        },
-                                        modifier = Modifier
-                                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                            .testTag("controls_action_wheel_slot_next_$index"),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Nav.ChevronRight,
-                                            contentDescription = stringResource(
-                                                FeatureSettingsR.string.settings_controls_action_wheel_move_next_cd,
-                                                slotLabel,
-                                            ),
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
+                    ControlsActionWheelAccordion(
+                        config = config,
+                        disclosure = disclosure,
+                        onUpdateConfig = host::updateInputConfig,
+                    )
                 }
             }
 
             if (showTuning) {
                 item(key = "controls_tuning") {
-                    ThemedToolPanel(title = stringResource(FeatureSettingsR.string.settings_controls_sensitivity_axes_title)) {
+                    val tuningOverrides = (if (config.stickDeadzone != InputConfig.DEFAULT.stickDeadzone) 1 else 0) +
+                        (if (config.lookSensitivity != InputConfig.DEFAULT.lookSensitivity) 1 else 0) +
+                        (if (config.turnSpeedRadPerSec != InputConfig.DEFAULT.turnSpeedRadPerSec) 1 else 0) +
+                        (if (config.invertLookY) 1 else 0) +
+                        (if (config.invertLookX) 1 else 0) +
+                        (if (disableCameraConstraints) 1 else 0) +
+                        (if (mouselookSelfVisibility != MouselookSelfVisibility.HIDE_ALL) 1 else 0) +
+                        (if (!showHudsInMouselook) 1 else 0)
+                    ThemedAccordionSection(
+                        title = stringResource(FeatureSettingsR.string.settings_controls_sensitivity_axes_title),
+                        expanded = disclosure.isExpanded(SettingsSubSectionIds.CONTROLS_SENSITIVITY_AXES),
+                        onToggle = { disclosure.toggle(SettingsSubSectionIds.CONTROLS_SENSITIVITY_AXES) },
+                        activeCount = tuningOverrides,
+                        hasActiveOverride = tuningOverrides > 0,
+                        modifier = Modifier.testTag("controls_accordion_sensitivity_axes"),
+                    ) {
                         val deadzonePct = (config.stickDeadzone * 100f).roundToInt()
                         Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
                             Text(
@@ -1014,6 +935,148 @@ fun ControlsSettingsScreen(host: ViewerHost) {
 }
 
 @Composable
+private fun ControlsActionWheelAccordion(
+    config: InputConfig,
+    disclosure: SettingsSubSectionDisclosureState,
+    onUpdateConfig: (InputConfig) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val normalizedSlots = remember(config.actionWheelSlots) {
+        ActionWheelCategory.normalizeSlots(config.actionWheelSlots)
+    }
+    val actionWheelOverrides = (if (config.actionWheelMode != InputConfig.DEFAULT.actionWheelMode) 1 else 0) +
+        (if (normalizedSlots != ActionWheelCategory.DEFAULT_SLOTS) 1 else 0)
+    ThemedAccordionSection(
+        title = stringResource(FeatureSettingsR.string.settings_controls_action_wheel_title),
+        summary = stringResource(FeatureSettingsR.string.settings_controls_action_wheel_subtitle),
+        expanded = disclosure.isExpanded(SettingsSubSectionIds.CONTROLS_ACTION_WHEEL),
+        onToggle = { disclosure.toggle(SettingsSubSectionIds.CONTROLS_ACTION_WHEEL) },
+        activeCount = actionWheelOverrides,
+        hasActiveOverride = actionWheelOverrides > 0,
+        modifier = Modifier.testTag("controls_accordion_action_wheel"),
+    ) {
+        Text(
+            text = stringResource(FeatureSettingsR.string.settings_controls_action_wheel_mode_label),
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+        )
+        FlowRow(
+            modifier = Modifier
+                .fillMaxWidth()
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+        ) {
+            for (mode in ActionWheelActivationMode.entries) {
+                ThemedChip(
+                    selected = config.actionWheelMode == mode,
+                    onClick = { onUpdateConfig(config.copy(actionWheelMode = mode)) },
+                    label = { Text(stringResource(mode.labelRes)) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("controls_action_wheel_mode_${mode.name.lowercase()}"),
+                )
+            }
+        }
+        Text(
+            text = stringResource(config.actionWheelMode.summaryRes),
+            style = MaterialTheme.typography.bodySmall,
+            color = cs.onSurfaceVariant,
+        )
+
+        ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(FeatureSettingsR.string.settings_controls_action_wheel_slots_label),
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    text = stringResource(FeatureSettingsR.string.settings_controls_action_wheel_slots_summary),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+            ThemedButton(
+                onClick = {
+                    onUpdateConfig(
+                        config.withActionWheelSlots(ActionWheelCategory.DEFAULT_SLOTS),
+                    )
+                },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("controls_action_wheel_reset_slots"),
+            ) {
+                Text(stringResource(FeatureSettingsR.string.settings_controls_action_wheel_reset_slots))
+            }
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(density.microSpacing)) {
+            normalizedSlots.forEachIndexed { index, category ->
+                val slotLabel = stringResource(actionWheelCategoryLabelRes(category))
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("controls_action_wheel_slot_row_$index"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                ) {
+                    Text(
+                        text = "${index + 1}. $slotLabel",
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    ThemedIconButton(
+                        onClick = {
+                            val prevIndex = (index + normalizedSlots.size - 1) % normalizedSlots.size
+                            onUpdateConfig(config.swapActionWheelSlots(index, prevIndex))
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("controls_action_wheel_slot_prev_$index"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Nav.ChevronLeft,
+                            contentDescription = stringResource(
+                                FeatureSettingsR.string.settings_controls_action_wheel_move_prev_cd,
+                                slotLabel,
+                            ),
+                        )
+                    }
+                    ThemedIconButton(
+                        onClick = {
+                            val nextIndex = (index + 1) % normalizedSlots.size
+                            onUpdateConfig(config.swapActionWheelSlots(index, nextIndex))
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("controls_action_wheel_slot_next_$index"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Nav.ChevronRight,
+                            contentDescription = stringResource(
+                                FeatureSettingsR.string.settings_controls_action_wheel_move_next_cd,
+                                slotLabel,
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun BindingRow(
     action: WorldAction,
     primaryKey: KeyChord?,
@@ -1059,8 +1122,10 @@ private fun BindingRow(
             val rebindPrimaryLabel = viewerStringResource("settings_controls_rebind_primary_action", "Rebind %1\$s Primary Key", actionText)
             val rebindAlternateLabel = viewerStringResource("settings_controls_rebind_alternate_action", "Rebind %1\$s Alternate Key", actionText)
             val rebindControllerLabel = viewerStringResource("settings_controls_rebind_controller_action", "Rebind %1\$s Controller Button", actionText)
-            ThemedFlowActionRow(
-                horizontalSpacing = density.listSpacing,
+            FlowRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedChip(
@@ -1153,10 +1218,12 @@ fun MouselookVisibilitySelector(
             style = MaterialTheme.typography.bodySmall,
             color = cs.onSurfaceVariant,
         )
-        ThemedFlowActionRow(
+        FlowRow(
             modifier = Modifier
                 .fillMaxWidth()
                 .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+            verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
         ) {
             for (mode in MouselookSelfVisibility.entries) {
                 val labelRes = when (mode) {

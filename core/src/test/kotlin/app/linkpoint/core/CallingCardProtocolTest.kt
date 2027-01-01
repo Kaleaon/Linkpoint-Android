@@ -225,7 +225,7 @@ class CallingCardProtocolTest {
             )
 
             val sc = liveIoTestScope()
-            val session = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val session = createTestViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(login)
                 val _ = session.region.awaitState(timeoutMs = 4_000) { it?.name == "CallingCard Sim" }
