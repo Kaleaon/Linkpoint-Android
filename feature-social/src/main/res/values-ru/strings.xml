@@ -551,6 +551,7 @@
     <string name="social_chat_auto_replace_banner_summary">Заменено «%1$s» → «%2$s»</string>
     <string name="social_chat_auto_replace_undo">Отменить</string>
     <string name="social_chat_block_resident">Заблокировать жителя</string>
+    <string name="social_chat_clip_evidence">Сохранить в хранилище улик</string>
     <string name="social_chat_copy_message">Копировать сообщение</string>
     <string name="social_chat_emoji_category_animals">Животные</string>
     <string name="social_chat_emoji_category_gestures">Жесты</string>

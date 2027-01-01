@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.clipRadarAvatarToEvidenceLocker
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -157,6 +158,24 @@ internal fun RadarAvatarModerationPanel(
                         modifier = Modifier.testTag("radar_action_estate_ban"),
                     )
                 }
+                val clipEvidenceLabel = stringResource(R.string.evidence_locker_clip_action)
+                ThemedChip(
+                    label = clipEvidenceLabel,
+                    icon = LinkpointIcons.Action.Save,
+                    accent = cs.primary,
+                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                        clipEvidenceLabel,
+                        residentDisplayName,
+                        stringResource(R.string.social_people_resident_fallback),
+                    ),
+                    onClick = {
+                        val _ = host.clipRadarAvatarToEvidenceLocker(
+                            avatar = a,
+                            resolvedDisplayName = residentDisplayName,
+                        )
+                    },
+                    modifier = Modifier.testTag("radar_action_clip_evidence"),
+                )
                 val reportRadarLabel = stringResource(R.string.report_abuse_title)
                 ThemedChip(
                     label = reportRadarLabel,
