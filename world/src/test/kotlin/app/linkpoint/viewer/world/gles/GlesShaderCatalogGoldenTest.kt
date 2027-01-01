@@ -99,17 +99,17 @@ class GlesShaderCatalogGoldenTest {
                 Triple(GlesShaderProgramId.TERRAIN, true, GlesShaderProfile.CONSTRAINED) to
                     "3bca6f6b4106b51bc63aa335def07e94cb045fc470794442ff9f880bca48ec73",
                 Triple(GlesShaderProgramId.PRIM_LIT, false, GlesShaderProfile.STANDARD) to
-                    "54019d0437d16c58937bd801e15983bbfbcde8833dd92dec4635bbd20aed3496",
+                    "3645294a5f921343b26fea0f90029779e7997036f08050757dc816498475fb8a",
                 Triple(GlesShaderProgramId.PRIM_LIT, false, GlesShaderProfile.CONSTRAINED) to
-                    "54019d0437d16c58937bd801e15983bbfbcde8833dd92dec4635bbd20aed3496",
+                    "3645294a5f921343b26fea0f90029779e7997036f08050757dc816498475fb8a",
                 Triple(GlesShaderProgramId.PRIM_LIT, true, GlesShaderProfile.STANDARD) to
                     "41274232962e952efea7b5731cd924a18e9e248d285e6c5b0d82912322f54907",
                 Triple(GlesShaderProgramId.PRIM_LIT, true, GlesShaderProfile.CONSTRAINED) to
                     "27c6f2a956ac668fdc4507ab644cd7d807e6785517756a3dae04c6dde377657a",
                 Triple(GlesShaderProgramId.PRIM_LIT_EXT, false, GlesShaderProfile.STANDARD) to
-                    "54019d0437d16c58937bd801e15983bbfbcde8833dd92dec4635bbd20aed3496",
+                    "3645294a5f921343b26fea0f90029779e7997036f08050757dc816498475fb8a",
                 Triple(GlesShaderProgramId.PRIM_LIT_EXT, false, GlesShaderProfile.CONSTRAINED) to
-                    "54019d0437d16c58937bd801e15983bbfbcde8833dd92dec4635bbd20aed3496",
+                    "3645294a5f921343b26fea0f90029779e7997036f08050757dc816498475fb8a",
                 Triple(GlesShaderProgramId.PRIM_LIT_EXT, true, GlesShaderProfile.STANDARD) to
                     "69d420c4c37e8980b725df8d69a93efa0e23e6055650c6bc9e82fecdf72f6962",
                 Triple(GlesShaderProgramId.PRIM_LIT_EXT, true, GlesShaderProfile.CONSTRAINED) to
@@ -123,17 +123,17 @@ class GlesShaderCatalogGoldenTest {
                 Triple(GlesShaderProgramId.PRIM_UNLIT, true, GlesShaderProfile.CONSTRAINED) to
                     "3aaa809614530f9be1d465ec5573ef95224067c0414d2251147bae4131122eeb",
                 Triple(GlesShaderProgramId.RIGGED_MESH, false, GlesShaderProfile.STANDARD) to
-                    "9332844a3b35d6fe65565e99ddfffd76a15f1820bdcab684936f3f15178bf532",
+                    "0dc28d55d8cd1da823132e94b7ff3fc706ffc38b5241112a562f3332cb3988bf",
                 Triple(GlesShaderProgramId.RIGGED_MESH, false, GlesShaderProfile.CONSTRAINED) to
-                    "9332844a3b35d6fe65565e99ddfffd76a15f1820bdcab684936f3f15178bf532",
+                    "0dc28d55d8cd1da823132e94b7ff3fc706ffc38b5241112a562f3332cb3988bf",
                 Triple(GlesShaderProgramId.RIGGED_MESH, true, GlesShaderProfile.STANDARD) to
                     "09c8fc8a4f52559298a26080aefc9c9d36750702ed6b7e2701d96eb93b2be392",
                 Triple(GlesShaderProgramId.RIGGED_MESH, true, GlesShaderProfile.CONSTRAINED) to
                     "0fa706811ad2b50ca7708ff7c084ba2d50bd95728044ccc511342702c0306e09",
                 Triple(GlesShaderProgramId.RIGGED_MESH_EXT, false, GlesShaderProfile.STANDARD) to
-                    "9332844a3b35d6fe65565e99ddfffd76a15f1820bdcab684936f3f15178bf532",
+                    "0dc28d55d8cd1da823132e94b7ff3fc706ffc38b5241112a562f3332cb3988bf",
                 Triple(GlesShaderProgramId.RIGGED_MESH_EXT, false, GlesShaderProfile.CONSTRAINED) to
-                    "9332844a3b35d6fe65565e99ddfffd76a15f1820bdcab684936f3f15178bf532",
+                    "0dc28d55d8cd1da823132e94b7ff3fc706ffc38b5241112a562f3332cb3988bf",
                 Triple(GlesShaderProgramId.RIGGED_MESH_EXT, true, GlesShaderProfile.STANDARD) to
                     "3b670e4c4a143ca9c523daf1032b05becab765d6d7e2b00753e1aa2a79cf158c",
                 Triple(GlesShaderProgramId.RIGGED_MESH_EXT, true, GlesShaderProfile.CONSTRAINED) to
@@ -195,17 +195,17 @@ class GlesShaderCatalogGoldenTest {
                 Triple(GlesShaderProgramId.SHADOW_RIGGED, true, GlesShaderProfile.CONSTRAINED) to
                     "fcfe27ac8ba73f794c746b187837e30a456c120415af1f8360f38ac068afbce1",
                 Triple(GlesShaderProgramId.SHADOW_DEPTH_MASKED, false, GlesShaderProfile.STANDARD) to
-                    "333fc9fbd29b294a7985d9b200ff6553afe5e2940dcc6d357cb413fef4626a78",
+                    "9eaaa4fb49c863f004d42958787a807de7494eb63b92726fa30b704ccde7863d",
                 Triple(GlesShaderProgramId.SHADOW_DEPTH_MASKED, false, GlesShaderProfile.CONSTRAINED) to
-                    "333fc9fbd29b294a7985d9b200ff6553afe5e2940dcc6d357cb413fef4626a78",
+                    "9eaaa4fb49c863f004d42958787a807de7494eb63b92726fa30b704ccde7863d",
                 Triple(GlesShaderProgramId.SHADOW_DEPTH_MASKED, true, GlesShaderProfile.STANDARD) to
                     "3409493e8973aab1a244221cc4b6ddc8c1584a5003573de1ef609bd42c4d028b",
                 Triple(GlesShaderProgramId.SHADOW_DEPTH_MASKED, true, GlesShaderProfile.CONSTRAINED) to
                     "3409493e8973aab1a244221cc4b6ddc8c1584a5003573de1ef609bd42c4d028b",
                 Triple(GlesShaderProgramId.SHADOW_RIGGED_MASKED, false, GlesShaderProfile.STANDARD) to
-                    "73995cd635e9077adc940c944a5cc66d8ff2fdc542fa401232cd9fd34d77e546",
+                    "b7fe0fc460e09d0f8289c59b636d44032228769d7142c3536379fcf4664a75d7",
                 Triple(GlesShaderProgramId.SHADOW_RIGGED_MASKED, false, GlesShaderProfile.CONSTRAINED) to
-                    "73995cd635e9077adc940c944a5cc66d8ff2fdc542fa401232cd9fd34d77e546",
+                    "b7fe0fc460e09d0f8289c59b636d44032228769d7142c3536379fcf4664a75d7",
                 Triple(GlesShaderProgramId.SHADOW_RIGGED_MASKED, true, GlesShaderProfile.STANDARD) to
                     "f71cdeb28124f731b35ec2551f6bbbe1fc9471ff571bc5b5efc791af18c9b367",
                 Triple(GlesShaderProgramId.SHADOW_RIGGED_MASKED, true, GlesShaderProfile.CONSTRAINED) to
