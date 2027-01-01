@@ -57,7 +57,14 @@ FIXTURE_FILES = (
     "build-logic/src/main/kotlin/app/linkpoint/buildlogic/TestConfigHelpers.kt",
     "app/src/test/resources/localization/glossary_rules.json",
     "app/src/test/resources/robolectric.properties",
-    "compose_stability.conf",
+    "config/compose-stability/core.conf",
+    "config/compose-stability/world.conf",
+    "config/compose-stability/viewer-contracts.conf",
+    "config/compose-stability/viewer-data.conf",
+    "config/compose-stability/media-audio.conf",
+    "config/compose-stability/viewer-host.conf",
+    "config/compose-stability/viewer-theme.conf",
+    "config/compose-stability/viewer-ui-state.conf",
     "core/build.gradle.kts",
     "core/src/main/kotlin/app/linkpoint/core/diagnostics/PerfettoTraceCatalog.kt",
     "core/src/testFixtures/kotlin/app/linkpoint/core/LiveLatencyMetrics.kt",
@@ -266,11 +273,22 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
                 shutil.rmtree(raw_icons_allowlist_dir)
             raw_icons_allowlist_dir.mkdir(parents=True, exist_ok=True)
 
-            compose_stability_path = root / "compose_stability.conf"
-            compose_stability_path.write_text(
-                "// Stub compose_stability.conf for fixture tests.\n",
-                encoding="utf-8",
-            )
+            compose_stability_dir = root / "config/compose-stability"
+            compose_stability_dir.mkdir(parents=True, exist_ok=True)
+            for conf_name in (
+                "core.conf",
+                "world.conf",
+                "viewer-contracts.conf",
+                "viewer-data.conf",
+                "media-audio.conf",
+                "viewer-host.conf",
+                "viewer-theme.conf",
+                "viewer-ui-state.conf",
+            ):
+                (compose_stability_dir / conf_name).write_text(
+                    f"// Stub {conf_name} for fixture tests.\n",
+                    encoding="utf-8",
+                )
 
             shard_timings_path = root / "tools/ci/app_test_shard_timings.json"
             shard_timings_path.write_text(
@@ -3431,7 +3449,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             "data class SyntheticMutableModel(var counter: Int)\n",
             encoding="utf-8",
         )
-        conf_path = fixture / "compose_stability.conf"
+        conf_path = fixture / "config/compose-stability/core.conf"
         conf_path.write_text(
             conf_path.read_text(encoding="utf-8")
             + "app.linkpoint.core.scene.SyntheticDeletedModel\n"

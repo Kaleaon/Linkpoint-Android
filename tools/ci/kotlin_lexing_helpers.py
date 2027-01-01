@@ -283,8 +283,12 @@ def find_top_level_colon(param_decl: str) -> int:
     return -1
 
 
+COMPOSE_STABILITY_CONF_DIR_REL_PATH = Path("config/compose-stability")
+COMPOSE_STABILITY_LEGACY_CONF_REL_PATH = Path("compose_stability.conf")
+
+
 def load_compose_stability_config(config_path: Path) -> list[tuple[int, str]]:
-    """Parse compose_stability.conf into [(line_no, entry), ...] ignoring comments and blanks."""
+    """Parse a Compose stability .conf file into [(line_no, entry), ...] ignoring comments and blanks."""
     entries: list[tuple[int, str]] = []
     for line_no, raw_line in enumerate(
         config_path.read_text(encoding="utf-8").splitlines(), start=1
@@ -294,6 +298,34 @@ def load_compose_stability_config(config_path: Path) -> list[tuple[int, str]]:
             continue
         entries.append((line_no, stripped))
     return entries
+
+
+def discover_compose_stability_config_files(repo_root: Path) -> list[Path]:
+    """Discover per-module Compose stability config files under config/compose-stability/.
+
+    Falls back to a legacy root compose_stability.conf only if config/compose-stability/
+    does not exist (for isolated synthetic unit-test fixtures).
+    """
+    config_dir = repo_root / COMPOSE_STABILITY_CONF_DIR_REL_PATH
+    if config_dir.is_dir():
+        return sorted(
+            (p for p in config_dir.glob("*.conf") if p.is_file()),
+            key=lambda p: p.name,
+        )
+    legacy_path = repo_root / COMPOSE_STABILITY_LEGACY_CONF_REL_PATH
+    if legacy_path.is_file():
+        return [legacy_path]
+    return []
+
+
+def load_compose_stability_configs(repo_root: Path) -> list[tuple[str, int, str]]:
+    """Load all Compose stability config files into [(repo_rel_path, line_no, entry), ...]."""
+    results: list[tuple[str, int, str]] = []
+    for config_path in discover_compose_stability_config_files(repo_root):
+        rel_path = config_path.relative_to(repo_root).as_posix()
+        for line_no, entry in load_compose_stability_config(config_path):
+            results.append((rel_path, line_no, entry))
+    return results
 
 
 def is_package_level_wildcard(entry: str) -> bool:

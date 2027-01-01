@@ -73,6 +73,15 @@ from kotlin_lexing_helpers import (  # noqa: E402
 )
 
 
+
+def _write_stability_conf(root: Path, content: str, *, encoding: str = "utf-8", filename: str = "core.conf") -> Path:
+    cfg_dir = root / COMPOSE_STABILITY_CONF_REL_PATH
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    cfg_file = cfg_dir / filename
+    cfg_file.write_text(content, encoding=encoding)
+    return cfg_file
+
+
 class CheckKotlinSourceInvariantsTest(unittest.TestCase):
     def test_branded_loader_migration_preserves_wrapper_and_secondary_contracts(self) -> None:
         prefix = UI_KOTLIN_REL_PATH.as_posix() + "/"
@@ -1232,7 +1241,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
                 "data class WorldStats(val fps: Float)\n",
                 encoding="utf-8",
             )
-            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+            _write_stability_conf(root, 
                 "// comment\n"
                 "app.linkpoint.viewer.world.*\n"
                 "app.linkpoint.core.model.TerrainInfo\n"
@@ -1282,7 +1291,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
                 ") {}\n",
                 encoding="utf-8",
             )
-            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+            _write_stability_conf(root, 
                 "app.linkpoint.viewer.world.WorldStats\n",
                 encoding="utf-8",
             )
@@ -1294,7 +1303,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
 
             # Adding HudOption clears the violation; ReplayMicroVideoClip (array-backed) and
             # SavedVideoClip (only in lambda parameter) are not required.
-            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+            _write_stability_conf(root, 
                 "app.linkpoint.viewer.world.WorldStats\n"
                 "app.linkpoint.viewer.world.HudOption\n",
                 encoding="utf-8",
@@ -1370,7 +1379,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
                 ") {}\n",
                 encoding="utf-8",
             )
-            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+            _write_stability_conf(root, 
                 "app.linkpoint.viewer.data.GroupSilenceRule\n",
                 encoding="utf-8",
             )
@@ -1414,7 +1423,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             )
 
             # Listing all models plus sealed wildcards clears every violation.
-            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+            _write_stability_conf(root, 
                 "app.linkpoint.viewer.data.GroupSilenceRule\n"
                 "app.linkpoint.viewer.data.GroupSilenceRule.*\n"
                 "app.linkpoint.viewer.data.HudOverlayLayoutSettings\n"
@@ -1451,12 +1460,12 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
                 encoding="utf-8",
             )
             # Leaving excluded types out of compose_stability.conf must not raise missing-model errors.
-            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text("// empty\n", encoding="utf-8")
+            _write_stability_conf(root, "// empty\n", encoding="utf-8")
             violations, _, _ = check_repo(root)
             self.assertEqual(violations, [])
 
             # Adding SafDocumentReadResult or DecodedMapTile must be rejected.
-            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+            _write_stability_conf(root, 
                 "app.linkpoint.viewer.data.SafDocumentReadResult\n"
                 "app.linkpoint.viewer.data.SafDocumentReadResult.*\n"
                 "app.linkpoint.viewer.data.DecodedMapTile\n",
@@ -1589,7 +1598,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
                 "class ParcelAudioPlayer { var playing: Boolean = false }\n",
                 encoding="utf-8",
             )
-            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+            _write_stability_conf(root, 
                 "app.linkpoint.viewer.data.StreamBookmark\n"
                 "app.linkpoint.viewer.data.MutableDraft\n"
                 "app.linkpoint.viewer.data.InMemoryProfileLruStore\n"
@@ -1648,7 +1657,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
                 ") {}\n",
                 encoding="utf-8",
             )
-            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+            _write_stability_conf(root, 
                 "app.linkpoint.viewer.audio.AudioSettings\n",
                 encoding="utf-8",
             )
@@ -1666,7 +1675,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             )
             self.assertIn("MediaAndDataPanel.kt:10", violations[1])
 
-            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+            _write_stability_conf(root, 
                 "app.linkpoint.viewer.audio.AudioSettings\n"
                 "app.linkpoint.viewer.audio.SoundRadarBlip\n"
                 "app.linkpoint.viewer.data.StreamBookmark\n",
@@ -1729,7 +1738,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
                 ") {}\n",
                 encoding="utf-8",
             )
-            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+            _write_stability_conf(root, 
                 "app.linkpoint.viewer.world.HudStableKey\n",
                 encoding="utf-8",
             )
@@ -1767,7 +1776,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
 
             # Listing all immutable models + sealed wildcard clears every violation
             # while leaving ByteArray-backed OutfitAppearanceSnapshot & SnapshotAttachment excluded.
-            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+            _write_stability_conf(root, 
                 "app.linkpoint.viewer.data.SnapshotVec3\n"
                 "app.linkpoint.viewer.world.GraphicsQualitySnapshot\n"
                 "app.linkpoint.viewer.world.HudStableKey\n"
@@ -1779,7 +1788,7 @@ class CheckKotlinSourceInvariantsTest(unittest.TestCase):
             self.assertEqual(violations, [])
 
             # Adding ByteArray-backed OutfitAppearanceSnapshot or SnapshotAttachment must be rejected.
-            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+            _write_stability_conf(root, 
                 "app.linkpoint.viewer.data.OutfitAppearanceSnapshot\n"
                 "app.linkpoint.viewer.data.SnapshotAttachment\n"
                 "app.linkpoint.viewer.data.SnapshotVec3\n"
@@ -2277,7 +2286,7 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
                 ") {}\n",
                 encoding="utf-8",
             )
-            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+            _write_stability_conf(root, 
                 "app.linkpoint.viewer.CacheOperationState\n",
                 encoding="utf-8",
             )
@@ -2299,7 +2308,7 @@ fun syncAuroraFog(aurora: AuroraAtmosphereFrame) {
                 )
             )
 
-            (root / COMPOSE_STABILITY_CONF_REL_PATH).write_text(
+            _write_stability_conf(root, 
                 "app.linkpoint.viewer.CacheOperationState\n"
                 "app.linkpoint.viewer.CacheOperationState.*\n"
                 "app.linkpoint.viewer.DisconnectNotice\n",
