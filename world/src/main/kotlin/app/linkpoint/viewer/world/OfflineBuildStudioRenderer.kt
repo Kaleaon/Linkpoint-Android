@@ -835,6 +835,7 @@ class OfflineBuildStudioRenderer(
             enabled = resProfile.enabled
             minScale = resProfile.minScale
             maxScale = resProfile.maxScale
+            homogeneousScaling = resProfile.homogeneousScaling
             quality = if (resProfile.highQualityUpscaling) View.QualityLevel.MEDIUM else View.QualityLevel.LOW
         }
         applyStudioViewShadowAndSsao(

@@ -46,6 +46,9 @@ interface PrefsHudAndOverlayLayouts {
     /** 3D viewport double-tap land action (`NONE`, `AUTO_PILOT_WALK`, or `LOCAL_TELEPORT`). */
     var doubleTapLandAction: DoubleTapLandAction
 
+    /** Automatically engage avatar flight on local and cross-region teleport arrivals when allowed. */
+    var alwaysFlyAfterTeleport: Boolean
+
     /** Whether double-tapping an online region tile on the World Map immediately starts a teleport. */
     var worldMapDoubleTapTeleport: Boolean
 
@@ -155,6 +158,10 @@ internal class PrefsHudAndOverlayLayoutsDelegate(
     override var doubleTapLandAction: DoubleTapLandAction
         get() = DoubleTapLandAction.fromKey(host.sp.getString("double_tap_land_action", null))
         set(v) = host.editPrefs { putString("double_tap_land_action", v.name) }
+
+    override var alwaysFlyAfterTeleport: Boolean
+        get() = host.sp.getBoolean("always_fly_after_teleport", false)
+        set(v) = host.editPrefs { putBoolean("always_fly_after_teleport", v) }
 
     override var worldMapDoubleTapTeleport: Boolean
         get() = host.sp.getBoolean("world_map_double_tap_teleport", true)
