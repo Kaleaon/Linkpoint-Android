@@ -711,14 +711,17 @@ class LocalizedContextAndStringsTest {
         }
 
         val missing = mutableListOf<String>()
+        // Owning modules after modularization: WorldActionSheet and
+        // ObjectDetailsDialog remain in app; WorldActionAccordionSection
+        // moved to feature-world-tools.
         val worldActionSheetSymbols = listOf(
-            "WorldActionSheet",
-            "WorldActionAccordionSection",
-            "ObjectDetailsDialog",
+            "WorldActionSheet" to "app",
+            "WorldActionAccordionSection" to "feature-world-tools",
+            "ObjectDetailsDialog" to "app",
         )
-        for (symbol in worldActionSheetSymbols) {
+        for ((symbol, moduleDir) in worldActionSheetSymbols) {
             val src = KotlinPackageSourceLookup.readPackageSource(
-                moduleDir = "app",
+                moduleDir = moduleDir,
                 packageName = "app.linkpoint.viewer.ui",
                 symbolName = symbol,
             )
@@ -1121,6 +1124,10 @@ class LocalizedContextAndStringsTest {
             "ui/InventoryActionFolderSection.kt",
             "ui/InventoryActionGestureSection.kt",
             "ui/InventoryActionSettingsSection.kt",
+            "ui/InventoryActionClothingBodyPartSection.kt",
+            "ui/InventoryActionCommonManagementSection.kt",
+            "ui/InventoryActionItemPrimarySection.kt",
+            "ui/InventoryActionObjectMeshSection.kt",
             "ui/ProfileExtrasDialog.kt",
             "ui/MapScreen.kt",
             "ui/MapInspectorUi.kt",

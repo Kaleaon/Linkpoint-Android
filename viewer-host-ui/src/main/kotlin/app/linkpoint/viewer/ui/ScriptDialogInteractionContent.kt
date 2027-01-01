@@ -47,6 +47,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSurfaceTint
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -488,6 +489,7 @@ private fun ScriptDialogShortcutDeck(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
+    var pendingDeleteMacro by remember { mutableStateOf<ScriptDialogMacro?>(null) }
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -542,7 +544,7 @@ private fun ScriptDialogShortcutDeck(
                                         onClickLabel = runMacroCd,
                                         onLongClickLabel = if (onDeleteMacro != null) deleteCd else null,
                                         onClick = { onRunMacro?.invoke(macro) },
-                                        onLongClick = onDeleteMacro?.let { { it(macro) } },
+                                        onLongClick = onDeleteMacro?.let { { pendingDeleteMacro = macro } },
                                     )
                                     .padding(
                                         start = look.densityTokens.controlHorizontalPadding,
@@ -578,7 +580,7 @@ private fun ScriptDialogShortcutDeck(
                             }
                             if (onDeleteMacro != null) {
                                 ThemedIconButton(
-                                    onClick = { onDeleteMacro(macro) },
+                                    onClick = { pendingDeleteMacro = macro },
                                     enabled = chipEnabled,
                                     modifier = Modifier
                                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
@@ -597,6 +599,26 @@ private fun ScriptDialogShortcutDeck(
                     }
                 }
             }
+        }
+        val activePendingDeleteMacro = pendingDeleteMacro?.let { pending ->
+            macros.firstOrNull { it.id == pending.id }
+        }
+        if (activePendingDeleteMacro != null && onDeleteMacro != null) {
+            ConfirmDestructiveDialog(
+                title = stringResource(UiComponentsR.string.script_dialog_macro_delete_confirm_title),
+                message = stringResource(
+                    UiComponentsR.string.script_dialog_macro_delete_confirm_message,
+                    activePendingDeleteMacro.name,
+                ),
+                confirmLabel = stringResource(UiComponentsR.string.script_dialog_macro_delete_confirm_action),
+                onConfirm = {
+                    pendingDeleteMacro = null
+                    onDeleteMacro(activePendingDeleteMacro)
+                },
+                onDismiss = { pendingDeleteMacro = null },
+                confirmTestTag = "script_dialog_macro_delete_confirm",
+                dismissTestTag = "script_dialog_macro_delete_dismiss",
+            )
         }
         if (pinnedItems.isNotEmpty()) {
             LinkpointHorizontalScrollStrip(

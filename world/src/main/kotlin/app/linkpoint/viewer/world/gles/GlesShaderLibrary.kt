@@ -68,6 +68,7 @@ object GlesShaderCatalog {
     /** ES 3.0 shader programs whose generated GLSL varies between [GlesShaderProfile.STANDARD] and [GlesShaderProfile.CONSTRAINED]. */
     val PROFILE_SENSITIVE_PROGRAM_IDS: Set<GlesShaderProgramId> =
         setOf(
+            GlesShaderProgramId.SKY_CLOUDS,
             GlesShaderProgramId.TERRAIN,
             GlesShaderProgramId.PRIM_LIT,
             GlesShaderProgramId.PRIM_LIT_EXT,
@@ -606,7 +607,7 @@ object GlesShaderCatalog {
         profile: GlesShaderProfile = GlesShaderProfile.STANDARD,
     ): GlesShaderPair = when (id) {
         GlesShaderProgramId.SKY -> GlesEnvironmentShaders.skyShader(useEs3)
-        GlesShaderProgramId.SKY_CLOUDS -> GlesEnvironmentShaders.skyCloudsShader(useEs3)
+        GlesShaderProgramId.SKY_CLOUDS -> GlesEnvironmentShaders.skyCloudsShader(useEs3, profile)
         GlesShaderProgramId.TERRAIN -> GlesTerrainAndWaterShaders.terrainShader(useEs3)
         GlesShaderProgramId.PRIM_LIT -> GlesLitShaders.primLitShader(useEs3, profile)
         GlesShaderProgramId.PRIM_LIT_EXT -> GlesLitExtShaders.primLitExtShader(useEs3, profile)

@@ -244,6 +244,9 @@ fun BoxScope.WorldMovementPadOverlay(
                         onToggleAutoSlow = onToggleVehicleAutoSlow,
                         onSwitchToStandardPad = { onSetVehiclePreferStandardPad(true) },
                         onReleaseScriptControls = onReleaseVehicleScriptControls,
+                        leftSteerInteraction = leftInteraction,
+                        rightSteerInteraction = rightInteraction,
+                        onPulseSteerStep = onPulseTurnStep,
                     )
                 } else {
                     if (vehicleCaps.vehicleControlActive) {

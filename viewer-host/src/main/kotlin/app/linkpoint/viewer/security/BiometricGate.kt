@@ -3,6 +3,7 @@ package app.linkpoint.viewer.security
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Build
+import android.util.Log
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.fragment.app.FragmentActivity
@@ -330,11 +331,13 @@ object BiometricGate {
         try {
             BiometricPrompt(activity, executor, callback).authenticate(promptInfo)
         } catch (err: Exception) {
+            val _ = runCatching {
+                Log.w("BiometricGate", "Failed to launch biometric prompt (${err::class.java.simpleName}): ${err.message}", err)
+            }
             onResult(
                 BiometricAuthResult.Failed(
                     errorCode = BiometricPrompt.ERROR_VENDOR,
-                    message = err.message
-                        ?: context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BIOMETRIC_LAUNCH_FAILED)),
+                    message = context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.SHELL_BIOMETRIC_LAUNCH_FAILED)),
                 ),
             )
         }

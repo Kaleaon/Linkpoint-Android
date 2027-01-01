@@ -223,6 +223,131 @@ class AttachmentStateReconcilerTest {
     }
 
     @Test
+    fun `itemIdsAtPoint and temporaryObjectsAtPoint filter optimistic detaches until cleared or expired`() {
+        var nowMs = 10_000L
+        val reconciler = AttachmentStateReconciler(
+            clock = { nowMs },
+            optimisticCofDedupWindowMs = 10_000L,
+        )
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val persistentId = UUID.randomUUID()
+        val persistentFullId = UUID.randomUUID()
+        val tempWithItemId = UUID.randomUUID()
+        val tempWithItemFullId = UUID.randomUUID()
+        val tempNullItemFullId = UUID.randomUUID()
+
+        scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        scene.putForTest(
+            SimObject(
+                localId = 201L,
+                fullId = persistentFullId,
+                parentId = selfLocalId,
+                attachmentPoint = 6,
+                attachItemId = persistentId,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 202L,
+                fullId = tempWithItemFullId,
+                parentId = selfLocalId,
+                attachmentPoint = 6,
+                attachItemId = tempWithItemId,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 203L,
+                fullId = tempNullItemFullId,
+                parentId = selfLocalId,
+                attachmentPoint = 6,
+                attachItemId = null,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+            ),
+        )
+        scene.putForTest(
+            SimObject(
+                localId = 204L,
+                fullId = null,
+                parentId = selfLocalId,
+                attachmentPoint = 6,
+                attachItemId = null,
+                updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+            ),
+        )
+
+        assertEquals(setOf(persistentId), reconciler.itemIdsAtPoint(6, scene, selfId))
+        assertEquals(setOf(202L, 203L, 204L), reconciler.temporaryObjectsAtPoint(6, scene, selfId).map { it.localId }.toSet())
+
+        // Persistent optimistic detach filters itemIdsAtPoint while SceneStore still holds the live SimObject.
+        reconciler.recordDetach(setOf(persistentId), recordOptimisticCofRemoval = false)
+        assertTrue(reconciler.isRecentlyDetached(persistentId))
+        assertTrue(reconciler.itemIdsAtPoint(6, scene, selfId).isEmpty())
+        assertNotNull("SceneStore must remain simulator-authoritative", scene.get(201L))
+
+        // Re-attaching immediately clears optimistic detach and restores the item to itemIdsAtPoint.
+        reconciler.recordAttach(setOf(persistentId), attachmentPt = 6)
+        assertFalse(reconciler.isRecentlyDetached(persistentId))
+        assertEquals(setOf(persistentId), reconciler.itemIdsAtPoint(6, scene, selfId))
+
+        // recordBatchPendingAttach also clears optimistic detach.
+        reconciler.recordDetach(setOf(persistentId), recordOptimisticCofRemoval = false)
+        assertTrue(reconciler.itemIdsAtPoint(6, scene, selfId).isEmpty())
+        reconciler.recordBatchPendingAttach(setOf(persistentId), scene = scene, selfId = selfId)
+        assertFalse(reconciler.isRecentlyDetached(persistentId))
+        assertEquals(setOf(persistentId), reconciler.itemIdsAtPoint(6, scene, selfId))
+
+        // Temporary objects are filtered by attachItemId, fullId, and localId (even when both UUIDs are null).
+        reconciler.recordDetach(setOf(tempWithItemId), recordOptimisticCofRemoval = false)
+        reconciler.recordDetach(setOf(tempNullItemFullId), recordOptimisticCofRemoval = false)
+        reconciler.recordDetach(emptyList(), recordOptimisticCofRemoval = false, localIdsToClear = listOf(204L))
+        assertTrue(reconciler.isRecentlyDetachedLocalId(204L))
+        assertTrue(reconciler.temporaryObjectsAtPoint(6, scene, selfId).isEmpty())
+
+        // onSimulatorDetached clears matching UUID and localId optimistic detach entries.
+        reconciler.onSimulatorDetached(
+            idsToClear = setOf(tempWithItemId, tempNullItemFullId),
+            localIdsToClear = setOf(204L),
+        )
+        assertFalse(reconciler.isRecentlyDetached(tempWithItemId))
+        assertFalse(reconciler.isRecentlyDetached(tempNullItemFullId))
+        assertFalse(reconciler.isRecentlyDetachedLocalId(204L))
+        assertEquals(setOf(202L, 203L, 204L), reconciler.temporaryObjectsAtPoint(6, scene, selfId).map { it.localId }.toSet())
+
+        // onSimulatorAttached clears matching UUID and localId optimistic detach entries.
+        reconciler.recordDetach(setOf(persistentId, persistentFullId), recordOptimisticCofRemoval = false, localIdsToClear = listOf(201L))
+        assertTrue(reconciler.isRecentlyDetachedLocalId(201L))
+        reconciler.onSimulatorAttached(persistentId, fullId = persistentFullId, attachmentPoint = 6, localId = 201L) { it }
+        assertFalse(reconciler.isRecentlyDetached(persistentId))
+        assertFalse(reconciler.isRecentlyDetached(persistentFullId))
+        assertFalse(reconciler.isRecentlyDetachedLocalId(201L))
+
+        // Dedup window expiry automatically self-heals dropped/rejected detaches for both UUIDs and localIds.
+        reconciler.recordDetach(setOf(persistentId), recordOptimisticCofRemoval = false, localIdsToClear = listOf(204L))
+        assertTrue(reconciler.itemIdsAtPoint(6, scene, selfId).isEmpty())
+        assertFalse(204L in reconciler.temporaryObjectsAtPoint(6, scene, selfId).map { it.localId })
+        nowMs += 10_001L
+        assertFalse(reconciler.isRecentlyDetached(persistentId))
+        assertFalse(reconciler.isRecentlyDetachedLocalId(204L))
+        assertEquals(setOf(persistentId), reconciler.itemIdsAtPoint(6, scene, selfId))
+        assertTrue(204L in reconciler.temporaryObjectsAtPoint(6, scene, selfId).map { it.localId })
+
+        // beginRegionTransition and clearAll clear both UUID and localId optimistic detaches.
+        reconciler.recordDetach(setOf(persistentId), recordOptimisticCofRemoval = false, localIdsToClear = listOf(204L))
+        val _ = reconciler.beginRegionTransition(scene, selfId) { it }
+        assertFalse(reconciler.isRecentlyDetached(persistentId))
+        assertFalse(reconciler.isRecentlyDetachedLocalId(204L))
+
+        reconciler.recordDetach(setOf(persistentId), recordOptimisticCofRemoval = false, localIdsToClear = listOf(204L))
+        reconciler.clearAll()
+        assertFalse(reconciler.isRecentlyDetached(persistentId))
+        assertFalse(reconciler.isRecentlyDetachedLocalId(204L))
+    }
+
+    @Test
     fun `SceneStore preserves attachItemId across point changes and emits Detached on transition to point 0`() {
         val store = SceneStore()
         val selfAvatarId = UUID.randomUUID()
@@ -1423,6 +1548,209 @@ class AttachmentStateReconcilerTest {
                 session.scene.awaitSceneValue(what = "temporary attachment killed") { if (it.get(tempLocalId) == null) Unit else null }
                 assertFalse(tempItemId in session.wornAttachmentIds.value)
                 assertEquals(0, cofPostCount.get())
+            } finally {
+                session.logout()
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun `saveCurrentOutfitResult and updateCurrentOutfitInPlace include unlinked live permanent attachments and exclude stale detached COF links and temporary props`() = runBlocking {
+        val rootId = UUID.randomUUID()
+        val cofId = UUID.randomUUID()
+        val myOutfitsId = UUID.randomUUID()
+        val savedOutfitId = UUID.randomUUID()
+        val existingOutfitId = UUID.randomUUID()
+        val loginAttachmentId = UUID.randomUUID()
+        val staleDetachedAttachmentId = UUID.randomUUID()
+        val staleExistingLinkId = UUID.randomUUID()
+        val tempAttachmentId = UUID.randomUUID()
+        val agentId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val createdLinksByFolder = java.util.concurrent.ConcurrentHashMap<UUID, CopyOnWriteArrayList<UUID>>()
+        val deletedItemIds = CopyOnWriteArrayList<UUID>()
+
+        val http = object : Http {
+            override suspend fun get(url: String, headers: Map<String, String>, timeoutMs: Int, maxResponseBytes: Int): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = request("POST", url, body, contentType, headers, timeoutMs, maxResponseBytes)
+
+            override suspend fun request(
+                method: String,
+                url: String,
+                body: ByteArray?,
+                contentType: String?,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url == "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("InventoryAPIv3" to "https://sim.test/ais")).toByteArray(Charsets.UTF_8),
+                )
+
+                method == "POST" && url.startsWith("https://sim.test/ais/category/$myOutfitsId?tid=") -> {
+                    val respXml = Llsd.toXml(
+                        mapOf(
+                            "category_id" to myOutfitsId,
+                            "_embedded" to mapOf(
+                                "categories" to mapOf(
+                                    savedOutfitId.toString() to mapOf(
+                                        "category_id" to savedOutfitId,
+                                        "parent_id" to myOutfitsId,
+                                        "name" to "Reconciled Outfit",
+                                        "type_default" to 47,
+                                    ),
+                                ),
+                            ),
+                        ),
+                    )
+                    HttpResponse(201, respXml.toByteArray(Charsets.UTF_8))
+                }
+
+                method == "POST" && url.startsWith("https://sim.test/ais/category/") -> {
+                    val folderId = UUID.fromString(url.substringAfter("/ais/category/").substringBefore('?'))
+                    val parsed = Llsd.parseXml(body ?: ByteArray(0)) as? Map<*, *>
+                    val reqLinks = (parsed?.get("links") as? List<*>).orEmpty()
+                    val embeddedLinks = LinkedHashMap<String, Any>()
+                    val bucket = createdLinksByFolder.computeIfAbsent(folderId) { CopyOnWriteArrayList() }
+                    for (entry in reqLinks) {
+                        val map = entry as? Map<*, *> ?: continue
+                        val linkedId = map["linked_id"] as? UUID ?: continue
+                        val newLinkId = UUID.randomUUID()
+                        bucket += linkedId
+                        embeddedLinks[newLinkId.toString()] = mapOf(
+                            "item_id" to newLinkId,
+                            "linked_id" to linkedId,
+                        )
+                    }
+                    val respXml = Llsd.toXml(
+                        mapOf(
+                            "category_id" to folderId,
+                            "_embedded" to mapOf("links" to embeddedLinks),
+                        ),
+                    )
+                    HttpResponse(201, respXml.toByteArray(Charsets.UTF_8))
+                }
+
+                method == "DELETE" && url.startsWith("https://sim.test/ais/item/") -> {
+                    val deletedId = UUID.fromString(url.substringAfter("/ais/item/").substringBefore('?'))
+                    deletedItemIds += deletedId
+                    HttpResponse(200, ByteArray(0))
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+        }
+
+        TestSim(agentId).use { sim ->
+            val scope = liveIoTestScope()
+            val session = createTestViewerSession(http, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            try {
+                session.connect(
+                    buildLogin(
+                        sim,
+                        rootId,
+                        cofId,
+                        extraFolders = listOf(
+                            InventoryFolder(myOutfitsId, rootId, "My Outfits", 48, 1),
+                            InventoryFolder(existingOutfitId, myOutfitsId, "Existing Outfit", 47, 1),
+                        ),
+                    ),
+                )
+                val _ = session.capabilities.awaitState(what = "InventoryAPIv3 cap") { it["InventoryAPIv3"] != null }
+
+                val loginItem = InventoryItem(loginAttachmentId, rootId, "Mesh Hair", 6, 6, "", UUID.randomUUID())
+                val staleItem = InventoryItem(staleDetachedAttachmentId, rootId, "Detached Scarf", 6, 6, "", UUID.randomUUID())
+                val tempItem = InventoryItem(tempAttachmentId, rootId, "Temp Prop", 6, 6, "", UUID.randomUUID())
+
+                // 1) Before COF loads, login permanent attachment arrives -> tracked without COF writes.
+                setInventory(
+                    session,
+                    items = mapOf(rootId to listOf(loginItem, staleItem, tempItem)),
+                    loaded = setOf(rootId), // cofId intentionally NOT loaded yet
+                )
+                session.scene.putForTest(SimObject(localId = selfLocalId, fullId = agentId, pcode = PCode.AVATAR))
+                sim.inject(encodeAvatarAppearance(avatarId = agentId, cofVersion = 1, attachments = emptyList()))
+                session.scene.awaitSceneValue(what = "initial login appearance") { scene ->
+                    if (scene.avatarAppearance(agentId) != null) Unit else null
+                }
+                val _ = session.attachmentStateReconciler.regionTransitionActive.awaitState(what = "initial login transition finalized") { !it }
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        encodeFullAttachmentUpdate(
+                            localId = 701L,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            stateByte = encodeAttachmentState(2),
+                            nameValue = "AttachItemID STRING RW SV $loginAttachmentId",
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.wornAttachmentIds.awaitState(what = "login attachment tracked while COF unloaded") {
+                    loginAttachmentId in it
+                }
+                assertTrue("No COF links should be written while COF is unloaded", createdLinksByFolder[cofId].orEmpty().isEmpty())
+
+                // 2) COF loads containing ONLY a stale detached attachment link (missing loginAttachmentId),
+                //    and a temporary-on-rez prop is also worn in the scene.
+                val staleCofLink = InventoryItem(UUID.randomUUID(), cofId, "Detached Scarf", ViewerSession.AT_LINK, 6, "", staleDetachedAttachmentId)
+                val staleExistingLink = InventoryItem(staleExistingLinkId, existingOutfitId, "Detached Scarf", ViewerSession.AT_LINK, 6, "", staleDetachedAttachmentId)
+                setInventory(
+                    session,
+                    items = mapOf(
+                        rootId to listOf(loginItem, staleItem, tempItem),
+                        cofId to listOf(staleCofLink),
+                        myOutfitsId to emptyList(),
+                        existingOutfitId to listOf(staleExistingLink),
+                    ),
+                    loaded = setOf(rootId, cofId, myOutfitsId, existingOutfitId),
+                )
+                sim.inject(
+                    Outgoing(
+                        Msg.ObjectUpdate,
+                        encodeFullAttachmentUpdate(
+                            localId = 702L,
+                            fullId = UUID.randomUUID(),
+                            parentId = selfLocalId,
+                            stateByte = encodeAttachmentState(5),
+                            nameValue = "AttachItemID STRING RW SV $tempAttachmentId",
+                            updateFlags = SimObject.FLAGS_TEMPORARY_ON_REZ,
+                        ),
+                        true,
+                    ),
+                )
+                val _ = session.scene.awaitSceneValue(what = "temporary prop observed") { it.get(702L) }
+
+                // 3) saveCurrentOutfitResult includes live permanent login attachment and omits stale COF link + temp prop.
+                val saveResult = session.saveCurrentOutfitResult("Reconciled Outfit")
+                assertTrue("Expected SaveOutfitResult.Success, got $saveResult", saveResult is SaveOutfitResult.Success)
+                assertEquals(
+                    listOf(loginAttachmentId),
+                    createdLinksByFolder[savedOutfitId].orEmpty(),
+                )
+
+                // 4) updateCurrentOutfitInPlace adds missing live permanent attachment, removes stale detached link, and omits temp prop.
+                val updateResult = session.updateCurrentOutfitInPlace(existingOutfitId)
+                assertTrue("Expected OutfitActionResult.Success, got $updateResult", updateResult is OutfitActionResult.Success)
+                assertEquals(
+                    listOf(loginAttachmentId),
+                    createdLinksByFolder[existingOutfitId].orEmpty(),
+                )
+                assertTrue(
+                    "Stale detached attachment link must be deleted from updated outfit folder",
+                    staleExistingLinkId in deletedItemIds,
+                )
             } finally {
                 session.logout()
                 scope.cancel()

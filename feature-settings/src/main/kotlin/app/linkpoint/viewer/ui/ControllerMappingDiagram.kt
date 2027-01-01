@@ -37,12 +37,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -70,8 +70,8 @@ import app.linkpoint.viewer.input.LeftStickMode
 import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableFocusController
@@ -131,6 +131,7 @@ object ControllerMappingLabels {
         WorldAction.FOCUS_CHAT -> "Local Chat"
         WorldAction.TOGGLE_ZEN_HUD -> "Hide HUD"
         WorldAction.OPEN_QUICK_MENU -> "Quick Menu"
+        WorldAction.OPEN_ACTION_WHEEL -> "Action Wheel"
         WorldAction.TOGGLE_MASTER_MUTE -> "Mute Audio"
     }
 
@@ -166,6 +167,7 @@ object ControllerMappingLabels {
         WorldAction.FOCUS_CHAT -> FeatureSettingsR.string.settings_controller_action_short_focus_chat
         WorldAction.TOGGLE_ZEN_HUD -> FeatureSettingsR.string.settings_controller_action_short_toggle_zen_hud
         WorldAction.OPEN_QUICK_MENU -> FeatureSettingsR.string.settings_controller_action_short_open_quick_menu
+        WorldAction.OPEN_ACTION_WHEEL -> FeatureSettingsR.string.settings_controller_action_short_open_action_wheel
         WorldAction.TOGGLE_MASTER_MUTE -> FeatureSettingsR.string.settings_controller_action_short_toggle_master_mute
     }
 
@@ -675,8 +677,6 @@ fun VisualGameControllerPanel(
 @Composable
 private fun ControllerSilhouetteBackdrop(modifier: Modifier = Modifier) {
     val cs = MaterialTheme.colorScheme
-    val layout = LocalLinkpointLayout.current
-    val guideCornerDp = if (layout.collapsesToZeroCornerRadius) 0.dp else layout.cornerSmall.coerceAtMost(1.dp)
     val contour = cs.outlineVariant.copy(alpha = 0.25f)
     val bridge = cs.surfaceContainerHighest.copy(alpha = 0.35f)
     Canvas(modifier = modifier) {
@@ -699,12 +699,10 @@ private fun ControllerSilhouetteBackdrop(modifier: Modifier = Modifier) {
         drawPath(path = bodyPath, color = contour, style = Stroke(width = 2.dp.toPx(), cap = StrokeCap.Round))
 
         // Subtle center guide line separating left/right grip zones
-        val guideCornerPx = guideCornerDp.toPx()
-        drawRoundRect(
+        drawRect(
             color = contour,
             topLeft = Offset(w * 0.495f, h * 0.12f),
             size = Size(width = 1.dp.toPx(), height = h * 0.62f),
-            cornerRadius = CornerRadius(guideCornerPx, guideCornerPx),
         )
     }
 }
@@ -1182,8 +1180,25 @@ private fun AnalogStickCard(
                     add(stringResource(FeatureSettingsR.string.settings_controller_stick_deflection_down, quantizedY))
                 }
             }.takeIf { it.isNotEmpty() }?.joinToString(", ")
+            val look = LocalLinkpointLook.current
+            val localDensity = LocalDensity.current
             val socketBg = contentCs.surfaceContainerHighest
-            val ringStroke = if (stickActive) contentCs.primary else contentCs.outline
+            val ringStrokeColor = if (stickActive) {
+                contentCs.primary
+            } else {
+                look.resolveInteractiveBorderColor(
+                    color = look.wireframeInactiveBorderColor(contentCs),
+                    containerColor = socketBg,
+                    clampOpaque = true,
+                )
+            }
+            val ringStrokeWidth = resolveThemedCanvasStrokeWidth(
+                look = look,
+                baseWidth = 1.5.dp,
+            )
+            val ringStroke = remember(localDensity, ringStrokeWidth) {
+                with(localDensity) { Stroke(width = ringStrokeWidth.toPx()) }
+            }
             val puckColor = if (stickActive || clickPressed) contentCs.primary else contentCs.secondary
             Canvas(
                 modifier = Modifier
@@ -1202,7 +1217,12 @@ private fun AnalogStickCard(
                 val r = size.minDimension / 2f
                 val center = Offset(size.width / 2f, size.height / 2f)
                 drawCircle(color = socketBg, radius = r, center = center)
-                drawCircle(color = ringStroke, radius = r - 1.dp.toPx(), center = center, style = Stroke(1.5.dp.toPx()))
+                drawCircle(
+                    color = ringStrokeColor,
+                    radius = (r - ringStroke.width / 2f).coerceAtLeast(0f),
+                    center = center,
+                    style = ringStroke,
+                )
                 val maxTravel = r * 0.48f
                 val puckCenter = Offset(center.x + animX * maxTravel, center.y + animY * maxTravel)
                 drawCircle(color = puckColor, radius = r * 0.42f, center = puckCenter)

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +45,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
@@ -54,6 +56,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -67,8 +70,10 @@ import app.linkpoint.viewer.ui.components.ThemedHudIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.hudChipActiveBorderColor
-import app.linkpoint.viewer.ui.components.hudChipBorderColor
+import app.linkpoint.viewer.ui.components.hudChipBorder
+import app.linkpoint.viewer.ui.components.hudChipBorderColors
 import app.linkpoint.viewer.ui.components.hudChipColors
+import app.linkpoint.viewer.ui.components.hudChipDualRingSeparatorBorder
 import app.linkpoint.viewer.ui.components.hudChipSolidBackgroundColor
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.feature.social.R as FeatureSocialR
@@ -114,7 +119,14 @@ fun VoiceCockpitPill(
     minHeight: Dp = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
     itemSpacing: Dp = 6.dp,
     iconOnly: Boolean = false,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
+    val resolvedLookForScale = LocalLinkpointLook.current
+    val chipScaleTokens = computeHudChipScaleTokens(
+        scale = scale,
+        densityTokens = resolvedLookForScale.densityTokens,
+        minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp,
+    )
     val effectiveMinHeight = minHeight.coerceAtLeast(AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
     val pillMinSize = if (iconOnly) {
         Modifier.size(effectiveMinHeight)
@@ -283,30 +295,36 @@ fun VoiceCockpitPill(
                 resolvedLook = resolvedLook,
                 colorScheme = cs,
             )
-            val border = if (pttActive) {
-                resolvedLook.borderStroke(
-                    color = hudChipActiveBorderColor(
-                        accent = cs.primary,
-                        navChrome = pack.navChrome,
-                        colorScheme = cs,
-                        extra = lp,
-                        highContrast = highContrast,
-                    ),
-                    width = resolvedLook.hudChipActiveBorderWidth,
-                )
-            } else {
-                resolvedLook.borderStroke(
-                    color = hudChipBorderColor(
-                        active = false,
-                        accent = cs.primary,
-                        navChrome = pack.navChrome,
-                        colorScheme = cs,
-                        extra = lp,
-                        highContrast = highContrast,
-                    ),
-                    width = resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp),
-                )
-            }
+            val chipBorderColors = hudChipBorderColors(
+                active = pttActive,
+                accent = cs.primary,
+                navChrome = pack.navChrome,
+                colorScheme = cs,
+                extra = lp,
+                highContrast = highContrast,
+            )
+            val activeCueColor = hudChipActiveBorderColor(
+                accent = cs.primary,
+                navChrome = pack.navChrome,
+                colorScheme = cs,
+                extra = lp,
+                highContrast = highContrast,
+            )
+            val border = hudChipBorder(
+                showStatefulActiveCue = pttActive,
+                navChrome = pack.navChrome,
+                resolvedLook = resolvedLook,
+                chipBorderColor = chipBorderColors.borderColor,
+                activeCueColor = activeCueColor,
+            )
+            val separatorBorder = hudChipDualRingSeparatorBorder(
+                enabled = true,
+                showStatefulActiveCue = pttActive,
+                navChrome = pack.navChrome,
+                resolvedLook = resolvedLook,
+                effectiveBorder = border,
+                separatorColor = chipBorderColors.separatorColor,
+            )
             val displayLabel = if (pack.uppercaseHeaders) holdLabel.uppercase() else holdLabel
             val holdIcon = if (pttActive) LinkpointIcons.Media.VoiceMic else LinkpointIcons.Media.VoiceMicOff
             ThemedHoldActionButton(
@@ -320,6 +338,7 @@ fun VoiceCockpitPill(
                 containerColor = containerColor,
                 contentColor = fg,
                 border = border,
+                separatorBorder = separatorBorder,
                 pointerInputKey = voice,
                 modifier = pillMinSize.testTag("voice_cockpit_pill"),
             ) {
@@ -332,23 +351,30 @@ fun VoiceCockpitPill(
                             imageVector = holdIcon,
                             contentDescription = null,
                             tint = fg,
+                            modifier = Modifier.size(chipScaleTokens.iconOnlySize),
                         )
                     }
                 } else {
                     Row(
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                        modifier = Modifier.padding(
+                            horizontal = (LocalLinkpointDensity.current.screenPadding.value * chipScaleTokens.clampedScale).dp,
+                            vertical = chipScaleTokens.verticalPadding,
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            (LocalLinkpointLook.current.densityTokens.compactSpacing.value * chipScaleTokens.clampedScale).dp,
+                            Alignment.CenterHorizontally,
+                        ),
                     ) {
                         Icon(
                             imageVector = holdIcon,
                             contentDescription = null,
                             tint = fg,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(chipScaleTokens.labeledIconSize),
                         )
                         Text(
                             text = displayLabel,
-                            style = MaterialTheme.typography.labelMedium.copy(
+                            style = chipScaleTokens.scaleTextStyle(MaterialTheme.typography.labelMedium).copy(
                                 fontFamily = resolvedLook.hudChipLabelFontFamily,
                                 fontWeight = if (pttActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
                                     FontWeight.Bold
@@ -451,27 +477,59 @@ fun VoiceCockpitPill(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
+                        modifier = Modifier.size(chipScaleTokens.iconOnlySize),
                     )
                 }
             } else {
                 ThemedChip(
-                    label = label,
-                    icon = icon,
+                    onClick = onVoicePillClick,
+                    label = {
+                        Text(
+                            text = label,
+                            style = chipScaleTokens.scaleTextStyle(LocalTextStyle.current).copy(
+                                fontWeight = if (voiceChecked) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(chipScaleTokens.labeledIconSize),
+                        )
+                    },
                     enabled = pillEnabled,
                     checked = voiceChecked,
                     contentDescription = if (isAudioFocusSuspended) pausedResumeCd else null,
                     stateDescription = voiceStateDesc,
                     accent = voiceAccent,
-                    onClick = onVoicePillClick,
                     modifier = pillMinSize.testTag("voice_cockpit_pill"),
                 )
             }
         }
         if (!iconOnly && (voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.FAILED)) {
+            val mixerLabel = stringResource(ViewerResourceBridge.stringResByName("social_voice_pill_mixer", "Mixer"))
             ThemedChip(
-                label = stringResource(ViewerResourceBridge.stringResByName("social_voice_pill_mixer", "Mixer")),
-                icon = LinkpointIcons.System.SlidersHorizontal,
                 onClick = onOpenControls,
+                label = {
+                    Text(
+                        text = mixerLabel,
+                        style = chipScaleTokens.scaleTextStyle(LocalTextStyle.current).copy(
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = LinkpointIcons.System.SlidersHorizontal,
+                        contentDescription = null,
+                        modifier = Modifier.size(chipScaleTokens.labeledIconSize),
+                    )
+                },
                 modifier = pillMinSize.testTag("voice_mixer_open"),
             )
         }
@@ -624,7 +682,7 @@ fun IncomingVoiceCallBanner(
                         .testTag("voice_incoming_accept_button"),
                 ) {
                     Icon(LinkpointIcons.Comms.VoiceCall, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(ViewerResourceBridge.stringResByName("social_voice_call_accept", "Accept")), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 ThemedButton(
@@ -639,7 +697,7 @@ fun IncomingVoiceCallBanner(
                         .testTag("voice_incoming_decline_button"),
                 ) {
                     Icon(LinkpointIcons.Comms.VoiceCallEnd, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(ViewerResourceBridge.stringResByName("social_voice_call_decline", "Decline")), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (isRinging && onSilence != null) {
@@ -656,7 +714,7 @@ fun IncomingVoiceCallBanner(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             stringResource(ViewerResourceBridge.stringResByName("social_voice_call_silence", "Silence")),
                             maxLines = 1,

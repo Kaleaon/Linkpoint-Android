@@ -134,18 +134,26 @@ data class TryOnRevertResult(
     val failureReason: TryOnRevertFailureReason? = null,
     val skippedAttachmentIds: Set<UUID> = emptySet(),
     val attachmentLimitMessage: String? = null,
+    val skippedWearableIds: Set<UUID> = emptySet(),
+    val wearableLimitMessage: String? = null,
 ) {
     val isFullRevert: Boolean
         get() = failureReason == null &&
             failureMessage == null &&
             blockedSlots.isEmpty() &&
             unresolvedItems.isEmpty() &&
-            skippedAttachmentIds.isEmpty()
+            skippedAttachmentIds.isEmpty() &&
+            skippedWearableIds.isEmpty()
 
     val isPartialRevert: Boolean
         get() = failureReason == null &&
             failureMessage == null &&
-            (blockedSlots.isNotEmpty() || unresolvedItems.isNotEmpty() || skippedAttachmentIds.isNotEmpty())
+            (
+                blockedSlots.isNotEmpty() ||
+                    unresolvedItems.isNotEmpty() ||
+                    skippedAttachmentIds.isNotEmpty() ||
+                    skippedWearableIds.isNotEmpty()
+                )
 }
 
 /**
@@ -223,35 +231,14 @@ object TryOnOutfitSandbox {
         val nameByComplexityItemId = buildComplexityNameByItemId(complexityReport)
         val out = LinkedHashMap<UUID, TryOnAttachmentRecord>()
 
-        // Classify live roots before consulting tracker/COF aliases. A temporary object must
-        // not become a durable restore target through stale inventory links, and a world
-        // object's full UUID is not an AttachItemID.
-        val selfLocalId = selfId?.takeUnless { it == Messages.NULL_UUID }
-            ?.let(scene::findByFullId)
-            ?.takeIf { it.isAvatar && it.localId > 0L }
-            ?.localId
-        val liveRoots = if (selfLocalId != null) {
-            (scene.bodyAttachmentsOf(selfLocalId) + scene.wornHudCandidates(selfLocalId)).filter {
-                it.parentId == selfLocalId && it.attachmentPoint > 0
-            }
-        } else {
-            emptyList()
-        }
-        val temporaryItemIds = HashSet<UUID>()
-        val permanentItemIds = HashSet<UUID>()
-        val worldOnlyIds = HashSet<UUID>()
-        for (obj in liveRoots) {
-            val attachedId = obj.attachItemId?.takeUnless { it == Messages.NULL_UUID }
-            if (obj.isTemporaryOnRez || attachedId == null) {
-                obj.fullId?.takeUnless { it == Messages.NULL_UUID }?.let { val _ = worldOnlyIds.add(it) }
-            }
-            if (attachedId != null) {
-                val targetId = inventory.findItem(attachedId)?.let(inventory::linkTargetId) ?: attachedId
-                val ids = if (obj.isTemporaryOnRez) temporaryItemIds else permanentItemIds
-                val _ = ids.add(attachedId)
-                val _ = ids.add(targetId)
-            }
-        }
+        val liveSnapshot = LivePermanentAttachmentCollector.collect(
+            inventory = inventory,
+            attachedItemIds = attachedItemIds,
+            scene = scene,
+            selfId = selfId,
+            resolveWearableSlot = resolveWearableSlot,
+            fallbackNameByItemId = nameByComplexityItemId,
+        )
 
         fun addAttachment(rawId: UUID, fallbackName: String?, livePointId: Int?) {
             if (rawId == Messages.NULL_UUID) return
@@ -259,10 +246,14 @@ object TryOnOutfitSandbox {
             val resolved = invItem?.let { inventory.resolveItem(it) }
             val targetId = if (invItem != null) inventory.linkTargetId(invItem) else rawId
             if (targetId == Messages.NULL_UUID) return
-            val hasPermanentRoot = rawId in permanentItemIds || targetId in permanentItemIds
-            if (!hasPermanentRoot && (rawId in temporaryItemIds || targetId in temporaryItemIds)) return
-            if (!hasPermanentRoot && (rawId in worldOnlyIds || targetId in worldOnlyIds) &&
-                (resolved == null || (resolved.assetType != ASSET_TYPE_OBJECT && resolved.assetType != ASSET_TYPE_MESH))
+            if (LivePermanentAttachmentCollector.isExcludedAlias(
+                    rawId = rawId,
+                    targetId = targetId,
+                    resolved = resolved,
+                    temporaryItemIds = liveSnapshot.temporaryItemIds,
+                    permanentItemIds = liveSnapshot.permanentItemIds,
+                    worldOnlyIds = liveSnapshot.worldOnlyIds,
+                )
             ) {
                 return
             }
@@ -294,20 +285,13 @@ object TryOnOutfitSandbox {
             )
         }
 
-        // 1. Live, non-temporary scene roots with actual AttachItemIDs.
-        for (obj in liveRoots) {
-            if (obj.isTemporaryOnRez) continue
-            val attachId = obj.attachItemId?.takeUnless { it == Messages.NULL_UUID } ?: continue
+        // 1 & 2. Live permanent scene roots and tracked worn attachment IDs.
+        for ((_, liveAttachment) in liveSnapshot.attachmentsByTargetId) {
             addAttachment(
-                rawId = attachId,
-                fallbackName = null,
-                livePointId = obj.attachmentPoint,
+                rawId = liveAttachment.itemId,
+                fallbackName = liveAttachment.name.takeIf { it.isNotBlank() },
+                livePointId = liveAttachment.pointId.takeIf { it > 0 },
             )
-        }
-
-        // 2. Tracked worn attachment IDs from session reconciler.
-        for (itemId in attachedItemIds) {
-            addAttachment(rawId = itemId, fallbackName = null, livePointId = null)
         }
 
         // 3. COF object/mesh attachment links not yet reflected in scene roots.

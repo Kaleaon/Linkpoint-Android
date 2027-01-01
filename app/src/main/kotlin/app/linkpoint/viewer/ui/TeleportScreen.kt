@@ -268,19 +268,21 @@ internal fun TeleportScreen(
     }
 
     var slurlInput by rememberSaveable { mutableStateOf("") }
-    var slurlError by rememberSaveable { mutableStateOf<String?>(null) }
-    var statusMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var slurlError by rememberSaveable(stateSaver = NullableUiTextSaver) { mutableStateOf<UiText?>(null) }
+    var statusMessage by rememberSaveable(stateSaver = NullableUiTextSaver) { mutableStateOf<UiText?>(null) }
     var statusIsError by rememberSaveable { mutableStateOf(false) }
     var showKeypad by rememberSaveable { mutableStateOf(false) }
     var selectedCategory by rememberSaveable { mutableStateOf(CATEGORY_ALL) }
 
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
-    val homeSetSuccessMsg = stringResource(R.string.world_map_home_set_success)
-    val homeSetFailedMsg = stringResource(R.string.world_map_home_set_failed)
-    val invalidSlurlMsg = stringResource(R.string.world_places_invalid_slurl)
+    val disconnectedUiText = UiText.StringResource(R.string.shell_reconnecting_action_unavailable)
+    val homeSetSuccessUiText = UiText.StringResource(R.string.world_map_home_set_success)
+    val homeSetFailedUiText = UiText.StringResource(R.string.world_map_home_set_failed)
+    val invalidSlurlUiText = UiText.StringResource(R.string.world_places_invalid_slurl)
     val slurlCopiedMsg = stringResource(R.string.world_places_slurl_copied)
-    val pendingMsg = stringResource(R.string.world_places_landmark_pending)
-    val unresolvedMsg = stringResource(R.string.world_places_landmark_unresolved)
+    val slurlCopiedUiText = UiText.StringResource(R.string.world_places_slurl_copied)
+    val pendingUiText = UiText.StringResource(R.string.world_places_landmark_pending)
+    val unresolvedUiText = UiText.StringResource(R.string.world_places_landmark_unresolved)
 
     val favoriteTargetIds = placesSnapshot.favoriteTargetIds
     val landmarkTree = placesSnapshot.landmarkTree
@@ -329,7 +331,7 @@ internal fun TeleportScreen(
                 snack?.showSnackbar(slurlCopiedMsg)
             }
             statusIsError = false
-            statusMessage = slurlCopiedMsg
+            statusMessage = slurlCopiedUiText
             return
         }
         scope.launch {
@@ -345,10 +347,10 @@ internal fun TeleportScreen(
                 clipboard.setClipEntry(ClipData.newPlainText("SLurl", resolved.slurl).toClipEntry())
                 snack?.showSnackbar(slurlCopiedMsg)
                 statusIsError = false
-                statusMessage = slurlCopiedMsg
+                statusMessage = slurlCopiedUiText
             } else {
                 statusIsError = true
-                statusMessage = if (PlacesUiLogic.isPendingResolution(cached)) pendingMsg else unresolvedMsg
+                statusMessage = if (PlacesUiLogic.isPendingResolution(cached)) pendingUiText else unresolvedUiText
             }
         }
     }
@@ -377,7 +379,7 @@ internal fun TeleportScreen(
                 host.previewRegionOnMap(resolved.destination.region)
             } else {
                 statusIsError = true
-                statusMessage = if (PlacesUiLogic.isPendingResolution(cached)) pendingMsg else unresolvedMsg
+                statusMessage = if (PlacesUiLogic.isPendingResolution(cached)) pendingUiText else unresolvedUiText
             }
         }
     }
@@ -392,7 +394,7 @@ internal fun TeleportScreen(
                 disconnectedMessage = disconnectedMsg,
                 onDisconnected = {
                     statusIsError = true
-                    statusMessage = it
+                    statusMessage = disconnectedUiText
                 },
             ) {
                 host.requestPreTeleportLocation(
@@ -405,7 +407,7 @@ internal fun TeleportScreen(
                 )
             }
         } else if (target == null) {
-            slurlError = invalidSlurlMsg
+            slurlError = invalidSlurlUiText
             statusIsError = true
             statusMessage = null
         }
@@ -443,8 +445,8 @@ internal fun TeleportScreen(
                     canSetHome = canSaveHere,
                     canLocationTeleport = canLocationTeleport,
                     slurlInput = slurlInput,
-                    slurlError = slurlError,
-                    statusMessage = statusMessage,
+                    slurlError = slurlError?.asString(),
+                    statusMessage = statusMessage?.asString(),
                     statusIsError = statusIsError,
                     worldInput = host.worldInput,
                     onSlurlChange = {
@@ -459,7 +461,7 @@ internal fun TeleportScreen(
                                 disconnectedMessage = disconnectedMsg,
                                 onDisconnected = {
                                     statusIsError = true
-                                    statusMessage = it
+                                    statusMessage = disconnectedUiText
                                 },
                             ) {
                                 host.session.teleportHome()
@@ -473,14 +475,14 @@ internal fun TeleportScreen(
                                 disconnectedMessage = disconnectedMsg,
                                 onDisconnected = {
                                     statusIsError = true
-                                    statusMessage = it
+                                    statusMessage = disconnectedUiText
                                 },
                             ) {
                                 ok = host.session.setHomeHere()
                             }
                         ) {
                             statusIsError = !ok
-                            statusMessage = if (ok) homeSetSuccessMsg else homeSetFailedMsg
+                            statusMessage = if (ok) homeSetSuccessUiText else homeSetFailedUiText
                         }
                     },
                     onOpenKeypad = { showKeypad = true },
@@ -505,7 +507,7 @@ internal fun TeleportScreen(
                                 disconnectedMessage = disconnectedMsg,
                                 onDisconnected = {
                                     statusIsError = true
-                                    statusMessage = it
+                                    statusMessage = disconnectedUiText
                                 },
                             ) {
                                 host.session.teleportHome()
@@ -698,7 +700,7 @@ internal fun TeleportScreen(
                                         disconnectedMessage = disconnectedMsg,
                                         onDisconnected = {
                                             statusIsError = true
-                                            statusMessage = it
+                                            statusMessage = disconnectedUiText
                                         },
                                     ) {
                                         val resolvedRecord = resolvedLandmarks[item.id]
@@ -1178,7 +1180,7 @@ internal fun TeleportMetadataBadgesRow(
                     text = stringResource(regionRatingLabelRes(rating)),
                     style = MaterialTheme.typography.labelSmall,
                     color = contentCs.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                 )
             }
         }
@@ -1215,7 +1217,7 @@ internal fun TeleportMetadataBadgesRow(
                         FontWeight.Normal
                     },
                     color = badgeTextColor,
-                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                 )
             }
             if (crowdLevel == CrowdReadinessLevel.CROWDED || crowdLevel == CrowdReadinessLevel.BUSY) {
@@ -1236,7 +1238,7 @@ internal fun TeleportMetadataBadgesRow(
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = badgeTextColor,
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                     )
                 }
             }

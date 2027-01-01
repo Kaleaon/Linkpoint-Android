@@ -264,7 +264,7 @@ fun ShoppingWishlistDrawerHost(
     wishlistState.pendingPurchaseConfirmation?.let { matchedItem ->
         ThemedAlertDialog(
             onDismissRequest = controller::dismissPurchaseConfirmation,
-            title = { Text(stringResource(FeatureInventoryR.string.commerce_wishlist_mark_purchased_title)) },
+            title = stringResource(FeatureInventoryR.string.commerce_wishlist_mark_purchased_title),
             text = {
                 Text(
                     text = stringResource(
@@ -309,6 +309,7 @@ private fun ShoppingWishlistOpenDrawerHost(
 ) {
     val ledgerEntries by host.lindenLedger.ledgerEntries.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
+    val currentBalance by host.session.balance.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
 
@@ -321,11 +322,12 @@ private fun ShoppingWishlistOpenDrawerHost(
     val snackbarHostState = remember { SnackbarHostState() }
     var undoSnackbarJob by remember { mutableStateOf<Job?>(null) }
 
-    val budgetRollup = remember(wishlistState.items, ledgerEntries, spendGuardrails) {
+    val budgetRollup = remember(wishlistState.items, ledgerEntries, spendGuardrails, currentBalance) {
         ShoppingWishlistBudgetCalculator.calculate(
             items = wishlistState.items,
             ledger = ledgerEntries,
             config = spendGuardrails,
+            currentBalanceLinden = currentBalance,
         )
     }
 
@@ -532,7 +534,7 @@ private fun ShoppingWishlistOpenDrawerHost(
         val count = plan.totalTrashableCount
         ThemedAlertDialog(
             onDismissRequest = { pendingTrashPlan = null },
-            title = { Text(stringResource(ViewerResourceBridge.stringResByName("inventory_demo_trash_dialog_title", "Move demos to Trash?"))) },
+            title = stringResource(ViewerResourceBridge.stringResByName("inventory_demo_trash_dialog_title", "Move demos to Trash?")),
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {
                     Text(pluralStringResource(ViewerResourceBridge.pluralResByName("inventory_demo_trash_dialog_body", "Move %1\$d demo entry to Trash? Items in Current Outfit, Library, and protected system folders are skipped. Nothing is permanently deleted.", "Move %1\$d demo entries to Trash? Items in Current Outfit, Library, and protected system folders are skipped. Nothing is permanently deleted."), count, count))

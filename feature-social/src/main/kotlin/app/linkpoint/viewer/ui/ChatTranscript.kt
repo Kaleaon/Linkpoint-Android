@@ -125,6 +125,7 @@ fun ChatEntry.toTranscriptMessage(
     localizedFallback: String = "Resident",
     selfId: UUID? = null,
     labels: ChatAnnouncementLabels = ChatAnnouncementLabels(),
+    canShowName: ((UUID?) -> Boolean)? = null,
 ): TranscriptMessage {
     val sanitizedSenderId =
         if (kind == ChatKind.SYSTEM) {
@@ -134,6 +135,11 @@ fun ChatEntry.toTranscriptMessage(
         }
     val isObject = kind == ChatKind.OBJECT_IM
     val isSystem = kind == ChatKind.SYSTEM
+    val effectiveHideNames = if (isSystem || canShowName == null) {
+        hideNames
+    } else {
+        hideNames && !canShowName(sanitizedSenderId)
+    }
     val isGenericSystemSender = isSystem && (
         fromName.isBlank() ||
             fromName.equals("System", ignoreCase = true) ||
@@ -154,7 +160,7 @@ fun ChatEntry.toTranscriptMessage(
             senderId = sanitizedSenderId,
             selfId = selfId,
             isObject = isObject,
-            canShowNames = !hideNames,
+            canShowNames = !effectiveHideNames,
             localizedFallback = localizedFallback,
         )
     }
@@ -166,10 +172,10 @@ fun ChatEntry.toTranscriptMessage(
     val formattedBody = AccessibleControlsDefaults.formatChatBodyText(
         entry = this,
         labels = labels,
-        hideNames = hideNames,
+        hideNames = effectiveHideNames,
         residentFallback = localizedFallback,
     )
-    val needsLegacySystemRedaction = isSystem && hideNames &&
+    val needsLegacySystemRedaction = isSystem && effectiveHideNames &&
         (systemReason == null || systemReason is app.linkpoint.core.model.SystemChatReason.RawServerNotice)
     val bodyText = if (needsLegacySystemRedaction) {
         PrivacyShieldPolicy.redactSystemChatText(
@@ -191,7 +197,7 @@ fun ChatEntry.toTranscriptMessage(
         isObject = isObject,
         isHistorical = isHistorical,
         isSystem = isSystem,
-        namesHidden = hideNames && !isObject &&
+        namesHidden = effectiveHideNames && !isObject &&
             (selfId == null || sanitizedSenderId != selfId) &&
             (!isSystem || isResidentDerivedSystem),
         chatType = this.chatType,
@@ -204,8 +210,10 @@ fun GroupChatEntry.toTranscriptMessage(
     residentFallback: String = "Resident",
     hideNames: Boolean = false,
     selfId: UUID? = null,
+    canShowName: ((UUID?) -> Boolean)? = null,
 ): TranscriptMessage {
     val sanitizedSenderId = fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID }
+    val effectiveHideNames = if (canShowName == null) hideNames else hideNames && !canShowName(sanitizedSenderId)
     val displaySender = if (outgoing) {
         fromName.trim().ifBlank { labels.youSender }
     } else {
@@ -214,7 +222,7 @@ fun GroupChatEntry.toTranscriptMessage(
             senderId = sanitizedSenderId,
             selfId = selfId,
             isObject = false,
-            canShowNames = !hideNames,
+            canShowNames = !effectiveHideNames,
             localizedFallback = residentFallback,
         )
     }
@@ -232,7 +240,7 @@ fun GroupChatEntry.toTranscriptMessage(
         actionSenderName = displaySender,
         isObject = false,
         isHistorical = isHistorical,
-        namesHidden = hideNames && !outgoing && sanitizedSenderId != selfId,
+        namesHidden = effectiveHideNames && !outgoing && sanitizedSenderId != selfId,
         channel = TranscriptChatChannel.GROUP,
     )
 }
@@ -242,8 +250,10 @@ fun ConferenceChatEntry.toTranscriptMessage(
     residentFallback: String = "Resident",
     hideNames: Boolean = false,
     selfId: UUID? = null,
+    canShowName: ((UUID?) -> Boolean)? = null,
 ): TranscriptMessage {
     val sanitizedSenderId = fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID }
+    val effectiveHideNames = if (canShowName == null) hideNames else hideNames && !canShowName(sanitizedSenderId)
     val displaySender = if (outgoing) {
         fromName.trim().ifBlank { labels.youSender }
     } else {
@@ -252,7 +262,7 @@ fun ConferenceChatEntry.toTranscriptMessage(
             senderId = sanitizedSenderId,
             selfId = selfId,
             isObject = false,
-            canShowNames = !hideNames,
+            canShowNames = !effectiveHideNames,
             localizedFallback = residentFallback,
         )
     }
@@ -270,7 +280,7 @@ fun ConferenceChatEntry.toTranscriptMessage(
         actionSenderName = displaySender,
         isObject = false,
         isHistorical = false,
-        namesHidden = hideNames && !outgoing && sanitizedSenderId != selfId,
+        namesHidden = effectiveHideNames && !outgoing && sanitizedSenderId != selfId,
         channel = TranscriptChatChannel.IM,
     )
 }
@@ -281,14 +291,19 @@ fun redactPeerDisplayName(
     selfId: UUID?,
     hideNames: Boolean,
     residentFallback: String = "Resident",
-): String = NearbyChatNamePolicy.displaySender(
-    name = name,
-    senderId = peerId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID },
-    selfId = selfId,
-    isObject = false,
-    canShowNames = !hideNames,
-    localizedFallback = residentFallback,
-)
+    canShowName: ((UUID?) -> Boolean)? = null,
+): String {
+    val sanitizedPeerId = peerId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID }
+    val effectiveHideNames = if (canShowName == null) hideNames else hideNames && !canShowName(sanitizedPeerId)
+    return NearbyChatNamePolicy.displaySender(
+        name = name,
+        senderId = sanitizedPeerId,
+        selfId = selfId,
+        isObject = false,
+        canShowNames = !effectiveHideNames,
+        localizedFallback = residentFallback,
+    )
+}
 
 fun formatRedactedChatPreview(
     fromName: String?,
@@ -326,6 +341,25 @@ fun canSendImForMessage(
     msg.senderId != null &&
     msg.senderId != app.linkpoint.core.net.Messages.NULL_UUID &&
     msg.senderId != selfId
+
+fun canFocusCameraForMessage(
+    readOnly: Boolean,
+    hasFocusCameraHandler: Boolean,
+    msg: TranscriptMessage,
+    selfId: UUID?,
+    nearbyResidentIds: Set<UUID>,
+    rlvaAllowsLookup: Boolean = true,
+): Boolean = !readOnly &&
+    hasFocusCameraHandler &&
+    rlvaAllowsLookup &&
+    !msg.outgoing &&
+    !msg.isObject &&
+    !msg.isSystem &&
+    msg.mirroredReplyTarget == null &&
+    msg.senderId != null &&
+    msg.senderId != app.linkpoint.core.net.Messages.NULL_UUID &&
+    msg.senderId != selfId &&
+    msg.senderId in nearbyResidentIds
 
 fun openDirectImThread(
     host: ViewerHost,
@@ -386,6 +420,8 @@ fun mergeLocalAndMirroredMessages(
     imChannelLabel: String = "IM",
     groupFallbackLabel: String = "Group",
     conferenceFallbackLabel: String = "Conference",
+    canShowLocalName: ((UUID?) -> Boolean)? = null,
+    canShowMirroredName: ((UUID?) -> Boolean)? = canShowLocalName,
 ): List<TranscriptMessage> {
     val localMessages = localLines.map {
         it.toTranscriptMessage(
@@ -393,6 +429,7 @@ fun mergeLocalAndMirroredMessages(
             localizedFallback = residentFallback,
             selfId = selfId,
             labels = labels,
+            canShowName = canShowLocalName,
         )
     }
     if (!showImsInLocalChat && !showGroupChatInLocalChat) {
@@ -409,13 +446,15 @@ fun mergeLocalAndMirroredMessages(
                 localizedFallback = residentFallback,
                 selfId = selfId,
                 labels = labels,
+                canShowName = canShowMirroredName,
             )
             val rawPeerName = if (entry.outgoing) {
                 entry.peerName?.trim().orEmpty().ifBlank { residentFallback }
             } else {
                 entry.fromName.trim().ifBlank { entry.peerName?.trim().orEmpty() }.ifBlank { residentFallback }
             }
-            val accessiblePeer = if (hideMirroredNames) residentFallback else rawPeerName
+            val hidePeerName = hideMirroredNames && canShowMirroredName?.invoke(sanitizedFrom) != true
+            val accessiblePeer = if (hidePeerName) residentFallback else rawPeerName
             val replyTarget = sanitizedFrom?.let { peerId ->
                 MirroredReplyTarget.DirectIm(
                     peerId = peerId,
@@ -451,6 +490,7 @@ fun mergeLocalAndMirroredMessages(
                     residentFallback = residentFallback,
                     hideNames = hideMirroredNames,
                     selfId = selfId,
+                    canShowName = canShowMirroredName,
                 )
                 val senderLabel = base.actionSenderName.ifBlank { base.senderHeader }
                 mirrored.add(
@@ -480,6 +520,7 @@ fun mergeLocalAndMirroredMessages(
                     residentFallback = residentFallback,
                     hideNames = hideMirroredNames,
                     selfId = selfId,
+                    canShowName = canShowMirroredName,
                 )
                 val senderLabel = base.actionSenderName.ifBlank { base.senderHeader }
                 mirrored.add(

@@ -25,6 +25,7 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
@@ -363,14 +364,26 @@ class KeypadLongClickAccessibilityComposeRobolectricTest {
 
         val _ = macroChip.requestFocus().assertIsFocused()
         val _ = macroChip.performKeyInput { pressKey(Key.Menu) }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<String>(), deletedMacros)
+        val _ = composeRule.onNodeWithTag("script_dialog_macro_delete_confirm").performClick()
+        composeRule.waitForIdle()
+        assertEquals(listOf("Book Read"), deletedMacros)
+
+        val _ = macroChip.requestFocus().assertIsFocused()
         val _ = macroChip.performKeyInput { pressKey(Key.SoftLeft) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("script_dialog_macro_delete_confirm").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("Book Read", "Book Read"), deletedMacros)
 
+        val _ = macroChip.requestFocus().assertIsFocused()
         val _ = macroChip.performKeyInput { pressKey(Key.DirectionRight) }
         composeRule.waitForIdle()
         val _ = macroDeleteButton.assertIsFocused()
         val _ = macroDeleteButton.performKeyInput { pressKey(Key.Enter) }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("script_dialog_macro_delete_confirm").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("Book Read", "Book Read", "Book Read"), deletedMacros)
 

@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -14,6 +15,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -25,7 +28,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,6 +48,9 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -64,9 +69,11 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.theme.searchHighlightColors
+import app.linkpoint.viewer.ui.ImInboxFilter
 import java.util.UUID
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
@@ -495,107 +502,110 @@ fun InlineTranscriptSearchBar(
         val currentWorldInput = rememberUpdatedState(worldInput)
         val currentTestTagPrefix = rememberUpdatedState(testTagPrefix)
 
-        // Keep the input in movableContentOf so switching between single-row and stacked
-        // layouts preserves BasicTextField identity, FocusRequester, and soft keyboard focus.
-        val searchInputField = remember {
-            movableContentOf<Modifier> { inputModifier ->
-                val inputCs = MaterialTheme.colorScheme
-                val inputLook = LocalLinkpointLook.current
-                val inputShape = inputLook.inputShape
-                val placeholderText = viewerStringResource("chat_inline_search_placeholder", "Search messages…")
-                val queryValue = currentQuery.value
-                val searchInteractionSource = remember { MutableInteractionSource() }
-                Row(
-                    modifier = inputModifier
-                        .heightIn(min = 48.dp)
-                        .linkpointFocusRing(
-                            interactionSource = searchInteractionSource,
-                            shape = inputShape,
-                        )
-                        .then(
-                            if (inputLook.retroControlBevel.enabled) {
-                                Modifier.retroInputWell(
-                                    look = inputLook,
-                                    testTag = "${currentTestTagPrefix.value}_search_input_well",
+        // Keep the input in a focus-preserving movable slot so switching between single-row and
+        // stacked layouts preserves BasicTextField identity, FocusRequester, and soft keyboard focus.
+        val searchFocusController = remember { MovableFocusController(null) }
+        val searchInputField = rememberMovableSlot(focusController = searchFocusController) { inputModifier ->
+            val inputCs = MaterialTheme.colorScheme
+            val inputLook = LocalLinkpointLook.current
+            val inputShape = inputLook.inputShape
+            val placeholderText = viewerStringResource("chat_inline_search_placeholder", "Search messages…")
+            val queryValue = currentQuery.value
+            val searchEndPadding = resolveTranscriptSearchInputEndPadding(
+                look = inputLook,
+                isQueryEmpty = queryValue.isEmpty(),
+            )
+            val searchInteractionSource = remember { MutableInteractionSource() }
+            Row(
+                modifier = inputModifier
+                    .heightIn(min = 48.dp)
+                    .linkpointFocusRing(
+                        interactionSource = searchInteractionSource,
+                        shape = inputShape,
+                    )
+                    .then(
+                        if (inputLook.retroControlBevel.enabled) {
+                            Modifier.retroInputWell(
+                                look = inputLook,
+                                testTag = "${currentTestTagPrefix.value}_search_input_well",
+                            )
+                        } else {
+                            Modifier
+                                .clip(inputShape)
+                                .background(
+                                    resolveLinkpointInlineTextFieldContainerColor(
+                                        look = inputLook,
+                                        colorScheme = inputCs,
+                                        explicitContainerColor = if (inputLook.look.card == CardStyle.TONAL) {
+                                            null
+                                        } else {
+                                            inputCs.surfaceContainerHigh
+                                        },
+                                    ),
                                 )
-                            } else {
-                                Modifier
-                                    .clip(inputShape)
-                                    .background(
-                                        resolveLinkpointInlineTextFieldContainerColor(
-                                            look = inputLook,
-                                            colorScheme = inputCs,
-                                            explicitContainerColor = if (inputLook.look.card == CardStyle.TONAL) {
-                                                null
-                                            } else {
-                                                inputCs.surfaceContainerHigh
-                                            },
-                                        ),
-                                    )
-                                    .themedBorder(color = if (currentHasQuery.value) inputCs.secondary else inputCs.outlineVariant, shape = inputShape)
-                                    .padding(start = LocalLinkpointDensity.current.screenPadding, end = 2.dp)
+                                .themedBorder(color = if (currentHasQuery.value) inputCs.secondary else inputCs.outlineVariant, shape = inputShape)
+                                .padding(start = LocalLinkpointDensity.current.screenPadding, end = searchEndPadding)
+                        },
+                    ),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                CompositionLocalProvider(
+                    LocalWorldInputController provides (LocalWorldInputController.current ?: currentWorldInput.value),
+                ) {
+                    BasicTextField(
+                        value = queryValue,
+                        onValueChange = { currentOnQueryChange.value(it) },
+                        singleLine = true,
+                        interactionSource = searchInteractionSource,
+                        textStyle = MaterialTheme.typography.bodyMedium.copy(color = inputCs.onSurface),
+                        cursorBrush = SolidColor(inputCs.secondary),
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                        keyboardActions = KeyboardActions(
+                            onSearch = {
+                                if (currentHasMatches.value) currentOnPrevious.value()
                             },
                         ),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    CompositionLocalProvider(
-                        LocalWorldInputController provides (LocalWorldInputController.current ?: currentWorldInput.value),
-                    ) {
-                        BasicTextField(
-                            value = queryValue,
-                            onValueChange = { currentOnQueryChange.value(it) },
-                            singleLine = true,
-                            interactionSource = searchInteractionSource,
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(color = inputCs.onSurface),
-                            cursorBrush = SolidColor(inputCs.secondary),
-                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                            keyboardActions = KeyboardActions(
-                                onSearch = {
-                                    if (currentHasMatches.value) currentOnPrevious.value()
-                                },
-                            ),
-                            decorationBox = { innerTextField ->
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .defaultMinSize(minHeight = 48.dp),
-                                    contentAlignment = Alignment.CenterStart,
-                                ) {
-                                    if (queryValue.isEmpty()) {
-                                        Text(
-                                            text = placeholderText,
-                                            style = MaterialTheme.typography.bodyMedium,
-                                            color = inputCs.onSurfaceVariant,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                    }
-                                    innerTextField()
+                        decorationBox = { innerTextField ->
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 48.dp),
+                                contentAlignment = Alignment.CenterStart,
+                            ) {
+                                if (queryValue.isEmpty()) {
+                                    Text(
+                                        text = placeholderText,
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = inputCs.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .defaultMinSize(minHeight = 48.dp)
-                                .linkpointFieldLabel(placeholderText)
-                                .focusRequester(focusRequester)
-                                .autoWorldTextInputFocus()
-                                .testTag("${currentTestTagPrefix.value}_search_input"),
+                                innerTextField()
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                            .defaultMinSize(minHeight = 48.dp)
+                            .linkpointFieldLabel(placeholderText)
+                            .focusRequester(focusRequester)
+                            .autoWorldTextInputFocus()
+                            .testTag("${currentTestTagPrefix.value}_search_input"),
+                    )
+                }
+                if (queryValue.isNotEmpty()) {
+                    ThemedIconButton(
+                        onClick = { currentOnQueryChange.value("") },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("${currentTestTagPrefix.value}_search_clear"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Close,
+                            contentDescription = stringResource(UiComponentsR.string.chat_inline_search_clear_cd),
+                            tint = inputCs.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp),
                         )
-                    }
-                    if (queryValue.isNotEmpty()) {
-                        ThemedIconButton(
-                            onClick = { currentOnQueryChange.value("") },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("${currentTestTagPrefix.value}_search_clear"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Close,
-                                contentDescription = stringResource(UiComponentsR.string.chat_inline_search_clear_cd),
-                                tint = inputCs.onSurfaceVariant,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
                     }
                 }
             }
@@ -636,6 +646,7 @@ fun InlineTranscriptSearchBar(
                             maxWidth = maxWidth,
                             fontScale = currentEffectiveFontScale(),
                         )
+                        searchFocusController.onTransitionKey(useStackedLayout)
                         if (useStackedLayout) {
                             Column(
                                 modifier = Modifier
@@ -848,38 +859,108 @@ fun ImInboxFilterBar(
     worldInput: TextInputFocusController,
     modifier: Modifier = Modifier,
     horizontalPadding: Dp = LocalLinkpointDensity.current.screenPadding,
+    selectedFilter: ImInboxFilter = ImInboxFilter.ALL,
+    onSelectFilter: ((ImInboxFilter) -> Unit)? = null,
+    unreadCount: Int = 0,
+    pinnedCount: Int = 0,
+    snoozedCount: Int = 0,
+    savedCount: Int = 0,
 ) {
+    val density = LocalLinkpointDensity.current
     val filterLabel = viewerStringResource("chat_im_inbox_filter_placeholder", "Filter conversations…")
-    ThemedSearchTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        placeholder = { Text(filterLabel) },
-        accessibilityLabel = filterLabel,
-        leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
-        trailingIcon = if (query.isNotEmpty()) {
-            {
-                ThemedIconButton(
-                    onClick = { onQueryChange("") },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("im_inbox_search_clear"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.ClearInput,
-                        contentDescription = stringResource(UiComponentsR.string.chat_im_inbox_filter_clear_cd),
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+    ) {
+        ThemedSearchTextField(
+            value = query,
+            onValueChange = onQueryChange,
+            placeholder = { Text(filterLabel) },
+            accessibilityLabel = filterLabel,
+            leadingIcon = { Icon(LinkpointIcons.Action.Search, contentDescription = null) },
+            trailingIcon = if (query.isNotEmpty()) {
+                {
+                    ThemedIconButton(
+                        onClick = { onQueryChange("") },
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .testTag("im_inbox_search_clear"),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.ClearInput,
+                            contentDescription = stringResource(UiComponentsR.string.chat_im_inbox_filter_clear_cd),
+                        )
+                    }
+                }
+            } else {
+                null
+            },
+            singleLine = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = horizontalPadding, vertical = density.microSpacing)
+                .worldTextInputFocus(worldInput)
+                .testTag("im_inbox_search_input"),
+        )
+        if (onSelectFilter != null) {
+            val filtersCd = stringResource(UiComponentsR.string.chat_im_inbox_filters_cd)
+            LazyRow(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .semantics { contentDescription = filtersCd }
+                    .testTag("im_inbox_filter_chips"),
+                contentPadding = PaddingValues(horizontal = horizontalPadding),
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                items(ImInboxFilter.entries, key = { it.wireKey }) { filter ->
+                    val isSelected = selectedFilter == filter
+                    val count = when (filter) {
+                        ImInboxFilter.ALL -> 0
+                        ImInboxFilter.UNREAD -> unreadCount
+                        ImInboxFilter.PINNED -> pinnedCount
+                        ImInboxFilter.SNOOZED -> snoozedCount
+                        ImInboxFilter.SAVED -> savedCount
+                    }
+                    val baseLabel = when (filter) {
+                        ImInboxFilter.ALL -> stringResource(UiComponentsR.string.chat_im_inbox_filter_all)
+                        ImInboxFilter.UNREAD -> stringResource(UiComponentsR.string.chat_im_inbox_filter_unread)
+                        ImInboxFilter.PINNED -> stringResource(UiComponentsR.string.chat_im_inbox_filter_pinned)
+                        ImInboxFilter.SNOOZED -> stringResource(UiComponentsR.string.chat_im_inbox_filter_snoozed)
+                        ImInboxFilter.SAVED -> stringResource(UiComponentsR.string.chat_im_inbox_filter_saved)
+                    }
+                    val chipText = if (count > 0) "$baseLabel ($count)" else baseLabel
+                    ThemedChip(
+                        onClick = { onSelectFilter(filter) },
+                        selected = isSelected,
+                        role = Role.Tab,
+                        contentDescription = chipText,
+                        leadingIcon = if (isSelected && filter == ImInboxFilter.ALL) {
+                            {
+                                Icon(
+                                    imageVector = LinkpointIcons.Status.Confirm,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        label = {
+                            Text(
+                                text = chipText,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("im_inbox_filter_chip_${filter.wireKey}"),
                     )
                 }
             }
-        } else {
-            null
-        },
-        singleLine = true,
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(horizontal = horizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
-            .worldTextInputFocus(worldInput)
-            .testTag("im_inbox_search_input"),
-    )
+        }
+    }
 }
 
 @Composable
@@ -887,6 +968,7 @@ fun ImInboxEmptyFilterState(
     query: String,
     onReset: () -> Unit,
     modifier: Modifier = Modifier,
+    emptyMessageOverride: String? = null,
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     Column(
@@ -898,7 +980,7 @@ fun ImInboxEmptyFilterState(
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = stringResource(UiComponentsR.string.chat_im_inbox_filter_empty, query.trim()),
+            text = emptyMessageOverride ?: stringResource(UiComponentsR.string.chat_im_inbox_filter_empty, query.trim()),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
@@ -913,4 +995,19 @@ fun ImInboxEmptyFilterState(
             Text(stringResource(UiComponentsR.string.chat_im_inbox_filter_reset))
         }
     }
+}
+
+/**
+ * Resolves the trailing end padding for the inline transcript search input row.
+ * Under LCARS (`CardStyle.CAP`) with an empty query, applies `LcarsChromeTokens.pillInputEndClearance`
+ * so placeholder text and cursor stay clear of the curved pill cap; when the 48 dp clear button is
+ * visible or under non-LCARS styles, keeps `2.dp` end padding.
+ */
+fun resolveTranscriptSearchInputEndPadding(
+    look: ResolvedLook,
+    isQueryEmpty: Boolean,
+): Dp = if (look.look.card == CardStyle.CAP && isQueryEmpty) {
+    look.lcars.pillInputEndClearance
+} else {
+    2.dp
 }

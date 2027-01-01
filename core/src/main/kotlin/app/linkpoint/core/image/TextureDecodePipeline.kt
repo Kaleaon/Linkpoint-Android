@@ -184,6 +184,7 @@ internal fun TextureFetcher.requestForDistanceDeferred(
                     cacheKey = cacheKey,
                     capturedCap = cap,
                     reqGen = reqGen,
+                    expectedDirGen = expectedDirGen,
                     isPreload = false,
                     priority = httpPriority,
                     targetMaxDimension = clampedTarget,
@@ -202,13 +203,14 @@ internal fun TextureFetcher.requestForDistanceDeferred(
                 try {
                     decodeGate.withPermit {
                         if (generation.get() != reqGen) throw CancellationException("TextureFetcher reset for grid switch")
-                        val fetched = rawFetch ?: readDiskCachedRaw(cacheKey)?.let {
+                        val fetched = rawFetch ?: (if (expectedDirGen == null || diskCache.dirGeneration() == expectedDirGen) readDiskCachedRaw(cacheKey) else null)?.let {
                             TextureRawFetchResult(bytes = it, isComplete = true, totalBytes = it.size.toLong(), fromPartialCache = false)
                         } ?: fetchRawBytes(
                             id = id,
                             cacheKey = cacheKey,
                             capturedCap = cap,
                             reqGen = reqGen,
+                            expectedDirGen = expectedDirGen,
                             isPreload = false,
                             priority = httpPriority,
                             targetMaxDimension = clampedTarget,
@@ -488,6 +490,7 @@ internal fun TextureFetcher.requestMipDeferred(
                     cacheKey = cacheKey,
                     capturedCap = cap,
                     reqGen = reqGen,
+                    expectedDirGen = expectedDirGen,
                     isPreload = true,
                     priority = TextureHttpPriority.PRELOAD,
                     targetMaxDimension = clampedTarget,
@@ -509,13 +512,14 @@ internal fun TextureFetcher.requestMipDeferred(
                         if (fullCache.containsKey(usageKey)) {
                             throw CancellationException("Preview mip superseded by full-resolution request")
                         }
-                        val fetched = rawFetch ?: readDiskCachedRaw(cacheKey)?.let {
+                        val fetched = rawFetch ?: (if (expectedDirGen == null || diskCache.dirGeneration() == expectedDirGen) readDiskCachedRaw(cacheKey) else null)?.let {
                             TextureRawFetchResult(bytes = it, isComplete = true, totalBytes = it.size.toLong(), fromPartialCache = false)
                         } ?: fetchRawBytes(
                             id = id,
                             cacheKey = cacheKey,
                             capturedCap = cap,
                             reqGen = reqGen,
+                            expectedDirGen = expectedDirGen,
                             isPreload = true,
                             priority = TextureHttpPriority.PRELOAD,
                             targetMaxDimension = clampedTarget,

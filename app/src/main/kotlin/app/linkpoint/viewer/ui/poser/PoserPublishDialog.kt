@@ -30,6 +30,9 @@ import app.linkpoint.core.scene.PoseAnimExportOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.AssetUploadLogic
+import app.linkpoint.viewer.ui.NullableUiTextSaver
+import app.linkpoint.viewer.ui.UiText
+import app.linkpoint.viewer.ui.asString
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -45,6 +48,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.toUserFacingErrorUiText
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -148,9 +152,6 @@ fun PoserPublishDialog(
     val scope = rememberCoroutineScope()
 
     val defaultPoseName = stringResource(R.string.world_poser_publish_default_name)
-    val compileErrorFallback = stringResource(R.string.world_poser_publish_error_compile)
-    val quoteErrorFallback = stringResource(R.string.world_poser_publish_error_quote)
-    val uploadErrorFallback = stringResource(R.string.world_poser_publish_error_upload)
 
     val animNameState = rememberSaveable(initialName) {
         mutableStateOf(initialName.ifBlank { defaultPoseName }.take(63))
@@ -246,7 +247,7 @@ fun PoserPublishDialog(
     val stepState = rememberSaveable(stateSaver = stepSaver) {
         mutableStateOf<PublishDialogStep>(PublishDialogStep.Configure)
     }
-    val errorMessageState = rememberSaveable { mutableStateOf<String?>(null) }
+    val errorMessageState = rememberSaveable(stateSaver = NullableUiTextSaver) { mutableStateOf<UiText?>(null) }
 
     val currentStep = stepState.value
     val title = when (currentStep) {
@@ -277,7 +278,11 @@ fun PoserPublishDialog(
                             )
                             errorMessageState.value = null
                             val compiled = runCatching { actions.compilePose(options) }.getOrElse { err ->
-                                errorMessageState.value = err.message?.takeIf { it.isNotBlank() } ?: compileErrorFallback
+                                if (err is CancellationException) throw err
+                                errorMessageState.value = err.toUserFacingErrorUiText(
+                                    fallbackResId = R.string.world_poser_publish_error_compile,
+                                    logTag = "PoserPublishDialog",
+                                )
                                 return@ThemedButton
                             }
                             stepState.value = PublishDialogStep.Quoting
@@ -295,7 +300,10 @@ fun PoserPublishDialog(
                                     throw ce
                                 } catch (err: Exception) {
                                     stepState.value = PublishDialogStep.Configure
-                                    errorMessageState.value = err.message?.takeIf { it.isNotBlank() } ?: quoteErrorFallback
+                                    errorMessageState.value = err.toUserFacingErrorUiText(
+                                        fallbackResId = R.string.world_poser_publish_error_quote,
+                                        logTag = "PoserPublishDialog",
+                                    )
                                 }
                             }
                         },
@@ -329,7 +337,10 @@ fun PoserPublishDialog(
                                     throw ce
                                 } catch (err: Exception) {
                                     stepState.value = PublishDialogStep.Configure
-                                    errorMessageState.value = err.message?.takeIf { it.isNotBlank() } ?: uploadErrorFallback
+                                    errorMessageState.value = err.toUserFacingErrorUiText(
+                                        fallbackResId = R.string.world_poser_publish_error_upload,
+                                        logTag = "PoserPublishDialog",
+                                    )
                                 }
                             }
                         },
@@ -495,7 +506,7 @@ fun PoserPublishDialog(
                         label = stringResource(R.string.world_poser_publish_quoting),
                         labelStyle = MaterialTheme.typography.bodyMedium,
                         labelColor = MaterialTheme.colorScheme.onSurface,
-                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline embedded inside dialog column
+                        contentPadding = PaddingValues(),
                         modifier = Modifier.testTag("poser_publish_quoting_indicator"),
                     )
                 }
@@ -544,13 +555,13 @@ fun PoserPublishDialog(
                         label = stringResource(R.string.world_poser_publish_uploading),
                         labelStyle = MaterialTheme.typography.bodyMedium,
                         labelColor = MaterialTheme.colorScheme.onSurface,
-                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline embedded inside dialog column
+                        contentPadding = PaddingValues(),
                         modifier = Modifier.testTag("poser_publish_uploading_indicator"),
                     )
                 }
             }
 
-            errorMessageState.value?.let { err ->
+            errorMessageState.value?.asString()?.let { err ->
                 ThemedInlineStatusBanner(
                     message = err,
                     tone = StatusBadgeTone.ERROR,

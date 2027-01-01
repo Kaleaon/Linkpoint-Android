@@ -30,6 +30,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -267,6 +268,7 @@ fun DocumentAudioParagraphBlock(
     isPastParagraph: Boolean,
     textStyle: TextStyle,
     modifier: Modifier = Modifier,
+    highlightedText: AnnotatedString? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -295,26 +297,49 @@ fun DocumentAudioParagraphBlock(
                             shape = look.progressTrackShape,
                         ),
                 )
-                Text(
-                    text = text,
-                    style = textStyle,
-                    color = contentCs.onSurface,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(density.cardPadding)
-                        .testTag("notecard_paragraph_$index"),
-                )
+                if (highlightedText != null) {
+                    Text(
+                        text = highlightedText,
+                        style = textStyle,
+                        color = contentCs.onSurface,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(density.cardPadding)
+                            .testTag("notecard_paragraph_$index"),
+                    )
+                } else {
+                    Text(
+                        text = text,
+                        style = textStyle,
+                        color = contentCs.onSurface,
+                        modifier = Modifier
+                            .weight(1f)
+                            .padding(density.cardPadding)
+                            .testTag("notecard_paragraph_$index"),
+                    )
+                }
             }
         }
     } else {
-        Text(
-            text = text,
-            style = textStyle,
-            color = if (isPastParagraph) cs.onSurfaceVariant else cs.onSurface,
-            modifier = modifier
-                .fillMaxWidth()
-                .testTag("notecard_paragraph_$index"),
-        )
+        if (highlightedText != null) {
+            Text(
+                text = highlightedText,
+                style = textStyle,
+                color = if (isPastParagraph) cs.onSurfaceVariant else cs.onSurface,
+                modifier = modifier
+                    .fillMaxWidth()
+                    .testTag("notecard_paragraph_$index"),
+            )
+        } else {
+            Text(
+                text = text,
+                style = textStyle,
+                color = if (isPastParagraph) cs.onSurfaceVariant else cs.onSurface,
+                modifier = modifier
+                    .fillMaxWidth()
+                    .testTag("notecard_paragraph_$index"),
+            )
+        }
     }
 }
 

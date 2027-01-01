@@ -1,16 +1,16 @@
 package app.linkpoint.viewer.hostui
 
-import android.app.Application
 import app.linkpoint.core.TestResetRegistry
+import app.linkpoint.viewer.BaseTestViewerHostApp
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import app.linkpoint.viewer.world.NativeJ2kDecoder
 import app.linkpoint.viewer.world.RenderBackendProbe
 
 /**
- * Robolectric test [Application] for `:viewer-host-ui` unit tests.
+ * Robolectric test [android.app.Application] for `:viewer-host-ui` unit tests.
  */
-class TestViewerHostUiApp : Application() {
+class TestViewerHostUiApp : BaseTestViewerHostApp() {
     override fun onTerminate() {
         runBestEffortTeardown { RenderBackendProbe.resetGpuRendererCacheForTests() }
         runBestEffortTeardown { VoiceCallNotifications.clearTrackedNotificationsForTest() }

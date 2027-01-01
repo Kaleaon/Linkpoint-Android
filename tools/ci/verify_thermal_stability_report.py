@@ -113,6 +113,18 @@ DEFAULT_PHASE_MAX_PACING_RATIO: dict[str, float] = {
     "throttling": 1.50,
     "recovery": 1.25,
 }
+HARDWARE_MAX_PEAK_PACING_RATIO = 2.50
+HARDWARE_MAX_JANK_PERCENT = 25.0
+HARDWARE_MAX_P95_FRAME_TIME_MS = 55.0
+EMULATOR_MAX_PEAK_PACING_RATIO = 4.50
+EMULATOR_MAX_JANK_PERCENT = 55.0
+EMULATOR_MAX_P95_FRAME_TIME_MS = 220.0
+
+DEFAULT_LIVE_SOAK_MAX_PEAK_PACING_RATIO = 2.50
+DEFAULT_LIVE_SOAK_MAX_JANK_PERCENT = 25.0
+DEFAULT_LIVE_SOAK_MAX_P95_MS = 55.0
+DEFAULT_LIVE_SOAK_MAX_P99_MS = 85.0
+MIN_LIVE_SOAK_TELEPORTS = 1
 
 STATUS_OK = "OK"
 STATUS_IMPROVED = "IMPROVED"
@@ -266,6 +278,55 @@ def validate_baseline_document(
                     context=f"{ctx} metric={metric_key}",
                 )
 
+        if "liveSoak" in backend_cfg:
+            live_cfg = backend_cfg.get("liveSoak")
+            if not isinstance(live_cfg, dict):
+                raise ValueError(
+                    f"Baseline file {source!r} backend {backend_name!r} 'liveSoak' must be a JSON object"
+                )
+            live_ctx = f"Baseline {source!r} backend={backend_name} liveSoak"
+            live_final_ema = _require_finite_number(live_cfg, "finalEmaFrameTimeMs", live_ctx)
+            live_max_ema = _require_finite_number(live_cfg, "maxEmaFrameTimeMs", live_ctx)
+            live_pacing_ratio = _require_finite_number(live_cfg, "pacingRatio", live_ctx)
+            live_max_ratio = _require_finite_number(live_cfg, "maxPacingRatio", live_ctx)
+            live_jank = _require_finite_number(live_cfg, "jankPercent", live_ctx)
+            live_p95 = _require_finite_number(live_cfg, "p95Ms", live_ctx)
+            if live_final_ema <= 0.0:
+                raise ValueError(f"{live_ctx}: finalEmaFrameTimeMs must be > 0 (got {live_final_ema!r})")
+            if live_max_ema < live_final_ema:
+                raise ValueError(
+                    f"{live_ctx}: maxEmaFrameTimeMs ({live_max_ema}) must be >= finalEmaFrameTimeMs ({live_final_ema})"
+                )
+            if live_max_ratio <= 0.0:
+                raise ValueError(f"{live_ctx}: maxPacingRatio must be > 0 (got {live_max_ratio!r})")
+            if live_pacing_ratio <= 0.0 or live_pacing_ratio > live_max_ratio:
+                raise ValueError(
+                    f"{live_ctx}: pacingRatio ({live_pacing_ratio}) must be within (0, {live_max_ratio}]"
+                )
+            if live_jank < 0.0 or live_jank > 100.0:
+                raise ValueError(f"{live_ctx}: jankPercent must be within [0, 100] (got {live_jank!r})")
+            if live_p95 <= 0.0:
+                raise ValueError(f"{live_ctx}: p95Ms must be > 0 (got {live_p95!r})")
+            live_metric_values = {
+                "finalEmaFrameTimeMs": live_final_ema,
+                "maxEmaFrameTimeMs": live_max_ema,
+                "pacingRatio": live_pacing_ratio,
+                "jankPercent": live_jank,
+                "p95Ms": live_p95,
+            }
+            for metric_key in BASELINE_COMPARISON_METRICS:
+                raw_min_abs = float(
+                    min_delta_abs_map.get(metric_key, DEFAULT_MIN_DELTA_ABS.get(metric_key, 0.0))
+                )
+                validate_noise_floor_not_blinding(
+                    base_value=live_metric_values[metric_key],
+                    min_delta_abs=raw_min_abs,
+                    soft_threshold_pct=soft,
+                    min_delta_rel_cap=default_min_rel_cap,
+                    allow_uncapped=is_metric_uncapped_noise_floor(defaults, metric_key),
+                    context=f"{live_ctx} metric={metric_key}",
+                )
+
     return data
 
 
@@ -330,6 +391,7 @@ def _extract_phase_metrics(entry: dict[str, Any]) -> dict[str, Any]:
     max_ema = float(max_ema_raw) if _is_finite_number(max_ema_raw) else None
     target_ms = float(target_ms_raw) if _is_finite_number(target_ms_raw) and float(target_ms_raw) > 0.0 else None
     pacing_ratio = (final_ema / target_ms) if (final_ema is not None and target_ms is not None) else None
+    peak_pacing_ratio = (max_ema / target_ms) if (max_ema is not None and target_ms is not None) else None
     jank_raw = entry.get("jankPercent")
     p95_raw = entry.get("p95Ms")
     p99_raw = entry.get("p99Ms")
@@ -341,9 +403,25 @@ def _extract_phase_metrics(entry: dict[str, Any]) -> dict[str, Any]:
         "maxEmaFrameTimeMs": max_ema,
         "targetFrameTimeMs": target_ms,
         "pacingRatio": pacing_ratio,
+        "peakPacingRatio": peak_pacing_ratio,
         "maxAllowedPacingRatio": (
             float(entry["maxAllowedPacingRatio"])
             if _is_finite_number(entry.get("maxAllowedPacingRatio"))
+            else None
+        ),
+        "maxAllowedPeakPacingRatio": (
+            float(entry["maxAllowedPeakPacingRatio"])
+            if _is_finite_number(entry.get("maxAllowedPeakPacingRatio"))
+            else None
+        ),
+        "maxAllowedJankPercent": (
+            float(entry["maxAllowedJankPercent"])
+            if _is_finite_number(entry.get("maxAllowedJankPercent"))
+            else None
+        ),
+        "maxAllowedP95FrameTimeMs": (
+            float(entry["maxAllowedP95FrameTimeMs"])
+            if _is_finite_number(entry.get("maxAllowedP95FrameTimeMs"))
             else None
         ),
         "pacingBudgetPassed": entry.get("pacingBudgetPassed"),
@@ -553,10 +631,30 @@ def validate_report_payload(
         phases = []
 
     baseline_phases: dict[str, Any] = {}
+    baseline_gpu_mode = ""
     if isinstance(baseline, dict):
         base_backend = baseline.get("backends", {}).get(baseline_key, {})
         if isinstance(base_backend, dict) and isinstance(base_backend.get("phases"), dict):
             baseline_phases = base_backend["phases"]
+        provenance = baseline.get("provenance")
+        if isinstance(provenance, dict):
+            baseline_gpu_mode = str(provenance.get("gpuMode") or "").lower()
+
+    is_emulator_profile = not require_hardware_soak and (
+        payload.get("isSoftwareEmulator") is True
+        or payload.get("executionProfile") == "software_emulator"
+        or soak_classification == EMULATOR_FUNCTIONAL_CLASSIFICATION
+        or "swiftshader" in baseline_gpu_mode
+    )
+    default_max_peak_ratio = (
+        EMULATOR_MAX_PEAK_PACING_RATIO if is_emulator_profile else HARDWARE_MAX_PEAK_PACING_RATIO
+    )
+    default_max_jank_pct = (
+        EMULATOR_MAX_JANK_PERCENT if is_emulator_profile else HARDWARE_MAX_JANK_PERCENT
+    )
+    default_max_p95_ms = (
+        EMULATOR_MAX_P95_FRAME_TIME_MS if is_emulator_profile else HARDWARE_MAX_P95_FRAME_TIME_MS
+    )
 
     seen_phases: set[str] = set()
     phase_metrics: dict[str, dict[str, Any]] = {}
@@ -655,6 +753,53 @@ def validate_report_payload(
                 f"(budgetTier={tier}, emaFrameTimeMs={metrics['finalEmaFrameTimeMs']:.2f}ms / "
                 f"targetFrameTimeMs={metrics['targetFrameTimeMs']:.2f}ms) exceeds maxPacingRatio "
                 f"{effective_max_ratio:.2f}"
+            )
+
+        # Enforce peak pacing ratio budget (maxEmaFrameTimeMs / targetFrameTimeMs).
+        if isinstance(base_phase_cfg, dict) and _is_finite_number(base_phase_cfg.get("maxPeakPacingRatio")):
+            effective_max_peak_ratio = float(base_phase_cfg["maxPeakPacingRatio"])
+        else:
+            effective_max_peak_ratio = default_max_peak_ratio
+        if metrics["maxAllowedPeakPacingRatio"] is not None and metrics["maxAllowedPeakPacingRatio"] > 0.0:
+            effective_max_peak_ratio = min(effective_max_peak_ratio, metrics["maxAllowedPeakPacingRatio"])
+        if (
+            metrics["peakPacingRatio"] is not None
+            and metrics["peakPacingRatio"] > effective_max_peak_ratio
+        ):
+            soft_target.append(
+                f"{path} ({backend}) phase={phase_name}: peak pacing ratio {metrics['peakPacingRatio']:.2f} "
+                f"(budgetTier={tier}, maxEmaFrameTimeMs={metrics['maxEmaFrameTimeMs']:.2f}ms / "
+                f"targetFrameTimeMs={metrics['targetFrameTimeMs']:.2f}ms) exceeds maxPeakPacingRatio "
+                f"{effective_max_peak_ratio:.2f}"
+            )
+
+        # Enforce jankPercent budget cap.
+        if isinstance(base_phase_cfg, dict) and _is_finite_number(base_phase_cfg.get("maxJankPercent")):
+            effective_max_jank = float(base_phase_cfg["maxJankPercent"])
+        else:
+            effective_max_jank = default_max_jank_pct
+        if (
+            metrics["maxAllowedJankPercent"] is not None
+            and 0.0 <= metrics["maxAllowedJankPercent"] <= 100.0
+        ):
+            effective_max_jank = min(effective_max_jank, metrics["maxAllowedJankPercent"])
+        if metrics["jankPercent"] is not None and metrics["jankPercent"] > effective_max_jank:
+            soft_target.append(
+                f"{path} ({backend}) phase={phase_name}: jankPercent {metrics['jankPercent']:.2f}% "
+                f"exceeds maxJankPercent {effective_max_jank:.2f}%"
+            )
+
+        # Enforce p95 tail-latency budget cap.
+        if isinstance(base_phase_cfg, dict) and _is_finite_number(base_phase_cfg.get("maxP95FrameTimeMs")):
+            effective_max_p95 = float(base_phase_cfg["maxP95FrameTimeMs"])
+        else:
+            effective_max_p95 = default_max_p95_ms
+        if metrics["maxAllowedP95FrameTimeMs"] is not None and metrics["maxAllowedP95FrameTimeMs"] > 0.0:
+            effective_max_p95 = min(effective_max_p95, metrics["maxAllowedP95FrameTimeMs"])
+        if metrics["p95Ms"] is not None and metrics["p95Ms"] > effective_max_p95:
+            soft_target.append(
+                f"{path} ({backend}) phase={phase_name}: p95Ms {metrics['p95Ms']:.2f}ms "
+                f"exceeds maxP95FrameTimeMs {effective_max_p95:.2f}ms"
             )
 
     for expected_phase in EXPECTED_PHASES:
@@ -777,6 +922,11 @@ def validate_live_soak_report_payload(
     teleports_completed = payload.get("teleportsCompleted")
     if not _is_non_negative_int(teleports_completed):
         errors.append(f"{path} ({backend}): invalid teleportsCompleted {teleports_completed!r}")
+    elif int(teleports_completed) < MIN_LIVE_SOAK_TELEPORTS:
+        soft_target.append(
+            f"{path} ({backend}): live soak teleportsCompleted {teleports_completed} "
+            f"is below minimum {MIN_LIVE_SOAK_TELEPORTS}"
+        )
     camera_orbit_steps = payload.get("cameraOrbitSteps")
     if not _is_non_negative_int(camera_orbit_steps):
         errors.append(f"{path} ({backend}): invalid cameraOrbitSteps {camera_orbit_steps!r}")
@@ -862,8 +1012,13 @@ def validate_live_soak_report_payload(
     pacing = payload.get("framePacing")
     final_ema: float | None = None
     max_ema: float | None = None
+    target_ms: float | None = None
     final_ratio: float | None = None
+    peak_ratio: float | None = None
     max_allowed_ratio: float | None = None
+    jank_pct: float | None = None
+    p95_ms: float | None = None
+    p99_ms: float | None = None
     if not isinstance(pacing, dict):
         errors.append(f"{path} ({backend}): missing or non-object 'framePacing' block")
     else:
@@ -882,6 +1037,8 @@ def validate_live_soak_report_payload(
             final_ema = float(pacing["finalEmaFrameTimeMs"])
         if _is_finite_number(pacing.get("maxEmaFrameTimeMs")):
             max_ema = float(pacing["maxEmaFrameTimeMs"])
+        if _is_finite_number(pacing.get("targetFrameTimeMs")) and float(pacing["targetFrameTimeMs"]) > 0.0:
+            target_ms = float(pacing["targetFrameTimeMs"])
         if final_ema is not None and max_ema is not None and max_ema + 1e-4 < final_ema:
             errors.append(
                 f"{path} ({backend}).framePacing: maxEmaFrameTimeMs ({max_ema}) < finalEmaFrameTimeMs ({final_ema})"
@@ -895,12 +1052,57 @@ def validate_live_soak_report_payload(
                 f"{path} ({backend}): live soak finalPacingRatio {final_ratio:.2f} "
                 f"exceeds maxAllowedPacingRatio {max_allowed_ratio:.2f}"
             )
+        if max_ema is not None and target_ms is not None:
+            peak_ratio = max_ema / target_ms
+            effective_live_peak_limit = DEFAULT_LIVE_SOAK_MAX_PEAK_PACING_RATIO
+            raw_peak_limit = pacing.get("maxAllowedPeakPacingRatio")
+            if _is_finite_number(raw_peak_limit) and float(raw_peak_limit) > 0.0:
+                effective_live_peak_limit = min(effective_live_peak_limit, float(raw_peak_limit))
+            if peak_ratio > effective_live_peak_limit:
+                soft_target.append(
+                    f"{path} ({backend}): live soak peakPacingRatio {peak_ratio:.2f} "
+                    f"(maxEmaFrameTimeMs={max_ema:.2f}ms / targetFrameTimeMs={target_ms:.2f}ms) "
+                    f"exceeds maxPeakPacingRatio {effective_live_peak_limit:.2f}"
+                )
         jank = pacing.get("jankPercent")
         if not _is_finite_number(jank) or float(jank) < 0.0 or float(jank) > 100.0:
             errors.append(f"{path} ({backend}).framePacing: invalid 'jankPercent' {jank!r}")
+        else:
+            jank_pct = float(jank)
+            effective_live_jank_limit = DEFAULT_LIVE_SOAK_MAX_JANK_PERCENT
+            raw_jank_limit = pacing.get("maxAllowedJankPercent")
+            if _is_finite_number(raw_jank_limit) and 0.0 <= float(raw_jank_limit) <= 100.0:
+                effective_live_jank_limit = min(effective_live_jank_limit, float(raw_jank_limit))
+            if jank_pct > effective_live_jank_limit:
+                soft_target.append(
+                    f"{path} ({backend}): live soak jankPercent {jank_pct:.2f}% "
+                    f"exceeds maxJankPercent {effective_live_jank_limit:.2f}%"
+                )
         for latency_key in ("p95Ms", "p99Ms"):
             if not _is_non_negative_finite_number(pacing.get(latency_key)):
                 errors.append(f"{path} ({backend}).framePacing: invalid '{latency_key}' {pacing.get(latency_key)!r}")
+        if _is_non_negative_finite_number(pacing.get("p95Ms")):
+            p95_ms = float(pacing["p95Ms"])
+            effective_live_p95_limit = DEFAULT_LIVE_SOAK_MAX_P95_MS
+            raw_p95_limit = pacing.get("maxAllowedP95FrameTimeMs")
+            if _is_finite_number(raw_p95_limit) and float(raw_p95_limit) > 0.0:
+                effective_live_p95_limit = min(effective_live_p95_limit, float(raw_p95_limit))
+            if p95_ms > effective_live_p95_limit:
+                soft_target.append(
+                    f"{path} ({backend}): live soak p95Ms {p95_ms:.2f}ms "
+                    f"exceeds maxP95FrameTimeMs {effective_live_p95_limit:.2f}ms"
+                )
+        if _is_non_negative_finite_number(pacing.get("p99Ms")):
+            p99_ms = float(pacing["p99Ms"])
+            effective_live_p99_limit = DEFAULT_LIVE_SOAK_MAX_P99_MS
+            raw_p99_limit = pacing.get("maxAllowedP99FrameTimeMs")
+            if _is_finite_number(raw_p99_limit) and float(raw_p99_limit) > 0.0:
+                effective_live_p99_limit = min(effective_live_p99_limit, float(raw_p99_limit))
+            if p99_ms > effective_live_p99_limit:
+                soft_target.append(
+                    f"{path} ({backend}): live soak p99Ms {p99_ms:.2f}ms "
+                    f"exceeds maxP99FrameTimeMs {effective_live_p99_limit:.2f}ms"
+                )
         if not _is_non_negative_int(pacing.get("gpuSampleCount")):
             errors.append(
                 f"{path} ({backend}).framePacing: invalid 'gpuSampleCount' {pacing.get('gpuSampleCount')!r}"
@@ -937,7 +1139,11 @@ def validate_live_soak_report_payload(
         "finalEmaFrameTimeMs": final_ema,
         "maxEmaFrameTimeMs": max_ema,
         "finalPacingRatio": final_ratio,
+        "peakPacingRatio": peak_ratio,
         "maxAllowedPacingRatio": max_allowed_ratio,
+        "jankPercent": jank_pct,
+        "p95Ms": p95_ms,
+        "p99Ms": p99_ms,
         "oscillationCount": osc if _is_non_negative_int(osc) else None,
         "maxAllowedOscillations": max_osc if _is_non_negative_int(max_osc) else None,
         "passed": bool(payload.get("passed")) and not errors,
@@ -1376,6 +1582,127 @@ def compare_against_baseline(
     }
 
 
+def compare_live_soak_against_baseline(
+    live_soak_summaries: list[dict[str, Any]],
+    baseline: dict[str, Any] | None,
+    *,
+    soft_threshold_pct: float | None = None,
+    hard_threshold_pct: float | None = None,
+) -> dict[str, Any]:
+    """Compare live-soak frame-pacing metrics against a versioned physical baseline."""
+    rows: list[dict[str, Any]] = []
+    warnings: list[str] = []
+    regression_failures: list[str] = []
+    failed_backends: set[str] = set()
+    if not isinstance(baseline, dict) or not live_soak_summaries:
+        return {
+            "rows": rows,
+            "warnings": warnings,
+            "regressionFailures": regression_failures,
+            "failedBackends": failed_backends,
+        }
+
+    defaults = baseline.get("defaults", {}) if isinstance(baseline.get("defaults"), dict) else {}
+    default_soft = (
+        float(soft_threshold_pct)
+        if soft_threshold_pct is not None
+        else float(defaults.get("softThresholdPct", DEFAULT_SOFT_THRESHOLD_PCT))
+    )
+    default_hard = (
+        float(hard_threshold_pct)
+        if hard_threshold_pct is not None
+        else float(defaults.get("hardThresholdPct", DEFAULT_HARD_THRESHOLD_PCT))
+    )
+    min_delta_map = defaults.get("minDeltaAbs", {}) if isinstance(defaults.get("minDeltaAbs"), dict) else {}
+    default_min_rel_cap = resolve_min_delta_rel_cap(existing_defaults=defaults)
+    baseline_backends = baseline.get("backends", {}) if isinstance(baseline.get("backends"), dict) else {}
+
+    for soak_summary in sorted(live_soak_summaries, key=lambda entry: str(entry.get("backend", ""))):
+        backend = str(soak_summary.get("backend") or "").strip()
+        if not backend:
+            continue
+        base_backend = baseline_backends.get(backend)
+        if not isinstance(base_backend, dict) and "-" in backend:
+            base_backend = baseline_backends.get(backend.split("-", 1)[0])
+        if not isinstance(base_backend, dict):
+            continue
+
+        base_live_cfg = base_backend.get("liveSoak")
+        if not isinstance(base_live_cfg, dict):
+            base_phases = base_backend.get("phases", {})
+            if isinstance(base_phases, dict):
+                base_live_cfg = base_phases.get("elevated") or base_phases.get("nominal")
+        if not isinstance(base_live_cfg, dict):
+            continue
+
+        actual_values = {
+            "finalEmaFrameTimeMs": soak_summary.get("finalEmaFrameTimeMs"),
+            "maxEmaFrameTimeMs": soak_summary.get("maxEmaFrameTimeMs"),
+            "pacingRatio": soak_summary.get("finalPacingRatio"),
+            "jankPercent": soak_summary.get("jankPercent"),
+            "p95Ms": soak_summary.get("p95Ms"),
+        }
+        for metric_key in BASELINE_COMPARISON_METRICS:
+            actual = actual_values.get(metric_key)
+            base_raw = base_live_cfg.get(metric_key)
+            if actual is None or not _is_finite_number(actual) or not _is_finite_number(base_raw):
+                continue
+            actual_f = float(actual)
+            base_f = float(base_raw)
+            raw_min_abs = float(min_delta_map.get(metric_key, DEFAULT_MIN_DELTA_ABS.get(metric_key, 0.0)))
+            min_abs = resolve_noise_floor(
+                base_f,
+                min_delta_abs=raw_min_abs,
+                min_delta_rel_cap=default_min_rel_cap,
+                allow_uncapped=is_metric_uncapped_noise_floor(defaults, metric_key),
+            )
+            abs_diff = abs(actual_f - base_f)
+            delta_pct = compute_regression_pct(actual_f, base_f)
+            if abs_diff < min_abs:
+                status = STATUS_OK
+            elif delta_pct >= default_hard:
+                status = STATUS_FAIL
+                reg_msg = (
+                    f"Hard live-soak thermal pacing regression in {backend} "
+                    f"(metric={metric_key}): actual={_format_metric_value(metric_key, actual_f)} "
+                    f"vs baseline={_format_metric_value(metric_key, base_f)} "
+                    f"({delta_pct:+.1f}%, hard threshold=+{default_hard:.1f}%)"
+                )
+                regression_failures.append(reg_msg)
+                failed_backends.add(backend)
+            elif delta_pct >= default_soft:
+                status = STATUS_WARN
+                warnings.append(
+                    f"Soft live-soak thermal pacing regression in {backend} "
+                    f"(metric={metric_key}): actual={_format_metric_value(metric_key, actual_f)} "
+                    f"vs baseline={_format_metric_value(metric_key, base_f)} "
+                    f"({delta_pct:+.1f}%, soft threshold=+{default_soft:.1f}%)"
+                )
+            elif delta_pct <= -default_soft:
+                status = STATUS_IMPROVED
+            else:
+                status = STATUS_OK
+
+            rows.append({
+                "key": f"{backend}::live_soak::{metric_key}",
+                "backend": backend,
+                "phase": "live_soak",
+                "budgetTier": "LIVE_SOAK",
+                "metric": metric_key,
+                "baseline": base_f,
+                "actual": actual_f,
+                "deltaPct": delta_pct,
+                "status": status,
+            })
+
+    return {
+        "rows": rows,
+        "warnings": warnings,
+        "regressionFailures": regression_failures,
+        "failedBackends": failed_backends,
+    }
+
+
 def validate_baseline_workflow_alignment(
     baseline_doc: dict[str, Any],
     workflow_path: str,
@@ -1459,7 +1786,7 @@ def build_baseline_document(
             pacing_ratio_raw = phase_data.get("pacingRatio")
             if pacing_ratio_raw is None:
                 pacing_ratio_raw = prev_phase.get("pacingRatio", min(max_ratio_val, 1.0))
-            pacing_ratio_val = round(min(max(float(pacing_ratio_raw), 0.01), max_ratio_val), 2)
+            pacing_ratio_val = round(max(float(pacing_ratio_raw), 0.01), 2)
 
             jank_raw = phase_data.get("jankPercent")
             if jank_raw is None:
@@ -1632,9 +1959,18 @@ def verify_directory_with_baseline(
         hard_threshold_pct=hard_threshold_pct,
         fail_on_new=fail_on_new,
     )
-    warnings = list(comparison["warnings"])
+    live_soak_comparison = compare_live_soak_against_baseline(
+        live_soak_summaries,
+        baseline,
+        soft_threshold_pct=soft_threshold_pct,
+        hard_threshold_pct=hard_threshold_pct,
+    )
+    comparison["rows"].extend(live_soak_comparison["rows"])
+    warnings = list(comparison["warnings"]) + list(live_soak_comparison["warnings"])
     missing_failures = list(comparison.get("missingFailures", []))
-    regression_failures = list(comparison.get("regressionFailures", []))
+    regression_failures = list(comparison.get("regressionFailures", [])) + list(
+        live_soak_comparison["regressionFailures"]
+    )
     unbaselined_failures = list(comparison.get("unbaselinedFailures", []))
     if missing_failures:
         errors.extend(missing_failures)
@@ -1661,6 +1997,9 @@ def verify_directory_with_baseline(
             for summary in summaries:
                 if _summary_baseline_key(summary) in failed_backends:
                     summary["passed"] = False
+            for soak_summary in live_soak_summaries:
+                if soak_summary.get("backend") in live_soak_comparison["failedBackends"]:
+                    soak_summary["passed"] = False
         else:
             warnings.extend(regression_failures)
 

@@ -6,6 +6,7 @@ import app.linkpoint.core.inventory.LinkBulkProgress
 import app.linkpoint.core.inventory.LinkReplacementBatch
 import app.linkpoint.core.inventory.MarketplaceListing
 import app.linkpoint.core.inventory.MarketplaceListingsState
+import app.linkpoint.core.inventory.MarketplaceValidationReport
 import app.linkpoint.core.inventory.NotecardEmbeddedItem
 import app.linkpoint.core.inventory.NotecardParser
 import app.linkpoint.core.inventory.ParsedNotecard
@@ -76,6 +77,16 @@ internal class ViewerSessionInventoryDelegate(
         listingFolderId: UUID,
         versionFolderId: UUID?,
     ): MarketplaceListing = with(session) { associateMarketplaceListingImpl(listingId, listingFolderId, versionFolderId) }
+    override suspend fun createMarketplaceListing(
+        listingFolderId: UUID,
+        versionFolderId: UUID?,
+        title: String?,
+    ): MarketplaceListing = with(session) { createMarketplaceListingImpl(listingFolderId, versionFolderId, title) }
+    override suspend fun disassociateMarketplaceListing(listingId: Int) = with(session) { disassociateMarketplaceListingImpl(listingId) }
+    override suspend fun validateMarketplaceListingFolder(
+        listingFolderId: UUID,
+        versionFolderId: UUID?,
+    ): MarketplaceValidationReport = with(session) { validateMarketplaceListingFolderImpl(listingFolderId, versionFolderId) }
     override fun setActiveInventoryPath(folderIds: Collection<UUID>) = with(session) { setActiveInventoryPathImpl(folderIds) }
     override fun setActiveInventoryPath(paneId: String, folderIds: Collection<UUID>) = with(session) { setActiveInventoryPathImpl(paneId, folderIds) }
     override fun clearActiveInventoryPath(paneId: String) = with(session) { clearActiveInventoryPathImpl(paneId) }
@@ -311,6 +322,13 @@ internal class ViewerSessionInventoryDelegate(
     ): BulkInventoryResult = with(session) {
         requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
         shareInventoryTargetsBulkAsyncImpl(folderIds, itemIds, recipientId, recipientName, onProgress)
+    }
+    override suspend fun deliverGiftBundleAsync(
+        request: GiftBundleDeliveryRequest,
+        onProgress: (GiftBundleDeliveryProgress) -> Unit,
+    ): GiftBundleDeliveryResult = with(session) {
+        requireGuestHandoffAllows(GuestHandoffBlockedAction.INVENTORY_MUTATION)
+        deliverGiftBundleAsyncImpl(request, onProgress)
     }
     override suspend fun restoreInventoryTargetsBulkAsync(
         folderIds: List<UUID>,

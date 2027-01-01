@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ClipData
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -22,9 +23,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.toClipEntry
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -42,10 +45,12 @@ import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayPaneMetrics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ParcelStatusQuickSheet
 import app.linkpoint.viewer.ui.components.PredictiveBackDefaults
 import app.linkpoint.viewer.ui.components.PredictiveBackPreviewState
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun RootMainZenShellHost(
@@ -129,6 +134,7 @@ internal fun RootMainChromeShellHost(
     zenMode: Boolean,
     formattedTitle: String,
     residentSubtitle: String,
+    parcelStatus: ParcelStatusSnapshot? = null,
     balanceText: String,
     hideLocation: Boolean,
     snack: SnackbarHostState,
@@ -151,8 +157,10 @@ internal fun RootMainChromeShellHost(
     onSetDesktopShellActive: (Boolean) -> Unit,
     onSetShellTopOverlayInsetDp: (Dp) -> Unit,
     onSetShellTopLeadingClearance: (ShellTopLeadingClearance) -> Unit = {},
+    onSetShellTopCenterClearance: (ShellTopCenterClearance) -> Unit = {},
     onOpenBalanceDialog: () -> Unit,
     onOpenAppearanceSheet: () -> Unit,
+    onOpenParcelStatusSheet: () -> Unit = {},
     onSelectDestination: (NavDestination) -> Unit,
     onOpenSettingsDestination: (String?, Boolean) -> Unit,
     onToggleDesktopFloater: (String) -> Unit,
@@ -329,19 +337,19 @@ internal fun RootMainChromeShellHost(
             viewportWidthDp = maxWidth,
             posture = shellWindowClass.posture,
         )
-        val useStartRail = compactPolicy.useStartRail ||
-            shouldUseLiquidGlassBookCompactRail(
-                effectiveNavChrome = effectiveNavChrome,
-                keypadActive = keypadActive,
-                hasBookLeadingPane = bookLeadingPaneWidthDp != null,
-                isCompactHeight = isCompactHeight,
-                compactPolicy = compactPolicy,
-            )
+        val effectiveCompactPolicy = resolveEffectiveShellCompactHeightPolicy(
+            effectiveNavChrome = effectiveNavChrome,
+            keypadActive = keypadActive,
+            hasBookLeadingPane = bookLeadingPaneWidthDp != null,
+            isCompactHeight = isCompactHeight,
+            compactPolicy = compactPolicy,
+        )
+        val useStartRail = effectiveCompactPolicy.useStartRail
         val renderedNavChromeMode = resolveRenderedNavChromeMode(
             effectiveNavChrome = effectiveNavChrome,
             useStartRail = useStartRail,
             isUltraCompact = isUltraCompactWidth || isCompactHeight,
-            suppressPspPivotStrip = compactPolicy.collapseHeaderToSingleLine || shellWindowClass.posture.isTabletop,
+            suppressPspPivotStrip = effectiveCompactPolicy.collapseHeaderToSingleLine || shellWindowClass.posture.isTabletop,
             isDesktopShellActive = isDesktopShellActive,
         )
         val shellVisibleNavDestinations = remember(navLayout, renderedNavChromeMode) {
@@ -400,6 +408,8 @@ internal fun RootMainChromeShellHost(
                     null
                 },
                 renderedNavChromeMode = renderedNavChromeMode,
+                parcelStatus = parcelStatus,
+                onOpenParcelStatus = onOpenParcelStatusSheet,
             )
         val shellBody: @Composable () -> Unit = {
             ShellBodyWithOverlayInsets(
@@ -456,9 +466,10 @@ internal fun RootMainChromeShellHost(
         CompositionLocalProvider(
             LocalShellTopOverlayInsetReporter provides onSetShellTopOverlayInsetDp,
             LocalShellTopLeadingClearanceReporter provides onSetShellTopLeadingClearance,
+            LocalShellTopCenterClearanceReporter provides onSetShellTopCenterClearance,
             LocalShellSubscreenHeaderController provides if (hostMoreHeaderInShell) subscreenHeaderController else null,
             LocalMoreSubscreenHeaderHost provides moreSubscreenHeaderHost,
-            LocalShellCompactHeightPolicy provides compactPolicy,
+            LocalShellCompactHeightPolicy provides effectiveCompactPolicy,
             LocalRenderedNavChromeMode provides renderedNavChromeMode,
         ) {
             LinkpointNavChromeShell(
@@ -511,6 +522,7 @@ internal fun RootMainTopOverlayHost(
     zenMode: Boolean,
     shellTopOverlayInsetDp: Dp,
     shellTopLeadingClearance: ShellTopLeadingClearance = ShellTopLeadingClearance.Zero,
+    shellTopCenterClearance: ShellTopCenterClearance = ShellTopCenterClearance.Zero,
     dismissedRestartId: String? = null,
     onDismissRestartId: ((String) -> Unit)? = null,
     onOpenOptions: (() -> Unit)? = null,
@@ -587,6 +599,7 @@ internal fun RootMainTopOverlayHost(
             privacyShield = privacyShield,
             topChromeInsetDp = if (!zenMode) shellTopOverlayInsetDp else 0.dp,
             topLeadingClearance = if (!zenMode) shellTopLeadingClearance else ShellTopLeadingClearance.Zero,
+            topCenterClearance = if (!zenMode) shellTopCenterClearance else ShellTopCenterClearance.Zero,
             maxHeightDp = resolveTopOverlayMaxHeightDp(
                 windowWidthDp = windowWidthDp,
                 windowHeightDp = windowHeightDp,
@@ -602,17 +615,53 @@ internal fun RootMainTopOverlayHost(
 @Composable
 internal fun RootMainGlobalModalOverlays(
     host: ViewerHost,
+    snack: SnackbarHostState,
     isInPictureInPictureMode: Boolean,
     destination: NavDestination,
     showAppearanceSheet: Boolean,
     showBalanceDialog: Boolean,
+    showParcelStatusSheet: Boolean,
+    parcelStatus: ParcelStatusSnapshot,
     abuseReportTarget: ViewerHost.AbuseReportTarget?,
     inventoryShareTarget: ViewerHost.InventoryShareTarget?,
     onDismissAppearanceSheet: () -> Unit,
     onDismissBalanceDialog: () -> Unit,
+    onDismissParcelStatusSheet: () -> Unit,
     onSelectDestination: (NavDestination) -> Unit,
     onOpenSettingsDestination: (String?, Boolean) -> Unit,
 ) {
+    val clipboard = LocalClipboard.current
+    val overlayContext = LocalContext.current
+    val overlayScope = rememberCoroutineScope()
+    if (!isInPictureInPictureMode && showParcelStatusSheet) {
+        ParcelStatusQuickSheet(
+            snapshot = parcelStatus,
+            onDismiss = onDismissParcelStatusSheet,
+            onAboutLand = {
+                onDismissParcelStatusSheet()
+                onSelectDestination(NavDestination.PARCEL)
+            },
+            onCopySlurl = { slurl ->
+                onDismissParcelStatusSheet()
+                val _ = overlayScope.launch {
+                    clipboard.setClipEntry(ClipData.newPlainText("SLurl", slurl).toClipEntry())
+                    val _ = snack.showSnackbar(overlayContext.getString(R.string.world_places_slurl_copied))
+                }
+            },
+            onAddLandmark = {
+                onDismissParcelStatusSheet()
+                val createdId = runCatching { host.session.createLandmarkHere() }.getOrNull()
+                val message = if (createdId != null) {
+                    overlayContext.getString(R.string.parcel_action_landmark_saved)
+                } else {
+                    overlayContext.getString(R.string.parcel_action_landmark_failed)
+                }
+                val _ = overlayScope.launch {
+                    val _ = snack.showSnackbar(message)
+                }
+            },
+        )
+    }
     if (!isInPictureInPictureMode && showAppearanceSheet) {
         AppearanceBottomSheet(host = host, onDismiss = onDismissAppearanceSheet)
     }

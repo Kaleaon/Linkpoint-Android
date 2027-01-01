@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -24,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
@@ -40,10 +42,15 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.isSpecified
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
+import app.linkpoint.viewer.theme.ScreenHeaderStyle
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.shouldStackCardActionRows
@@ -151,18 +158,16 @@ private fun AdaptiveInlineActionButton(action: AdaptiveActionItem) {
     }
     val cs = MaterialTheme.colorScheme
     val stateTokens = rememberThemedControlStateTokens()
-    val resolvedTint = action.iconTint ?: when {
+    val explicitTint = action.iconTint ?: when {
         !action.enabled -> if (action.destructive) {
             stateTokens.destructiveDisabledContentColor
         } else {
-            stateTokens.iconButtonDisabledContentColor
+            null
         }
 
         action.destructive -> cs.error
 
-        action.selected == true -> cs.primary
-
-        else -> LocalContentColor.current
+        else -> null
     }
     ThemedIconButton(
         onClick = action.onClick,
@@ -188,7 +193,7 @@ private fun AdaptiveInlineActionButton(action: AdaptiveActionItem) {
             Icon(
                 imageVector = action.icon,
                 contentDescription = action.label,
-                tint = resolvedTint,
+                tint = explicitTint ?: LocalContentColor.current,
             )
         } else {
             Text(
@@ -296,12 +301,50 @@ fun AdaptiveHeaderActionBar(
     overflowButtonTestTag: String? = null,
     overflowMenuTestTag: String? = null,
     alwaysOverflowActions: (@Composable ColumnScope.(dismiss: () -> Unit) -> Unit)? = null,
+    applyHeaderChrome: Boolean = false,
+    headerStyleOverride: ScreenHeaderStyle? = null,
+    showHeaderContainerBackground: Boolean = applyHeaderChrome,
+    showHeaderDivider: Boolean = applyHeaderChrome,
+    showHeaderDecorators: Boolean = applyHeaderChrome,
+    dividerTestTag: String? = null,
+    editorialDividerTestTag: String? = null,
 ) {
     var internalExpanded by remember { mutableStateOf(false) }
     val expanded = overflowExpanded ?: internalExpanded
     val setExpanded: (Boolean) -> Unit = onOverflowExpandedChange ?: { internalExpanded = it }
 
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+    val look = LocalLinkpointLook.current
+    val resolvedHeaderStyle = if (applyHeaderChrome || headerStyleOverride != null) {
+        headerStyleOverride ?: LookResolver.resolveScreenHeaderStyle(
+            layout = LocalLinkpointLayout.current,
+            colorScheme = MaterialTheme.colorScheme,
+            typography = MaterialTheme.typography,
+            accentColor = MaterialTheme.colorScheme.primary,
+            extra = LocalLinkpoint.current,
+            highContrast = look.highContrast,
+        )
+    } else {
+        null
+    }
+
+    val containerModifier = modifier
+        .fillMaxWidth()
+        .then(
+            if (resolvedHeaderStyle != null && showHeaderContainerBackground) {
+                Modifier.background(resolvedHeaderStyle.containerColor)
+            } else {
+                Modifier
+            },
+        )
+        .then(
+            if (resolvedHeaderStyle != null && showHeaderDecorators && resolvedHeaderStyle.useRaisedBevel) {
+                Modifier.retroBevelChrome(look = look, polarity = RetroBevelPolarity.RAISED)
+            } else {
+                Modifier
+            },
+        )
+
+    BoxWithConstraints(modifier = containerModifier) {
         val isCompact = isCompactActionBarSpace(
             maxWidth = maxWidth,
             fontScale = currentEffectiveFontScale(),
@@ -311,72 +354,98 @@ fun AdaptiveHeaderActionBar(
         val inlineSecondary = if (isCompact) emptyList() else secondaryActions
         val showOverflowTrigger = collapsedSecondary.isNotEmpty() || alwaysOverflowActions != null
 
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(contentPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
-        ) {
-            leadingAction?.invoke()
+        val renderActionRow: @Composable () -> Unit = {
             Row(
-                modifier = Modifier.weight(1f),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(contentPadding),
                 verticalAlignment = Alignment.CenterVertically,
-                content = title,
-            )
-            if (primaryAction != null) {
-                if (isCompact && compactPrimaryActionContent != null) {
-                    compactPrimaryActionContent()
-                } else {
-                    AdaptiveInlineActionButton(primaryAction)
-                }
-            }
-            for (action in inlineSecondary) {
-                AdaptiveInlineActionButton(action)
-            }
-            if (showOverflowTrigger) {
-                Box {
-                    ThemedIconButton(
-                        onClick = { setExpanded(true) },
-                        modifier = Modifier
-                            .defaultMinSize(
-                                minWidth = AdaptiveActionBarDefaults.MIN_TOUCH_TARGET,
-                                minHeight = AdaptiveActionBarDefaults.MIN_TOUCH_TARGET,
-                            )
-                            .minimumInteractiveComponentSize()
-                            .then(
-                                if (overflowButtonTestTag != null) {
-                                    Modifier.testTag(overflowButtonTestTag)
-                                } else {
-                                    Modifier
-                                },
-                            ),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.MoreVertical,
-                            contentDescription = overflowContentDescription,
-                        )
+                horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
+            ) {
+                leadingAction?.invoke()
+                Row(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    content = title,
+                )
+                if (primaryAction != null) {
+                    if (isCompact && compactPrimaryActionContent != null) {
+                        compactPrimaryActionContent()
+                    } else {
+                        AdaptiveInlineActionButton(primaryAction)
                     }
-                    ThemedDropdownMenu(
-                        expanded = expanded,
-                        onDismissRequest = { setExpanded(false) },
-                        modifier = if (overflowMenuTestTag != null) {
-                            Modifier.testTag(overflowMenuTestTag)
-                        } else {
-                            Modifier
-                        },
-                    ) {
-                        for (action in collapsedSecondary) {
-                            AdaptiveOverflowMenuItem(
-                                action = action,
-                                onDismiss = { setExpanded(false) },
+                }
+                for (action in inlineSecondary) {
+                    AdaptiveInlineActionButton(action)
+                }
+                if (showOverflowTrigger) {
+                    Box {
+                        ThemedIconButton(
+                            onClick = { setExpanded(true) },
+                            modifier = Modifier
+                                .defaultMinSize(
+                                    minWidth = AdaptiveActionBarDefaults.MIN_TOUCH_TARGET,
+                                    minHeight = AdaptiveActionBarDefaults.MIN_TOUCH_TARGET,
+                                )
+                                .minimumInteractiveComponentSize()
+                                .then(
+                                    if (overflowButtonTestTag != null) {
+                                        Modifier.testTag(overflowButtonTestTag)
+                                    } else {
+                                        Modifier
+                                    },
+                                ),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.MoreVertical,
+                                contentDescription = overflowContentDescription,
                             )
                         }
-                        alwaysOverflowActions?.invoke(this) { setExpanded(false) }
+                        ThemedDropdownMenu(
+                            expanded = expanded,
+                            onDismissRequest = { setExpanded(false) },
+                            modifier = if (overflowMenuTestTag != null) {
+                                Modifier.testTag(overflowMenuTestTag)
+                            } else {
+                                Modifier
+                            },
+                        ) {
+                            for (action in collapsedSecondary) {
+                                AdaptiveOverflowMenuItem(
+                                    action = action,
+                                    onDismiss = { setExpanded(false) },
+                                )
+                            }
+                            alwaysOverflowActions?.invoke(this) { setExpanded(false) }
+                        }
                     }
                 }
+                trailingPinnedAction?.invoke()
             }
-            trailingPinnedAction?.invoke()
+        }
+
+        if (resolvedHeaderStyle != null) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                if (showHeaderDecorators && resolvedHeaderStyle.showTopRule) {
+                    ThemedScreenHeaderTopRule(style = resolvedHeaderStyle)
+                }
+                if (showHeaderContainerBackground) {
+                    CompositionLocalProvider(LocalContentColor provides resolvedHeaderStyle.contentColor) {
+                        renderActionRow()
+                    }
+                } else {
+                    renderActionRow()
+                }
+                if (showHeaderDivider) {
+                    ThemedScreenHeaderDivider(
+                        style = resolvedHeaderStyle,
+                        dividerTestTag = dividerTestTag,
+                        editorialDividerTestTag = editorialDividerTestTag,
+                    )
+                }
+            }
+        } else {
+            renderActionRow()
         }
     }
 }
@@ -974,26 +1043,38 @@ fun AdaptiveActionButtonGroup(
     verticalAlignment: Alignment.Vertical = Alignment.CenterVertically,
     content: @Composable (itemModifier: Modifier) -> Unit,
 ) {
-    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+    val currentContent = rememberUpdatedState(content)
+    val focusController = remember { MovableFocusController(null) }
+    val movableContent = remember {
+        movableContentOf<Modifier> { itemModifier ->
+            currentContent.value(itemModifier)
+        }
+    }
+    BoxWithConstraints(
+        modifier = modifier
+            .fillMaxWidth()
+            .movableFocusPreserving(focusController),
+    ) {
         val isCompact = isCompactActionBarSpace(
             maxWidth = maxWidth,
             fontScale = currentEffectiveFontScale(),
             compactWidthThreshold = compactWidthThreshold,
         )
+        focusController.onTransitionKey(isCompact)
         if (!isCompact) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(horizontalSpacing),
                 verticalAlignment = verticalAlignment,
             ) {
-                content(Modifier.weight(1f))
+                movableContent(Modifier.weight(1f))
             }
         } else {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(verticalSpacing),
             ) {
-                content(Modifier.fillMaxWidth())
+                movableContent(Modifier.fillMaxWidth())
             }
         }
     }
@@ -1002,19 +1083,38 @@ fun AdaptiveActionButtonGroup(
 /**
  * Pure predicate determining when a key-value detail row should stack its label above its value
  * rather than splitting horizontal width into side-by-side columns.
+ *
+ * Stacks when `effectiveFontScale >= stackFontScaleThreshold` (`1.5f` by default) or when both
+ * [availableWidth] and [stackWidthThreshold] are specified, [stackWidthThreshold] is positive,
+ * and `availableWidth < stackWidthThreshold`.
  */
 fun shouldStackAdaptiveKeyValueRow(
     effectiveFontScale: Float,
     stackFontScaleThreshold: Float = 1.5f,
+    availableWidth: Dp? = null,
+    stackWidthThreshold: Dp? = null,
 ): Boolean {
     val safeScale = if (effectiveFontScale.isFinite()) effectiveFontScale.coerceAtLeast(0f) else 1.0f
-    return safeScale >= stackFontScaleThreshold
+    if (safeScale >= stackFontScaleThreshold) return true
+    if (
+        availableWidth != null &&
+        stackWidthThreshold != null &&
+        availableWidth.isSpecified &&
+        stackWidthThreshold.isSpecified &&
+        stackWidthThreshold > 0.dp &&
+        availableWidth < stackWidthThreshold
+    ) {
+        return true
+    }
+    return false
 }
 
 /**
  * Shared adaptive key-value row that pairs [label] and [value] side-by-side at standard font
- * scales and stacks [label] above [value] when `currentEffectiveFontScale() >= stackFontScaleThreshold`
- * (`1.5f` by default) so labels and values never suffer mid-word wrapping or collapse.
+ * scales and widths, and stacks [label] above [value] when
+ * `currentEffectiveFontScale() >= stackFontScaleThreshold` (`1.5f` by default) or when
+ * [stackWidthThreshold] is provided and the measured container width is narrower than
+ * [stackWidthThreshold], so labels and values never suffer mid-word wrapping or collapse.
  */
 @Composable
 fun ThemedAdaptiveKeyValueRow(
@@ -1027,14 +1127,64 @@ fun ThemedAdaptiveKeyValueRow(
     verticalSpacing: Dp = LocalLinkpointLook.current.densityTokens.microSpacing,
     rowVerticalAlignment: Alignment.Vertical = Alignment.Top,
     stackFontScaleThreshold: Float = 1.5f,
+    stackWidthThreshold: Dp? = null,
 ) {
-    val stacked = shouldStackAdaptiveKeyValueRow(
-        effectiveFontScale = currentEffectiveFontScale(),
-        stackFontScaleThreshold = stackFontScaleThreshold,
-    )
+    val effectiveFontScale = currentEffectiveFontScale()
+    val useWidthThreshold = stackWidthThreshold != null && stackWidthThreshold.isSpecified && stackWidthThreshold > 0.dp
+    if (useWidthThreshold) {
+        BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+            val stacked = shouldStackAdaptiveKeyValueRow(
+                effectiveFontScale = effectiveFontScale,
+                stackFontScaleThreshold = stackFontScaleThreshold,
+                availableWidth = maxWidth,
+                stackWidthThreshold = stackWidthThreshold,
+            )
+            AdaptiveKeyValueRowContent(
+                stacked = stacked,
+                label = label,
+                value = value,
+                modifier = Modifier.fillMaxWidth(),
+                labelWeight = labelWeight,
+                valueWeight = valueWeight,
+                horizontalArrangement = horizontalArrangement,
+                verticalSpacing = verticalSpacing,
+                rowVerticalAlignment = rowVerticalAlignment,
+            )
+        }
+    } else {
+        val stacked = shouldStackAdaptiveKeyValueRow(
+            effectiveFontScale = effectiveFontScale,
+            stackFontScaleThreshold = stackFontScaleThreshold,
+        )
+        AdaptiveKeyValueRowContent(
+            stacked = stacked,
+            label = label,
+            value = value,
+            modifier = modifier.fillMaxWidth(),
+            labelWeight = labelWeight,
+            valueWeight = valueWeight,
+            horizontalArrangement = horizontalArrangement,
+            verticalSpacing = verticalSpacing,
+            rowVerticalAlignment = rowVerticalAlignment,
+        )
+    }
+}
+
+@Composable
+private fun AdaptiveKeyValueRowContent(
+    stacked: Boolean,
+    label: @Composable (Modifier) -> Unit,
+    value: @Composable (Modifier) -> Unit,
+    modifier: Modifier,
+    labelWeight: Float?,
+    valueWeight: Float,
+    horizontalArrangement: Arrangement.Horizontal,
+    verticalSpacing: Dp,
+    rowVerticalAlignment: Alignment.Vertical,
+) {
     if (stacked) {
         Column(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier,
             verticalArrangement = Arrangement.spacedBy(verticalSpacing),
         ) {
             label(Modifier.fillMaxWidth())
@@ -1042,7 +1192,7 @@ fun ThemedAdaptiveKeyValueRow(
         }
     } else {
         Row(
-            modifier = modifier.fillMaxWidth(),
+            modifier = modifier,
             horizontalArrangement = horizontalArrangement,
             verticalAlignment = rowVerticalAlignment,
         ) {

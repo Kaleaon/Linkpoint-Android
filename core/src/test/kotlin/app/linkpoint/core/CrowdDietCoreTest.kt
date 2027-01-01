@@ -23,6 +23,7 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SimObject
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
@@ -517,6 +518,7 @@ class CrowdDietCoreTest {
                             seedCapability = "https://sim.test/seed",
                         ),
                     )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
                     val _ = session.capabilities.awaitState(what = "SSA and AISv3 caps") {
                         it["InventoryAPIv3"] != null && it["UpdateAvatarAppearance"] != null
                     }
@@ -723,6 +725,7 @@ class CrowdDietCoreTest {
                             seedCapability = "https://sim.test/seed",
                         ),
                     )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
                     val _ = session.capabilities.awaitState(what = "AISv3 and fetch caps") {
                         it["InventoryAPIv3"] != null && it["FetchInventoryDescendents2"] != null
                     }
@@ -894,6 +897,7 @@ class CrowdDietCoreTest {
                             seedCapability = "https://sim.test/seed",
                         ),
                     )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
                     val _ = session.capabilities.awaitState(what = "AISv3 cap") { it["InventoryAPIv3"] != null }
 
                     setInventory(
@@ -1037,6 +1041,7 @@ class CrowdDietCoreTest {
                             seedCapability = "https://sim.test/seed",
                         ),
                     )
+                    val _ = session.state.awaitState(what = "CONNECTED") { it == ConnectionState.CONNECTED }
                     val _ = session.capabilities.awaitState(what = "UpdateAvatarAppearance cap") {
                         it["UpdateAvatarAppearance"] != null
                     }
@@ -1231,8 +1236,14 @@ class CrowdDietCoreTest {
             withSessionScope { scope ->
                 val session = createTestViewerSession(stubHttp(), scope)
                 val notices = CopyOnWriteArrayList<ViewerNotice>()
-                val noticeJob = scope.launch {
-                    session.notices.collect { notices += it }
+                val capNoticeReceived = CompletableDeferred<ViewerNotice.Error>()
+                val noticeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    session.notices.collect { notice ->
+                        notices += notice
+                        if (notice is ViewerNotice.Error && notice.typedReason is SessionNoticeReason.AttachmentLimitReached) {
+                            val _ = capNoticeReceived.complete(notice)
+                        }
+                    }
                 }
                 try {
                     session.connect(
@@ -1362,6 +1373,7 @@ class CrowdDietCoreTest {
                     assertTrue("Admitted item should be linked in COF", admittedItemId in cofTargets)
                     assertFalse("Skipped item must not write a phantom COF link", skippedTargetId in cofTargets)
 
+                    val _ = withTimeout(3_000L) { capNoticeReceived.await() }
                     val capNotices = notices.filterIsInstance<ViewerNotice.Error>()
                         .filter { it.typedReason is SessionNoticeReason.AttachmentLimitReached }
                     assertEquals(1, capNotices.size)
@@ -1388,8 +1400,14 @@ class CrowdDietCoreTest {
             withSessionScope { scope ->
                 val session = createTestViewerSession(stubHttp(), scope)
                 val notices = CopyOnWriteArrayList<ViewerNotice>()
-                val noticeJob = scope.launch {
-                    session.notices.collect { notices += it }
+                val capNoticeReceived = CompletableDeferred<ViewerNotice.Error>()
+                val noticeJob = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                    session.notices.collect { notice ->
+                        notices += notice
+                        if (notice is ViewerNotice.Error && notice.typedReason is SessionNoticeReason.AttachmentLimitReached) {
+                            val _ = capNoticeReceived.complete(notice)
+                        }
+                    }
                 }
                 try {
                     session.connect(
@@ -1503,6 +1521,7 @@ class CrowdDietCoreTest {
                         session.inventory.value.items[cofId].orEmpty().isEmpty(),
                     )
 
+                    val _ = withTimeout(3_000L) { capNoticeReceived.await() }
                     val capNotices = notices.filterIsInstance<ViewerNotice.Error>()
                         .filter { it.typedReason is SessionNoticeReason.AttachmentLimitReached }
                     assertEquals(1, capNotices.size)

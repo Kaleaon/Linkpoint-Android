@@ -14,7 +14,6 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -223,7 +222,7 @@ fun resolveTabletModalBounds(
  * - In [DevicePostureKind.FLAT] posture (or when hinge bounds do not divide the container into two
  *   usable panes), preserves the unconstrained layout verbatim.
  *
- * Uses [movableContentOf] so child scroll state, focus, and unsaved form inputs survive live
+ * Uses [rememberMovableSlot] so child scroll state, focus, and unsaved form inputs survive live
  * transitions between flat, book, and tabletop postures and tabletop keyboard open/close toggles.
  */
 @Composable
@@ -252,19 +251,26 @@ fun HingeSafeModalFrame(
             }
         }
         Box(
-            modifier = modifier
+            modifier = Modifier
                 .then(
-                    if (effectiveMetrics.isConstrained || fillWindowWhenUnconstrained) {
+                    if (effectiveMetrics.isConstrained) {
                         Modifier.fillMaxSize()
+                    } else if (fillWindowWhenUnconstrained) {
+                        modifier.fillMaxSize()
                     } else {
-                        Modifier
+                        modifier
                     },
                 )
                 .then(paneTestTag?.let { Modifier.testTag(it) } ?: Modifier),
             contentAlignment = paneContentAlignment,
         ) {
             CompositionLocalProvider(LocalHingeSafeModalPaneMetrics provides effectiveMetrics) {
-                content(effectiveMetrics)
+                Box(
+                    modifier = if (effectiveMetrics.isConstrained) modifier else Modifier,
+                    contentAlignment = paneContentAlignment,
+                ) {
+                    content(effectiveMetrics)
+                }
             }
         }
         return
@@ -285,36 +291,42 @@ fun HingeSafeModalFrame(
     val currentFillWindowWhenUnconstrained by rememberUpdatedState(fillWindowWhenUnconstrained)
     val currentPaneTestTag by rememberUpdatedState(paneTestTag)
     val currentOnScrimClick by rememberUpdatedState(onScrimClick)
+    val currentModifier by rememberUpdatedState(modifier)
 
-    val stablePaneContent = remember {
-        movableContentOf<HingeSafeModalPaneMetrics> { activeMetrics ->
-            CompositionLocalProvider(LocalHingeSafeModalPaneMetrics provides activeMetrics) {
+    val stablePaneContent = rememberMovableSlot<HingeSafeModalPaneMetrics>(
+        transitionKey = Pair(resolvedMetrics.isConstrained, fillWindowWhenUnconstrained),
+    ) { activeMetrics, focusModifier ->
+        CompositionLocalProvider(LocalHingeSafeModalPaneMetrics provides activeMetrics) {
+            Box(
+                modifier = focusModifier
+                    .then(
+                        if (activeMetrics.isConstrained || currentFillWindowWhenUnconstrained) {
+                            Modifier.fillMaxSize()
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .then(
+                        if (activeMetrics.isConstrained && activeMetrics.hasConsumedInsets) {
+                            Modifier.consumeWindowInsets(
+                                WindowInsets(
+                                    left = activeMetrics.consumedLeftInsetPx,
+                                    top = activeMetrics.consumedTopInsetPx,
+                                    right = activeMetrics.consumedRightInsetPx,
+                                    bottom = activeMetrics.consumedBottomInsetPx,
+                                ),
+                            )
+                        } else {
+                            Modifier
+                        },
+                    )
+                    .then(
+                        currentPaneTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                    ),
+                contentAlignment = currentAlignment,
+            ) {
                 Box(
-                    modifier = Modifier
-                        .then(
-                            if (activeMetrics.isConstrained || currentFillWindowWhenUnconstrained) {
-                                Modifier.fillMaxSize()
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .then(
-                            if (activeMetrics.isConstrained && activeMetrics.hasConsumedInsets) {
-                                Modifier.consumeWindowInsets(
-                                    WindowInsets(
-                                        left = activeMetrics.consumedLeftInsetPx,
-                                        top = activeMetrics.consumedTopInsetPx,
-                                        right = activeMetrics.consumedRightInsetPx,
-                                        bottom = activeMetrics.consumedBottomInsetPx,
-                                    ),
-                                )
-                            } else {
-                                Modifier
-                            },
-                        )
-                        .then(
-                            currentPaneTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                        ),
+                    modifier = if (activeMetrics.isConstrained) currentModifier else Modifier,
                     contentAlignment = currentAlignment,
                 ) {
                     currentContent(activeMetrics)
@@ -337,7 +349,7 @@ fun HingeSafeModalFrame(
     if (!resolvedMetrics.isConstrained) {
         if (!fillWindowWhenUnconstrained) {
             Box(
-                modifier = modifier,
+                modifier = modifier.then(measureHostContainerModifier),
                 contentAlignment = paneContentAlignment,
             ) {
                 stablePaneContent(resolvedMetrics)
@@ -368,7 +380,7 @@ fun HingeSafeModalFrame(
 
     val safePanePx = resolvedMetrics.safePanePx
     Box(
-        modifier = modifier
+        modifier = Modifier
             .fillMaxSize()
             .then(measureHostContainerModifier),
     ) {
@@ -392,8 +404,13 @@ fun HingeSafeModalFrame(
             } else {
                 (safePanePx.leftPx + safePanePx.widthPx).roundToInt().coerceAtLeast(0)
             }
-            val paneLeft = safePanePx.leftPx.roundToInt().coerceIn(0, maxW)
-            val paneWidth = safePanePx.widthPx.roundToInt().coerceIn(0, (maxW - paneLeft).coerceAtLeast(0))
+            val rawPaneLeft = safePanePx.leftPx.roundToInt().coerceIn(0, maxW)
+            val rawPaneWidth = safePanePx.widthPx.roundToInt().coerceIn(0, (maxW - rawPaneLeft).coerceAtLeast(0))
+            val (paneLeft, paneWidth) = if (rawPaneWidth == 0 && maxW > 0) {
+                0 to maxW
+            } else {
+                rawPaneLeft to rawPaneWidth
+            }
             if (constraints.hasBoundedHeight) {
                 val maxH = constraints.maxHeight
                 val paneTop = safePanePx.topPx.roundToInt().coerceIn(0, maxH)

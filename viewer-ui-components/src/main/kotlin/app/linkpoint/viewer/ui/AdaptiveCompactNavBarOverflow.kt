@@ -210,14 +210,19 @@ fun computeCompactNavBarSlotTextBudgetDp(
     leadingReservedWidthDp: Dp = 0.dp,
     inlineIconReservedWidthDp: Dp = 0.dp,
     inlineBadgeReservedWidthDp: Dp = 0.dp,
+    trailingReservedWidthDp: Dp = 0.dp,
 ): Dp {
     if (itemCount <= 0 || availableWidthDp <= 0.dp) return 0.dp
     val reservedLeadingDp = leadingReservedWidthDp.coerceAtLeast(0.dp)
-    val interItemGapCount = if (reservedLeadingDp > 0.dp) itemCount else (itemCount - 1)
+    val reservedTrailingDp = trailingReservedWidthDp.coerceAtLeast(0.dp)
+    val interItemGapCount = (itemCount - 1) +
+        (if (reservedLeadingDp > 0.dp) 1 else 0) +
+        (if (reservedTrailingDp > 0.dp) 1 else 0)
     val slotWidthDp = (
         availableWidthDp -
             barHorizontalPadding * 2 -
             reservedLeadingDp -
+            reservedTrailingDp -
             interTabSpacing * interItemGapCount
         ) / itemCount
     val reservedInlineDp = inlineIconReservedWidthDp.coerceAtLeast(0.dp) +

@@ -5,13 +5,15 @@ import app.linkpoint.viewer.R
 import app.linkpoint.feature.buildstudio.R as FeatureBuildStudioR
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 import app.linkpoint.feature.social.R as FeatureSocialR
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 import app.linkpoint.viewer.host.R as ViewerHostR
 import app.linkpoint.viewer.uicomponents.R as ViewerUiComponentsR
 
 /**
- * Named-resource lookup chunks 39-40: every remaining static
+ * Named-resource lookup chunks 39-41: every remaining static
  * `ViewerResourceBridge.stringResByName(...)` / `viewerStringResource(...)` name in the
- * tree that was absent from chunks 0-38. Decentralization moved these strings out of
+ * tree that was absent from chunks 0-38 (plus chunk 41 for floorplan and local-lights
+ * names that previously resolved to 0). Decentralization moved these strings out of
  * `:app` into feature/viewer module `res/` catalogs, and with
  * `android.nonTransitiveRClass=true` the app `R` class no longer carries them, so each
  * name resolves against the `R` class of the module that defines it (alias imports,
@@ -214,5 +216,166 @@ internal fun resolveStringResChunk40(name: String): Int = when (name) {
     "world_build_rez_studio_plan_warning_retry_reconcile" -> FeatureBuildStudioR.string.world_build_rez_studio_plan_warning_retry_reconcile
     "world_build_studio_notecard_load_failed" -> FeatureBuildStudioR.string.world_build_studio_notecard_load_failed
     "world_build_studio_notecard_object_id_unavailable" -> FeatureBuildStudioR.string.world_build_studio_notecard_object_id_unavailable
+    else -> 0
+}
+
+@StringRes
+internal fun resolveStringResChunk41(name: String): Int = when (name) {
+    "offline_build_outbox_conflict_overwrite" -> FeatureBuildStudioR.string.offline_build_outbox_conflict_overwrite
+    "offline_build_outbox_conflict_pause" -> FeatureBuildStudioR.string.offline_build_outbox_conflict_pause
+    "offline_build_outbox_conflict_skip" -> FeatureBuildStudioR.string.offline_build_outbox_conflict_skip
+    "settings_graphics_local_attached_lights_synced" -> R.string.settings_graphics_local_attached_lights_synced
+    "settings_graphics_local_attached_lights_title" -> R.string.settings_graphics_local_attached_lights_title
+    "settings_graphics_max_local_lights_auto" -> R.string.settings_graphics_max_local_lights_auto
+    "settings_graphics_max_local_lights_label" -> R.string.settings_graphics_max_local_lights_label
+    "settings_graphics_max_local_lights_off" -> R.string.settings_graphics_max_local_lights_off
+    "settings_graphics_max_local_lights_summary" -> R.string.settings_graphics_max_local_lights_summary
+    "settings_graphics_render_attached_lights_summary" -> R.string.settings_graphics_render_attached_lights_summary
+    "settings_graphics_render_attached_lights_title" -> R.string.settings_graphics_render_attached_lights_title
+    "social_voice_status_connected" -> FeatureSettingsR.string.social_voice_status_connected
+    "social_voice_status_connecting" -> R.string.social_voice_status_connecting
+    "social_voice_status_idle" -> FeatureSettingsR.string.social_voice_status_idle
+    "social_voice_title" -> R.string.social_voice_title
+    "system_dialog_offer_accept" -> R.string.system_dialog_offer_accept
+    "world_build_floorplan_auto_partition" -> FeatureBuildStudioR.string.world_build_floorplan_auto_partition
+    "world_build_floorplan_budget_summary" -> FeatureBuildStudioR.string.world_build_floorplan_budget_summary
+    "world_build_floorplan_canvas_cd" -> FeatureBuildStudioR.string.world_build_floorplan_canvas_cd
+    "world_build_floorplan_ceiling_slab" -> FeatureBuildStudioR.string.world_build_floorplan_ceiling_slab
+    "world_build_floorplan_clear" -> FeatureBuildStudioR.string.world_build_floorplan_clear
+    "world_build_floorplan_dimensions_summary" -> FeatureBuildStudioR.string.world_build_floorplan_dimensions_summary
+    "world_build_floorplan_editor_chip" -> FeatureBuildStudioR.string.world_build_floorplan_editor_chip
+    "world_build_floorplan_export_failed" -> FeatureBuildStudioR.string.world_build_floorplan_export_failed
+    "world_build_floorplan_export_pfs" -> FeatureBuildStudioR.string.world_build_floorplan_export_pfs
+    "world_build_floorplan_floor_slab" -> FeatureBuildStudioR.string.world_build_floorplan_floor_slab
+    "world_build_floorplan_grid_badge" -> FeatureBuildStudioR.string.world_build_floorplan_grid_badge
+    "world_build_floorplan_insert_scene" -> FeatureBuildStudioR.string.world_build_floorplan_insert_scene
+    "world_build_floorplan_new_chain" -> FeatureBuildStudioR.string.world_build_floorplan_new_chain
+    "world_build_floorplan_preflight_anchor_unavailable" -> FeatureBuildStudioR.string.world_build_floorplan_preflight_anchor_unavailable
+    "world_build_floorplan_preflight_empty" -> FeatureBuildStudioR.string.world_build_floorplan_preflight_empty
+    "world_build_floorplan_preflight_linkset_span_exceeded" -> FeatureBuildStudioR.string.world_build_floorplan_preflight_linkset_span_exceeded
+    "world_build_floorplan_preflight_not_connected" -> FeatureBuildStudioR.string.world_build_floorplan_preflight_not_connected
+    "world_build_floorplan_preflight_over_budget" -> FeatureBuildStudioR.string.world_build_floorplan_preflight_over_budget
+    "world_build_floorplan_preflight_parcel_create_denied" -> FeatureBuildStudioR.string.world_build_floorplan_preflight_parcel_create_denied
+    "world_build_floorplan_preflight_parcel_unavailable" -> FeatureBuildStudioR.string.world_build_floorplan_preflight_parcel_unavailable
+    "world_build_floorplan_preflight_ready" -> FeatureBuildStudioR.string.world_build_floorplan_preflight_ready
+    "world_build_floorplan_preflight_rlva_rez_restricted" -> FeatureBuildStudioR.string.world_build_floorplan_preflight_rlva_rez_restricted
+    "world_build_floorplan_preset_room" -> FeatureBuildStudioR.string.world_build_floorplan_preset_room
+    "world_build_floorplan_queue_outbox" -> FeatureBuildStudioR.string.world_build_floorplan_queue_outbox
+    "world_build_floorplan_redo" -> FeatureBuildStudioR.string.world_build_floorplan_redo
+    "world_build_floorplan_reset_view" -> FeatureBuildStudioR.string.world_build_floorplan_reset_view
+    "world_build_floorplan_rez_plan" -> FeatureBuildStudioR.string.world_build_floorplan_rez_plan
+    "world_build_floorplan_rlva_blocked" -> FeatureBuildStudioR.string.world_build_floorplan_rlva_blocked
+    "world_build_floorplan_subtitle" -> FeatureBuildStudioR.string.world_build_floorplan_subtitle
+    "world_build_floorplan_title" -> FeatureBuildStudioR.string.world_build_floorplan_title
+    "world_build_floorplan_tool_door" -> FeatureBuildStudioR.string.world_build_floorplan_tool_door
+    "world_build_floorplan_tool_erase" -> FeatureBuildStudioR.string.world_build_floorplan_tool_erase
+    "world_build_floorplan_tool_pan" -> FeatureBuildStudioR.string.world_build_floorplan_tool_pan
+    "world_build_floorplan_tool_wall" -> FeatureBuildStudioR.string.world_build_floorplan_tool_wall
+    "world_build_floorplan_tool_window" -> FeatureBuildStudioR.string.world_build_floorplan_tool_window
+    "world_build_floorplan_undo" -> FeatureBuildStudioR.string.world_build_floorplan_undo
+    "world_build_floorplan_wall_height" -> FeatureBuildStudioR.string.world_build_floorplan_wall_height
+    "world_build_floorplan_wall_thickness" -> FeatureBuildStudioR.string.world_build_floorplan_wall_thickness
+    else -> 0
+}
+
+@StringRes
+internal fun resolveStringResChunk42(name: String): Int = when (name) {
+    "guest_handoff_privacy_shield_locked_snackbar" -> R.string.guest_handoff_privacy_shield_locked_snackbar
+    "guest_handoff_topbar_pill_cd" -> R.string.guest_handoff_topbar_pill_cd
+    "guest_handoff_topbar_pill_label" -> R.string.guest_handoff_topbar_pill_label
+    "guest_handoff_topbar_state_locked" -> R.string.guest_handoff_topbar_state_locked
+    "guest_handoff_topbar_unlock_action" -> R.string.guest_handoff_topbar_unlock_action
+    "guest_handoff_unavailable_notice" -> R.string.guest_handoff_unavailable_notice
+    "guest_handoff_unlock_cancelled" -> R.string.guest_handoff_unlock_cancelled
+    "guest_handoff_unlock_failed" -> R.string.guest_handoff_unlock_failed
+    "guest_handoff_unlock_prompt_subtitle" -> R.string.guest_handoff_unlock_prompt_subtitle
+    "guest_handoff_unlock_prompt_title" -> R.string.guest_handoff_unlock_prompt_title
+    "notif_payload_body_experience_perm_default" -> R.string.notif_payload_body_experience_perm_default
+    "notif_payload_body_missed_group_voice_call" -> R.string.notif_payload_body_missed_group_voice_call
+    "notif_payload_body_missed_voice_call_from" -> R.string.notif_payload_body_missed_voice_call_from
+    "notif_payload_body_offer_calling_card_default" -> R.string.notif_payload_body_offer_calling_card_default
+    "notif_payload_body_offer_friend_default" -> R.string.notif_payload_body_offer_friend_default
+    "notif_payload_body_offer_invited_by" -> R.string.notif_payload_body_offer_invited_by
+    "notif_payload_body_offer_invited_by_fee" -> R.string.notif_payload_body_offer_invited_by_fee
+    "notif_payload_body_offer_invited_by_message" -> R.string.notif_payload_body_offer_invited_by_message
+    "notif_payload_body_offer_lure_default" -> R.string.notif_payload_body_offer_lure_default
+    "notif_payload_body_offer_teleport_request_default" -> R.string.notif_payload_body_offer_teleport_request_default
+    "notif_payload_body_region_restart_countdown" -> R.string.notif_payload_body_region_restart_countdown
+    "notif_payload_body_region_restart_generic" -> R.string.notif_payload_body_region_restart_generic
+    "notif_payload_body_region_restart_named" -> R.string.notif_payload_body_region_restart_named
+    "notif_payload_body_region_restart_named_countdown" -> R.string.notif_payload_body_region_restart_named_countdown
+    "notif_payload_body_script_dialog_default" -> R.string.notif_payload_body_script_dialog_default
+    "notif_payload_body_script_perm_debit" -> R.string.notif_payload_body_script_perm_debit
+    "notif_payload_body_script_perm_elevated" -> R.string.notif_payload_body_script_perm_elevated
+    "notif_payload_body_script_perm_requests" -> R.string.notif_payload_body_script_perm_requests
+    "notif_payload_fallback_conference" -> R.string.notif_payload_fallback_conference
+    "notif_payload_fallback_scripted_object" -> R.string.notif_payload_fallback_scripted_object
+    "notif_payload_fallback_unknown" -> R.string.notif_payload_fallback_unknown
+    "notif_payload_subtitle_group_notice_from" -> R.string.notif_payload_subtitle_group_notice_from
+    "notif_payload_subtitle_group_notice_group_from" -> R.string.notif_payload_subtitle_group_notice_group_from
+    "notif_payload_subtitle_missed_group_voice_call" -> R.string.notif_payload_subtitle_missed_group_voice_call
+    "notif_payload_subtitle_missed_group_voice_call_caller" -> R.string.notif_payload_subtitle_missed_group_voice_call_caller
+    "notif_payload_subtitle_missed_voice_call" -> R.string.notif_payload_subtitle_missed_voice_call
+    "notif_payload_subtitle_object_by_owner" -> R.string.notif_payload_subtitle_object_by_owner
+    "notif_payload_subtitle_object_owner" -> R.string.notif_payload_subtitle_object_owner
+    "notif_payload_subtitle_owner" -> R.string.notif_payload_subtitle_owner
+    "notif_payload_subtitle_owner_object" -> R.string.notif_payload_subtitle_owner_object
+    "notif_payload_title_group_notice" -> R.string.notif_payload_title_group_notice
+    "notif_payload_title_object_alert" -> R.string.notif_payload_title_object_alert
+    "notif_payload_title_offer_calling_card" -> R.string.notif_payload_title_offer_calling_card
+    "notif_payload_title_offer_conference_invitation" -> R.string.notif_payload_title_offer_conference_invitation
+    "notif_payload_title_offer_friend" -> R.string.notif_payload_title_offer_friend
+    "notif_payload_title_offer_group_invitation" -> R.string.notif_payload_title_offer_group_invitation
+    "notif_payload_title_offer_inventory" -> R.string.notif_payload_title_offer_inventory
+    "notif_payload_title_offer_lure" -> R.string.notif_payload_title_offer_lure
+    "notif_payload_title_offer_object_inventory" -> R.string.notif_payload_title_offer_object_inventory
+    "notif_payload_title_offer_teleport_request" -> R.string.notif_payload_title_offer_teleport_request
+    "notif_payload_title_script_dialog" -> R.string.notif_payload_title_script_dialog
+    "notif_payload_title_script_perm_debit" -> R.string.notif_payload_title_script_perm_debit
+    "notif_payload_title_script_perm_elevated" -> R.string.notif_payload_title_script_perm_elevated
+    "notif_payload_title_script_perm_standard" -> R.string.notif_payload_title_script_perm_standard
+    "notif_payload_title_simulator_alert" -> R.string.notif_payload_title_simulator_alert
+    "notif_payload_title_voice_call" -> R.string.notif_payload_title_voice_call
+    "notif_payload_title_web_link" -> R.string.notif_payload_title_web_link
+    "notif_resolution_accepted" -> R.string.notif_resolution_accepted
+    "notif_resolution_allowed" -> R.string.notif_resolution_allowed
+    "notif_resolution_blocked" -> R.string.notif_resolution_blocked
+    "notif_resolution_closed" -> R.string.notif_resolution_closed
+    "notif_resolution_declined" -> R.string.notif_resolution_declined
+    "notif_resolution_denied" -> R.string.notif_resolution_denied
+    "notif_resolution_dialog_replied" -> R.string.notif_resolution_dialog_replied
+    "notif_resolution_dialog_selected" -> R.string.notif_resolution_dialog_selected
+    "notif_resolution_dismissed" -> R.string.notif_resolution_dismissed
+    "notif_resolution_expired_left_region" -> R.string.notif_resolution_expired_left_region
+    "notif_resolution_expired_logged_out" -> R.string.notif_resolution_expired_logged_out
+    "notif_resolution_expired_previous_session" -> R.string.notif_resolution_expired_previous_session
+    "notif_resolution_expired_superseded_dialog" -> R.string.notif_resolution_expired_superseded_dialog
+    "notif_resolution_forgot" -> R.string.notif_resolution_forgot
+    "notif_resolution_granted" -> R.string.notif_resolution_granted
+    "notif_resolution_ignored" -> R.string.notif_resolution_ignored
+    "notif_resolution_joined" -> R.string.notif_resolution_joined
+    "notif_resolution_left_restarting_region" -> R.string.notif_resolution_left_restarting_region
+    "notif_resolution_opened" -> R.string.notif_resolution_opened
+    "notif_resolution_restart_cancelled" -> R.string.notif_resolution_restart_cancelled
+    "notif_resolution_restart_superseded" -> R.string.notif_resolution_restart_superseded
+    "notif_resolution_saved_to_inventory" -> R.string.notif_resolution_saved_to_inventory
+    "notif_resolution_session_disconnected" -> R.string.notif_resolution_session_disconnected
+    "pocket_mode_quick_prefs_title" -> R.string.pocket_mode_quick_prefs_title
+    "pocket_mode_resume_3d_world" -> FeatureSocialR.string.pocket_mode_resume_3d_world
+    "pocket_mode_topbar_pill_cd" -> FeatureSocialR.string.pocket_mode_topbar_pill_cd
+    "pocket_mode_topbar_pill_label" -> FeatureSocialR.string.pocket_mode_topbar_pill_label
+    "pocket_mode_topbar_state_active" -> FeatureSocialR.string.pocket_mode_topbar_state_active
+    "privacy_shield_topbar_pill_cd" -> FeatureWorldToolsR.string.privacy_shield_topbar_pill_cd
+    "privacy_shield_topbar_recording_action" -> FeatureWorldToolsR.string.privacy_shield_topbar_recording_action
+    "privacy_shield_topbar_turn_off_action" -> FeatureWorldToolsR.string.privacy_shield_topbar_turn_off_action
+    "radar_alert_young_avatar_custom_days" -> FeatureSocialR.string.radar_alert_young_avatar_custom_days
+    "radar_alert_young_avatar_days_short" -> FeatureSocialR.string.radar_alert_young_avatar_days_short
+    "radar_alert_young_avatar_decrease_cd" -> FeatureSocialR.string.radar_alert_young_avatar_decrease_cd
+    "radar_alert_young_avatar_desc" -> FeatureSocialR.string.radar_alert_young_avatar_desc
+    "radar_alert_young_avatar_increase_cd" -> FeatureSocialR.string.radar_alert_young_avatar_increase_cd
+    "radar_alert_young_avatar_threshold_label" -> FeatureSocialR.string.radar_alert_young_avatar_threshold_label
+    "radar_alert_young_avatar_title" -> FeatureSocialR.string.radar_alert_young_avatar_title
+    "service_action_mute_audio" -> R.string.service_action_mute_audio
+    "service_action_unmute_audio" -> R.string.service_action_unmute_audio
     else -> 0
 }

@@ -2,15 +2,19 @@ package app.linkpoint.viewer.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.ui.ActiveWorldTool
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.modalChromeTokens
 import app.linkpoint.viewer.ui.components.resolveChromeSurfaceFramingSpec
+import app.linkpoint.viewer.ui.components.resolveDockedSheetFrameSurfaceColors
 import app.linkpoint.viewer.ui.components.resolveSegmentedSelectorVisualTokens
 import app.linkpoint.viewer.ui.components.resolveStargateTacticalFrameColors
 import app.linkpoint.viewer.ui.components.resolveStargateTelemetryCardColors
 import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.resolveStargateChevronStripColors
 import app.linkpoint.viewer.ui.resolveStargateTabChromeColors
+import app.linkpoint.viewer.ui.worldDockedToolAccentColor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -102,6 +106,7 @@ class StargateChromeContrastGuardrailTest {
                     highContrast = false,
                 )
                 checkContrast(failures, "$tag $surfaceName chevronActive", tactical.chevronActive, surface)
+                checkContrast(failures, "$tag $surfaceName chevronSide", tactical.chevronSide, surface)
                 checkContrast(failures, "$tag $surfaceName chevronIdle", tactical.chevronIdle, surface)
                 checkContrast(failures, "$tag $surfaceName chevronUnengaged", tactical.chevronUnengaged, surface)
                 checkContrast(failures, "$tag $surfaceName border", tactical.border, surface)
@@ -283,6 +288,18 @@ class StargateChromeContrastGuardrailTest {
                     fg = frameColors.topBorderColor,
                     bg = opaqueContainer,
                 )
+                checkContrast(
+                    failures = failures,
+                    label = "${palette.key} ($mode) segmented tactical frame chevron",
+                    fg = frameColors.chevronColor,
+                    bg = opaqueContainer,
+                )
+                checkContrast(
+                    failures = failures,
+                    label = "${palette.key} ($mode) segmented tactical frame sideChevron",
+                    fg = frameColors.sideChevronColor,
+                    bg = opaqueContainer,
+                )
             }
         }
 
@@ -369,6 +386,8 @@ class StargateChromeContrastGuardrailTest {
                     highContrast = true,
                 )
                 checkContrast(failures, "$tag HC $surfaceName chevronActive", tactical.chevronActive, surface, minRatio = chromeFloor)
+                checkContrast(failures, "$tag HC $surfaceName chevronSide", tactical.chevronSide, surface, minRatio = chromeFloor)
+                assertEquals("$tag HC $surfaceName chevronSide must render at full chevronActive opacity", tactical.chevronActive, tactical.chevronSide)
                 checkContrast(failures, "$tag HC $surfaceName chevronIdle", tactical.chevronIdle, surface, minRatio = chromeFloor)
                 checkContrast(failures, "$tag HC $surfaceName chevronUnengaged", tactical.chevronUnengaged, surface, minRatio = chromeFloor)
                 checkContrast(failures, "$tag HC $surfaceName border", tactical.border, surface, minRatio = chromeFloor)
@@ -384,6 +403,10 @@ class StargateChromeContrastGuardrailTest {
                 val specTactical = framingSpec.stargateTacticalColors
                 assertNotNull("$tag HC $surfaceName must resolve stargateTacticalColors", specTactical)
                 assertEquals("$tag HC $surfaceName framingSpec must match stargateTacticalColors", tactical, specTactical)
+                assertTrue(
+                    "$tag HC $surfaceName framingSpec strokeWidth must be >= 2.dp, got ${framingSpec.strokeWidth}",
+                    framingSpec.strokeWidth >= 2.dp,
+                )
             }
 
             // 4. Stargate chevron strip colors in High Contrast
@@ -457,6 +480,18 @@ class StargateChromeContrastGuardrailTest {
                     fg = frameColors.chevronColor,
                     bg = cs.surfaceContainerHigh,
                     minRatio = chromeFloor,
+                )
+                checkContrast(
+                    failures = failures,
+                    label = "$tag HC ($mode) tactical frame sideChevron",
+                    fg = frameColors.sideChevronColor,
+                    bg = cs.surfaceContainerHigh,
+                    minRatio = chromeFloor,
+                )
+                assertEquals(
+                    "$tag HC ($mode) sideChevronColor must equal full-opacity chevronColor",
+                    frameColors.chevronColor,
+                    frameColors.sideChevronColor,
                 )
             }
         }
@@ -598,6 +633,178 @@ class StargateChromeContrastGuardrailTest {
             "Stargate ThemedTelemetryCard contrast failures (${failures.size}):\n${failures.take(30).joinToString("\n")}",
             failures.isEmpty(),
         )
+    }
+
+    @Test
+    fun stargateDockedSheetTopBracketsAndChevronsMeetWcagAaAcrossAll64PalettesForPrimaryAndSecondaryAccents() {
+        assertEquals(64, Palettes.ALL.size)
+        val layout = LayoutPacks.STARGATE
+        val typography = Typography()
+        val failures = mutableListOf<String>()
+        val secondaryRegressionPalettes = setOf("nouveau", "solarpunk", "vaulttec", "emerald")
+        val verifiedSecondaryRegressions = mutableSetOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, layout, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, layout, cs, highContrast = highContrast)
+                val resolved = LookResolver.resolve(layout, cs, extra, highContrast = highContrast)
+                val minRatio = ColorContrast.chromeFloor(highContrast)
+                val mode = if (highContrast) "highContrast" else "standard"
+
+                for ((accentLabel, accentColor) in listOf("primary" to cs.primary, "secondary" to cs.secondary)) {
+                    val tokens = modalChromeTokens(
+                        pack = layout,
+                        accentColor = accentColor,
+                        colorScheme = cs,
+                        typography = typography,
+                        extra = extra,
+                        resolvedLook = resolved,
+                    )
+                    for (hasTopDragHandle in listOf(false, true)) {
+                        val handleMode = if (hasTopDragHandle) "withDragHandle" else "noDragHandle"
+                        val resolvedSurface = resolveDockedSheetFrameSurfaceColors(
+                            tokens = tokens,
+                            hasTopDragHandle = hasTopDragHandle,
+                        )
+                        assertEquals(
+                            "${palette.key} ($mode/$accentLabel/$handleMode) showChevronNotches must invert hasTopDragHandle",
+                            !hasTopDragHandle,
+                            resolvedSurface.showChevronNotches,
+                        )
+                        assertEquals(
+                            "${palette.key} ($mode/$accentLabel/$handleMode) frameContainerColor must default to opaqueSurfaceRef",
+                            tokens.opaqueSurfaceRef,
+                            resolvedSurface.frameContainerColor,
+                        )
+                        val expectedTopSurface = if (!hasTopDragHandle) {
+                            tokens.panelStyle.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent }
+                        } else {
+                            null
+                        }
+                        assertEquals(
+                            "${palette.key} ($mode/$accentLabel/$handleMode) topSurfaceColor mismatch",
+                            expectedTopSurface,
+                            resolvedSurface.topSurfaceColor,
+                        )
+
+                        val frameColors = resolveStargateTacticalFrameColors(
+                            accentColor = accentColor,
+                            containerColor = resolvedSurface.frameContainerColor,
+                            colorScheme = cs,
+                            topSurfaceColor = resolvedSurface.topSurfaceColor,
+                            highContrast = highContrast,
+                        )
+                        val effectiveTopBg = resolvedSurface.topSurfaceColor?.let { topTint ->
+                            if (topTint.alpha < 1f) {
+                                ColorContrast.compositeOver(
+                                    foreground = topTint,
+                                    background = tokens.opaqueSurfaceRef.copy(alpha = 1f),
+                                )
+                            } else {
+                                topTint
+                            }
+                        } ?: tokens.opaqueSurfaceRef
+
+                        checkContrast(
+                            failures = failures,
+                            label = "${palette.key} ($mode/$accentLabel/$handleMode) docked sheet topBorder",
+                            fg = frameColors.topBorderColor,
+                            bg = effectiveTopBg,
+                            minRatio = minRatio,
+                        )
+                        checkContrast(
+                            failures = failures,
+                            label = "${palette.key} ($mode/$accentLabel/$handleMode) docked sheet chevronNotch",
+                            fg = frameColors.chevronColor,
+                            bg = effectiveTopBg,
+                            minRatio = minRatio,
+                        )
+                        checkContrast(
+                            failures = failures,
+                            label = "${palette.key} ($mode/$accentLabel/$handleMode) docked sheet bottomBorder",
+                            fg = frameColors.bottomBorderColor,
+                            bg = tokens.opaqueSurfaceRef,
+                            minRatio = minRatio,
+                        )
+
+                        if (!highContrast && accentLabel == "secondary" && !hasTopDragHandle && palette.key in secondaryRegressionPalettes) {
+                            assertNotNull(
+                                "${palette.key} must derive non-null topSurfaceColor over 14% header tint",
+                                resolvedSurface.topSurfaceColor,
+                            )
+                            verifiedSecondaryRegressions += palette.key
+                        }
+                    }
+
+                    // Explicit overrides must be forwarded verbatim.
+                    val customTop = cs.surfaceContainerHighest
+                    val customContainer = cs.surfaceContainerHigh
+                    val explicitSurface = resolveDockedSheetFrameSurfaceColors(
+                        tokens = tokens,
+                        hasTopDragHandle = true,
+                        topSurfaceColor = customTop,
+                        frameContainerColor = customContainer,
+                    )
+                    assertEquals(customTop, explicitSurface.topSurfaceColor)
+                    assertEquals(customContainer, explicitSurface.frameContainerColor)
+                    assertFalse(explicitSurface.showChevronNotches)
+                }
+            }
+        }
+
+        assertEquals(secondaryRegressionPalettes, verifiedSecondaryRegressions)
+        assertTrue(
+            "Stargate docked sheet top brackets / chevron notches failed WCAG 2.2 AA contrast across 64 palettes:\n" +
+                failures.joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
+    fun worldDockedToolAccentColorMatchesSecondaryAndPrimaryDrawers() {
+        val cs = buildLinkpointColorScheme(Palettes.byKey("nouveau"), LayoutPacks.STARGATE)
+        assertEquals(
+            cs.secondary,
+            worldDockedToolAccentColor(
+                activeTool = ActiveWorldTool.PHOTOTOOLS,
+                camControlsExpanded = false,
+                colorScheme = cs,
+            ),
+        )
+        assertEquals(
+            cs.secondary,
+            worldDockedToolAccentColor(
+                activeTool = ActiveWorldTool.POSER,
+                camControlsExpanded = false,
+                colorScheme = cs,
+            ),
+        )
+        assertEquals(
+            cs.primary,
+            worldDockedToolAccentColor(
+                activeTool = ActiveWorldTool.PHOTOTOOLS,
+                camControlsExpanded = true,
+                colorScheme = cs,
+            ),
+        )
+        for (primaryTool in listOf(
+            ActiveWorldTool.PLACES,
+            ActiveWorldTool.QUICK_PREFS,
+            ActiveWorldTool.AO,
+            ActiveWorldTool.BUILD_STUDIO,
+            ActiveWorldTool.NONE,
+        )) {
+            assertEquals(
+                "Expected cs.primary for $primaryTool",
+                cs.primary,
+                worldDockedToolAccentColor(
+                    activeTool = primaryTool,
+                    camControlsExpanded = false,
+                    colorScheme = cs,
+                ),
+            )
+        }
     }
 
     private fun checkContrast(

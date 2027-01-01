@@ -227,6 +227,7 @@ fun AppearanceLayoutPackSection(
     onToggleGlassEffects: ((Boolean) -> Unit)? = null,
     crtPausedByPowerPolicy: Boolean = false,
     glassPausedByPowerPolicy: Boolean = false,
+    crtPausedByReducedMotion: Boolean = false,
 ) {
     val performHaptic = rememberHapticPerformer()
     val performUiAudio = rememberUiAudioPerformer()
@@ -235,10 +236,17 @@ fun AppearanceLayoutPackSection(
     val activeChrome = LayoutPacks.byKey(currentLayoutKey).navChrome
     val isPipBoy = activeChrome == NavChrome.PIP_BOY
     val supportsGlass = activeChrome.supportsGlassEffects()
-    val crtPausedNoteRes = when {
-        crtPausedByPowerPolicy -> FeatureSettingsR.string.settings_appearance_effects_paused_note
-        crtEffectsEnabled && (highContrast || reducedMotion) -> ViewerResourceBridge.stringResByName("settings_appearance_crt_accessibility_paused_note", "Paused while High Contrast or reduced motion is active")
-        else -> null
+    val crtStatus = resolveCrtStatus(
+        crtEffectsEnabled = crtEffectsEnabled,
+        crtPausedByPowerPolicy = crtPausedByPowerPolicy,
+        highContrast = highContrast,
+        reducedMotion = reducedMotion,
+        crtPausedByReducedMotion = crtPausedByReducedMotion,
+    )
+    val crtPausedNoteRes = when (crtStatus) {
+        CrtStatus.PAUSED_POWER -> FeatureSettingsR.string.settings_appearance_effects_paused_note
+        CrtStatus.PAUSED_A11Y -> ViewerResourceBridge.stringResByName("settings_appearance_crt_accessibility_paused_note", "Paused while High Contrast or reduced motion is active")
+        CrtStatus.ON, CrtStatus.OFF, CrtStatus.SUPPRESSED_VIEWPORT -> null
     }
     val glassPausedNoteRes = when {
         glassPausedByPowerPolicy -> FeatureSettingsR.string.settings_appearance_effects_paused_note
@@ -349,6 +357,7 @@ fun AppearanceLayoutPackSection(
             containerColor = pickerContainerColor,
             border = pickerContainerBorder,
             useDefaultBorder = false,
+            bevelRaised = resolveLayoutPackPickerContainerBevelRaised(activeLayout),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("appearance_layout_packs_recessed_container"),
@@ -622,7 +631,7 @@ fun AppearanceColourPackSection(
                                 family = group,
                                 count = palettesInGroup.size,
                                 expanded = isExpanded,
-                                activePresetName = if (containsActive) activePalette.name else null,
+                                activePresetName = if (containsActive) activePalette.localizedName() else null,
                                 previewColors = previewSwatches,
                                 modifier = Modifier.testTag("preset_group_header_${group.name.lowercase()}"),
                             )
@@ -692,11 +701,22 @@ fun resolveLayoutPackTileTypography(
 fun resolveLayoutPackPickerContainerColor(
     activeLayout: LayoutPack,
     colorScheme: ColorScheme,
-): Color = if (activeLayout.navChrome == NavChrome.BRUTALIST) {
+): Color = if (
+    activeLayout.navChrome == NavChrome.BRUTALIST ||
+    activeLayout.navChrome == NavChrome.SKEUOMORPH
+) {
     colorScheme.surfaceContainer
 } else {
     colorScheme.surfaceDim.copy(alpha = 0.45f)
 }
+
+fun resolveLayoutPackPickerContainerBevelRaised(
+    activeLayout: LayoutPack,
+): Boolean = activeLayout.navChrome != NavChrome.SKEUOMORPH
+
+fun resolveLayoutPackTileBevelRaised(
+    selected: Boolean,
+): Boolean = !selected
 
 fun resolveLayoutPackPickerContainerBorder(
     activeLayout: LayoutPack,
@@ -824,6 +844,7 @@ private fun LayoutPackTile(
             .testTag("layout_pack_${pack.key}"),
         containerColor = containerColor,
         contentColor = cs.onSurface,
+        bevelRaised = resolveLayoutPackTileBevelRaised(selected),
         border = resolveLayoutPackTileBorder(
             activeLayout = activeLayout,
             look = tileLook,

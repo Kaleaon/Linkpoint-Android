@@ -33,6 +33,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,12 +96,15 @@ import app.linkpoint.viewer.ui.components.ThemedSelectionActionBar
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.roundToInt
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
@@ -153,19 +157,27 @@ fun TextureConsoleHostSheet(
     onCopyText: ((String) -> Unit)? = null,
 ) {
     val latestStats by host.latestWorldStats.collectAsStateWithLifecycle()
-    val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
+    val vramBudgetMb by host.effectiveVramBudgetMb.collectAsStateWithLifecycle()
 
     var isFrozen by remember { mutableStateOf(false) }
-    var snapshot by remember { mutableStateOf(host.textureConsoleSnapshot()) }
-    var assetTelemetry by remember { mutableStateOf<AssetPipelineTelemetry?>(host.assetPipelineTelemetrySnapshot()) }
-    var streamerStats by remember { mutableStateOf<TextureStreamerTelemetry?>(host.textureStreamerTelemetrySnapshot()) }
+    var snapshot by remember { mutableStateOf(TextureConsoleSnapshot.EMPTY) }
+    var assetTelemetry by remember { mutableStateOf<AssetPipelineTelemetry?>(null) }
+    var streamerStats by remember { mutableStateOf<TextureStreamerTelemetry?>(null) }
+    val scope = rememberCoroutineScope()
 
     LaunchedEffect(host, isFrozen) {
         if (isFrozen) return@LaunchedEffect
         while (true) {
-            snapshot = host.textureConsoleSnapshot()
-            assetTelemetry = host.assetPipelineTelemetrySnapshot()
-            streamerStats = host.textureStreamerTelemetrySnapshot()
+            val (nextSnapshot, nextAssetTelemetry, nextStreamerStats) = withContext(Dispatchers.Default) {
+                Triple(
+                    host.textureConsoleSnapshot(),
+                    host.assetPipelineTelemetrySnapshot(),
+                    host.textureStreamerTelemetrySnapshot(),
+                )
+            }
+            snapshot = nextSnapshot
+            assetTelemetry = nextAssetTelemetry
+            streamerStats = nextStreamerStats
             delay(TEXTURE_CONSOLE_POLL_INTERVAL_MS)
         }
     }
@@ -194,8 +206,15 @@ fun TextureConsoleHostSheet(
         onEvictTexture = { id ->
             val _ = host.evictSingleTexture(id)
             if (!isFrozen) {
-                snapshot = host.textureConsoleSnapshot()
-                streamerStats = host.textureStreamerTelemetrySnapshot()
+                val _ = scope.launch {
+                    val (nextSnapshot, nextStreamerStats) = withContext(Dispatchers.Default) {
+                        host.textureConsoleSnapshot() to host.textureStreamerTelemetrySnapshot()
+                    }
+                    if (!isFrozen) {
+                        snapshot = nextSnapshot
+                        streamerStats = nextStreamerStats
+                    }
+                }
             }
         },
         onDismiss = onDismiss,
@@ -939,7 +958,7 @@ private fun TextureConsoleRowCard(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(look.buttonShape)
-                            .audioClickable(role = Role.Button, onClick = onCopyUuid)
+                            .themedAudioClickable(role = Role.Button, onClick = onCopyUuid)
                             .then(if (isCopied) Modifier.linkpointPoliteStatus() else Modifier)
                             .semantics(mergeDescendants = true) { contentDescription = copyCd }
                             .testTag("texture_console_copy_${entry.id}"),
@@ -959,7 +978,7 @@ private fun TextureConsoleRowCard(
                         modifier = Modifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .clip(look.buttonShape)
-                            .audioClickable(role = Role.Button, onClick = onEvict)
+                            .themedAudioClickable(role = Role.Button, onClick = onEvict)
                             .semantics(mergeDescendants = true) { contentDescription = evictCd }
                             .testTag("texture_console_evict_${entry.id}"),
                         contentAlignment = Alignment.Center,

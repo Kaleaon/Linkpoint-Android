@@ -3,10 +3,11 @@ package app.linkpoint.wear
 import android.app.NotificationManager
 import android.content.Context
 import android.media.AudioManager
-import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.SoundEffectConstants
 import android.view.View
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -178,7 +179,9 @@ class WearUiAudioComposeTest {
             onlineFriendsCount = 2,
         )
 
+        var backDispatcher: OnBackPressedDispatcher? = null
         composeRule.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             CompositionLocalProvider(LocalWearUiAudioFeedback provides { cue -> cues += cue }) {
                 WearCompanionScreen(
                     snapshot = snapshot,
@@ -206,8 +209,7 @@ class WearUiAudioComposeTest {
             assertEquals("Expected only NAVIGATION for $navTag", listOf(WearUiAudioCue.NAVIGATION), cues)
 
             cues.clear()
-            composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
-            composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+            composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
             composeRule.waitForIdle()
             assertEquals("Expected only NAVIGATION on BACK from $navTag", listOf(WearUiAudioCue.NAVIGATION), cues)
         }
@@ -556,7 +558,9 @@ class WearUiAudioComposeTest {
             ),
         )
 
+        var backDispatcher: OnBackPressedDispatcher? = null
         composeRule.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             CompositionLocalProvider(LocalWearUiAudioFeedback provides { cue -> cues += cue }) {
                 WearCompanionScreen(
                     snapshot = snapshot,
@@ -636,8 +640,7 @@ class WearUiAudioComposeTest {
 
         // Navigating back from Offers emits only NAVIGATION.
         cues.clear()
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
         composeRule.waitForIdle()
         assertEquals(listOf(WearUiAudioCue.NAVIGATION), cues)
 
@@ -657,14 +660,12 @@ class WearUiAudioComposeTest {
         assertEquals(listOf(WearUiAudioCue.NAVIGATION), cues)
 
         cues.clear()
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
         composeRule.waitForIdle()
         assertEquals(listOf(WearUiAudioCue.NAVIGATION), cues)
 
         cues.clear()
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(WearCompanionTestTags.BACK_CHIP))
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
         composeRule.waitForIdle()
         assertEquals(listOf(WearUiAudioCue.NAVIGATION), cues)
     }
@@ -767,12 +768,12 @@ class WearUiAudioComposeTest {
         composeRule.setContent {
             CompositionLocalProvider(LocalWearFeedback provides { cue -> emittedCues += cue }) {
                 WearCameraScreen(
+                    isConnected = true,
                     cameraStatus = cameraStatus,
                     listState = rememberTransformingLazyColumnState(),
                     isSending = false,
                     feedbackBanner = null,
                     onCapture = {},
-                    onBack = {},
                 )
             }
         }
@@ -837,7 +838,7 @@ class WearUiAudioComposeTest {
             listOf(
                 WearCommandResult.Sent,
                 WearCommandResult.NoConnectedPhone,
-                WearCommandResult.Failed("timeout"),
+                WearCommandResult.Failed(),
             ),
         )
         val snapshot = WearPresenceSnapshot(
@@ -882,31 +883,18 @@ class WearUiAudioComposeTest {
     }
 
     @Test
-    fun resolveWearHapticConstantMapsCuesAcrossApiLevels() {
+    fun resolveWearHapticConstantMapsAllCues() {
         assertEquals(
             HapticFeedbackConstants.CLOCK_TICK,
-            resolveWearHapticConstant(WearFeedbackCue.COUNTDOWN_TICK, Build.VERSION_CODES.R),
+            resolveWearHapticConstant(WearFeedbackCue.COUNTDOWN_TICK),
         )
         assertEquals(
             HapticFeedbackConstants.CONFIRM,
-            resolveWearHapticConstant(WearFeedbackCue.SUCCESS, Build.VERSION_CODES.R),
+            resolveWearHapticConstant(WearFeedbackCue.SUCCESS),
         )
         assertEquals(
             HapticFeedbackConstants.REJECT,
-            resolveWearHapticConstant(WearFeedbackCue.ERROR, Build.VERSION_CODES.R),
-        )
-
-        assertEquals(
-            HapticFeedbackConstants.CLOCK_TICK,
-            resolveWearHapticConstant(WearFeedbackCue.COUNTDOWN_TICK, Build.VERSION_CODES.Q),
-        )
-        assertEquals(
-            HapticFeedbackConstants.CONTEXT_CLICK,
-            resolveWearHapticConstant(WearFeedbackCue.SUCCESS, Build.VERSION_CODES.Q),
-        )
-        assertEquals(
-            HapticFeedbackConstants.LONG_PRESS,
-            resolveWearHapticConstant(WearFeedbackCue.ERROR, Build.VERSION_CODES.Q),
+            resolveWearHapticConstant(WearFeedbackCue.ERROR),
         )
     }
 
@@ -977,7 +965,7 @@ class WearUiAudioComposeTest {
         recordingView.clear()
         composeRule.runOnIdle { localMuted = true }
         composeRule.waitForIdle()
-        nextResult = WearCommandResult.Failed("timeout")
+        nextResult = WearCommandResult.Failed()
         composeRule.onNodeWithTag(WearCompanionTestTags.REGION_CARD).performClick()
         composeRule.waitForIdle()
         assertEquals(emptyList<Int>(), recordingView.soundEffects)
@@ -1056,7 +1044,7 @@ class WearUiAudioComposeTest {
             snapshot = snapshot.copy(hapticFeedbackEnabled = false)
         }
         composeRule.waitForIdle()
-        nextResult = WearCommandResult.Failed("timeout")
+        nextResult = WearCommandResult.Failed()
         composeRule.onNodeWithTag(WearCompanionTestTags.REGION_CARD).performClick()
         composeRule.waitForIdle()
         assertEquals(emptyList<Int>(), recordingView.soundEffects)
@@ -1117,12 +1105,12 @@ class WearUiAudioComposeTest {
                 ) {
                     CompositionLocalProvider(LocalView provides realView) {
                         WearCameraScreen(
+                            isConnected = true,
                             cameraStatus = cameraStatus,
                             listState = rememberTransformingLazyColumnState(),
                             isSending = false,
                             feedbackBanner = null,
                             onCapture = {},
-                            onBack = {},
                         )
                     }
                 }

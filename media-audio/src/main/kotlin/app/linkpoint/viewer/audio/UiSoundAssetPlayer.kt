@@ -2,8 +2,6 @@ package app.linkpoint.viewer.audio
 
 import android.media.AudioAttributes
 import app.linkpoint.core.audio.SoundFetcher
-import app.linkpoint.core.scene.AvatarTextureSlots
-import app.linkpoint.core.scene.FaceAppearance
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -11,54 +9,6 @@ import java.io.File
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
-
-/** Validation outcome for a user-supplied Second Life UI sound UUID string. */
-sealed interface UiSoundUuidValidationResult {
-    data object Empty : UiSoundUuidValidationResult
-    data class Valid(val uuid: UUID) : UiSoundUuidValidationResult
-    data object InvalidFormat : UiSoundUuidValidationResult
-    data object SentinelUuid : UiSoundUuidValidationResult
-}
-
-/**
- * Pure-Kotlin UUID validator shared by [AudioSettings], [LocalUiSounds], and the Sound UI Sounds
- * editor so malformed or sentinel texture/null UUIDs are rejected before touching [SoundFetcher].
- */
-object UiSoundUuidValidator {
-    private val CANONICAL_UUID_REGEX = Regex(
-        "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$",
-    )
-
-    /** Mirrors [SoundFetcher]'s sentinel check: null, blank, invisible, default-avatar, and BoM IDs. */
-    fun isSentinelUuid(id: UUID): Boolean = (id.mostSignificantBits == 0L && id.leastSignificantBits == 0L) ||
-        id == FaceAppearance.BLANK_ID ||
-        AvatarTextureSlots.isInvisibleTexture(id) ||
-        id == AvatarTextureSlots.IMG_DEFAULT_AVATAR ||
-        AvatarTextureSlots.isBomSentinel(id)
-
-    fun isValidSoundUuid(id: UUID): Boolean = !isSentinelUuid(id)
-
-    fun validateInput(raw: String): UiSoundUuidValidationResult {
-        val trimmed = raw.trim()
-        if (trimmed.isEmpty()) return UiSoundUuidValidationResult.Empty
-        if (!CANONICAL_UUID_REGEX.matches(trimmed)) return UiSoundUuidValidationResult.InvalidFormat
-        val parsed = runCatching { UUID.fromString(trimmed) }.getOrNull()
-            ?: return UiSoundUuidValidationResult.InvalidFormat
-        return if (isSentinelUuid(parsed)) {
-            UiSoundUuidValidationResult.SentinelUuid
-        } else {
-            UiSoundUuidValidationResult.Valid(parsed)
-        }
-    }
-
-    fun parseValidUuidOrNull(raw: String?): UUID? {
-        if (raw.isNullOrBlank()) return null
-        return when (val result = validateInput(raw)) {
-            is UiSoundUuidValidationResult.Valid -> result.uuid
-            else -> null
-        }
-    }
-}
 
 /**
  * Local-only player for custom Second Life Ogg Vorbis UI sound assets.
@@ -69,8 +19,11 @@ object UiSoundUuidValidator {
  * sound trigger packets).
  */
 interface UiSoundAssetPlayer {
-    /** Preloads valid non-sentinel sound UUIDs into disk/memory cache without blocking the caller. */
-    fun preload(soundIds: Collection<UUID>)
+    /**
+     * Preloads valid non-sentinel sound UUIDs into disk/memory cache without blocking the caller.
+     * Returns the UUIDs actually requested (a fetch entry exists or was created for each).
+     */
+    fun preload(soundIds: Collection<UUID>): List<UUID>
 
     /** Returns true when [soundId] is already decoded/cached in memory or staged on disk. */
     fun isAssetReady(soundId: UUID): Boolean
@@ -128,12 +81,10 @@ internal class AndroidUiSoundAssetPlayer(
     private val tokenSeq = AtomicLong(0L)
     private var activeToken: Long? = null
 
-    override fun preload(soundIds: Collection<UUID>) {
-        val fetcher = sounds ?: return
-        for (id in soundIds) {
-            if (UiSoundUuidValidator.isValidSoundUuid(id)) {
-                fetcher.request(id)
-            }
+    override fun preload(soundIds: Collection<UUID>): List<UUID> {
+        val fetcher = sounds ?: return emptyList()
+        return soundIds.filter { id ->
+            UiSoundUuidValidator.isValidSoundUuid(id) && fetcher.request(id)
         }
     }
 

@@ -97,6 +97,39 @@ class LocaleFormattersTest {
     }
 
     @Test
+    fun formatDecimalAcceptsNumericPrintfTemplatesFromStringResources() {
+        // world_phototools_dof_rack_duration_seconds is "%1$.1f s" in every locale; feeding it
+        // the pre-formatted String used to throw IllegalFormatConversionException (f != String).
+        assertEquals(
+            "2.5 s",
+            LocaleFormatters.formatDecimal(2.5f, decimals = 1, template = "%1\$.1f s", locale = Locale.US),
+        )
+        assertEquals(
+            "2,5 Sek.",
+            LocaleFormatters.formatDecimal(2.5f, decimals = 1, template = "%1\$.1f Sek.", locale = Locale.GERMANY),
+        )
+        // Template precision wins over the decimals argument for numeric templates.
+        assertEquals(
+            "2.50 s",
+            LocaleFormatters.formatDecimal(2.5, decimals = 1, template = "%1\$.2f s", locale = Locale.US),
+        )
+        assertEquals(
+            "+2.5 m",
+            LocaleFormatters.formatSignedDecimal(2.5, decimals = 1, template = "%1\$+.1f m", locale = Locale.US),
+        )
+        // Literal %% escapes must not be mistaken for the value conversion.
+        assertEquals(
+            "% 2.5 s",
+            LocaleFormatters.formatDecimal(2.5, decimals = 1, template = "%% %1\$.1f s", locale = Locale.US),
+        )
+        // String templates keep the pre-formatted value (decimals argument applies).
+        assertEquals(
+            "f/2.8",
+            LocaleFormatters.formatDecimal(2.8f, decimals = 1, template = "f/%1\$s", locale = Locale.US),
+        )
+    }
+
+    @Test
     fun unitAndCurrencyFormattersSupportCustomLocalizedTemplates() {
         assertEquals("L$ 1,250", LocaleFormatters.formatLinden(1250, locale = Locale.US))
         assertEquals("L$ 1.250", LocaleFormatters.formatLinden(1250, locale = Locale.GERMANY))

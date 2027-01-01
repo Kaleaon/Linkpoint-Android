@@ -320,7 +320,7 @@ internal fun InventoryActionLogic.matchesFiltersImpl(
     ) {
         return false
     }
-    if (preparedQuery.isNotEmpty && !state.matchesSearchQuery(item, preparedQuery, knownNames, resolved)) {
+    if (preparedQuery.isNotEmpty && !state.matchesSearchQuery(item, preparedQuery, knownNames, resolved, filter.searchScope)) {
         return false
     }
     val needsAssetType = filter.assetFilter != InventoryAssetFilter.ALL || selectedAssetTypes.isNotEmpty()
@@ -684,7 +684,11 @@ internal suspend fun InventoryActionLogic.executeUngroupFolderImpl(
         parentId,
         onProgress,
     )
-    val succeededEntries = snapshotEntries.filter { it.id !in moveResult.failedIds }
+    val succeededEntries = if (moveResult.succeeded > 0) {
+        snapshotEntries.filter { it.id in moveResult.succeededIds }
+    } else {
+        emptyList()
+    }
     val parentName = refreshed.folders[parentId]?.name.orEmpty()
     val moveUndo = if (succeededEntries.isNotEmpty()) {
         InventoryUndoCommand.Move(

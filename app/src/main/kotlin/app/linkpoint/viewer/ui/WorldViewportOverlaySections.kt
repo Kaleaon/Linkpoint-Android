@@ -347,12 +347,21 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
     val extraHudPadH = hudOverlayLayout.overlayExtraHorizontalInsetDp.dp
     val extraHudPadTop = hudOverlayLayout.overlayExtraTopInsetDp.dp
     val shellTopLeadingClearance = LocalShellTopLeadingClearance.current
+    val shellTopCenterClearance = LocalShellTopCenterClearance.current
     val topSafeAreaInsetDp = with(density) { WindowInsets.safeDrawing.getTop(this).toDp() }
     val topLeadingChromeClearanceDp = shellTopLeadingClearance.resolveUnconsumedTopClearanceDp(
         topSafeAreaInsetDp = topSafeAreaInsetDp,
     )
     val topLeadingChromeOccupiedWidthDp = if (topLeadingChromeClearanceDp > 0.dp) {
         shellTopLeadingClearance.occupiedContentWidthDp
+    } else {
+        0.dp
+    }
+    val topCenterChromeClearanceDp = shellTopCenterClearance.resolveUnconsumedTopClearanceDp(
+        topSafeAreaInsetDp = topSafeAreaInsetDp,
+    )
+    val topCenterChromeOccupiedWidthDp = if (topCenterChromeClearanceDp > 0.dp) {
+        shellTopCenterClearance.occupiedWidthDp
     } else {
         0.dp
     }
@@ -645,6 +654,8 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         sideToolbarReserves = sideToolbarReserves,
         topLeadingChromeClearanceDp = topLeadingChromeClearanceDp,
         topLeadingChromeOccupiedWidthDp = topLeadingChromeOccupiedWidthDp,
+        topCenterChromeClearanceDp = topCenterChromeClearanceDp,
+        topCenterChromeOccupiedWidthDp = topCenterChromeOccupiedWidthDp,
     )
 }
 
@@ -1197,6 +1208,8 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
         defaultSlotOccupancy = base.defaultSlotOccupancy,
         topLeadingChromeClearanceDp = base.topLeadingChromeClearanceDp,
         topLeadingChromeOccupiedWidthDp = base.topLeadingChromeOccupiedWidthDp,
+        topCenterChromeClearanceDp = base.topCenterChromeClearanceDp,
+        topCenterChromeOccupiedWidthDp = base.topCenterChromeOccupiedWidthDp,
     )
 }
 

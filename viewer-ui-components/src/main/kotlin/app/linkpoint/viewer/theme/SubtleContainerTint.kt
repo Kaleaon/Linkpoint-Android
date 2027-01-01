@@ -7,9 +7,10 @@ import app.linkpoint.viewer.ui.components.LocalThemedContainerBackgroundColor
 
 /**
  * Composable convenience wrapper around [ColorScheme.subtleContainerTint] that automatically
- * propagates [LocalHighContrastEnabled] and [ChromeProfile.BRUTALIST] from [LocalLinkpointLook]
- * so Brutalist surfaces render opaque semantic fills while non-Brutalist surfaces clamp alpha to
- * 7.0:1 in High-Contrast mode and 4.5:1 otherwise.
+ * propagates [LocalHighContrastEnabled] and [ResolvedLook.usesWireframeChromePolicy] from
+ * [LocalLinkpointLook] so wireframe chrome surfaces ([ChromeProfile.BRUTALIST] and
+ * [ChromeProfile.TERMINAL_CRT]) render opaque semantic fills while non-wireframe surfaces clamp
+ * alpha to 7.0:1 in High-Contrast mode and 4.5:1 otherwise.
  */
 @Composable
 fun ColorScheme.themedSubtleContainerTint(
@@ -19,15 +20,15 @@ fun ColorScheme.themedSubtleContainerTint(
     tone = tone,
     alpha = alpha,
     highContrast = LocalHighContrastEnabled.current,
-    brutalist = LocalLinkpointLook.current.chromeProfile == ChromeProfile.BRUTALIST,
+    brutalist = LocalLinkpointLook.current.usesWireframeChromePolicy,
 )
 
 /**
  * Composable convenience wrapper around [ColorScheme.brutalistAwareSurfaceTint] that inspects
- * [LocalLinkpointLook] for [ChromeProfile.BRUTALIST], [LocalHighContrastEnabled], and
- * [LocalThemedContainerBackgroundColor] so feature cards, chips, badges, and header actions
- * render contrast-safe opaque fills in Brutalist/high-contrast mode and contrast-clamped
- * translucent tints in standard packs.
+ * [LocalLinkpointLook] for [ResolvedLook.usesWireframeChromePolicy], [LocalHighContrastEnabled],
+ * and [LocalThemedContainerBackgroundColor] so feature cards, chips, badges, and header actions
+ * render contrast-safe opaque fills under wireframe chrome policy or high-contrast mode and
+ * contrast-clamped translucent tints in standard packs.
  */
 @Composable
 fun ColorScheme.themedSurfaceTint(
@@ -54,7 +55,7 @@ fun ColorScheme.themedSurfaceTint(
     return brutalistAwareSurfaceTint(
         tint = tint,
         alpha = alpha,
-        brutalist = LocalLinkpointLook.current.chromeProfile == ChromeProfile.BRUTALIST,
+        brutalist = LocalLinkpointLook.current.usesWireframeChromePolicy,
         highContrast = LocalHighContrastEnabled.current,
         opaqueFallback = resolvedFallback,
         foreground = foreground,
@@ -65,9 +66,9 @@ fun ColorScheme.themedSurfaceTint(
 
 /**
  * Composable convenience wrapper around [ColorScheme.brutalistAwareBorderColor] that inspects
- * [LocalLinkpointLook] for [ChromeProfile.BRUTALIST] and [LocalHighContrastEnabled] so feature
- * borders render solid `1.0f` strokes in Brutalist/high-contrast mode while preserving translucent
- * borders in standard packs.
+ * [LocalLinkpointLook] for [ResolvedLook.usesWireframeChromePolicy] and [LocalHighContrastEnabled]
+ * so feature borders render solid `1.0f` strokes under wireframe chrome policy or high-contrast
+ * mode while preserving translucent borders in standard packs.
  */
 @Composable
 fun ColorScheme.themedBorderTint(
@@ -77,7 +78,7 @@ fun ColorScheme.themedBorderTint(
 ): Color = brutalistAwareBorderColor(
     color = color,
     alpha = alpha,
-    brutalist = LocalLinkpointLook.current.chromeProfile == ChromeProfile.BRUTALIST,
+    brutalist = LocalLinkpointLook.current.usesWireframeChromePolicy,
     highContrast = LocalHighContrastEnabled.current,
     opaqueFallback = opaqueFallback,
 )

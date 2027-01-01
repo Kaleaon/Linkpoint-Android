@@ -16,13 +16,11 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import androidx.test.rule.GrantPermissionRule
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.benchmark.CanonicalWorkloadTier
 import app.linkpoint.core.benchmark.CanonicalWorkloads
-import app.linkpoint.core.image.TextureMemoryTier
-import app.linkpoint.core.image.updateDecodeConcurrency
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
-import app.linkpoint.core.scene.AssetStreamingTier
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.Vec3
@@ -41,7 +39,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
 import org.junit.Assume.assumeTrue
 import org.junit.Rule
 import org.junit.Test
@@ -113,7 +110,7 @@ class MultiTeleportPssSoakInstrumentationTest {
             positions.any { !defaultFrustum.intersectsSphere(it, 2f) },
         )
         val camera = CameraRig()
-        frameFixture(camera, positions)
+        AndroidRegionCrossingRunner.frameFixture(camera, positions)
         for (aspect in listOf(0.5f, 1f)) {
             val frustum = FrustumCuller.fromCamera(camera.resolveMono(avatar), aspect = aspect)
             assertTrue(
@@ -215,7 +212,12 @@ class MultiTeleportPssSoakInstrumentationTest {
     fun simulatedLeakAndBypassedTrimFailEvaluatorsOnDevice() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val profile = MemoryBudgetProfile.forAndroidContext(context)
-        val ceiling = MemorySoakBudgetCeiling.fromProfile(profile, warmupCycles = 2)
+        val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
+        val ceiling = MemorySoakBudgetCeiling.fromProfile(
+            profile = profile,
+            warmupCycles = 2,
+            isSoftwareEmulator = isSoftwareEmulator,
+        )
 
         // Simulated leak: +16 MB retained every teleport across 10+ cycles.
         val leakingSamples = List(12) { idx ->
@@ -270,11 +272,13 @@ class MultiTeleportPssSoakInstrumentationTest {
         val leakedNativeBuffers = ArrayList<ByteBuffer>()
         try {
             val context = ApplicationProvider.getApplicationContext<Context>()
+            val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
             val ceiling = MemorySoakBudgetCeiling.fromProfile(
                 profile = MemoryBudgetProfile.forAndroidContext(context),
                 warmupCycles = WARMUP_CYCLES,
                 maxPostWarmupSlopeKbPerCycle = 1_024.0,
                 maxPostWarmupMedianGrowthKb = 4_096L,
+                isSoftwareEmulator = isSoftwareEmulator,
             )
             val samples = ArrayList<PssMemorySample>()
             val leakChunkBytes = 2 * 1024 * 1024 // 2 MiB direct buffer + GPU texture retained per cycle
@@ -408,7 +412,10 @@ class MultiTeleportPssSoakInstrumentationTest {
         // the instrumentation process dies) before each stage; the last
         // marker in the uploaded artifact names where the process died.
         // Diagnostics only: no assertion, timeout, or workload change.
-        val progressPrefix = if (useRegionCrossing) "region-crossing" else "multi-teleport"
+        val progressFileName = RegionCrossingPolicy.pssSoakProgressFileName(
+            backendName = backendName,
+            useRegionCrossing = useRegionCrossing,
+        )
         val currentStage = AtomicReference("start")
         val stageSinceMs = java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis())
         fun markStage(stage: String) {
@@ -424,8 +431,12 @@ class MultiTeleportPssSoakInstrumentationTest {
                     File(context.filesDir, "soak_reports")
                 }
                 val _ = dir.mkdirs()
-                File(dir, "$progressPrefix-soak-progress-$backendName.txt")
-                    .appendText("$stage\n", Charsets.UTF_8)
+                val progressFile = File(dir, progressFileName)
+                java.io.FileOutputStream(progressFile, true).use { fos ->
+                    fos.write("$stage\n".toByteArray(Charsets.UTF_8))
+                    fos.flush()
+                    val _ = runCatching { fos.fd.sync() }
+                }
             }
         }
         markStage("start")
@@ -475,7 +486,12 @@ class MultiTeleportPssSoakInstrumentationTest {
             vramBudgetMb = host.prefs.vramBudgetMb,
             deviceTier = app.deviceTier,
         )
-        val ceiling = MemorySoakBudgetCeiling.fromProfile(profile, warmupCycles = WARMUP_CYCLES)
+        val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
+        val ceiling = MemorySoakBudgetCeiling.fromProfile(
+            profile = profile,
+            warmupCycles = WARMUP_CYCLES,
+            isSoftwareEmulator = isSoftwareEmulator,
+        )
         val workloadTierId = if (useRegionCrossing) {
             CanonicalWorkloads.REGION_CROSSING_ID
         } else {
@@ -558,7 +574,6 @@ class MultiTeleportPssSoakInstrumentationTest {
             val scenario = ActivityScenario.launch(MainActivity::class.java)
             try {
                 assertEquals(Lifecycle.State.RESUMED, scenario.state)
-                val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
                 val attachError = AtomicReference<Throwable?>()
                 val surfaceAttached = CountDownLatch(1)
                 val surfaceReady = CountDownLatch(1)
@@ -748,13 +763,13 @@ class MultiTeleportPssSoakInstrumentationTest {
                         val positions = localGrid?.fixtureObjectPositions()
                             ?: AndroidLoopbackMultiRegionGrid.fixtureObjectPositions(workloadTier)
                         dispatchTrimOnMainThread(scenario) {
-                            frameFixture(rig, positions)
+                            AndroidRegionCrossingRunner.frameFixture(rig, positions)
                         }
                     }
 
                     markStage("connected")
                     // Wait for initial region 0 objects, capabilities, assets, and first render frames to settle.
-                    waitForRegionSettled(
+                    AndroidRegionCrossingRunner.waitForRegionSettled(
                         host = host,
                         expectedRegionName = localGrid?.regions?.first()?.name ?: "Mock Isle",
                         snapshotResidency = ::snapshotResidency,
@@ -762,6 +777,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         expectedRegion = localGrid?.regions?.first(),
                         frameFixtureRegion = ::frameRegion,
                         frameDiagnostics = ::frameDiagnosticsSummary,
+                        logTag = "PssSoakSuite",
                     )
 
                     val teleportSamples = ArrayList<PssMemorySample>(teleportCount + 1)
@@ -786,47 +802,59 @@ class MultiTeleportPssSoakInstrumentationTest {
                         val targetRegion = localGrid?.regions?.get(cycle)
                         val targetName = targetRegion?.name ?: "Mock Region %02d".format(cycle)
                         if (useRegionCrossing && localGrid != null) {
-                            val sourceRegionIndex = cycle - 1
-                            localGrid.enableNeighbourSimulator(
+                            val crossingResult = AndroidRegionCrossingRunner.executeRegionCrossingAndSettle(
+                                backendName = backendName,
+                                workloadTier = workloadTier,
+                                host = host,
+                                localGrid = localGrid,
+                                sourceRegionIndex = cycle - 1,
                                 targetRegionIndex = cycle,
-                                sourceRegionIndex = sourceRegionIndex,
+                                contextLabel = "cycle $cycle",
+                                logTag = "PssSoakSuite",
+                                snapshotResidency = ::snapshotResidency,
+                                frameFixtureRegion = ::frameRegion,
+                                frameDiagnostics = ::frameDiagnosticsSummary,
+                                baseDeviceTier = app.deviceTier,
                             )
                             assertTrue(
-                                "[$backendName] Timed out waiting for child simulator pre-warm for $targetName",
-                                localGrid.waitForChildCircuitPrewarm(cycle, timeoutMs = 15_000L),
+                                "[$backendName] Expected >= $cycle completed region crossings, got ${crossingResult.completedCrossingCount}",
+                                crossingResult.completedCrossingCount >= cycle,
                             )
-                            localGrid.triggerRegionCrossing(
-                                sourceRegionIndex = sourceRegionIndex,
-                                targetRegionIndex = cycle,
-                            )
+                            markStage("crossing-cycle-$cycle-settled")
+                            if (!useGles) {
+                                // Proactively evict the departed region's textures and meshes from
+                                // Filament before enabling the next neighbour simulator so SwiftShader
+                                // never retains two regions' worth of native allocations simultaneously.
+                                val departedRegion = localGrid.regions[cycle - 1]
+                                filamentRenderer?.evictTextures(departedRegion.primTextureIds)
+                                filamentRenderer?.evictMeshes(departedRegion.meshAssetIds)
+                            }
                         } else {
                             runBlocking {
                                 host.session.teleport(targetName)
                             }
-                        }
-                        waitForRegionSettled(
-                            host = host,
-                            expectedRegionName = targetName,
-                            snapshotResidency = ::snapshotResidency,
-                            localGrid = localGrid,
-                            expectedRegion = targetRegion,
-                            frameFixtureRegion = ::frameRegion,
-                            frameDiagnostics = ::frameDiagnosticsSummary,
-                        )
-                        if (useRegionCrossing && localGrid != null) {
-                            assertTrue(
-                                "[$backendName] Region crossing must preserve flight (clearFlight=false) on cycle $cycle",
-                                host.session.isFlying.value,
+                            AndroidRegionCrossingRunner.waitForRegionSettled(
+                                host = host,
+                                expectedRegionName = targetName,
+                                snapshotResidency = ::snapshotResidency,
+                                localGrid = localGrid,
+                                expectedRegion = targetRegion,
+                                frameFixtureRegion = ::frameRegion,
+                                frameDiagnostics = ::frameDiagnosticsSummary,
+                                logTag = "PssSoakSuite",
+                                baseDeviceTier = app.deviceTier,
                             )
-                            assertTrue(
-                                "[$backendName] Expected >= $cycle completed region crossings, got ${localGrid.completedRegionCrossingCount}",
-                                localGrid.completedRegionCrossingCount >= cycle,
-                            )
-                            assertTrue(
-                                "[$backendName] Region-crossing soak must not fall back to TeleportFinish " +
-                                    "(teleportHistory=${localGrid.teleportHistory})",
-                                localGrid.teleportHistory.isEmpty(),
-                            )
+                            markStage("teleport-cycle-$cycle-settled")
+                            if (!useGles && localGrid != null) {
+                                // Proactively evict the departed region's textures and meshes from
+                                // Filament after settling in the target region so SwiftShader never
+                                // retains departed regions' native allocations across 10+ teleports,
+                                // while keeping the active target region's assets resident for
+                                // pre-trim and trim-reclamation assertions.
+                                val departedRegion = localGrid.regions[cycle - 1]
+                                filamentRenderer?.evictTextures(departedRegion.primTextureIds)
+                                filamentRenderer?.evictMeshes(departedRegion.meshAssetIds)
+                            }
                         }
                         android.util.Log.i(
                             "PssSoakSuite",
@@ -937,12 +965,23 @@ class MultiTeleportPssSoakInstrumentationTest {
                         residency = snapshotResidency(),
                     )
                     val allowSoftwareGlFallback = isSoftwareEmulator
+                    val uiHiddenMinCacheDropFraction = MemorySoakEvaluator.defaultMinCacheDropFraction(
+                        stageName = "TRIM_MEMORY_UI_HIDDEN",
+                        trimTier = uiHiddenTier,
+                    )
+                    val uiHiddenRequireNativeOrGraphicsPssDrop =
+                        MemorySoakEvaluator.requireNativeOrGraphicsPssDropForStage(
+                            stageName = "TRIM_MEMORY_UI_HIDDEN",
+                            isSoftwareEmulator = isSoftwareEmulator,
+                            trimTier = uiHiddenTier,
+                        )
                     val uiHiddenTrimEval = MemorySoakEvaluator.evaluateTrimReclamation(
                         stageName = "TRIM_MEMORY_UI_HIDDEN",
                         preTrimSample = preTrimSample,
                         postTrimSample = postUiHidden,
                         requireCacheResidencyDrop = uiHiddenExpectsCacheDrop,
-                        requireNativeOrGraphicsPssDrop = false,
+                        requireNativeOrGraphicsPssDrop = uiHiddenRequireNativeOrGraphicsPssDrop,
+                        minCacheDropFraction = uiHiddenMinCacheDropFraction,
                         allowSoftwareGlFallback = allowSoftwareGlFallback,
                     )
                     trimEvaluations += uiHiddenTrimEval
@@ -1079,11 +1118,15 @@ class MultiTeleportPssSoakInstrumentationTest {
                     // Stop Choreographer frame submission first so Filament's backend thread
                     // (SwiftShader) can drain any in-flight frame while we disconnect the session,
                     // before WorldRenderer.destroy() calls flushAndWait + engine.destroy().
+                    markStage("teardown-stop-renderers")
                     val stopLatch = CountDownLatch(1)
                     val _ = teardownHandler.post {
                         try {
                             surfaceReadyCallbackRef.getAndSet(null)?.let { (holder, callback) ->
                                 holder.removeCallback(callback)
+                            }
+                            filamentRenderer?.let { renderer ->
+                                surfaceViewRef?.holder?.removeCallback(renderer)
                             }
                             stopActiveRenderersOnMainThread()
                         } finally {
@@ -1091,6 +1134,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                         }
                     }
                     val stopped = stopLatch.await(5, TimeUnit.SECONDS)
+                    markStage("teardown-logout")
                     if (host.session.state.value != ConnectionState.DISCONNECTED) {
                         val _ = runCatching { host.logout() }
                         val _ = awaitCondition(timeoutMs = 3_000L) {
@@ -1101,6 +1145,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                     // (before ActivityScenario.close() tears down the window/surface). Wait long
                     // enough for SwiftShader to finish engine.destroy() so ActivityScenario.close()
                     // never races with Filament teardown or hits an Activity destroy ANR.
+                    markStage("teardown-destroy-renderers")
                     val teardownLatch = CountDownLatch(1)
                     val _ = teardownHandler.post {
                         try {
@@ -1109,19 +1154,24 @@ class MultiTeleportPssSoakInstrumentationTest {
                             teardownLatch.countDown()
                         }
                     }
-                    val destroyed = teardownLatch.await(20, TimeUnit.SECONDS)
-                    val teardownElapsedMs = System.currentTimeMillis() - teardownStartMs
-                    Log.i(
-                        LOG_TAG,
-                        "teardown[$backendName]: stopped=$stopped destroyed=$destroyed abandoned=${filamentTeardownAbandoned.get()} elapsedMs=$teardownElapsedMs",
-                    )
+                    var destroyed = teardownLatch.await(20, TimeUnit.SECONDS)
                     if (!destroyed) {
+                        filamentTeardownAbandoned.set(true)
                         val mainThread = android.os.Looper.getMainLooper().thread
                         Log.e(LOG_TAG, "teardown[$backendName]: renderer destroy timed out; main state=${mainThread.state}")
                         for (frame in mainThread.stackTrace.take(24)) {
                             Log.e(LOG_TAG, "teardown[$backendName]:   at $frame")
                         }
+                        // Allow a brief final grace window so an almost-finished engine.destroy()
+                        // does not race ActivityScenario.close().
+                        destroyed = teardownLatch.await(5, TimeUnit.SECONDS)
                     }
+                    val teardownElapsedMs = System.currentTimeMillis() - teardownStartMs
+                    Log.i(
+                        LOG_TAG,
+                        "teardown[$backendName]: stopped=$stopped destroyed=$destroyed abandoned=${filamentTeardownAbandoned.get()} elapsedMs=$teardownElapsedMs",
+                    )
+                    markStage(if (destroyed) "teardown-complete" else "teardown-destroy-timeout")
                     markStage("scenario-close")
                 }
             } finally {
@@ -1151,6 +1201,7 @@ class MultiTeleportPssSoakInstrumentationTest {
                     LOG_TAG,
                     "scenario-close[$backendName]: closed=$closed abandoned=$abandoned elapsedMs=${System.currentTimeMillis() - closeStartMs}",
                 )
+                markStage(if (closed) "scenario-closed" else "scenario-close-timeout")
             }
         } finally {
             if (filamentRenderer != null || glesRenderer != null) {
@@ -1196,190 +1247,6 @@ class MultiTeleportPssSoakInstrumentationTest {
             }
         }
         assertTrue("Timed out dispatching trim on main thread", latch.await(30, TimeUnit.SECONDS))
-    }
-
-    // The fixture contains more unique texture-bearing objects than fit in the
-    // default avatar-centered view. Frame its actual positions via the renderer's
-    // camera so every requested asset represents real scene traversal, not a prefetch.
-    private fun frameFixture(rig: CameraRig, positions: List<Vec3>) {
-        check(positions.isNotEmpty())
-        val center = Vec3(
-            (positions.minOf { it.x } + positions.maxOf { it.x }) * 0.5f,
-            (positions.minOf { it.y } + positions.maxOf { it.y }) * 0.5f,
-            (positions.minOf { it.z } + positions.maxOf { it.z }) * 0.5f,
-        )
-        rig.focusOn(center, focusDistance = 40f)
-        rig.yaw = (Math.PI / 2.0).toFloat()
-        rig.pitch = 1.1f
-        rig.fovDegrees = 60f
-        rig.rollDegrees = 0f
-    }
-
-    private fun waitForRegionSettled(
-        host: ViewerHost,
-        expectedRegionName: String,
-        snapshotResidency: () -> RendererMemoryResidency,
-        localGrid: AndroidLoopbackMultiRegionGrid? = null,
-        expectedRegion: AndroidLoopbackMultiRegionGrid.SoakRegion? = null,
-        timeoutMs: Long = RegionSettlePolicy.DEFAULT_TIMEOUT_MS,
-        frameFixtureRegion: () -> Unit,
-        frameDiagnostics: () -> String = { "" },
-    ) {
-        val minSceneSize = if (localGrid != null && expectedRegion != null) {
-            expectedRegion.expectedObjectCount
-        } else {
-            6
-        }
-        val expectedMeshIds = expectedRegion?.meshAssetIds?.map { it.toString() }
-        val expectedTexIds = expectedRegion?.primTextureIds?.map { it.toString() }
-        val isSoftwareEmulator = ThermalStabilityInstrumentationTest.isSoftwareEmulatorBuild()
-        val settlePolicy = RegionSettlePolicy.resolve(
-            isSoftwareEmulator = isSoftwareEmulator,
-            expectedTextureCount = expectedTexIds?.size ?: 0,
-            baseTimeoutMs = timeoutMs,
-        )
-        val pollIntervalMs = if (isSoftwareEmulator) 200L else 100L
-        val appDeviceTier = if (isSoftwareEmulator) {
-            ApplicationProvider.getApplicationContext<LinkpointApp>().deviceTier
-        } else {
-            null
-        }
-        val baseTextureTier = appDeviceTier?.let { TextureMemoryTier.fromDeviceTier(it) }
-        val baseAssetTier = appDeviceTier?.let { AssetStreamingTier.fromDeviceTier(it) }
-        if (isSoftwareEmulator) {
-            // Bound concurrent J2K texture and mesh decode allocations during region settle on
-            // software emulators so ART heap does not hit 0% free while SwiftShader compiles.
-            host.textures.updateDecodeConcurrency(
-                maxConcurrent = 1,
-                maxAvatarConcurrent = 1,
-                maxPreloadConcurrent = 1,
-                maxHttpConcurrent = 3,
-            )
-            host.meshes.updateTierLimits(AssetStreamingTier.CONSTRAINED)
-        }
-        val progressTracker = RegionSettlePolicy.ProgressTracker(
-            config = settlePolicy,
-            startTimeMs = System.currentTimeMillis(),
-            trackAssetProgress = localGrid != null && expectedRegion != null,
-        )
-        var lastEvaluation = RegionSettlePolicy.Evaluation(
-            status = RegionSettlePolicy.Status.CONTINUE,
-            elapsedMs = 0L,
-            idleMs = 0L,
-        )
-        try {
-            var fixtureFramed = localGrid == null || expectedRegion == null
-            while (true) {
-                val currentRegion = host.session.region.value
-                val sceneSize = host.session.scene.snapshot().size
-                if (!fixtureFramed && expectedRegion != null &&
-                    currentRegion?.name.equals(expectedRegionName, ignoreCase = true) &&
-                    sceneSize >= minSceneSize
-                ) {
-                    frameFixtureRegion()
-                    fixtureFramed = true
-                }
-                val residency = snapshotResidency()
-                val assetsReady = if (localGrid != null && expectedMeshIds != null && expectedTexIds != null) {
-                    localGrid.meshRequests.size >= expectedMeshIds.size &&
-                        localGrid.textureRequests.size >= expectedTexIds.size &&
-                        run {
-                            val requestedMeshes = localGrid.meshRequests.toHashSet()
-                            val requestedTextures = localGrid.textureRequests.toHashSet()
-                            expectedMeshIds.all { it in requestedMeshes } &&
-                                expectedTexIds.all { it in requestedTextures }
-                        }
-                } else {
-                    true
-                }
-                if (currentRegion != null &&
-                    currentRegion.name.equals(expectedRegionName, ignoreCase = true) &&
-                    sceneSize >= minSceneSize &&
-                    fixtureFramed &&
-                    (residency.gpuTextureBytes > 0L || residency.drawnCount > 0) &&
-                    assetsReady
-                ) {
-                    // Allow a brief settle window for remaining texture/mesh uploads to complete.
-                    Thread.sleep(350L)
-                    return
-                }
-                lastEvaluation = progressTracker.evaluate(
-                    nowMs = System.currentTimeMillis(),
-                    fixtureFramed = fixtureFramed,
-                    textureRequestCount = localGrid?.textureRequests?.size ?: 0,
-                    meshRequestCount = localGrid?.meshRequests?.size ?: 0,
-                )
-                if (lastEvaluation.shouldAbort) {
-                    break
-                }
-                Thread.sleep(pollIntervalMs)
-            }
-        } finally {
-            if (baseTextureTier != null) {
-                host.textures.updateDecodeConcurrency(
-                    maxConcurrent = baseTextureTier.maxConcurrent,
-                    maxAvatarConcurrent = baseTextureTier.maxAvatarConcurrent,
-                    maxPreloadConcurrent = baseTextureTier.maxPreloadConcurrent,
-                    maxHttpConcurrent = baseTextureTier.maxHttpConcurrent,
-                )
-            }
-            if (baseAssetTier != null) {
-                host.meshes.updateTierLimits(baseAssetTier)
-            }
-        }
-        val actual = host.session.region.value?.name ?: "<none>"
-        val sceneSize = host.session.scene.snapshot().size
-        val residency = runCatching { snapshotResidency() }.getOrNull()
-        val capsSettled = host.session.capabilitiesSettled.value
-        val meshRequestedCount = if (expectedMeshIds != null && localGrid != null) {
-            val requestedMeshes = localGrid.meshRequests.toHashSet()
-            expectedMeshIds.count { it in requestedMeshes }
-        } else {
-            -1
-        }
-        val texRequestedCount = if (expectedTexIds != null && localGrid != null) {
-            val requestedTextures = localGrid.textureRequests.toHashSet()
-            expectedTexIds.count { it in requestedTextures }
-        } else {
-            -1
-        }
-        val missingPrimTextureCount = if (expectedTexIds != null && texRequestedCount >= 0) {
-            (expectedTexIds.size - texRequestedCount).coerceAtLeast(0)
-        } else {
-            -1
-        }
-        val poolStats = runCatching { host.sharedRenderPool.stats() }.getOrNull()
-        val frameInfo = frameDiagnostics()
-        val abortReason = if (lastEvaluation.status == RegionSettlePolicy.Status.STALLED) {
-            "Stalled waiting to settle"
-        } else {
-            "Timed out waiting to settle"
-        }
-        android.util.Log.i(
-            "PssSoakSuite",
-            "settle-timeout reason=${lastEvaluation.status} expected=$expectedRegionName actual=$actual " +
-                "effectiveTimeoutMs=${settlePolicy.effectiveTimeoutMs} elapsedMs=${lastEvaluation.elapsedMs} " +
-                "idleMs=${lastEvaluation.idleMs} missingPrimTextures=$missingPrimTextureCount " +
-                "sceneSize=$sceneSize/$minSceneSize residency=$residency " +
-                "capsSettled=$capsSettled regionMeshRequested=$meshRequestedCount/${expectedMeshIds?.size ?: -1} " +
-                "regionTexRequested=$texRequestedCount/${expectedTexIds?.size ?: -1} " +
-                "totalTex=${localGrid?.textureRequests?.size ?: -1} " +
-                "totalMesh=${localGrid?.meshRequests?.size ?: -1} " +
-                "sharedRenderPoolStats=$poolStats " +
-                frameInfo,
-        )
-        fail(
-            "$abortReason in $expectedRegionName " +
-                "(reason=${lastEvaluation.status}, effectiveTimeoutMs=${settlePolicy.effectiveTimeoutMs}, " +
-                "elapsedMs=${lastEvaluation.elapsedMs}, idleMs=${lastEvaluation.idleMs}, " +
-                "missingPrimTextures=$missingPrimTextureCount, actual=$actual, " +
-                "sceneSize=$sceneSize/$minSceneSize, residency=$residency, " +
-                "capsSettled=$capsSettled, regionMeshRequested=$meshRequestedCount/${expectedMeshIds?.size ?: -1}, " +
-                "regionTexRequested=$texRequestedCount/${expectedTexIds?.size ?: -1}, " +
-                "totalTex=${localGrid?.textureRequests?.size ?: -1}, " +
-                "totalMesh=${localGrid?.meshRequests?.size ?: -1}, " +
-                "sharedRenderPoolStats=$poolStats, $frameInfo)",
-        )
     }
 
     private fun awaitCondition(

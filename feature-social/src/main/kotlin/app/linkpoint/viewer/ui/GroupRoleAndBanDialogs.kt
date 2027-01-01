@@ -49,6 +49,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -252,28 +253,33 @@ fun RoleEditorDialog(
                     .testTag("group_role_description_input"),
             )
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(FeatureSocialR.string.group_role_abilities_heading),
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = pluralStringResource(
-                        ViewerResourceBridge.pluralResByName("group_role_abilities_count", "%1\$d of %2\$d enabled", "%1\$d of %2\$d enabled"),
-                        totalEnabledCount,
-                        totalEnabledCount,
-                        EDITABLE_GROUP_ABILITIES.size,
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = contentCs.onSurfaceVariant,
-                    modifier = Modifier.testTag("group_role_abilities_count"),
-                )
-            }
+            ThemedAdaptiveKeyValueRow(
+                labelWeight = 0.55f,
+                valueWeight = 0.45f,
+                rowVerticalAlignment = Alignment.CenterVertically,
+                stackWidthThreshold = 260.dp,
+                label = { labelModifier ->
+                    Text(
+                        text = stringResource(FeatureSocialR.string.group_role_abilities_heading),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = labelModifier,
+                    )
+                },
+                value = { valueModifier ->
+                    Text(
+                        text = pluralStringResource(
+                            ViewerResourceBridge.pluralResByName("group_role_abilities_count", "%1\$d of %2\$d enabled", "%1\$d of %2\$d enabled"),
+                            totalEnabledCount,
+                            totalEnabledCount,
+                            EDITABLE_GROUP_ABILITIES.size,
+                        ),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = contentCs.onSurfaceVariant,
+                        modifier = valueModifier.testTag("group_role_abilities_count"),
+                    )
+                },
+            )
             if (isOwnersRole) {
                 Text(
                     text = stringResource(ViewerResourceBridge.stringResByName("group_role_owners_locked_hint", "Owners role abilities are managed by Second Life and cannot be removed.")),
@@ -428,6 +434,7 @@ fun RoleEditorDialog(
                                         shape = LocalLinkpointLook.current.tileShape,
                                         containerColor = badgeColors?.container ?: contentCs.surfaceContainerHigh,
                                         useDefaultBorder = false,
+                                        allowBorderlessInBrutalist = false,
                                         modifier = Modifier.testTag("group_role_category_count_${category.id.key}"),
                                     ) {
                                         Text(
@@ -474,7 +481,7 @@ fun RoleEditorDialog(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                                        .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                                 ) {
                                     filteredAbilities.forEachIndexed { index, ability ->
                                         if (index > 0) {

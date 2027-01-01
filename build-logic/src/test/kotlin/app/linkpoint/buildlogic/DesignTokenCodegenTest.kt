@@ -146,6 +146,63 @@ class DesignTokenCodegenTest {
     }
 
     @Test
+    @Suppress("UNCHECKED_CAST")
+    fun renderEmitsStargateDesktopAdaptationAndTelemetryDeterministically() {
+        val snapshot = File("../app/src/main/design-tokens/canonical-tokens.json")
+        assertTrue("Expected canonical-tokens.json at ${snapshot.absolutePath}", snapshot.isFile)
+
+        val firstRun = DesignTokenCodegen.render(snapshot)
+        val secondRun = DesignTokenCodegen.render(snapshot)
+        assertTrue(
+            "Repeated DesignTokenCodegen.render runs must produce identical output",
+            firstRun == secondRun,
+        )
+
+        val layoutPacksKt = requireNotNull(firstRun["GeneratedCanonicalLayoutPacks.kt"])
+        assertTrue(
+            "Expected STARGATE to emit generated DesktopAdaptation with STARGATE_TACTICAL header and 6.dp panelRadius",
+            layoutPacksKt.contains("headerStyle = DesktopHeaderStyle.STARGATE_TACTICAL,") &&
+                layoutPacksKt.contains("cornerStyle = DesktopCornerStyle.SHARP,") &&
+                layoutPacksKt.contains("panelRadius = 6.dp,") &&
+                layoutPacksKt.contains("controlRadius = 4.dp,"),
+        )
+        assertTrue(
+            "Expected STARGATE to emit StargateTelemetryTokens and STARGATE_TELEMETRY accessor",
+            layoutPacksKt.contains("stargateTelemetry = StargateTelemetryTokens(") &&
+                layoutPacksKt.contains("chevronCount = 7,") &&
+                layoutPacksKt.contains("notchCount = 3,") &&
+                layoutPacksKt.contains("headerCompactInlineMinWidth = 480.dp,") &&
+                layoutPacksKt.contains("desktopMenuReadoutBreakpoint = 960.dp,") &&
+                layoutPacksKt.contains(
+                    "val STARGATE_TELEMETRY: StargateTelemetryTokens = requireNotNull(STARGATE.stargateTelemetry)",
+                ),
+        )
+        assertTrue(
+            "CanonicalLayoutPacks must keep emitting DEFAULT_DESKTOP_ADAPTATION",
+            layoutPacksKt.contains("val DEFAULT_DESKTOP_ADAPTATION = DesktopAdaptation("),
+        )
+
+        val parsed = JsonSlurper().parse(snapshot) as MutableMap<String, Any?>
+        val layouts = parsed["layouts"] as List<MutableMap<String, Any?>>
+        for (layout in layouts) {
+            if (layout["id"] != "stargate_command") {
+                layout.remove("desktopAdaptation")
+            }
+        }
+        val tempFile = Files.createTempFile("canonical-tokens-default-desktop-", ".json").toFile()
+        try {
+            tempFile.writeText(JsonOutput.toJson(parsed))
+            val fallbackLayoutPacksKt = requireNotNull(DesignTokenCodegen.render(tempFile)["GeneratedCanonicalLayoutPacks.kt"])
+            assertTrue(
+                "Layout packs without per-layout desktopAdaptation must remain backward-compatible with DEFAULT_DESKTOP_ADAPTATION",
+                fallbackLayoutPacksKt.contains("desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,"),
+            )
+        } finally {
+            tempFile.delete()
+        }
+    }
+
+    @Test
     fun renderEmitsCanonicalDensityAndTactileBevelTokensForSchemaV7() {
         val snapshot = File("../app/src/main/design-tokens/canonical-tokens.json")
         assertTrue("Expected canonical-tokens.json at ${snapshot.absolutePath}", snapshot.isFile)

@@ -44,11 +44,12 @@ import app.linkpoint.viewer.linkContactAlt
 import app.linkpoint.viewer.restoreContactAltGroup
 import app.linkpoint.viewer.setContactNote
 import app.linkpoint.viewer.theme.ContainerTone
-import app.linkpoint.viewer.theme.HeadStyle
-import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocalInsideModalWindow
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -64,9 +65,9 @@ import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.linkpointHeaderTitleSemantics
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.unlinkContactAlt
 import kotlinx.coroutines.CancellationException
@@ -151,7 +152,7 @@ fun LinkedAltBadge(
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
         ) {
             Icon(
                 imageVector = LinkpointIcons.Action.LinkSlurl,
@@ -243,22 +244,28 @@ fun ImHeaderTitleWithContactContext(
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
-    val titleStyle = if (look.look.head == HeadStyle.EDITORIAL) {
-        LayoutPacks.editorialMastheadTitleStyle(layout, MaterialTheme.typography)
-    } else {
-        MaterialTheme.typography.titleMedium
-    }
+    val headerStyle = LookResolver.resolveScreenHeaderStyle(
+        layout = layout,
+        colorScheme = cs,
+        typography = MaterialTheme.typography,
+        accentColor = cs.primary,
+        extra = LocalLinkpoint.current,
+        highContrast = look.highContrast,
+    )
+    val formattedDisplayName = headerStyle.formatTitle(displayName)
     Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
         ) {
             Text(
-                text = displayName,
-                style = titleStyle,
+                text = formattedDisplayName,
+                style = headerStyle.titleStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false).linkpointHeading(),
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .linkpointHeaderTitleSemantics(rawTitle = displayName, formattedTitle = formattedDisplayName),
             )
             if (resolved.hasLinkedAlts) {
                 LinkedAltBadge(
@@ -273,8 +280,8 @@ fun ImHeaderTitleWithContactContext(
         if (notePreview != null) {
             Text(
                 text = notePreview,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                style = headerStyle.subtitleStyle,
+                color = headerStyle.subtitleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTagForPersonId("im_header_note_preview", peerId),
@@ -659,8 +666,8 @@ private fun LinkAltPickerDialog(
                             contentDescription = stringResource(ViewerResourceBridge.stringResByName("social_people_friends_search_clear", "Clear friend search")),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { query = "" }
-                                .padding(12.dp),
+                                .themedAudioClickable(role = Role.Button) { query = "" }
+                                .padding(LocalLinkpointDensity.current.cardPadding),
                         )
                     }
                 } else {
@@ -677,7 +684,7 @@ private fun LinkAltPickerDialog(
                     text = stringResource(UiComponentsR.string.social_identity_link_alt_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(vertical = 8.dp),
+                    modifier = Modifier.padding(vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                 )
             } else {
                 LazyColumn(
@@ -698,7 +705,7 @@ private fun LinkAltPickerDialog(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.cardPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Avatar.Profile,

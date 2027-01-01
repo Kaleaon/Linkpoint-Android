@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -17,6 +19,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -28,8 +31,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.TelehubState
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.util.LocaleCollation
 import app.linkpoint.viewer.ViewerHost
@@ -53,24 +58,94 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
+import kotlin.math.floor
 import kotlin.math.roundToInt
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 private const val MAX_NEARBY_OBJECT_PROPERTY_REQUESTS = 24
+private const val TELEHUB_SCENE_COALESCE_MS = 120L
 
-private data class NearbyTelehubObject(
+internal data class NearbyTelehubObject(
     val localId: Long,
     val fullId: UUID,
     val name: String,
     val hasResolvedName: Boolean,
     val distanceMeters: Float?,
 )
+
+private fun normalizeZero(value: Float): Float = if (value == 0f) 0f else value
+
+/** Quantizes a world position to 1.0 m cells while preserving `null` when position is unavailable. */
+internal fun quantizeTelehubAgentPosition1m(pos: Vec3?): Vec3? = pos?.let {
+    Vec3(
+        x = normalizeZero(floor(it.x)),
+        y = normalizeZero(floor(it.y)),
+        z = normalizeZero(floor(it.z)),
+    )
+}
+
+private fun <T> Flow<T>.coalesceTelehubUpdates(
+    windowMillis: Long = TELEHUB_SCENE_COALESCE_MS,
+): Flow<T> = flow {
+    var isFirst = true
+    distinctUntilChanged()
+        .conflate()
+        .collect { value ->
+            emit(value)
+            if (isFirst) {
+                isFirst = false
+            } else if (windowMillis > 0L) {
+                delay(windowMillis)
+            }
+        }
+}.distinctUntilChanged()
+
+internal fun buildNearbyTelehubObjects(
+    scene: SceneStore,
+    objectProperties: Map<UUID, ObjectPropertiesInfo>,
+    agentPosition: Vec3?,
+    collator: Comparator<String>,
+): List<NearbyTelehubObject> {
+    val candidates = ArrayList<NearbyTelehubObject>()
+    scene.forEachObject { obj ->
+        if (obj.isAvatar || obj.attachmentPoint != 0 || obj.parentId != 0L) return@forEachObject
+        val fullId = obj.fullId ?: return@forEachObject
+        if (fullId == Messages.NULL_UUID) return@forEachObject
+        val resolvedName = objectProperties[fullId]?.name?.takeIf { it.isNotBlank() }
+        val fallbackName = obj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
+            ?: fullId.toString().take(8)
+        val worldPos = scene.worldTransform(obj)?.first ?: obj.position
+        val dist = agentPosition?.let { myPos -> (worldPos - myPos).length() }
+        candidates += NearbyTelehubObject(
+            localId = obj.localId,
+            fullId = fullId,
+            name = resolvedName ?: fallbackName,
+            hasResolvedName = resolvedName != null,
+            distanceMeters = dist,
+        )
+    }
+    candidates.sortWith(
+        compareBy<NearbyTelehubObject> { it.distanceMeters ?: Float.MAX_VALUE }
+            .thenBy(collator) { it.name },
+    )
+    return candidates
+}
 
 @Composable
 fun EstateTelehubDialog(
@@ -80,6 +155,7 @@ fun EstateTelehubDialog(
     disconnectedMsg: String,
     onDismiss: () -> Unit,
     onStatus: (String) -> Unit,
+    computeDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     val densityTokens = LocalLinkpointLook.current.densityTokens
     val listSpacing = densityTokens.listSpacing
@@ -91,47 +167,61 @@ fun EstateTelehubDialog(
     val canEdit = isConnected && canManageEstate
 
     val telehubState by host.session.telehubState.collectAsStateWithLifecycle()
-    val sceneRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
-    val objectProperties by host.session.objectProperties.collectAsStateWithLifecycle()
-    val agentPosition by host.session.agentPosition.collectAsStateWithLifecycle()
+
+    val initialSceneRevision = remember(host.session) { host.session.scene.structuralRevision.value }
+    val coalescedSceneRevisionFlow = remember(host.session) {
+        host.session.scene.structuralRevision.coalesceTelehubUpdates()
+    }
+    val sceneRevision by coalescedSceneRevisionFlow.collectAsStateWithLifecycle(
+        initialValue = initialSceneRevision,
+    )
+
+    val initialObjectProperties = remember(host.session) { host.session.objectProperties.value }
+    val coalescedObjectPropertiesFlow = remember(host.session) {
+        host.session.objectProperties.coalesceTelehubUpdates()
+    }
+    val objectProperties by coalescedObjectPropertiesFlow.collectAsStateWithLifecycle(
+        initialValue = initialObjectProperties,
+    )
+
+    val initialQuantizedAgentPosition = remember(host.session) {
+        quantizeTelehubAgentPosition1m(host.session.agentPosition.value)
+    }
+    val quantizedAgentPositionFlow = remember(host.session) {
+        host.session.agentPosition
+            .map(::quantizeTelehubAgentPosition1m)
+            .distinctUntilChanged()
+    }
+    val agentPosition by quantizedAgentPositionFlow.collectAsStateWithLifecycle(
+        initialValue = initialQuantizedAgentPosition,
+    )
 
     var searchQuery by remember { mutableStateOf("") }
     var selectedObjectId by remember { mutableStateOf<UUID?>(null) }
     var confirmDisconnect by remember { mutableStateOf(false) }
 
-    val nearbyObjects = remember(sceneRevision, objectProperties, agentPosition) {
-        val objects = host.session.scene.snapshot()
-        val candidates = ArrayList<NearbyTelehubObject>()
-        for (obj in objects) {
-            if (obj.isAvatar || obj.attachmentPoint != 0 || obj.parentId != 0L) continue
-            val fullId = obj.fullId ?: continue
-            if (fullId == Messages.NULL_UUID) continue
-            val resolvedName = objectProperties[fullId]?.name?.takeIf { it.isNotBlank() }
-            val fallbackName = obj.text?.lineSequence()?.firstOrNull()?.trim()?.takeIf { it.isNotBlank() }
-                ?: fullId.toString().take(8)
-            val worldPos = host.session.scene.worldTransform(obj)?.first ?: obj.position
-            val dist = agentPosition?.let { myPos -> (worldPos - myPos).length() }
-            candidates += NearbyTelehubObject(
-                localId = obj.localId,
-                fullId = fullId,
-                name = resolvedName ?: fallbackName,
-                hasResolvedName = resolvedName != null,
-                distanceMeters = dist,
+    val nearbyObjects by produceState<List<NearbyTelehubObject>>(
+        initialValue = emptyList(),
+        keys = arrayOf(host.session, sceneRevision, objectProperties, agentPosition, collator, computeDispatcher),
+    ) {
+        value = withContext(computeDispatcher) {
+            buildNearbyTelehubObjects(
+                scene = host.session.scene,
+                objectProperties = objectProperties,
+                agentPosition = agentPosition,
+                collator = collator,
             )
         }
-        candidates.sortWith(
-            compareBy<NearbyTelehubObject> { it.distanceMeters ?: Float.MAX_VALUE }
-                .thenBy(collator) { it.name },
-        )
-        candidates
     }
 
-    LaunchedEffect(isConnected, nearbyObjects) {
+    val requestedPropertyLocalIds = remember(host.session, isConnected) { mutableSetOf<Long>() }
+
+    LaunchedEffect(host.session, isConnected, nearbyObjects) {
         if (!isConnected) return@LaunchedEffect
         var requested = 0
         for (candidate in nearbyObjects) {
             if (requested >= MAX_NEARBY_OBJECT_PROPERTY_REQUESTS) break
-            if (!candidate.hasResolvedName && candidate.localId > 0L) {
+            if (!candidate.hasResolvedName && candidate.localId > 0L && requestedPropertyLocalIds.add(candidate.localId)) {
                 host.session.requestObjectProperties(candidate.localId, candidate.fullId)
                 requested++
             }
@@ -161,13 +251,16 @@ fun EstateTelehubDialog(
     ThemedDialog(
         title = stringResource(FeatureWorldToolsR.string.settings_estate_telehub_title),
         onDismissRequest = onDismiss,
+        scrollableBody = false,
         closeTestTag = "estate_telehub_close_btn",
         modifier = Modifier.testTag("estate_telehub_dialog"),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(
             verticalArrangement = Arrangement.spacedBy(sectionSpacing),
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .compactChromeAdaptiveVerticalScroll(columnScope = this),
         ) {
             if (!canManageEstate) {
                 ThemedInlineStatusBanner(
@@ -307,14 +400,22 @@ fun EstateTelehubDialog(
                         )
                     }
                 } else {
-                    Column(
+                    LazyColumn(
                         verticalArrangement = Arrangement.spacedBy(compactSpacing),
                         modifier = Modifier
                             .fillMaxWidth()
+                            .adaptiveViewportMaxHeight(
+                                viewportFraction = 0.40f,
+                                minCapFloor = 140.dp,
+                                fallbackMaxHeight = 260.dp,
+                            )
                             .selectableGroup()
                             .testTag("estate_telehub_nearby_objects_list"),
                     ) {
-                        for (candidate in filteredObjects) {
+                        items(
+                            items = filteredObjects,
+                            key = { candidate -> candidate.fullId },
+                        ) { candidate ->
                             val isSelected = candidate.fullId == selectedObjectId
                             val label = if (candidate.distanceMeters != null) {
                                 val distText = stringResource(
@@ -329,7 +430,10 @@ fun EstateTelehubDialog(
                                 onClick = { selectedObjectId = candidate.fullId },
                                 variant = if (isSelected) ThemedButtonVariant.TONAL else ThemedButtonVariant.OUTLINED,
                                 selected = isSelected,
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                                contentPadding = PaddingValues(
+                                    horizontal = LocalLinkpointDensity.current.menuItemHorizontalPadding,
+                                    vertical = LocalLinkpointDensity.current.rowVerticalPadding,
+                                ),
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .defaultMinSize(minHeight = 48.dp)
@@ -441,7 +545,7 @@ fun EstateTelehubDialog(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = 4.dp)
+                                        .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, end = LocalLinkpointDensity.current.microSpacing)
                                         .testTag("estate_telehub_spawnpoint_row_$index"),
                                 ) {
                                     Text(

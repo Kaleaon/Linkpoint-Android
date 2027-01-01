@@ -54,6 +54,7 @@ fun inventoryDetailPrimaryActionLabelRes(
     InventoryPrimaryTapDecision.OPEN_MATERIAL_EDITOR -> ViewerResourceBridge.stringResByName("social_info_edit")
     InventoryPrimaryTapDecision.OPEN_SOUND_PREVIEW -> ViewerResourceBridge.stringResByName("media_action_play")
     InventoryPrimaryTapDecision.OPEN_ANIMATION_PREVIEW -> ViewerResourceBridge.stringResByName("notecard_action_preview")
+    InventoryPrimaryTapDecision.OPEN_CALLING_CARD_PROFILE -> FeatureInventoryR.string.inventory_calling_card_view_profile
     InventoryPrimaryTapDecision.OPEN_LINKED_FOLDER -> ViewerResourceBridge.stringResByName("notecard_action_open")
     InventoryPrimaryTapDecision.OPEN_ACTION_SHEET -> null
 }

@@ -4,14 +4,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -29,15 +27,11 @@ import app.linkpoint.core.scene.ObjectCostData
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
-import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.map
 import kotlin.math.sqrt
 
 @Composable
@@ -52,8 +46,6 @@ internal fun ObjectsDetailInspector(
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
     val sceneRevision by host.session.scene.structuralRevision.collectAsStateWithLifecycle()
     val region by host.session.region.collectAsStateWithLifecycle()
-    val propsMap by host.session.objectProperties.collectAsStateWithLifecycle()
-    val taskInventoryStates by host.session.taskInventoryStates.collectAsStateWithLifecycle()
     val liveAgentPos by rememberQuantizedAgentPosition(host.session.agentPosition)
     val isConnected = connState == ConnectionState.CONNECTED
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
@@ -63,18 +55,23 @@ internal fun ObjectsDetailInspector(
     }
 
     val selected = selectionState.selectedObjectSnapshot
-    var observedSceneVersion by remember { mutableLongStateOf(host.session.scene.version) }
-    var sceneVersionTick by remember { mutableIntStateOf(0) }
     val selectedLocalId = selected?.localId
     val selectedFullId = selected?.fullId
-    LaunchedEffect(selectedLocalId, selectedFullId) {
-        if (selected == null) return@LaunchedEffect
+    var selectedSceneTick by remember(selectedLocalId, selectedFullId) { mutableIntStateOf(0) }
+    LaunchedEffect(host.session, selectedLocalId, selectedFullId) {
+        val localId = selectedLocalId ?: return@LaunchedEffect
+        var observedObj = host.session.scene.get(localId)
+            ?.takeIf { matchesObjectInspectorIdentity(selectedFullId, it.fullId) }
+        var observedPos = observedObj?.let { host.session.scene.worldTransform(it)?.first ?: it.position }
         while (true) {
             delay(AREA_SEARCH_FALLBACK_POLL_MS)
-            val currentVersion = host.session.scene.version
-            if (currentVersion != observedSceneVersion) {
-                observedSceneVersion = currentVersion
-                sceneVersionTick++
+            val currentObj = host.session.scene.get(localId)
+                ?.takeIf { matchesObjectInspectorIdentity(selectedFullId, it.fullId) }
+            val currentPos = currentObj?.let { host.session.scene.worldTransform(it)?.first ?: it.position }
+            if (currentObj !== observedObj || currentPos != observedPos) {
+                observedObj = currentObj
+                observedPos = currentPos
+                selectedSceneTick++
             }
         }
     }
@@ -101,7 +98,7 @@ internal fun ObjectsDetailInspector(
         }
 
         val selectedFullId = selected.fullId
-        val selectedSceneObj = remember(sceneRevision, sceneVersionTick, selected.localId, selectedFullId) {
+        val selectedSceneObj = remember(sceneRevision, selectedSceneTick, selected.localId, selectedFullId) {
             host.session.scene.get(selected.localId)?.takeIf { matchesObjectInspectorIdentity(selectedFullId, it.fullId) }
         }
         val selectedCircuit = remember(host.session, selected) { host.session.currentCircuit }
@@ -113,16 +110,14 @@ internal fun ObjectsDetailInspector(
             matchesObjectInspectorIdentity(selectedFullId, host.session.scene.get(selected.localId)?.fullId)
         val canAct = isConnected && isCurrentSelection()
         val targetFullId = selectedFullId?.takeIf { canAct }
-        val liveProps by remember(host.session, targetFullId) {
-            host.session.objectProperties.map { map -> targetFullId?.let { map[it] } }.distinctUntilChanged()
-        }.collectAsStateWithLifecycle(initialValue = null)
+        val liveProps by rememberScopedValueState(host.session.objectProperties, targetFullId)
         val ownerId = (liveProps?.ownerId ?: selectedSceneObj?.ownerId?.takeIf { canAct } ?: selected.ownerId)
             ?.takeUnless { it == Messages.NULL_UUID }
         val creatorId = liveProps?.creatorId?.takeUnless { it == Messages.NULL_UUID }
-        val nameIds = if (canAct) listOfNotNull(targetFullId, ownerId, creatorId) else emptyList()
-        val knownNames by remember(host.session, nameIds) {
-            host.session.knownNames.map { names -> names.filterKeys { it in nameIds } }.distinctUntilChanged()
-        }.collectAsStateWithLifecycle(initialValue = emptyMap())
+        val nameIds = remember(canAct, targetFullId, ownerId, creatorId) {
+            if (canAct) setOfNotNull(targetFullId, ownerId, creatorId) else emptySet()
+        }
+        val knownNames by rememberScopedMapState(host.session.knownNames, nameIds)
 
         var fetchedCostData by remember(selected.localId, targetFullId, selectedAccount, selectedCircuit, selectedRegion, canAct) {
             mutableStateOf<ObjectCostData?>(null)
@@ -177,7 +172,7 @@ internal fun ObjectsDetailInspector(
             ?: fetchedCostData?.landImpact?.takeIf { it > 0 }
         val primOrLandImpact = liveLandImpact ?: selected.landImpact ?: selected.primCount
 
-        val liveWorldPos = remember(sceneRevision, sceneVersionTick, selectedSceneObj, selected.worldPos) {
+        val liveWorldPos = remember(sceneRevision, selectedSceneTick, selectedSceneObj, selected.worldPos) {
             selectedSceneObj?.let { host.session.scene.worldTransform(it)?.first ?: it.position }
                 ?: selected.worldPos
         }
@@ -202,7 +197,7 @@ internal fun ObjectsDetailInspector(
         val isForSale = !selected.isAvatar && (props?.isForSale ?: selected.isForSale)
         val salePrice = if (props?.isForSale == true) props.salePrice else selected.salePrice
         val saleType = if (props?.isForSale == true) props.saleType else selected.saleType
-        val taskInventoryState = targetFullId?.let { taskInventoryStates[it] }
+        val taskInventoryState by rememberScopedValueState(host.session.taskInventoryStates, targetFullId)
         val loadedTaskItems = (taskInventoryState as? TaskInventoryLoadState.Loaded)?.items
         val scripts = remember(loadedTaskItems) { loadedTaskItems?.filter { it.isScript }.orEmpty() }
 
@@ -273,6 +268,7 @@ internal fun ObjectsDetailInspector(
                 saleType = saleType,
                 scripts = scripts,
                 actionCoordinator = actionCoordinator,
+                liveProps = liveProps,
             )
 
             if (!selected.isAvatar && targetFullId != null) {
@@ -286,39 +282,5 @@ internal fun ObjectsDetailInspector(
                 )
             }
         }
-    }
-}
-
-/**
- * Adaptive `content-reader-sheet` entrypoint hosting [ObjectsDetailInspector] inside
- * [ThemedBottomSheet] with [AdaptiveSheetArchetype.CONTENT_READER].
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun ObjectInspectReaderSheet(
-    host: ViewerHost,
-    selectionState: NonWorldSplitSelectionState,
-    onDismiss: () -> Unit,
-    modifier: Modifier = Modifier,
-    actionCoordinator: DetailInspectorActionCoordinator = rememberCurrentDetailInspectorActionCoordinator(),
-) {
-    val title = selectionState.selectedObjectSnapshot?.name?.takeIf { it.isNotBlank() }
-        ?: stringResource(R.string.world_area_search_action_inspect_short)
-    ThemedBottomSheet(
-        onDismissRequest = onDismiss,
-        title = title,
-        onClose = onDismiss,
-        closeTestTag = "object_inspect_reader_close_button",
-        enableReaderTypographyToggle = true,
-        scrollableBody = false,
-        archetype = AdaptiveSheetArchetype.CONTENT_READER,
-        modifier = modifier.testTag("object_inspect_reader_sheet"),
-    ) {
-        ObjectsDetailInspector(
-            host = host,
-            selectionState = selectionState,
-            actionCoordinator = actionCoordinator,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }

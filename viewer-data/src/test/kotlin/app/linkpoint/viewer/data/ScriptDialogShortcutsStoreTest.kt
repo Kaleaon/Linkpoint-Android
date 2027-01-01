@@ -124,4 +124,52 @@ class ScriptDialogShortcutsStoreTest {
         assertTrue(store2.clearAccount(accountA))
         assertTrue(store2.loadForDialog(accountA, originalObjId, "Cozy Lounge Sofa v4", ownerId).pinnedButtons.isEmpty())
     }
+
+    @Test
+    fun warmReadsHitInMemoryCacheEvictLruAndInvalidateOnClearAndReclaim() {
+        val rootDir = tempFolder.newFolder("script_dialog_shortcuts_cache")
+        val store = ScriptDialogShortcutsStore(rootDir)
+        val objId = UUID.randomUUID()
+        val ownerId = UUID.randomUUID()
+
+        assertTrue(store.togglePinnedButton("agni__acc0", objId, "Chair", ownerId, "Sit", nowMs = 100L))
+        val readsAfterWrite = store.diskReadCountForTest
+        val warm1 = store.loadForDialog("agni__acc0", objId, "Chair", ownerId)
+        val warm2 = store.loadForDialog("agni__acc0", objId, "Chair", ownerId)
+        assertEquals(listOf("Sit"), warm1.pinnedButtons.map { it.label })
+        assertEquals(warm1, warm2)
+        assertEquals("Warm reads should hit in-memory cache", readsAfterWrite, store.diskReadCountForTest)
+
+        // Fill 16 more accounts so agni__acc0 is evicted from the 16-entry LRU cache.
+        for (i in 1..15) {
+            assertTrue(store.togglePinnedButton("agni__acc$i", objId, "Chair", ownerId, "Btn$i", nowMs = 100L + i))
+        }
+        assertTrue(store.togglePinnedButton("aditi__acc16", objId, "Chair", ownerId, "Relax", nowMs = 400L))
+        val readsBeforeEvictedReload = store.diskReadCountForTest
+        assertEquals(
+            listOf("Sit"),
+            store.loadForDialog("agni__acc0", objId, "Chair", ownerId).pinnedButtons.map { it.label },
+        )
+        assertEquals(
+            "Evicted account should reload from disk",
+            readsBeforeEvictedReload + 1,
+            store.diskReadCountForTest,
+        )
+
+        // clearAccount, clearGrid, and reclaimBytes invalidate cached snapshots.
+        assertTrue(store.clearAccount("agni__acc0"))
+        assertTrue(store.loadForDialog("agni__acc0", objId, "Chair", ownerId).pinnedButtons.isEmpty())
+
+        assertTrue(store.clearGrid("agni") >= 15)
+        assertTrue(store.loadForDialog("agni__acc1", objId, "Chair", ownerId).pinnedButtons.isEmpty())
+        assertTrue(store.loadForDialog("agni__acc15", objId, "Chair", ownerId).pinnedButtons.isEmpty())
+        assertEquals(
+            listOf("Relax"),
+            store.loadForDialog("aditi__acc16", objId, "Chair", ownerId).pinnedButtons.map { it.label },
+        )
+
+        val reclaimed = store.reclaimBytes(Long.MAX_VALUE)
+        assertTrue(reclaimed.bytesFreed > 0L)
+        assertTrue(store.loadForDialog("aditi__acc16", objId, "Chair", ownerId).pinnedButtons.isEmpty())
+    }
 }

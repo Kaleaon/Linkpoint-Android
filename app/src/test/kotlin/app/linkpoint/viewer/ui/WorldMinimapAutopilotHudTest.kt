@@ -20,15 +20,19 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pinch
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.swipe
@@ -1322,5 +1326,95 @@ class WorldMinimapAutopilotHudTest {
                 composeRule.onNodeWithText(hintText).assertDoesNotExist()
             }
         }
+    }
+
+    @Test
+    fun minimapPinchZoomUpdatesSpanCommitsOnReleaseAndCoexistsWithPanTapAndLongPress() {
+        var state by mutableStateOf(MiniMapState(visible = true, rotateWithCamera = false, spanMeters = 128f))
+        var pinchFrameCount = 0
+        val committedSpans = mutableListOf<Float>()
+        var panCalls = 0
+        var tapWalkTarget: Pair<Float, Float>? = null
+        var longPressTarget: Pair<Float, Float>? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                WorldMinimapOverlay(
+                    state = state,
+                    selfPos = Vec3(128f, 128f, 25f),
+                    selfId = null,
+                    cameraYawRad = 0f,
+                    nearbyAvatars = emptyList(),
+                    rlvaCanShowMinimap = true,
+                    rlvaCanShowLocation = true,
+                    onTapWalk = { x, y -> tapWalkTarget = x to y },
+                    onLongPressTeleport = { x, y -> longPressTarget = x to y },
+                    onCycleZoom = {
+                        val next = MiniMapZoom.nextPresetForSpan(state.spanMeters)
+                        state = state.copy(zoom = next, spanMeters = next.spanMeters)
+                    },
+                    onPan = { panX, panY ->
+                        panCalls++
+                        state = state.copy(panOffsetX = panX, panOffsetY = panY)
+                    },
+                    onPinchZoom = { spanMeters, panX, panY ->
+                        pinchFrameCount++
+                        state = state.copy(
+                            zoom = MiniMapZoom.nearestForSpan(spanMeters),
+                            spanMeters = spanMeters,
+                            panOffsetX = panX,
+                            panOffsetY = panY,
+                        )
+                    },
+                    onCommitZoomSpan = { spanMeters ->
+                        val _ = committedSpans.add(spanMeters)
+                    },
+                    onToggleRotate = { state = state.copy(rotateWithCamera = !state.rotateWithCamera) },
+                    onClose = {},
+                )
+            }
+        }
+
+        // Initial zoom button shows 128m and scale pill is hidden
+        val _ = composeRule.onNodeWithTag("minimap_zoom_button").assertTextEquals("128m")
+        composeRule.onNodeWithTag("minimap_pinch_scale_pill").assertDoesNotExist()
+
+        // Two-finger pinch out (spread) zooms in smoothly and commits once on release
+        val _ = composeRule.onNodeWithTag("minimap_canvas").performTouchInput {
+            val c = center
+            pinch(
+                start0 = Offset(c.x - 16f, c.y),
+                end0 = Offset(c.x - 64f, c.y),
+                start1 = Offset(c.x + 16f, c.y),
+                end1 = Offset(c.x + 64f, c.y),
+            )
+        }
+        composeRule.waitForIdle()
+        assertTrue("Expected pinch frames to fire", pinchFrameCount > 0)
+        assertTrue("Pinching out must reduce spanMeters below 128m (was ${state.spanMeters})", state.spanMeters < 120f)
+        assertEquals("Pinch commit must fire once on release", 1, committedSpans.size)
+        assertEquals(state.spanMeters, committedSpans.single(), 0.01f)
+        val _ = composeRule.onNodeWithTag("minimap_zoom_button").assertTextEquals(state.spanLabel)
+
+        // Single-finger drag pan still works
+        val _ = composeRule.onNodeWithTag("minimap_canvas").performTouchInput {
+            swipe(start = center, end = Offset(center.x + 40f, center.y))
+        }
+        composeRule.waitForIdle()
+        assertTrue("Single-finger drag must invoke onPan", panCalls > 0)
+
+        // Tap-to-walk still works
+        val _ = composeRule.onNodeWithTag("minimap_canvas").performTouchInput {
+            click(center)
+        }
+        composeRule.waitForIdle()
+        assertNotNull("Tap on canvas must invoke onTapWalk", tapWalkTarget)
+
+        // Long-press teleport still works
+        val _ = composeRule.onNodeWithTag("minimap_canvas").performTouchInput {
+            longClick(center)
+        }
+        composeRule.waitForIdle()
+        assertNotNull("Long-press on canvas must invoke onLongPressTeleport", longPressTarget)
     }
 }

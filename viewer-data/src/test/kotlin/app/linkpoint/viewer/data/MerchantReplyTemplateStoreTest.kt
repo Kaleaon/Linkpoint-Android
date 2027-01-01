@@ -156,4 +156,27 @@ class MerchantReplyTemplateStoreTest {
         assertEquals(0L, store.totalBytesOnDisk())
         assertFalse(File(store.accountDirectory(agniScope), "merchant_reply_templates.json").exists())
     }
+
+    @Test
+    fun updateLimitsEnforcesNewCapImmediately() {
+        val store = MerchantReplyTemplateStore(tempFolder.newFolder("merchant_templates_limits"))
+        val scopeA = "agni_0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        val scopeB = "osgrid_fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210"
+        val payload = listOf(MerchantReplyTemplate("1", "Label", "Body ".repeat(80)))
+
+        assertTrue(store.save(scopeA, payload))
+        assertTrue(store.templatesFile(scopeA).setLastModified(1_000L))
+        assertTrue(store.save(scopeB, payload))
+        assertTrue(store.templatesFile(scopeB).setLastModified(2_000L))
+
+        val singleAccountBytes = store.templatesFile(scopeB).length()
+        assertTrue(store.totalBytesOnDisk() > singleAccountBytes)
+
+        store.updateLimits(maxTotalBytes = singleAccountBytes)
+
+        assertEquals(singleAccountBytes, store.maxTotalBytes)
+        assertTrue(store.totalBytesOnDisk() <= singleAccountBytes)
+        assertTrue("Oldest account should be evicted on tighter cap", store.load(scopeA).isEmpty())
+        assertEquals(1, store.load(scopeB).size)
+    }
 }

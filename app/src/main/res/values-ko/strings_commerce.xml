@@ -2,8 +2,6 @@
 <resources>
     <string name="commerce_area_search_bulk_status_purchased">%1$s을(를) %2$s에 구매했습니다</string>
     <string name="commerce_area_search_buy_price">%1$s 구매</string>
-    <string name="commerce_area_search_confirm_buy_message">\"%1$s\" (%2$s)을(를) %3$s에 구매하시겠습니까?</string>
-    <string name="commerce_area_search_confirm_buy_title">%1$s을(를) 구매하시겠습니까?</string>
     <string name="commerce_area_search_filter_max_price">최대 L$</string>
     <string name="commerce_area_search_filter_min_price">최소 L$</string>
     <string name="commerce_area_search_filter_sale_header">판매</string>
@@ -57,12 +55,15 @@
     <string name="commerce_grid_search_traffic">트래픽: %1$s</string>
     <string name="commerce_guardrail_ack_label">경고를 확인했으며 계속 진행하겠습니다</string>
     <string name="commerce_guardrail_adjust_button">지출 가드레일 조정</string>
+    <string name="commerce_guardrail_category_cap_exceeded">이 결제로 %1$s 지출이 %2$s가 되어 월간 카테고리 한도 %3$s를 초과합니다.</string>
     <string name="commerce_guardrail_daily_cap_exceeded">이 결제로 오늘 지출이 L$ %1$d이 되어 일일 한도(L$ %2$d)를 초과합니다.</string>
     <string name="commerce_guardrail_duplicate_detected">중복 결제 가능성: %3$s에 이미 %2$s에게 L$ %1$d를 보냈습니다.</string>
     <string name="commerce_guardrail_hard_block_hint">이 결제를 보내려면 거래 화면에서 지출 한도를 높이거나 완화하세요.</string>
     <string name="commerce_guardrail_hard_block_title">지출 가드레일로 차단됨</string>
+    <string name="commerce_guardrail_monthly_cap_exceeded">이 결제로 이번 달 지출이 %1$s가 되어 월간 한도 %2$s를 초과합니다.</string>
     <string name="commerce_guardrail_single_limit_exceeded">이 결제(L$ %1$d)는 단일 결제 경고 기준(L$ %2$d) 이상입니다.</string>
     <string name="commerce_guardrail_warning_title">지출 가드레일 경고</string>
+    <string name="commerce_guardrail_weekly_cap_exceeded">이 결제로 이번 주 지출이 %1$s가 되어 주간 한도 %2$s를 초과합니다.</string>
     <string name="commerce_inv_dismiss_unpack_cd">압축 풀기 상태 닫기</string>
     <string name="commerce_inv_grid_sent_no_inventory">그리드에서 인벤토리를 보내지 않았습니다.</string>
     <string name="commerce_inv_share_tab_friends">친구</string>
@@ -288,17 +289,17 @@
     <string name="transactions_action_view_receipt">영수증 보기</string>
     <string name="transactions_all_inflow">전체 수입</string>
     <string name="transactions_all_outflow">전체 지출</string>
-    <string name="transactions_approx_usd_format">약 $%1$s USD (추정)</string>
     <string name="transactions_budget_over_pill">한도 초과 +%1$s</string>
-    <string name="transactions_buy_linden_custom_caption">키패드로 원하는 L$ 금액 입력</string>
-    <string name="transactions_buy_linden_custom_option">사용자 지정 L$ 금액</string>
-    <string name="transactions_buy_linden_handoff_note">결제는 브라우저의 Second Life 공식 LindeX 페이지에서 진행됩니다.</string>
-    <string name="transactions_buy_linden_keypad_subtitle">LindeX 결제용 사용자 지정 L$ 금액 입력</string>
-    <string name="transactions_buy_linden_open_lindex">LindeX 열기</string>
-    <string name="transactions_buy_linden_package_caption">빠른 LindeX 패키지</string>
-    <string name="transactions_buy_linden_subtitle">웹 결제를 열기 전에 LindeX 패키지를 선택하거나 사용자 지정 L$ 금액을 입력하세요.</string>
-    <string name="transactions_buy_linden_title">린든 달러 구매</string>
-    <string name="transactions_buy_lindex_launched">%1$s LindeX 결제 여는 중</string>
+    <string name="transactions_buy_portal_error">그리드 통화 포털을 열 수 없습니다.</string>
+    <string name="transactions_buy_portal_launched">%1$s 통화 포털을 여는 중입니다.</string>
+    <string name="transactions_category_events_tips">이벤트 및 팁</string>
+    <string name="transactions_category_filter_active">카테고리: %1$s</string>
+    <string name="transactions_category_filter_clear">지우기</string>
+    <string name="transactions_category_gifts_transfers">선물 및 송금</string>
+    <string name="transactions_category_other">기타</string>
+    <string name="transactions_category_rent_land">임대 및 토지</string>
+    <string name="transactions_category_shopping_fashion">쇼핑 및 패션</string>
+    <string name="transactions_category_uploads_fees">업로드 및 수수료</string>
     <string name="transactions_clear_history">기록 지우기</string>
     <string name="transactions_clear_history_confirm">지우기</string>
     <string name="transactions_clear_history_done">로컬 L$ 원장을 지웠습니다.</string>
@@ -322,6 +323,7 @@
     <string name="transactions_filtered_count">항목</string>
     <string name="transactions_filtered_label_format">%1$s (필터됨)</string>
     <string name="transactions_guardrails_button">지출 가드레일</string>
+    <string name="transactions_guardrails_category_caps_title">카테고리별 월간 한도 (선택, 0 = 끔)</string>
     <string name="transactions_guardrails_daily_cap_label">일일 지출 한도 (L$, 0 = 끔)</string>
     <string name="transactions_guardrails_duplicate_window_label">중복 결제 경고 시간 (초, 0 = 끔)</string>
     <plurals name="transactions_guardrails_duplicate_window_range_error">
@@ -331,16 +333,48 @@
     <string name="transactions_guardrails_mode_hard">엄격 차단</string>
     <string name="transactions_guardrails_mode_label">한도 적용 방식</string>
     <string name="transactions_guardrails_mode_soft">경고 표시</string>
+    <string name="transactions_guardrails_monthly_cap_label">월간 지출 한도 (L$, 0 = 끔)</string>
+    <string name="transactions_guardrails_reset_day_label">월간 예산 초기화 날짜 (1–28)</string>
+    <string name="transactions_guardrails_reset_day_range_error">1에서 28 사이의 날짜를 입력하세요.</string>
     <string name="transactions_guardrails_save">저장</string>
     <string name="transactions_guardrails_saved">지출 가드레일이 저장되었습니다.</string>
     <string name="transactions_guardrails_single_limit_label">단일 결제 경고 기준 (L$, 0 = 끔)</string>
     <string name="transactions_guardrails_title">L$ 지출 가드레일</string>
-    <string name="transactions_hero_approx_usd_format">약 $%1$s USD (추정, ~%2$s L$/USD)</string>
+    <string name="transactions_guardrails_weekly_cap_label">주간 지출 한도 (L$, 0 = 끔)</string>
     <string name="transactions_insights_mode_inflow">수입</string>
     <string name="transactions_insights_mode_net">순현금흐름</string>
     <string name="transactions_insights_mode_outflow">지출</string>
     <string name="transactions_insights_title">인사이트 및 지출 한도</string>
+    <string name="transactions_monthly_budget_over">월간 한도 도달 (+%1$s 초과)</string>
+    <string name="transactions_monthly_budget_progress">이번 주기 %1$s / %2$s</string>
+    <string name="transactions_monthly_budget_resets">%1$s 초기화</string>
+    <string name="transactions_monthly_budget_title">월간 L$ 예산</string>
     <string name="transactions_net_flow">순흐름</string>
+    <string name="transactions_portal_disclosure_available">구매 및 전체 내역은 그리드 웹 포털에서 열립니다.</string>
+    <string name="transactions_portal_disclosure_unavailable">이 그리드에서는 웹 통화 포털을 사용할 수 없습니다.</string>
+    <string name="transactions_receipt_category_auto">자동</string>
+    <string name="transactions_receipt_category_override_hint">탭하여 카테고리 변경</string>
+    <string name="transactions_receipt_category_reset">카테고리가 자동(%1$s)(으)로 초기화되었습니다.</string>
+    <string name="transactions_receipt_category_updated">카테고리가 %1$s(으)로 업데이트되었습니다.</string>
+    <string name="transactions_receipt_label_category">카테고리</string>
+    <string name="transactions_runway_burn_detail">평균 소진 %1$s/일 (30일) · 예상 소진일 %2$s</string>
+    <string name="transactions_runway_burn_detail_no_date">평균 소진 %1$s/일 (30일)</string>
+    <plurals name="transactions_runway_days_remaining">
+        <item quantity="other">%1$d일 남음</item>
+    </plurals>
+    <string name="transactions_runway_net_positive">순유입 (30일)</string>
+    <string name="transactions_runway_net_positive_detail">최근 30일 순흐름이 양수이거나 변동이 없습니다.</string>
+    <string name="transactions_runway_no_burn">30일 순지출 없음</string>
+    <string name="transactions_runway_title">잔액 유지 기간</string>
+    <string name="transactions_runway_unavailable">잔액 정보 없음</string>
+    <plurals name="transactions_runway_wishlist_impact">
+        <item quantity="other">위시리스트 구매 예정(-%1$s) 반영 시 %2$d일 감소</item>
+    </plurals>
+    <string name="transactions_runway_zero_balance">잔액 소진</string>
+    <string name="transactions_spend_by_category_filtered_hint">필터 적용됨: %1$s (다시 탭하여 해제)</string>
+    <string name="transactions_spend_by_category_hint">카테고리를 탭하여 내역 필터링</string>
+    <string name="transactions_spend_by_category_row_amount">%1$s (%2$d%%)</string>
+    <string name="transactions_spend_by_category_title">카테고리별 지출 (30일)</string>
     <string name="transactions_summary_copied">요약을 클립보드에 복사했습니다</string>
     <string name="transactions_summary_export_30d">30일: 수입 %1$s | 지출 %2$s | 순수익 %3$s</string>
     <string name="transactions_summary_export_7d">7일: 수입 %1$s | 지출 %2$s | 순수익 %3$s</string>
@@ -353,6 +387,12 @@
     <string name="transactions_today_outflow">오늘 지출</string>
     <string name="transactions_top_payers_title">주요 지불인</string>
     <string name="transactions_top_recipients_title">주요 수령인</string>
+    <string name="transactions_web_history">웹 내역</string>
+    <string name="transactions_web_history_error">그리드 거래 내역을 열 수 없습니다.</string>
+    <string name="transactions_web_history_launched">%1$s 거래 내역을 여는 중입니다.</string>
+    <string name="transactions_weekly_budget_over">주간 한도 도달 (+%1$s 초과)</string>
+    <string name="transactions_weekly_budget_progress">이번 주 %1$s / %2$s</string>
+    <string name="transactions_weekly_budget_title">주간 L$ 예산</string>
     <string name="transactions_window_30d">30일</string>
     <string name="transactions_window_7d">7일</string>
     <string name="transactions_window_all">전체</string>
@@ -409,4 +449,17 @@
     <string name="upload_perm_modify">수정하기</string>
     <string name="upload_perm_transfer">전송</string>
     <string name="upload_section_details">3. Inventory 세부사항 &amp; 권한</string>
+    <plurals name="upload_sound_studio_chunks_queued_notice">
+        <item quantity="other">항목별 수수료 견적을 위해 사운드 청크 %1$d개를 대기열에 추가했습니다.</item>
+    </plurals>
+    <string name="upload_sound_studio_lsl_banner_summary">%2$d개 중 %1$d개 청크 UUID가 연결되었습니다. 청크를 먼저 업로드하거나 청크 이름으로 스크립트를 저장하세요.</string>
+    <string name="upload_sound_studio_lsl_banner_title">동반 LSL 플레이어 · %1$s</string>
+    <string name="upload_sound_studio_lsl_copied_notice">LSL 스크립트 %1$s을(를) 클립보드에 복사했습니다.</string>
+    <string name="upload_sound_studio_lsl_save_failed">LSL 스크립트를 인벤토리에 저장하지 못했습니다.</string>
+    <string name="upload_sound_studio_lsl_save_no_folder">대상 인벤토리 폴더가 아직 준비되지 않았습니다.</string>
+    <string name="upload_sound_studio_lsl_save_to_inventory">인벤토리에 스크립트 저장</string>
+    <string name="upload_sound_studio_lsl_saved_notice">%1$s을(를) 인벤토리에 저장했습니다.</string>
+    <string name="upload_sound_studio_lsl_saving">스크립트 저장 중…</string>
+    <string name="upload_sound_studio_lsl_script_description">%1$s용 순차 LSL 사운드 플레이어</string>
+    <string name="upload_sound_studio_opened_long_wav">트리밍 또는 자동 분할을 위해 %1$.1f초 WAV 파일을 사운드 스튜디오에서 열었습니다.</string>
 </resources>

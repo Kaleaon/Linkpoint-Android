@@ -68,14 +68,27 @@ class ClickableSemanticsAuditTest {
                     onClick = {},
                     onLongClick = if (enableDrag) null else { },
                 )
+                val themedMissingLongLabel = Modifier.themedAudioCombinedClickable(
+                    role = Role.Button,
+                    onClickLabel = "Open",
+                    onClick = {},
+                    onLongClick = {},
+                )
+                val themedCompliant = Modifier.themedAudioCombinedClickable(
+                    role = Role.Button,
+                    onClickLabel = "Open folder",
+                    onLongClickLabel = "Select items",
+                    onClick = {},
+                    onLongClick = {},
+                )
             }
             """.trimIndent()
 
         val violations = ClickableSemanticsScanner.scanSource("SampleScreen.kt", sampleSource)
         assertEquals(
-            "Expected 5 violations (3 on missingAll, 1 on missingLongLabel, 1 on nullRole), got:\n" +
+            "Expected 6 violations (3 on missingAll, 1 on missingLongLabel, 1 on nullRole, 1 on themedMissingLongLabel), got:\n" +
                 violations.joinToString("\n"),
-            5,
+            6,
             violations.size,
         )
         assertTrue(

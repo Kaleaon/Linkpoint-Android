@@ -6,6 +6,7 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.wear.WearCompanionPrivacyPolicy
 import app.linkpoint.viewer.wear.WearCompanionPublisher
 import app.linkpoint.viewer.wear.WearCompanionSnapshotMapper
+import app.linkpoint.viewer.wear.WearOpaqueImTokenStore
 import app.linkpoint.viewer.wear.WearPresencePublisher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -88,15 +89,35 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
             canShowLocation = !rlvaOn || session.rlva.canShowLocation(),
             canShowNearby = showNearby,
             canOpenInventory = !rlvaOn || session.rlva.canOpenInventory(),
+            canReceiveChat = !rlvaOn || session.rlva.canReceiveChat(),
         )
     }.distinctUntilChanged()
     scope.launch {
         session.state.collect { state ->
             if (state == ConnectionState.CONNECTED) {
                 val _ = WearPresencePublisher.ensureWatchConnectedOrProbe(app)
+            } else {
+                WearOpaqueImTokenStore.invalidateAll()
             }
         }
     }
+    scope.launch {
+        combine(session.state, wearPrivacyPolicyFlow) { state, policy ->
+            state == ConnectionState.CONNECTED && !policy.privacyShieldActive && policy.hideNames
+        }.distinctUntilChanged().collect { shouldHoldTokens ->
+            if (!shouldHoldTokens) {
+                WearOpaqueImTokenStore.invalidateAll()
+            }
+        }
+    }
+    val wearLocationContextFlow = combine(
+        session.region,
+        session.parcel,
+    ) { region, parcel ->
+        val regionName = region?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName
+        val parcelName = parcel?.name?.takeIf { it.isNotBlank() }
+        regionName to parcelName
+    }.distinctUntilChanged()
     scope.launch {
         WearPresencePublisher.watchConnected.flatMapLatest { connected ->
             if (!connected) {
@@ -108,7 +129,8 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                     session.chat,
                     session.unreadImCounts,
                     wearPrivacyPolicyFlow,
-                ) { state, chat, unreadCounts, privacyPolicy ->
+                    wearLocationContextFlow,
+                ) { state, chat, unreadCounts, privacyPolicy, (regionName, parcelName) ->
                     val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
                     lastPrivacyPolicy = privacyPolicy
                     val snapshot = WearCompanionSnapshotMapper.mapUnreadIms(
@@ -117,6 +139,8 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                         unreadImCounts = unreadCounts,
                         knownNameLookup = { id -> session.knownName(id) },
                         privacyPolicy = privacyPolicy,
+                        regionName = regionName,
+                        parcelName = parcelName,
                     )
                     snapshot to privacyChanged
                 }
@@ -262,6 +286,67 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
             )
         }
     }
+    scope.launch {
+        WearPresencePublisher.watchConnected.flatMapLatest { connected ->
+            if (!connected) {
+                emptyFlow()
+            } else {
+                var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
+                combine(
+                    session.state,
+                    session.chat,
+                    wearPrivacyPolicyFlow,
+                ) { state, chat, privacyPolicy ->
+                    val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                    lastPrivacyPolicy = privacyPolicy
+                    val snapshot = WearCompanionSnapshotMapper.mapLocalChat(
+                        connectionState = state,
+                        chatEntries = chat,
+                        knownNameLookup = { id -> session.knownName(id) },
+                        privacyPolicy = privacyPolicy,
+                    )
+                    snapshot to privacyChanged
+                }
+            }
+        }.collect { (snapshot, forceImmediate) ->
+            val _ = WearCompanionPublisher.publishLocalChat(
+                context = app,
+                snapshot = snapshot,
+                forceImmediate = forceImmediate,
+                alreadyNormalized = true,
+            )
+        }
+    }
+    scope.launch {
+        WearPresencePublisher.watchConnected.flatMapLatest { connected ->
+            if (!connected) {
+                emptyFlow()
+            } else {
+                var lastPrivacyPolicy: WearCompanionPrivacyPolicy? = null
+                combine(
+                    session.state,
+                    session.activeGestures,
+                    wearPrivacyPolicyFlow,
+                ) { state, gestures, privacyPolicy ->
+                    val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
+                    lastPrivacyPolicy = privacyPolicy
+                    val snapshot = WearCompanionSnapshotMapper.mapActiveGestures(
+                        connectionState = state,
+                        activeGestures = gestures,
+                        privacyPolicy = privacyPolicy,
+                    )
+                    snapshot to privacyChanged
+                }
+            }
+        }.collect { (snapshot, forceImmediate) ->
+            val _ = WearCompanionPublisher.publishActiveGestures(
+                context = app,
+                snapshot = snapshot,
+                forceImmediate = forceImmediate,
+                alreadyNormalized = true,
+            )
+        }
+    }
     // Keep Android dynamic launcher shortcuts (most recent saved account + top favorite landmark)
     // and Google Assistant App Actions shortcuts synchronized whenever savedAccounts,
     // favoriteLandmarks, allRoutines, appLanguageTag, or voiceShortcutsSyncEnabled change.
@@ -348,6 +433,8 @@ fun ViewerHost.registerWearCompanionSnapshotProviders() {
             unreadImCounts = session.unreadImCounts.value,
             knownNameLookup = { id -> session.knownName(id) },
             privacyPolicy = currentWearCompanionPrivacyPolicy(),
+            regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName,
+            parcelName = session.parcel.value?.name?.takeIf { it.isNotBlank() },
         )
     }
     WearCompanionPublisher.nearbyRadarProvider = { _ ->
@@ -382,6 +469,21 @@ fun ViewerHost.registerWearCompanionSnapshotProviders() {
         WearCompanionSnapshotMapper.mapSavedOutfits(
             connectionState = session.state.value,
             snapshot = session.outfitsInventorySnapshot.value,
+            privacyPolicy = currentWearCompanionPrivacyPolicy(),
+        )
+    }
+    WearCompanionPublisher.localChatProvider = { _ ->
+        WearCompanionSnapshotMapper.mapLocalChat(
+            connectionState = session.state.value,
+            chatEntries = session.chat.value,
+            knownNameLookup = { id -> session.knownName(id) },
+            privacyPolicy = currentWearCompanionPrivacyPolicy(),
+        )
+    }
+    WearCompanionPublisher.activeGesturesProvider = { _ ->
+        WearCompanionSnapshotMapper.mapActiveGestures(
+            connectionState = session.state.value,
+            activeGestures = session.activeGestures.value,
             privacyPolicy = currentWearCompanionPrivacyPolicy(),
         )
     }

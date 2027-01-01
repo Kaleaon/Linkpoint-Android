@@ -17,6 +17,7 @@
     <string name="enum_build_studio_tab_array">مصفوفة</string>
     <string name="enum_build_studio_tab_create">إنشاء</string>
     <string name="enum_build_studio_tab_features">الميزات</string>
+    <string name="enum_build_studio_tab_particles">الجسيمات</string>
     <string name="enum_build_studio_tab_shape">الشكل</string>
     <string name="enum_gamepad_preset_sl_camera_orbit">كاميرا SL وكاميرا الطيران</string>
     <string name="enum_gamepad_preset_sl_camera_orbit_summary">العصا اليسرى للحركة والدوران، D-Pad لتدوير الكاميرا، LT/RT للتقريب، LB للجلوس/الوقوف، RB للنظر بالماوس، R3 لإعادة الكاميرا</string>
@@ -200,6 +201,12 @@
     <string name="quick_routine_battery_saver_step_1">مسافة رسم 64 م</string>
     <string name="quick_routine_battery_saver_step_2">إخفاء الخريطة المصغّرة</string>
     <string name="quick_routine_battery_saver_summary">إعداد رسوميات منخفض، مسافة رسم 64 م، وإخفاء الخريطة المصغّرة</string>
+    <string name="quick_routine_charger_restore_name">استعادة عند الشحن</string>
+    <string name="quick_routine_charger_restore_step_0">استئناف 3D · إطارات تلقائية · متوازن</string>
+    <string name="quick_routine_charger_restore_step_1">مدى الرؤية 128 م</string>
+    <string name="quick_routine_charger_restore_step_2">إظهار الخريطة المصغرة</string>
+    <string name="quick_routine_charger_restore_step_3">رسومات متوسطة</string>
+    <string name="quick_routine_charger_restore_summary">استئناف العرض ثلاثي الأبعاد ورسومات متوسطة وإطارات تلقائية وتوفير متوازن ومدى 128 م</string>
     <string name="quick_routine_club_arrival_name">الوصول إلى النادي</string>
     <string name="quick_routine_club_arrival_step_0">حالة متصل</string>
     <string name="quick_routine_club_arrival_step_1">رسوميات المكان</string>
@@ -210,6 +217,16 @@
     <string name="quick_routine_commute_mode_step_1">رسومات منخفضة</string>
     <string name="quick_routine_commute_mode_step_2">تفعيل القراءة الصوتية</string>
     <string name="quick_routine_commute_mode_summary">حالة غير متواجد وإعداد رسومات منخفض وقراءة صوتية أثناء القيادة</string>
+    <string name="quick_routine_critical_3d_pause_name">إيقاف ثلاثي الأبعاد الحرج</string>
+    <string name="quick_routine_critical_3d_pause_step_0">إيقاف 3D · 24 إطاراً · بيانات فائقة</string>
+    <string name="quick_routine_critical_3d_pause_step_1">مدى الرؤية 32 م</string>
+    <string name="quick_routine_critical_3d_pause_step_2">إخفاء الخريطة المصغرة</string>
+    <string name="quick_routine_critical_3d_pause_summary">إيقاف العرض ثلاثي الأبعاد في وضع الجيب وحد 24 إطاراً وتوفير بيانات فائق ومدى 32 م</string>
+    <string name="quick_routine_low_battery_endurance_name">تحمّل البطارية المنخفضة</string>
+    <string name="quick_routine_low_battery_endurance_step_0">رسومات منخفضة · 30 إطاراً · بيانات صارمة</string>
+    <string name="quick_routine_low_battery_endurance_step_1">مدى الرؤية 64 م</string>
+    <string name="quick_routine_low_battery_endurance_step_2">إخفاء الخريطة المصغرة</string>
+    <string name="quick_routine_low_battery_endurance_summary">رسومات منخفضة ومدى رؤية 64 م وحد 30 إطاراً/ثانية وتوفير بيانات صارم</string>
     <string name="quick_routine_photo_studio_step_2">وضعية تحريرية</string>
     <string name="quick_routine_photo_studio_step_3">طقس صافٍ</string>
     <string name="quick_routine_privacy_shield_name">درع الخصوصية</string>
@@ -367,6 +384,7 @@
     <string name="shell_subview_build_contents_short">محتوى</string>
     <string name="shell_subview_build_create_short">جديد</string>
     <string name="shell_subview_build_features_short">مزايا</string>
+    <string name="shell_subview_build_particles_short">جسم</string>
     <string name="shell_subview_build_perms_short">أذون</string>
     <string name="shell_subview_build_shape_short">شكل</string>
     <string name="shell_subview_build_texture_short">خامة</string>
@@ -387,6 +405,7 @@
     <string name="shell_subview_offline_grid_status">الحالة</string>
     <string name="shell_subview_outfits_appearance_short">مظهر</string>
     <string name="shell_subview_parcel_access_short">وصول</string>
+    <string name="shell_subview_parcel_environment_short">بيئة</string>
     <string name="shell_subview_parcel_estate_short">إقليم</string>
     <string name="shell_subview_parcel_experiences_short">تجارب</string>
     <string name="shell_subview_parcel_general_short">عام</string>

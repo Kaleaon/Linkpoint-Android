@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.diagnostics.BugReportSeverity
 import app.linkpoint.core.login.GridInfoClient
+import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.NoticeAttachmentState
 import app.linkpoint.core.model.NotificationCategory
@@ -208,6 +209,15 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
     scope.launch(persistenceIoDispatcher) {
         var lastRecordedChatId = Long.MIN_VALUE
         session.chat.collect { entries ->
+            for (entry in entries) {
+                if (entry.id <= lastRecordedChatId) continue
+                if (entry.kind == ChatKind.IM && !entry.outgoing && !entry.isHistorical) {
+                    val peerId = entry.fromId
+                    if (peerId != null) {
+                        val _ = imInboxTriage.onIncomingIm(peerId, entry.timestampMs)
+                    }
+                }
+            }
             lastRecordedChatId = persistChatEntriesBatch(
                 entries = entries,
                 lastRecordedChatId = lastRecordedChatId,
@@ -222,11 +232,13 @@ internal fun ViewerHost.wirePresenceAndNotificationCollectors() {
         }
     }
     // Persist group chat transcripts into the same per-account app-private log store.
+    imInboxTriage.bindAccount(activeAccountKey())
     lindenLedger.bindAccount(activeAccountKey())
     merchantReplyTemplates.bindAccount(activeAccountKey())
     performanceDeckController.bindAccount(activeAccountKey())
     hopItineraryController.bindAccount(activeAccountKey())
     regionTrackerController.bindAccount(activeAccountKey())
+    groupTitleRegionCoordinator.bindAccount(activeAccountKey())
     hypergridPassportController.bindAccount(activeAccountKey())
     shoppingWishlistController.bindAccount(activeAccountKey())
     inventoryOrganizationController.bindAccount(activeAccountKey())

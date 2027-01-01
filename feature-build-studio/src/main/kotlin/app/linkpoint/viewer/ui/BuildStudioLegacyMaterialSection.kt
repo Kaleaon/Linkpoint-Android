@@ -3,7 +3,6 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -42,13 +41,12 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
+import app.linkpoint.viewer.ui.components.ThemedSingleSelectChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
@@ -75,30 +73,26 @@ fun LegacyMaterialChannelSelector(
         containerColor = cs.surfaceContainerHigh,
         modifier = modifier.fillMaxWidth().testTag("build_legacy_channel_selector"),
     ) {
-        ThemedFlowActionRow(
+        ThemedSingleSelectChipGroup(
+            options = LegacyMaterialChannel.entries,
+            isSelected = { selectedChannel == it },
+            onSelect = onSelectChannel,
+            optionLabel = { channel ->
+                Text(
+                    text = stringResource(channel.labelRes),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(density.microSpacing),
+            optionModifier = { channel ->
+                Modifier.testTag("build_legacy_channel_${channel.testTagSuffix}")
+            },
             horizontalSpacing = density.microSpacing,
             verticalSpacing = density.microSpacing,
-        ) {
-            for (channel in LegacyMaterialChannel.entries) {
-                ThemedChip(
-                    selected = selectedChannel == channel,
-                    onClick = { onSelectChannel(channel) },
-                    label = {
-                        Text(
-                            text = stringResource(channel.labelRes),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("build_legacy_channel_${channel.testTagSuffix}"),
-                )
-            }
-        }
+        )
     }
 }
 
@@ -133,22 +127,18 @@ fun BuildStudioLegacyDiffuseAlphaSection(
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_alpha_mode))
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-    ) {
-        for (option in LegacyAlphaModeOption.entries) {
-            ThemedChip(
-                selected = alphaMode == option.mode,
-                enabled = enabled,
-                onClick = { onAlphaModeChange(option.mode) },
-                label = { Text(stringResource(option.labelRes)) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("build_legacy_alpha_mode_${option.testTagSuffix}"),
-            )
-        }
-    }
+    ThemedSingleSelectChipGroup(
+        options = LegacyAlphaModeOption.entries,
+        isSelected = { alphaMode == it.mode },
+        onSelect = { onAlphaModeChange(it.mode) },
+        optionLabel = { option -> Text(stringResource(option.labelRes)) },
+        enabled = enabled,
+        optionModifier = { option ->
+            Modifier.testTag("build_legacy_alpha_mode_${option.testTagSuffix}")
+        },
+        horizontalSpacing = density.listSpacing,
+        verticalSpacing = density.listSpacing,
+    )
     if (alphaMode == LegacyAlphaMode.MASK) {
         ThemedLabeledSlider(
             label = stringResource(BuildStudioR.string.world_build_studio_alpha_mask_cutoff),
@@ -194,6 +184,7 @@ fun BuildStudioLegacyMapCard(
         containerColor = cs.surfaceContainerHigh,
         shape = LocalLinkpointLook.current.tileShape,
         borderColor = if (uuidError != null) cs.error else null,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_map_card"),
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -323,6 +314,7 @@ fun BuildStudioRepeatsPerMeterRow(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainerLow,
         borderColor = if (errorMessage != null) cs.error else cs.themedBorderTint(cs.primaryContainer, alpha = 0.35f),
+        enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
             .testTag("${tagPrefix}_repeats_per_meter_card"),
@@ -453,6 +445,7 @@ fun BuildStudioLegacyUvCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = LocalLinkpointLook.current.tileShape,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth().testTag("${tagPrefix}_uv_card"),
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -638,6 +631,7 @@ fun BuildStudioLegacyReflectanceCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainerHigh,
         shape = LocalLinkpointLook.current.tileShape,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth().testTag("build_legacy_reflectance_card"),
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -700,22 +694,18 @@ fun BuildStudioLegacyShininessChips(
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_shininess))
-    FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-    ) {
-        for (option in LegacyShininessOption.entries) {
-            ThemedChip(
-                selected = (shininess and FaceAppearance.TEM_SHINY_MASK) == option.wireValue,
-                enabled = enabled,
-                onClick = { onShininessChange(option.wireValue) },
-                label = { Text(stringResource(option.labelRes)) },
-                modifier = Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("build_legacy_shininess_${option.testTagSuffix}"),
-            )
-        }
-    }
+    ThemedSingleSelectChipGroup(
+        options = LegacyShininessOption.entries,
+        isSelected = { (shininess and FaceAppearance.TEM_SHINY_MASK) == it.wireValue },
+        onSelect = { onShininessChange(it.wireValue) },
+        optionLabel = { option -> Text(stringResource(option.labelRes)) },
+        enabled = enabled,
+        optionModifier = { option ->
+            Modifier.testTag("build_legacy_shininess_${option.testTagSuffix}")
+        },
+        horizontalSpacing = density.listSpacing,
+        verticalSpacing = density.listSpacing,
+    )
 }
 
 @Composable

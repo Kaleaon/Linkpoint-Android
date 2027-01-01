@@ -721,7 +721,7 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
             } else {
                 chatBarMinHeight
             }
-            val reportedWorldSnackbarBottomClearanceDp = if (showChatBarContent && !imeVisible) {
+            val reportedWorldSnackbarBottomClearanceDp = if (showChatBarContent) {
                 chatBarBottomSpacingDp + extraHudPadBottom + measuredChatBarHeightDp
             } else {
                 0.dp
@@ -735,11 +735,16 @@ internal fun WorldScreenState.WorldHudBottomControlsOverlay(
                 }
             }
             if (showChatBarContent || (!zenMode && hud2dEditLayoutMode)) {
+                val chatBarPosture = LocalWindowPosture.current
+                val startAlignConstrainedBookChat =
+                    chatBarPosture.kind == DevicePostureKind.BOOK &&
+                        isDesktopHudViewport(metrics.maxWidth, metrics.maxHeight) &&
+                        chatBarMaxWidth > 160.dp
                 WorldHud2dClusterSlot(
                     boxScope = boxScope,
                     metrics = metrics,
                     clusterId = Hud2dClusterId.CHAT_BAR,
-                    defaultAlignment = Alignment.BottomCenter,
+                    defaultAlignment = if (startAlignConstrainedBookChat) Alignment.BottomStart else Alignment.BottomCenter,
                     hingeSafeVerticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
                     hingePaneTestTag = "world_chat_bar_hinge_pane",
                     modifierProvider = { overlayMetrics ->
@@ -874,6 +879,7 @@ private fun WorldScreenState.WorldHudActionClusterContent(
                 maxClusterWidthDp = oneHandedLayout?.outerStackWidthDp?.dp ?: Dp.Unspecified,
                 actionChipMinHeight = actionChipMinHeight,
                 actionSpacing = actionSpacing,
+                actionClusterScale = hudOverlayLayout.actionClusterScale,
                 isSeated = isSeated,
                 isFlying = isFlying,
                 isConnected = isConnected,

@@ -1,5 +1,6 @@
 package app.linkpoint.core.model
 
+import app.linkpoint.core.util.LocaleCollation
 import java.util.UUID
 
 /**
@@ -263,6 +264,7 @@ internal class InventoryFolderIndex private constructor(
                         val _ = nextMap.remove(parentId)
                     } else {
                         if (rebuilt.size > 1) {
+                            val nameComparator = LocaleCollation.stringComparator()
                             rebuilt.sortWith { a, b ->
                                 val fa = nextFolders[a]
                                 val fb = nextFolders[b]
@@ -270,7 +272,7 @@ internal class InventoryFolderIndex private constructor(
                                     fa == null && fb == null -> a.compareTo(b)
                                     fa == null -> 1
                                     fb == null -> -1
-                                    else -> String.CASE_INSENSITIVE_ORDER.compare(fa.name, fb.name)
+                                    else -> nameComparator.compare(fa.name, fb.name)
                                 }
                             }
                         }
@@ -515,6 +517,7 @@ internal class InventoryFolderIndex private constructor(
             }
             for (list in groupedChildren.values) {
                 if (list.size > 1) {
+                    val nameComparator = LocaleCollation.stringComparator()
                     list.sortWith { a, b ->
                         val fa = folders[a]
                         val fb = folders[b]
@@ -522,7 +525,7 @@ internal class InventoryFolderIndex private constructor(
                             fa == null && fb == null -> a.compareTo(b)
                             fa == null -> 1
                             fb == null -> -1
-                            else -> String.CASE_INSENSITIVE_ORDER.compare(fa.name, fb.name)
+                            else -> nameComparator.compare(fa.name, fb.name)
                         }
                     }
                 }

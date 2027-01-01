@@ -15,11 +15,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -31,8 +36,10 @@ import app.linkpoint.core.inventory.MarketplaceListing
 import app.linkpoint.core.inventory.MarketplaceListingStatus
 import app.linkpoint.core.inventory.MarketplaceListingsState
 import app.linkpoint.core.inventory.MarketplaceMerchantStatus
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.GridCapabilityProfile
@@ -280,6 +287,24 @@ class MarketplaceListingsUiTest {
         composeRule.onNodeWithText("Cyber Jacket v2.1 (FATPACK)").assertIsDisplayed()
         composeRule.onNodeWithText("Neon Katana (No-Copy)").assertIsDisplayed()
         composeRule.onNodeWithText("Mesh Loft Skybox Draft").assertIsDisplayed()
+
+        // Filter chips form a SelectableGroup with Role.RadioButton; stock sort chip stays outside
+        val _ = composeRule.onNodeWithTag("marketplace_filter_radio_group")
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+        val inFilterRadioGroup = hasAnyAncestor(hasTestTag("marketplace_filter_radio_group"))
+        for (filterTag in listOf(
+            "marketplace_filter_all",
+            "marketplace_filter_active",
+            "marketplace_filter_inactive",
+            "marketplace_filter_unassociated",
+        )) {
+            val _ = composeRule.onNodeWithTag(filterTag)
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(inFilterRadioGroup)
+        }
+        val _ = composeRule.onNodeWithTag("marketplace_sort_stock")
+            .assert(!inFilterRadioGroup)
+            .assert(!SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
 
         // Filter to Active and verify Web action
         composeRule.onNodeWithTag("marketplace_filter_active").performClick()
@@ -944,7 +969,10 @@ class MarketplaceListingsUiTest {
         val activateLabel = app.getString(FeatureInventoryR.string.inventory_marketplace_action_activate)
         val syncStockLabel = app.getString(FeatureInventoryR.string.inventory_marketplace_action_sync_stock)
         val webLabel = app.getString(ViewerResourceBridge.stringResByName("inventory_marketplace_action_web", "Web"))
-        val associateLabel = app.getString(FeatureInventoryR.string.inventory_marketplace_action_associate)
+        val associateLabel = app.getString(FeatureInventoryR.string.inventory_marketplace_action_associate_id)
+        val createLabel = app.getString(FeatureInventoryR.string.inventory_marketplace_action_create_listing)
+        val checkLabel = app.getString(FeatureInventoryR.string.inventory_marketplace_action_check_listing)
+        val disassociateLabel = app.getString(FeatureInventoryR.string.inventory_marketplace_action_disassociate)
 
         fun assertEntityButtonSemantics(tag: String, actionLabel: String, entityName: String) {
             val node = composeRule.onNodeWithTag(tag).assertIsDisplayed().fetchSemanticsNode()
@@ -958,24 +986,267 @@ class MarketplaceListingsUiTest {
             )
         }
 
-        // ACTIVE row: Unlist, Sync Stock, Web
+        // ACTIVE row: Unlist, Check Listing, Sync Stock, Web, Disassociate
         val _ = composeRule.onNodeWithTag("marketplace_filter_active").performClick()
         composeRule.waitForIdle()
         assertEntityButtonSemantics("marketplace_unlist_listing_2849901", unlistLabel, "Summer Dress")
+        assertEntityButtonSemantics("marketplace_check_listing_2849901", checkLabel, "Summer Dress")
         assertEntityButtonSemantics("marketplace_sync_stock_listing_2849901", syncStockLabel, "Summer Dress")
         assertEntityButtonSemantics("marketplace_web_listing_2849901", webLabel, "Summer Dress")
+        assertEntityButtonSemantics("marketplace_disassociate_listing_2849901", disassociateLabel, "Summer Dress")
 
-        // INACTIVE row: Activate, Sync Stock, Web
+        // INACTIVE row: Activate, Check Listing, Sync Stock, Web, Disassociate
         val _ = composeRule.onNodeWithTag("marketplace_filter_inactive").performClick()
         composeRule.waitForIdle()
         assertEntityButtonSemantics("marketplace_activate_listing_2849218", activateLabel, "Neon Katana (No-Copy)")
+        assertEntityButtonSemantics("marketplace_check_listing_2849218", checkLabel, "Neon Katana (No-Copy)")
         assertEntityButtonSemantics("marketplace_sync_stock_listing_2849218", syncStockLabel, "Neon Katana (No-Copy)")
         assertEntityButtonSemantics("marketplace_web_listing_2849218", webLabel, "Neon Katana (No-Copy)")
+        assertEntityButtonSemantics("marketplace_disassociate_listing_2849218", disassociateLabel, "Neon Katana (No-Copy)")
 
-        // UNASSOCIATED rows: named folder and blank-name fallback
+        // UNASSOCIATED rows: Create Listing, Check Listing, Associate ID
         val _ = composeRule.onNodeWithTag("marketplace_filter_unassociated").performClick()
         composeRule.waitForIdle()
+        assertEntityButtonSemantics("marketplace_create_folder_$draftFolderId", createLabel, "Mesh Loft Skybox Draft")
+        assertEntityButtonSemantics("marketplace_check_folder_$draftFolderId", checkLabel, "Mesh Loft Skybox Draft")
         assertEntityButtonSemantics("marketplace_associate_folder_$draftFolderId", associateLabel, "Mesh Loft Skybox Draft")
         assertEntityButtonSemantics("marketplace_associate_folder_$blankDraftFolderId", associateLabel, "   ")
+    }
+
+    @Test
+    fun `MarketplaceListingsView supports Check Listing report sheet, Create Listing, and Disassociate confirmation`() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val draftItemId = UUID.fromString("30000000-0000-4000-8000-000000000301")
+        val inv = sampleInventoryState().let { base ->
+            base.copy(
+                items = base.items + (
+                    draftVersionId to listOf(
+                        InventoryItem(
+                            id = draftItemId,
+                            parentId = draftVersionId,
+                            name = "Mesh Loft Skybox",
+                            assetType = 6,
+                            invType = 6,
+                            description = "",
+                            assetId = null,
+                        ),
+                    )
+                    ),
+                loaded = base.loaded + draftVersionId,
+            )
+        }
+        val requests = mutableListOf<Pair<String, String>>()
+
+        setSessionField(host.session, "_inventory", inv)
+        setSessionField(
+            host.session,
+            "_gridCapabilityProfile",
+            GridCapabilityProfile(
+                platform = GridPlatform.SECOND_LIFE,
+                capabilities = mapOf(Caps.CAP_DIRECT_DELIVERY to "https://sim.agni.lindenlab.com/cap/dd"),
+            ),
+        )
+        setSessionField(
+            host.session,
+            "_marketplaceListings",
+            MarketplaceListingsState(
+                merchantStatus = MarketplaceMerchantStatus.MERCHANT,
+                listings = sampleListings(),
+            ),
+        )
+        val noopFolderFetcher: suspend (UUID, Boolean) -> Unit = { _, _ -> }
+        setSessionField(host.session, "directDeliveryFolderFetcherOverride", noopFolderFetcher)
+        setSessionField(
+            host.session,
+            "directDeliveryTransportOverride",
+            object : DirectDeliveryTransport {
+                override suspend fun execute(
+                    method: String,
+                    url: String,
+                    body: String?,
+                    headers: Map<String, String>,
+                ): DirectDeliveryHttpResponse {
+                    requests += method to url
+                    return when {
+                        method == "POST" && url.endsWith("/listings") -> DirectDeliveryHttpResponse(
+                            201,
+                            """{"listing":{"id":555001,"title":"Mesh Loft Skybox Draft","is_listed":false,"inventory_info":{"listing_folder_id":"$draftFolderId","version_folder_id":"$draftVersionId"}}}""",
+                        )
+
+                        method == "DELETE" && url.endsWith("/listing/555001") -> DirectDeliveryHttpResponse(204, "")
+
+                        else -> DirectDeliveryHttpResponse(200, "{}")
+                    }
+                }
+            },
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val snack = remember { SnackbarHostState() }
+                val scope = rememberCoroutineScope()
+                Box {
+                    MarketplaceListingsView(
+                        host = host,
+                        inv = inv,
+                        isConnected = false,
+                        searchQuery = "",
+                        onSearchQueryChange = {},
+                        uiScope = scope,
+                        snack = snack,
+                    )
+                    SnackbarHost(hostState = snack)
+                }
+            }
+        }
+
+        // 1. Filter to Unassociated and run Check Listing -> compliance sheet opens with pass rows & Create Listing button
+        val _ = composeRule.onNodeWithTag("marketplace_filter_unassociated").performClick()
+        val _ = composeRule.onNodeWithTag("marketplace_check_folder_$draftFolderId").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            composeRule.onAllNodes(hasTestTag("marketplace_compliance_create_button")).fetchSemanticsNodes().isNotEmpty()
+        }
+        val _ = composeRule.onNodeWithTag("marketplace_finding_version_folder_ready").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("marketplace_finding_transfer_permissions_valid").assertIsDisplayed()
+
+        // 2. Tap Create Listing directly from the compliance report sheet -> POST /listings -> listing appears as Inactive
+        val _ = composeRule.onNodeWithTag("marketplace_compliance_create_button").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            requests.any { it.first == "POST" && it.second.endsWith("/listings") } &&
+                host.session.marketplaceListings.value.listings.any { it.listingId == 555001 }
+        }
+
+        // 3. Filter to Inactive, tap Disassociate, confirm dialog -> DELETE /listing/555001 -> listing removed, inventory intact
+        val _ = composeRule.onNodeWithTag("marketplace_filter_inactive").performClick()
+        val _ = composeRule.onNodeWithTag("marketplace_disassociate_listing_555001").performClick()
+        val _ = composeRule.onNodeWithTag("marketplace_confirm_disassociate_action").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000L) {
+            requests.any { it.first == "DELETE" && it.second.endsWith("/listing/555001") } &&
+                host.session.marketplaceListings.value.listings.none { it.listingId == 555001 }
+        }
+        assertTrue(host.session.inventory.value.folders.containsKey(draftFolderId))
+        assertEquals(1, host.session.inventory.value.items[draftVersionId]?.size)
+    }
+
+    @Test
+    fun `InventoryActionBottomSheet shows Copy and Move to Marketplace Listings only for eligible Second Life merchant items`() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val objectsFolderId = UUID.fromString("00000000-0000-4000-8000-000000000060")
+        val eligibleItem = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000001"),
+            parentId = objectsFolderId,
+            name = "Full Perm Mesh Dress",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = null,
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_MODIFY or InventoryPermissions.PERM_TRANSFER,
+        )
+        val noTransferItem = InventoryItem(
+            id = UUID.fromString("40000000-0000-4000-8000-000000000002"),
+            parentId = objectsFolderId,
+            name = "No-Transfer Trophy",
+            assetType = 6,
+            invType = 6,
+            description = "",
+            assetId = null,
+            ownerMask = InventoryPermissions.PERM_COPY or InventoryPermissions.PERM_MODIFY,
+        )
+        val inv = sampleInventoryState().let { base ->
+            base.copy(
+                folders = base.folders + (objectsFolderId to InventoryFolder(objectsFolderId, rootId, "Objects", 6, 1)),
+                items = base.items + (objectsFolderId to listOf(eligibleItem, noTransferItem)),
+                loaded = base.loaded + objectsFolderId,
+            )
+        }
+
+        setSessionField(host.session, "_inventory", inv)
+        setSessionField(host.session, "_state", ConnectionState.CONNECTED)
+        setSessionField(
+            host.session,
+            "_gridCapabilityProfile",
+            GridCapabilityProfile(
+                platform = GridPlatform.SECOND_LIFE,
+                capabilities = mapOf(Caps.CAP_DIRECT_DELIVERY to "https://sim.agni.lindenlab.com/cap/dd"),
+            ),
+        )
+        setSessionField(
+            host.session,
+            "_marketplaceListings",
+            MarketplaceListingsState(merchantStatus = MarketplaceMerchantStatus.MERCHANT),
+        )
+
+        var copiedToMarketplace: Pair<UUID, UUID>? = null
+        var movedToMarketplace: Pair<UUID, UUID>? = null
+        var activeTarget by mutableStateOf<InventoryTarget>(InventoryTarget.Item(eligibleItem))
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                InventoryActionBottomSheet(
+                    target = activeTarget,
+                    inv = inv,
+                    host = host,
+                    onDismiss = {},
+                    onPrimaryLandmarkTeleport = {},
+                    onPrimaryReadNotecard = {},
+                    onPreviewTexture = {},
+                    onEditNotecard = {},
+                    onNewNotecard = {},
+                    onWearFolderOutfit = { _, _ -> },
+                    onOpenAttachmentPicker = {},
+                    onOutfitNotice = {},
+                    onOutfitError = {},
+                    onUnpackBox = {},
+                    onRezItem = {},
+                    onAddAnimationToAo = {},
+                    onCreateSubfolder = {},
+                    onRename = {},
+                    onMove = {},
+                    onCopy = {},
+                    onCopyToMarketplace = { item, folderId -> copiedToMarketplace = item.id to folderId },
+                    onMoveToMarketplace = { item, folderId -> movedToMarketplace = item.id to folderId },
+                    onShare = {},
+                    onProperties = {},
+                    onCreateLink = {},
+                    onRestoreFromTrash = {},
+                    onMoveToTrash = {},
+                    onDeletePermanentlyRequest = {},
+                    onEmptyTrashRequest = {},
+                    mutationBusy = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        // Eligible Second Life merchant item sees both Copy and Move to Marketplace Listings
+        val _ = composeRule.onNodeWithTag("inventory_sheet_copy_to_marketplace")
+            .performScrollTo()
+            .performClick()
+        assertEquals(eligibleItem.id to mktRootId, copiedToMarketplace)
+        val _ = composeRule.onNodeWithTag("inventory_sheet_move_to_marketplace")
+            .performScrollTo()
+            .performClick()
+        assertEquals(eligibleItem.id to mktRootId, movedToMarketplace)
+
+        // Non-transferable item does NOT see Copy or Move to Marketplace Listings
+        composeRule.runOnIdle { activeTarget = InventoryTarget.Item(noTransferItem) }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_sheet_copy_to_marketplace").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_sheet_move_to_marketplace").assertDoesNotExist()
+
+        // OpenSim grid hides Copy and Move to Marketplace Listings even for full-perm items
+        composeRule.runOnIdle {
+            activeTarget = InventoryTarget.Item(eligibleItem)
+            setSessionField(
+                host.session,
+                "_gridCapabilityProfile",
+                GridCapabilityProfile(platform = GridPlatform.OPENSIM),
+            )
+        }
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("inventory_sheet_copy_to_marketplace").assertDoesNotExist()
+        composeRule.onNodeWithTag("inventory_sheet_move_to_marketplace").assertDoesNotExist()
     }
 }

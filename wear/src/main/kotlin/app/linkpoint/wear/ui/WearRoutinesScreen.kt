@@ -26,26 +26,27 @@ import app.linkpoint.wear.R
 
 @Composable
 internal fun WearRoutinesScreen(
+    isConnected: Boolean,
     routinesSnapshot: WearRoutinesSnapshot,
     listState: TransformingLazyColumnState,
     isSending: Boolean,
     feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)?,
     onRunRoutine: (WearCommand.RunQuickRoutine) -> Unit,
     onStopRoutine: () -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val norm = routinesSnapshot.normalized()
     val isRunning = norm.runState == WearRoutineRunState.RUNNING
     val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
+    val contentPadding = WearSpacingTokens.rememberScreenContentPadding()
 
     TransformingLazyColumn(
         modifier = modifier
             .fillMaxSize()
             .testTag(WearCompanionTestTags.ROUTINES_LIST),
         state = listState,
-        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
@@ -71,6 +72,18 @@ internal fun WearRoutinesScreen(
             }
         }
 
+        if (!isConnected) {
+            item {
+                WearOfflineBanner(
+                    transformation = SurfaceTransformation(transformationSpec),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
+                        .testTag(WearCompanionTestTags.ROUTINES_OFFLINE_BANNER),
+                )
+            }
+        }
+
         if (norm.runState != WearRoutineRunState.IDLE) {
             item {
                 val statusHeader = when (norm.runState) {
@@ -89,14 +102,10 @@ internal fun WearRoutinesScreen(
                     WearRoutineRunState.IDLE -> ""
                 }
                 val statusColor = when (norm.runState) {
-                    WearRoutineRunState.RUNNING,
-                    WearRoutineRunState.COMPLETED,
-                    -> palette.online
-
+                    WearRoutineRunState.RUNNING -> palette.active
+                    WearRoutineRunState.COMPLETED -> palette.positive
                     WearRoutineRunState.CANCELLED -> palette.away
-
                     WearRoutineRunState.FAILED -> palette.error
-
                     WearRoutineRunState.IDLE -> palette.textSecondary
                 }
                 val statusLiveRegion = when (norm.runState) {
@@ -118,7 +127,8 @@ internal fun WearRoutinesScreen(
                     liveRegionMode = statusLiveRegion,
                     title = {
                         Text(
-                            text = norm.activeRoutineName ?: stringResource(R.string.wear_routines_title),
+                            text = norm.activeRoutineName?.let { isolateWearDynamicName(it) }
+                                ?: stringResource(R.string.wear_routines_title),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -151,7 +161,7 @@ internal fun WearRoutinesScreen(
             item {
                 WearAudioButton(
                     onClick = onStopRoutine,
-                    enabled = !isSending,
+                    enabled = isConnected && !isSending,
                     colors = ButtonDefaults.buttonColors(
                         containerColor = palette.danger,
                         contentColor = palette.onDanger,
@@ -185,14 +195,24 @@ internal fun WearRoutinesScreen(
             }
         } else {
             items(norm.routines, key = { it.id }) { routine ->
+                val isActiveRoutine = isRunning &&
+                    (norm.activeRoutineId == routine.id || norm.activeRoutineName == routine.name)
                 WearAudioButton(
                     onClick = { onRunRoutine(WearCommand.RunQuickRoutine(routine.id)) },
-                    enabled = !isSending && !isRunning,
-                    colors = ButtonDefaults.filledTonalButtonColors(),
+                    enabled = isConnected && !isSending && !isRunning,
+                    colors = if (isActiveRoutine) {
+                        ButtonDefaults.buttonColors(
+                            containerColor = palette.active,
+                            contentColor = palette.onActive,
+                            secondaryContentColor = palette.onActive,
+                        )
+                    } else {
+                        ButtonDefaults.filledTonalButtonColors()
+                    },
                     transformation = SurfaceTransformation(transformationSpec),
                     label = {
                         Text(
-                            text = routine.name,
+                            text = isolateWearDynamicName(routine.name),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -212,26 +232,6 @@ internal fun WearRoutinesScreen(
                         .testTag("${WearCompanionTestTags.ROUTINE_ITEM_PREFIX}${routine.id}"),
                 )
             }
-        }
-
-        item {
-            WearAudioCompactButton(
-                onClick = onBack,
-                colors = ButtonDefaults.filledTonalButtonColors(),
-                transformation = SurfaceTransformation(transformationSpec),
-                audioCue = null,
-                label = {
-                    Text(
-                        text = stringResource(R.string.wear_action_back),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .transformedHeight(this, transformationSpec)
-                    .testTag(WearCompanionTestTags.BACK_CHIP),
-            )
         }
     }
 }

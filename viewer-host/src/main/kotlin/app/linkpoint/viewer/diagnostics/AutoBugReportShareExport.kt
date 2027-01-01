@@ -8,6 +8,7 @@ import androidx.core.content.FileProvider
 import app.linkpoint.core.diagnostics.BugReport
 import app.linkpoint.core.diagnostics.BugReportFormatter
 import app.linkpoint.core.diagnostics.BugReportSanitizer
+import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.viewer.diagnostics.AutoBugReporter.Companion.findActivity
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
@@ -124,8 +125,16 @@ internal fun AutoBugReporter.exportSessionLogToDownloadsImpl(
     val reportCount = synchronized(storeLock) { _reports.value.size }
     val nowMs = System.currentTimeMillis()
     val fileName = BugReportExporter.sanitizeFileName("linkpoint-session-log-$nowMs.md", "md")
-    val markdown =
+    val rawMarkdown =
         buildString {
+            fun appendTelemetrySection(block: StringBuilder.() -> Unit) {
+                val before = length
+                block()
+                if (length > before) {
+                    appendLine()
+                }
+            }
+
             appendLine("# Linkpoint Session & Developer Log")
             appendLine()
             appendLine("- **Version:** ${appVersion.versionName} (${appVersion.versionCode})")
@@ -153,122 +162,48 @@ internal fun AutoBugReporter.exportSessionLogToDownloadsImpl(
                 }
                 appendLine()
             }
-            ctxSnapshot.thermalGovernor?.let { thermal ->
-                appendLine("## Thermal Governor")
-                val headroomText = thermal.thermalHeadroom?.let { "%.2f".format(java.util.Locale.US, it) } ?: "—"
-                appendLine(
-                    "- ${BugReportSanitizer.sanitize(
-                        "tier=${thermal.budgetTier}, emaMs=${"%.2f".format(java.util.Locale.US, thermal.emaFrameTimeMs)}, " +
-                            "targetMs=${"%.2f".format(java.util.Locale.US, thermal.targetFrameTimeMs)}, " +
-                            "pressure=${thermal.thermalPressure}, headroom=$headroomText (${thermal.thermalHeadroomTier}), " +
-                            "batterySaver=${thermal.effectiveBatterySaver}, gameMode=${thermal.androidGameMode}, " +
-                            "preferPowerEfficiency=${thermal.preferPowerEfficiency}, gpuOverloaded=${thermal.gpuOverloaded}",
-                    )}",
-                )
-                appendLine()
-            }
-            ctxSnapshot.simTelemetry?.takeIf { it.hasLiveSample }?.let { sim ->
-                appendLine("## Simulator Telemetry")
-                fun fmtMs(v: Float?): String = v?.let { "%.2fms".format(java.util.Locale.US, it) } ?: "—"
-                val simFpsText = sim.simFps?.let { "%.1f".format(java.util.Locale.US, it) } ?: "—"
-                val tdText = sim.timeDilation?.let { "%.2f".format(java.util.Locale.US, it) } ?: "—"
-                val physFpsText = sim.physicsFps?.let { "%.1f".format(java.util.Locale.US, it) } ?: "—"
-                val pingText = sim.pingRttMs?.let { "${it}ms" } ?: "—"
-                appendLine(
-                    "- ${BugReportSanitizer.sanitize(
-                        "simFps=$simFpsText, timeDilation=$tdText, physicsFps=$physFpsText, " +
-                            "agents=${sim.activeAgents ?: "—"}, scripts=${sim.activeScripts ?: "—"}, ping=$pingText",
-                    )}",
-                )
-                appendLine(
-                    "- ${BugReportSanitizer.sanitize(
-                        "serverTimes: frameTimeMs=${fmtMs(sim.frameTimeMs)}, netTimeMs=${fmtMs(sim.netTimeMs)}, " +
-                            "physicsTimeMs=${fmtMs(sim.physicsTimeMs)}, scriptsTimeMs=${fmtMs(sim.scriptsTimeMs)}, " +
-                            "agentTimeMs=${fmtMs(sim.agentTimeMs)}, imageTimeMs=${fmtMs(sim.imageTimeMs)}",
-                    )}",
-                )
-                appendLine()
-            }
-            ctxSnapshot.networkTelemetry?.let { net ->
-                appendLine("## Network & EventQueue Telemetry")
-                val eqLast = net.eventQueueLastPollMs?.let { "${it}ms" } ?: "—"
-                val eqAvg = net.eventQueueAvgPollMs?.let { "%.1fms".format(java.util.Locale.US, it) } ?: "—"
-                val eqMax = net.eventQueueMaxPollMs?.let { "${it}ms" } ?: "—"
-                appendLine(
-                    "- ${BugReportSanitizer.sanitize(
-                        "udpInKbps=${"%.1f".format(java.util.Locale.US, net.udpInKbps)}, " +
-                            "udpOutKbps=${"%.1f".format(java.util.Locale.US, net.udpOutKbps)}, " +
-                            "lossPct=${"%.2f".format(java.util.Locale.US, net.windowPacketLossRatio * 100f)}%, " +
-                            "resent=${net.packetsResent}, lost=${net.packetsLost}, pingMs=${net.pingRttMs ?: "—"}",
-                    )}",
-                )
-                appendLine(
-                    "- ${BugReportSanitizer.sanitize(
-                        "eventQueue: polls=${net.eventQueuePollCount}, last=$eqLast, avg=$eqAvg, max=$eqMax, " +
-                            "idleTimeouts=${net.eventQueueIdleTimeouts}, errorPolls=${net.eventQueueErrorPollCount}",
-                    )}",
-                )
-                appendLine()
-            }
-            if (ctxSnapshot.assetTelemetry != null ||
-                ctxSnapshot.gpuTextureEvictions > 0L ||
-                ctxSnapshot.gpuTextureEvictedBytes > 0L
-            ) {
-                appendLine("## Asset Pipeline & VRAM Evictions")
-                ctxSnapshot.assetTelemetry?.let { assets ->
-                    val ramPct = assets.ramHitRate?.let { "%.1f%%".format(java.util.Locale.US, it * 100f) } ?: "—"
-                    val diskPct = assets.diskHitRate?.let { "%.1f%%".format(java.util.Locale.US, it * 100f) } ?: "—"
-                    val windowErrRatePct = assets.windowHttpErrorRate
-                        .takeIf { it.isFinite() }
-                        ?.coerceIn(0f, 1f)
-                        ?.let { "%.2f%%".format(java.util.Locale.US, it * 100f) }
-                        ?: "—"
-                    fun fmtLatency(count: Long, avgMs: Float, p50Ms: Float, p95Ms: Float): String {
-                        if (count <= 0L || !avgMs.isFinite()) return "—"
-                        val prefix = "$count (${"%.2f".format(java.util.Locale.US, avgMs)}ms)"
-                        val p50 = p50Ms.takeIf { it.isFinite() }?.let { "p50=${"%.2f".format(java.util.Locale.US, it)}ms" }
-                        val p95 = p95Ms.takeIf { it.isFinite() }?.let { "p95=${"%.2f".format(java.util.Locale.US, it)}ms" }
-                        val percentiles = listOfNotNull(p50, p95)
-                        return if (percentiles.isEmpty()) prefix else "$prefix [${percentiles.joinToString(", ")}]"
-                    }
-                    appendLine(
-                        "- ${BugReportSanitizer.sanitize(
-                            "cache: ramHit=$ramPct, diskHit=$diskPct, misses=${assets.totalMisses}, " +
-                                "httpErrors=${assets.totalHttpErrors} " +
-                                "(429=${assets.totalHttpErrors429}, 5xx=${assets.totalHttpErrors5xx}, " +
-                                "4xx=${assets.totalHttpErrors4xx}, timeouts=${assets.totalHttpTimeouts}, " +
-                                "retries=${assets.totalHttpRetries}, windowErrRate=$windowErrRatePct), " +
-                                "activeHttp=${assets.totalActiveHttp}",
-                        )}",
-                    )
-                    appendLine(
-                        "- ${BugReportSanitizer.sanitize(
-                            "decodes: textures=${fmtLatency(assets.textures.decodeCount, assets.textures.decodeAvgMs, assets.textures.decodeP50Ms, assets.textures.decodeP95Ms)}, " +
-                                "meshes=${fmtLatency(assets.meshes.decodeCount, assets.meshes.decodeAvgMs, assets.meshes.decodeP50Ms, assets.meshes.decodeP95Ms)}, " +
-                                "materials=${fmtLatency(assets.materials.decodeCount, assets.materials.decodeAvgMs, assets.materials.decodeP50Ms, assets.materials.decodeP95Ms)}, " +
-                                "sculpts=${fmtLatency(assets.sculpts.decodeCount, assets.sculpts.decodeAvgMs, assets.sculpts.decodeP50Ms, assets.sculpts.decodeP95Ms)}",
-                        )}",
-                    )
-                    appendLine(
-                        "- ${BugReportSanitizer.sanitize(
-                            "httpFetch: textures=${fmtLatency(assets.textures.httpFetchCount, assets.textures.httpFetchAvgMs, assets.textures.httpFetchP50Ms, assets.textures.httpFetchP95Ms)}, " +
-                                "meshes=${fmtLatency(assets.meshes.httpFetchCount, assets.meshes.httpFetchAvgMs, assets.meshes.httpFetchP50Ms, assets.meshes.httpFetchP95Ms)}, " +
-                                "materials=${fmtLatency(assets.materials.httpFetchCount, assets.materials.httpFetchAvgMs, assets.materials.httpFetchP50Ms, assets.materials.httpFetchP95Ms)}, " +
-                                "sculpts=${fmtLatency(assets.sculpts.httpFetchCount, assets.sculpts.httpFetchAvgMs, assets.sculpts.httpFetchP50Ms, assets.sculpts.httpFetchP95Ms)}",
-                        )}",
-                    )
+            ctxSnapshot.pipelineTelemetry?.let { pipeline ->
+                appendTelemetrySection {
+                    SceneDiagnosticsFormatter.appendPipelineTelemetryMarkdown(this, pipeline)
                 }
-                val evictedMb = "%.2f".format(
-                    java.util.Locale.US,
-                    ctxSnapshot.gpuTextureEvictedBytes / (1024.0 * 1024.0),
+            }
+            appendTelemetrySection {
+                SceneDiagnosticsFormatter.appendFrameAndUiTelemetryMarkdown(
+                    out = this,
+                    frameTelemetry = ctxSnapshot.frameTelemetry,
+                    uiFrameTelemetry = ctxSnapshot.uiFrameTelemetry,
                 )
-                appendLine(
-                    "- ${BugReportSanitizer.sanitize(
-                        "vramTextureEvictions=${ctxSnapshot.gpuTextureEvictions}, " +
-                            "vramTextureEvictedMb=${evictedMb}MB (${ctxSnapshot.gpuTextureEvictedBytes} bytes)",
-                    )}",
+            }
+            ctxSnapshot.textureDecodeTelemetry?.let { decode ->
+                appendTelemetrySection {
+                    SceneDiagnosticsFormatter.appendTextureDecodeTelemetryMarkdown(this, decode)
+                }
+            }
+            appendTelemetrySection {
+                SceneDiagnosticsFormatter.appendAssetAndStreamerTelemetryMarkdown(
+                    out = this,
+                    assetTelemetry = ctxSnapshot.assetTelemetry,
+                    streamerStats = ctxSnapshot.streamerStats,
+                    gpuTextureEvictions = ctxSnapshot.gpuTextureEvictions,
+                    gpuTextureEvictedBytes = ctxSnapshot.gpuTextureEvictedBytes,
                 )
-                appendLine()
+            }
+            appendTelemetrySection {
+                SceneDiagnosticsFormatter.appendNetworkAndSimTelemetryMarkdown(
+                    out = this,
+                    networkTelemetry = ctxSnapshot.networkTelemetry,
+                    simTelemetry = ctxSnapshot.simTelemetry?.takeIf { it.hasLiveSample },
+                )
+            }
+            ctxSnapshot.thermalGovernor?.let { thermal ->
+                appendTelemetrySection {
+                    SceneDiagnosticsFormatter.appendThermalGovernorTelemetryMarkdown(this, thermal)
+                }
+            }
+            ctxSnapshot.avatarComplexity?.let { arc ->
+                appendTelemetrySection {
+                    SceneDiagnosticsFormatter.appendAvatarComplexityTelemetryMarkdown(this, arc)
+                }
             }
             appendLine("## Recent Breadcrumbs (${recentCrumbs.size})")
             if (recentCrumbs.isEmpty()) {
@@ -282,6 +217,7 @@ internal fun AutoBugReporter.exportSessionLogToDownloadsImpl(
                 }
             }
         }
+    val markdown = BugReportSanitizer.sanitize(rawMarkdown)
     val result = exportMarkdown(ctx, fileName, markdown)
     if (result is BugReportSaveResult.Saved) {
         _lastDownloadsExport.value =

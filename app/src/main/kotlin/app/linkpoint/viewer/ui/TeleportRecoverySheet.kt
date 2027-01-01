@@ -25,10 +25,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.drawscope.inset
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -55,6 +51,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedDashedBorder
 import app.linkpoint.viewer.ui.crystal.teleportFailureReasonResId
 
 @StringRes
@@ -274,32 +271,18 @@ internal fun TeleportRecoverySheet(
                 )
 
                 val targetPillShape = look.tileShape
-                val targetPillBorderColor = contentCs.outlineVariant
+                val targetPillContainer = contentCs.surfaceContainerLowest
                 ThemedSurface(
                     role = ThemedSurfaceRole.CARD,
                     shape = targetPillShape,
-                    containerColor = contentCs.surfaceContainerLowest,
+                    containerColor = targetPillContainer,
                     border = null,
                     useDefaultBorder = false,
                     allowBorderlessInBrutalist = true,
-                    modifier = Modifier.drawWithContent {
-                        drawContent()
-                        val strokePx = 1.dp.toPx()
-                        val halfStroke = strokePx / 2f
-                        val dashPx = 4.dp.toPx()
-                        val gapPx = 3.dp.toPx()
-                        inset(halfStroke) {
-                            val outline = targetPillShape.createOutline(size, layoutDirection, this)
-                            drawOutline(
-                                outline = outline,
-                                color = targetPillBorderColor,
-                                style = Stroke(
-                                    width = strokePx,
-                                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(dashPx, gapPx), 0f),
-                                ),
-                            )
-                        }
-                    },
+                    modifier = Modifier.themedDashedBorder(
+                        shape = targetPillShape,
+                        containerColor = targetPillContainer,
+                    ),
                 ) {
                     Text(
                         text = stringResource(R.string.teleport_recovery_target_label, targetDisplay),
@@ -310,7 +293,7 @@ internal fun TeleportRecoverySheet(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)
                             .testTag("teleport_recovery_target"),
                     )
                 }

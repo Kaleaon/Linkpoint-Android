@@ -346,6 +346,7 @@ object LayoutInvariantChecker {
                 postureKind = postureKind,
                 viewportWidthDp = viewportWidthDp,
                 viewportHeightDp = viewportHeightDp,
+                visibleHeightDp = visibleHeightDp,
                 pxPerDp = pxPerDp,
                 hingeBoundsPx = hingeBoundsPx,
                 addViolation = ::addViolation,
@@ -1082,6 +1083,8 @@ object LayoutInvariantChecker {
             metrics.tag == "ime_keyboard_scrim" ||
             metrics.tag == "ar_spatial_inspector_fallback_canvas" ||
             metrics.tag == "psp_xmb_wave_backdrop" ||
+            metrics.tag == "snapshot_preview_backdrop" ||
+            metrics.tag == "contact_sheet_backdrop" ||
             metrics.tag?.endsWith("_scrim") == true ||
             (metrics.isOverlayOptOutNode && metrics.tag?.contains("scrim", ignoreCase = true) == true)
         ) {
@@ -1200,6 +1203,9 @@ object LayoutInvariantChecker {
                             // The jump pill floats over the scrollable transcript by design. Keep
                             // checking its bounds, touch target and collisions with other chrome.
                             if (a.isJumpPillOverTranscript(b) || b.isJumpPillOverTranscript(a)) continue
+                            // The floating polished/liquid-glass pill dock overlays scrollable body
+                            // content by design (providing LocalShellOverlayInsets bottom clearance).
+                            if (a.isFloatingPolishedDockOverBody(b) || b.isFloatingPolishedDockOverBody(a)) continue
                             val (first, second) = if (a.descriptor <= b.descriptor) a to b else b to a
                             val pairDescriptor = "${first.descriptor} <-> ${second.descriptor}"
                             if (reportedPairs.add(pairDescriptor)) {
@@ -1223,6 +1229,19 @@ object LayoutInvariantChecker {
         return generateSequence(other.node) { it.parent }.any {
             it.config.getOrNull(SemanticsProperties.TestTag) == "chat_transcript_list"
         }
+    }
+
+    private fun NodeMetrics.isFloatingPolishedDockOverBody(other: NodeMetrics): Boolean {
+        val selfInPolishedDock = generateSequence(node) { it.parent }.any {
+            val ancestorTag = it.config.getOrNull(SemanticsProperties.TestTag)
+            ancestorTag == "shell_polished_dock" || ancestorTag == "shell_liquid_glass_dock"
+        }
+        if (!selfInPolishedDock) return false
+        val otherInPolishedDock = generateSequence(other.node) { it.parent }.any {
+            val ancestorTag = it.config.getOrNull(SemanticsProperties.TestTag)
+            ancestorTag == "shell_polished_dock" || ancestorTag == "shell_liquid_glass_dock"
+        }
+        return !otherInPolishedDock
     }
 
     private fun collectBranchOverlapCandidates(
@@ -2196,6 +2215,7 @@ object LayoutInvariantChecker {
         viewportWidthDp: Float,
         viewportHeightDp: Float,
         pxPerDp: Float,
+        visibleHeightDp: Float = viewportHeightDp,
         hingeBoundsPx: HingeBoundsPx? = null,
         addViolation: (LayoutInvariantRule, String, String) -> Unit,
     ) {
@@ -2223,13 +2243,14 @@ object LayoutInvariantChecker {
 
         val rootWidthDp = targetRootNode.size.width / pxPerDp
         val rootHeightDp = targetRootNode.size.height / pxPerDp
-        val isDialogRoot = targetRootNode.config.contains(SemanticsProperties.IsDialog)
-        val viewportOffsetXDp = if (isDialogRoot && rootWidthDp > 0f && rootWidthDp < viewportWidthDp - OVERFLOW_TOLERANCE_DP) {
+        val isDialogOrPopupRoot = targetRootNode.config.contains(SemanticsProperties.IsDialog) ||
+            targetRootNode.config.contains(SemanticsProperties.IsPopup)
+        val viewportOffsetXDp = if (isDialogOrPopupRoot && rootWidthDp > 0f && rootWidthDp < viewportWidthDp - OVERFLOW_TOLERANCE_DP) {
             (viewportWidthDp - rootWidthDp) * 0.5f
         } else {
             0f
         }
-        val viewportOffsetYDp = if (isDialogRoot && rootHeightDp > 0f && rootHeightDp < viewportHeightDp - OVERFLOW_TOLERANCE_DP) {
+        val viewportOffsetYDp = if (isDialogOrPopupRoot && rootHeightDp > 0f && rootHeightDp < viewportHeightDp - OVERFLOW_TOLERANCE_DP) {
             (viewportHeightDp - rootHeightDp) * 0.5f
         } else {
             0f
@@ -2238,7 +2259,7 @@ object LayoutInvariantChecker {
         val targetNodes = resolveOverlayHingeTargetNodes(
             rootNode = targetRootNode,
             viewportWidthDp = viewportWidthDp,
-            viewportHeightDp = viewportHeightDp,
+            viewportHeightDp = visibleHeightDp,
             pxPerDp = pxPerDp,
         )
         for ((idx, node) in targetNodes.withIndex()) {

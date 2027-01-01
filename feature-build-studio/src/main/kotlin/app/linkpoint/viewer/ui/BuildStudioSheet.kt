@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -29,6 +30,7 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.scene.CameraFocusTarget
+import app.linkpoint.core.scene.ParticlePreviewOverride
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
@@ -38,6 +40,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -90,6 +93,7 @@ fun BuildStudioSheet(
     externalStatusBanner: Pair<Int, BuildStudioStatus>? = null,
     selectionModes: BuildStudioSelectionModes = BuildStudioSelectionModes(),
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit = {},
+    onUpdateParticlePreview: (ParticlePreviewOverride?) -> Unit = {},
     includePanelChrome: Boolean = true,
     selectedReferenceLocalId: Long? = null,
     onSelectReferenceLocalId: ((Long) -> Unit)? = null,
@@ -105,9 +109,16 @@ fun BuildStudioSheet(
         externalTransformSyncRevision = externalTransformSyncRevision,
         externalStatusBanner = externalStatusBanner,
     )
+    DisposableEffect(state.sectionState) {
+        onDispose { state.sectionState.reset() }
+    }
+    val handleClose: () -> Unit = {
+        state.sectionState.reset()
+        onClose()
+    }
     val requestClose: () -> Unit = {
         if (state.canDismissNow()) {
-            onClose()
+            handleClose()
         }
     }
 
@@ -155,62 +166,71 @@ fun BuildStudioSheet(
                 onSelectTab = onSelectTab,
                 onLinkSelected = onLinkSelected,
                 onClearMultiSelect = onClearMultiSelect,
-                onClose = onClose,
+                onClose = handleClose,
                 onCaptureViewportBitmap = onCaptureViewportBitmap,
                 onStartFaceDropper = onStartFaceDropper,
                 selectionModes = selectionModes,
                 onUpdateArrayGhostPreview = onUpdateArrayGhostPreview,
+                onUpdateParticlePreview = onUpdateParticlePreview,
                 selectedReferenceLocalId = selectedReferenceLocalId,
                 onSelectReferenceLocalId = onSelectReferenceLocalId,
             )
         }
 
-        if (adaptiveSheetSpec.twoColumn) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .testTag("build_studio_two_column"),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+        val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        MovableTwoPaneLayout(
+            primaryContent = { headerModifier ->
                 Column(
-                    modifier = Modifier.weight(0.32f),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    modifier = headerModifier,
+                    verticalArrangement = Arrangement.spacedBy(listSpacing),
                 ) {
                     BuildStudioTabHeaderRow(
                         state = state,
                         onSelectTab = onSelectTab,
                     )
-                    state.status?.let { currentStatus ->
-                        BuildStudioStatusBanner(status = currentStatus)
+                    if (adaptiveSheetSpec.twoColumn) {
+                        state.status?.let { currentStatus ->
+                            BuildStudioStatusBanner(status = currentStatus)
+                        }
                     }
                 }
+            },
+            secondaryContent = { bodyModifier ->
                 Column(
-                    modifier = Modifier
-                        .weight(0.68f)
-                        .verticalScroll(state.tabScrollState)
-                        .testTag("build_studio_tab_body"),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    modifier = bodyModifier.testTag("build_studio_tab_body"),
+                    verticalArrangement = Arrangement.spacedBy(listSpacing),
                     content = tabBodyContent,
                 )
-            }
-        } else {
-            BuildStudioTabHeaderRow(
-                state = state,
-                onSelectTab = onSelectTab,
-            )
+            },
+            layoutKey = adaptiveSheetSpec.twoColumn,
+        ) { headerPane, bodyPane ->
+            if (adaptiveSheetSpec.twoColumn) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .testTag("build_studio_two_column"),
+                    horizontalArrangement = Arrangement.spacedBy(listSpacing),
+                ) {
+                    headerPane(Modifier.weight(0.32f))
+                    bodyPane(
+                        Modifier
+                            .weight(0.68f)
+                            .verticalScroll(state.tabScrollState),
+                    )
+                }
+            } else {
+                headerPane(Modifier.fillMaxWidth())
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .compactChromeAdaptiveVerticalScroll(columnScope = this, state = state.tabScrollState)
-                    .testTag("build_studio_tab_body"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                content = tabBodyContent,
-            )
+                bodyPane(
+                    Modifier
+                        .fillMaxWidth()
+                        .compactChromeAdaptiveVerticalScroll(columnScope = this, state = state.tabScrollState),
+                )
 
-            state.status?.let { currentStatus ->
-                BuildStudioStatusBanner(status = currentStatus)
+                state.status?.let { currentStatus ->
+                    BuildStudioStatusBanner(status = currentStatus)
+                }
             }
         }
     }
@@ -226,7 +246,7 @@ fun BuildStudioSheet(
 
     BuildStudioSheetModals(
         state = state,
-        onClose = onClose,
+        onClose = handleClose,
     )
 }
 
@@ -254,6 +274,7 @@ private fun BuildStudioTabHeaderRow(
                             BuildStudioTab.TEXTURE -> viewerStringResource("world_build_studio_tab_texture", "Texture")
                             BuildStudioTab.CONTENTS -> viewerStringResource("world_build_studio_tab_contents", "Contents")
                             BuildStudioTab.FEATURES -> stringResource(BuildStudioR.string.world_build_studio_tab_features)
+                            BuildStudioTab.PARTICLES -> stringResource(BuildStudioR.string.world_build_studio_tab_particles)
                             BuildStudioTab.ALIGN -> stringResource(BuildStudioR.string.world_build_studio_tab_align)
                             BuildStudioTab.ARRAY -> stringResource(BuildStudioR.string.world_build_studio_tab_array)
                         }
@@ -467,6 +488,7 @@ private fun BuildStudioActiveTabContent(
     onStartFaceDropper: (() -> Unit)?,
     selectionModes: BuildStudioSelectionModes,
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit,
+    onUpdateParticlePreview: (ParticlePreviewOverride?) -> Unit = {},
     selectedReferenceLocalId: Long? = null,
     onSelectReferenceLocalId: ((Long) -> Unit)? = null,
 ) {
@@ -500,6 +522,7 @@ private fun BuildStudioActiveTabContent(
                 foliageSelection = foliageSelection,
                 selectionModes = selectionModes,
                 rezPlatformSizeMeters = rezPlatformSizeMeters,
+                sectionState = state.sectionState,
                 onStatus = state::setStatus,
             )
         }
@@ -528,6 +551,7 @@ private fun BuildStudioActiveTabContent(
                     onBufferedMetadataDirtyChange = { state.hasBufferedObjectMetadataEdits = it },
                     selectedReferenceLocalId = selectedReferenceLocalId,
                     onSelectReferenceLocalId = onSelectReferenceLocalId,
+                    sectionState = state.sectionState,
                 )
             }
         }
@@ -543,6 +567,7 @@ private fun BuildStudioActiveTabContent(
                     onOpenGroupPicker = { state.showGroupPickerState.value = true },
                     onOpenDeedConfirm = { state.showDeedConfirmState.value = true },
                     onOpenBulkContentPermissions = { state.showBulkContentPermissions = true },
+                    sectionState = state.sectionState,
                     onStatus = state::setStatus,
                 )
             }
@@ -571,6 +596,7 @@ private fun BuildStudioActiveTabContent(
                             base.copy(params = nextParams, sculpt = nextSculpt)
                         }
                     },
+                    sectionState = state.sectionState,
                     onStatus = state::setStatus,
                     host = host,
                 )
@@ -638,6 +664,7 @@ private fun BuildStudioActiveTabContent(
                     onStatus = { msg, isError -> state.setStatus(msg, isError) },
                     host = host,
                 ),
+                sectionState = state.sectionState,
             )
         }
 
@@ -674,6 +701,32 @@ private fun BuildStudioActiveTabContent(
                             afterTransform = { it.copy(features = afterFeatures) },
                         )
                     },
+                    colorSampler = rememberBuildStudioColorSamplerState(
+                        onCaptureViewportBitmap = onCaptureViewportBitmap,
+                        onStatus = { msg, isError -> state.setStatus(msg, isError) },
+                        host = host,
+                    ),
+                    sectionState = state.sectionState,
+                )
+            }
+        }
+
+        BuildStudioTab.PARTICLES -> {
+            if (selectedObject != null) {
+                BuildStudioParticlesTabHost(
+                    backend = state.backend,
+                    selectedObject = state.liveSelectedObject ?: selectedObject,
+                    inspectInfo = state.inspectInfo,
+                    assetDisplayNameCache = state.assetDisplayNameCache,
+                    rlvaAllowsEdit = state.rlvaAllowsEdit,
+                    onOpenAssetPicker = { assetType, title, onPicked ->
+                        state.activeAssetPicker = AssetPickerRequest(assetType, title) { assetId, _ ->
+                            onPicked(assetId)
+                        }
+                    },
+                    onUpdateParticlePreview = onUpdateParticlePreview,
+                    onStatus = { msg, isError -> state.setStatus(msg, isError) },
+                    host = host,
                     colorSampler = rememberBuildStudioColorSamplerState(
                         onCaptureViewportBitmap = onCaptureViewportBitmap,
                         onStatus = { msg, isError -> state.setStatus(msg, isError) },
@@ -731,6 +784,7 @@ private fun BuildStudioActiveTabContent(
                     },
                     onRequestDeleteItem = { state.pendingDeleteItem = it },
                     onOpenBulkContentPermissions = { state.showBulkContentPermissions = true },
+                    sectionState = state.sectionState,
                     onStatus = { msg, isError -> state.setStatus(msg, isError) },
                 )
             }
@@ -742,6 +796,7 @@ private fun BuildStudioActiveTabContent(
                 effectiveSelectedIds = state.effectiveSelectedIds,
                 rootLocalId = state.rootLocalId,
                 isConnected = state.isConnected && state.rlvaAllowsEdit,
+                sectionState = state.sectionState,
                 onExecuteAlign = { mode, axis, edge, anchorToRoot ->
                     executeBuildStudioAlign(
                         backend = state.backend,
@@ -869,6 +924,7 @@ private fun BuildStudioSheetChrome(
             compactBodyHeaderReserve = 180.dp,
             embeddedInSheet = embeddedInSheet,
             applyReadingMeasure = false,
+            stargateChevronIndex = state.activeTab.ordinal,
             modifier = modifier.testTag("build_studio_sheet"),
             content = panelBody,
         )
@@ -1150,8 +1206,7 @@ private fun BuildStudioSheetModals(
                     objectId = objId,
                 )
             },
-            translationController = host.chatTranslationController,
-            documentAudioReader = host.documentAudioReader,
+            host = host,
         )
     }
 

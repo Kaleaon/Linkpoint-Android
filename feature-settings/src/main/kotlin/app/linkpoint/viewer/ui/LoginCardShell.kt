@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -80,17 +81,29 @@ fun LoginCardShell(
         look.loginHeaderStyle == LoginHeaderStyle.MAC_AQUA_TITLEBAR ||
         layout.navChrome == NavChrome.MAC_AQUA
     if (isMacAquaWindowCard) {
-        val cardModifier = if (look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN) {
+        val porcelainContainerColor = look.cardSurface.copy(alpha = 1f)
+        val porcelainOwnsFill = look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN
+        val cardModifier = if (porcelainOwnsFill) {
             val porcelainCornerGeometry = resolveThemedSurfaceCornerGeometry(
                 shape = look.cardShape,
                 role = ThemedSurfaceRole.CARD,
                 layout = layout,
             )
-            modifier.macAquaPorcelainSurface(
-                cornerRadius = porcelainCornerGeometry.effectiveCornerRadius,
-                bottomCornerRadius = porcelainCornerGeometry.effectiveBottomCornerRadius,
-                cornerRadii = porcelainCornerGeometry.asymmetricCornerRadii,
-            )
+            modifier
+                .then(
+                    if (look.cardElevation > 0.dp) {
+                        Modifier.shadow(elevation = look.cardElevation, shape = look.cardShape, clip = false)
+                    } else {
+                        Modifier
+                    },
+                )
+                .macAquaPorcelainSurface(
+                    cornerRadius = porcelainCornerGeometry.effectiveCornerRadius,
+                    bottomCornerRadius = porcelainCornerGeometry.effectiveBottomCornerRadius,
+                    cornerRadii = porcelainCornerGeometry.asymmetricCornerRadii,
+                    containerColor = porcelainContainerColor,
+                    paintBaseFill = true,
+                )
         } else {
             modifier
         }
@@ -98,12 +111,14 @@ fun LoginCardShell(
             role = ThemedSurfaceRole.CARD,
             modifier = cardModifier,
             shape = look.cardShape,
-            containerColor = look.cardSurface.copy(alpha = 1f),
+            containerColor = if (porcelainOwnsFill) Color.Transparent else porcelainContainerColor,
             contentColor = look.cardContentColor,
             border = look.cardBorder,
             useDefaultBorder = false,
-            shadowElevation = look.cardElevation,
+            tonalElevation = if (porcelainOwnsFill) 0.dp else Dp.Unspecified,
+            shadowElevation = if (porcelainOwnsFill) 0.dp else look.cardElevation,
             applySurfaceTreatment = false,
+            backdropColor = if (porcelainOwnsFill) porcelainContainerColor else null,
         ) {
             Column(modifier = Modifier.fillMaxWidth()) {
                 if (headerContent != null) {
@@ -277,16 +292,19 @@ fun LoginCardShell(
                 )
 
                 layout.navChrome == NavChrome.STARGATE_COMMAND -> {
+                    val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
                     val tactical = stargateTacticalColors(
                         colorScheme = cs,
                         accentColor = cs.primary,
                         surfaceBackground = look.cardSurface,
-                        highContrast = look.highContrast,
+                        highContrast = effectiveHighContrast,
                     )
                     modifier.stargateTacticalFrame(
                         borderColor = tactical.border,
                         chevronColor = tactical.chevronActive,
                         chamferSize = resolveLoginCardShellChamferSize(layout),
+                        sideChevronColor = tactical.chevronSide,
+                        highContrast = effectiveHighContrast,
                     )
                 }
 

@@ -91,9 +91,7 @@ class DressingRoomTrimCoordinator<T : Any> private constructor(
         } else {
             val hasCachedNonEssentialPbr =
                 nonEssentialPbrTextureIds.isNotEmpty() &&
-                    nonEssentialPbrTextureIds.any {
-                        textureCache.colorTexture(it) != null || textureCache.linearTexture(it) != null
-                    }
+                    nonEssentialPbrTextureIds.any { textureCache.hasAny(it) }
             var evictedPbr = false
             if (hasCachedNonEssentialPbr) {
                 clearDrawnScene()

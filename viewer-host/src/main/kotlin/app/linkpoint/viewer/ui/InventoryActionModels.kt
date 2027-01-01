@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventorySearchScope
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.data.InventoryColorLabel
@@ -112,6 +113,7 @@ enum class InventoryPrimaryTapDecision {
     OPEN_MATERIAL_EDITOR,
     OPEN_SOUND_PREVIEW,
     OPEN_ANIMATION_PREVIEW,
+    OPEN_CALLING_CARD_PROFILE,
     OPEN_ACTION_SHEET,
 }
 
@@ -187,6 +189,7 @@ data class InventoryFilterState(
     val emptyFolderVisibility: EmptyFolderVisibility = EmptyFolderVisibility.DEFAULT,
     val tagFilter: String? = null,
     val colorLabelFilter: InventoryColorLabel? = null,
+    val searchScope: InventorySearchScope = InventorySearchScope.ALL,
 ) {
     val effectiveLinkFilter: InventoryLinkFilter
         get() = linkFilter ?: InventoryLinkFilter.defaultFor(tab)
@@ -448,6 +451,7 @@ data class InventoryBulkCapabilities(
     val canWearOrAdd: Boolean = false,
     val canDetach: Boolean = false,
     val canShare: Boolean = false,
+    val canShareAny: Boolean = canShare,
     val canEditPermissions: Boolean = false,
     val requiresNoCopyTransferConfirm: Boolean = false,
     val hasUnloadedShareSubtree: Boolean = false,
@@ -464,5 +468,47 @@ data class InventoryBulkCapabilities(
             canWearOrAdd ||
             canDetach ||
             canShare ||
+            canShareAny ||
             canEditPermissions
+}
+
+/** Per-target preflight classification for the Gift Bundle Composer. */
+enum class GiftBundlePreflightStatus {
+    COPYABLE_TRANSFERABLE,
+    NO_COPY_TRANSFERABLE,
+    BLOCKED,
+}
+
+/** Preflight classification result for a single selected inventory target. */
+data class GiftBundlePreflightEntry(
+    val target: InventoryTarget,
+    val status: GiftBundlePreflightStatus,
+    val blockedReason: InventoryShareBlockedReason? = null,
+    val hasUnloadedSubtree: Boolean = false,
+) {
+    val isShareable: Boolean get() = status != GiftBundlePreflightStatus.BLOCKED
+    val isNoCopy: Boolean get() = status == GiftBundlePreflightStatus.NO_COPY_TRANSFERABLE
+    val isBlocked: Boolean get() = status == GiftBundlePreflightStatus.BLOCKED
+}
+
+/** Full preflight partition of selected inventory targets for gift bundle composition. */
+data class GiftBundlePreflightResult(
+    val entries: List<GiftBundlePreflightEntry>,
+    val rlvaRestricted: Boolean = false,
+) {
+    val shareableEntries: List<GiftBundlePreflightEntry>
+        get() = entries.filter { it.isShareable }
+    val copyableEntries: List<GiftBundlePreflightEntry>
+        get() = entries.filter { it.status == GiftBundlePreflightStatus.COPYABLE_TRANSFERABLE }
+    val noCopyEntries: List<GiftBundlePreflightEntry>
+        get() = entries.filter { it.isNoCopy }
+    val blockedEntries: List<GiftBundlePreflightEntry>
+        get() = entries.filter { it.isBlocked }
+    val hasUnloadedSubtree: Boolean
+        get() = entries.any { it.hasUnloadedSubtree }
+    val unloadedFolderIds: List<UUID>
+        get() = entries.mapNotNull { entry ->
+            val folder = (entry.target as? InventoryTarget.Folder)?.folder
+            if (folder != null && entry.hasUnloadedSubtree) folder.id else null
+        }
 }

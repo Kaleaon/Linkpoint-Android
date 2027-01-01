@@ -72,6 +72,7 @@ val PRESET_GROUP_ORDER = listOf(
     PaletteFamily.TERMINAL_NEON,
     PaletteFamily.CONSOLE_AMBER,
     PaletteFamily.METAL_JEWEL,
+    PaletteFamily.MODERN_DARK,
     PaletteFamily.DAYLIGHT,
 )
 
@@ -185,6 +186,7 @@ fun AppearanceBottomSheet(
                 surfaceBright = fallback.surfaceBright,
                 effects = fallback.effects,
                 desktopAdaptation = fallback.desktopAdaptation,
+                colorScheme = fallback.colorScheme,
             )
         }
     }
@@ -214,7 +216,6 @@ fun AppearanceBottomSheet(
             )
         }
     }
-
     val isDirty = remember(draftTheme, persistedCustomTheme, resolvedActivePalette) {
         isCustomThemeDraftDirty(
             draftTheme = draftTheme,
@@ -267,7 +268,11 @@ fun AppearanceBottomSheet(
         val prevLiveTheme = host.customTheme.value
         val prevDraftTheme = draftTheme
         val hadCustomTheme = prevSavedTheme != null || prevLiveTheme != null
-        val nextPaletteName = Palettes.byKey(nextPaletteKey).name
+        val nextPalette = Palettes.byKey(nextPaletteKey)
+        val nextPaletteName = nextPalette.localizedNameResOrNull()
+            ?.takeIf { it != 0 }
+            ?.let { resId -> ViewerResourceBridge.resolveStringById(context, resId) }
+            ?: nextPalette.name
 
         if (nextLayoutKey != null) {
             host.setLayout(nextLayoutKey)
@@ -401,7 +406,9 @@ fun AppearanceBottomSheet(
         }
     }
 
-    val subtitlePaletteName = savedCustomTheme?.name ?: activePalette.name
+    val activeLayoutName = activeLayout.localizedName()
+    val activePaletteName = activePalette.localizedName()
+    val subtitlePaletteName = savedCustomTheme?.name ?: activePaletteName
     val sheetTitleRaw = stringResource(FeatureSettingsR.string.theme_studio_sheet_title)
     val sheetTitle = SettingsThemeStyle.formatTitle(sheetTitleRaw, activeLayout)
     val resolvedErrorMessage = errorMessage ?: validationErrors
@@ -412,7 +419,7 @@ fun AppearanceBottomSheet(
     ThemedBottomSheet(
         onDismissRequest = requestDismiss,
         title = sheetTitleRaw,
-        subtitle = "${activeLayout.name} · $subtitlePaletteName",
+        subtitle = "$activeLayoutName · $subtitlePaletteName",
         onClose = requestDismiss,
         closeTestTag = "appearance_sheet_close",
         closeContentDescription = stringResource(FeatureSettingsR.string.theme_studio_close_sheet_cd),
@@ -507,7 +514,7 @@ fun AppearanceBottomSheet(
                                     editingToken = token
                                 },
                                 useVoidBackground = useVoidBackground,
-                                activeLayoutName = activeLayout.name,
+                                activeLayoutName = activeLayoutName,
                                 isLightPalette = isLightPaletteDraft,
                             )
                         }
@@ -605,7 +612,7 @@ fun AppearanceBottomSheet(
                                     )
                                     errorMessage = null
                                     validationErrors = emptyList()
-                                    statusMessage = context.getString(FeatureSettingsR.string.theme_studio_status_reset, activePalette.name)
+                                    statusMessage = context.getString(FeatureSettingsR.string.theme_studio_status_reset, activePaletteName)
                                 }
                             },
                         )
@@ -629,11 +636,12 @@ fun AppearanceBottomSheet(
                                     LiveDesignPreviewCard(
                                         activeLayout = activeLayout,
                                         activePalette = activePalette,
-                                        crtEffectsEnabled = uiEffects.crtEffectsEnabled,
+                                        crtEffectsEnabled = crtEffectsEnabled,
                                         glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
                                         crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
                                         glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
                                         largeTypeEnabled = largeTypeEnabled,
+                                        crtPausedByReducedMotion = uiEffects.crtPausedByReducedMotion,
                                     )
                                     FeaturedDesignCombosStrip(
                                         currentLayoutKey = layoutKey,
@@ -680,11 +688,12 @@ fun AppearanceBottomSheet(
                                     LiveDesignPreviewCard(
                                         activeLayout = activeLayout,
                                         activePalette = activePalette,
-                                        crtEffectsEnabled = uiEffects.crtEffectsEnabled,
+                                        crtEffectsEnabled = crtEffectsEnabled,
                                         glassEffectsEnabled = glassEffectsEnabled && !uiEffects.glassPausedByPowerPolicy,
                                         crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
                                         glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
                                         largeTypeEnabled = largeTypeEnabled,
+                                        crtPausedByReducedMotion = uiEffects.crtPausedByReducedMotion,
                                     )
                                     AppearanceLayoutsDisplayToggles(
                                         compactDensityEnabled = compactDensityEnabled,
@@ -707,6 +716,7 @@ fun AppearanceBottomSheet(
                                         glassEffectsEnabled = glassEffectsEnabled,
                                         crtPausedByPowerPolicy = uiEffects.crtPausedByPowerPolicy,
                                         glassPausedByPowerPolicy = uiEffects.glassPausedByPowerPolicy,
+                                        crtPausedByReducedMotion = uiEffects.crtPausedByReducedMotion,
                                         onSelectLayout = host::setLayout,
                                         onToggleCrtEffects = host::setCrtEffectsEnabled,
                                         onToggleGlassEffects = host::setGlassEffectsEnabled,
@@ -792,7 +802,7 @@ fun AppearanceBottomSheet(
     if (showResetConfirmDialog) {
         ConfirmDestructiveDialog(
             title = stringResource(FeatureSettingsR.string.theme_studio_reset_confirm_title),
-            message = stringResource(FeatureSettingsR.string.theme_studio_reset_confirm_message, activePalette.name),
+            message = stringResource(FeatureSettingsR.string.theme_studio_reset_confirm_message, activePaletteName),
             confirmLabel = stringResource(FeatureSettingsR.string.theme_studio_action_reset),
             dismissLabel = stringResource(FeatureSettingsR.string.theme_studio_color_picker_cancel),
             confirmTestTag = "theme_studio_reset_confirm",
@@ -801,7 +811,7 @@ fun AppearanceBottomSheet(
                 val prevSavedTheme = CustomThemeCodec.parsePersistedOrNull(host.prefs.customThemeJson)
                 val prevLiveTheme = host.customTheme.value
                 val prevDraftTheme = draftTheme
-                val resetStatus = context.getString(FeatureSettingsR.string.theme_studio_status_reset, activePalette.name)
+                val resetStatus = context.getString(FeatureSettingsR.string.theme_studio_status_reset, activePaletteName)
                 showResetConfirmDialog = false
                 host.resetCustomTheme()
                 persistedRevision++
@@ -1040,6 +1050,7 @@ fun AppearanceStudioLauncherCard(
     onOpenStudio: () -> Unit,
     modifier: Modifier = Modifier,
     crtPausedByPowerPolicy: Boolean = false,
+    crtPausedByReducedMotion: Boolean = false,
     collapsible: Boolean = false,
     expanded: Boolean = true,
     onToggleExpanded: (() -> Unit)? = null,
@@ -1049,13 +1060,20 @@ fun AppearanceStudioLauncherCard(
     val lp = LocalLinkpoint.current
     val activePalette = Palettes.byKey(currentPaletteKey)
     val activeLayout = LocalLinkpointLayout.current
+    val activeLayoutName = activeLayout.localizedName()
+    val activePaletteName = activePalette.localizedName()
     val activeGroup = activePalette.family()
     val panelAccent = SettingsThemeStyle.sectionAccent(SettingsSectionRole.APPEARANCE, activeGroup, cs, lp)
     val isPipBoy = activeLayout.navChrome == NavChrome.PIP_BOY
     val highContrast = LocalHighContrastEnabled.current
     val reducedMotion = rememberReducedMotionEnabled()
-    val crtPaused = crtPausedByPowerPolicy || (crtEffectsEnabled && (highContrast || reducedMotion))
-    val effectiveCrtEnabled = crtEffectsEnabled && !crtPausedByPowerPolicy && !highContrast && !reducedMotion
+    val crtStatus = resolveCrtStatus(
+        crtEffectsEnabled = crtEffectsEnabled,
+        crtPausedByPowerPolicy = crtPausedByPowerPolicy,
+        highContrast = highContrast,
+        reducedMotion = reducedMotion,
+        crtPausedByReducedMotion = crtPausedByReducedMotion,
+    )
     val isEffectiveLight = if (activePalette.isDynamicPalette()) lp.isLight else activePalette.light
     val modeLabel = stringResource(
         if (isEffectiveLight) {
@@ -1066,19 +1084,24 @@ fun AppearanceStudioLauncherCard(
     )
     val crtLabel = if (isPipBoy) {
         stringResource(
-            when {
-                crtPaused -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_paused", "CRT PAUSED")
-                effectiveCrtEnabled -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_on", "CRT ON")
-                else -> ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_off", "CRT OFF")
+            when (crtStatus) {
+                CrtStatus.PAUSED_POWER, CrtStatus.PAUSED_A11Y ->
+                    ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_paused", "CRT PAUSED")
+
+                CrtStatus.ON ->
+                    ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_on", "CRT ON")
+
+                CrtStatus.OFF, CrtStatus.SUPPRESSED_VIEWPORT ->
+                    ViewerResourceBridge.stringResByName("settings_appearance_badge_crt_off", "CRT OFF")
             },
         )
     } else {
         null
     }
     val subtitle = if (crtLabel != null) {
-        "${activeLayout.name} · ${activePalette.name} ($modeLabel) · $crtLabel"
+        "$activeLayoutName · $activePaletteName ($modeLabel) · $crtLabel"
     } else {
-        "${activeLayout.name} · ${activePalette.name} ($modeLabel)"
+        "$activeLayoutName · $activePaletteName ($modeLabel)"
     }
 
     ThemedToolPanel(
@@ -1106,7 +1129,7 @@ fun AppearanceStudioLauncherCard(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
                 Text(
-                    text = "${activeLayout.name} · ${activePalette.name}",
+                    text = "$activeLayoutName · $activePaletteName",
                     style = MaterialTheme.typography.titleSmall,
                     fontWeight = FontWeight.SemiBold,
                     color = cs.onSurface,
@@ -1122,10 +1145,10 @@ fun AppearanceStudioLauncherCard(
                     if (crtLabel != null) {
                         SettingsAccentBadge(
                             text = crtLabel,
-                            accent = when {
-                                crtPaused -> lp.warn
-                                effectiveCrtEnabled -> lp.ok
-                                else -> cs.onSurfaceVariant
+                            accent = when (crtStatus) {
+                                CrtStatus.PAUSED_POWER, CrtStatus.PAUSED_A11Y -> lp.warn
+                                CrtStatus.ON -> lp.ok
+                                CrtStatus.OFF, CrtStatus.SUPPRESSED_VIEWPORT -> cs.onSurfaceVariant
                             },
                             modifier = Modifier.testTag("settings_appearance_crt_badge"),
                         )

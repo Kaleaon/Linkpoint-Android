@@ -60,6 +60,8 @@ import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -631,12 +633,30 @@ fun AppearanceEditorTab(
             }
 
             if (selectedSlot == WearableType.SHAPE) {
+                val hoverHeightExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+                    sectionId = AppearanceEditorsDeclutterLogic.SECTION_HOVER_HEIGHT,
+                    hoverHeightMeters = hoverHeight,
+                    manualOverrides = uiState.manualSectionOverrides,
+                )
                 item(key = "shape_hover_height") {
-                    AppearanceShapeHoverHeightPanel(
-                        host = host,
-                        hoverHeight = hoverHeight,
-                        activeLocale = activeLocale,
-                    )
+                    ThemedAccordionSection(
+                        title = stringResource(FeatureInventoryR.string.appearance_grid_hover_title),
+                        summary = LocaleFormatters.formatSignedMeters(hoverHeight, locale = activeLocale),
+                        expanded = hoverHeightExpanded,
+                        onToggle = {
+                            uiState.manualSectionOverrides = uiState.manualSectionOverrides + (
+                                AppearanceEditorsDeclutterLogic.SECTION_HOVER_HEIGHT to !hoverHeightExpanded
+                                )
+                        },
+                        hasActiveOverride = abs(hoverHeight) > 0.004f,
+                        modifier = Modifier.testTag("appearance_hover_height_accordion"),
+                    ) {
+                        AppearanceShapeHoverHeightPanel(
+                            host = host,
+                            hoverHeight = hoverHeight,
+                            activeLocale = activeLocale,
+                        )
+                    }
                 }
                 item(key = "shape_history_bar_item") {
                     BodyShapeHistoryBar(
@@ -795,7 +815,14 @@ fun AppearanceEditorTab(
                     }
                 } else {
                     for ((category, sliders) in filteredPhysicsGroups) {
-                        val isExpanded = trimmedPhysicsQuery.isNotEmpty() || category in uiState.expandedPhysicsGroups
+                        val physicsSectionId = "physics_$category"
+                        val isExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+                            sectionId = physicsSectionId,
+                            isActiveCategory = category in uiState.expandedPhysicsGroups,
+                            hasMatchingSearchResults = sliders.isNotEmpty(),
+                            searchQuery = trimmedPhysicsQuery,
+                            manualOverrides = uiState.manualSectionOverrides,
+                        )
                         item(key = "appearance_physics_group_$category") {
                             AppearancePhysicsGroupCard(
                                 host = host,
@@ -810,10 +837,12 @@ fun AppearanceEditorTab(
                                 isExpanded = isExpanded,
                                 canEditSliders = canEditSliders,
                                 onToggleExpand = {
-                                    uiState.expandedPhysicsGroups = if (category in uiState.expandedPhysicsGroups) {
-                                        uiState.expandedPhysicsGroups - category
-                                    } else {
+                                    val nextExpanded = !isExpanded
+                                    uiState.manualSectionOverrides = uiState.manualSectionOverrides + (physicsSectionId to nextExpanded)
+                                    uiState.expandedPhysicsGroups = if (nextExpanded) {
                                         uiState.expandedPhysicsGroups + category
+                                    } else {
+                                        uiState.expandedPhysicsGroups - category
                                     }
                                 },
                                 onStatusChanged = { uiState.statusMessage = it },
@@ -824,69 +853,115 @@ fun AppearanceEditorTab(
                 }
             } else {
                 if (tintSpec != null) {
-                    item(key = "appearance_tint_title_${selectedSlot.code}") {
-                        ThemedSectionTitle(stringResource(FeatureInventoryR.string.settings_outfits_appearance_tint_section))
-                    }
+                    val tintSectionId = AppearanceEditorsDeclutterLogic.SECTION_WEARABLE_TINT
+                    val tintExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+                        sectionId = tintSectionId,
+                        manualOverrides = uiState.manualSectionOverrides,
+                    )
                     item(key = "appearance_tint_card_${selectedSlot.code}") {
-                        AppearanceWearableTintSection(
-                            host = host,
-                            selfId = selfId,
-                            selectedSlot = selectedSlot,
-                            selectedSlotLabel = selectedSlotLabel,
-                            wornItemId = wornItemId,
-                            tintSpec = tintSpec,
-                            activeTint = activeTint,
-                            canEditSliders = canEditSliders,
-                            canResetTint = canResetTint,
-                            scope = scope,
-                            snack = snack,
-                            onPickColor = { uiState.showTintPickerDialog = true },
-                            onStatusChanged = { uiState.statusMessage = it },
-                            onErrorCleared = { uiState.errorMessage = null },
-                        )
+                        ThemedAccordionSection(
+                            title = stringResource(FeatureInventoryR.string.settings_outfits_appearance_tint_section),
+                            expanded = tintExpanded,
+                            onToggle = {
+                                uiState.manualSectionOverrides = uiState.manualSectionOverrides + (tintSectionId to !tintExpanded)
+                            },
+                            hasActiveOverride = canResetTint,
+                            modifier = Modifier.testTag("appearance_tint_accordion"),
+                        ) {
+                            AppearanceWearableTintSection(
+                                host = host,
+                                selfId = selfId,
+                                selectedSlot = selectedSlot,
+                                selectedSlotLabel = selectedSlotLabel,
+                                wornItemId = wornItemId,
+                                tintSpec = tintSpec,
+                                activeTint = activeTint,
+                                canEditSliders = canEditSliders,
+                                canResetTint = canResetTint,
+                                scope = scope,
+                                snack = snack,
+                                onPickColor = { uiState.showTintPickerDialog = true },
+                                onStatusChanged = { uiState.statusMessage = it },
+                                onErrorCleared = { uiState.errorMessage = null },
+                            )
+                        }
                     }
                 }
-                for ((category, sliders) in groupedSliders) {
-                    item(key = "appearance_cat_${selectedSlot.code}_$category") {
-                        ThemedSectionTitle(shapeCategoryLabel(category))
-                    }
+                val groupedEntries = groupedSliders.entries.toList()
+                groupedEntries.forEachIndexed { categoryIndex, (category, sliders) ->
+                    val sectionId = "wearable_${selectedSlot.code}_$category"
+                    val isCategoryExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+                        sectionId = sectionId,
+                        isActiveCategory = categoryIndex == 0,
+                        manualOverrides = uiState.manualSectionOverrides,
+                    )
+                    val modifiedCount = sliders.count { editorState.isSliderModifiedFromBaseline(it) }
                     item(key = "appearance_group_${selectedSlot.code}_$category") {
-                        AppearanceWearableCategorySlidersCard(
-                            host = host,
-                            selfId = selfId,
-                            selectedSlot = selectedSlot,
-                            wornItemId = wornItemId,
-                            editorState = editorState,
-                            activeWearable = activeWearable,
-                            params = params,
-                            sliders = sliders,
-                            canEditSliders = canEditSliders,
-                            onStatusChanged = { uiState.statusMessage = it },
-                            onErrorCleared = { uiState.errorMessage = null },
-                        )
+                        ThemedAccordionSection(
+                            title = shapeCategoryLabel(category),
+                            expanded = isCategoryExpanded,
+                            onToggle = {
+                                uiState.manualSectionOverrides = uiState.manualSectionOverrides + (sectionId to !isCategoryExpanded)
+                            },
+                            count = sliders.size,
+                            activeCount = modifiedCount,
+                            activeBadgeText = if (modifiedCount > 0) {
+                                stringResource(
+                                    ViewerResourceBridge.stringResByName("world_poser_modified_badge_legend", "%1\$d modified"),
+                                    modifiedCount,
+                                )
+                            } else {
+                                null
+                            },
+                            modifier = Modifier.testTag("appearance_cat_accordion_${selectedSlot.code}_$category"),
+                        ) {
+                            AppearanceWearableCategorySlidersCard(
+                                host = host,
+                                selfId = selfId,
+                                selectedSlot = selectedSlot,
+                                wornItemId = wornItemId,
+                                editorState = editorState,
+                                activeWearable = activeWearable,
+                                params = params,
+                                sliders = sliders,
+                                canEditSliders = canEditSliders,
+                                onStatusChanged = { uiState.statusMessage = it },
+                                onErrorCleared = { uiState.errorMessage = null },
+                            )
+                        }
                     }
                 }
             }
 
             if (textureSlots.isNotEmpty()) {
-                item(key = "appearance_tex_title_${selectedSlot.code}") {
-                    ThemedSectionTitle(
-                        stringResource(FeatureInventoryR.string.settings_outfits_appearance_textures_section, selectedSlotLabel),
-                    )
-                }
+                val texSectionId = AppearanceEditorsDeclutterLogic.SECTION_TEXTURE_SLOTS
+                val texExpanded = AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+                    sectionId = texSectionId,
+                    manualOverrides = uiState.manualSectionOverrides,
+                )
                 item(key = "appearance_tex_card_${selectedSlot.code}") {
-                    AppearanceTextureSlotsCard(
-                        host = host,
-                        textureSlots = textureSlots,
-                        activeWearable = activeWearable,
-                        textureNameByAssetId = textureNameByAssetId,
-                        loadingPreviewSlots = loadingPreviewSlots,
-                        canEditTextures = canEditTextures,
-                        onPickTexture = { slotSpec, initialUuid ->
-                            uiState.manualTextureUuid = initialUuid
-                            uiState.pickingTextureSlot = slotSpec
+                    ThemedAccordionSection(
+                        title = stringResource(FeatureInventoryR.string.settings_outfits_appearance_textures_section, selectedSlotLabel),
+                        expanded = texExpanded,
+                        onToggle = {
+                            uiState.manualSectionOverrides = uiState.manualSectionOverrides + (texSectionId to !texExpanded)
                         },
-                    )
+                        count = textureSlots.size,
+                        modifier = Modifier.testTag("appearance_tex_accordion_${selectedSlot.code}"),
+                    ) {
+                        AppearanceTextureSlotsCard(
+                            host = host,
+                            textureSlots = textureSlots,
+                            activeWearable = activeWearable,
+                            textureNameByAssetId = textureNameByAssetId,
+                            loadingPreviewSlots = loadingPreviewSlots,
+                            canEditTextures = canEditTextures,
+                            onPickTexture = { slotSpec, initialUuid ->
+                                uiState.manualTextureUuid = initialUuid
+                                uiState.pickingTextureSlot = slotSpec
+                            },
+                        )
+                    }
                 }
             }
         }
@@ -987,28 +1062,34 @@ private fun AppearanceLayerChipsSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 2.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(FeatureInventoryR.string.settings_outfits_appearance_layers_header),
-                style = MaterialTheme.typography.labelSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = cs.onSurfaceVariant,
-            )
-            Text(
-                text =
-                pluralStringResource(
-                    FeatureInventoryR.plurals.settings_outfits_appearance_layers_active_count,
-                    slotLayers.size,
-                    slotLayers.size,
-                ),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
+        ThemedAdaptiveKeyValueRow(
+            modifier = Modifier.padding(horizontal = 2.dp),
+            labelWeight = 0.6f,
+            valueWeight = 0.4f,
+            rowVerticalAlignment = Alignment.CenterVertically,
+            label = { labelModifier ->
+                Text(
+                    text = stringResource(FeatureInventoryR.string.settings_outfits_appearance_layers_header),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = cs.onSurfaceVariant,
+                    modifier = labelModifier,
+                )
+            },
+            value = { valueModifier ->
+                Text(
+                    text =
+                    pluralStringResource(
+                        FeatureInventoryR.plurals.settings_outfits_appearance_layers_active_count,
+                        slotLayers.size,
+                        slotLayers.size,
+                    ),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = valueModifier,
+                )
+            },
+        )
         LazyRow(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             contentPadding = PaddingValues(horizontal = 2.dp),
@@ -1339,22 +1420,27 @@ private fun AppearanceShapeHoverHeightPanel(
             showHeader = false,
             sliderModifier = Modifier.testTag("shape_hover_slider"),
         )
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_min")),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
-            Text(
-                text = stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_max")),
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
+        ThemedAdaptiveKeyValueRow(
+            labelWeight = 0.5f,
+            valueWeight = 0.5f,
+            rowVerticalAlignment = Alignment.CenterVertically,
+            label = { labelModifier ->
+                Text(
+                    text = stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_min")),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = labelModifier,
+                )
+            },
+            value = { valueModifier ->
+                Text(
+                    text = stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_max")),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = valueModifier,
+                )
+            },
+        )
         AdaptiveActionButtonGroup(
             horizontalSpacing = LocalLinkpointLook.current.densityTokens.sectionSpacing,
             verticalAlignment = Alignment.CenterVertically,
@@ -1373,7 +1459,7 @@ private fun AppearanceShapeHoverHeightPanel(
                     contentDescription = stringResource(ViewerResourceBridge.stringResByName("hover_height_decrease_cd")),
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_step_minus")))
             }
             ThemedButton(
@@ -1390,7 +1476,7 @@ private fun AppearanceShapeHoverHeightPanel(
                     contentDescription = stringResource(ViewerResourceBridge.stringResByName("hover_height_increase_cd")),
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(ViewerResourceBridge.stringResByName("appearance_grid_hover_step_plus")))
             }
         }

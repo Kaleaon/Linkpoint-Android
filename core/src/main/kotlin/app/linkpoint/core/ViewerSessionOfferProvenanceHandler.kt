@@ -2,6 +2,7 @@ package app.linkpoint.core
 
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
+import app.linkpoint.core.util.LocaleCollation
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.withPermit
@@ -276,6 +277,17 @@ internal fun ViewerSession.acceptOfferResultImpl(offer: PendingOffer): SessionAc
             circuit!!.send(Messages.acceptFriendship(agentId, sessionId, offer.id, cards))
         }
 
+        is PendingOffer.CallingCard -> {
+            val inv = _inventory.value
+            val cards = inv.personalSystemFolderId(2) ?: inv.rootId ?: Messages.NULL_UUID
+            circuit!!.send(Messages.acceptCallingCard(agentId, sessionId, offer.id, cards))
+            if (cards != Messages.NULL_UUID) {
+                scope.launch {
+                    val _ = runCatching { fetchInventoryFolder(cards, force = true) }
+                }
+            }
+        }
+
         is PendingOffer.InventoryOffer -> {
             val expectedObjectId = offer.objectId?.takeIf { it != Messages.NULL_UUID }
             val alreadyInCache = !offer.isTaskOffer && expectedObjectId != null && hasInventoryObjectInCache(expectedObjectId)
@@ -337,7 +349,8 @@ internal fun ViewerSession.acceptOfferResultImpl(offer: PendingOffer): SessionAc
                     if (list.any { it.id == offer.groupId }) {
                         list
                     } else {
-                        (list + GroupInfo(offer.groupId, resolvedName, acceptNotices = true)).sortedBy { it.name.lowercase() }
+                        (list + GroupInfo(offer.groupId, resolvedName, acceptNotices = true))
+                            .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
                     }
                 }
                 if (resolvedName == "—") requestGroupNames(listOf(offer.groupId))
@@ -358,7 +371,12 @@ internal fun ViewerSession.acceptOfferResultImpl(offer: PendingOffer): SessionAc
     if (offer is PendingOffer.Lure) {
         recordResolvedLure(offer, LureResponseStatus.ACCEPTED)
     }
-    resolveNotificationsByReference(offer.id.toString(), NotificationStatus.RESOLVED, "Accepted")
+    resolveNotificationsByReference(
+        referenceId = offer.id.toString(),
+        status = NotificationStatus.RESOLVED,
+        resolutionSummary = "Accepted",
+        resolutionReason = NotificationResolutionReason.Accepted,
+    )
     return SessionActionResult.Executed
 }
 
@@ -372,6 +390,10 @@ internal fun ViewerSession.declineOfferImpl(offer: PendingOffer) {
 
         is PendingOffer.Friend -> {
             circuit!!.send(Messages.declineFriendship(agentId, sessionId, offer.id))
+        }
+
+        is PendingOffer.CallingCard -> {
+            circuit!!.send(Messages.declineCallingCard(agentId, sessionId, offer.id))
         }
 
         is PendingOffer.InventoryOffer -> {
@@ -442,7 +464,12 @@ internal fun ViewerSession.declineOfferImpl(offer: PendingOffer) {
     if (offer is PendingOffer.Lure) {
         recordResolvedLure(offer, LureResponseStatus.DECLINED)
     }
-    resolveNotificationsByReference(offer.id.toString(), NotificationStatus.DISMISSED, "Declined")
+    resolveNotificationsByReference(
+        referenceId = offer.id.toString(),
+        status = NotificationStatus.DISMISSED,
+        resolutionSummary = "Declined",
+        resolutionReason = NotificationResolutionReason.Declined,
+    )
 }
 
 internal fun ViewerSession.autoDeclineInventoryOffer(m: Incoming.InstantMessage, replyText: String = "") {

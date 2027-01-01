@@ -109,7 +109,7 @@ internal val COMPACT_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
         titleBarHeight = 24.dp,
         headerStyle = DesktopHeaderStyle.STANDARD,
         cornerStyle = DesktopCornerStyle.ROUNDED,
-        panelRadius = 10.dp,
+        panelRadius = 4.dp,
         controlRadius = 6.dp,
         borderWidth = 1.dp,
         shadow = DesktopAdaptation.DEFAULT.windowChrome.shadow,
@@ -134,44 +134,7 @@ internal val COMPACT_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
         shadow = DesktopAdaptation.DEFAULT.cameraHud.shadow,
     ),
     sweep = DesktopAdaptation.DEFAULT.sweep.copy(
-        titleCapRadius = 10.dp,
-        showElbowBar = false,
-    ),
-)
-
-internal val STARGATE_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
-    windowChrome = DesktopWindowChromeTokens(
-        titleBarHeight = 26.dp,
-        headerStyle = DesktopHeaderStyle.STARGATE_TACTICAL,
-        cornerStyle = DesktopCornerStyle.SHARP,
-        panelRadius = 6.dp,
-        controlRadius = 4.dp,
-        borderWidth = 1.dp,
-        shadow = DesktopAdaptation.DEFAULT.windowChrome.shadow,
-    ),
-    menuBar = DesktopMenuBarTokens(
-        height = 28.dp,
-        fontSize = 11.sp,
-        letterSpacingEm = 0.08f,
-        textTransform = DesktopTextTransform.UPPERCASE,
-        dropdownRadius = 6.dp,
-        dropdownShadow = DesktopAdaptation.DEFAULT.menuBar.dropdownShadow,
-    ),
-    taskbar = DesktopTaskbarTokens(
-        height = 40.dp,
-        buttonRadius = 4.dp,
-        dockAlignment = DesktopDockAlignment.LEFT,
-        quickChatBorderRadius = 4.dp,
-    ),
-    cameraHud = DesktopAdaptationCameraHudTokens(
-        panelRadius = 6.dp,
-        buttonRadius = 4.dp,
-        shadow = DesktopAdaptation.DEFAULT.cameraHud.shadow,
-    ),
-    sweep = DesktopSweepTokens(
-        elbowWidth = 30.dp,
         titleCapRadius = 4.dp,
-        accentBand = DesktopAccentBand.PRIMARY,
         showElbowBar = false,
     ),
 )
@@ -181,8 +144,8 @@ internal val WINAMP_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
         titleBarHeight = 28.dp,
         headerStyle = DesktopHeaderStyle.STANDARD,
         cornerStyle = DesktopCornerStyle.SHARP,
-        panelRadius = 0.dp,
-        controlRadius = 0.dp,
+        panelRadius = 2.dp,
+        controlRadius = 2.dp,
         borderWidth = 2.dp,
         shadow = DesktopShadowSpec(
             enabled = true,
@@ -237,8 +200,8 @@ internal val PSP_XMB_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
         headerStyle = DesktopHeaderStyle.STANDARD,
         cornerStyle = DesktopCornerStyle.ROUNDED,
         panelRadius = 12.dp,
-        controlRadius = 8.dp,
-        borderWidth = 0.dp,
+        controlRadius = 999.dp,
+        borderWidth = 1.dp,
         shadow = DesktopAdaptation.DEFAULT.windowChrome.shadow,
     ),
     menuBar = DesktopMenuBarTokens(
@@ -788,56 +751,6 @@ internal val PRESS_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
         accentBand = DesktopAccentBand.PRIMARY,
         showElbowBar = false,
     ),
-)
-
-internal val LIQUID_GLASS_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(
-    windowChrome = DesktopWindowChromeTokens(
-        titleBarHeight = 28.dp,
-        headerStyle = DesktopHeaderStyle.GLASS,
-        cornerStyle = DesktopCornerStyle.ROUNDED,
-        panelRadius = 22.dp,
-        controlRadius = 999.dp,
-        borderWidth = 1.dp,
-        shadow = DesktopShadowSpec(
-            enabled = true,
-            offsetX = 0.dp,
-            offsetY = 12.dp,
-            blurRadius = 28.dp,
-            color = Color(0x2E000000),
-        ),
-    ),
-    menuBar = DesktopMenuBarTokens(
-        height = 32.dp,
-        fontSize = 11.sp,
-        letterSpacingEm = 0.04f,
-        textTransform = DesktopTextTransform.NONE,
-        dropdownRadius = 18.dp,
-        dropdownShadow = DesktopShadowSpec(
-            enabled = true,
-            offsetX = 0.dp,
-            offsetY = 10.dp,
-            blurRadius = 24.dp,
-            color = Color(0x2E000000),
-        ),
-    ),
-    taskbar = DesktopTaskbarTokens(
-        height = 40.dp,
-        buttonRadius = 999.dp,
-        dockAlignment = DesktopDockAlignment.LEFT,
-        quickChatBorderRadius = 999.dp,
-    ),
-    cameraHud = DesktopAdaptationCameraHudTokens(
-        panelRadius = 22.dp,
-        buttonRadius = 999.dp,
-        shadow = DesktopShadowSpec(
-            enabled = true,
-            offsetX = 0.dp,
-            offsetY = 8.dp,
-            blurRadius = 20.dp,
-            color = Color(0x26000000),
-        ),
-    ),
-    sweep = DesktopAdaptation.DEFAULT.sweep.copy(showElbowBar = false),
 )
 
 internal val M3_EXPRESSIVE_DESKTOP_ADAPTATION: DesktopAdaptation = DesktopAdaptation(

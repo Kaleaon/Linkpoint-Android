@@ -344,6 +344,61 @@ class DeviceTierTest {
     }
 
     @Test
+    fun `isVulkanDriverDenylistedHardware normalizes trademark spacing and enforces word boundaries`() {
+        val denylistedRenderers = listOf(
+            "Adreno(TM) 506",
+            "Adreno(TM) 610",
+            "Adreno (TM)  530",
+            "Adreno 430",
+            "PowerVR Rogue GE8320",
+            "Mali-G71 MP20",
+            "Mali-G72",
+            "SwiftShader Device (Subzero)",
+        )
+        for (renderer in denylistedRenderers) {
+            assertTrue(
+                "Expected Vulkan denylist match for renderer $renderer",
+                isVulkanDriverDenylistedHardware(gpuRenderer = renderer),
+            )
+        }
+
+        val emulatorBoards = listOf("goldfish", "goldfish_x86", "goldfish_x86_64", "ranchu")
+        for (board in emulatorBoards) {
+            assertTrue(
+                "Expected Vulkan denylist match for emulator board $board",
+                isVulkanDriverDenylistedHardware(gpuRenderer = "", deviceModel = "", board = board),
+            )
+        }
+
+        // Boundary checks: unrelated model/board substrings, higher-tier Mali GPUs,
+        // cross-field split tokens, and blank fields must not match.
+        assertFalse(
+            "Expected Edge8 Pro model not to match ge8",
+            isVulkanDriverDenylistedHardware(gpuRenderer = "Adreno (TM) 740", deviceModel = "Edge8 Pro"),
+        )
+        assertFalse(
+            "Expected bridge8 board not to match ge8",
+            isVulkanDriverDenylistedHardware(gpuRenderer = "Adreno (TM) 740", board = "bridge8"),
+        )
+        assertFalse(
+            "Expected Mali-G710 MC10 not to match mali-g71",
+            isVulkanDriverDenylistedHardware(gpuRenderer = "Mali-G710 MC10"),
+        )
+        assertFalse(
+            "Expected Mali-G720 not to match mali-g72",
+            isVulkanDriverDenylistedHardware(gpuRenderer = "Mali-G720"),
+        )
+        assertFalse(
+            "Expected cross-field tokens not to match across gpuRenderer and deviceModel",
+            isVulkanDriverDenylistedHardware(gpuRenderer = "Adreno", deviceModel = "506"),
+        )
+        assertFalse(
+            "Expected blank fields not to match",
+            isVulkanDriverDenylistedHardware(gpuRenderer = "", deviceModel = "   ", board = "\t"),
+        )
+    }
+
+    @Test
     fun `unsupported Vulkan classifies non-high-end hardware as CONSTRAINED while preserving high-end`() {
         val midRangeNoVulkan = DeviceHardwareProfile(
             totalRamBytes = 6L * DeviceTierThresholds.BYTES_PER_GIB,
@@ -1298,5 +1353,27 @@ class DeviceTierTest {
         assertEquals(DeviceTierDefaults.CONSTRAINED_METADATA_BATCH_CONCURRENCY, constrained.metadataBatchConcurrency)
         assertEquals(DeviceTierDefaults.STANDARD_METADATA_BATCH_CONCURRENCY, standard.metadataBatchConcurrency)
         assertEquals(DeviceTierDefaults.HIGH_END_METADATA_BATCH_CONCURRENCY, highEnd.metadataBatchConcurrency)
+    }
+
+    @Test
+    fun `script revision, merchant reply template, and SAF pending action caps scale by device tier`() {
+        val constrained = DeviceTierDefaults.forTier(DeviceTier.CONSTRAINED)
+        val standard = DeviceTierDefaults.forTier(DeviceTier.STANDARD)
+        val highEnd = DeviceTierDefaults.forTier(DeviceTier.HIGH_END)
+
+        assertEquals(8, constrained.scriptRevisionMaxRevisionsPerScript)
+        assertEquals(2L * 1024L * 1024L, constrained.scriptRevisionMaxBytes)
+        assertEquals(256L * 1024L, constrained.merchantReplyTemplateMaxBytes)
+        assertEquals(8L * 1024L * 1024L, constrained.safPendingActionMaxBytes)
+
+        assertEquals(20, standard.scriptRevisionMaxRevisionsPerScript)
+        assertEquals(16L * 1024L * 1024L, standard.scriptRevisionMaxBytes)
+        assertEquals(1L * 1024L * 1024L, standard.merchantReplyTemplateMaxBytes)
+        assertEquals(32L * 1024L * 1024L, standard.safPendingActionMaxBytes)
+
+        assertEquals(standard.scriptRevisionMaxRevisionsPerScript, highEnd.scriptRevisionMaxRevisionsPerScript)
+        assertEquals(standard.scriptRevisionMaxBytes, highEnd.scriptRevisionMaxBytes)
+        assertEquals(standard.merchantReplyTemplateMaxBytes, highEnd.merchantReplyTemplateMaxBytes)
+        assertEquals(standard.safPendingActionMaxBytes, highEnd.safPendingActionMaxBytes)
     }
 }

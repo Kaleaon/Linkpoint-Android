@@ -11,6 +11,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
@@ -18,6 +19,7 @@ import app.linkpoint.core.scene.PrimAlignSolver
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.sim.PrimforgeProjectCodec
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -25,6 +27,7 @@ import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import java.util.Locale
 import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
 private const val MAX_LINEAR_ARRAY_COPIES = 64
@@ -38,7 +41,10 @@ private data class LinearArrayFieldErrors(
     val zError: Boolean = false,
 )
 
-private fun String.metres(): Float = trim().replace(',', '.').toFloatOrNull() ?: Float.NaN
+internal fun parseLinearArrayMetres(
+    raw: String,
+    locale: Locale = LocaleFormatters.defaultLocale(),
+): Float = LocaleFormatters.parseDecimalFloat(raw, locale) ?: Float.NaN
 
 private fun computeLinearArrayFieldErrors(
     state: OfflineBuildStudioState,
@@ -92,12 +98,17 @@ private fun computeLinearArrayFieldErrors(
 
 @Composable
 fun OfflineLinearArrayDialog(state: OfflineBuildStudioState, onDismiss: () -> Unit) {
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
     var count by rememberSaveable { mutableStateOf("3") }
     var x by rememberSaveable { mutableStateOf("1") }
     var y by rememberSaveable { mutableStateOf("0") }
     var z by rememberSaveable { mutableStateOf("0") }
     val copies = count.toIntOrNull() ?: 0
-    val step = Vec3(x.metres(), y.metres(), z.metres())
+    val step = Vec3(
+        parseLinearArrayMetres(x, activeLocale),
+        parseLinearArrayMetres(y, activeLocale),
+        parseLinearArrayMetres(z, activeLocale),
+    )
     val parts = state.arrayPartCount(copies, step)
     val invalidMessage = viewerStringResource("offline_array_invalid", "Check count, region bounds and step (minimum 1 mm). Limit 512 new parts and available project space.")
     val fieldErrors = if (parts == 0) {

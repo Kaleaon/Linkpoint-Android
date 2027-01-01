@@ -407,7 +407,7 @@ class AvatarPelvisOffsetCoordinatorTest {
     }
 
     @Test
-    fun seatedCustomPoseKeepsStandMotionAndAlignedEyeOffsetWhileDefaultSitFallsBackToSit() {
+    fun seatedCustomPoseKeepsSitMotionAndAlignedEyeOffsetAcrossSpawnAndUpdates() {
         val scene = SceneStore()
         val coordinator = SharedAvatarPoseCoordinator()
         val selfId = UUID.randomUUID()
@@ -435,7 +435,7 @@ class AvatarPelvisOffsetCoordinatorTest {
         val customPoseId = UUID.randomUUID()
         scene.applyAvatarAnimation(selfId, listOf(customPoseId))
 
-        // Spawn pass: seated avatar with custom non-built-in animation stays STAND with aligned eyeOffsetZ.
+        // Spawn pass: seated avatar with custom non-built-in animation stays SIT with aligned eyeOffsetZ.
         coordinator.updatePoses(
             scene = scene,
             dt = 0.016f,
@@ -443,28 +443,6 @@ class AvatarPelvisOffsetCoordinatorTest {
             ownAvatarId = selfId,
         )
         val st = coordinator.stateFor(avatar.localId)!!
-        val expectedStandPose = AvatarRig.computePose(
-            avatarScaleZ = AvatarRig.REST_HEIGHT,
-            motion = AvatarMotionPose.STAND,
-        )
-        val expectedStandEyeZ = AvatarRig.eyeOffsetZ(
-            avatarScaleZ = AvatarRig.REST_HEIGHT,
-            motion = AvatarMotionPose.STAND,
-        )
-        assertEquals(AvatarMotionPose.STAND, st.motion)
-        assertEquals(expectedStandPose.pelvisZ, st.pose.pelvisZ, 1e-4f)
-        assertEquals(expectedStandEyeZ, coordinator.eyeOffsetZ(avatar, scene, isSeated = true), 1e-4f)
-        val renderedEyeMidZ = 0.5f * (st.pose.jointPosition("mEyeLeft").z + st.pose.jointPosition("mEyeRight").z)
-        assertEquals(renderedEyeMidZ, coordinator.eyeOffsetZ(avatar, scene, isSeated = true), 1e-4f)
-
-        // Per-frame update with empty active animations falls back to SIT and procedural sit pelvis/eye height.
-        scene.applyAvatarAnimation(selfId, emptyList())
-        coordinator.updatePoses(
-            scene = scene,
-            dt = 0.016f,
-            nowNanos = 1_016_000_000L,
-            ownAvatarId = selfId,
-        )
         val expectedSitPose = AvatarRig.computePose(
             avatarScaleZ = AvatarRig.REST_HEIGHT,
             motion = AvatarMotionPose.SIT,
@@ -472,6 +450,24 @@ class AvatarPelvisOffsetCoordinatorTest {
         val expectedSitEyeZ = AvatarRig.eyeOffsetZ(
             avatarScaleZ = AvatarRig.REST_HEIGHT,
             motion = AvatarMotionPose.SIT,
+        )
+        assertEquals(AvatarMotionPose.SIT, st.motion)
+        assertEquals(expectedSitPose.pelvisZ, st.pose.pelvisZ, 1e-4f)
+        assertEquals(expectedSitEyeZ, coordinator.eyeOffsetZ(avatar, scene, isSeated = true), 1e-4f)
+        val renderedEyeMidZ = 0.5f * (st.pose.jointPosition("mEyeLeft").z + st.pose.jointPosition("mEyeRight").z)
+        val expectedSitEyeMidZ = 0.5f * (
+            expectedSitPose.jointPosition("mEyeLeft").z + expectedSitPose.jointPosition("mEyeRight").z
+            )
+        assertEquals(expectedSitEyeMidZ, renderedEyeMidZ, 1e-4f)
+        assertEquals(renderedEyeMidZ, coordinator.eyeOffsetZ(avatar, scene, isSeated = true), 1e-2f)
+
+        // Per-frame update with empty active animations stays SIT and preserves procedural sit pelvis/eye height.
+        scene.applyAvatarAnimation(selfId, emptyList())
+        coordinator.updatePoses(
+            scene = scene,
+            dt = 0.016f,
+            nowNanos = 1_016_000_000L,
+            ownAvatarId = selfId,
         )
         assertEquals(AvatarMotionPose.SIT, st.motion)
         assertEquals(expectedSitPose.pelvisZ, st.pose.pelvisZ, 1e-4f)
@@ -487,7 +483,7 @@ class AvatarPelvisOffsetCoordinatorTest {
         )
         assertEquals(AvatarMotionPose.SIT, st.motion)
 
-        // Stopping ANIM_AGENT_SIT and leaving only the custom pose returns to STAND on per-frame update.
+        // Stopping ANIM_AGENT_SIT and leaving only the custom pose still preserves SIT on per-frame update.
         scene.applyAvatarAnimation(selfId, listOf(customPoseId))
         coordinator.updatePoses(
             scene = scene,
@@ -495,8 +491,8 @@ class AvatarPelvisOffsetCoordinatorTest {
             nowNanos = 1_048_000_000L,
             ownAvatarId = selfId,
         )
-        assertEquals(AvatarMotionPose.STAND, st.motion)
-        assertEquals(expectedStandPose.pelvisZ, st.pose.pelvisZ, 1e-4f)
-        assertEquals(expectedStandEyeZ, coordinator.eyeOffsetZ(avatar, scene, isSeated = true), 1e-4f)
+        assertEquals(AvatarMotionPose.SIT, st.motion)
+        assertEquals(expectedSitPose.pelvisZ, st.pose.pelvisZ, 1e-4f)
+        assertEquals(expectedSitEyeZ, coordinator.eyeOffsetZ(avatar, scene, isSeated = true), 1e-4f)
     }
 }

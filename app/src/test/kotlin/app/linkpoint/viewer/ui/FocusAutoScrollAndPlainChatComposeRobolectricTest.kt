@@ -32,6 +32,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
@@ -590,6 +591,9 @@ class FocusAutoScrollAndPlainChatComposeRobolectricTest {
         val deleteAction = macroActions?.firstOrNull { it.label == "Delete macro Book Read" }
         assertTrue("Expected 'Delete macro Book Read' custom action on macro chip", deleteAction != null)
         assertTrue(deleteAction!!.action())
+        composeRule.waitForIdle()
+        assertEquals(emptyList<String>(), deletedMacros)
+        val _ = composeRule.onNodeWithTag("script_dialog_macro_delete_confirm").performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("Book Read"), deletedMacros)
     }

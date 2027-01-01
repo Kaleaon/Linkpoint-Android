@@ -90,11 +90,13 @@ class CameraRig {
                         }
                     }
                 } else if (target == CameraMode.MOUSELOOK) {
+                    resetMotionDamping()
                     val orbitEquivalentPitch = if (prev == CameraMode.FLYCAM) -pitch else pitch
                     seatedMouselook.enterFromOrbitPitch(yaw, orbitEquivalentPitch, activeSeatedRotation(), ::writeWorldAnglesSilently) { pitch = it }
                     _resolvedEyeDistanceFlow.value = stereo.headOffset.length()
                 }
                 if (target == CameraMode.FLYCAM) {
+                    resetMotionDamping()
                     val seedPose = lastResolvedPose
                     if (seedPose != null) {
                         val (seededYaw, seededPitch) = flycam.seedFromPose(seedPose, fallbackYaw = yaw)
@@ -177,6 +179,9 @@ class CameraRig {
     var freeOffset: Vec3 = Vec3.ZERO
     internal var lastResolvedHead: Vec3? = null
     internal var lastResolvedPose: CameraPose? = null
+    internal var dampingInitialized: Boolean = false
+    internal var dampedEye: Vec3 = Vec3.ZERO
+    internal var dampedCenter: Vec3 = Vec3.ZERO
     internal var pendingFreePanAnchor: Vec3? = null
     internal var pendingFocusOffset: Vec3? = null
     internal var pendingFlycamSeedMode: CameraMode? = null
@@ -335,11 +340,21 @@ class CameraRig {
 
     /**
      * When true, expands maximum camera distance to [UNCONSTRAINED_MAX_DISTANCE] and bypasses
-     * simulator [cameraConstraintPlane] clamping while still enforcing active RLVa distance limits.
+     * simulator [cameraConstraintPlane] and local terrain height clamping while still enforcing
+     * active RLVa distance limits.
      */
     @Volatile
     var disableCameraConstraints: Boolean = false
         internal set
+
+    /**
+     * Reset the third-person exponential camera damping integrator so the next resolved pose
+     * snaps cleanly without lagging from a previous camera position (e.g. on region teleport
+     * or mode transitions into first-person / Flycam).
+     */
+    fun resetMotionDamping() {
+        dampingInitialized = false
+    }
 
     /** True while active scripted cameras (FollowCam or sit offsets) are temporarily suspended by manual user input. */
     var scriptedCameraSuspended: Boolean = false
@@ -498,6 +513,9 @@ class CameraRig {
         freeOffset = other.freeOffset
         lastResolvedHead = other.lastResolvedHead
         lastResolvedPose = other.lastResolvedPose
+        dampingInitialized = other.dampingInitialized
+        dampedEye = other.dampedEye
+        dampedCenter = other.dampedCenter
         pendingFreePanAnchor = other.pendingFreePanAnchor
         pendingFocusOffset = other.pendingFocusOffset
         pendingFlycamSeedMode = other.pendingFlycamSeedMode
@@ -1178,6 +1196,9 @@ class CameraRig {
         }
         _mode = effectiveMode
         _modeFlow.value = effectiveMode
+        if (effectiveMode == CameraMode.MOUSELOOK || effectiveMode == CameraMode.FLYCAM) {
+            resetMotionDamping()
+        }
         if (effectiveMode != CameraMode.MOUSELOOK) {
             sitForcedMouselook = false
             sitPreviousMode = null
@@ -1232,7 +1253,28 @@ class CameraRig {
         }
     }
 
-    fun resolveMono(avatarPos: Vec3, avatarEyeHeight: Float = 1.62f): CameraPose = resolveMonoImpl(avatarPos = avatarPos, avatarEyeHeight = avatarEyeHeight)
+    /**
+     * Resolve the primary mono camera pose in region space given the resident's avatar anchor.
+     *
+     * @param avatarPos Avatar root position in region space.
+     * @param avatarEyeHeight Vertical offset from [avatarPos] to avatar head/eye level in meters.
+     * @param dtSeconds Frame delta in seconds for third-person exponential camera damping across
+     *   [CameraMode.ORBIT], [CameraMode.FOCUS], and [CameraMode.FREE_PAN], or [Float.NaN] to
+     *   resolve instantaneously without advancing the damping integrator.
+     * @param terrainHeightAt Optional bilinear terrain height sampler `(x, y) -> heightZ?` used
+     *   to enforce minimum ground clearance when [disableCameraConstraints] is `false`.
+     */
+    fun resolveMono(
+        avatarPos: Vec3,
+        avatarEyeHeight: Float = 1.62f,
+        dtSeconds: Float = Float.NaN,
+        terrainHeightAt: ((Float, Float) -> Float?)? = null,
+    ): CameraPose = resolveMonoImpl(
+        avatarPos = avatarPos,
+        avatarEyeHeight = avatarEyeHeight,
+        dtSeconds = dtSeconds,
+        terrainHeightAt = terrainHeightAt,
+    )
 
     fun resolveStereoEyes(
         avatarPos: Vec3,
@@ -1295,17 +1337,22 @@ class CameraRig {
         const val UNCONSTRAINED_MAX_DISTANCE = 496f
         const val MOUSELOOK_LOCK_MAX_DISTANCE = 0.05f
         const val MIN_FOV_DEGREES = 10f
+        const val DEFAULT_FOV_DEGREES = 60f
         const val MAX_FOV_DEGREES = 150f
         const val MIN_ROLL_DEGREES = -180f
         const val MAX_ROLL_DEGREES = 180f
         const val DEFAULT_DISTANCE = 7.5f
         const val DEFAULT_PITCH = 0.32f
+        const val DEFAULT_DAMPING_TAU_SECONDS = 0.12f
+        const val MAX_DAMPING_DT_SECONDS = 0.1f
+        const val DAMPING_DISCONTINUITY_METERS = 64f
+        const val TERRAIN_MIN_CLEARANCE_METERS = 0.5f
         const val MIN_PASSTHROUGH_DISTANCE_METERS = 0.8f
         const val MAX_PASSTHROUGH_DISTANCE_METERS = 12.0f
         const val MAX_PASSTHROUGH_VERTICAL_OFFSET_METERS = 2.0f
 
         /** Wrap an angle in radians into `(-PI, PI]`. */
-        fun clampFovDegrees(degrees: Float): Float = if (degrees.isFinite()) degrees.coerceIn(MIN_FOV_DEGREES, MAX_FOV_DEGREES) else 60f
+        fun clampFovDegrees(degrees: Float): Float = if (degrees.isFinite()) degrees.coerceIn(MIN_FOV_DEGREES, MAX_FOV_DEGREES) else DEFAULT_FOV_DEGREES
 
         /** Extract horizontal facing yaw (radians, +X = 0, +Y = +PI/2) from [rotation], or [fallbackYaw]. */
         fun yawFromRotation(rotation: Quat?, fallbackYaw: Float): Float {

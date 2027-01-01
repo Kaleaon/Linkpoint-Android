@@ -283,6 +283,12 @@ internal fun resolveOffscreenPassBudgetCapImpl(
     return FilamentRenderPolicy.OFFSCREEN_PASS_BUDGET_FULL_UNITS
 }
 
+internal fun resolveSunShadowPassCostImpl(cascadeCount: Int): Int = if (cascadeCount >= 2) {
+    FilamentRenderPolicy.OFFSCREEN_PASS_MULTI_VIEW_COST
+} else {
+    FilamentRenderPolicy.OFFSCREEN_PASS_SINGLE_VIEW_COST
+}
+
 internal fun resolveProjectorShadowPassCostImpl(activeSlotCount: Int): Int = if (activeSlotCount >= 2) {
     FilamentRenderPolicy.OFFSCREEN_PASS_MULTI_VIEW_COST
 } else {
@@ -296,6 +302,7 @@ internal fun resolveLocalProbePassCostImpl(isPrefiltering: Boolean): Int = if (i
 }
 
 internal fun defaultOffscreenPassStarvationCeilingImpl(pass: OffscreenPassKind): Int = when (pass) {
+    OffscreenPassKind.SUN_SHADOW,
     OffscreenPassKind.WATER_REFRACTION,
     OffscreenPassKind.PLANAR_MIRROR,
     OffscreenPassKind.WATER_PLANAR_REFLECTION,

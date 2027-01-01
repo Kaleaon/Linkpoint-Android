@@ -802,7 +802,7 @@ class GlesWaterPlanarReflectionAndRefractionTest {
         assertTrue(waterEs3.fragmentSource.contains("uPlanarReflectionMap"))
         assertTrue(
             "ES 3.0 water shader must project reflection wave offsets through mat3(uViewMatrix)",
-            waterEs3.fragmentSource.contains("(mat3(uViewMatrix) * vec3(n.xy, 0.0)).xy"),
+            waterEs3.fragmentSource.contains("(mat3(uViewMatrix) * vec3(nRefl.xy, 0.0)).xy"),
         )
         assertFalse(
             "ES 3.0 water shader must not apply raw world-space n.xy directly to reflUv",

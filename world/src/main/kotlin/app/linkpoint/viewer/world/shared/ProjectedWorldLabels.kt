@@ -396,9 +396,11 @@ object WorldLabelProjector {
         if (includeNameplates || includeChatBubbles || includeVoiceCaptionBubbles) {
             for (avatar in scene.avatars()) {
                 val isSelf = visibilityFilter.isSelfAvatar(avatar)
+                val avatarNameAllowed = allowAvatarNames &&
+                    avatarNameplateConfig.nameVisibilityResolver(avatar.fullId, isSelf)
                 val showSelfNameplateNow = isSelf &&
                     includeNameplates &&
-                    allowAvatarNames &&
+                    avatarNameAllowed &&
                     effectiveNameplateMode.isEnabled &&
                     avatarNameplateConfig.showOwnNameplate
                 if (isSelf && !showSelfNameplateNow) continue
@@ -454,7 +456,7 @@ object WorldLabelProjector {
                         } else {
                             1f
                         }
-                        val showIdentity = allowAvatarNames && effectiveNameplateMode.isEnabled && briefAlpha > 0f
+                        val showIdentity = avatarNameAllowed && effectiveNameplateMode.isEnabled && briefAlpha > 0f
                         if (showIdentity || complexityReport != null) {
                             val resolvedName = if (showIdentity) {
                                 avatar.fullId?.let(knownNameProvider)?.trim()?.takeIf { it.isNotEmpty() }

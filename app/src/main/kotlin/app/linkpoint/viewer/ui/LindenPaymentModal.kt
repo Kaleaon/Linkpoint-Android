@@ -43,6 +43,7 @@ import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.AccountAccentColor
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.SpendGuardrailMode
 import app.linkpoint.viewer.data.biometricPaymentConfirmEnabled
@@ -55,6 +56,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
+import app.linkpoint.viewer.ui.components.BuyLindenSheet
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveListSlot
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
@@ -63,6 +65,7 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -148,6 +151,19 @@ fun LindenPaymentModal(
     val groupOwnedObjects by session.groupOwnedObjects.collectAsStateWithLifecycle()
     val groups by session.groups.collectAsStateWithLifecycle()
     val customGrids by host.customGrids.collectAsStateWithLifecycle()
+    val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
+    val payingFromName = host.activeAccountLabel().ifBlank { stringResource(R.string.notif_fallback_resident) }
+    val activeAccountProfile = remember(savedAccounts, host.prefs.gridKey, payingFromName) {
+        savedAccounts.firstOrNull { account ->
+            account.gridKey == host.prefs.gridKey &&
+                account.residentName.equals(payingFromName, ignoreCase = true)
+        }
+    }
+    val payingFromAccent = remember(activeAccountProfile, host.prefs.gridKey, payingFromName) {
+        activeAccountProfile?.resolvedAccentColor()
+            ?: AccountAccentColor.defaultForIdentity(host.prefs.gridKey, payingFromName)
+    }
+    val payingFromRoleBadge = activeAccountProfile?.sanitizedRoleBadge()
     val biometricPaymentEnabled by host.biometricPaymentConfirmEnabled.collectAsStateWithLifecycle()
     val biometricPaymentThreshold by host.biometricPaymentThresholdLinden.collectAsStateWithLifecycle()
     val guestHandoffState by host.guestHandoffState.collectAsStateWithLifecycle()
@@ -205,6 +221,7 @@ fun LindenPaymentModal(
     var showGuardrailsDialog by remember(targetKey) { mutableStateOf(false) }
     var showDiscardConfirm by remember(targetKey) { mutableStateOf(false) }
     var showCustomAmountKeypad by rememberSaveable(targetKey) { mutableStateOf(false) }
+    var showBuyLindenSheet by rememberSaveable(targetKey) { mutableStateOf(false) }
 
     LaunchedEffect(balance) {
         submitRejectedReason = null
@@ -293,9 +310,12 @@ fun LindenPaymentModal(
         context = context, cs = cs, lp = lp, balance = balance, isConnected = isConnected,
         payBlockedByRlva = payBlockedByRlva, payBlockedMessage = payBlockedMessage,
         guestHandoffActive = guestHandoffState.active,
+        payingFromName = payingFromName,
+        payingFromAccent = payingFromAccent,
+        payingFromRoleBadge = payingFromRoleBadge,
         biometricPaymentEnabled = biometricPaymentEnabled,
         biometricPaymentThreshold = biometricPaymentThreshold,
-        spendGuardrails = spendGuardrails, buyCurrencyUrl = buyCurrencyUrl,
+        spendGuardrails = spendGuardrails, activeGrid = activeGrid, buyCurrencyUrl = buyCurrencyUrl,
         targetKey = targetKey, biometricAttemptGuard = biometricAttemptGuard,
         handleDismiss = handleDismiss, recipientNameVerified = recipientNameVerified,
         verifyingRecipientName = verifyingRecipientName, recipientName = recipientName,
@@ -322,6 +342,7 @@ fun LindenPaymentModal(
         getShowGuardrailsDialog = { showGuardrailsDialog }, setShowGuardrailsDialog = { showGuardrailsDialog = it },
         getShowDiscardConfirm = { showDiscardConfirm }, setShowDiscardConfirm = { showDiscardConfirm = it },
         getShowCustomAmountKeypad = { showCustomAmountKeypad }, setShowCustomAmountKeypad = { showCustomAmountKeypad = it },
+        getShowBuyLindenSheet = { showBuyLindenSheet }, setShowBuyLindenSheet = { showBuyLindenSheet = it },
         getNameLookupTimedOut = { nameLookupTimedOut }, setNameLookupTimedOut = { nameLookupTimedOut = it },
     )
     LindenPaymentModalEffects(modalState)
@@ -641,23 +662,28 @@ private fun PaymentTargetRecipientHeader(
 
     if (target is PaymentTarget.InWorldObject) {
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = stringResource(R.string.commerce_linden_payment_modal_owner),
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
-            )
-            Text(
-                text = ownerDisplayName?.let { LocaleFormatters.isolateBidi(it) } ?: "—",
-                style = MaterialTheme.typography.bodyMedium,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.testTag("payment_owner_name"),
-            )
-        }
+        ThemedAdaptiveKeyValueRow(
+            labelWeight = 0.4f,
+            valueWeight = 0.6f,
+            rowVerticalAlignment = Alignment.CenterVertically,
+            stackWidthThreshold = 260.dp,
+            label = { labelModifier ->
+                Text(
+                    text = stringResource(R.string.commerce_linden_payment_modal_owner),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.onSurfaceVariant,
+                    modifier = labelModifier,
+                )
+            },
+            value = { valueModifier ->
+                Text(
+                    text = ownerDisplayName?.let { LocaleFormatters.isolateBidi(it) } ?: "—",
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    modifier = valueModifier.testTag("payment_owner_name"),
+                )
+            },
+        )
     }
 }
 
@@ -687,26 +713,31 @@ private fun ConfirmationDetailRow(
     emphasize: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-        )
-        Spacer(Modifier.width(LocalLinkpointDensity.current.listSpacing))
-        Text(
-            text = value,
-            style = if (emphasize) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
-            fontWeight = if (emphasize) FontWeight.Bold else FontWeight.Medium,
-            color = if (emphasize) cs.primary else cs.onSurface,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    ThemedAdaptiveKeyValueRow(
+        labelWeight = 0.42f,
+        valueWeight = 0.58f,
+        rowVerticalAlignment = Alignment.CenterVertically,
+        stackWidthThreshold = 260.dp,
+        label = { labelModifier ->
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = labelModifier,
+            )
+        },
+        value = { valueModifier ->
+            Text(
+                text = value,
+                style = if (emphasize) MaterialTheme.typography.titleMedium else MaterialTheme.typography.bodyMedium,
+                fontWeight = if (emphasize) FontWeight.Bold else FontWeight.Medium,
+                color = if (emphasize) cs.primary else cs.onSurface,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = valueModifier,
+            )
+        },
+    )
 }
 
 @Composable
@@ -830,6 +861,7 @@ internal fun BalanceAndPaymentsDialogContent(
     var refreshAttempt by remember { mutableIntStateOf(0) }
     var showGuardrailsDialog by remember { mutableStateOf(false) }
     var showReceiveLindenSheet by remember { mutableStateOf(false) }
+    var showBuyLindenSheet by remember { mutableStateOf(false) }
     val selfId = session.selfId
     val selfDisplayName = session.selfName?.takeIf { it.isNotBlank() }
         ?: selfId?.let { session.knownName(it) }?.takeIf { it.isNotBlank() }
@@ -961,7 +993,7 @@ internal fun BalanceAndPaymentsDialogContent(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(
                                 text = stringResource(
                                     if (isRefreshing) {
@@ -1046,7 +1078,7 @@ internal fun BalanceAndPaymentsDialogContent(
                     contentDescription = null,
                     modifier = Modifier.size(18.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(
                     text = stringResource(R.string.qr_pass_mode_request_linden),
                     maxLines = 1,
@@ -1069,7 +1101,7 @@ internal fun BalanceAndPaymentsDialogContent(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(
                         text = stringResource(R.string.commerce_balance_dialog_open_transactions),
                         maxLines = 1,
@@ -1088,11 +1120,11 @@ internal fun BalanceAndPaymentsDialogContent(
                 horizontalSpacing = spacing,
                 verticalSpacing = spacing,
                 actions = buildList {
-                    if (buyCurrencyUrl != null) {
+                    if (activeGrid.helperUri.isNotBlank() || buyCurrencyUrl != null) {
                         add(
                             AdaptiveCardButtonAction(
                                 label = buyLabel,
-                                onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
+                                onClick = { showBuyLindenSheet = true },
                                 variant = if (onOpenTransactions != null) {
                                     ThemedButtonVariant.OUTLINED
                                 } else {
@@ -1135,7 +1167,7 @@ internal fun BalanceAndPaymentsDialogContent(
                 if (onOpenTransactions != null) {
                     add(CompactChromeAdaptiveListSlot(key = "balance_open_transactions_button", content = openTransactionsButtonContent))
                 }
-                if (buyCurrencyUrl != null || transactionHistoryUrl != null) {
+                if (activeGrid.helperUri.isNotBlank() || buyCurrencyUrl != null || transactionHistoryUrl != null) {
                     add(CompactChromeAdaptiveListSlot(key = "balance_external_links", content = externalLinksContent))
                 }
             },
@@ -1174,6 +1206,21 @@ internal fun BalanceAndPaymentsDialogContent(
             onSave = { updated ->
                 host.updateLindenSpendGuardrails(updated)
                 showGuardrailsDialog = false
+            },
+        )
+    }
+
+    if (showBuyLindenSheet) {
+        BuyLindenSheet(
+            activeGrid = activeGrid,
+            currentBalance = balance,
+            session = session,
+            onDismiss = { showBuyLindenSheet = false },
+            onPurchaseSuccess = {
+                showBuyLindenSheet = false
+                val _ = runConnectedSessionAction(session) {
+                    requestRefresh()
+                }
             },
         )
     }
@@ -1258,26 +1305,30 @@ private fun BalanceGuardrailSummaryCard(
 
             if (dailyCap > 0) {
                 val ratio = (todayOutflow.toFloat() / dailyCap.toFloat()).coerceIn(0f, 1f)
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(R.string.transactions_daily_budget_title),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                    Text(
-                        text = stringResource(R.string.transactions_daily_budget_progress, todayOutflow, dailyCap),
-                        style = MaterialTheme.typography.labelSmall.copy(
-                            fontFamily = LocalLinkpointLook.current.monoFontFamily,
-                            fontWeight = FontWeight.SemiBold,
-                        ),
-                        color = if (isOverBudget) contentCs.error else contentCs.onSurface,
-                        modifier = Modifier.testTag("balance_dialog_guardrails_progress"),
-                    )
-                }
+                ThemedAdaptiveKeyValueRow(
+                    labelWeight = 0.5f,
+                    valueWeight = 0.5f,
+                    rowVerticalAlignment = Alignment.CenterVertically,
+                    label = { labelModifier ->
+                        Text(
+                            text = stringResource(R.string.transactions_daily_budget_title),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentCs.onSurfaceVariant,
+                            modifier = labelModifier,
+                        )
+                    },
+                    value = { valueModifier ->
+                        Text(
+                            text = stringResource(R.string.transactions_daily_budget_progress, todayOutflow, dailyCap),
+                            style = MaterialTheme.typography.labelSmall.copy(
+                                fontFamily = LocalLinkpointLook.current.monoFontFamily,
+                                fontWeight = FontWeight.SemiBold,
+                            ),
+                            color = if (isOverBudget) contentCs.error else contentCs.onSurface,
+                            modifier = valueModifier.testTag("balance_dialog_guardrails_progress"),
+                        )
+                    },
+                )
                 ThemedLinearTrack(
                     progress = ratio,
                     fillColor = if (isOverBudget) contentCs.error else contentCs.primary,

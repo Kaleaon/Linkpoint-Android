@@ -87,6 +87,7 @@ internal class BuildStudioSheetState(
     val availableTabs: List<BuildStudioTab>,
     val activeTab: BuildStudioTab,
     val tabScrollState: ScrollState,
+    val sectionState: BuildStudioSectionState,
     val shapeClipboard: BuildShapeClipboard?,
     val copyWearFeedback: AsyncActionFeedback,
     val copyingContents: Boolean,
@@ -550,11 +551,11 @@ internal fun rememberBuildStudioSheetState(
     val canMutateContents = rlvaAllowsEdit && canMutateTaskContents(isConnected, inspectInfo, session.selfId, activeGroupId)
     val readOnlyObjectMsg = viewerStringResource("world_build_studio_features_read_only", "You do not have modify permission for this object.")
     val showDeleteConfirmState = remember(selectedObjectId) { mutableStateOf(false) }
-    val showRezStudioPlanWizardState = remember { mutableStateOf(false) }
+    val showRezStudioPlanWizardState = rememberSaveable { mutableStateOf(false) }
     val showFloorplanEditorState = remember { mutableStateOf(false) }
     val pendingRezStudioPlanProjectState = remember { mutableStateOf<app.linkpoint.core.sim.PrimforgeProject?>(null) }
-    val showOxpImportWizardState = remember { mutableStateOf(false) }
-    val showBackupObjectDialogState = remember(selectedObjectId) { mutableStateOf(false) }
+    val showOxpImportWizardState = rememberSaveable { mutableStateOf(false) }
+    val showBackupObjectDialogState = rememberSaveable(selectedObjectId) { mutableStateOf(false) }
     val showGroupPickerState = remember(selectedObjectId) { mutableStateOf(false) }
     val showDeedConfirmState = remember(selectedObjectId) { mutableStateOf(false) }
     val showBulkContentPermissionsState = remember(selectedObjectId) { mutableStateOf(false) }
@@ -599,6 +600,7 @@ internal fun rememberBuildStudioSheetState(
                 BuildStudioTab.TEXTURE,
                 BuildStudioTab.CONTENTS,
                 BuildStudioTab.FEATURES,
+                BuildStudioTab.PARTICLES,
                 BuildStudioTab.ALIGN,
                 BuildStudioTab.ARRAY,
             )
@@ -630,6 +632,7 @@ internal fun rememberBuildStudioSheetState(
         availableTabs.firstOrNull { it.name.equals(activeBuildId, ignoreCase = true) }
             ?: availableTabs.first()
     val tabScrollState = rememberScrollState()
+    val sectionState = rememberBuildStudioSectionState()
     LaunchedEffect(activeTab) {
         tabScrollState.scrollTo(0)
     }
@@ -929,6 +932,7 @@ internal fun rememberBuildStudioSheetState(
         availableTabs,
         activeTab,
         tabScrollState,
+        sectionState,
         shapeClipboard,
         copyWearFeedback,
         copyingContents,
@@ -1023,6 +1027,7 @@ internal fun rememberBuildStudioSheetState(
             availableTabs = availableTabs,
             activeTab = activeTab,
             tabScrollState = tabScrollState,
+            sectionState = sectionState,
             shapeClipboard = shapeClipboard,
             copyWearFeedback = copyWearFeedback,
             copyingContents = copyingContents,
@@ -1087,6 +1092,17 @@ internal fun rememberBuildStudioSheetState(
         )
     }
 
+    RegisterBuildStudioDesktopUndoRedoEffect(host = host, state = state)
+    RegisterDockedToolDismissGuard(state::canDismissNow)
+
+    return state
+}
+
+@Composable
+private fun RegisterBuildStudioDesktopUndoRedoEffect(
+    host: ViewerHost,
+    state: BuildStudioSheetState,
+) {
     val pendingDesktopBuildCommand by host.pendingDesktopBuildCommand.collectAsStateWithLifecycle()
     LaunchedEffect(pendingDesktopBuildCommand) {
         val req = pendingDesktopBuildCommand ?: return@LaunchedEffect
@@ -1108,8 +1124,4 @@ internal fun rememberBuildStudioSheetState(
             else -> Unit
         }
     }
-
-    RegisterDockedToolDismissGuard(state::canDismissNow)
-
-    return state
 }

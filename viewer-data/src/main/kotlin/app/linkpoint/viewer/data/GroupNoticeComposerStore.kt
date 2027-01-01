@@ -112,6 +112,14 @@ class GroupNoticeComposerStore(
     val maxTotalBytes: Long get() = effectiveMaxTotalBytes
 
     private val lock = Any()
+    private val snapshotCache = LinkedHashMap<String, GroupNoticeComposerSnapshot>(16, 0.75f, true)
+    private var dirBytesInitialized: Boolean = false
+    private val dirBytesByPath = HashMap<String, Long>()
+    private var trackedTotalBytes: Long = 0L
+    internal var diskReadCountForTest: Int = 0
+        private set
+    internal var directoryScanCountForTest: Int = 0
+        private set
     private val json = Json {
         ignoreUnknownKeys = true
         encodeDefaults = true
@@ -312,6 +320,7 @@ class GroupNoticeComposerStore(
         if (normalized.isEmpty()) return false
         return synchronized(lock) {
             val target = resolveFiles(normalized)
+            val _ = snapshotCache.remove(target.accountKey)
             var deleted = false
             val primaryDir = target.primaryFile.parentFile
             if (primaryDir != null &&
@@ -321,6 +330,7 @@ class GroupNoticeComposerStore(
                     pruneEmptyParents = target.legacyFile != null,
                 )
             ) {
+                updateTrackedDirBytesLocked(primaryDir, 0L)
                 deleted = true
             }
             val legacyDir = target.legacyFile?.parentFile
@@ -331,6 +341,7 @@ class GroupNoticeComposerStore(
                     pruneEmptyParents = false,
                 )
             ) {
+                updateTrackedDirBytesLocked(legacyDir, 0L)
                 deleted = true
             }
             if (deleted) {
@@ -347,12 +358,15 @@ class GroupNoticeComposerStore(
     fun clearGrid(gridCacheKey: String): Boolean {
         if (gridCacheKey.isBlank()) return false
         return synchronized(lock) {
+            val safeGridPrefix = "${GridCacheKey.sanitize(gridCacheKey)}/"
+            val _ = snapshotCache.keys.removeAll { it.startsWith(safeGridPrefix) }
             val deleted = AccountGridStorageHelper.clearCanonicalGridDir(
                 rootDir = rootDir,
                 gridCacheKey = gridCacheKey,
                 rejectBlank = true,
             )
             if (deleted) {
+                invalidateDirBytesLocked()
                 _revision.update { it + 1L }
             }
             deleted
@@ -361,6 +375,8 @@ class GroupNoticeComposerStore(
 
     /** Delete all persisted composer files across every canonical grid and legacy directory. */
     fun clearAllGrids(): Boolean = synchronized(lock) {
+        snapshotCache.clear()
+        invalidateDirBytesLocked()
         if (!rootDir.isDirectory) return@synchronized false
         val children = rootDir.listFiles() ?: return@synchronized false
         var deleted = false
@@ -470,26 +486,37 @@ class GroupNoticeComposerStore(
     }
 
     private data class ResolvedSnapshotFiles(
+        val accountKey: String,
         val primaryFile: File,
         val legacyFile: File?,
     )
 
     private fun readSnapshotLocked(accountScope: String): GroupNoticeComposerSnapshot {
         val target = resolveFiles(accountScope)
+        snapshotCache[target.accountKey]?.let { return it }
         val legacy = target.legacyFile
         if (!target.primaryFile.isFile && legacy != null && legacy.isFile) {
             migrateLegacyFileLocked(legacy, target.primaryFile)
         }
         val file = when {
             target.primaryFile.isFile -> target.primaryFile
+
             legacy != null && legacy.isFile -> legacy
-            else -> return GroupNoticeComposerSnapshot()
+
+            else -> {
+                val empty = GroupNoticeComposerSnapshot()
+                putCachedLocked(target.accountKey, empty)
+                return empty
+            }
         }
-        return readFileLocked(file) ?: GroupNoticeComposerSnapshot()
+        val snapshot = readFileLocked(file) ?: GroupNoticeComposerSnapshot()
+        putCachedLocked(target.accountKey, snapshot)
+        return snapshot
     }
 
     private fun readFileLocked(file: File): GroupNoticeComposerSnapshot? {
         if (!file.isFile) return null
+        diskReadCountForTest += 1
         return runCatching {
             val raw = file.readText(Charsets.UTF_8)
             val parsed = json.decodeFromString(GroupNoticeComposerSnapshot.serializer(), raw)
@@ -503,30 +530,40 @@ class GroupNoticeComposerStore(
             if (target.primaryFile.exists()) {
                 val _ = runCatching { target.primaryFile.delete() }
                 AccountGridStorageHelper.pruneEmptyParents(rootDir, target.primaryFile.parentFile)
+                target.primaryFile.parentFile?.let { updateTrackedDirBytesLocked(it, 0L) }
             }
             val legacy = target.legacyFile
             if (legacy != null && legacy.exists()) {
                 val _ = runCatching { legacy.delete() }
                 AccountGridStorageHelper.pruneEmptyParents(rootDir, legacy.parentFile)
+                legacy.parentFile?.let { updateTrackedDirBytesLocked(it, 0L) }
             }
+            putCachedLocked(target.accountKey, snapshot)
             _revision.update { it + 1L }
             return
         }
         val encoded = json.encodeToString(GroupNoticeComposerSnapshot.serializer(), snapshot)
+        val encodedBytes = encoded.toByteArray(Charsets.UTF_8)
         val saved = AccountGridStorageHelper.writeAtomically(
             target = target.primaryFile,
-            bytes = encoded.toByteArray(Charsets.UTF_8),
+            bytes = encodedBytes,
             fallbackToDirectWrite = true,
         )
         if (saved) {
+            putCachedLocked(target.accountKey, snapshot)
+            target.primaryFile.parentFile?.let { updateTrackedDirBytesLocked(it, encodedBytes.size.toLong()) }
             val legacy = target.legacyFile
             if (legacy != null && legacy.exists()) {
                 val _ = runCatching { legacy.delete() }
                 AccountGridStorageHelper.pruneEmptyParents(rootDir, legacy.parentFile)
+                legacy.parentFile?.let { updateTrackedDirBytesLocked(it, 0L) }
             }
+        } else {
+            val _ = snapshotCache.remove(target.accountKey)
         }
         if (effectiveMaxTotalBytes > 0L) {
-            val excess = totalBytesOnDiskLocked() - effectiveMaxTotalBytes
+            ensureDirBytesInitializedLocked()
+            val excess = trackedTotalBytes - effectiveMaxTotalBytes
             if (excess > 0L) {
                 val _ = reclaimBytesLocked(
                     bytesToFree = excess,
@@ -541,6 +578,7 @@ class GroupNoticeComposerStore(
     private fun GroupNoticeComposerSnapshot.isEmpty(): Boolean = drafts.isEmpty() && templates.isEmpty() && scheduledNotices.isEmpty()
 
     private fun listComposerDirsLocked(): List<File> {
+        directoryScanCountForTest += 1
         if (!rootDir.isDirectory) return emptyList()
         val dirs = ArrayList<File>()
         for (child in rootDir.listFiles().orEmpty()) {
@@ -594,8 +632,10 @@ class GroupNoticeComposerStore(
         var mutated = false
 
         fun deleteAccountDir(dir: File, bytes: Long) {
+            cacheKeyForDir(dir)?.let { val _ = snapshotCache.remove(it) }
             if (runCatching { dir.deleteRecursively() }.getOrDefault(false)) {
                 AccountGridStorageHelper.pruneEmptyParents(rootDir, dir.parentFile)
+                updateTrackedDirBytesLocked(dir, 0L)
                 filesRemoved += 1
                 bytesFreed += bytes
                 mutated = true
@@ -609,12 +649,21 @@ class GroupNoticeComposerStore(
                 deleteAccountDir(dir, before)
             } else {
                 val encoded = json.encodeToString(GroupNoticeComposerSnapshot.serializer(), updated)
-                val _ = AccountGridStorageHelper.writeAtomically(
+                val encodedBytes = encoded.toByteArray(Charsets.UTF_8)
+                val saved = AccountGridStorageHelper.writeAtomically(
                     target = file,
-                    bytes = encoded.toByteArray(Charsets.UTF_8),
+                    bytes = encodedBytes,
                     fallbackToDirectWrite = true,
                 )
                 val after = file.length().coerceAtLeast(0L)
+                cacheKeyForDir(dir)?.let { key ->
+                    if (saved && snapshotCache.containsKey(key)) {
+                        putCachedLocked(key, updated)
+                    } else {
+                        val _ = snapshotCache.remove(key)
+                    }
+                }
+                updateTrackedDirBytesLocked(dir, after)
                 val delta = (before - after).coerceAtLeast(0L)
                 bytesFreed += delta
                 mutated = true
@@ -683,15 +732,72 @@ class GroupNoticeComposerStore(
         return if (resolved.gridKey != null) {
             val legacyDir = File(rootDir, AccountGridStorageHelper.fallbackAccountDirName(normalized))
             ResolvedSnapshotFiles(
+                accountKey = resolved.accountKey,
                 primaryFile = File(resolved.dir, FILE_NAME),
                 legacyFile = File(legacyDir, FILE_NAME),
             )
         } else {
             ResolvedSnapshotFiles(
+                accountKey = resolved.accountKey,
                 primaryFile = File(resolved.dir, FILE_NAME),
                 legacyFile = null,
             )
         }
+    }
+
+    private fun putCachedLocked(accountKey: String, snapshot: GroupNoticeComposerSnapshot) {
+        snapshotCache[accountKey] = snapshot
+        while (snapshotCache.size > DEFAULT_MAX_CACHED_ACCOUNTS) {
+            val eldest = snapshotCache.entries.iterator().next().key
+            val _ = snapshotCache.remove(eldest)
+        }
+    }
+
+    private fun cacheKeyForDir(dir: File): String? {
+        val rootCanonical = runCatching { rootDir.canonicalFile }.getOrElse { rootDir.absoluteFile }
+        val dirCanonical = runCatching { dir.canonicalFile }.getOrElse { dir.absoluteFile }
+        val parent = dirCanonical.parentFile ?: return null
+        return when {
+            parent == rootCanonical -> dirCanonical.name
+            parent.parentFile == rootCanonical -> "${parent.name}/${dirCanonical.name}"
+            else -> null
+        }
+    }
+
+    private fun canonicalPathKey(dir: File): String = runCatching { dir.canonicalPath }.getOrElse { dir.absolutePath }
+
+    private fun ensureDirBytesInitializedLocked() {
+        if (dirBytesInitialized) return
+        dirBytesByPath.clear()
+        var total = 0L
+        for (dir in listComposerDirsLocked()) {
+            val bytes = File(dir, FILE_NAME).length().coerceAtLeast(0L)
+            if (bytes > 0L) {
+                dirBytesByPath[canonicalPathKey(dir)] = bytes
+                total += bytes
+            }
+        }
+        trackedTotalBytes = total
+        dirBytesInitialized = true
+    }
+
+    private fun updateTrackedDirBytesLocked(dir: File, newBytes: Long) {
+        if (!dirBytesInitialized) return
+        val key = canonicalPathKey(dir)
+        val clamped = newBytes.coerceAtLeast(0L)
+        val previous = dirBytesByPath[key] ?: 0L
+        if (clamped == 0L) {
+            val _ = dirBytesByPath.remove(key)
+        } else {
+            dirBytesByPath[key] = clamped
+        }
+        trackedTotalBytes = (trackedTotalBytes - previous + clamped).coerceAtLeast(0L)
+    }
+
+    private fun invalidateDirBytesLocked() {
+        dirBytesInitialized = false
+        dirBytesByPath.clear()
+        trackedTotalBytes = 0L
     }
 
     private fun migrateLegacyFileLocked(
@@ -719,6 +825,8 @@ class GroupNoticeComposerStore(
         }
         if (moved) {
             AccountGridStorageHelper.pruneEmptyParents(rootDir, legacyFile.parentFile)
+            legacyFile.parentFile?.let { updateTrackedDirBytesLocked(it, 0L) }
+            updateTrackedDirBytesLocked(canonicalDir, canonicalFile.length().coerceAtLeast(0L))
         }
     }
 
@@ -727,6 +835,7 @@ class GroupNoticeComposerStore(
         const val DIRECTORY_NAME: String = "group_notice_composer"
         const val DEFAULT_ACCOUNT_SCOPE: String = "default"
         const val DEFAULT_MAX_TOTAL_BYTES: Long = 2L * 1024L * 1024L
+        const val DEFAULT_MAX_CACHED_ACCOUNTS: Int = 16
         private const val FILE_NAME: String = "composer.json"
         private const val MAX_TEMPLATES_PER_GROUP: Int = 25
         private const val MAX_SCHEDULED_PER_ACCOUNT: Int = 100

@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.compose.runtime.Composable
 import app.linkpoint.core.model.AccountMaturityError
 import app.linkpoint.core.tools.LovenseError
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
+
 private fun AccountMaturityError.toSpec(): LocalizedStringSpec = when (this) {
     AccountMaturityError.Disconnected ->
         LocalizedStringSpec(UiComponentsR.string.settings_maturity_error_disconnected)
@@ -27,14 +29,21 @@ private fun AccountMaturityError.toSpec(): LocalizedStringSpec = when (this) {
     is AccountMaturityError.HttpRejected ->
         LocalizedStringSpec(UiComponentsR.string.settings_maturity_error_http_rejected, listOf(statusCode))
 
-    is AccountMaturityError.UpdateFailed -> {
-        val cleanDetail = detail?.trim()?.takeIf { it.isNotEmpty() }
-        if (cleanDetail != null) {
-            LocalizedStringSpec(UiComponentsR.string.settings_maturity_error_update_failed_detail, listOf(cleanDetail))
-        } else {
-            LocalizedStringSpec(UiComponentsR.string.settings_maturity_error_update_failed)
-        }
-    }
+    AccountMaturityError.Timeout ->
+        LocalizedStringSpec(
+            ViewerResourceBridge.stringResByName("core_error_timeout", "The request timed out. Please try again."),
+        )
+
+    AccountMaturityError.NetworkUnavailable ->
+        LocalizedStringSpec(
+            ViewerResourceBridge.stringResByName(
+                "core_error_offline",
+                "Unable to reach the server. Check your internet connection and try again.",
+            ),
+        )
+
+    AccountMaturityError.UpdateFailed ->
+        LocalizedStringSpec(UiComponentsR.string.settings_maturity_error_update_failed)
 }
 
 fun AccountMaturityError.formatLocalized(context: Context): String = toSpec().resolve(context)

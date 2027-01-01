@@ -64,6 +64,7 @@ internal fun WorldRendererFrameLoopDelegate.runPreViewFramePasses(
         ) {
             unbindAndReleaseProjectorGoboAtlas()
         }
+        val hadProjectorShadow = materials.hasBoundProjectorShadow
         val boundProjectors = prepared.projectorShadowBound
         if (prepared.projectorShadowActive) {
             val targetSlotSize = prepared.projectorShadowSlotSize
@@ -102,6 +103,9 @@ internal fun WorldRendererFrameLoopDelegate.runPreViewFramePasses(
             projectorShadowFramesSinceRedraw = 0
             projectorShadowSceneMotionDirty = false
             projectorShadowAvatarMoved = false
+        }
+        if (hadProjectorShadow != materials.hasBoundProjectorShadow) {
+            forceSync = true
         }
     }
 }
@@ -392,6 +396,10 @@ internal fun WorldRendererFrameLoopDelegate.prepareOffscreenPassFrame(
             hasActiveParticles = hasActiveParticlesThisFrame,
             effectiveBatterySaver = effectiveBatterySaver || powerPolicy.batterySaverEnabled,
             conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
+            gpuOverloaded = powerPolicy.gpuOverloaded,
+            thermalThrottling = powerPolicy.thermalThrottling,
+            allowOptionalPostFx = currentBudget.allowOptionalPostFx && powerPolicy.allowOptionalPostFx,
+            allowDedicatedSceneDepthPass = currentBudget.allowWaterRefraction,
         )
         // Reserve no duplicate depth pass when refraction can redraw. If its optional
         // budget is deferred, the main-view binding below rejects incompatible cached depth.
@@ -457,6 +465,17 @@ internal fun WorldRendererFrameLoopDelegate.prepareOffscreenPassFrame(
     val redrawWaterPlanarReflection = waterPlanarReflectionEligible &&
         plan.shouldExecute(OffscreenPassKind.WATER_PLANAR_REFLECTION)
     val redrawSceneDepth = sceneDepthEligible && plan.shouldExecute(OffscreenPassKind.SCENE_DEPTH)
+
+    lastFrameOffscreenProjectorShadowSlots = if (executeProjectorShadow) {
+        boundProjectors.size.coerceAtMost(ProjectorShadowPass.MAX_ATLAS_SLOTS)
+    } else {
+        0
+    }
+    lastFrameOffscreenLocalProbeSceneRedraw = redrawLocalProbeScene
+    lastFrameOffscreenMirrorRedraw = redrawMirror
+    lastFrameOffscreenWaterReflectionRedraw = redrawWaterPlanarReflection
+    lastFrameOffscreenRefractionPasses = if (redrawMonoRefraction) 1 else 0
+    lastFrameOffscreenSceneDepthRedraw = redrawSceneDepth
 
     PreparedOffscreenFrame(
         powerPolicy = powerPolicy,
@@ -801,7 +820,7 @@ internal fun WorldRendererFrameLoopDelegate.renderMonoOffscreenPassesAndMainView
                     planarMirrorLastLocalId = null
                     planarMirrorFramesSinceRedraw = 0
                     if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(
-                            shadowDetail = shadowDetail,
+                            shadowDetail = effectiveShadowDetail,
                             deviceTier = deviceTier,
                             powerPolicy = powerPolicy,
                             allowPlanarMirrors = currentBudget.allowPlanarMirrors,
@@ -897,6 +916,10 @@ internal fun WorldRendererFrameLoopDelegate.renderMonoOffscreenPassesAndMainView
                         FilamentRenderPolicy.isParticleDepthPoseCompatible(sceneDepthLastPose, lastCameraPose),
                     hasActiveGodRays = environmentRenderer.isGodRaysActive,
                     hasActiveVisionSphere = visionSphereOverlay.isActive,
+                    gpuOverloaded = powerPolicy.gpuOverloaded,
+                    thermalThrottling = powerPolicy.thermalThrottling,
+                    allowOptionalPostFx = currentBudget.allowOptionalPostFx && powerPolicy.allowOptionalPostFx,
+                    allowDedicatedSceneDepthPass = currentBudget.allowWaterRefraction,
                 )
                 if (particleDepthDecision.shouldReleaseSceneDepthTarget) {
                     releaseSceneDepthTarget()
@@ -1189,6 +1212,10 @@ internal fun WorldRendererFrameLoopDelegate.refreshOffscreenPassesForSnapshotAsp
                     hasValidSceneDepthTexture = false,
                     hasActiveGodRays = environmentRenderer.isGodRaysActive,
                     hasActiveVisionSphere = visionSphereOverlay.isActive,
+                    gpuOverloaded = powerPolicy.gpuOverloaded,
+                    thermalThrottling = powerPolicy.thermalThrottling,
+                    allowOptionalPostFx = currentBudget.allowOptionalPostFx && powerPolicy.allowOptionalPostFx,
+                    allowDedicatedSceneDepthPass = currentBudget.allowWaterRefraction,
                 )
                 if (particleDepthDecision.shouldRunSceneDepthPass) {
                     visionSphereOverlay.unbindAllSceneDepthConsumers(host)

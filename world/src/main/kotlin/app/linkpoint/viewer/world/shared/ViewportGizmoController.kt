@@ -71,6 +71,7 @@ data class ViewportGizmoConfig(
     val showLightRadius: Boolean = false,
     val showHiddenSelection: Boolean = false,
     val referenceObjectLocalId: Long? = null,
+    val editAxisAtRoot: Boolean = false,
 ) {
     companion object {
         const val DEFAULT_GRID_SNAP_METERS: Float = 0.25f
@@ -1132,7 +1133,7 @@ class ViewportGizmoController(
                 } else {
                     newWorldRot
                 }
-                val newPos = if (multiSelect) {
+                val newPos = if (multiSelect || (config.editAxisAtRoot && base.parentId != 0L)) {
                     val rotatedOffset = deltaQuat.rotate(base.worldPosition - drag.pivotWorld)
                     val newWorldPos = drag.pivotWorld + rotatedOffset
                     if (base.parentId != 0L) {
@@ -1400,25 +1401,35 @@ class ViewportGizmoController(
                 } else if (targets.isEmpty()) {
                     ProjectedGizmoState.INACTIVE
                 } else {
-                    var sumX = 0f
-                    var sumY = 0f
-                    var sumZ = 0f
-                    var primaryRot = Quat.IDENTITY
-                    for ((index, obj) in targets.withIndex()) {
-                        val wt = scene.interpolatedWorldTransform(obj, cam.nowNanos) ?: scene.worldTransform(obj)
-                        val pos = wt?.first ?: obj.position
-                        sumX += pos.x
-                        sumY += pos.y
-                        sumZ += pos.z
-                        if (index == targets.lastIndex) {
-                            primaryRot = wt?.second ?: obj.rotation
+                    val pivotWorld: Vec3
+                    val pivotRotation: Quat
+                    if (cfg.editAxisAtRoot) {
+                        val rootObj = scene.linksetRoot(targets.last()) ?: targets.last()
+                        val wt = scene.interpolatedWorldTransform(rootObj, cam.nowNanos) ?: scene.worldTransform(rootObj)
+                        pivotWorld = wt?.first ?: rootObj.position
+                        pivotRotation = wt?.second ?: rootObj.rotation
+                    } else {
+                        var sumX = 0f
+                        var sumY = 0f
+                        var sumZ = 0f
+                        var primaryRot = Quat.IDENTITY
+                        for ((index, obj) in targets.withIndex()) {
+                            val wt = scene.interpolatedWorldTransform(obj, cam.nowNanos) ?: scene.worldTransform(obj)
+                            val pos = wt?.first ?: obj.position
+                            sumX += pos.x
+                            sumY += pos.y
+                            sumZ += pos.z
+                            if (index == targets.lastIndex) {
+                                primaryRot = wt?.second ?: obj.rotation
+                            }
                         }
+                        val invCount = 1f / targets.size.toFloat()
+                        pivotWorld = Vec3(sumX * invCount, sumY * invCount, sumZ * invCount)
+                        pivotRotation = primaryRot
                     }
-                    val invCount = 1f / targets.size.toFloat()
-                    val centroid = Vec3(sumX * invCount, sumY * invCount, sumZ * invCount)
                     ViewportGizmoProjector.projectBuildGizmo(
-                        pivotWorld = centroid,
-                        pivotRotation = primaryRot,
+                        pivotWorld = pivotWorld,
+                        pivotRotation = pivotRotation,
                         mode = cfg.mode,
                         coordFrame = cfg.coordFrame,
                         snapEnabled = cfg.snapEnabled,

@@ -16,6 +16,10 @@ val hasWorldTestFixtures =
     !isImportBuild && rootProjectDir.dir("world/src/testFixtures").asFile.isDirectory
 val hasViewerUiStateTestFixtures =
     !isImportBuild && rootProjectDir.dir("viewer-ui-state/src/testFixtures").asFile.isDirectory
+val hasViewerDataTestFixtures =
+    !isImportBuild && rootProjectDir.dir("viewer-data/src/testFixtures").asFile.isDirectory
+val hasViewerHostTestFixtures =
+    !isImportBuild && rootProjectDir.dir("viewer-host/src/testFixtures").asFile.isDirectory
 val hasFeatureSocialTestSources =
     !isImportBuild && layout.projectDirectory.dir("src/test").asFile.isDirectory
 
@@ -29,16 +33,13 @@ dependencies {
     implementation(project(":viewer-ui-state"))
     implementation(project(":viewer-ui-components"))
     implementation(project(":viewer-host-ui"))
-    implementation(project(":feature-settings"))
     implementation(project(":core"))
-    implementation(project(":world"))
     implementation(project(":viewer-data"))
     implementation(project(":media-audio"))
     implementation(project(":viewer-host"))
     implementation(platform(libs.compose.bom))
     implementation(libs.compose.ui)
     implementation(libs.compose.material3)
-    implementation(libs.androidx.activity.compose)
     implementation(libs.androidx.annotation)
     implementation(libs.androidx.core)
     implementation(libs.androidx.lifecycle.runtime.compose)
@@ -52,6 +53,12 @@ dependencies {
         }
         if (hasViewerUiStateTestFixtures) {
             testImplementation(testFixtures(project(":viewer-ui-state")))
+        }
+        if (hasViewerDataTestFixtures) {
+            testImplementation(testFixtures(project(":viewer-data")))
+        }
+        if (hasViewerHostTestFixtures) {
+            testImplementation(testFixtures(project(":viewer-host")))
         }
         testImplementation(platform(libs.compose.bom))
         testImplementation(libs.junit)

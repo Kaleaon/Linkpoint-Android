@@ -480,6 +480,7 @@ fun FoldableTwoPaneScaffold(
     stackVerticallyWhenCompact: Boolean = false,
     compactVerticalSpacing: Dp = 0.dp,
     bottomChromeHeightDp: Dp = LocalShellBottomChromeHeightDp.current,
+    wideHorizontalSecondaryWidthDp: Dp? = null,
     primaryContent: @Composable (Modifier) -> Unit,
     secondaryContent: @Composable (Modifier) -> Unit,
 ) {
@@ -554,7 +555,6 @@ fun FoldableTwoPaneScaffold(
 
     val shouldEnterSplitBranch =
         showSecondary ||
-            splitMode == SplitCockpitMode.BOOK ||
             splitMode == SplitCockpitMode.TABLETOP ||
             (splitMode == SplitCockpitMode.PORTRAIT_STACKED && trailingTabletopBar != null)
     if (!shouldEnterSplitBranch) {
@@ -1151,30 +1151,69 @@ fun FoldableTwoPaneScaffold(
                 hasTrailingTabletopBar = false,
                 stackVerticallyWhenCompact = stackVerticallyWhenCompact,
             )
-            Row(modifier = modifier.fillMaxSize()) {
-                CompositionLocalProvider(LocalShellOverlayInsets provides routedOverlayInsets.primaryOverlayInsets) {
-                    Box(
-                        modifier = Modifier
-                            .weight(primaryWeight)
-                            .fillMaxHeight()
-                            .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End)),
-                    ) {
-                        movablePrimary(Modifier.fillMaxSize())
-                    }
-                }
-                ThemedVerticalDivider(color = verticalDividerColor)
-                CompositionLocalProvider(LocalShellOverlayInsets provides routedOverlayInsets.secondaryOverlayInsets) {
-                    Box(
-                        modifier = Modifier
-                            .weight(secondaryWeight)
-                            .fillMaxHeight()
-                            .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start)),
-                    ) {
-                        movableSecondary(Modifier.fillMaxSize())
-                    }
-                }
-                trailingHorizontalRail?.invoke()
+            FlatHorizontalTwoPaneRow(
+                modifier = modifier,
+                splitMode = splitMode,
+                primaryWeight = primaryWeight,
+                secondaryWeight = secondaryWeight,
+                wideHorizontalSecondaryWidthDp = wideHorizontalSecondaryWidthDp,
+                primaryOverlayInsets = routedOverlayInsets.primaryOverlayInsets,
+                secondaryOverlayInsets = routedOverlayInsets.secondaryOverlayInsets,
+                verticalDividerColor = verticalDividerColor,
+                movablePrimary = movablePrimary,
+                movableSecondary = movableSecondary,
+                trailingHorizontalRail = trailingHorizontalRail,
+            )
+        }
+    }
+}
+
+@Composable
+private fun FlatHorizontalTwoPaneRow(
+    modifier: Modifier,
+    splitMode: SplitCockpitMode,
+    primaryWeight: Float,
+    secondaryWeight: Float,
+    wideHorizontalSecondaryWidthDp: Dp?,
+    primaryOverlayInsets: PaddingValues,
+    secondaryOverlayInsets: PaddingValues,
+    verticalDividerColor: Color,
+    movablePrimary: @Composable (Modifier) -> Unit,
+    movableSecondary: @Composable (Modifier) -> Unit,
+    trailingHorizontalRail: (@Composable () -> Unit)?,
+) {
+    val boundedSecondaryWidth = wideHorizontalSecondaryWidthDp?.takeIf {
+        splitMode == SplitCockpitMode.WIDE_HORIZONTAL && it.value.isFinite() && it > 0.dp
+    }
+    Row(modifier = modifier.fillMaxSize()) {
+        CompositionLocalProvider(LocalShellOverlayInsets provides primaryOverlayInsets) {
+            Box(
+                modifier = Modifier
+                    .weight(if (boundedSecondaryWidth != null) 1f else primaryWeight)
+                    .fillMaxHeight()
+                    .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.End)),
+            ) {
+                movablePrimary(Modifier.fillMaxSize())
             }
         }
+        ThemedVerticalDivider(color = verticalDividerColor)
+        CompositionLocalProvider(LocalShellOverlayInsets provides secondaryOverlayInsets) {
+            Box(
+                modifier = if (boundedSecondaryWidth != null) {
+                    Modifier
+                        .width(boundedSecondaryWidth)
+                        .fillMaxHeight()
+                        .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                } else {
+                    Modifier
+                        .weight(secondaryWeight)
+                        .fillMaxHeight()
+                        .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Start))
+                },
+            ) {
+                movableSecondary(Modifier.fillMaxSize())
+            }
+        }
+        trailingHorizontalRail?.invoke()
     }
 }

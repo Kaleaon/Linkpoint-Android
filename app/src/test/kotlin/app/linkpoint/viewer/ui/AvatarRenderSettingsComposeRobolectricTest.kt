@@ -73,6 +73,7 @@ class AvatarRenderSettingsComposeRobolectricTest {
 
         // Toggle Always show Friends normally and verify crowd & safety limits disclosure.
         composeRule.onNodeWithTag("avatar_render_always_show_friends_toggle")
+            .performScrollTo()
             .assertExists()
             .assertTextContains("within active device crowd and safety limits", substring = true)
             .performClick()
@@ -280,6 +281,9 @@ class AvatarRenderSettingsComposeRobolectricTest {
             }
         }
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("avatar_render_list")
+            .performScrollToNode(hasTestTag("avatar_render_row_$mayaId"))
+        composeRule.waitForIdle()
         capturedSounds.clear()
 
         // Tapping already-selected Always Render segment stays quiet
@@ -338,8 +342,8 @@ class AvatarRenderSettingsComposeRobolectricTest {
 
             val badge = composeRule.onNodeWithTag("avatar_render_max_non_impostor_avatars_governor_badge")
             badge.assertExists()
-            badge.assertTextContains("Auto-Conserve", substring = true)
-            val _ = composeRule.onNodeWithText("(now 10)", substring = true).assertExists()
+            badge.assertTextContains("Governor: Conserve", substring = true)
+            val _ = composeRule.onNodeWithText("25 avatars (active 12)", substring = true).assertExists()
             assertEquals(25, host.maxNonImpostorAvatars.value)
 
             composeRule.runOnUiThread {

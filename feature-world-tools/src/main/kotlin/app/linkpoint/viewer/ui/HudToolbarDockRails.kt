@@ -50,6 +50,7 @@ fun HudToolbarCatalogChip(
     modifier: Modifier = Modifier,
     contentDescriptionOverride: String? = null,
     stateDescription: String? = null,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
     val label = stringResource(spec.labelRes)
@@ -71,6 +72,7 @@ fun HudToolbarCatalogChip(
             stateDescription = stateDescription,
             recessed = recessed,
             allowHairlineTab = false,
+            scale = scale,
             modifier = modifier
                 .defaultMinSize(
                     minWidth = HUD_MIN_TOUCH_TARGET,
@@ -183,6 +185,7 @@ fun WorldHudSideToolbarDockRail(
                 onSelectDisplayMode = onSelectDisplayMode,
                 contentDescriptionOverride = actionContentDescription,
                 stateDescription = actionStateDescription,
+                scale = sideToolbarScale,
             )
         }
     }
