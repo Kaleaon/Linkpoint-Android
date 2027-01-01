@@ -468,6 +468,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("joystick_horizontal_mode", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("thumbstick_placement", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("double_tap_land_action", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
+        add(ExactPrefKeySpec("world_map_double_tap_teleport", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("quick_touch_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("radial_pie_menu_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("haptic_feedback_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))

@@ -1,5 +1,9 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
+import android.content.res.Configuration
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.BulkInventoryResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -11,12 +15,19 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 import java.io.IOException
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
+@RunWith(RobolectricTestRunner::class)
 class PostUnpackTriageLogicTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
     private val rootId = UUID.fromString("00000000-0000-4000-8000-000000000001")
     private val clothingId = UUID.fromString("00000000-0000-4000-8000-000000000005")
     private val objectsId = UUID.fromString("00000000-0000-4000-8000-000000000006")
@@ -1109,5 +1120,162 @@ class PostUnpackTriageLogicTest {
         assertEquals(0, zeroSuccessResult.failedCount)
         assertNull(zeroSuccessResult.recordedUndoCommand)
         assertNull(zeroSuccessCoordinator.state.value.peekUndo)
+    }
+
+    @Test
+    fun folderMutabilityAndInvalidDestinationErrorsUseLocalizedStringsWhenContextProvided() = runTest {
+        val baseContext = ApplicationProvider.getApplicationContext<Context>()
+        val deConfig = Configuration(baseContext.resources.configuration).apply {
+            setLocale(Locale.GERMAN)
+        }
+        val deContext = baseContext.createConfigurationContext(deConfig)
+
+        val libraryRootId = UUID.fromString("00000000-0000-4000-8000-000000000200")
+        val libraryNamedId = UUID.fromString("00000000-0000-4000-8000-000000000201")
+        val libraryBlankId = UUID.fromString("00000000-0000-4000-8000-000000000202")
+        val cofChildId = UUID.fromString("00000000-0000-4000-8000-000000000203")
+        val protectedParentId = UUID.fromString("00000000-0000-4000-8000-000000000204")
+        val childOfProtectedId = UUID.fromString("00000000-0000-4000-8000-000000000205")
+        val descendantProtectedId = UUID.fromString("00000000-0000-4000-8000-000000000206")
+        val childOfUnpackedId = UUID.fromString("00000000-0000-4000-8000-000000000207")
+
+        val base = sampleInventory()
+        val inv = base.copy(
+            libraryRootId = libraryRootId,
+            folders = base.folders + mapOf(
+                libraryRootId to InventoryFolder(libraryRootId, null, "Library", 8, 1),
+                libraryNamedId to InventoryFolder(libraryNamedId, libraryRootId, "Starter Outfits", -1, 1),
+                libraryBlankId to InventoryFolder(libraryBlankId, libraryRootId, "   ", -1, 1),
+                cofChildId to InventoryFolder(cofChildId, cofId, "Active Links", -1, 1),
+                protectedParentId to InventoryFolder(protectedParentId, receivedId, "Wardrobe Vault", -1, 1),
+                childOfProtectedId to InventoryFolder(childOfProtectedId, protectedParentId, "Inner Outfit", -1, 1),
+                descendantProtectedId to InventoryFolder(descendantProtectedId, secondDemoFolderId, "Keepsake", -1, 1),
+                childOfUnpackedId to InventoryFolder(childOfUnpackedId, unpackedFolderId, "Nested Box", -1, 1),
+            ),
+            loaded = base.loaded + setOf(
+                libraryRootId,
+                libraryNamedId,
+                libraryBlankId,
+                cofChildId,
+                protectedParentId,
+                childOfProtectedId,
+                descendantProtectedId,
+                childOfUnpackedId,
+            ),
+            userProtectedFolderIds = setOf(protectedParentId, descendantProtectedId),
+        )
+        val executor = StatefulUndoExecutor(inv)
+        val coordinator = InventoryUndoCoordinator()
+
+        suspend fun moveSingle(folderId: UUID, destId: UUID = clothingId): String {
+            val result = PostUnpackTriageLogic.executePostUnpackTriageBatch(
+                inv = inv,
+                folderId = folderId,
+                destinationFolderId = destId,
+                trashItemIds = emptyList(),
+                executor = executor,
+                undoCoordinator = coordinator,
+                context = deContext,
+            )
+            assertEquals(1, result.failedCount)
+            assertEquals(0, result.movedFolderCount)
+            return result.failureDetails.single()
+        }
+
+        val libraryNamedError = moveSingle(libraryNamedId)
+        assertEquals(
+            deContext.getString(UiComponentsR.string.core_notice_library_folder_read_only_named, "Starter Outfits"),
+            libraryNamedError,
+        )
+        assertFalse(libraryNamedError.startsWith("Library folder"))
+
+        val libraryBlankError = moveSingle(libraryBlankId)
+        assertEquals(
+            deContext.getString(UiComponentsR.string.core_notice_library_folder_read_only),
+            libraryBlankError,
+        )
+        assertFalse(libraryBlankError.startsWith("Library folders"))
+
+        val systemFolderError = moveSingle(objectsId)
+        assertEquals(
+            deContext.getString(UiComponentsR.string.core_notice_system_folder_protected, "Objects"),
+            systemFolderError,
+        )
+        assertFalse(systemFolderError.startsWith("System folder"))
+
+        val cofError = moveSingle(cofChildId)
+        assertEquals(
+            deContext.getString(UiComponentsR.string.core_notice_cof_folders_protected),
+            cofError,
+        )
+        assertFalse(cofError.startsWith("Folders inside Current Outfit"))
+
+        val userProtectedError = moveSingle(protectedParentId)
+        assertEquals(
+            deContext.getString(UiComponentsR.string.core_notice_user_folder_protected, "Wardrobe Vault"),
+            userProtectedError,
+        )
+        assertFalse(userProtectedError.startsWith("Protected folder"))
+
+        val protectedAncestorError = moveSingle(childOfProtectedId)
+        assertEquals(
+            deContext.getString(
+                UiComponentsR.string.core_notice_folder_inside_protected_ancestor,
+                "Inner Outfit",
+                "Wardrobe Vault",
+            ),
+            protectedAncestorError,
+        )
+        assertFalse(protectedAncestorError.startsWith("Folder \"Inner Outfit\""))
+
+        val protectedDescendantError = moveSingle(secondDemoFolderId)
+        assertEquals(
+            deContext.getString(
+                UiComponentsR.string.core_notice_ancestor_contains_protected_folder,
+                "Neon Boots Demo",
+                "Keepsake",
+            ),
+            protectedDescendantError,
+        )
+        assertFalse(protectedDescendantError.startsWith("Folder \"Neon Boots Demo\""))
+
+        val expectedInvalidDestination = deContext.getString(
+            UiComponentsR.string.post_unpack_triage_error_invalid_destination,
+            "Cyber Jacket Box",
+        )
+        assertFalse(expectedInvalidDestination.startsWith("Cannot move folder"))
+
+        val triageInvalidDestError = moveSingle(unpackedFolderId, destId = childOfUnpackedId)
+        assertEquals(expectedInvalidDestination, triageInvalidDestError)
+
+        val tryOnMoveResult = PostUnpackTriageLogic.executeTryOnFolderMoveBatch(
+            inv = inv,
+            folderIds = listOf(unpackedFolderId, protectedParentId),
+            destinationFolderId = childOfUnpackedId,
+            executor = executor,
+            undoCoordinator = coordinator,
+            context = deContext,
+        )
+        assertEquals(0, tryOnMoveResult.movedFolderCount)
+        assertEquals(2, tryOnMoveResult.failedCount)
+        assertEquals(
+            listOf(expectedInvalidDestination, userProtectedError),
+            tryOnMoveResult.failureDetails,
+        )
+
+        val tryOnTrashResult = PostUnpackTriageLogic.executeTryOnFolderTrashBatch(
+            inv = inv,
+            folderIds = listOf(libraryNamedId, secondDemoFolderId),
+            executor = executor,
+            undoCoordinator = coordinator,
+            context = deContext,
+        )
+        assertEquals(0, tryOnTrashResult.trashedCount)
+        assertEquals(2, tryOnTrashResult.failedCount)
+        assertEquals(
+            listOf(libraryNamedError, protectedDescendantError),
+            tryOnTrashResult.failureDetails,
+        )
+        assertTrue(executor.calls.isEmpty())
     }
 }

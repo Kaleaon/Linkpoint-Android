@@ -11,7 +11,6 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -72,7 +71,7 @@ fun GroupActiveRoleCard(
                             text = pluralStringResource(ViewerResourceBridge.pluralResByName("group_role_count_badge", "%1\$d role", "%1\$d roles"), roleCount, roleCount),
                             style = MaterialTheme.typography.labelMedium,
                             color = contentCs.primary,
-                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                         )
                     }
                 }

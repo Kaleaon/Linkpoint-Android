@@ -24,6 +24,12 @@ from pathlib import Path
 import sys
 from xml.parsers import expat
 
+_TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
+if _TOOLS_CI_DIR not in sys.path:
+    sys.path.insert(0, _TOOLS_CI_DIR)
+
+from android_res_modules import discover_android_res_dirs_with_xml  # noqa: E402
+
 
 @dataclass(frozen=True)
 class StringEscapingViolation:
@@ -345,11 +351,8 @@ def check_string_xml_content(xml_text: str, file_path: Path) -> list[StringEscap
 
 
 def discover_string_xml_files(repo_root: Path) -> list[Path]:
-    """Find all `values*/*.xml` files under `app/src/main/res` and `wear/src/main/res`."""
-    res_dirs = [
-        repo_root / "app/src/main/res",
-        repo_root / "wear/src/main/res",
-    ]
+    """Find all `values*/*.xml` files across all Gradle modules with Android resources."""
+    res_dirs = discover_android_res_dirs_with_xml(repo_root)
     files: list[Path] = []
     for res_dir in res_dirs:
         if not res_dir.is_dir():
@@ -357,7 +360,7 @@ def discover_string_xml_files(repo_root: Path) -> list[Path]:
         for candidate in res_dir.glob("values*/*.xml"):
             if candidate.is_file():
                 files.append(candidate)
-    files.sort(key=lambda p: p.relative_to(repo_root).as_posix())
+    files.sort(key=lambda p: p.relative_to(repo_root.resolve()).as_posix())
     return files
 
 

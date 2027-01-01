@@ -55,6 +55,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.ShadowPolicy
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import kotlinx.coroutines.CoroutineScope
@@ -85,6 +86,7 @@ class ThemedDropdownMenuComposeRobolectricTest {
 
     private val representativePackKeys = listOf(
         "metro", // sharp FLAT (elevatedChrome = false)
+        "swiss", // sharp RULE (flatOverlayChrome = true)
         "skeuomorph", // BEVEL (elevatedChrome = true)
         "brutalist", // sharp framed BOX (elevatedChrome = false)
         "cyberpunk", // chamfered framed CHAMFER (elevatedChrome = false)
@@ -133,7 +135,7 @@ class ThemedDropdownMenuComposeRobolectricTest {
             }
             assertEquals("border mismatch for $packKey", expectedBorder, style.border)
             assertEquals("tonalElevation must be 0.dp for $packKey", 0.dp, style.tonalElevation)
-            val expectedShadow = if (look.elevatedChrome) {
+            val expectedShadow = if (look.overlayShadowPolicy == ShadowPolicy.ELEVATED) {
                 if (look.cardElevation > 0.dp) look.cardElevation else 4.dp
             } else {
                 0.dp
@@ -156,6 +158,14 @@ class ThemedDropdownMenuComposeRobolectricTest {
         assertEquals("Brutalist dropdown containerColor must be opaque", 1f, brutalistStyle.containerColor.alpha, 0.0001f)
         assertNotNull(brutalistStyle.border)
         assertEquals(0.dp, brutalistStyle.shadowElevation)
+
+        // Swiss Grid pack: sharp RectangleShape on both dropdown container and desktop dropdown items.
+        val swissLook = requireNotNull(capturedLooks["swiss"])
+        val swissStyle = requireNotNull(capturedStyles["swiss"])
+        assertEquals(RectangleShape, swissStyle.shape)
+        assertEquals(RectangleShape, resolveDesktopDropdownMenuItemShape(swissLook))
+        assertNotNull(swissStyle.border)
+        assertEquals(0.dp, swissStyle.shadowElevation)
 
         // Beveled pack: elevated chrome with non-zero shadow and border.
         val skeuomorphStyle = requireNotNull(capturedStyles["skeuomorph"])

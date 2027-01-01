@@ -164,7 +164,7 @@ internal fun OfflineLandmarksTab(
                     title = stringResource(R.string.offline_hub_landmarks_favorites_header),
                     fillMaxWidth = true,
                     modifier = Modifier
-                        .padding(top = 4.dp, bottom = headerExtraBottomSpace)
+                        .padding(top = LocalLinkpointDensity.current.microSpacing, bottom = headerExtraBottomSpace)
                         .testTag("offline_hub_favorites_header"),
                 )
             }
@@ -410,7 +410,7 @@ private fun OfflineLandmarkCard(
                         onClick = onCopySlurl,
                         variant = ThemedButtonVariant.OUTLINED,
                         icon = LinkpointIcons.Action.Copy,
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                         testTag = "${testTagPrefix}_copy_slurl",
                     ),
                     AdaptiveCardButtonAction(
@@ -418,7 +418,7 @@ private fun OfflineLandmarkCard(
                         onClick = onConnectAndTeleport,
                         variant = ThemedButtonVariant.PRIMARY,
                         icon = LinkpointIcons.System.Login,
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                         testTag = "${testTagPrefix}_connect_teleport",
                     ),
                 ),
