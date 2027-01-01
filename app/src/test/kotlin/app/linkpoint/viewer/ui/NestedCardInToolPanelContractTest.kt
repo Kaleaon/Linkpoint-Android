@@ -1,9 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import app.linkpoint.core.KotlinPackageSourceLookup
+import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 /**
@@ -12,6 +14,9 @@ import org.junit.Test
  * `VoiceShortcutsSettingsSection` does not duplicate its panel title inside the panel body.
  */
 class NestedCardInToolPanelContractTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     private val auditedPanelFiles = listOf(
         "app/linkpoint/viewer/ui/VoiceShortcutsSettingsSection.kt",
