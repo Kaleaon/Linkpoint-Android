@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.theme
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
@@ -322,5 +324,56 @@ class StargateTokenContractParityTest {
                 }
             }
         }
+    }
+
+    @Test
+    fun terminalDesktopAdaptationMatchesCanonicalSharpCornersAndDarkShadows() {
+        val pack = LayoutPacks.TERMINAL
+        val canonical = CanonicalLayoutPacks.TERMINAL
+        assertEquals(CanonicalLayoutPacks.TERMINAL, LayoutPacks.TERMINAL)
+
+        val desktopAdaptation = pack.desktopAdaptation
+        assertEquals(DesktopCornerStyle.SHARP, desktopAdaptation.windowChrome.cornerStyle)
+        assertEquals(4.dp, desktopAdaptation.windowChrome.panelRadius)
+        assertEquals(canonical.desktopAdaptation.windowChrome.shadow, desktopAdaptation.windowChrome.shadow)
+        assertTrue("TERMINAL windowChrome shadow must be enabled", desktopAdaptation.windowChrome.shadow.enabled)
+        assertEquals(Color(0x99000000), desktopAdaptation.windowChrome.shadow.color)
+        assertEquals(canonical.desktopAdaptation.menuBar.dropdownShadow, desktopAdaptation.menuBar.dropdownShadow)
+        assertTrue("TERMINAL menuBar dropdownShadow must be enabled", desktopAdaptation.menuBar.dropdownShadow.enabled)
+        assertEquals(Color(0x99000000), desktopAdaptation.menuBar.dropdownShadow.color)
+        assertEquals(canonical.desktopAdaptation.cameraHud.shadow, desktopAdaptation.cameraHud.shadow)
+        assertTrue("TERMINAL cameraHud shadow must be enabled", desktopAdaptation.cameraHud.shadow.enabled)
+        assertEquals(Color(0x80000000), desktopAdaptation.cameraHud.shadow.color)
+
+        val palette = Palettes.ALL.first()
+        val scheme = buildLinkpointColorScheme(palette, pack)
+        val extra = buildLinkpointExtraColors(palette, pack)
+        val resolved = LookResolver.resolve(pack, scheme, extra)
+        assertEquals(canonical.desktopAdaptation, resolved.desktopAdaptation)
+        assertTrue("TERMINAL keeps flat wireframe overlay chrome contract", resolved.flatOverlayChrome)
+
+        for (isActive in listOf(true, false)) {
+            for (isShaded in listOf(true, false)) {
+                val floaterChrome = resolved.resolveFloaterChrome(isActive = isActive, isShaded = isShaded)
+                val tag = "TERMINAL active=$isActive shaded=$isShaded"
+                assertEquals("$tag cornerStyle must be SHARP", DesktopCornerStyle.SHARP, floaterChrome.cornerStyle)
+                assertEquals("$tag panelRadius must stay 4.dp", 4.dp, floaterChrome.panelRadius)
+                assertEquals("$tag bottomCornerRadius must stay 4.dp", 4.dp, floaterChrome.bottomCornerRadius)
+                assertEquals("$tag shape must preserve 4.dp corners", RoundedCornerShape(4.dp), floaterChrome.shape)
+                assertEquals("$tag borderWidth must stay 1.dp", 1.dp, floaterChrome.borderWidth)
+            }
+        }
+
+        val menuBarChrome = LookResolver.resolveDesktopMenuBarChrome(desktopAdaptation = resolved.desktopAdaptation)
+        assertEquals(canonical.desktopAdaptation.menuBar.dropdownShadow, menuBarChrome.dropdownShadow)
+        assertTrue("TERMINAL menuBar dropdownShadow must be enabled", menuBarChrome.dropdownShadow.enabled)
+        assertEquals(Color(0x99000000), menuBarChrome.dropdownShadow.color)
+        assertTrue("TERMINAL menuBar dropdownShadowElevation must be > 0.dp", menuBarChrome.dropdownShadowElevation > 0.dp)
+
+        val cameraHudChrome = LookResolver.resolveDesktopCameraHudChrome(desktopAdaptation = resolved.desktopAdaptation)
+        assertEquals(canonical.desktopAdaptation.cameraHud.shadow, cameraHudChrome.shadow)
+        assertTrue("TERMINAL cameraHud shadow must be enabled", cameraHudChrome.shadow.enabled)
+        assertEquals(Color(0x80000000), cameraHudChrome.shadow.color)
+        assertTrue("TERMINAL cameraHud shadowElevation must be > 0.dp", cameraHudChrome.shadowElevation > 0.dp)
     }
 }
