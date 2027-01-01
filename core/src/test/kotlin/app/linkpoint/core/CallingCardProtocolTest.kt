@@ -4,6 +4,7 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.NotificationOfferSubtype
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Incoming
@@ -224,7 +225,7 @@ class CallingCardProtocolTest {
             )
 
             val sc = liveIoTestScope()
-            val session = createTestViewerSession(noHttp, sc)
+            val session = createTestViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(login)
                 val _ = session.region.awaitState(timeoutMs = 4_000) { it?.name == "CallingCard Sim" }

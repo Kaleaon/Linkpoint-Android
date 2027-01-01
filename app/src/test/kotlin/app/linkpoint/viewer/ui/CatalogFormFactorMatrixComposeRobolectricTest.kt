@@ -2909,6 +2909,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
         viewportWidthDp: Float,
         viewportHeightDp: Float,
         label: String,
+        keypadActive: Boolean = false,
     ) {
         val packs = LayoutPacks.ALL
         assertEquals("Expected all 21 NavChrome layout packs in LayoutPacks.ALL", 21, packs.size)
@@ -2939,6 +2940,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                         fontScale = 1.0f,
                         useSplitHost = false,
                         useShellChrome = true,
+                        keypadActive = keypadActive,
                         layoutPack = activePack,
                     ),
                 )
@@ -2961,6 +2963,7 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
                 fontScale = 1.0f,
                 useSplitHost = false,
                 useShellChrome = true,
+                keypadActive = keypadActive,
                 layoutPack = pack,
             )
             advanceDeterministicFrames(
@@ -3012,6 +3015,18 @@ class CatalogFormFactorMatrixComposeRobolectricTest {
             viewportWidthDp = 320f,
             viewportHeightDp = 533f,
             label = "320x533dp narrow phone shell chrome",
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w320dp-h533dp")
+    fun narrowPhone320dpKeypadAll21NavChromeLayoutPacksShellChromeRenderWithoutViolations() {
+        runAll21NavChromePacksOnPhone(
+            configNamePrefix = "narrow_phone_320dp_keypad_shell_chrome_pack",
+            viewportWidthDp = 320f,
+            viewportHeightDp = 533f,
+            label = "320x533dp narrow phone keypad shell chrome",
+            keypadActive = true,
         )
     }
 

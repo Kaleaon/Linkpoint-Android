@@ -343,7 +343,7 @@ class ViewerSessionOxpExportAdapterTest {
             session._capabilities.value = mapOf("RenderMaterials" to capUrl)
 
             val adapter = ViewerSessionOxpExportAdapter(session = session, legacyMaterialFetcher = null)
-            val deferred = async {
+            val deferred = async(StandardTestDispatcher(testScheduler)) {
                 adapter.fetchLegacyMaterials(materialIds)
             }
             withTimeout(5_000L) {
@@ -552,7 +552,7 @@ class ViewerSessionOxpExportAdapterTest {
             HttpResponse(200, buildZippedRenderMaterialsXml(entries))
         }
 
-        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
         try {
             val session = createTestViewerSession(http, scope)
             session._state.value = ConnectionState.CONNECTED

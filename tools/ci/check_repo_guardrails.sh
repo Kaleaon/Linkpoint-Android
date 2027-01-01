@@ -133,6 +133,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_ime_branch_swaps.py"
     "tools/ci/check_kotlin_file_size.py"
     "tools/ci/check_composable_function_size.py"
+    "tools/ci/check_kotlin_function_size.py"
     "tools/ci/check_kotlin_source_invariants.py"
     "tools/ci/check_module_abi_guardrails.py"
     "tools/ci/check_named_viewer_resources.py"
@@ -143,6 +144,7 @@ REQUIRED_EXECUTABLES=(
     "tools/ci/check_revyl_config.py"
     "tools/ci/check_source_scraping_tests.py"
     "tools/ci/check_stranded_app_tests.py"
+    "tools/ci/check_test_determinism_guardrails.py"
     "tools/ci/check_test_fork_and_robolectric_guardrails.py"
     "tools/ci/check_test_shard_timings_manifest.py"
     "tools/ci/check_test_timeout_and_scope_guardrails.py"
@@ -897,6 +899,7 @@ _HEAVY_SCANNER_PRIORITY = {
     "check_compose_stability_conf.py": 6,
     "check_kotlin_file_size.py": 7,
     "check_composable_function_size.py": 8,
+    "check_kotlin_function_size.py": 9,
 }
 
 
@@ -950,6 +953,7 @@ run_scanners_parallel(
         ("check_kotlin_source_invariants.py", ["--repo-root", repo_root_str]),
         ("check_kotlin_file_size.py", ["--repo-root", repo_root_str]),
         ("check_composable_function_size.py", ["--repo-root", repo_root_str]),
+        ("check_kotlin_function_size.py", ["--repo-root", repo_root_str]),
         ("check_compose_stability_conf.py", ["--repo-root", repo_root_str]),
         ("check_module_abi_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_named_viewer_resources.py", ["--repo-root", repo_root_str]),
@@ -958,6 +962,7 @@ run_scanners_parallel(
         ("check_test_shard_timings_manifest.py", app_test_shard_timings_args),
         ("check_helper_test_shard_timings_manifest.py", helper_test_shard_timings_args),
         ("check_test_timeout_and_scope_guardrails.py", ["--repo-root", repo_root_str]),
+        ("check_test_determinism_guardrails.py", ["--repo-root", repo_root_str]),
         ("check_polling_guardrail_coverage.py", ["--repo-root", repo_root_str]),
         ("check_overlay_snapshot_drift.py", ["--repo-root", repo_root_str]),
         ("check_trace_catalog_parity.py", ["--repo-root", repo_root_str]),
@@ -980,6 +985,13 @@ if os.environ.get("JVM_BENCHMARK_STRICT") == "1" or baseline_has_calibrated_meta
     "tools/ci/benchmark_baseline.json", "jvm"
 ):
     jvm_args.append("--require-run-provenance")
+else:
+    print(
+        "::warning title=benchmark_baseline.json%3A%3Aprovenance::"
+        "Baseline file 'tools/ci/benchmark_baseline.json' lacks main-branch CI run provenance "
+        "(workflow/runId); run .github/workflows/benchmark-baseline-refresh.yml on main and "
+        "promote scope 'jvm' via .github/workflows/promote-device-baselines.yml."
+    )
 run_tool("report_benchmarks.py", jvm_args)
 
 benchmark_record_path = Path(".github/workflows/benchmark-record.yml")
@@ -2564,50 +2576,87 @@ else
     end
   end
 
+  strip_gradle_comments = lambda do |source|
+    source.gsub(%r{"(?:\\.|[^"\\])*"|/\*.*?\*/|//[^\n]*}m) do |match|
+      match.start_with?('"') ? match : (match.include?("\n") ? "\n" * match.count("\n") : " ")
+    end
+  end
+  android_library_plugin_re = /\b(?:id\s*\(\s*"(?:linkpoint\.android-(?:compose-)?library(?:-robolectric)?|com\.android\.library)"\s*\)|alias\s*\(\s*libs\.plugins\.android\.library\s*\))/
+  discovered_android_library_modules = []
+  settings_path = File.join(repo_root, "settings.gradle.kts")
+  if File.file?(settings_path)
+    settings_text = strip_gradle_comments.call(File.read(settings_path, encoding: "UTF-8"))
+    settings_text.scan(/\binclude\s*\(([^)]*)\)/m).each do |args_match|
+      args_match[0].scan(/"(:[A-Za-z0-9_-]+)"/).each do |mod_match|
+        mod = mod_match[0]
+        next if discovered_android_library_modules.include?(mod)
+
+        mod_dir = mod.delete_prefix(":")
+        next if mod_dir == "build-logic"
+
+        build_file = File.join(repo_root, mod_dir, "build.gradle.kts")
+        next unless File.file?(build_file)
+
+        build_text = strip_gradle_comments.call(File.read(build_file, encoding: "UTF-8"))
+        if build_text.match?(android_library_plugin_re)
+          discovered_android_library_modules << mod
+        end
+      end
+    end
+  end
+  required_lib_compile_tasks = discovered_android_library_modules.flat_map { |mod| ["#{mod}:compileDebugKotlin", "#{mod}:compileDebugUnitTestKotlin"] }
+  required_app_compile_tasks = %w[
+    :app:compileDebugKotlin
+    :app:compileDebugUnitTestKotlin
+  ]
+
+  lib_compile_debug_job = reusable_jobs["lib-compile-debug"]
+  if !lib_compile_debug_job.is_a?(Hash)
+    errors << "reusable-verify.yml: must define a lib-compile-debug warm-up job"
+  else
+    lib_compile_needs = Array(lib_compile_debug_job["needs"])
+    if lib_compile_needs != ["detect-changes"]
+      errors << "reusable-verify.yml (job lib-compile-debug): needs must be [\"detect-changes\"] (got #{lib_compile_needs.inspect})"
+    end
+    lib_compile_if = lib_compile_debug_job["if"].to_s
+    unless lib_compile_if.include?("needs.detect-changes.outputs.app == 'true'")
+      errors << "reusable-verify.yml (job lib-compile-debug): \"if\" condition must gate on needs.detect-changes.outputs.app == 'true' (got #{lib_compile_if.inspect})"
+    end
+    lib_compile_steps = lib_compile_debug_job["steps"].is_a?(Array) ? lib_compile_debug_job["steps"] : []
+    lib_compile_step = lib_compile_steps.find { |s| s.is_a?(Hash) && s["id"] == "lib-compile-debug" }
+    if lib_compile_step.nil?
+      errors << "reusable-verify.yml (job lib-compile-debug): must define a lib-compile-debug step"
+    else
+      lib_compile_run = lib_compile_step["run"].to_s
+      required_lib_compile_tasks.each do |task|
+        unless lib_compile_run.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
+          errors << "reusable-verify.yml (job lib-compile-debug): must run #{task}"
+        end
+      end
+    end
+    lib_compile_config_step = lib_compile_steps.find { |s| s.is_a?(Hash) && s["id"] == "restore-config-cache" }
+    if lib_compile_config_step.is_a?(Hash) && lib_compile_config_step["with"].is_a?(Hash)
+      lib_compile_task_sig = lib_compile_config_step["with"]["task-signature"].to_s
+      required_lib_compile_tasks.each do |task|
+        unless lib_compile_task_sig.match?(/(?:^|\s)#{Regexp.escape(task)}(?:\s|$)/)
+          errors << "reusable-verify.yml (job lib-compile-debug, step restore-config-cache): task-signature must include #{task}"
+        end
+      end
+    end
+  end
+
   app_compile_debug_job = reusable_jobs["app-compile-debug"]
   if !app_compile_debug_job.is_a?(Hash)
     errors << "reusable-verify.yml: must define an app-compile-debug warm-up job"
   else
     app_compile_needs = Array(app_compile_debug_job["needs"])
-    if app_compile_needs != ["detect-changes"]
-      errors << "reusable-verify.yml (job app-compile-debug): needs must be [\"detect-changes\"] (got #{app_compile_needs.inspect})"
+    if app_compile_needs != ["detect-changes", "lib-compile-debug"]
+      errors << "reusable-verify.yml (job app-compile-debug): needs must be [\"detect-changes\", \"lib-compile-debug\"] (got #{app_compile_needs.inspect})"
     end
     app_compile_if = app_compile_debug_job["if"].to_s
     unless app_compile_if.include?("needs.detect-changes.outputs.app == 'true'")
       errors << "reusable-verify.yml (job app-compile-debug): \"if\" condition must gate on needs.detect-changes.outputs.app == 'true' (got #{app_compile_if.inspect})"
     end
-    strip_gradle_comments = lambda do |source|
-      source.gsub(%r{"(?:\\.|[^"\\])*"|/\*.*?\*/|//[^\n]*}m) do |match|
-        match.start_with?('"') ? match : (match.include?("\n") ? "\n" * match.count("\n") : " ")
-      end
-    end
-    android_library_plugin_re = /\b(?:id\s*\(\s*"(?:linkpoint\.android-(?:compose-)?library(?:-robolectric)?|com\.android\.library)"\s*\)|alias\s*\(\s*libs\.plugins\.android\.library\s*\))/
-    discovered_android_library_modules = []
-    settings_path = File.join(repo_root, "settings.gradle.kts")
-    if File.file?(settings_path)
-      settings_text = strip_gradle_comments.call(File.read(settings_path, encoding: "UTF-8"))
-      settings_text.scan(/\binclude\s*\(([^)]*)\)/m).each do |args_match|
-        args_match[0].scan(/"(:[A-Za-z0-9_-]+)"/).each do |mod_match|
-          mod = mod_match[0]
-          next if discovered_android_library_modules.include?(mod)
-
-          mod_dir = mod.delete_prefix(":")
-          next if mod_dir == "build-logic"
-
-          build_file = File.join(repo_root, mod_dir, "build.gradle.kts")
-          next unless File.file?(build_file)
-
-          build_text = strip_gradle_comments.call(File.read(build_file, encoding: "UTF-8"))
-          if build_text.match?(android_library_plugin_re)
-            discovered_android_library_modules << mod
-          end
-        end
-      end
-    end
-    required_app_compile_tasks = discovered_android_library_modules.flat_map { |mod| ["#{mod}:compileDebugKotlin", "#{mod}:compileDebugUnitTestKotlin"] } + %w[
-      :app:compileDebugKotlin
-      :app:compileDebugUnitTestKotlin
-    ]
     app_compile_steps = app_compile_debug_job["steps"].is_a?(Array) ? app_compile_debug_job["steps"] : []
     app_compile_step = app_compile_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-compile-debug" }
     if app_compile_step.nil?
@@ -2636,8 +2685,8 @@ else
     errors << "reusable-verify.yml: must define an app-checks job"
   else
     app_checks_needs = Array(app_checks_job["needs"])
-    if app_checks_needs != ["detect-changes", "app-compile-debug"]
-      errors << "reusable-verify.yml (job app-checks): needs must be [\"detect-changes\", \"app-compile-debug\"] (got #{app_checks_needs.inspect})"
+    if app_checks_needs != ["detect-changes", "lib-compile-debug", "app-compile-debug"]
+      errors << "reusable-verify.yml (job app-checks): needs must be [\"detect-changes\", \"lib-compile-debug\", \"app-compile-debug\"] (got #{app_checks_needs.inspect})"
     end
     app_checks_steps = app_checks_job["steps"].is_a?(Array) ? app_checks_job["steps"] : []
     app_checks_step = app_checks_steps.find { |s| s.is_a?(Hash) && s["id"] == "app-checks" }
@@ -2683,8 +2732,8 @@ else
     errors << "reusable-verify.yml: must define a lib-unit-tests job"
   else
     lib_unit_needs = Array(lib_unit_tests_job["needs"])
-    if lib_unit_needs != ["detect-changes", "app-compile-debug"]
-      errors << "reusable-verify.yml (job lib-unit-tests): needs must be [\"detect-changes\", \"app-compile-debug\"] (got #{lib_unit_needs.inspect})"
+    if lib_unit_needs != ["detect-changes", "lib-compile-debug"]
+      errors << "reusable-verify.yml (job lib-unit-tests): needs must be [\"detect-changes\", \"lib-compile-debug\"] (got #{lib_unit_needs.inspect})"
     end
     lib_unit_if = lib_unit_tests_job["if"].to_s
     unless lib_unit_if.include?("needs.detect-changes.outputs.app == 'true'")
@@ -2735,8 +2784,8 @@ else
     errors << "reusable-verify.yml: must define an app-benchmark-dex-check job"
   else
     dex_needs = Array(app_benchmark_dex_job["needs"])
-    if dex_needs != ["detect-changes", "app-compile-debug"]
-      errors << "reusable-verify.yml (job app-benchmark-dex-check): needs must be [\"detect-changes\", \"app-compile-debug\"] (got #{dex_needs.inspect})"
+    if dex_needs != ["detect-changes", "lib-compile-debug", "app-compile-debug"]
+      errors << "reusable-verify.yml (job app-benchmark-dex-check): needs must be [\"detect-changes\", \"lib-compile-debug\", \"app-compile-debug\"] (got #{dex_needs.inspect})"
     end
     dex_if = app_benchmark_dex_job["if"].to_s
     unless dex_if.include?("needs.detect-changes.outputs.app == 'true'")
@@ -2762,8 +2811,8 @@ else
     errors << "reusable-verify.yml: must define an app-unit-tests job"
   else
     app_unit_needs = Array(app_unit_tests_job["needs"])
-    if app_unit_needs != ["detect-changes", "app-compile-debug"]
-      errors << "reusable-verify.yml (job app-unit-tests): needs must be [\"detect-changes\", \"app-compile-debug\"] (got #{app_unit_needs.inspect})"
+    if app_unit_needs != ["detect-changes", "lib-compile-debug", "app-compile-debug"]
+      errors << "reusable-verify.yml (job app-unit-tests): needs must be [\"detect-changes\", \"lib-compile-debug\", \"app-compile-debug\"] (got #{app_unit_needs.inspect})"
     end
     app_unit_strategy = app_unit_tests_job["strategy"]
     app_unit_matrix = app_unit_strategy.is_a?(Hash) ? app_unit_strategy["matrix"] : nil
@@ -2825,8 +2874,8 @@ else
     errors << "reusable-verify.yml: must define a dedicated parallel app-roborazzi job"
   else
     roborazzi_needs = Array(app_roborazzi_job["needs"])
-    if roborazzi_needs != ["detect-changes", "app-compile-debug"]
-      errors << "reusable-verify.yml (job app-roborazzi): needs must be [\"detect-changes\", \"app-compile-debug\"] (got #{roborazzi_needs.inspect})"
+    if roborazzi_needs != ["detect-changes", "lib-compile-debug", "app-compile-debug"]
+      errors << "reusable-verify.yml (job app-roborazzi): needs must be [\"detect-changes\", \"lib-compile-debug\", \"app-compile-debug\"] (got #{roborazzi_needs.inspect})"
     end
     roborazzi_if = app_roborazzi_job["if"].to_s
     unless roborazzi_if.include?("needs.detect-changes.outputs.app == 'true'")
@@ -2869,8 +2918,8 @@ else
     errors << "reusable-verify.yml: must define a parallel app-lint-debug job running :app:lintDebug"
   else
     lint_needs = Array(app_lint_debug_job["needs"])
-    if lint_needs != ["detect-changes", "app-compile-debug"]
-      errors << "reusable-verify.yml (job app-lint-debug): needs must be [\"detect-changes\", \"app-compile-debug\"] so debug lint runs in parallel independent of app-checks and app-unit-tests after debug compile warm-up passes (got #{lint_needs.inspect})"
+    if lint_needs != ["detect-changes", "lib-compile-debug", "app-compile-debug"]
+      errors << "reusable-verify.yml (job app-lint-debug): needs must be [\"detect-changes\", \"lib-compile-debug\", \"app-compile-debug\"] so debug lint runs in parallel independent of app-checks and app-unit-tests after debug compile warm-up passes (got #{lint_needs.inspect})"
     end
     lint_if = app_lint_debug_job["if"].to_s
     unless lint_if.include?("needs.detect-changes.outputs.app == 'true'")
@@ -2913,8 +2962,8 @@ else
     errors << "reusable-verify.yml: must define a parallel lib-lint-debug job running library :lintDebug tasks"
   else
     lib_lint_needs = Array(lib_lint_debug_job["needs"])
-    if lib_lint_needs != ["detect-changes", "app-compile-debug"]
-      errors << "reusable-verify.yml (job lib-lint-debug): needs must be [\"detect-changes\", \"app-compile-debug\"] so library debug lint runs in parallel with app-lint-debug after debug compile warm-up passes (got #{lib_lint_needs.inspect})"
+    if lib_lint_needs != ["detect-changes", "lib-compile-debug"]
+      errors << "reusable-verify.yml (job lib-lint-debug): needs must be [\"detect-changes\", \"lib-compile-debug\"] so library debug lint runs in parallel as soon as library debug compile warm-up passes (got #{lib_lint_needs.inspect})"
     end
     lib_lint_if = lib_lint_debug_job["if"].to_s
     unless lib_lint_if.include?("needs.detect-changes.outputs.app == 'true'")
@@ -2972,6 +3021,7 @@ else
     ci-helper-tests
     core-and-mockgrid
     android-spotless
+    lib-compile-debug
     app-compile-debug
     app-checks
     lib-unit-tests
@@ -3019,13 +3069,12 @@ else
     end
     rel_needs = Array(rel_job["needs"]).map(&:to_s)
     rel_if = rel_job["if"].to_s
-    expected_needs = %w[detect-changes app-compile-debug]
+    expected_needs = %w[detect-changes]
     if rel_needs != expected_needs
-      errors << "reusable-verify.yml (job #{rel_job_id}): must declare needs: #{expected_needs.inspect} to run in parallel after Stage 1 (got #{rel_needs.inspect})"
+      errors << "reusable-verify.yml (job #{rel_job_id}): must declare needs: #{expected_needs.inspect} to run in parallel with debug warm-up (got #{rel_needs.inspect})"
     end
-    expected_compile_gate = "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped')"
-    unless rel_if.include?("needs.detect-changes.result == 'success'") && rel_if.include?(expected_compile_gate)
-      errors << "reusable-verify.yml (job #{rel_job_id}): \"if\" condition must gate on detect-changes success and #{expected_compile_gate} (got #{rel_if.inspect})"
+    unless rel_if.include?("needs.detect-changes.result == 'success'")
+      errors << "reusable-verify.yml (job #{rel_job_id}): \"if\" condition must gate on detect-changes success (got #{rel_if.inspect})"
     end
   end
 end
@@ -3208,20 +3257,24 @@ required_local_checks = [
   end
 end
 
-app_compile_debug_job = reusable_jobs["app-compile-debug"]
-if app_compile_debug_job.is_a?(Hash) && app_compile_debug_job["steps"].is_a?(Array)
-  compiled_debug_modules = app_compile_debug_job["steps"].flat_map do |step|
+compiled_debug_modules = %w[lib-compile-debug app-compile-debug].flat_map do |job_id|
+  compile_job = reusable_jobs[job_id]
+  next [] unless compile_job.is_a?(Hash) && compile_job["steps"].is_a?(Array)
+
+  compile_job["steps"].flat_map do |step|
     next [] unless step.is_a?(Hash)
 
     run_script = step["run"].to_s
     next [] if run_script.empty? || run_script.include?("--dry-run")
 
     run_script.gsub(/\\\r?\n/, " ").scan(/(?:^|[\s(])(:[A-Za-z0-9_-]+):compileDebugKotlin\b/).flatten
-  end.uniq
+  end
+end.uniq
+unless compiled_debug_modules.empty?
   auto_publish_compile_text = File.read(File.join(repo_root, "docs", "AUTO-PUBLISH.md"), encoding: "UTF-8")
   compiled_debug_modules.each do |mod|
     unless auto_publish_compile_text.include?("`#{mod}`")
-      errors << "docs/AUTO-PUBLISH.md: missing active app-compile-debug module #{mod.inspect}"
+      errors << "docs/AUTO-PUBLISH.md: missing active debug compile warm-up module #{mod.inspect}"
     end
   end
 end
@@ -3862,8 +3915,9 @@ end
 
 # 6. Enforce shared ./.github/actions/setup-android-sdk usage instead of inline sdkmanager/cache steps.
 expected_sdk_action_jobs = {
+  "gradle-memory-budget.yml" => ["verify-memory-budget"],
   "refresh-verification-metadata.yml" => ["compute-refresh"],
-  "reusable-verify.yml" => ["android-spotless", "app-compile-debug", "app-checks", "lib-unit-tests", "app-benchmark-dex-check", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "lib-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
+  "reusable-verify.yml" => ["android-spotless", "lib-compile-debug", "app-compile-debug", "app-checks", "lib-unit-tests", "app-benchmark-dex-check", "app-unit-tests", "app-roborazzi", "app-lint-debug", "lib-lint-debug", "app-lint-release", "lib-lint-release", "app-build", "app-instrumentation", "app-macrobenchmark", "wear-test-and-lint", "import-build-compile"],
   "warm-lint-caches.yml" => ["warm-app-debug", "warm-app-lint-debug", "warm-lib-lint-debug"],
   "publish.yml" => ["build", "build-wear"]
 }

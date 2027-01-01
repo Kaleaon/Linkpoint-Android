@@ -4,6 +4,7 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.PaymentSubmissionResult
 import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.ViewerNotice
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Outgoing
@@ -29,7 +30,7 @@ class ViewerSessionGuestHandoffGuardTest {
     fun guestHandoffBlocksPaymentsChatTeleportsInventoryAndSocialBeforeNetworkTx() = runBlocking {
         FakeSim().use { sim ->
             val scope = liveIoTestScope()
-            val session = createTestViewerSession(noHttp, scope)
+            val session = createTestViewerSession(noHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
             try {
                 session.connect(
                     LoginResult(
@@ -108,7 +109,10 @@ class ViewerSessionGuestHandoffGuardTest {
                 noticeCollector.cancel()
                 assertTrue("Expected ViewerNotice.Error emissions for blocked mutations", emittedErrors.isNotEmpty())
                 assertTrue(emittedErrors.all { it.expectedUserError })
-                assertTrue(emittedErrors.all { it.typedReason is SessionNoticeReason.GuestHandoffBlocked })
+                assertTrue(
+                    "Expected typed SessionNoticeReason.GuestHandoffBlocked for all blocked notices",
+                    emittedErrors.all { it.typedReason is SessionNoticeReason.GuestHandoffBlocked },
+                )
 
                 session.setGuestHandoffActive(false)
                 assertFalse(session.guestHandoffActive.value)
