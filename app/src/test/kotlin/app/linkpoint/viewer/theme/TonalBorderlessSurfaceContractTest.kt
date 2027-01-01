@@ -807,9 +807,9 @@ class TonalBorderlessSurfaceContractTest {
                 )
             } else {
                 assertNotNull("${pack.key} non-tonal floater geometry popover border must be preserved", floaterPopoverBorder)
-                if (resolved.surfaceTreatment == SurfaceTreatment.FROSTED) {
+                if (resolved.surfaceTreatment == SurfaceTreatment.FROSTED || resolved.surfaceTreatment == SurfaceTreatment.GLOSS) {
                     assertNull(
-                        "${pack.key} frosted floater geometry popover border must be null when glassEnabled = true",
+                        "${pack.key} frosted/gloss floater geometry popover border must be null when glassEnabled = true",
                         floaterPopoverGlassBorder,
                     )
                     val hcCs = buildLinkpointColorScheme(palette, pack, highContrast = true)
@@ -823,12 +823,12 @@ class TonalBorderlessSurfaceContractTest {
                         highContrast = true,
                     )
                     assertNotNull(
-                        "${pack.key} high-contrast frosted floater geometry popover border must remain non-null when glassEnabled = true",
+                        "${pack.key} high-contrast frosted/gloss floater geometry popover border must remain non-null when glassEnabled = true",
                         resolveFloaterGeometryPopoverBorder(hcResolved, glassEnabled = true),
                     )
                 } else {
                     assertNotNull(
-                        "${pack.key} non-frosted non-tonal floater geometry popover border must be preserved when glassEnabled = true",
+                        "${pack.key} non-frosted/non-gloss non-tonal floater geometry popover border must be preserved when glassEnabled = true",
                         floaterPopoverGlassBorder,
                     )
                 }

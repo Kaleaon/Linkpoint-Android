@@ -283,10 +283,14 @@ fun ThemedToolPanel(
     val resolvedLook = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
+    val inAeroGlossHost = LocalAeroGlossHost.current
     val nestedInFrostedHost = inFrostedHost &&
         glassEnabled &&
         resolvedLook.surfaceTreatment == SurfaceTreatment.FROSTED
-    val nestedInsetContainerColor = if (nestedInFrostedHost) {
+    val nestedInAeroGlossHost = inAeroGlossHost &&
+        resolvedLook.surfaceTreatment == SurfaceTreatment.GLOSS
+    val nestedInHost = nestedInFrostedHost || nestedInAeroGlossHost
+    val nestedInsetContainerColor = if (nestedInHost) {
         resolveFrostedInsetContainerColor(colorScheme = cs, isLight = lp.isLight)
     } else {
         null
@@ -342,15 +346,23 @@ fun ThemedToolPanel(
         }
     }
 
-    val rawPanelBorder = if (nestedInFrostedHost && nestedInsetContainerColor != null) {
-        resolveNestedFrostedChromeInsetBorder(
+    val rawPanelBorder = when {
+        nestedInFrostedHost && nestedInsetContainerColor != null -> resolveNestedFrostedChromeInsetBorder(
             look = resolvedLook,
             colorScheme = cs,
             isLight = lp.isLight,
             insetColor = nestedInsetContainerColor,
         )
-    } else {
-        style.border
+
+        nestedInAeroGlossHost && nestedInsetContainerColor != null -> resolveNestedAeroGlossChromeInsetBorder(
+            look = resolvedLook,
+            colorScheme = cs,
+            isLight = lp.isLight,
+            baseSurface = resolvedLook.panelSurface,
+            insetColor = nestedInsetContainerColor,
+        )
+
+        else -> style.border
     }
     val effectiveBorder = resolveChromeSurfaceBorder(
         pack = pack,
@@ -358,6 +370,7 @@ fun ThemedToolPanel(
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
         inFrostedHost = inFrostedHost,
+        inAeroGlossHost = inAeroGlossHost,
     )
     val effectiveContainerColor = resolveChromeSurfaceContainerColor(
         pack = pack,
@@ -365,8 +378,9 @@ fun ThemedToolPanel(
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
         inFrostedHost = inFrostedHost,
+        inAeroGlossHost = inAeroGlossHost,
     )
-    val elevation = if (nestedInFrostedHost) {
+    val elevation = if (nestedInHost) {
         ChromeElevation(tonal = 0.dp, shadow = 0.dp)
     } else {
         chromeElevationFor(
@@ -383,6 +397,7 @@ fun ThemedToolPanel(
         glassEnabled = glassEnabled,
         highContrast = resolvedLook.highContrast,
         inFrostedHost = inFrostedHost,
+        inAeroGlossHost = inAeroGlossHost,
     )
     val porcelainOwnsFill = decorationKind == ChromeSurfaceDecorationKind.AQUA_PORCELAIN &&
         effectiveContainerColor != Color.Transparent
@@ -865,7 +880,7 @@ fun ThemedToolPanel(
                 val contentCs = MaterialTheme.colorScheme
                 CompositionLocalProvider(
                     LocalTonalContainerTier provides resolveTonalSurfaceTier(resolvedLook.panelSurface, contentCs, LocalTonalContainerTier.current),
-                    LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS),
+                    LocalAeroGlossHost provides ((nestedInAeroGlossHost || decorationKind == ChromeSurfaceDecorationKind.GLOSS) && glassEnabled),
                 ) {
                     FrostedBackdropScope(
                         active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,

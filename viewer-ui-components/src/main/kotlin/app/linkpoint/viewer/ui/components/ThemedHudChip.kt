@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -122,6 +123,7 @@ fun ThemedHudChip(
     val resolvedLook = LocalLinkpointLook.current
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedBackdropHost = LocalFrostedBackdropHost.current
+    val inAeroGlossHost = LocalAeroGlossHost.current
     val highContrast = LocalHighContrastEnabled.current
     val stateTokens = rememberThemedControlStateTokens()
     val chipInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
@@ -258,6 +260,7 @@ fun ThemedHudChip(
             inFrostedBackdropHost = inFrostedBackdropHost,
             highContrast = highContrast,
             stateTokens = stateTokens,
+            inAeroGlossHost = inAeroGlossHost,
         )
     }
     val chipBorderColors = if (recessedColors != null) {
@@ -519,7 +522,7 @@ fun ThemedHudChip(
 
         else -> Modifier
     }
-    val aeroGlossModifier = if (!recessed && resolvedLook.surfaceTreatment == SurfaceTreatment.GLOSS) {
+    val aeroGlossModifier = if (!recessed && resolvedLook.surfaceTreatment == SurfaceTreatment.GLOSS && !inAeroGlossHost) {
         val aeroBaseTint = if (isActive) baseBg else cs.surfaceContainerHigh
         val glossCornerRadii = resolveHudChipGlossCornerRadii(pack = pack, shape = resolvedShape)
         Modifier.frutigerAeroGloss(

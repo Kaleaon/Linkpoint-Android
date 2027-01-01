@@ -55,6 +55,7 @@ import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.layout.LpLayoutModel
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LookResolver
@@ -63,6 +64,7 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.ParcelAudioBar
 import app.linkpoint.viewer.ui.components.ParcelAudioBarContent
+import app.linkpoint.viewer.ui.components.resolveThemedSurfaceBackdropPolicy
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -1174,5 +1176,75 @@ class ParcelAudioBarComposeRobolectricTest {
         val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
         val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
         return Bitmap.createBitmap(fullBitmap, left, top, width, height)
+    }
+
+    @Test
+    fun frutigerAeroParcelAudioBarAlertSkipsSecondGlossPassAndClearsHostWhenGlassOffOrHighContrast() {
+        var glassEnabled by mutableStateOf(true)
+        var highContrast by mutableStateOf(false)
+        var rootInAeroGlossHost = true
+        var alertContainerColor = Color.Unspecified
+        var errorCs: androidx.compose.material3.ColorScheme? = null
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.byKey("aero"),
+                layout = LayoutPacks.FRUTIGER_AERO,
+                highContrastOverride = highContrast,
+            ) {
+                CompositionLocalProvider(LocalGlassEffectsEnabled provides glassEnabled) {
+                    rootInAeroGlossHost = LocalAeroGlossHost.current
+                    errorCs = MaterialTheme.colorScheme
+                    alertContainerColor = MaterialTheme.colorScheme.errorContainer
+                    ParcelAudioBarContent(
+                        audioState = ParcelAudioState(
+                            activeMusicUrl = "https://radio.example.com/live",
+                            music = StreamStatus.ERROR,
+                            musicMessage = "Stream offline",
+                        ),
+                        audioSettings = AudioSettings(musicOn = true, musicVolume = 0.7f),
+                        compact = false,
+                        onPrimaryAction = {},
+                        onToggleMusicMute = {},
+                        onVolumeChange = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertFalse("Root outside ParcelAudioBarContent must not be an Aero gloss host", rootInAeroGlossHost)
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_alert").assertIsDisplayed()
+
+        // Verify that nested parcel_audio_bar_alert inside an active Aero gloss host suppresses
+        // the second gloss pass while preserving its semantic errorContainer fill.
+        val cs = requireNotNull(errorCs)
+        val nestedAlertPolicy = resolveThemedSurfaceBackdropPolicy(
+            surfaceTreatment = SurfaceTreatment.GLOSS,
+            colorScheme = cs,
+            glassEnabled = true,
+            resolvedContainerColor = alertContainerColor,
+            defaultBorder = null,
+            inAeroGlossHost = true,
+        )
+        assertFalse(
+            "parcel_audio_bar_alert inside Aero gloss host must not paint a second gloss shader pass",
+            nestedAlertPolicy.useShaderBackdrop,
+        )
+        assertEquals(
+            "parcel_audio_bar_alert must preserve semantic errorContainer fill inside Aero gloss host",
+            alertContainerColor,
+            nestedAlertPolicy.surfaceColor,
+        )
+
+        glassEnabled = false
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_alert").assertIsDisplayed()
+
+        glassEnabled = true
+        highContrast = true
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_audio_bar_alert").assertIsDisplayed()
     }
 }
