@@ -20,7 +20,6 @@
     <string name="alt_monitor_status_online">Online</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">Alt-Monitor</string>
-    <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Alt-Monitor öffnen</string>
     <string name="app_functions_error_cancelled">Die AppFunction-Ausführung wurde abgebrochen.</string>
     <string name="app_functions_error_disabled">Geräteinterne AppFunctions sind im Agenten-Kontrollzentrum von Linkpoint deaktiviert.</string>
@@ -8287,11 +8286,11 @@
     <string name="world_parcel_highlight_banner_clear">Löschen</string>
     <string name="world_parcel_highlight_banner_clear_cd">3D-Parzellenobjekt-Hervorhebung löschen</string>
     <plurals name="world_parcel_highlight_banner_default">
-        <item quantity="one">%1$d Parzellenobjekte hervorgehoben</item>
+        <item quantity="one">%1$d Parzellenobjekt hervorgehoben</item>
         <item quantity="other">%1$d Parzellenobjekte hervorgehoben</item>
     </plurals>
     <plurals name="world_parcel_highlight_banner_label_objects">
-        <item quantity="one">Hervorgehoben: %1$s · %2$d Objekte</item>
+        <item quantity="one">Hervorgehoben: %1$s · %2$d Objekt</item>
         <item quantity="other">Hervorgehoben: %1$s · %2$d Objekte</item>
     </plurals>
     <string name="world_parcel_highlight_banner_label_only">Hervorgehoben: %1$s</string>

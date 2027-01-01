@@ -1218,9 +1218,9 @@
     <plurals name="core_syschat_applied_outfit">
         <item quantity="zero">تم تطبيق الزي \"%1$s\" (%2$d عنصر)</item>
         <item quantity="one">تم تطبيق الزي \"%1$s\" (عنصر واحد: %2$d)</item>
-        <item quantity="two">تم تطبيق الزي \"%1$s\" (%2$d عنصر)</item>
+        <item quantity="two">تم تطبيق الزي \"%1$s\" (عنصران: %2$d)</item>
         <item quantity="few">تم تطبيق الزي \"%1$s\" (%2$d عناصر)</item>
-        <item quantity="many">تم تطبيق الزي \"%1$s\" (%2$d عنصر)</item>
+        <item quantity="many">تم تطبيق الزي \"%1$s\" (%2$d عنصرًا)</item>
         <item quantity="other">تم تطبيق الزي \"%1$s\" (%2$d عنصر)</item>
     </plurals>
     <string name="core_syschat_applied_outfit_short">تم تطبيق الزي \"%1$s\"</string>
@@ -1248,17 +1248,17 @@
     <plurals name="core_syschat_avatar_health_resync_attachments">
         <item quantity="zero">[صحة الصورة الرمزية] تم طلب إعادة مزامنة %1$d مرفق</item>
         <item quantity="one">[صحة الصورة الرمزية] تم طلب إعادة مزامنة مرفق واحد (%1$d)</item>
-        <item quantity="two">[صحة الصورة الرمزية] تم طلب إعادة مزامنة %1$d مرفق</item>
+        <item quantity="two">[صحة الصورة الرمزية] تم طلب إعادة مزامنة مرفقين (%1$d)</item>
         <item quantity="few">[صحة الصورة الرمزية] تم طلب إعادة مزامنة %1$d مرفقات</item>
-        <item quantity="many">[صحة الصورة الرمزية] تم طلب إعادة مزامنة %1$d مرفق</item>
+        <item quantity="many">[صحة الصورة الرمزية] تم طلب إعادة مزامنة %1$d مرفقًا</item>
         <item quantity="other">[صحة الصورة الرمزية] تم طلب إعادة مزامنة %1$d مرفق</item>
     </plurals>
     <plurals name="core_syschat_avatar_health_revoked_objects_part">
         <item quantity="zero">%1$d كائن</item>
         <item quantity="one">كائن واحد (%1$d)</item>
-        <item quantity="two">%1$d كائن</item>
+        <item quantity="two">كائنان (%1$d)</item>
         <item quantity="few">%1$d كائنات</item>
-        <item quantity="many">%1$d كائن</item>
+        <item quantity="many">%1$d كائنًا</item>
         <item quantity="other">%1$d كائن</item>
     </plurals>
     <plurals name="core_syschat_avatar_health_stopped_animations">
@@ -1272,9 +1272,9 @@
     <plurals name="core_syschat_avatar_health_stopped_animations_revoked">
         <item quantity="zero">[صحة الصورة الرمزية] تم إيقاف %1$d حركة وإلغاء %2$s</item>
         <item quantity="one">[صحة الصورة الرمزية] تم إيقاف حركة واحدة (%1$d) وإلغاء %2$s</item>
-        <item quantity="two">[صحة الصورة الرمزية] تم إيقاف %1$d حركة وإلغاء %2$s</item>
+        <item quantity="two">[صحة الصورة الرمزية] تم إيقاف حركتين (%1$d) وإلغاء %2$s</item>
         <item quantity="few">[صحة الصورة الرمزية] تم إيقاف %1$d حركات وإلغاء %2$s</item>
-        <item quantity="many">[صحة الصورة الرمزية] تم إيقاف %1$d حركة وإلغاء %2$s</item>
+        <item quantity="many">[صحة الصورة الرمزية] تم إيقاف %1$d حركةً وإلغاء %2$s</item>
         <item quantity="other">[صحة الصورة الرمزية] تم إيقاف %1$d حركة وإلغاء %2$s</item>
     </plurals>
     <string name="core_syschat_bought_parcel_access_pass">تم شراء تصريح دخول للقطعة \"%1$s\" (%2$s)</string>
@@ -1289,25 +1289,25 @@
     <plurals name="core_syschat_copied_library_outfit_added">
         <item quantity="zero">تم نسخ \"%1$s\" إلى مخزوني وإضافة %2$d عنصر.</item>
         <item quantity="one">تم نسخ \"%1$s\" إلى مخزوني وإضافة عنصر واحد (%2$d).</item>
-        <item quantity="two">تم نسخ \"%1$s\" إلى مخزوني وإضافة %2$d عنصر.</item>
+        <item quantity="two">تم نسخ \"%1$s\" إلى مخزوني وإضافة عنصرين (%2$d).</item>
         <item quantity="few">تم نسخ \"%1$s\" إلى مخزوني وإضافة %2$d عناصر.</item>
-        <item quantity="many">تم نسخ \"%1$s\" إلى مخزوني وإضافة %2$d عنصر.</item>
+        <item quantity="many">تم نسخ \"%1$s\" إلى مخزوني وإضافة %2$d عنصرًا.</item>
         <item quantity="other">تم نسخ \"%1$s\" إلى مخزوني وإضافة %2$d عنصر.</item>
     </plurals>
     <plurals name="core_syschat_copied_library_outfit_wore">
         <item quantity="zero">تم نسخ \"%1$s\" إلى مخزوني وارتداء %2$d عنصر.</item>
         <item quantity="one">تم نسخ \"%1$s\" إلى مخزوني وارتداء عنصر واحد (%2$d).</item>
-        <item quantity="two">تم نسخ \"%1$s\" إلى مخزوني وارتداء %2$d عنصر.</item>
+        <item quantity="two">تم نسخ \"%1$s\" إلى مخزوني وارتداء عنصرين (%2$d).</item>
         <item quantity="few">تم نسخ \"%1$s\" إلى مخزوني وارتداء %2$d عناصر.</item>
-        <item quantity="many">تم نسخ \"%1$s\" إلى مخزوني وارتداء %2$d عنصر.</item>
+        <item quantity="many">تم نسخ \"%1$s\" إلى مخزوني وارتداء %2$d عنصرًا.</item>
         <item quantity="other">تم نسخ \"%1$s\" إلى مخزوني وارتداء %2$d عنصر.</item>
     </plurals>
     <plurals name="core_syschat_copied_objects_surface">
         <item quantity="zero">تم نسخ %1$d كائن على السطح</item>
         <item quantity="one">تم نسخ كائن واحد (%1$d) على السطح</item>
-        <item quantity="two">تم نسخ %1$d كائن على السطح</item>
+        <item quantity="two">تم نسخ كائنين (%1$d) على السطح</item>
         <item quantity="few">تم نسخ %1$d كائنات على السطح</item>
-        <item quantity="many">تم نسخ %1$d كائن على السطح</item>
+        <item quantity="many">تم نسخ %1$d كائنًا على السطح</item>
         <item quantity="other">تم نسخ %1$d كائن على السطح</item>
     </plurals>
     <string name="core_syschat_copied_single_object_surface">تم نسخ الكائن #%1$s على السطح</string>
@@ -1334,9 +1334,9 @@
     <plurals name="core_syschat_delinked_objects">
         <item quantity="zero">تم فك ربط %1$d كائن</item>
         <item quantity="one">تم فك ربط كائن واحد (%1$d)</item>
-        <item quantity="two">تم فك ربط %1$d كائن</item>
+        <item quantity="two">تم فك ربط كائنين (%1$d)</item>
         <item quantity="few">تم فك ربط %1$d كائنات</item>
-        <item quantity="many">تم فك ربط %1$d كائن</item>
+        <item quantity="many">تم فك ربط %1$d كائنًا</item>
         <item quantity="other">تم فك ربط %1$d كائن</item>
     </plurals>
     <string name="core_syschat_derez_rejected_generic">تعذر إزالة الكائن من العالم: رفض المحاكي الطلب.</string>
@@ -1347,15 +1347,15 @@
     <plurals name="core_syschat_detached_attachments">
         <item quantity="zero">تم فصل %1$d مرفق</item>
         <item quantity="one">تم فصل مرفق واحد (%1$d)</item>
-        <item quantity="two">تم فصل %1$d مرفق</item>
+        <item quantity="two">تم فصل مرفقين (%1$d)</item>
         <item quantity="few">تم فصل %1$d مرفقات</item>
-        <item quantity="many">تم فصل %1$d مرفق</item>
+        <item quantity="many">تم فصل %1$d مرفقًا</item>
         <item quantity="other">تم فصل %1$d مرفق</item>
     </plurals>
     <plurals name="core_syschat_detached_body_attachments">
         <item quantity="zero">تم فصل %1$d مرفق جسم</item>
         <item quantity="one">تم فصل مرفق جسم واحد (%1$d)</item>
-        <item quantity="two">تم فصل %1$d مرفق جسم</item>
+        <item quantity="two">تم فصل مرفقي جسم (%1$d)</item>
         <item quantity="few">تم فصل %1$d مرفقات جسم</item>
         <item quantity="many">تم فصل %1$d مرفق جسم</item>
         <item quantity="other">تم فصل %1$d مرفق جسم</item>
@@ -1363,7 +1363,7 @@
     <plurals name="core_syschat_detached_huds">
         <item quantity="zero">تم فصل %1$d شاشة HUD</item>
         <item quantity="one">تم فصل شاشة HUD واحدة (%1$d)</item>
-        <item quantity="two">تم فصل %1$d شاشة HUD</item>
+        <item quantity="two">تم فصل شاشتي HUD (%1$d)</item>
         <item quantity="few">تم فصل %1$d شاشات HUD</item>
         <item quantity="many">تم فصل %1$d شاشة HUD</item>
         <item quantity="other">تم فصل %1$d شاشة HUD</item>
@@ -1375,18 +1375,18 @@
     <plurals name="core_syschat_duplicated_objects">
         <item quantity="zero">تم تكرار %1$d كائن</item>
         <item quantity="one">تم تكرار كائن واحد (%1$d)</item>
-        <item quantity="two">تم تكرار %1$d كائن</item>
+        <item quantity="two">تم تكرار كائنين (%1$d)</item>
         <item quantity="few">تم تكرار %1$d كائنات</item>
-        <item quantity="many">تم تكرار %1$d كائن</item>
+        <item quantity="many">تم تكرار %1$d كائنًا</item>
         <item quantity="other">تم تكرار %1$d كائن</item>
     </plurals>
     <string name="core_syschat_duplicated_single_object">تم تكرار الكائن #%1$s</string>
     <plurals name="core_syschat_ejected_group_members">
         <item quantity="zero">تم طرد %1$d عضو من المجموعة</item>
         <item quantity="one">تم طرد عضو واحد (%1$d) من المجموعة</item>
-        <item quantity="two">تم طرد %1$d عضو من المجموعة</item>
+        <item quantity="two">تم طرد عضوين (%1$d) من المجموعة</item>
         <item quantity="few">تم طرد %1$d أعضاء من المجموعة</item>
-        <item quantity="many">تم طرد %1$d عضو من المجموعة</item>
+        <item quantity="many">تم طرد %1$d عضوًا من المجموعة</item>
         <item quantity="other">تم طرد %1$d عضو من المجموعة</item>
     </plurals>
     <string name="core_syschat_ejected_resident_group">تم طرد %1$s من المجموعة</string>
@@ -1416,19 +1416,19 @@
     <plurals name="core_syschat_linked_objects">
         <item quantity="zero">تم ربط %1$d كائن (الجذر #%2$s)</item>
         <item quantity="one">تم ربط كائن واحد (%1$d) (الجذر #%2$s)</item>
-        <item quantity="two">تم ربط %1$d كائن (الجذر #%2$s)</item>
+        <item quantity="two">تم ربط كائنين (%1$d) (الجذر #%2$s)</item>
         <item quantity="few">تم ربط %1$d كائنات (الجذر #%2$s)</item>
-        <item quantity="many">تم ربط %1$d كائن (الجذر #%2$s)</item>
+        <item quantity="many">تم ربط %1$d كائنًا (الجذر #%2$s)</item>
         <item quantity="other">تم ربط %1$d كائن (الجذر #%2$s)</item>
     </plurals>
     <string name="core_syschat_loading_linked_item">جارٍ تحميل العنصر المرتبط \"%1$s\"…</string>
     <plurals name="core_syschat_locked_by_rlva_note">
-        <item quantity="zero">%1$d مقفل بواسطة RLVa</item>
-        <item quantity="one">%1$d مقفل بواسطة RLVa</item>
-        <item quantity="two">%1$d مقفل بواسطة RLVa</item>
-        <item quantity="few">%1$d مقفل بواسطة RLVa</item>
-        <item quantity="many">%1$d مقفل بواسطة RLVa</item>
-        <item quantity="other">%1$d مقفل بواسطة RLVa</item>
+        <item quantity="zero">%1$d عنصر مقفل بواسطة RLVa</item>
+        <item quantity="one">عنصر واحد (%1$d) مقفل بواسطة RLVa</item>
+        <item quantity="two">عنصران (%1$d) مقفلان بواسطة RLVa</item>
+        <item quantity="few">%1$d عناصر مقفلة بواسطة RLVa</item>
+        <item quantity="many">%1$d عنصرًا مقفلًا بواسطة RLVa</item>
+        <item quantity="other">%1$d عنصر مقفل بواسطة RLVa</item>
     </plurals>
     <string name="core_syschat_moved_item_to_object">تم نقل \"%1$s\" إلى الكائن #%2$s</string>
     <string name="core_syschat_muted_target">تم كتم %1$s</string>
@@ -1453,9 +1453,9 @@
     <plurals name="core_syschat_prims_count_part">
         <item quantity="zero">%1$d مجسم</item>
         <item quantity="one">مجسم واحد (%1$d)</item>
-        <item quantity="two">%1$d مجسم</item>
+        <item quantity="two">مجسمان (%1$d)</item>
         <item quantity="few">%1$d مجسمات</item>
-        <item quantity="many">%1$d مجسم</item>
+        <item quantity="many">%1$d مجسمًا</item>
         <item quantity="other">%1$d مجسم</item>
     </plurals>
     <string name="core_syschat_published_classified">تم نشر الإعلان المبوب \"%1$s\"</string>
@@ -1469,7 +1469,7 @@
     <plurals name="core_syschat_removed_clothing_items">
         <item quantity="zero">تمت إزالة %1$d قطعة ملابس</item>
         <item quantity="one">تمت إزالة قطعة ملابس واحدة (%1$d)</item>
-        <item quantity="two">تمت إزالة %1$d قطعة ملابس</item>
+        <item quantity="two">تمت إزالة قطعتي ملابس (%1$d)</item>
         <item quantity="few">تمت إزالة %1$d قطع ملابس</item>
         <item quantity="many">تمت إزالة %1$d قطعة ملابس</item>
         <item quantity="other">تمت إزالة %1$d قطعة ملابس</item>
@@ -1478,17 +1478,17 @@
     <plurals name="core_syschat_removed_group_ban_list">
         <item quantity="zero">تمت إزالة %1$d مقيم من قائمة حظر المجموعة</item>
         <item quantity="one">تمت إزالة مقيم واحد (%1$d) من قائمة حظر المجموعة</item>
-        <item quantity="two">تمت إزالة %1$d مقيم من قائمة حظر المجموعة</item>
+        <item quantity="two">تمت إزالة مقيمين اثنين (%1$d) من قائمة حظر المجموعة</item>
         <item quantity="few">تمت إزالة %1$d مقيمين من قائمة حظر المجموعة</item>
-        <item quantity="many">تمت إزالة %1$d مقيم من قائمة حظر المجموعة</item>
+        <item quantity="many">تمت إزالة %1$d مقيمًا من قائمة حظر المجموعة</item>
         <item quantity="other">تمت إزالة %1$d مقيم من قائمة حظر المجموعة</item>
     </plurals>
     <plurals name="core_syschat_removed_items_from_folder">
         <item quantity="zero">تمت إزالة %1$d عنصر من \"%2$s\"</item>
         <item quantity="one">تمت إزالة عنصر واحد (%1$d) من \"%2$s\"</item>
-        <item quantity="two">تمت إزالة %1$d عنصر من \"%2$s\"</item>
+        <item quantity="two">تمت إزالة عنصرين (%1$d) من \"%2$s\"</item>
         <item quantity="few">تمت إزالة %1$d عناصر من \"%2$s\"</item>
-        <item quantity="many">تمت إزالة %1$d عنصر من \"%2$s\"</item>
+        <item quantity="many">تمت إزالة %1$d عنصرًا من \"%2$s\"</item>
         <item quantity="other">تمت إزالة %1$d عنصر من \"%2$s\"</item>
     </plurals>
     <string name="core_syschat_renamed_folder">تمت إعادة تسمية المجلد</string>
@@ -1514,17 +1514,17 @@
     <plurals name="core_syschat_saved_outfit">
         <item quantity="zero">تم حفظ الزي \"%1$s\" (%2$d عنصر مرتبط)</item>
         <item quantity="one">تم حفظ الزي \"%1$s\" (عنصر مرتبط واحد: %2$d)</item>
-        <item quantity="two">تم حفظ الزي \"%1$s\" (%2$d عنصر مرتبط)</item>
+        <item quantity="two">تم حفظ الزي \"%1$s\" (عنصران مرتبطان: %2$d)</item>
         <item quantity="few">تم حفظ الزي \"%1$s\" (%2$d عناصر مرتبطة)</item>
-        <item quantity="many">تم حفظ الزي \"%1$s\" (%2$d عنصر مرتبط)</item>
+        <item quantity="many">تم حفظ الزي \"%1$s\" (%2$d عنصرًا مرتبطًا)</item>
         <item quantity="other">تم حفظ الزي \"%1$s\" (%2$d عنصر مرتبط)</item>
     </plurals>
     <plurals name="core_syschat_saved_outfit_with_notes">
         <item quantity="zero">تم حفظ الزي \"%1$s\" (%2$d عنصر مرتبط؛ %3$s)</item>
         <item quantity="one">تم حفظ الزي \"%1$s\" (عنصر مرتبط واحد: %2$d؛ %3$s)</item>
-        <item quantity="two">تم حفظ الزي \"%1$s\" (%2$d عنصر مرتبط؛ %3$s)</item>
+        <item quantity="two">تم حفظ الزي \"%1$s\" (عنصران مرتبطان: %2$d؛ %3$s)</item>
         <item quantity="few">تم حفظ الزي \"%1$s\" (%2$d عناصر مرتبطة؛ %3$s)</item>
-        <item quantity="many">تم حفظ الزي \"%1$s\" (%2$d عنصر مرتبط؛ %3$s)</item>
+        <item quantity="many">تم حفظ الزي \"%1$s\" (%2$d عنصرًا مرتبطًا؛ %3$s)</item>
         <item quantity="other">تم حفظ الزي \"%1$s\" (%2$d عنصر مرتبط؛ %3$s)</item>
     </plurals>
     <string name="core_syschat_saved_pick">تم حفظ الاختيار \"%1$s\"</string>
@@ -1553,15 +1553,15 @@
     <plurals name="core_syschat_skipped_broken_links_note">
         <item quantity="zero">تم تخطي %1$d رابط معطل في الزي.</item>
         <item quantity="one">تم تخطي رابط واحد معطل (%1$d) في الزي.</item>
-        <item quantity="two">تم تخطي %1$d رابط معطل في الزي.</item>
+        <item quantity="two">تم تخطي رابطين معطلين (%1$d) في الزي.</item>
         <item quantity="few">تم تخطي %1$d روابط معطلة في الزي.</item>
-        <item quantity="many">تم تخطي %1$d رابط معطل في الزي.</item>
+        <item quantity="many">تم تخطي %1$d رابطًا معطلًا في الزي.</item>
         <item quantity="other">تم تخطي %1$d رابط معطل في الزي.</item>
     </plurals>
     <plurals name="core_syschat_skipped_library_items_note">
         <item quantity="zero">تم تخطي %1$d عنصر مكتبة لا يمكن ربطه في زي.</item>
         <item quantity="one">تم تخطي عنصر مكتبة واحد (%1$d) لا يمكن ربطه في زي.</item>
-        <item quantity="two">تم تخطي %1$d عنصر مكتبة لا يمكن ربطه في زي.</item>
+        <item quantity="two">تم تخطي عنصري مكتبة (%1$d) لا يمكن ربطهما في زي.</item>
         <item quantity="few">تم تخطي %1$d عناصر مكتبة لا يمكن ربطها في زي.</item>
         <item quantity="many">تم تخطي %1$d عنصر مكتبة لا يمكن ربطه في زي.</item>
         <item quantity="other">تم تخطي %1$d عنصر مكتبة لا يمكن ربطه في زي.</item>
@@ -1573,7 +1573,7 @@
     <plurals name="core_syschat_took_off_wearable_layers">
         <item quantity="zero">تم خلع %1$d طبقة %2$s</item>
         <item quantity="one">تم خلع طبقة %2$s واحدة (%1$d)</item>
-        <item quantity="two">تم خلع %1$d طبقة %2$s</item>
+        <item quantity="two">تم خلع طبقتي %2$s (%1$d)</item>
         <item quantity="few">تم خلع %1$d طبقات %2$s</item>
         <item quantity="many">تم خلع %1$d طبقة %2$s</item>
         <item quantity="other">تم خلع %1$d طبقة %2$s</item>
@@ -1586,26 +1586,26 @@
     <plurals name="core_syschat_unresolved_attachments_skipped_note">
         <item quantity="zero">تم تخطي %1$d مرفق غير محلول</item>
         <item quantity="one">تم تخطي مرفق واحد غير محلول (%1$d)</item>
-        <item quantity="two">تم تخطي %1$d مرفق غير محلول</item>
+        <item quantity="two">تم تخطي مرفقين غير محلولين (%1$d)</item>
         <item quantity="few">تم تخطي %1$d مرفقات غير محلولة</item>
-        <item quantity="many">تم تخطي %1$d مرفق غير محلول</item>
+        <item quantity="many">تم تخطي %1$d مرفقًا غير محلول</item>
         <item quantity="other">تم تخطي %1$d مرفق غير محلول</item>
     </plurals>
     <plurals name="core_syschat_updated_bulk_content_perms">
         <item quantity="zero">تم تحديث أذونات المحتوى لـ %1$d عنصر عبر %2$s</item>
         <item quantity="one">تم تحديث أذونات المحتوى لعنصر واحد (%1$d) عبر %2$s</item>
-        <item quantity="two">تم تحديث أذونات المحتوى لـ %1$d عنصر عبر %2$s</item>
+        <item quantity="two">تم تحديث أذونات المحتوى لعنصرين (%1$d) عبر %2$s</item>
         <item quantity="few">تم تحديث أذونات المحتوى لـ %1$d عناصر عبر %2$s</item>
-        <item quantity="many">تم تحديث أذونات المحتوى لـ %1$d عنصر عبر %2$s</item>
+        <item quantity="many">تم تحديث أذونات المحتوى لـ %1$d عنصرًا عبر %2$s</item>
         <item quantity="other">تم تحديث أذونات المحتوى لـ %1$d عنصر عبر %2$s</item>
     </plurals>
     <string name="core_syschat_updated_estate_settings">تم تحديث إعدادات العقار عبر قدرة EstateChangeInfo</string>
     <plurals name="core_syschat_updated_group_ban_list">
         <item quantity="zero">تم تحديث قائمة حظر المجموعة (%1$d محظور)</item>
-        <item quantity="one">تم تحديث قائمة حظر المجموعة (%1$d محظور)</item>
-        <item quantity="two">تم تحديث قائمة حظر المجموعة (%1$d محظور)</item>
-        <item quantity="few">تم تحديث قائمة حظر المجموعة (%1$d محظور)</item>
-        <item quantity="many">تم تحديث قائمة حظر المجموعة (%1$d محظور)</item>
+        <item quantity="one">تم تحديث قائمة حظر المجموعة (محظور واحد: %1$d)</item>
+        <item quantity="two">تم تحديث قائمة حظر المجموعة (محظوران: %1$d)</item>
+        <item quantity="few">تم تحديث قائمة حظر المجموعة (%1$d محظورين)</item>
+        <item quantity="many">تم تحديث قائمة حظر المجموعة (%1$d محظورًا)</item>
         <item quantity="other">تم تحديث قائمة حظر المجموعة (%1$d محظور)</item>
     </plurals>
     <string name="core_syschat_updated_group_info">تم تحديث معلومات المجموعة</string>
@@ -1616,17 +1616,17 @@
     <plurals name="core_syschat_updated_outfit">
         <item quantity="zero">تم تحديث \"%1$s\" (%2$d عنصر مرتبط)</item>
         <item quantity="one">تم تحديث \"%1$s\" (عنصر مرتبط واحد: %2$d)</item>
-        <item quantity="two">تم تحديث \"%1$s\" (%2$d عنصر مرتبط)</item>
+        <item quantity="two">تم تحديث \"%1$s\" (عنصران مرتبطان: %2$d)</item>
         <item quantity="few">تم تحديث \"%1$s\" (%2$d عناصر مرتبطة)</item>
-        <item quantity="many">تم تحديث \"%1$s\" (%2$d عنصر مرتبط)</item>
+        <item quantity="many">تم تحديث \"%1$s\" (%2$d عنصرًا مرتبطًا)</item>
         <item quantity="other">تم تحديث \"%1$s\" (%2$d عنصر مرتبط)</item>
     </plurals>
     <plurals name="core_syschat_updated_outfit_with_notes">
         <item quantity="zero">تم تحديث \"%1$s\" (%2$d عنصر مرتبط؛ %3$s)</item>
         <item quantity="one">تم تحديث \"%1$s\" (عنصر مرتبط واحد: %2$d؛ %3$s)</item>
-        <item quantity="two">تم تحديث \"%1$s\" (%2$d عنصر مرتبط؛ %3$s)</item>
+        <item quantity="two">تم تحديث \"%1$s\" (عنصران مرتبطان: %2$d؛ %3$s)</item>
         <item quantity="few">تم تحديث \"%1$s\" (%2$d عناصر مرتبطة؛ %3$s)</item>
-        <item quantity="many">تم تحديث \"%1$s\" (%2$d عنصر مرتبط؛ %3$s)</item>
+        <item quantity="many">تم تحديث \"%1$s\" (%2$d عنصرًا مرتبطًا؛ %3$s)</item>
         <item quantity="other">تم تحديث \"%1$s\" (%2$d عنصر مرتبط؛ %3$s)</item>
     </plurals>
     <string name="core_syschat_updated_parcel_sale">تم تحديث بيع القطعة \"%1$s\" (%2$s)</string>
@@ -1638,9 +1638,9 @@
     <plurals name="core_syschat_wearing_folder_items">
         <item quantity="zero">جارٍ ارتداء %1$d عنصر من %2$s…</item>
         <item quantity="one">جارٍ ارتداء عنصر واحد (%1$d) من %2$s…</item>
-        <item quantity="two">جارٍ ارتداء %1$d عنصر من %2$s…</item>
+        <item quantity="two">جارٍ ارتداء عنصرين (%1$d) من %2$s…</item>
         <item quantity="few">جارٍ ارتداء %1$d عناصر من %2$s…</item>
-        <item quantity="many">جارٍ ارتداء %1$d عنصر من %2$s…</item>
+        <item quantity="many">جارٍ ارتداء %1$d عنصرًا من %2$s…</item>
         <item quantity="other">جارٍ ارتداء %1$d عنصر من %2$s…</item>
     </plurals>
     <string name="core_syschat_wearing_item_in_slot">جارٍ ارتداء %1$s (%2$s)</string>

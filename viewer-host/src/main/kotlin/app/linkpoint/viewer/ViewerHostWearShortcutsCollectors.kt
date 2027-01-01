@@ -6,6 +6,7 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.wear.WearCompanionPrivacyPolicy
 import app.linkpoint.viewer.wear.WearCompanionPublisher
 import app.linkpoint.viewer.wear.WearCompanionSnapshotMapper
+import app.linkpoint.viewer.wear.WearOpaqueImTokenStore
 import app.linkpoint.viewer.wear.WearPresencePublisher
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -94,9 +95,28 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
         session.state.collect { state ->
             if (state == ConnectionState.CONNECTED) {
                 val _ = WearPresencePublisher.ensureWatchConnectedOrProbe(app)
+            } else {
+                WearOpaqueImTokenStore.invalidateAll()
             }
         }
     }
+    scope.launch {
+        combine(session.state, wearPrivacyPolicyFlow) { state, policy ->
+            state == ConnectionState.CONNECTED && !policy.privacyShieldActive && policy.hideNames
+        }.distinctUntilChanged().collect { shouldHoldTokens ->
+            if (!shouldHoldTokens) {
+                WearOpaqueImTokenStore.invalidateAll()
+            }
+        }
+    }
+    val wearLocationContextFlow = combine(
+        session.region,
+        session.parcel,
+    ) { region, parcel ->
+        val regionName = region?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName
+        val parcelName = parcel?.name?.takeIf { it.isNotBlank() }
+        regionName to parcelName
+    }.distinctUntilChanged()
     scope.launch {
         WearPresencePublisher.watchConnected.flatMapLatest { connected ->
             if (!connected) {
@@ -108,7 +128,8 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                     session.chat,
                     session.unreadImCounts,
                     wearPrivacyPolicyFlow,
-                ) { state, chat, unreadCounts, privacyPolicy ->
+                    wearLocationContextFlow,
+                ) { state, chat, unreadCounts, privacyPolicy, (regionName, parcelName) ->
                     val privacyChanged = lastPrivacyPolicy != null && lastPrivacyPolicy != privacyPolicy
                     lastPrivacyPolicy = privacyPolicy
                     val snapshot = WearCompanionSnapshotMapper.mapUnreadIms(
@@ -117,6 +138,8 @@ internal fun ViewerHost.wireWearAndShortcutCollectors() {
                         unreadImCounts = unreadCounts,
                         knownNameLookup = { id -> session.knownName(id) },
                         privacyPolicy = privacyPolicy,
+                        regionName = regionName,
+                        parcelName = parcelName,
                     )
                     snapshot to privacyChanged
                 }
@@ -348,6 +371,8 @@ fun ViewerHost.registerWearCompanionSnapshotProviders() {
             unreadImCounts = session.unreadImCounts.value,
             knownNameLookup = { id -> session.knownName(id) },
             privacyPolicy = currentWearCompanionPrivacyPolicy(),
+            regionName = session.region.value?.name?.takeIf { it.isNotBlank() } ?: lastKnownRegionName,
+            parcelName = session.parcel.value?.name?.takeIf { it.isNotBlank() },
         )
     }
     WearCompanionPublisher.nearbyRadarProvider = { _ ->

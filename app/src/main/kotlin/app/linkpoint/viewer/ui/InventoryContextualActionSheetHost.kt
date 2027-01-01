@@ -915,9 +915,10 @@ internal fun InventoryContextualActionSheetHost(
                     activeSheetTarget = null
                     if (!host.session.rlva.canSetEnvironment()) {
                         outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
-                    } else {
-                        host.auroraWeather.useSharedEnvironment()
+                    } else if (host.auroraWeather.useSharedEnvironment()) {
                         outfitNotice = ctx.getString(R.string.social_info_notice_restored_env)
+                    } else {
+                        outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
                     }
                 },
                 onCallingCardViewProfile = { creatorId, displayName ->

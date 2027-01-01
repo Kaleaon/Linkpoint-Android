@@ -20,7 +20,6 @@
     <string name="alt_monitor_status_online">Online</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">Monitor de Alts</string>
-    <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Abrir Monitor de Alts</string>
     <string name="app_functions_error_cancelled">A execução da AppFunction foi cancelada.</string>
     <string name="app_functions_error_disabled">As AppFunctions no dispositivo estão desativadas na Central de Controle de Agentes do Linkpoint.</string>
@@ -4410,7 +4409,7 @@
     <string name="settings_parcel_admin_highlight_owner_label">Proprietário</string>
     <string name="settings_parcel_admin_highlight_selected">Destacar selecionados (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
-        <item quantity="one">%1$d proprietários</item>
+        <item quantity="one">%1$d proprietário</item>
         <item quantity="many">%1$d proprietários</item>
         <item quantity="other">%1$d proprietários</item>
     </plurals>
@@ -8704,12 +8703,12 @@
     <string name="world_parcel_highlight_banner_clear">Limpar</string>
     <string name="world_parcel_highlight_banner_clear_cd">Limpar destaque 3D de objetos do terreno</string>
     <plurals name="world_parcel_highlight_banner_default">
-        <item quantity="one">Destacando %1$d objetos do terreno</item>
+        <item quantity="one">Destacando %1$d objeto do terreno</item>
         <item quantity="many">Destacando %1$d objetos do terreno</item>
         <item quantity="other">Destacando %1$d objetos do terreno</item>
     </plurals>
     <plurals name="world_parcel_highlight_banner_label_objects">
-        <item quantity="one">Destacando %1$s · %2$d objetos</item>
+        <item quantity="one">Destacando %1$s · %2$d objeto</item>
         <item quantity="many">Destacando %1$s · %2$d objetos</item>
         <item quantity="other">Destacando %1$s · %2$d objetos</item>
     </plurals>

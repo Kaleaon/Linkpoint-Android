@@ -20,7 +20,6 @@
     <string name="alt_monitor_status_online">Online</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">Alt Monitor</string>
-    <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Open Alt Monitor</string>
     <string name="app_functions_error_cancelled">AppFunction execution was cancelled.</string>
     <string name="app_functions_error_disabled">On-device AppFunctions are disabled in Linkpoint\'s Agent Control Center.</string>

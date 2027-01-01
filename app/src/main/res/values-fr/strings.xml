@@ -20,7 +20,6 @@
     <string name="alt_monitor_status_online">En ligne</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">Moniteur d’alts</string>
-    <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Ouvrir le moniteur d’alts</string>
     <string name="app_functions_error_cancelled">L\'exécution d\'AppFunction a été annulée.</string>
     <string name="app_functions_error_disabled">Les AppFunctions sur l\'appareil sont désactivées dans le Centre de contrôle des agents de Linkpoint.</string>
@@ -4410,7 +4409,7 @@
     <string name="settings_parcel_admin_highlight_owner_label">Propriétaire</string>
     <string name="settings_parcel_admin_highlight_selected">Mettre en évidence (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
-        <item quantity="one">%1$d propriétaires</item>
+        <item quantity="one">%1$d propriétaire</item>
         <item quantity="many">%1$d propriétaires</item>
         <item quantity="other">%1$d propriétaires</item>
     </plurals>
@@ -8704,12 +8703,12 @@
     <string name="world_parcel_highlight_banner_clear">Effacer</string>
     <string name="world_parcel_highlight_banner_clear_cd">Effacer la surbrillance 3D des objets de parcelle</string>
     <plurals name="world_parcel_highlight_banner_default">
-        <item quantity="one">%1$d objets de parcelle en surbrillance</item>
+        <item quantity="one">%1$d objet de parcelle en surbrillance</item>
         <item quantity="many">%1$d objets de parcelle en surbrillance</item>
         <item quantity="other">%1$d objets de parcelle en surbrillance</item>
     </plurals>
     <plurals name="world_parcel_highlight_banner_label_objects">
-        <item quantity="one">Surbrillance : %1$s · %2$d objets</item>
+        <item quantity="one">Surbrillance : %1$s · %2$d objet</item>
         <item quantity="many">Surbrillance : %1$s · %2$d objets</item>
         <item quantity="other">Surbrillance : %1$s · %2$d objets</item>
     </plurals>

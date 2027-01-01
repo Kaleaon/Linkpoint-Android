@@ -20,7 +20,6 @@
     <string name="alt_monitor_status_online">オンライン</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">アルトモニター</string>
-    <string name="alt_monitor_topbar_badge">アルト · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">アルトモニターを開く</string>
     <string name="app_functions_error_cancelled">AppFunction の実行がキャンセルされました。</string>
     <string name="app_functions_error_disabled">デバイス上の AppFunctions は Linkpoint のエージェント制御センターで無効になっています。</string>

@@ -20,7 +20,6 @@
     <string name="alt_monitor_status_online">متصل</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">مراقب الحسابات البديلة</string>
-    <string name="alt_monitor_topbar_badge">البدائل · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">فتح مراقب الحسابات البديلة</string>
     <string name="app_functions_error_cancelled">تم إلغاء تنفيذ AppFunction.</string>
     <string name="app_functions_error_disabled">ميزة AppFunctions على الجهاز معطّلة في مركز تحكم الوكيل في Linkpoint.</string>
@@ -291,12 +290,12 @@
     </plurals>
     <string name="chat_ai_digest_open_slurl_cd">فتح رابط SLURL</string>
     <plurals name="chat_ai_digest_slurls_badge">
-        <item quantity="zero">%1$d SLURL</item>
-        <item quantity="one">%1$d SLURL</item>
-        <item quantity="two">%1$d SLURL</item>
-        <item quantity="few">%1$d SLURL</item>
-        <item quantity="many">%1$d SLURL</item>
-        <item quantity="other">%1$d SLURL</item>
+        <item quantity="zero">%1$d رابط SLURL</item>
+        <item quantity="one">رابط SLURL واحد (%1$d)</item>
+        <item quantity="two">رابطا SLURL (%1$d)</item>
+        <item quantity="few">%1$d روابط SLURL</item>
+        <item quantity="many">%1$d رابط SLURL</item>
+        <item quantity="other">%1$d رابط SLURL</item>
     </plurals>
     <string name="chat_ai_resident_fallback">مقيم</string>
     <string name="chat_ai_smart_reply_anytime">في أي وقت!</string>
@@ -343,8 +342,8 @@
     <string name="chat_conference_invite_from">بدعوة من %1$s</string>
     <plurals name="chat_conference_invite_sent">
         <item quantity="zero">تمت دعوة %1$d مشارك</item>
-        <item quantity="one">تمت دعوة %1$d مشارك</item>
-        <item quantity="two">تمت دعوة %1$d مشاركين</item>
+        <item quantity="one">تمت دعوة مشارك واحد (%1$d)</item>
+        <item quantity="two">تمت دعوة مشاركين اثنين (%1$d)</item>
         <item quantity="few">تمت دعوة %1$d مشاركين</item>
         <item quantity="many">تمت دعوة %1$d مشاركاً</item>
         <item quantity="other">تمت دعوة %1$d مشارك</item>
@@ -1903,7 +1902,7 @@
     <plurals name="inventory_clipboard_copied_many">
         <item quantity="zero">تم نسخ %1$d عنصرًا — افتح مجلدًا واختر لصق.</item>
         <item quantity="one">تم نسخ %1$d عنصر — افتح مجلدًا واختر لصق.</item>
-        <item quantity="two">تم نسخ %1$d عنصرانان — افتح مجلدًا واختر لصق.</item>
+        <item quantity="two">تم نسخ عنصرين (%1$d) — افتح مجلدًا واختر لصق.</item>
         <item quantity="few">تم نسخ %1$d عناصر — افتح مجلدًا واختر لصق.</item>
         <item quantity="many">تم نسخ %1$d عنصرًا — افتح مجلدًا واختر لصق.</item>
         <item quantity="other">تم نسخ %1$d عنصرًا — افتح مجلدًا واختر لصق.</item>
@@ -1911,7 +1910,7 @@
     <plurals name="inventory_clipboard_count">
         <item quantity="zero">%1$d عنصرًا</item>
         <item quantity="one">%1$d عنصر</item>
-        <item quantity="two">%1$d عنصرانان</item>
+        <item quantity="two">عنصران (%1$d)</item>
         <item quantity="few">%1$d عناصر</item>
         <item quantity="many">%1$d عنصرًا</item>
         <item quantity="other">%1$d عنصرًا</item>
@@ -1922,7 +1921,7 @@
     <plurals name="inventory_clipboard_pasted_link_many">
         <item quantity="zero">تم لصق روابط إلى %1$d عنصرًا في %2$s.</item>
         <item quantity="one">تم لصق روابط إلى %1$d عنصر في %2$s.</item>
-        <item quantity="two">تم لصق روابط إلى %1$d عنصرانان في %2$s.</item>
+        <item quantity="two">تم لصق روابط إلى عنصرين (%1$d) في %2$s.</item>
         <item quantity="few">تم لصق روابط إلى %1$d عناصر في %2$s.</item>
         <item quantity="many">تم لصق روابط إلى %1$d عنصرًا في %2$s.</item>
         <item quantity="other">تم لصق روابط إلى %1$d عنصرًا في %2$s.</item>
@@ -1938,7 +1937,7 @@
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="zero">تم لصق %1$d عنصرًا في %2$s.</item>
         <item quantity="one">تم لصق %1$d عنصر في %2$s.</item>
-        <item quantity="two">تم لصق %1$d عنصرانان في %2$s.</item>
+        <item quantity="two">تم لصق عنصرين (%1$d) في %2$s.</item>
         <item quantity="few">تم لصق %1$d عناصر في %2$s.</item>
         <item quantity="many">تم لصق %1$d عنصرًا في %2$s.</item>
         <item quantity="other">تم لصق %1$d عنصرًا في %2$s.</item>
@@ -2334,7 +2333,7 @@
     <plurals name="link_manager_picker_cap_notice">
         <item quantity="zero">يتم عرض أول %1$d من أصل %2$d عنصر مطابق. حسّن البحث لتضييق النتائج.</item>
         <item quantity="one">يتم عرض أول %1$d من أصل %2$d عنصر مطابق. حسّن البحث لتضييق النتائج.</item>
-        <item quantity="two">يتم عرض أول %1$d من أصل %2$d عنصرانان مطابقان. حسّن البحث لتضييق النتائج.</item>
+        <item quantity="two">يتم عرض أول %1$d من أصل عنصرين مطابقين (%2$d). حسّن البحث لتضييق النتائج.</item>
         <item quantity="few">يتم عرض أول %1$d من أصل %2$d عناصر مطابقة. حسّن البحث لتضييق النتائج.</item>
         <item quantity="many">يتم عرض أول %1$d من أصل %2$d عنصرًا مطابقًا. حسّن البحث لتضييق النتائج.</item>
         <item quantity="other">يتم عرض أول %1$d من أصل %2$d عنصر مطابق. حسّن البحث لتضييق النتائج.</item>
@@ -4950,12 +4949,12 @@
     <string name="settings_parcel_admin_highlight_owner_label">المالك</string>
     <string name="settings_parcel_admin_highlight_selected">تمييز المحدد (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
-        <item quantity="zero">%1$d ملاك</item>
-        <item quantity="one">%1$d ملاك</item>
-        <item quantity="two">%1$d ملاك</item>
+        <item quantity="zero">%1$d مالك</item>
+        <item quantity="one">مالك واحد (%1$d)</item>
+        <item quantity="two">مالكان (%1$d)</item>
         <item quantity="few">%1$d ملاك</item>
-        <item quantity="many">%1$d ملاك</item>
-        <item quantity="other">%1$d ملاك</item>
+        <item quantity="many">%1$d مالكًا</item>
+        <item quantity="other">%1$d مالك</item>
     </plurals>
     <string name="settings_parcel_admin_keep_editing">متابعة التعديل</string>
     <string name="settings_parcel_admin_keep_local_edits">الاحتفاظ بالتعديلات المحلية</string>
@@ -9955,20 +9954,20 @@
     <string name="world_parcel_highlight_banner_clear">مسح</string>
     <string name="world_parcel_highlight_banner_clear_cd">مسح تمييز كائنات القطعة ثلاثي الأبعاد</string>
     <plurals name="world_parcel_highlight_banner_default">
-        <item quantity="zero">تمييز %1$d من كائنات القطعة</item>
-        <item quantity="one">تمييز %1$d من كائنات القطعة</item>
-        <item quantity="two">تمييز %1$d من كائنات القطعة</item>
-        <item quantity="few">تمييز %1$d من كائنات القطعة</item>
-        <item quantity="many">تمييز %1$d من كائنات القطعة</item>
-        <item quantity="other">تمييز %1$d من كائنات القطعة</item>
+        <item quantity="zero">تمييز %1$d كائن من القطعة</item>
+        <item quantity="one">تمييز كائن واحد (%1$d) من القطعة</item>
+        <item quantity="two">تمييز كائنين (%1$d) من القطعة</item>
+        <item quantity="few">تمييز %1$d كائنات من القطعة</item>
+        <item quantity="many">تمييز %1$d كائنًا من القطعة</item>
+        <item quantity="other">تمييز %1$d كائن من القطعة</item>
     </plurals>
     <plurals name="world_parcel_highlight_banner_label_objects">
-        <item quantity="zero">تمييز %1$s · %2$d كائنات</item>
-        <item quantity="one">تمييز %1$s · %2$d كائنات</item>
-        <item quantity="two">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="zero">تمييز %1$s · %2$d كائن</item>
+        <item quantity="one">تمييز %1$s · كائن واحد (%2$d)</item>
+        <item quantity="two">تمييز %1$s · كائنان (%2$d)</item>
         <item quantity="few">تمييز %1$s · %2$d كائنات</item>
-        <item quantity="many">تمييز %1$s · %2$d كائنات</item>
-        <item quantity="other">تمييز %1$s · %2$d كائنات</item>
+        <item quantity="many">تمييز %1$s · %2$d كائنًا</item>
+        <item quantity="other">تمييز %1$s · %2$d كائن</item>
     </plurals>
     <string name="world_parcel_highlight_banner_label_only">تمييز %1$s</string>
     <plurals name="world_parcel_highlight_banner_label_prims">

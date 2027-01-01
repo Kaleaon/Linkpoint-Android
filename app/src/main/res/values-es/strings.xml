@@ -20,7 +20,6 @@
     <string name="alt_monitor_status_online">En línea</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">Monitor de alts</string>
-    <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Abrir monitor de alts</string>
     <string name="app_functions_error_cancelled">Se canceló la ejecución de AppFunction.</string>
     <string name="app_functions_error_disabled">Las AppFunctions en el dispositivo están desactivadas en el Centro de control de agentes de Linkpoint.</string>
@@ -4410,7 +4409,7 @@
     <string name="settings_parcel_admin_highlight_owner_label">Propietario</string>
     <string name="settings_parcel_admin_highlight_selected">Resaltar seleccionados (%1$d)</string>
     <plurals name="settings_parcel_admin_highlight_selected_label">
-        <item quantity="one">%1$d propietarios</item>
+        <item quantity="one">%1$d propietario</item>
         <item quantity="many">%1$d propietarios</item>
         <item quantity="other">%1$d propietarios</item>
     </plurals>
@@ -8704,12 +8703,12 @@
     <string name="world_parcel_highlight_banner_clear">Borrar</string>
     <string name="world_parcel_highlight_banner_clear_cd">Borrar resaltado 3D de objetos de parcela</string>
     <plurals name="world_parcel_highlight_banner_default">
-        <item quantity="one">Resaltando %1$d objetos de la parcela</item>
+        <item quantity="one">Resaltando %1$d objeto de la parcela</item>
         <item quantity="many">Resaltando %1$d objetos de la parcela</item>
         <item quantity="other">Resaltando %1$d objetos de la parcela</item>
     </plurals>
     <plurals name="world_parcel_highlight_banner_label_objects">
-        <item quantity="one">Resaltando %1$s · %2$d objetos</item>
+        <item quantity="one">Resaltando %1$s · %2$d objeto</item>
         <item quantity="many">Resaltando %1$s · %2$d objetos</item>
         <item quantity="other">Resaltando %1$s · %2$d objetos</item>
     </plurals>

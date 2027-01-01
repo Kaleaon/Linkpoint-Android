@@ -133,7 +133,11 @@ internal object GlesEnvironmentShaders {
                 uniform sampler2D uMoonTexture;
                 uniform float uSunBlend;
                 uniform float uUseSunTexture;
+                uniform float uUseSunTextureNext;
                 uniform float uUseMoonTexture;
+                uniform float uSunFlipY;
+                uniform float uSunNextFlipY;
+                uniform float uMoonFlipY;
                 uniform sampler2D uRainbowTexture;
                 uniform sampler2D uHaloTexture;
                 uniform float uMoistureLevel;
@@ -141,6 +145,8 @@ internal object GlesEnvironmentShaders {
                 uniform float uIceLevel;
                 uniform float uUseRainbowTexture;
                 uniform float uUseHaloTexture;
+                uniform float uRainbowFlipY;
+                uniform float uHaloFlipY;
                 uniform float uStarIntensity;
                 uniform ${d.highp} float uTime;
                 uniform float uAuroraStrength;
@@ -206,12 +212,18 @@ internal object GlesEnvironmentShaders {
                         vec2 sunUV = discUV(d, sunDir, sunHalf * sunHoriz, sunHalf * sunVert);
                         float sunMask = step(0.0, sunUV.x) * step(sunUV.x, 1.0) * step(0.0, sunUV.y) * step(sunUV.y, 1.0);
                         if (sunMask > 0.0) {
-                            vec4 sunTex = ${d.texFn}(uSunTexture, sunUV);
-                            if (uSunBlend > 0.001) {
-                                sunTex = mix(sunTex, ${d.texFn}(uSunTextureNext, sunUV), uSunBlend);
-                            }
+                            vec2 sunSampleUV = vec2(sunUV.x, mix(sunUV.y, 1.0 - sunUV.y, uSunFlipY));
+                            vec4 sunTex = ${d.texFn}(uSunTexture, sunSampleUV);
                             if (uUseSunTexture > 1.5) {
                                 sunTex.rgb = srgbToLinear(sunTex.rgb);
+                            }
+                            if (uSunBlend > 0.001) {
+                                vec2 sunNextSampleUV = vec2(sunUV.x, mix(sunUV.y, 1.0 - sunUV.y, uSunNextFlipY));
+                                vec4 sunTexNext = ${d.texFn}(uSunTextureNext, sunNextSampleUV);
+                                if (uUseSunTextureNext > 1.5) {
+                                    sunTexNext.rgb = srgbToLinear(sunTexNext.rgb);
+                                }
+                                sunTex = mix(sunTex, sunTexNext, uSunBlend);
                             }
                             col += sunTex.rgb * sunTex.a * sunMask;
                         }
@@ -225,7 +237,8 @@ internal object GlesEnvironmentShaders {
                         if (moonMask > 0.0) {
                             float fade = 1.0;
                             if (moonDir.z > 0.0) fade = clamp(moonDir.z * moonDir.z * 4.0, 0.0, 1.0);
-                            vec4 moonTex = ${d.texFn}(uMoonTexture, moonUV);
+                            vec2 moonSampleUV = vec2(moonUV.x, mix(moonUV.y, 1.0 - moonUV.y, uMoonFlipY));
+                            vec4 moonTex = ${d.texFn}(uMoonTexture, moonSampleUV);
                             if (uUseMoonTexture > 1.5) {
                                 moonTex.rgb = srgbToLinear(moonTex.rgb);
                             }
@@ -238,6 +251,7 @@ internal object GlesEnvironmentShaders {
                             float rd = clamp(-0.575 - opticD, 0.0, 1.0);
                             float interior = max(0.0, rd - 0.25) * 4.2857;
                             float rcoord = clamp(rd, 0.0, 0.25) + interior;
+                            rcoord = mix(rcoord, 1.0 - rcoord, uRainbowFlipY);
                             float rad = (uDropletRadius - 5.0) / 1024.0;
                             vec3 rainbowTex = ${d.texFn}(uRainbowTexture, $rainbowUvExpr).rgb;
                             if (uUseRainbowTexture > 1.5) {
@@ -248,6 +262,7 @@ internal object GlesEnvironmentShaders {
                         if (uUseHaloTexture > 0.5) {
                             float hd = clamp(opticD, 0.1, 1.0);
                             float hv = sqrt(clamp(1.0 - hd * hd, 0.0, 1.0));
+                            hv = mix(hv, 1.0 - hv, uHaloFlipY);
                             vec3 haloTex = ${d.texFn}(uHaloTexture, vec2(0.0, hv)).rgb;
                             if (uUseHaloTexture > 1.5) {
                                 haloTex = srgbToLinear(haloTex);
@@ -269,11 +284,13 @@ internal object GlesEnvironmentShaders {
                 indentBlock(
                     """
                     vec4 cloudNoise(${d.highp} vec2 uv) {
-                        vec4 a = ${d.texFn}(uCloudNoise, uv);
+                        ${d.highp} vec2 uvA = vec2(uv.x, mix(uv.y, 1.0 - uv.y, uCloudNoiseFlipY));
+                        vec4 a = ${d.texFn}(uCloudNoise, uvA);
                         if (uBlendFactor <= 0.001) {
                             return a;
                         }
-                        vec4 b = ${d.texFn}(uCloudNoiseNext, uv);
+                        ${d.highp} vec2 uvB = vec2(uv.x, mix(uv.y, 1.0 - uv.y, uCloudNoiseNextFlipY));
+                        vec4 b = ${d.texFn}(uCloudNoiseNext, uvB);
                         return mix(a, b, uBlendFactor);
                     }
                     """,
@@ -284,11 +301,13 @@ internal object GlesEnvironmentShaders {
                     """
                     vec4 cloudNoise(${d.highp} vec2 uv) {
                         ${d.highp} vec2 wuv = fract(uv);
-                        vec4 a = ${d.texFn}(uCloudNoise, wuv);
+                        ${d.highp} vec2 uvA = vec2(wuv.x, mix(wuv.y, 1.0 - wuv.y, uCloudNoiseFlipY));
+                        vec4 a = ${d.texFn}(uCloudNoise, uvA);
                         if (uBlendFactor <= 0.001) {
                             return a;
                         }
-                        vec4 b = ${d.texFn}(uCloudNoiseNext, wuv);
+                        ${d.highp} vec2 uvB = vec2(wuv.x, mix(wuv.y, 1.0 - wuv.y, uCloudNoiseNextFlipY));
+                        vec4 b = ${d.texFn}(uCloudNoiseNext, uvB);
                         return mix(a, b, uBlendFactor);
                     }
                     """,
@@ -395,6 +414,8 @@ internal object GlesEnvironmentShaders {
                 uniform float uCloudScale;
                 uniform float uCloudVariance;
                 uniform float uBlendFactor;
+                uniform float uCloudNoiseFlipY;
+                uniform float uCloudNoiseNextFlipY;
                 uniform sampler2D uCloudNoise;
                 uniform sampler2D uCloudNoiseNext;
                 $cloudLinearDecl

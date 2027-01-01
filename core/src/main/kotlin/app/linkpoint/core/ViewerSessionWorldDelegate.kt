@@ -131,7 +131,7 @@ internal class ViewerSessionWorldDelegate(
     override fun clearRegionDebugConsole() = with(session) { clearRegionDebugConsoleImpl() }
     override fun trimNavigationCaches(tier: MemoryTrimTier) = with(session) { trimNavigationCachesImpl(tier) }
     override fun setFixedEnvironment(sky: Sky, water: Water, sourceAssetId: UUID?) = with(session) { setFixedEnvironmentImpl(sky, water, sourceAssetId) }
-    override fun clearFixedEnvironment() = with(session) { clearFixedEnvironmentImpl() }
+    override fun clearFixedEnvironment(): Boolean = with(session) { clearFixedEnvironmentImpl() }
     override suspend fun switchToActiveCallResult(): app.linkpoint.core.voice.VoiceActionResult = with(session) { switchToActiveCallResultImpl() }
     override suspend fun switchToActiveCall(): Boolean = with(session) { switchToActiveCallResult().isSuccess }
     override suspend fun connect(result: LoginResult, grid: Grid?, isAutoReconnect: Boolean) = with(session) { connectImpl(result, grid, isAutoReconnect) }
@@ -379,7 +379,7 @@ internal class ViewerSessionWorldDelegate(
         dayCycleOverride: Map<String, Any?>?,
         dayOffset: Double,
         trackAltitudes: List<Double>,
-    ) = with(session) { applyEnvironmentToGridImpl(sky, water, parcelLocalId, dayLength, dayCycleOverride, dayOffset, trackAltitudes) }
+    ): Boolean = with(session) { applyEnvironmentToGridImpl(sky, water, parcelLocalId, dayLength, dayCycleOverride, dayOffset, trackAltitudes) }
     override suspend fun applySettingsAssetLocally(assetId: UUID): ParsedEnvironmentSettings? = with(session) { applySettingsAssetLocallyImpl(assetId) }
     override suspend fun applySettingsAssetToGrid(
         assetId: UUID,
@@ -516,12 +516,29 @@ internal class ViewerSessionWorldDelegate(
     ): Result<Unit> = with(session) { pathfindingHandler.updateLinksetProperties(objectId, useType, walkability) }
     override suspend fun updateTerrainWalkability(walkability: PathfindingWalkability): Result<Unit> = with(session) { pathfindingHandler.updateTerrainWalkability(walkability) }
     override fun resetPathfindingState() = with(session) { pathfindingHandler.reset() }
+    override suspend fun preflightLandPurchase(
+        billableArea: Int,
+        currencyBuy: Int,
+        language: String,
+        grid: app.linkpoint.core.login.Grid?,
+    ): LandPreflightState = with(session) { preflightLandPurchaseImpl(billableArea, currencyBuy, language, grid) }
     override fun buyCurrentParcel(
         buyForGroup: Boolean,
         groupId: UUID?,
         covenantLoaded: Boolean,
         covenantAccepted: Boolean,
-    ): ParcelPurchaseSubmissionResult = with(session) { buyCurrentParcelImpl(buyForGroup, groupId, covenantLoaded, covenantAccepted) }
+        preflightState: LandPreflightState,
+        tierIncreaseAccepted: Boolean,
+    ): ParcelPurchaseSubmissionResult = with(session) {
+        buyCurrentParcelImpl(
+            buyForGroup = buyForGroup,
+            groupId = groupId,
+            covenantLoaded = covenantLoaded,
+            covenantAccepted = covenantAccepted,
+            preflightState = preflightState,
+            tierIncreaseAccepted = tierIncreaseAccepted,
+        )
+    }
     override fun buyParcelPass(): ParcelPurchaseSubmissionResult = with(session) { buyParcelPassImpl() }
     override fun reclaimCurrentParcel() = with(session) { reclaimCurrentParcelImpl() }
     override fun abandonCurrentParcel(): Boolean = with(session) { abandonCurrentParcelImpl() }
