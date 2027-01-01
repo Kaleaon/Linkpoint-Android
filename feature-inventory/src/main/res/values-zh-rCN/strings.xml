@@ -100,6 +100,7 @@
     <string name="commerce_inv_pan_up_cd">向上平移</string>
     <string name="commerce_inv_reset_view_cd">重置视图</string>
     <string name="commerce_inv_reset_zoom_pan_cd">重置缩放和平移</string>
+    <string name="commerce_inv_texture_aspect_original">原始</string>
     <string name="commerce_inv_texture_buffer_empty">纹理图像缓冲区为空。</string>
     <string name="commerce_inv_texture_download_failed">无法从区域下载或解码纹理。</string>
     <string name="commerce_inv_texture_export_encode_failed">无法编码纹理图像。</string>
@@ -111,6 +112,7 @@
     <string name="commerce_inv_texture_load_failed">加载纹理预览失败。</string>
     <string name="commerce_inv_texture_no_asset_uuid">此纹理物品没有资产 UUID。</string>
     <string name="commerce_inv_texture_preview_cd">%1$s 的纹理预览</string>
+    <string name="commerce_inv_texture_refresh">刷新</string>
     <string name="commerce_inv_texture_save_as_png">另存为 PNG</string>
     <string name="commerce_inv_texture_save_as_tga">另存为 TGA</string>
     <string name="commerce_inv_texture_save_requires_full_perms">保存需要完整权限（复制 · 修改 · 转移）。</string>
