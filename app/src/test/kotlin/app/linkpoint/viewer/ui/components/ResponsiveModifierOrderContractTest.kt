@@ -704,6 +704,102 @@ class ResponsiveModifierOrderContractTest {
     }
 
     @Test
+    fun resolveThemedDialogMaxHeightClampsLandscapeTabletsAndFoldablePanesWhilePreservingTallCeiling() {
+        // 1024x768 landscape tablet: clamps both default 680.dp and ViewportColorLoupeDialog 760.dp to 652.8.dp (85%).
+        val tablet768Default = resolveThemedDialogMaxHeight(
+            windowHeightDp = 768.dp,
+            dialogMaxHeight = ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP,
+        )
+        assertEquals(652.8f, tablet768Default.value, 0.01f)
+        val tablet768Loupe = resolveThemedDialogMaxHeight(
+            windowHeightDp = 768.dp,
+            dialogMaxHeight = 760.dp,
+        )
+        assertEquals(652.8f, tablet768Loupe.value, 0.01f)
+
+        // 1280x720 landscape tablet -> 612.dp; 1024x600 compact landscape tablet -> 510.dp.
+        val tablet720 = resolveThemedDialogMaxHeight(
+            windowHeightDp = 720.dp,
+            dialogMaxHeight = ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP,
+        )
+        assertEquals(612.0f, tablet720.value, 0.01f)
+        val tablet600 = resolveThemedDialogMaxHeight(
+            windowHeightDp = 600.dp,
+            dialogMaxHeight = ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP,
+        )
+        assertEquals(510.0f, tablet600.value, 0.01f)
+
+        // Tall 840x1280 portrait tablet preserves nominal 680.dp and explicit 760.dp ceilings.
+        assertEquals(
+            680.dp,
+            resolveThemedDialogMaxHeight(
+                windowHeightDp = 1280.dp,
+                dialogMaxHeight = ADAPTIVE_DIALOG_STANDARD_MAX_HEIGHT_DP,
+            ),
+        )
+        assertEquals(
+            760.dp,
+            resolveThemedDialogMaxHeight(
+                windowHeightDp = 1280.dp,
+                dialogMaxHeight = 760.dp,
+            ),
+        )
+
+        // Separating foldable safePaneHeightDp = 420.dp clamps to 357.dp (85%) instead of 420.dp.
+        val foldableTabletop = resolveThemedDialogMaxHeight(
+            windowHeightDp = 880.dp,
+            dialogMaxHeight = 420.dp,
+            safePaneHeightDp = 420.dp,
+        )
+        assertEquals(357.0f, foldableTabletop.value, 0.01f)
+
+        // Unspecified dialogMaxHeight falls back to fractional available height; invalid available height keeps dialogMaxHeight.
+        val unspecifiedCap = resolveThemedDialogMaxHeight(
+            windowHeightDp = 768.dp,
+            dialogMaxHeight = Dp.Unspecified,
+        )
+        assertEquals(652.8f, unspecifiedCap.value, 0.01f)
+        assertEquals(
+            680.dp,
+            resolveThemedDialogMaxHeight(
+                windowHeightDp = Dp.Unspecified,
+                dialogMaxHeight = 680.dp,
+            ),
+        )
+        assertEquals(
+            680.dp,
+            resolveThemedDialogMaxHeight(
+                windowHeightDp = 0.dp,
+                dialogMaxHeight = 680.dp,
+            ),
+        )
+        assertEquals(
+            680.dp,
+            resolveThemedDialogMaxHeight(
+                windowHeightDp = (-100).dp,
+                dialogMaxHeight = 680.dp,
+            ),
+        )
+        // Out-of-range heightFraction is coerced to 0f..1f.
+        assertEquals(
+            680.dp,
+            resolveThemedDialogMaxHeight(
+                windowHeightDp = 768.dp,
+                dialogMaxHeight = 680.dp,
+                heightFraction = 1.5f,
+            ),
+        )
+        assertEquals(
+            0.dp,
+            resolveThemedDialogMaxHeight(
+                windowHeightDp = 768.dp,
+                dialogMaxHeight = 680.dp,
+                heightFraction = -0.2f,
+            ),
+        )
+    }
+
+    @Test
     fun resolveThemedDialogBaseMaxWidthClampsStandardDialogsAndRespectsOptOuts() {
         val pressMeasure = 520.dp
         val standardSpec = resolveAdaptiveDialogSpec(

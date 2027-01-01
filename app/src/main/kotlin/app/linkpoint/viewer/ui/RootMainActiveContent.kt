@@ -78,6 +78,7 @@ internal fun RootMainActiveContent(
     onDismissDesktopMoreModal: () -> Unit,
     onReturnFocusToViewport: () -> Unit,
     onSelectSplitPaneTab: (SplitCockpitPane) -> Unit,
+    onOpenDockedPane: (SplitCockpitPane) -> Unit,
     onSetSplitCockpitEnabled: (Boolean) -> Unit,
     onSetDestination: (NavDestination) -> Unit,
     onSetReturnDestination: (NavDestination?) -> Unit,
@@ -289,6 +290,7 @@ internal fun RootMainActiveContent(
                             focusRequestNonce = splitCockpitFocusNonce,
                             onReturnFocusToViewport = onReturnFocusToViewport,
                             onSelectSplitPaneTab = onSelectSplitPaneTab,
+                            onOpenDockedPane = onOpenDockedPane,
                             onCollapseSplitCockpit = { onSetSplitCockpitEnabled(false) },
                             onNavigateToDestination = onSetDestination,
                             onNavigateToMoreSubscreen = { moreKey ->
@@ -314,6 +316,7 @@ internal fun RootMainActiveContent(
                         val currentPocketModeEnabledState = rememberUpdatedState(pocketModeEnabled)
                         val currentReturnDestinationState = rememberUpdatedState(returnDestination)
                         val currentToggleZenState = rememberUpdatedState(toggleZen)
+                        val currentOpenDockedPaneState = rememberUpdatedState(onOpenDockedPane)
                         val currentWorldViewportState = rememberUpdatedState(worldViewport)
                         val currentVisibleNavDestinationsState = rememberUpdatedState(activeVisibleNavDestinations)
                         val currentWorldViewportExitDestinationState = rememberUpdatedState(
@@ -336,6 +339,7 @@ internal fun RootMainActiveContent(
                                     returnDestination = currentReturnDestinationState.value,
                                     toggleZen = currentToggleZenState.value,
                                     onExpandSplitCockpit = { onSetSplitCockpitEnabled(true) },
+                                    onOpenDockedPane = currentOpenDockedPaneState.value,
                                     onSelectDestination = currentHandleSelectDestinationState.value,
                                     onReturnToDestination = { target ->
                                         currentHandleSelectDestinationState.value(target)
