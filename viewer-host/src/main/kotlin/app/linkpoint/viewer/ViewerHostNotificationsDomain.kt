@@ -856,6 +856,7 @@ internal class ViewerHostNotificationsDomainImpl(
             canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
             canShowNearby = canShowNearby.value,
             canOpenInventory = !rlvaEnabled.value || session.rlva.canOpenInventory(),
+            canReceiveChat = !rlvaEnabled.value || session.rlva.canReceiveChat(),
         )
     }
 

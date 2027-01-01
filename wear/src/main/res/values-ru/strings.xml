@@ -68,6 +68,13 @@
     <string name="wear_complication_offline_cd">Linkpoint не в сети</string>
     <string name="wear_complication_offline_long">Linkpoint не в сети</string>
     <string name="wear_complication_offline_short">Выкл</string>
+    <string name="wear_emote_clap">Хлопать</string>
+    <string name="wear_emote_dance">Танцевать</string>
+    <string name="wear_emote_laugh">Смеяться</string>
+    <string name="wear_emote_wave">Помахать</string>
+    <string name="wear_emotes_kind_gesture">Жест</string>
+    <string name="wear_emotes_no_gestures">Жесты не загружены</string>
+    <string name="wear_emotes_title">Эмоции</string>
     <plurals name="wear_friends_count">
         <item quantity="one">%1$d друг</item>
         <item quantity="few">%1$d друга</item>
@@ -83,13 +90,37 @@
     <string name="wear_im_reply_dictate">Надиктовать ответ</string>
     <string name="wear_im_reply_prompt">Ответить %1$s</string>
     <string name="wear_im_title">Непрочитанные IM</string>
+    <string name="wear_local_chat_dictate">Диктовать</string>
+    <string name="wear_local_chat_dictate_prompt_say">Сказать в локальном чате</string>
+    <string name="wear_local_chat_dictate_prompt_whisper">Прошептать в локальном чате</string>
+    <string name="wear_local_chat_empty">Нет недавних сообщений</string>
+    <string name="wear_local_chat_mode_say">Режим: Сказать</string>
+    <string name="wear_local_chat_mode_whisper">Режим: Шёпот</string>
+    <string name="wear_local_chat_quick_great_set">Отличный сет!</string>
+    <string name="wear_local_chat_quick_hi">Всем привет!</string>
+    <string name="wear_local_chat_title">Локальный чат</string>
+    <string name="wear_local_chat_whisper_badge">Шёпот</string>
     <string name="wear_nav_camera">Камера</string>
+    <string name="wear_nav_emotes">Эмоции</string>
+    <plurals name="wear_nav_emotes_count_summary">
+        <item quantity="one">%1$d жест</item>
+        <item quantity="few">%1$d жеста</item>
+        <item quantity="many">%1$d жестов</item>
+        <item quantity="other">%1$d жеста</item>
+    </plurals>
     <string name="wear_nav_im_reply">IM</string>
     <plurals name="wear_nav_im_unread_summary">
         <item quantity="one">Непрочитано: %1$d</item>
         <item quantity="few">Непрочитано: %1$d</item>
         <item quantity="many">Непрочитано: %1$d</item>
         <item quantity="other">Непрочитано: %1$d</item>
+    </plurals>
+    <string name="wear_nav_local_chat">Локальный чат</string>
+    <plurals name="wear_nav_local_chat_count_summary">
+        <item quantity="one">%1$d сообщение</item>
+        <item quantity="few">%1$d сообщения</item>
+        <item quantity="many">%1$d сообщений</item>
+        <item quantity="other">%1$d сообщения</item>
     </plurals>
     <string name="wear_nav_offers">Предложения</string>
     <plurals name="wear_nav_offers_count_summary">
@@ -119,6 +150,12 @@
         <item quantity="many">Доступно: %1$d</item>
         <item quantity="other">Доступно: %1$d</item>
     </plurals>
+    <string name="wear_off_wrist_away_no_sensor_hint">Нет датчика снятия</string>
+    <string name="wear_off_wrist_away_off">Авто-отсутствие · Выкл.</string>
+    <string name="wear_off_wrist_away_on">Авто-отсутствие · При снятии</string>
+    <string name="wear_off_wrist_away_tap_to_disable">Нажмите, чтобы отключить</string>
+    <string name="wear_off_wrist_away_tap_to_enable">Отсутствие при снятии часов</string>
+    <string name="wear_off_wrist_away_unavailable">Авто-отсутствие недоступно</string>
     <string name="wear_offer_accept_cd">Принять «%1$s» от %2$s</string>
     <string name="wear_offer_confirm_group_fee_body">Вступить в %1$s за L$%2$d?</string>
     <string name="wear_offer_confirm_group_fee_title">Вступить в платную группу?</string>

@@ -63,6 +63,13 @@
     <string name="wear_complication_offline_cd">Linkpoint desconectado</string>
     <string name="wear_complication_offline_long">Linkpoint desconectado</string>
     <string name="wear_complication_offline_short">Off</string>
+    <string name="wear_emote_clap">Aplaudir</string>
+    <string name="wear_emote_dance">Dançar</string>
+    <string name="wear_emote_laugh">Rir</string>
+    <string name="wear_emote_wave">Acenar</string>
+    <string name="wear_emotes_kind_gesture">Gesto</string>
+    <string name="wear_emotes_no_gestures">Nenhum gesto carregado</string>
+    <string name="wear_emotes_title">Expressões</string>
     <plurals name="wear_friends_count">
         <item quantity="one">%1$d amigo</item>
         <item quantity="many">%1$d amigos</item>
@@ -77,12 +84,34 @@
     <string name="wear_im_reply_dictate">Ditar resposta</string>
     <string name="wear_im_reply_prompt">Responder a %1$s</string>
     <string name="wear_im_title">IMs não lidas</string>
+    <string name="wear_local_chat_dictate">Ditar</string>
+    <string name="wear_local_chat_dictate_prompt_say">Falar no chat local</string>
+    <string name="wear_local_chat_dictate_prompt_whisper">Sussurrar no chat local</string>
+    <string name="wear_local_chat_empty">Sem chat local recente</string>
+    <string name="wear_local_chat_mode_say">Modo: Falar</string>
+    <string name="wear_local_chat_mode_whisper">Modo: Sussurrar</string>
+    <string name="wear_local_chat_quick_great_set">Ótimo set!</string>
+    <string name="wear_local_chat_quick_hi">Oi, pessoal!</string>
+    <string name="wear_local_chat_title">Chat local</string>
+    <string name="wear_local_chat_whisper_badge">Sussurro</string>
     <string name="wear_nav_camera">Câmera</string>
+    <string name="wear_nav_emotes">Expressões</string>
+    <plurals name="wear_nav_emotes_count_summary">
+        <item quantity="one">%1$d gesto</item>
+        <item quantity="many">%1$d gestos</item>
+        <item quantity="other">%1$d gestos</item>
+    </plurals>
     <string name="wear_nav_im_reply">IMs</string>
     <plurals name="wear_nav_im_unread_summary">
         <item quantity="one">%1$d não lidas</item>
         <item quantity="many">%1$d não lidas</item>
         <item quantity="other">%1$d não lidas</item>
+    </plurals>
+    <string name="wear_nav_local_chat">Chat local</string>
+    <plurals name="wear_nav_local_chat_count_summary">
+        <item quantity="one">%1$d mensagem</item>
+        <item quantity="many">%1$d mensagens</item>
+        <item quantity="other">%1$d mensagens</item>
     </plurals>
     <string name="wear_nav_offers">Ofertas</string>
     <plurals name="wear_nav_offers_count_summary">
@@ -108,6 +137,12 @@
         <item quantity="many">%1$d disponíveis</item>
         <item quantity="other">%1$d disponíveis</item>
     </plurals>
+    <string name="wear_off_wrist_away_no_sensor_hint">Sem sensor de pulso</string>
+    <string name="wear_off_wrist_away_off">Ausente auto · Desligado</string>
+    <string name="wear_off_wrist_away_on">Ausente auto · Ao tirar</string>
+    <string name="wear_off_wrist_away_tap_to_disable">Toque para desativar</string>
+    <string name="wear_off_wrist_away_tap_to_enable">Ausente ao tirar o relógio</string>
+    <string name="wear_off_wrist_away_unavailable">Ausente auto indisponível</string>
     <string name="wear_offer_accept_cd">Aceitar %1$s de %2$s</string>
     <string name="wear_offer_confirm_group_fee_body">Entrar em %1$s por L$%2$d?</string>
     <string name="wear_offer_confirm_group_fee_title">Entrar no grupo pago?</string>

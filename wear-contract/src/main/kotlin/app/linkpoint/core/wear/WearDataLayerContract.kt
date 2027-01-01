@@ -26,6 +26,8 @@ object WearDataLayerPaths {
     const val CAMERA_STATUS_DATA_PATH = "/linkpoint/camera/status"
     const val OFFERS_PENDING_DATA_PATH = "/linkpoint/offers/pending"
     const val OUTFITS_SAVED_DATA_PATH = "/linkpoint/outfits/saved"
+    const val LOCAL_CHAT_DATA_PATH = "/linkpoint/chat/local"
+    const val GESTURES_ACTIVE_DATA_PATH = "/linkpoint/gestures/active"
 
     const val COMMAND_PATH_PREFIX = "/linkpoint/command/"
     const val CMD_TOGGLE_VOICE_MUTE = "${COMMAND_PATH_PREFIX}toggle_voice_mute"
@@ -40,6 +42,8 @@ object WearDataLayerPaths {
     const val CMD_TRIGGER_HUD_MACRO = "${COMMAND_PATH_PREFIX}trigger_hud_macro"
     const val CMD_RESPOND_TO_OFFER = "${COMMAND_PATH_PREFIX}respond_to_offer"
     const val CMD_WEAR_SAVED_OUTFIT = "${COMMAND_PATH_PREFIX}wear_saved_outfit"
+    const val CMD_SEND_LOCAL_CHAT = "${COMMAND_PATH_PREFIX}send_local_chat"
+    const val CMD_TRIGGER_GESTURE = "${COMMAND_PATH_PREFIX}trigger_gesture"
 }
 
 /**
@@ -66,6 +70,11 @@ object WearSyncBounds {
     const val MAX_OFFER_MESSAGE_CHARS = 120
     const val MAX_SAVED_OUTFITS = 12
     const val MAX_OUTFIT_NAME_CHARS = 64
+    const val MAX_LOCAL_CHAT_MESSAGES = 12
+    const val MAX_LOCAL_CHAT_MESSAGE_CHARS = 140
+    const val MAX_LOCAL_CHAT_SEND_CHARS = 512
+    const val MAX_ACTIVE_GESTURES = 10
+    const val MAX_GESTURE_NAME_CHARS = 64
 }
 
 /**
@@ -910,6 +919,249 @@ data class WearOutfitsSnapshot(
 }
 
 /**
+ * Local chat delivery range supported from the Wear OS companion.
+ *
+ * Matches Second Life's `ChatFromViewer` `Type` byte (`0` = whisper, `1` = say).
+ */
+enum class WearLocalChatType(val wireChatType: Int) {
+    WHISPER(0),
+    SAY(1),
+    ;
+
+    companion object {
+        fun fromKeyOrNull(raw: String?): WearLocalChatType? = entries.firstOrNull { it.name.equals(raw?.trim(), ignoreCase = true) }
+
+        fun fromKey(raw: String?): WearLocalChatType = fromKeyOrNull(raw) ?: SAY
+
+        fun fromWireChatType(chatType: Int): WearLocalChatType = if (chatType == WHISPER.wireChatType) WHISPER else SAY
+    }
+}
+
+/**
+ * Compact nearby local chat entry synced over `/linkpoint/chat/local`.
+ */
+data class WearLocalChatMessage(
+    val id: Long,
+    val senderName: String,
+    val text: String,
+    val timestampMs: Long = 0L,
+    val outgoing: Boolean = false,
+    val chatType: WearLocalChatType = WearLocalChatType.SAY,
+) {
+    fun normalized(): WearLocalChatMessage = copy(
+        senderName = senderName.trim().take(64),
+        text = text.trim().take(WearSyncBounds.MAX_LOCAL_CHAT_MESSAGE_CHARS),
+        timestampMs = timestampMs.coerceAtLeast(0L),
+    )
+}
+
+/**
+ * Bounded list of recent nearby `ChatKind.LOCAL` entries synced from phone to watch.
+ */
+data class WearLocalChatSnapshot(
+    val connected: Boolean = false,
+    val messages: List<WearLocalChatMessage> = emptyList(),
+    val updatedAtMs: Long = 0L,
+) {
+    fun normalized(): WearLocalChatSnapshot {
+        if (!connected) {
+            return EMPTY.copy(updatedAtMs = updatedAtMs.coerceAtLeast(0L))
+        }
+        val cleanMessages = messages.asSequence()
+            .map { it.normalized() }
+            .filter { it.senderName.isNotEmpty() && it.text.isNotEmpty() }
+            .distinctBy { it.id }
+            .sortedWith(
+                compareByDescending<WearLocalChatMessage> { it.timestampMs }
+                    .thenByDescending { it.id },
+            )
+            .take(WearSyncBounds.MAX_LOCAL_CHAT_MESSAGES)
+            .toList()
+        return copy(
+            connected = true,
+            messages = cleanMessages,
+            updatedAtMs = updatedAtMs.coerceAtLeast(0L),
+        )
+    }
+
+    fun contentEquals(other: WearLocalChatSnapshot): Boolean {
+        val a = normalized()
+        val b = other.normalized()
+        return a.connected == b.connected && a.messages == b.messages
+    }
+
+    fun toJsonString(): String {
+        val norm = normalized()
+        return buildJsonObject {
+            put("connected", norm.connected)
+            put("updatedAtMs", norm.updatedAtMs)
+            put(
+                "messages",
+                buildJsonArray {
+                    for (message in norm.messages) {
+                        val _ = add(
+                            buildJsonObject {
+                                put("id", message.id)
+                                put("senderName", message.senderName)
+                                put("text", message.text)
+                                put("timestampMs", message.timestampMs)
+                                put("outgoing", message.outgoing)
+                                put("chatType", message.chatType.name)
+                            },
+                        )
+                    }
+                },
+            )
+        }.toString()
+    }
+
+    fun toPayloadBytes(): ByteArray = toJsonString().toByteArray(Charsets.UTF_8)
+
+    companion object {
+        val EMPTY = WearLocalChatSnapshot(connected = false, messages = emptyList(), updatedAtMs = 0L)
+
+        fun fromJsonString(raw: String?): WearLocalChatSnapshot {
+            if (raw.isNullOrBlank()) return EMPTY
+            val obj = parseJsonObjectOrNull(raw) ?: return EMPTY
+            val connected = obj.booleanField("connected") ?: false
+            val updatedAtMs = obj.longField("updatedAtMs") ?: 0L
+            if (!connected) {
+                return EMPTY.copy(updatedAtMs = updatedAtMs.coerceAtLeast(0L))
+            }
+            val arr = obj.arrayField("messages") ?: JsonArray(emptyList())
+            val parsed = arr.mapNotNull { elem ->
+                val item = elem as? JsonObject ?: return@mapNotNull null
+                val id = item.longField("id") ?: return@mapNotNull null
+                val senderName = item.stringField("senderName")?.trim().orEmpty()
+                val text = item.stringField("text")?.trim().orEmpty()
+                if (senderName.isEmpty() || text.isEmpty()) return@mapNotNull null
+                WearLocalChatMessage(
+                    id = id,
+                    senderName = senderName,
+                    text = text,
+                    timestampMs = item.longField("timestampMs") ?: 0L,
+                    outgoing = item.booleanField("outgoing") ?: false,
+                    chatType = WearLocalChatType.fromKey(item.stringField("chatType")),
+                )
+            }
+            return WearLocalChatSnapshot(
+                connected = true,
+                messages = parsed,
+                updatedAtMs = updatedAtMs,
+            ).normalized()
+        }
+
+        fun fromPayloadBytes(bytes: ByteArray?): WearLocalChatSnapshot = fromJsonString(bytes?.toString(Charsets.UTF_8))
+    }
+}
+
+/**
+ * Compact loaded avatar gesture entry synced over `/linkpoint/gestures/active`.
+ */
+data class WearGestureItem(
+    val itemId: String,
+    val name: String,
+    val trigger: String = "",
+) {
+    fun normalized(): WearGestureItem = copy(
+        itemId = itemId.trim(),
+        name = name.trim().take(WearSyncBounds.MAX_GESTURE_NAME_CHARS),
+        trigger = trigger.trim().take(32),
+    )
+}
+
+/**
+ * Bounded list of loaded active avatar gestures synced from phone to watch.
+ */
+data class WearGesturesSnapshot(
+    val connected: Boolean = false,
+    val gestures: List<WearGestureItem> = emptyList(),
+    val updatedAtMs: Long = 0L,
+) {
+    fun normalized(): WearGesturesSnapshot {
+        if (!connected) {
+            return EMPTY.copy(updatedAtMs = updatedAtMs.coerceAtLeast(0L))
+        }
+        val cleanGestures = gestures.asSequence()
+            .map { it.normalized() }
+            .filter { it.itemId.isNotEmpty() && it.name.isNotEmpty() }
+            .distinctBy { it.itemId }
+            .take(WearSyncBounds.MAX_ACTIVE_GESTURES)
+            .toList()
+        return copy(
+            connected = true,
+            gestures = cleanGestures,
+            updatedAtMs = updatedAtMs.coerceAtLeast(0L),
+        )
+    }
+
+    fun contentEquals(other: WearGesturesSnapshot): Boolean {
+        val a = normalized()
+        val b = other.normalized()
+        return a.connected == b.connected && a.gestures == b.gestures
+    }
+
+    fun toJsonString(): String {
+        val norm = normalized()
+        return buildJsonObject {
+            put("connected", norm.connected)
+            put("updatedAtMs", norm.updatedAtMs)
+            put(
+                "gestures",
+                buildJsonArray {
+                    for (gesture in norm.gestures) {
+                        val _ = add(
+                            buildJsonObject {
+                                put("itemId", gesture.itemId)
+                                put("name", gesture.name)
+                                if (gesture.trigger.isNotEmpty()) {
+                                    put("trigger", gesture.trigger)
+                                }
+                            },
+                        )
+                    }
+                },
+            )
+        }.toString()
+    }
+
+    fun toPayloadBytes(): ByteArray = toJsonString().toByteArray(Charsets.UTF_8)
+
+    companion object {
+        val EMPTY = WearGesturesSnapshot(connected = false, gestures = emptyList(), updatedAtMs = 0L)
+
+        fun fromJsonString(raw: String?): WearGesturesSnapshot {
+            if (raw.isNullOrBlank()) return EMPTY
+            val obj = parseJsonObjectOrNull(raw) ?: return EMPTY
+            val connected = obj.booleanField("connected") ?: false
+            val updatedAtMs = obj.longField("updatedAtMs") ?: 0L
+            if (!connected) {
+                return EMPTY.copy(updatedAtMs = updatedAtMs.coerceAtLeast(0L))
+            }
+            val arr = obj.arrayField("gestures") ?: JsonArray(emptyList())
+            val parsed = arr.mapNotNull { elem ->
+                val item = elem as? JsonObject ?: return@mapNotNull null
+                val itemId = item.stringField("itemId")?.trim().orEmpty()
+                val name = item.stringField("name")?.trim().orEmpty()
+                if (itemId.isEmpty() || name.isEmpty()) return@mapNotNull null
+                WearGestureItem(
+                    itemId = itemId,
+                    name = name,
+                    trigger = item.stringField("trigger").orEmpty(),
+                )
+            }
+            return WearGesturesSnapshot(
+                connected = true,
+                gestures = parsed,
+                updatedAtMs = updatedAtMs,
+            ).normalized()
+        }
+
+        fun fromPayloadBytes(bytes: ByteArray?): WearGesturesSnapshot = fromJsonString(bytes?.toString(Charsets.UTF_8))
+    }
+}
+
+/**
  * Commands sent from the Wear OS companion app or Tile to the phone's `ViewerService`
  * via the Wearable `MessageClient`.
  */
@@ -947,6 +1199,13 @@ sealed class WearCommand {
         val folderId: String,
         val replace: Boolean = true,
     ) : WearCommand()
+
+    data class SendLocalChat(
+        val message: String,
+        val chatType: WearLocalChatType = WearLocalChatType.SAY,
+    ) : WearCommand()
+
+    data class TriggerGesture(val itemId: String) : WearCommand()
 
     fun toPathAndPayload(): Pair<String, ByteArray> = when (this) {
         ToggleVoiceMute -> WearDataLayerPaths.CMD_TOGGLE_VOICE_MUTE to ByteArray(0)
@@ -1000,6 +1259,21 @@ sealed class WearCommand {
                 put("replace", replace)
             }.toString()
             WearDataLayerPaths.CMD_WEAR_SAVED_OUTFIT to json.toByteArray(Charsets.UTF_8)
+        }
+
+        is SendLocalChat -> {
+            val json = buildJsonObject {
+                put("message", message.trim().take(WearSyncBounds.MAX_LOCAL_CHAT_SEND_CHARS))
+                put("chatType", chatType.name)
+            }.toString()
+            WearDataLayerPaths.CMD_SEND_LOCAL_CHAT to json.toByteArray(Charsets.UTF_8)
+        }
+
+        is TriggerGesture -> {
+            val json = buildJsonObject {
+                put("itemId", itemId.trim())
+            }.toString()
+            WearDataLayerPaths.CMD_TRIGGER_GESTURE to json.toByteArray(Charsets.UTF_8)
         }
     }
 
@@ -1076,6 +1350,28 @@ sealed class WearCommand {
                     true
                 }
                 WearSavedOutfit(folderId = folderId, replace = replace)
+            }
+
+            WearDataLayerPaths.CMD_SEND_LOCAL_CHAT -> {
+                val obj = parseJsonObjectOrNull(payload?.toString(Charsets.UTF_8)) ?: return null
+                val message = obj.stringField("message")?.trim().orEmpty()
+                if (message.isEmpty()) return null
+                val chatType = if ("chatType" in obj) {
+                    WearLocalChatType.fromKeyOrNull(obj.stringField("chatType")) ?: return null
+                } else {
+                    WearLocalChatType.SAY
+                }
+                SendLocalChat(
+                    message = message.take(WearSyncBounds.MAX_LOCAL_CHAT_SEND_CHARS),
+                    chatType = chatType,
+                )
+            }
+
+            WearDataLayerPaths.CMD_TRIGGER_GESTURE -> {
+                val obj = parseJsonObjectOrNull(payload?.toString(Charsets.UTF_8)) ?: return null
+                val itemId = obj.stringField("itemId")?.trim().orEmpty()
+                if (itemId.isEmpty() || runCatching { UUID.fromString(itemId) }.isFailure) return null
+                TriggerGesture(itemId = itemId)
             }
 
             else -> null
