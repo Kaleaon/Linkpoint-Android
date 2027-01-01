@@ -320,6 +320,82 @@ class DeclutterContractsParityTest {
     }
 
     @Test
+    fun settingsPanelsSubSectionsParityMatchesContract() {
+        val subSections = loadContract()
+            .getValue("settingsPanels")
+            .jsonObject
+            .getValue("subSections")
+            .jsonObject
+
+        assertEquals(
+            "Contract must declare all 5 Settings sub-section areas",
+            SettingsSubSectionArea.entries.map { it.contractKey }.toSet(),
+            subSections.keys,
+        )
+
+        for (area in SettingsSubSectionArea.entries) {
+            val areaCfg = subSections.getValue(area.contractKey).jsonObject
+            val expectedExpanded = areaCfg.getValue("defaultExpandedSections").jsonArray
+                .map { it.jsonPrimitive.content }
+            val expectedCollapsed = areaCfg.getValue("defaultCollapsedSections").jsonArray
+                .map { it.jsonPrimitive.content }
+            val showBadges = areaCfg.getValue("showActiveOverrideBadges").jsonPrimitive.boolean
+            val autoExpandSearch = areaCfg.getValue("autoExpandOnSearchQuery").jsonPrimitive.boolean
+            val manualOverridesSearch =
+                areaCfg.getValue("manualToggleOverridesSearchAutoExpand").jsonPrimitive.boolean
+
+            val defaults = SettingsSubSectionContract.defaultsFor(area)
+            assertEquals(
+                "${area.contractKey}.defaultExpandedSections must match contract",
+                expectedExpanded,
+                defaults.defaultExpandedSections,
+            )
+            assertEquals(
+                "${area.contractKey}.defaultCollapsedSections must match contract",
+                expectedCollapsed,
+                defaults.defaultCollapsedSections,
+            )
+            assertEquals(showBadges, defaults.showActiveOverrideBadges)
+            assertEquals(autoExpandSearch, defaults.autoExpandOnSearchQuery)
+            assertEquals(manualOverridesSearch, defaults.manualToggleOverridesSearchAutoExpand)
+
+            for (sectionId in expectedExpanded) {
+                assertTrue(
+                    "Expected $sectionId to default expanded per contract",
+                    SettingsSubSectionContract.isDefaultExpanded(sectionId),
+                )
+            }
+            for (sectionId in expectedCollapsed) {
+                assertFalse(
+                    "Expected $sectionId to default collapsed per contract",
+                    SettingsSubSectionContract.isDefaultExpanded(sectionId),
+                )
+                val keyword = SettingsSubSectionContract.SEARCH_KEYWORDS_BY_SECTION
+                    .getValue(sectionId)
+                    .first()
+                assertEquals(
+                    "Search query '$keyword' must auto-expand $sectionId per contract",
+                    autoExpandSearch,
+                    resolveSettingsSubSectionExpanded(
+                        sectionId = sectionId,
+                        searchQuery = keyword,
+                    ),
+                )
+                if (manualOverridesSearch) {
+                    assertFalse(
+                        "Manual collapse must override search auto-expand for $sectionId",
+                        resolveSettingsSubSectionExpanded(
+                            sectionId = sectionId,
+                            searchQuery = keyword,
+                            manualOverrides = mapOf(sectionId to false),
+                        ),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
     fun chatChromeOverflowAndAssistStripParityMatchesContract() {
         val cfg = loadContract().getValue("chatChrome").jsonObject
         val assistCollapsedWhenIdle = cfg.getValue("assistStripCollapsedWhenIdle").jsonPrimitive.boolean

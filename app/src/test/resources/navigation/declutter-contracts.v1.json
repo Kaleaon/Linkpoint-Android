@@ -37,7 +37,77 @@
     "singleRowCategoryPills": true,
     "autoExpandOnCategoryFilter": true,
     "autoExpandOnSearchQuery": true,
-    "manualToggleOverridesFilterAutoExpand": true
+    "manualToggleOverridesFilterAutoExpand": true,
+    "subSections": {
+      "graphics": {
+        "defaultExpandedSections": [
+          "graphics_general_render_engine",
+          "graphics_mesh_lod_complexity",
+          "graphics_lighting_sky_shadows",
+          "graphics_hardware_memory_textures"
+        ],
+        "defaultCollapsedSections": [
+          "graphics_saved_presets",
+          "graphics_general_draw_distance",
+          "graphics_mesh_avatar_quality",
+          "graphics_mesh_streaming_skinning",
+          "graphics_lighting_post_processing",
+          "graphics_lighting_aa_ssao_ssr",
+          "graphics_lighting_aurora_shaders",
+          "graphics_hardware_openxr_stereo"
+        ],
+        "showActiveOverrideBadges": true,
+        "autoExpandOnSearchQuery": true,
+        "manualToggleOverridesSearchAutoExpand": true
+      },
+      "hudOverlay": {
+        "defaultExpandedSections": [],
+        "defaultCollapsedSections": [
+          "hud_scale_and_padding",
+          "hud_cluster_scales",
+          "hud_cluster_visibility"
+        ],
+        "showActiveOverrideBadges": true,
+        "autoExpandOnSearchQuery": true,
+        "manualToggleOverridesSearchAutoExpand": true
+      },
+      "controls": {
+        "defaultExpandedSections": ["controls_hardware_input"],
+        "defaultCollapsedSections": [
+          "controls_double_tap_land",
+          "controls_action_wheel",
+          "controls_sensitivity_axes"
+        ],
+        "showActiveOverrideBadges": true,
+        "autoExpandOnSearchQuery": true,
+        "manualToggleOverridesSearchAutoExpand": true
+      },
+      "developer": {
+        "defaultExpandedSections": ["dev_overview"],
+        "defaultCollapsedSections": [
+          "dev_3d_hud",
+          "dev_keypad_mode",
+          "dev_beacons_highlights",
+          "dev_render_metadata",
+          "dev_perf_monitor",
+          "dev_file_log_export"
+        ],
+        "showActiveOverrideBadges": true,
+        "autoExpandOnSearchQuery": true,
+        "manualToggleOverridesSearchAutoExpand": true
+      },
+      "chatAndPrivacy": {
+        "defaultExpandedSections": [],
+        "defaultCollapsedSections": [
+          "chat_privacy_color_vision",
+          "chat_privacy_anti_spam",
+          "chat_privacy_lookat"
+        ],
+        "showActiveOverrideBadges": true,
+        "autoExpandOnSearchQuery": true,
+        "manualToggleOverridesSearchAutoExpand": true
+      }
+    }
   },
   "chatChrome": {
     "visibleTopBarControls": ["presence", "search", "overflowMenu"],
