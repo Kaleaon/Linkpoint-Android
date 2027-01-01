@@ -453,6 +453,7 @@ internal fun WorldScreenState.WorldViewportAndOverlayHost(
                         performHaptic(HapticEffect.CHIP_TAP)
                         renderer.stopVideoRecording(app.linkpoint.viewer.world.VideoStopReason.USER_STOPPED)
                     },
+                    shellOverlayInsets = shellOverlayInsets,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
