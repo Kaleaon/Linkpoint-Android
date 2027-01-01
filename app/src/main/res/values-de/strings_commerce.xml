@@ -463,4 +463,18 @@
     <string name="upload_perm_modify">Ändern</string>
     <string name="upload_perm_transfer">Übertragung</string>
     <string name="upload_section_details">3. Inventardetails und Genehmigungen</string>
+    <plurals name="upload_sound_studio_chunks_queued_notice">
+        <item quantity="one">%1$d Sound-Teil für die Einzelgebühren-Abfrage eingereiht.</item>
+        <item quantity="other">%1$d Sound-Teile für die Einzelgebühren-Abfrage eingereiht.</item>
+    </plurals>
+    <string name="upload_sound_studio_lsl_banner_summary">%1$d von %2$d Teil-UUIDs verknüpft. Teile zuerst hochladen oder Skript mit Teilnamen speichern.</string>
+    <string name="upload_sound_studio_lsl_banner_title">Begleit-LSL-Player · %1$s</string>
+    <string name="upload_sound_studio_lsl_copied_notice">LSL-Skript %1$s in die Zwischenablage kopiert.</string>
+    <string name="upload_sound_studio_lsl_save_failed">LSL-Skript konnte nicht im Inventar gespeichert werden.</string>
+    <string name="upload_sound_studio_lsl_save_no_folder">Es ist noch kein Ziel-Inventarordner verfügbar.</string>
+    <string name="upload_sound_studio_lsl_save_to_inventory">Skript im Inventar speichern</string>
+    <string name="upload_sound_studio_lsl_saved_notice">%1$s im Inventar gespeichert.</string>
+    <string name="upload_sound_studio_lsl_saving">Skript wird gespeichert…</string>
+    <string name="upload_sound_studio_lsl_script_description">Sequenzieller LSL-Soundplayer für %1$s</string>
+    <string name="upload_sound_studio_opened_long_wav">WAV (%1$.1f s) zum Trimmen oder automatischen Teilen im Sound-Studio geöffnet.</string>
 </resources>
