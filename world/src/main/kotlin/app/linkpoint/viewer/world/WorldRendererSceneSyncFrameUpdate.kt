@@ -49,7 +49,13 @@ internal fun WorldRendererSceneSyncDelegate.buildOcclusionConfig(
     budgetTier = budgetTier,
 )
 
-internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
+internal fun WorldRendererSceneSyncDelegate.updateImpl(
+    dt: Float,
+    now: Long,
+    activeWidth: Int = host.viewportWidth,
+    activeHeight: Int = host.viewportHeight,
+    activeAspect: Double = host.aspect,
+) {
     with(host) {
         val activeRegionHandle = session.region.value?.handle ?: 0L
         if (activeRegionHandle != lastFreezeRegionHandle) {
@@ -165,8 +171,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             )
         } else if (stereoPreviewActive) {
             occlusionViewProjValid = false
-            val halfW = viewportWidth / 2
-            val stereoAspect = halfW.toFloat() / viewportHeight.coerceAtLeast(1)
+            val stereoAspect = resolveActiveStereoAspect(activeWidth, activeHeight)
             val (leftEye, rightEye) = cameraRig.resolveStereoEyes(
                 avatarPos,
                 avatarEyeHeight = lastAvatarEyeHeight,
@@ -181,7 +186,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 far = frustumFarDist,
             )
         } else {
-            val safeAspect = aspect.toFloat().coerceAtLeast(0.2f)
+            val safeAspect = resolveSafeViewportAspect(activeAspect)
             occlusionViewProjValid = OcclusionViewProj.buildFromCamera(
                 pose = pose,
                 aspect = safeAspect,
@@ -219,6 +224,7 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             cullFovDegrees = cullFovDegrees,
             effectiveDrawDist = effectiveDrawDist,
             includeMonoPasses = activeCubemapPose == null && !stereoPreviewActive,
+            activeAspect = activeAspect,
         )
         drainPendingDeviceTier()
         syncDynamicResolution()
@@ -366,7 +372,14 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 lastSync = now
                 forceSync = false
                 fovLodSyncDebouncer.recordSynced(effectiveLodFov, now, fovZoomPolicy)
-                syncObjects(now, simDt, preUploadedTextures = uploadedInUpdate)
+                syncObjects(
+                    now = now,
+                    dt = simDt,
+                    preUploadedTextures = uploadedInUpdate,
+                    activeWidth = activeWidth,
+                    activeHeight = activeHeight,
+                    activeAspect = activeAspect,
+                )
                 posesUpdatedThisFrame = !frozen
                 if (!frozen) {
                     patchActiveMovingTransforms(now)
@@ -391,12 +404,15 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 if (uploadedInUpdate.isNotEmpty()) {
                     refreshDrawnTexturesForUploads(uploadedInUpdate)
                 }
-                scheduleBackgroundCullingIfStale()
+                scheduleBackgroundCullingIfStale(
+                    activeWidth = activeWidth,
+                    activeHeight = activeHeight,
+                )
                 refreshVisibleDrawLoadOnNonSyncFrame(pose)
                 if (!currentBudget.predictivePreloadsAllowed) {
                     predictivePreloadCoordinator.clearAll()
                 } else if (now - predictivePreloadCoordinator.lastScheduleNanos >= PREDICTIVE_PRELOAD_SCHEDULE_INTERVAL_NS) {
-                    schedulePredictiveTexturePreloadAsync(now)
+                    schedulePredictiveTexturePreloadAsync(now, activeAspect = activeAspect)
                 }
             }
             staticInstancePool.flushDirtyBatches()
@@ -485,7 +501,11 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
                 stats = stats.copy(iblRebuilds = ibl.rebuilds)
             }
         }
-        syncEnvironment(now)
+        syncEnvironment(
+            now = now,
+            activeWidth = activeWidth,
+            activeHeight = activeHeight,
+        )
         syncAdaptiveExposure(dt, pose)
         val waterH = session.region.value?.waterHeight ?: 20f
         if (environmentRenderer.updateFrame(waterH, camPos, envTimeSeconds, lighting, cloudsPaused = auroraSettings.cloudsPaused)) {
@@ -565,10 +585,13 @@ internal fun WorldRendererSceneSyncDelegate.updateImpl(dt: Float, now: Long) {
             waterPrimRenderer.updateFrame(camPos, elapsedSeconds)
         }
         if (sunShadowsDirty) {
-            syncSunShadows()
+            syncSunShadows(
+                activeWidth = activeWidth,
+                activeHeight = activeHeight,
+            )
         }
         val auroraFrame = applyAuroraAndGodRaysForAspect(
-            aspectRatio = aspect,
+            aspectRatio = activeAspect,
             powerPolicy = powerPolicy,
             cameraPose = pose,
             waterHeight = waterH,
@@ -763,6 +786,7 @@ private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes
     cullFovDegrees: Float,
     effectiveDrawDist: Float,
     includeMonoPasses: Boolean,
+    activeAspect: Double = host.aspect,
 ) {
     with(host) {
         val volumes = secondaryPassVisibility
@@ -804,7 +828,7 @@ private fun WorldRendererSceneSyncDelegate.collectSecondaryPassVisibilityVolumes
         if (!includeMonoPasses) return
 
         val powerPolicy = currentPowerLoadPolicy()
-        val safeAspect = aspect.toFloat().coerceAtLeast(0.2f)
+        val safeAspect = resolveSafeViewportAspect(activeAspect)
         val cullFar = effectiveDrawDist + 32f
 
         val allowPlanarMirror = postProcessingSupported && FilamentRenderPolicy.shouldRunPlanarMirrorPass(
@@ -1089,7 +1113,10 @@ private fun WorldRendererSceneSyncDelegate.patchActiveMovingTransforms(nowNanos:
     }
 }
 
-private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
+private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale(
+    activeWidth: Int = host.viewportWidth,
+    activeHeight: Int = host.viewportHeight,
+) {
     with(host) {
         if (destroyed) return
         val cullingParams = CubemapCaptureCoordinator.resolveCullingParams(
@@ -1098,8 +1125,8 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
             monoCamPos = Vec3(camPos[0], camPos[1], camPos[2]),
             stereoEyes = lastStereoEyes,
             stereoPreviewEnabled = stereoPreviewEnabled,
-            viewportWidth = viewportWidth,
-            viewportHeight = viewportHeight,
+            viewportWidth = activeWidth,
+            viewportHeight = activeHeight,
             fovDegrees = fovDegrees,
         )
         if (cullingParams.bypassBackgroundPrepCache) return
