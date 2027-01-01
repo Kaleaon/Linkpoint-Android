@@ -52,6 +52,7 @@ data class BuildGridSettings(
     val maxSelectDistanceMeters: Float = DEFAULT_MAX_SELECT_DISTANCE_METERS,
     val showLightRadius: Boolean = false,
     val showHiddenSelection: Boolean = false,
+    val editAxisAtRoot: Boolean = false,
 ) {
     /** Effective linear grid step in meters (halved when [snapToSubUnits] is enabled). */
     val effectiveLinearStepMeters: Float

@@ -780,8 +780,14 @@ internal suspend fun McpSessionBridgeImpl.setEepEnvironmentTool(arguments: JsonO
 
     return when (mode) {
         "shared", "region" -> {
-            host.auroraWeather.useSharedEnvironment()
-            McpExecutionResult(text = "Reverted to shared parcel/region EEP environment.")
+            if (host.auroraWeather.useSharedEnvironment()) {
+                McpExecutionResult(text = "Reverted to shared parcel/region EEP environment.")
+            } else {
+                McpExecutionResult(
+                    isError = true,
+                    text = "EEP environment change blocked by active RLVa @setenv restriction.",
+                )
+            }
         }
 
         "inventory" -> {
@@ -822,8 +828,14 @@ internal suspend fun McpSessionBridgeImpl.setEepEnvironmentTool(arguments: JsonO
         else -> {
             val skyName = presetArg.ifEmpty { "Midday" }
             if (skyName.equals("region", ignoreCase = true) || skyName.equals("shared", ignoreCase = true)) {
-                host.auroraWeather.useSharedEnvironment()
-                return McpExecutionResult(text = "Reverted to shared parcel/region EEP environment.")
+                return if (host.auroraWeather.useSharedEnvironment()) {
+                    McpExecutionResult(text = "Reverted to shared parcel/region EEP environment.")
+                } else {
+                    McpExecutionResult(
+                        isError = true,
+                        text = "EEP environment change blocked by active RLVa @setenv restriction.",
+                    )
+                }
             }
             val (azDeg, elDeg) = when (skyName.lowercase()) {
                 "sunrise" -> 90f to 8f

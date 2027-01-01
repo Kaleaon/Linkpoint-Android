@@ -1343,7 +1343,7 @@ class LookTokenAndControlContractTest {
         )
 
         val uiDirs = resolveUiDirs()
-        val allowedWrapperFile = "components${File.separator}ThemedSurfacesAndCards.kt"
+        val allowedWrapperFile = "components${File.separator}ThemedCardsAndClickableSurfaces.kt"
         var allowedWrapperHitCount = 0
         val violations = mutableListOf<String>()
         for (uiDir in uiDirs) {
@@ -10694,17 +10694,19 @@ class LookTokenAndControlContractTest {
                 packageName = "app.linkpoint.viewer.ui.components",
                 symbolName = "resolveThemedTabColors",
             ),
-            "calibrateFrostedControlLook" to extractFunctionBody(
-                File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfacesAndCards.kt").readText(),
-                "fun calibrateFrostedControlLook(",
+            "calibrateFrostedControlLook" to KotlinPackageSourceLookup.readDeclarationBlock(
+                moduleDir = "viewer-ui-components",
+                packageName = "app.linkpoint.viewer.ui.components",
+                symbolName = "calibrateFrostedControlLook",
             ),
             "ThemedTab" to extractFunctionBody(
                 File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSelectionControls.kt").readText(),
                 "fun ThemedTab(",
             ),
-            "resolveDesktopTaskbarControlContentColor" to extractFunctionBody(
-                File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/DesktopChromeControls.kt").readText(),
-                "fun resolveDesktopTaskbarControlContentColor(",
+            "resolveDesktopTaskbarControlContentColor" to KotlinPackageSourceLookup.readDeclarationBlock(
+                moduleDir = "viewer-ui-components",
+                packageName = "app.linkpoint.viewer.ui.components",
+                symbolName = "resolveDesktopTaskbarControlContentColor",
             ),
         )
 

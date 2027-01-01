@@ -3870,4 +3870,51 @@ class RlvaAttachmentPolicyGateTest {
             }
         }
     }
+
+    @Test
+    fun `canAttach allows replacement when locked attachment on point was optimistically detached`() {
+        val rlva = RlvaEngine().apply { enabled = true }
+        val reconciler = AttachmentStateReconciler()
+        val scene = SceneStore()
+        val selfId = UUID.randomUUID()
+        val selfLocalId = 100L
+        val lockedItemId = UUID.randomUUID()
+        val lockedFullId = UUID.randomUUID()
+        val lockedLocalId = 301L
+
+        scene.putForTest(SimObject(localId = selfLocalId, fullId = selfId, pcode = PCode.AVATAR))
+        scene.putForTest(
+            SimObject(
+                localId = lockedLocalId,
+                fullId = lockedFullId,
+                parentId = selfLocalId,
+                attachmentPoint = 6,
+                attachItemId = lockedItemId,
+            ),
+        )
+        reconciler.recordAttach(setOf(lockedItemId), attachmentPt = 6)
+        val _ = rlva.processCommand(lockedFullId, "Locked Cuff", "@detach=n")
+
+        val gate = AttachmentRlvaGate(
+            rlva = rlva,
+            wornAttachmentTracker = reconciler.tracker,
+            scene = scene,
+            selfIdProvider = { selfId },
+            inventoryProvider = { InventoryState() },
+            attachedItemIdsProvider = { reconciler.snapshotAttachedItemIds() },
+            itemIdsAtPointProvider = reconciler::itemIdsAtPoint,
+            isRecentlyDetachedSceneObject = reconciler::isRecentlyDetachedSceneObject,
+        )
+
+        // While worn, replacing point 6 is blocked by the object's @detach=n lock.
+        assertFalse(gate.canAttach(attachmentPt = 6, add = false).isAllowed)
+
+        // After optimistic detach (before KillObject arrives), point 6 replacement is no longer blocked.
+        reconciler.recordDetach(
+            idsToClear = setOf(lockedItemId, lockedFullId),
+            recordOptimisticCofRemoval = false,
+            localIdsToClear = listOf(lockedLocalId),
+        )
+        assertTrue(gate.canAttach(attachmentPt = 6, add = false).isAllowed)
+    }
 }

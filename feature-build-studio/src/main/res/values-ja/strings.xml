@@ -443,6 +443,8 @@
     <string name="world_build_studio_delink">デリンク</string>
     <string name="world_build_studio_discard_body">保存されていないオブジェクトの変更があります。変更を破棄してスタジオを閉じますか？</string>
     <string name="world_build_studio_display_overlays_section_title">表示オーバーレイ</string>
+    <string name="world_build_studio_edit_axis_at_root_label">ルートで軸を編集</string>
+    <string name="world_build_studio_edit_axis_at_root_summary">移動・回転ギズモをルートプリムに固定</string>
     <string name="world_build_studio_edit_linked">リンク部分を編集</string>
     <string name="world_build_studio_environment">環境反射</string>
     <string name="world_build_studio_eyedropper_apply_color">色を適用</string>

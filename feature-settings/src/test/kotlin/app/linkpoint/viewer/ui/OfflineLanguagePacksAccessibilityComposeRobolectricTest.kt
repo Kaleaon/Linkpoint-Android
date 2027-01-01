@@ -74,6 +74,11 @@ class OfflineLanguagePacksAccessibilityComposeRobolectricTest {
             deleteNode.config.getOrNull(SemanticsProperties.Text).isNullOrEmpty(),
         )
         val _ = composeRule.onNodeWithTag("offline_pack_delete_es").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("offline_pack_delete_confirm")
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
         assertEquals("es", deletedCode)
 
         // Filter to Japanese (not downloaded -> Download button).

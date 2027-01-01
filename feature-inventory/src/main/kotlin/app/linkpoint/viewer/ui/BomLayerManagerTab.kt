@@ -65,6 +65,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
+import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -850,42 +851,51 @@ fun BomLayerManagerTab(
             windowHeightDp = maxHeight,
         )
         CompositionLocalProvider(LocalAdaptiveSheetSpec provides adaptiveSheetSpec) {
-            if (adaptiveSheetSpec.twoColumn) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .testTag("bom_layer_manager_two_column"),
-                    horizontalArrangement = Arrangement.spacedBy(bomListSpacing),
-                ) {
+            MovableTwoPaneLayout(
+                primaryContent = { controlsModifier ->
                     LazyColumn(
-                        modifier = Modifier
-                            .weight(0.44f)
-                            .fillMaxHeight()
-                            .testTag("bom_layer_manager_controls_column"),
+                        modifier = controlsModifier.testTag("bom_layer_manager_controls_column"),
                         contentPadding = bomContentPadding,
                         verticalArrangement = Arrangement.spacedBy(bomListSpacing),
                     ) {
                         controlsItems()
                     }
+                },
+                secondaryContent = { stacksModifier ->
                     LazyColumn(
-                        modifier = Modifier
-                            .weight(0.56f)
-                            .fillMaxHeight()
-                            .testTag("bom_layer_manager_stacks_column"),
+                        modifier = stacksModifier,
                         contentPadding = bomContentPadding,
                         verticalArrangement = Arrangement.spacedBy(bomListSpacing),
                     ) {
+                        if (!adaptiveSheetSpec.twoColumn) {
+                            controlsItems()
+                        }
                         stackAndAttachmentItems()
                     }
-                }
-            } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = bomContentPadding,
-                    verticalArrangement = Arrangement.spacedBy(bomListSpacing),
-                ) {
-                    controlsItems()
-                    stackAndAttachmentItems()
+                },
+                layoutKey = adaptiveSheetSpec.twoColumn,
+            ) { controlsPane, stacksPane ->
+                if (adaptiveSheetSpec.twoColumn) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag("bom_layer_manager_two_column"),
+                        horizontalArrangement = Arrangement.spacedBy(bomListSpacing),
+                    ) {
+                        controlsPane(
+                            Modifier
+                                .weight(0.44f)
+                                .fillMaxHeight(),
+                        )
+                        stacksPane(
+                            Modifier
+                                .weight(0.56f)
+                                .fillMaxHeight()
+                                .testTag("bom_layer_manager_stacks_column"),
+                        )
+                    }
+                } else {
+                    stacksPane(Modifier.fillMaxSize())
                 }
             }
         }

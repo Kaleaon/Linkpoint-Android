@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -615,13 +616,25 @@ fun LiveDesignPreviewCard(
                                                 overflow = TextOverflow.Ellipsis,
                                             )
                                             if (chrome == NavChrome.WINAMP_CLASSIC) {
-                                                // Omitted levels is intentional here: appearance picker renders a static theme preview.
-                                                WinampEqVisualizer(
+                                                Box(
                                                     modifier = Modifier
                                                         .fillMaxWidth()
-                                                        .height(14.dp),
-                                                    bars = 12,
-                                                )
+                                                        .testTag("appearance_live_preview_winamp_eq_well")
+                                                        .background(contentCs.background)
+                                                        .bevel3DFrame(sunken = true, doubleBevel = false)
+                                                        .padding(
+                                                            horizontal = LocalLinkpointDensity.current.compactSpacing,
+                                                            vertical = LocalLinkpointDensity.current.microSpacing,
+                                                        ),
+                                                ) {
+                                                    // Omitted levels is intentional here: appearance picker renders a static theme preview.
+                                                    WinampEqVisualizer(
+                                                        modifier = Modifier
+                                                            .fillMaxWidth()
+                                                            .height(14.dp),
+                                                        bars = 12,
+                                                    )
+                                                }
                                             }
                                             if (chrome == NavChrome.STARGATE_COMMAND) {
                                                 StargateChevronTelemetryAccent(

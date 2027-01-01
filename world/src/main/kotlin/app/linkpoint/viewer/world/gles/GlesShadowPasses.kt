@@ -264,21 +264,21 @@ internal fun GlesEnvironmentPasses.renderSunShadowMapImpl(
         return
     }
 
-    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, shadowFbo)
-    GLES20.glColorMask(false, false, false, false)
-    GLES20.glEnable(GLES20.GL_DEPTH_TEST)
-    GLES20.glDepthMask(true)
-    GLES20.glDepthFunc(GLES20.GL_LESS)
-    GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
-    GLES20.glPolygonOffset(2.0f, 4.0f)
-    GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
-
     try {
+        shadowPassGlOps.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, shadowFbo)
+        shadowPassGlOps.glColorMask(false, false, false, false)
+        shadowPassGlOps.glEnable(GLES20.GL_DEPTH_TEST)
+        shadowPassGlOps.glDepthMask(true)
+        shadowPassGlOps.glDepthFunc(GLES20.GL_LESS)
+        shadowPassGlOps.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
+        shadowPassGlOps.glPolygonOffset(2.0f, 4.0f)
+        shadowPassGlOps.glEnable(GLES20.GL_SCISSOR_TEST)
+
         sunShadowDrawState.beginPass()
         var activeProg: GlesProgram? = null
         var cullEnabled = true
-        GLES20.glEnable(GLES20.GL_CULL_FACE)
-        GLES20.glCullFace(GLES20.GL_BACK)
+        shadowPassGlOps.glEnable(GLES20.GL_CULL_FACE)
+        shadowPassGlOps.glCullFace(GLES20.GL_BACK)
 
         fun renderCascadeTile(
             cascadeIndex: Int,
@@ -303,9 +303,9 @@ internal fun GlesEnvironmentPasses.renderSunShadowMapImpl(
             Matrix.multiplyMM(lightViewProjOut, 0, lightProjOut, 0, lightViewOut, 0)
 
             val tile = resolveGlesSunShadowTileRect(layout, cascadeIndex)
-            GLES20.glViewport(tile.x, tile.y, tile.width, tile.height)
-            GLES20.glScissor(tile.x, tile.y, tile.width, tile.height)
-            GLES30.glClearBufferfv(GLES30.GL_DEPTH, 0, shadowDepthClear, 0)
+            shadowPassGlOps.glViewport(tile.x, tile.y, tile.width, tile.height)
+            shadowPassGlOps.glScissor(tile.x, tile.y, tile.width, tile.height)
+            shadowPassGlOps.glClearBufferfv(GLES30.GL_DEPTH, 0, shadowDepthClear, 0)
 
             if (renderTerrain && isTerrainReady) {
                 if (activeProg !== depthProgram) {
@@ -313,7 +313,7 @@ internal fun GlesEnvironmentPasses.renderSunShadowMapImpl(
                     activeProg = depthProgram
                 }
                 if (cullEnabled) {
-                    GLES20.glDisable(GLES20.GL_CULL_FACE)
+                    shadowPassGlOps.glDisable(GLES20.GL_CULL_FACE)
                     cullEnabled = false
                 }
                 GLES20.glUniformMatrix4fv(depthProgram.uniform("uLightViewProj"), 1, false, lightViewProjOut, 0)
@@ -374,11 +374,11 @@ internal fun GlesEnvironmentPasses.renderSunShadowMapImpl(
                 textureAnimFrameIndex = textureAnimFrameIndex,
                 textureAnimStepDivisor = textureAnimStepDivisor,
                 maxTextureAnimDistanceMeters = maxTextureAnimDistanceMeters,
+                glOps = shadowPassGlOps,
             )
-            // renderGlesShadowDepthCasters may change active program/cull state; reset before next tile.
+            // renderGlesShadowDepthCasters may change active program and exits with cull face enabled.
             activeProg = null
-            cullEnabled = false
-            GLES20.glDisable(GLES20.GL_CULL_FACE)
+            cullEnabled = true
         }
 
         if (mustRedrawNear) {
@@ -427,7 +427,11 @@ internal fun GlesEnvironmentPasses.renderSunShadowMapImpl(
             shadowFarFramesSinceLastRedraw = 0
         }
     } finally {
-        GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+        shadowPassGlOps.glDisable(GLES20.GL_SCISSOR_TEST)
+        shadowPassGlOps.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
+        shadowPassGlOps.glColorMask(true, true, true, true)
+        shadowPassGlOps.glEnable(GLES20.GL_CULL_FACE)
+        shadowPassGlOps.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
     }
 
     shadowLastLightDirX = dirX

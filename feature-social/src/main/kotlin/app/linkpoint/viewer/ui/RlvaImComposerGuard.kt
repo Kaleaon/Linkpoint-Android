@@ -14,7 +14,14 @@ fun isRlvaImSendBlocked(
     host: ViewerHost,
     targetId: UUID?,
     targetName: String? = null,
-): Boolean = !host.canSendImTo(targetId = targetId, targetName = targetName)
+    isGroup: Boolean = false,
+    groupName: String? = null,
+): Boolean = !host.canSendImTo(
+    targetId = targetId,
+    targetName = targetName,
+    isGroup = isGroup,
+    groupName = groupName,
+)
 
 fun dispatchPrivateImWithRlvaGuard(
     host: ViewerHost,
@@ -70,7 +77,7 @@ fun dispatchGroupChatWithRlvaGuard(
     rlvaImRestrictedMsg: String,
     onError: (String?) -> Unit,
 ): Boolean {
-    if (isRlvaImSendBlocked(host, groupId)) {
+    if (isRlvaImSendBlocked(host, groupId, isGroup = true, groupName = groupName)) {
         onError(rlvaImRestrictedMsg)
         return false
     }
@@ -81,7 +88,7 @@ fun dispatchGroupChatWithRlvaGuard(
             if (draftKey != null) recordSentAndClearDraft(host, draftKey, outgoingText)
             return true
         }
-        onError(if (isRlvaImSendBlocked(host, groupId)) rlvaImRestrictedMsg else queueFullMsg)
+        onError(if (isRlvaImSendBlocked(host, groupId, isGroup = true, groupName = groupName)) rlvaImRestrictedMsg else queueFullMsg)
         return false
     }
     if (runConnectedSessionAction(

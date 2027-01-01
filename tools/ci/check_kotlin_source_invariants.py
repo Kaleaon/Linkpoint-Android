@@ -109,9 +109,9 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      editable single-line search/filter/find inputs must use
      ThemedSearchTextField or explicitly configure ImeAction.Search and
      KeyboardActions.
- 27. Production @Composable declarations outside ui_kotlin_source_roots and
-     wear/: every production Kotlin file declaring @Composable outside the
-     audited UI source roots (excluding Wear OS) must be listed in
+ 27. Production @Composable declarations outside ui_kotlin_source_roots:
+     every production Kotlin file declaring @Composable outside the
+     audited UI source roots (including Wear OS) must be listed in
      non_ui_root_composable_allowlist in
      tools/ci/ui_token_exemption_manifest.json, with stale-entry rejection.
  28. Robolectric Compose layout, bounds, TextLayoutResult, and fontScale test
@@ -148,6 +148,8 @@ from kotlin_lexing_helpers import (  # noqa: E402
     extract_class_body_after as _extract_class_body_after,
     find_top_level_colon as _find_top_level_colon,
     is_package_level_wildcard,
+    COMPOSE_STABILITY_CONF_DIR_REL_PATH,
+    discover_compose_stability_config_files,
     load_compose_stability_config,
     mask_kotlin_strings_and_comments_fast,
     skip_balanced_braces as _skip_balanced_braces,
@@ -295,7 +297,7 @@ ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH = Path(
     "tools/ci/robolectric_native_graphics_allowlist.txt"
 )
 ICON_REGISTRY_REL_PATH = Path("app/src/main/design-tokens/icon-registry.v1.json")
-COMPOSE_STABILITY_CONF_REL_PATH = Path("compose_stability.conf")
+COMPOSE_STABILITY_CONF_REL_PATH = COMPOSE_STABILITY_CONF_DIR_REL_PATH
 
 _ICON_REGISTRY_ROLE_OBJECT_NAMES: dict[str, str] = {
     "action": "Action",
@@ -519,8 +521,8 @@ _LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE = re.compile(r"\bLocalAdaptiveSheetSpec\s*\.\
 # of dual-context sheets. Strictly 2D or global screens must use CONTENT_READER or CREATIVE_STUDIO.
 WORLD_HUD_DRAWER_ALLOWED_FILES: frozenset[str] = frozenset(
     {
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt",
-        "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt",
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheetSpec.kt",
+        "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheetSpec.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/InspectAvatarAttachmentsSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt",
@@ -1375,14 +1377,13 @@ def find_compose_stability_config_violations(
     *,
     main_sources: Mapping[str, str] | None = None,
 ) -> list[str]:
-    """Validate compose_stability.conf hygiene and coverage of immutable library Composable models."""
-    config_path = repo_root / COMPOSE_STABILITY_CONF_REL_PATH
-    if not config_path.is_file():
+    """Validate Compose stability config hygiene and coverage of immutable library Composable models."""
+    config_files = discover_compose_stability_config_files(repo_root)
+    if not config_files:
         return []
 
-    config_rel = COMPOSE_STABILITY_CONF_REL_PATH.as_posix()
-    entries = load_compose_stability_config(config_path)
-    configured_types = {entry for _, entry in entries}
+    is_split_layout = (repo_root / COMPOSE_STABILITY_CONF_DIR_REL_PATH).is_dir()
+    configured_types: set[str] = set()
     violations: list[str] = []
 
     immutable_models: dict[str, str] = {}
@@ -1402,19 +1403,23 @@ def find_compose_stability_config_violations(
 
     excluded_mutable = EXCLUDED_STABILITY_MUTABLE_CLASSES | set(mutable_models.keys())
 
-    for line_no, entry in entries:
-        if is_package_level_wildcard(entry):
-            violations.append(
-                f"{config_rel}:{line_no}: forbidden package-level wildcard '{entry}' "
-                f"(list immutable model types explicitly instead)"
-            )
-            continue
-        base_entry = entry[:-2] if entry.endswith(".*") else entry
-        if entry in excluded_mutable or base_entry in excluded_mutable:
-            violations.append(
-                f"{config_rel}:{line_no}: excluded mutable or array-backed class '{entry}' "
-                f"must not be listed in {config_rel}"
-            )
+    for config_path in config_files:
+        config_rel = config_path.relative_to(repo_root).as_posix()
+        entries = load_compose_stability_config(config_path)
+        for line_no, entry in entries:
+            configured_types.add(entry)
+            if is_package_level_wildcard(entry):
+                violations.append(
+                    f"{config_rel}:{line_no}: forbidden package-level wildcard '{entry}' "
+                    f"(list immutable model types explicitly instead)"
+                )
+                continue
+            base_entry = entry[:-2] if entry.endswith(".*") else entry
+            if entry in excluded_mutable or base_entry in excluded_mutable:
+                violations.append(
+                    f"{config_rel}:{line_no}: excluded mutable or array-backed class '{entry}' "
+                    f"must not be listed in {config_rel}"
+                )
 
     required_immutable_fqns = set(immutable_models.keys()) - excluded_mutable
     if required_immutable_fqns:
@@ -1445,14 +1450,19 @@ def find_compose_stability_config_violations(
         for fqn in sorted(used_model_refs):
             first_file, first_line = used_model_refs[fqn][0]
             module_name = module_by_fqn.get(fqn, ":world")
+            target_conf = (
+                f"{COMPOSE_STABILITY_CONF_DIR_REL_PATH.as_posix()}/{module_name.lstrip(':')}.conf"
+                if is_split_layout
+                else config_files[0].relative_to(repo_root).as_posix()
+            )
             if fqn not in configured_types:
                 violations.append(
-                    f"{config_rel}: missing immutable {module_name} model '{fqn}' referenced by "
+                    f"{target_conf}: missing immutable {module_name} model '{fqn}' referenced by "
                     f"@Composable parameter at {first_file}:{first_line}"
                 )
             elif fqn in sealed_models and f"{fqn}.*" not in configured_types:
                 violations.append(
-                    f"{config_rel}: missing sealed subtype wildcard '{fqn}.*' for {module_name} "
+                    f"{target_conf}: missing sealed subtype wildcard '{fqn}.*' for {module_name} "
                     f"model referenced by @Composable parameter at {first_file}:{first_line}"
                 )
 
@@ -1997,7 +2007,7 @@ def find_non_ui_root_composable_violations(
     *,
     check_stale_allowlist: bool = True,
 ) -> list[str]:
-    """Invariant 27: reject @Composable files outside ui_kotlin_source_roots and wear/ unless allowlisted."""
+    """Invariant 27: reject @Composable files outside ui_kotlin_source_roots unless allowlisted."""
     normalized_roots = tuple(
         (root.as_posix() if isinstance(root, Path) else str(root)).strip("/")
         for root in ui_kotlin_source_roots
@@ -2008,8 +2018,6 @@ def find_non_ui_root_composable_violations(
 
     for rel_repo, source in sorted(main_sources.items()):
         normalized_rel = rel_repo.strip("/")
-        if normalized_rel.startswith("wear/"):
-            continue
         if any(normalized_rel.startswith(f"{root}/") for root in normalized_roots):
             continue
         if "@Composable" not in source:
