@@ -205,7 +205,6 @@ class DesktopAdaptationShadowMergeTest {
             LayoutPacks.ORBITAL,
             LayoutPacks.FRUTIGER_AERO,
             LayoutPacks.WIN95,
-            LayoutPacks.PIP_BOY,
             LayoutPacks.TERMINAL,
             LayoutPacks.BRUTALIST,
             LayoutPacks.SWISS,
@@ -246,6 +245,7 @@ class DesktopAdaptationShadowMergeTest {
             LayoutPacks.PSP_XMB,
             LayoutPacks.MAC_AQUA,
             LayoutPacks.SKEUOMORPH,
+            LayoutPacks.PIP_BOY,
         )
         for (pack in mergedPacks) {
             for (palette in Palettes.ALL) {
