@@ -1250,7 +1250,6 @@
     <string name="settings_search_keywords_diagnostics">開発者 診断 バグ 不具合 レポート ログ クラッシュ パフォーマンス モニター</string>
     <string name="settings_search_keywords_display_accessibility">表示 アクセシビリティ 密度 コンパクト 大きな文字 フローティング デスクトップ 視差効果 動きを減らす 文字サイズ</string>
     <string name="settings_search_keywords_display_name">表示名 ユーザー名 レガシー アバター 形式</string>
-    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore アカウント メール</string>
     <string name="settings_search_keywords_graphics">グラフィック 品質 描画距離 影 シャドウ 省電力 バッテリー メモリ アンチエイリアス アバター 複雑度 インポスター プリセット 熱 サーマル avatar complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">オーバーレイ レイアウト 倍率 余白 セーフエリア</string>
     <string name="settings_search_keywords_keyword_alerts">キーワード 通知 チャット 強調 メンション 音 監視</string>
