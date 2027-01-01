@@ -25,7 +25,7 @@
     "sha": "a05f31f210e1178f8c37fb31ad0ea231916ed34d",
     "ref": "stitch/add-astc-jvm-hotpath-benchmarks-jm0-d4400de1-2f91-4a86-96b0-12ebad875c4f",
     "timestampUtc": "2027-01-01T00:30:21Z",
-    "benchmarksSha256": "c3dcf04f5e1e799407158756c8ed6fc131e5dfc0d1098554cbf9a17fdef477bb"
+    "benchmarksSha256": "03a3c03d1c8b7b7da82ca344320b4b4cf7a03a3077e39b52f8f14c5d361e74f6"
   },
   "benchmarks": {
     "AdaptiveFrameGovernorBenchmarkTest::record_frame_time_1000_frames": {
@@ -1234,6 +1234,26 @@
       "p05": 6.691861,
       "p95": 7.179012
     },
+    "J2kDecoderBenchmarkTest::decode_1024x1024_rgba_discard1": {
+      "suite": "J2kDecoderBenchmarkTest",
+      "metric": "decode_1024x1024_rgba_discard1",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 457.232119,
+      "p05": 453.532033,
+      "p95": 463.396416
+    },
+    "J2kDecoderBenchmarkTest::decode_1024x1024_rgba_full": {
+      "suite": "J2kDecoderBenchmarkTest",
+      "metric": "decode_1024x1024_rgba_full",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 1555.240132,
+      "p05": 1544.807862,
+      "p95": 1577.654566
+    },
     "J2kDecoderBenchmarkTest::decode_128x128_rgba_discard1": {
       "suite": "J2kDecoderBenchmarkTest",
       "metric": "decode_128x128_rgba_discard1",
@@ -1664,6 +1684,26 @@
       "p05": 1.295446,
       "p95": 1.802245
     },
+    "NativeJ2kBenchmark::decode_1024x1024_rgba_discard2": {
+      "suite": "NativeJ2kBenchmark",
+      "metric": "decode_1024x1024_rgba_discard2",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 14.348418,
+      "p05": 14.154077,
+      "p95": 16.002325
+    },
+    "NativeJ2kBenchmark::decode_1024x1024_rgba_full": {
+      "suite": "NativeJ2kBenchmark",
+      "metric": "decode_1024x1024_rgba_full",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 146.819936,
+      "p05": 143.796017,
+      "p95": 156.290489
+    },
     "NativeJ2kBenchmark::decode_512x512_rgb_discard2_x4": {
       "suite": "NativeJ2kBenchmark",
       "metric": "decode_512x512_rgb_discard2_x4",
@@ -1724,6 +1764,26 @@
       "p05": 0.145246,
       "p95": 0.324385
     },
+    "NativeTexcompBenchmark::compress_1024x1024_astc_4x4": {
+      "suite": "NativeTexcompBenchmark",
+      "metric": "compress_1024x1024_astc_4x4",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 42.145453,
+      "p05": 41.698516,
+      "p95": 43.678094
+    },
+    "NativeTexcompBenchmark::compress_1024x1024_etc2_eac_rgba8": {
+      "suite": "NativeTexcompBenchmark",
+      "metric": "compress_1024x1024_etc2_eac_rgba8",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 45.074486,
+      "p05": 44.228981,
+      "p95": 47.164961
+    },
     "NativeTexcompBenchmark::compress_256x256_astc_4x4": {
       "suite": "NativeTexcompBenchmark",
       "metric": "compress_256x256_astc_4x4",
@@ -1763,6 +1823,16 @@
       "median": 6.851359,
       "p05": 2.82512,
       "p95": 14.771
+    },
+    "NativeTexcompBenchmark::downsample_1024x1024_srgb": {
+      "suite": "NativeTexcompBenchmark",
+      "metric": "downsample_1024x1024_srgb",
+      "unit": "ms",
+      "direction": "lower_is_better",
+      "sampleCount": 30,
+      "median": 2.632214,
+      "p05": 2.543979,
+      "p95": 2.75511
     },
     "NativeTexcompBenchmark::downsample_256x256_srgb_x16": {
       "suite": "NativeTexcompBenchmark",
