@@ -188,6 +188,7 @@
     <string name="enum_palette_family_daylight">ضوء النهار</string>
     <string name="enum_palette_family_dynamic">ديناميكي</string>
     <string name="enum_palette_family_metal_jewel">معدن وجوهرة</string>
+    <string name="enum_palette_family_modern_dark">عصري وداكن</string>
     <string name="enum_palette_family_terminal_neon">طرفية ونيون</string>
     <string name="enum_parcel_admin_tab_access">الوصول والإرجاع</string>
     <string name="enum_parcel_admin_tab_environment">البيئة</string>
