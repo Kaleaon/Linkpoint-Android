@@ -2553,6 +2553,7 @@
     <string name="settings_graphics_avatar_lod_tick_range">0,5×–4,0×</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Steuert glTF-2.0-PBR-Materialien an Avatar-Anhängen unabhängig von Welt-Prims und Gelände. Grundfarbe überspringt Normal-, ORM- und Emissions-Maps.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Geräteklasse, Wärmeschutz oder Energiesparmodus deaktivieren derzeit sekundäre PBR-Maps auf Avataren.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_constrained">Auf eingeschränkten Geräten deaktiviert — Avatar-Anhänge verwenden klassische Blinn-Phong-Materialien.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Dynamische Auflösungsskalierung erfordert OpenGL ES 3.0+ (auf OpenGL ES 2.0 nicht verfügbar)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamische bildbasierte Himmelsbeleuchtung (IBL) erfordert OpenGL ES 3.0+ (auf OpenGL ES 2.0 nicht verfügbar)</string>
     <string name="settings_graphics_backend_gpu_skinning_active_filament">Geriggte Avatare &amp; Animesh werden per GPU über Filaments Prim-Kernmaterialien berechnet</string>
@@ -2627,6 +2628,7 @@
     <string name="settings_graphics_max_texture_res_summary">Begrenzt die dekodierte Größe von Welt- und Avatar-Texturen (auf GPU-Hardwaregrenzen) für Schärfe und Speicherbalance</string>
     <string name="settings_graphics_max_texture_res_summary_constrained">Auf eingeschränkten Geräten zum Schutz des Texturspeichers auf %1$dpx begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
     <string name="settings_graphics_max_texture_res_summary_hardware">Durch GPU-Hardwarelimits auf %1$dpx begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
+    <string name="settings_graphics_pbr_materials_summary_constrained">Auf eingeschränkten Geräten deaktiviert — nutzt Standard-Nicht-PBR-Materialien und -terrain</string>
     <string name="settings_graphics_pbr_materials_summary_off">Aus — verwendet klassische diffuse Standardmaterialien und -terrain</string>
     <string name="settings_graphics_pbr_materials_summary_on">Aktiv — rendert glTF-2.0-PBR-Materialien und PBR-Terrainschichten</string>
     <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">Automatisch deaktiviert auf %1$s (erfordert Vulkan 1.2+) — nutzt Standard-Nicht-PBR-Materialien und -terrain</string>

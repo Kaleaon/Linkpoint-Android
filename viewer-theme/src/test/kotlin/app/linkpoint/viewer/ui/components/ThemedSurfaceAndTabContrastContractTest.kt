@@ -1146,7 +1146,8 @@ class ThemedSurfaceAndTabContrastContractTest {
                 }
 
                 // 2. ThemedSurface / ThemedClickableSurface (CARD & TILE) keep resting surfaces borderless
-                //    and preserve contrast-clamped explicit borders in both standard and high-contrast Metro.
+                //    in standard Metro, emit 2.dp contrast-clamped borders in high-contrast Metro,
+                //    and preserve contrast-clamped explicit borders in both modes.
                 for (role in flatRoles) {
                     assertFalse(
                         "$tag shouldSuppressSurfaceRoleBorder($role) must return false for CardStyle.FLAT",
@@ -1169,8 +1170,38 @@ class ThemedSurfaceAndTabContrastContractTest {
                         glassEnabled = false,
                         role = role,
                     )
-                    if (restingStyle.border != null || restingPolicyStyle.border != null || restingPolicy.surfaceBorder != null) {
-                        failures += "$tag role=$role resting surface must stay borderless"
+                    if (highContrast) {
+                        val restingCheckedBorders = listOf(
+                            "restingStyle" to (restingStyle.border to restingStyle.containerColor),
+                            "restingPolicyStyle" to (restingPolicyStyle.border to restingPolicyStyle.containerColor),
+                            "restingPolicy" to (restingPolicy.surfaceBorder to restingPolicyStyle.containerColor),
+                        )
+                        for ((label, pair) in restingCheckedBorders) {
+                            val (resolvedBorder, container) = pair
+                            if (resolvedBorder == null) {
+                                failures += "$tag role=$role $label must emit high-contrast border"
+                                continue
+                            }
+                            if (resolvedBorder.width < 2.dp) {
+                                failures += "$tag role=$role $label width ${resolvedBorder.width} < 2.dp"
+                            }
+                            val resolvedColor = (resolvedBorder.brush as? SolidColor)?.value
+                            if (resolvedColor == null) {
+                                failures += "$tag role=$role $label brush is not SolidColor"
+                                continue
+                            }
+                            val contrastBg = if (container.alpha < 1f) {
+                                container.compositeOver(cs.surface)
+                            } else {
+                                container
+                            }
+                            val ratio = ColorContrast.compositedContrastRatio(resolvedColor, contrastBg)
+                            if (ratio < look.chromeFloor - epsilon) {
+                                failures += "$tag role=$role $label contrast ${"%.2f".format(ratio)}:1 < ${look.chromeFloor}:1"
+                            }
+                        }
+                    } else if (restingStyle.border != null || restingPolicyStyle.border != null || restingPolicy.surfaceBorder != null) {
+                        failures += "$tag role=$role resting surface must stay borderless in standard Metro"
                     }
 
                     val explicitStrokeStyle = resolveThemedSurfaceStyle(

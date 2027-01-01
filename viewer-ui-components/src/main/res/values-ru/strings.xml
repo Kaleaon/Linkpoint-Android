@@ -2745,6 +2745,7 @@
     <string name="settings_graphics_avatar_lod_tick_range">0,5–4,0 крат</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">Управляет материалами glTF 2.0 PBR на вложениях аватаров независимо от примов и ландшафта мира. Базовый цвет пропускает карты нормалей, ORM и свечения.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Класс устройства, термозащита или энергосбережение сейчас отключают вторичные PBR-карты на аватарах.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_constrained">Отключено на устройствах с ограниченными ресурсами — вложения аватаров используют классические материалы Blinn-Phong.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Динамическое масштабирование разрешения требует OpenGL ES 3.0+ (недоступно на OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Динамическое освещение неба по изображению (IBL) требует OpenGL ES 3.0+ (недоступно на OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_gpu_skinning_active_filament">Аватары с ригом и Animesh обрабатываются на GPU базовыми материалами Filament</string>
@@ -2823,6 +2824,7 @@
     <string name="settings_graphics_max_texture_res_summary">Ограничивает размер декодированных текстур мира и аватаров (в пределах аппаратных лимитов GPU) для баланса чёткости и памяти</string>
     <string name="settings_graphics_max_texture_res_summary_constrained">Ограничено %1$dpx на устройствах с ограниченными ресурсами для защиты памяти текстур. Сохранённая настройка сохраняется.</string>
     <string name="settings_graphics_max_texture_res_summary_hardware">Ограничено %1$dpx аппаратными пределами GPU. Сохранённая настройка сохраняется.</string>
+    <string name="settings_graphics_pbr_materials_summary_constrained">Отключено на устройствах с ограниченными ресурсами — используются стандартные не-PBR материалы и рельеф</string>
     <string name="settings_graphics_pbr_materials_summary_off">Выкл — использует стандартные классические диффузные материалы и рельеф</string>
     <string name="settings_graphics_pbr_materials_summary_on">Вкл — отображает PBR-материалы glTF 2.0 и PBR-слои рельефа</string>
     <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">Автоматически отключено на %1$s (требуется Vulkan 1.2+) — используются стандартные не-PBR материалы и рельеф</string>

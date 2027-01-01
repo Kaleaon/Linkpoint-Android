@@ -2937,6 +2937,7 @@
     <string name="settings_graphics_avatar_lod_tick_range">&#x2066;0.5–4.0&#x2069; ضعف</string>
     <string name="settings_graphics_avatar_pbr_mode_summary">يتحكم بمواد glTF 2.0 PBR على مرفقات الأفاتار بشكل مستقل عن كائنات العالم والتضاريس. خيار اللون الأساسي يتخطى خرائط Normal وORM والانبعاث.</string>
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">فئة الجهاز أو الحماية الحرارية أو موفر البطارية تعطل حالياً خرائط PBR الثانوية على الأفاتارات.</string>
+    <string name="settings_graphics_avatar_pbr_mode_summary_constrained">معطل على الأجهزة محدودة الموارد — تستخدم ملحقات الأفاتار مواد Blinn-Phong التقليدية.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">يتطلب تحجيم الدقة الديناميكي OpenGL ES 3.0+ (غير متوفر على OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">تتطلب إضاءة السماء الديناميكية القائمة على الصور (IBL) OpenGL ES 3.0+ (غير متوفر على OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_gpu_skinning_active_filament">تحريك الأفاتار وAnimesh على معالج الرسوميات عبر مواد Filament الأساسية</string>
@@ -3019,6 +3020,7 @@
     <string name="settings_graphics_max_texture_res_summary">يحدد الحد الأقصى لحجم قوام العالم والأفاتار المفككة (ضمن حدود معالج الرسوميات) لموازنة الوضوح والذاكرة</string>
     <string name="settings_graphics_max_texture_res_summary_constrained">محدود عند %1$d بكسل على الأجهزة المحدودة لحماية ذاكرة الأنسجة. يتم حفظ التفضيل المحفوظ.</string>
     <string name="settings_graphics_max_texture_res_summary_hardware">محدود عند %1$d بكسل بسبب حدود عتاد معالج الرسومات. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_pbr_materials_summary_constrained">معطل على الأجهزة محدودة الموارد — يستخدم مواد وتضاريس قياسية بدون PBR</string>
     <string name="settings_graphics_pbr_materials_summary_off">متوقف — يستخدم مواد وتضاريس منتشرة تقليدية قياسية</string>
     <string name="settings_graphics_pbr_materials_summary_on">نشط — يعرض مواد glTF 2.0 PBR وطبقات تضاريس PBR</string>
     <string name="settings_graphics_pbr_materials_summary_vulkan_below_1_2">معطل تلقائيا على %1$s (يتطلب Vulkan 1.2+) — يستخدم مواد وتضاريس قياسية بدون PBR</string>
