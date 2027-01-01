@@ -78,9 +78,9 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.resolveInventoryPickerLoadState
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
@@ -316,6 +316,7 @@ fun WorldAoDrawer(
         },
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
+        stargateChevronIndex = selectedTab.ordinal,
         modifier = modifier.testTag("world_ao_drawer"),
     ) {
         Column(
@@ -1404,7 +1405,8 @@ private fun AoSelectedSlotPane(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .defaultMinSize(minHeight = 48.dp)
-                                .audioClickable(
+                                .themedAudioClickable(
+                                    drawBorder = false,
                                     role = Role.Button,
                                     onClickLabel = stringResource(FeatureWorldToolsR.string.world_ao_play_anim_cd, anim.name),
                                 ) { onPlayAnimation(anim.assetId) }

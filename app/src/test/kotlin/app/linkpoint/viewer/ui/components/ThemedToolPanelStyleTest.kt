@@ -2225,6 +2225,65 @@ class ThemedToolPanelStyleTest {
     }
 
     @Test
+    fun shouldUseCompactTwoRowPanelHeaderBudgetsMultiActionHeadersOn412DpPhones() {
+        // Single action + close fits on one row on 380dp and 412dp phones at 1.0x font scale.
+        assertFalse(
+            shouldUseCompactTwoRowPanelHeader(
+                maxWidth = 380.dp,
+                hasHeaderActions = true,
+                headerActionSlotCount = 1,
+                hasCloseAction = true,
+            ),
+        )
+        assertFalse(
+            shouldUseCompactTwoRowPanelHeader(
+                maxWidth = 412.dp,
+                hasHeaderActions = true,
+                headerActionSlotCount = 1,
+                hasCloseAction = true,
+            ),
+        )
+        // Multi-action headers like ScriptDebugConsoleSheet (2 reader toggles + clear + collapse + close)
+        // must switch to two-row compact mode on 412dp phones so title and close button stay >= 48dp.
+        assertTrue(
+            shouldUseCompactTwoRowPanelHeader(
+                maxWidth = 412.dp,
+                hasHeaderActions = true,
+                headerActionSlotCount = 4,
+                hasCloseAction = true,
+            ),
+        )
+        assertTrue(
+            shouldUseCompactTwoRowPanelHeader(
+                maxWidth = 412.dp,
+                hasHeaderActions = true,
+                headerActionSlotCount = 3,
+                hasCloseAction = true,
+            ),
+        )
+        // Wide tablet viewports retain single-row layout even with 4 header actions + close.
+        assertFalse(
+            shouldUseCompactTwoRowPanelHeader(
+                maxWidth = 600.dp,
+                hasHeaderActions = true,
+                headerActionSlotCount = 4,
+                hasCloseAction = true,
+            ),
+        )
+    }
+
+    @Test
+    fun shouldStackTwoColumnFormRowStacksOnNarrowWidthsAndLargeFontScales() {
+        assertTrue(shouldStackTwoColumnFormRow(maxWidth = 280.dp, fontScale = 1.0f))
+        assertTrue(shouldStackTwoColumnFormRow(maxWidth = 299.dp, fontScale = 1.0f))
+        assertFalse(shouldStackTwoColumnFormRow(maxWidth = 300.dp, fontScale = 1.0f))
+        assertFalse(shouldStackTwoColumnFormRow(maxWidth = 412.dp, fontScale = 1.0f))
+        assertFalse(shouldStackTwoColumnFormRow(maxWidth = 412.dp, fontScale = 1.49f))
+        assertTrue(shouldStackTwoColumnFormRow(maxWidth = 320.dp, fontScale = 1.5f))
+        assertTrue(shouldStackTwoColumnFormRow(maxWidth = 412.dp, fontScale = 2.0f))
+    }
+
+    @Test
     fun frostedHudSurfaceColorsMeetCompositeEnvelopeWcagAaAcrossAll64Palettes() {
         assertEquals(64, Palettes.ALL.size)
         val typo = Typography()

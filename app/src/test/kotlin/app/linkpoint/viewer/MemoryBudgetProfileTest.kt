@@ -1154,6 +1154,45 @@ class MemoryBudgetProfileTest {
             previousSettingsBytes = profile.settingsAssetCacheBytes
         }
     }
+
+    @Test
+    fun `totalJvmHeapCacheBytes includes ormRepackPackCacheBytes across all tiers and constrained heapShare weights total 100 percent`() {
+        assertEquals(
+            "Constrained heapShare weights across all JVM heap caches must total exactly 100%",
+            100L,
+            MemoryBudgetProfile.CONSTRAINED_HEAP_SHARE_WEIGHT_PERCENTS.values.sum(),
+        )
+        for (tier in DeviceTier.entries) {
+            val profile = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 512L * MIB,
+                totalDeviceRamBytes = if (tier == DeviceTier.CONSTRAINED) 4L * GIB else 8L * GIB,
+                vramBudgetMb = 256,
+                deviceTier = tier,
+            )
+            assertEquals(
+                "Constrained weight keys must match jvmHeapCacheBreakdownBytes keys for $tier",
+                profile.jvmHeapCacheBreakdownBytes.keys,
+                MemoryBudgetProfile.CONSTRAINED_HEAP_SHARE_WEIGHT_PERCENTS.keys,
+            )
+            assertTrue("ormRepackPackCacheBytes must be positive for $tier", profile.ormRepackPackCacheBytes > 0L)
+            assertEquals(
+                "jvmHeapCacheBreakdownBytes must include ormRepackPackCacheBytes for $tier",
+                profile.ormRepackPackCacheBytes,
+                profile.jvmHeapCacheBreakdownBytes["ormRepackPackCacheBytes"],
+            )
+            val withoutOrm = profile.totalJvmHeapCacheBytes - profile.ormRepackPackCacheBytes
+            assertEquals(
+                "totalJvmHeapCacheBytes must include ormRepackPackCacheBytes for $tier",
+                withoutOrm + profile.ormRepackPackCacheBytes,
+                profile.totalJvmHeapCacheBytes,
+            )
+            assertEquals(
+                "totalJvmHeapCacheBytes must equal sum of breakdown values for $tier",
+                profile.jvmHeapCacheBreakdownBytes.values.sum(),
+                profile.totalJvmHeapCacheBytes,
+            )
+        }
+    }
 }
 
 @RunWith(RobolectricTestRunner::class)

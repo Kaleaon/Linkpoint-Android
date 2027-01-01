@@ -1158,6 +1158,9 @@
         <item quantity="other">[아바타 상태] 애니메이션 %1$d개를 중지하고 %2$s의 권한을 취소했습니다</item>
     </plurals>
     <string name="core_syschat_bought_parcel_access_pass">구획 \"%1$s\"(%2$s) 입장권을 구매했습니다</string>
+    <string name="core_syschat_calling_card_accepted">%1$s 님이 콜링 카드를 수락했습니다.</string>
+    <string name="core_syschat_calling_card_declined">%1$s 님이 콜링 카드를 거절했습니다.</string>
+    <string name="core_syschat_calling_card_offered">콜링 카드를 보냈습니다</string>
     <string name="core_syschat_canceled_parcel_sale">구획 \"%1$s\" 판매를 취소했습니다</string>
     <string name="core_syschat_cof_sync_failed">\"%1$s\"의 현재 의상 폴더 동기화에 실패했습니다.</string>
     <string name="core_syschat_conference_closed">회의 \"%1$s\"이(가) 종료되었습니다</string>
@@ -2321,6 +2324,9 @@
     <plurals name="script_dialog_macro_completed">
         <item quantity="other">매크로 %1$s 완료(%2$d단계).</item>
     </plurals>
+    <string name="script_dialog_macro_delete_confirm_action">삭제</string>
+    <string name="script_dialog_macro_delete_confirm_message">\"%1$s\"을(를) 삭제할까요? 저장된 스크립트 대화 상자 매크로는 복구할 수 없습니다.</string>
+    <string name="script_dialog_macro_delete_confirm_title">스크립트 매크로를 삭제할까요?</string>
     <string name="script_dialog_macro_halted_cancelled">매크로 %1$s 중지됨.</string>
     <string name="script_dialog_macro_halted_different_object">매크로 %1$s 일시 중지됨: 다른 오브젝트가 대화 상자를 열었습니다.</string>
     <string name="script_dialog_macro_halted_disconnected">매크로 %1$s 일시 중지됨: 시뮬레이터 연결이 끊겼습니다.</string>

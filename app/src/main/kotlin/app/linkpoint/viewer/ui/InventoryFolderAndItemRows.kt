@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.draganddrop.dragAndDropSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
@@ -37,8 +38,9 @@ import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioCombinedClickable
-import app.linkpoint.viewer.ui.components.audioToggleable
+import app.linkpoint.viewer.ui.components.themedAudioCombinedClickable
+import app.linkpoint.viewer.ui.components.themedAudioToggleable
+import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @Composable
 internal fun FolderRow(
@@ -75,7 +77,8 @@ internal fun FolderRow(
     }
     val rowInteractionModifier = focusModifier.then(
         if (isMultiSelectMode) {
-            Modifier.audioToggleable(
+            Modifier.themedAudioToggleable(
+                drawBorder = false,
                 value = isSelected,
                 enabled = !busy,
                 role = Role.Checkbox,
@@ -87,7 +90,8 @@ internal fun FolderRow(
                 onValueChange = { onToggleSelect() },
             )
         } else {
-            Modifier.audioCombinedClickable(
+            Modifier.themedAudioCombinedClickable(
+                drawBorder = false,
                 enabled = !busy,
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.inventory_open_folder_action),
@@ -248,6 +252,7 @@ internal fun ItemRow(
     relativeAge: String? = null,
     wornWearable: WornWearable? = null,
     isAttached: Boolean = false,
+    callingCardFriendOnline: Boolean? = null,
     isMultiSelectMode: Boolean = false,
     isSelected: Boolean = false,
     isHighlighted: Boolean = false,
@@ -276,6 +281,15 @@ internal fun ItemRow(
     } else {
         null
     }
+    val callingCardStatusLabel = callingCardFriendOnline?.let { online ->
+        stringResource(
+            if (online) {
+                FeatureInventoryR.string.inventory_calling_card_status_online
+            } else {
+                FeatureInventoryR.string.inventory_calling_card_status_offline
+            },
+        )
+    }
     val subtitle = remember(
         item,
         inv,
@@ -283,6 +297,7 @@ internal fun ItemRow(
         relativeAge,
         wornWearable,
         isAttached,
+        callingCardStatusLabel,
         wornLayerSubtitle,
         attachedSubtitle,
         assetTypeLabel,
@@ -319,6 +334,10 @@ internal fun ItemRow(
         } else {
             buildString {
                 append(assetTypeLabel)
+                if (callingCardStatusLabel != null) {
+                    append(" · ")
+                    append(callingCardStatusLabel)
+                }
                 resolvedWearableLabel?.let { wtLabel ->
                     append(" · ")
                     append(wtLabel)
@@ -346,7 +365,8 @@ internal fun ItemRow(
     val leadingIcon = remember(effectiveType) { inventoryItemLeadingIcon(effectiveType) }
     val itemRowModifier = (
         if (isMultiSelectMode) {
-            Modifier.audioToggleable(
+            Modifier.themedAudioToggleable(
+                drawBorder = false,
                 value = isSelected,
                 enabled = !busy,
                 role = Role.Checkbox,
@@ -358,7 +378,8 @@ internal fun ItemRow(
                 onValueChange = { onToggleSelect() },
             )
         } else {
-            Modifier.audioCombinedClickable(
+            Modifier.themedAudioCombinedClickable(
+                drawBorder = false,
                 enabled = !busy,
                 role = Role.Button,
                 onClickLabel = stringResource(R.string.inventory_open_item_action),
@@ -399,23 +420,37 @@ internal fun ItemRow(
     SafeListItem(
         headlineContent = { Text(item.name) },
         supportingContent = {
-            if (tagEntry != null && !tagEntry.isEmpty) {
-                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+            val subtitleRow: @Composable () -> Unit = {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                ) {
+                    if (callingCardFriendOnline != null) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .background(
+                                    color = if (callingCardFriendOnline) cs.tertiary else cs.outline,
+                                    shape = LocalLinkpointLook.current.hudStatusIndicatorShape,
+                                )
+                                .testTag("inventory_calling_card_status_${item.id}"),
+                        )
+                    }
                     Text(
                         text = subtitle,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         color = if (isWorn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+            if (tagEntry != null && !tagEntry.isEmpty) {
+                Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing)) {
+                    subtitleRow()
                     InventoryItemTagBadgesRow(entry = tagEntry)
                 }
             } else {
-                Text(
-                    text = subtitle,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                    color = if (isWorn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                subtitleRow()
             }
         },
         leadingContent = if (isMultiSelectMode) {

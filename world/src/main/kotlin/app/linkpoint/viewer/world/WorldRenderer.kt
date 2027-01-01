@@ -310,6 +310,7 @@ class WorldRenderer(
     internal var hasPendingStreams = false
     internal val frameTelemetry = FramePacingTelemetry(
         gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+        drawTelemetryScope = FramePerformanceTelemetry.DRAW_SCOPE_CULLED_CPU_ESTIMATE,
     )
     internal val frameMetricsBridge = WindowFrameMetricsBridge(frameTelemetry) { currentVSyncDecision.targetFps }
     internal val pssSampler = ThrottledPssSampler(frameTelemetry)
@@ -321,6 +322,16 @@ class WorldRenderer(
     internal var frameSwapPhaseNs: Long = 0L
     internal var cachedDrawnDrawCalls: Int = 0
     internal var cachedDrawnTriangleCount: Int = 0
+    internal var cachedShadowCasterDrawCalls: Int = 0
+    internal var cachedShadowCasterTriangleCount: Int = 0
+    internal var hasVisibleCandidateSnapshot: Boolean = false
+    internal var lastDrawLoadCameraSignature: Long = Long.MIN_VALUE
+    internal var lastFrameOffscreenProjectorShadowSlots: Int = 0
+    internal var lastFrameOffscreenLocalProbeSceneRedraw: Boolean = false
+    internal var lastFrameOffscreenMirrorRedraw: Boolean = false
+    internal var lastFrameOffscreenWaterReflectionRedraw: Boolean = false
+    internal var lastFrameOffscreenRefractionPasses: Int = 0
+    internal var lastFrameOffscreenSceneDepthRedraw: Boolean = false
     internal val frameDrawLoad = FilamentDrawLoadAccumulator()
     internal val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
 
@@ -988,6 +999,7 @@ class WorldRenderer(
      * (via [SwapChain.setFrameCompletedCallback] dispatched on [mainHandler]).
      */
     internal val firstFrameGate = FirstFrameSignalGate()
+    internal val regionFirstFrameGate = RegionFirstFrameSignalGate()
     var onFirstFrameRendered: (() -> Unit)?
         get() = firstFrameGate.onFirstFrameRendered
         set(value) {
@@ -999,6 +1011,9 @@ class WorldRenderer(
         if (firstFrameGate.onBackendFrameCompleted()) {
             app.linkpoint.viewer.world.shared.WorldFrameTrace.first3DFrame {}
         }
+        if (regionFirstFrameGate.onBackendFrameCompleted()) {
+            app.linkpoint.viewer.world.shared.WorldFrameTrace.regionFirst3DFrame {}
+        }
     }
     internal val swapChainFrameScheduledRunnable: Runnable = Runnable {
         if (destroyed) return@Runnable
@@ -1007,7 +1022,7 @@ class WorldRenderer(
     internal val swapChainFrameCompletedRunnable: Runnable = Runnable {
         if (destroyed) return@Runnable
         val _ = gpuCompletionTracker.onFrameCompleted(System.nanoTime())
-        if (!firstFrameGate.hasCompleted) {
+        if (!firstFrameGate.hasCompleted || regionFirstFrameGate.isArmed) {
             val _ = mainHandler.post(firstFrameCompletedRunnable)
         }
     }
@@ -1801,6 +1816,17 @@ class WorldRenderer(
             }
         }
 
+    /** Mirror of Second Life's `IgnoreFOVZoomForLODs` (false = scale mesh LOD by camera FOV zoom). */
+    @Volatile override var ignoreFovZoomForLods: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    internal val fovLodSyncDebouncer = FovLodSyncDebouncer()
+
     /** `RenderAvatarPhysicsLODFactor` (0f..1f, wired from Settings → Graphics → Mesh & Avatars). */
     override var avatarPhysicsDetail: Float
         get() = avatarRenderer.avatarPhysicsDetail
@@ -1849,6 +1875,7 @@ class WorldRenderer(
 
     override fun onStartLifecycleMonitoring() {
         frameTelemetry.resetWindow()
+        skipFrameStats.reset()
         displayPowerMonitor.start(attachedSurface?.display)
         frameMetricsBridge.attach(attachedSurface)
         pssSampler.start()
@@ -1883,6 +1910,7 @@ class WorldRenderer(
     override fun evictLocalTextures() = diagnosticsDelegate.evictLocalTextures()
     override fun evictMeshes(ids: Collection<UUID>) = diagnosticsDelegate.evictMeshes(ids)
     override fun evictLocalMeshes() = diagnosticsDelegate.evictLocalMeshes()
+    internal fun onRegionChangedBeforeSync(regionHandle: Long): Boolean = diagnosticsDelegate.onRegionChangedBeforeSync(regionHandle)
     override fun captureSceneDiagnostics(
         includeMeshIntegrityCheck: Boolean,
         includeAllRegionObjects: Boolean,

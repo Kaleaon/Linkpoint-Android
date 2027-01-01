@@ -50,6 +50,7 @@ import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.viewerStringResource
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 
@@ -111,12 +112,21 @@ fun LocalRegionSettingsPanel(
         if (run) {
             try {
                 context.startForegroundService(intent)
+            } catch (e: CancellationException) {
+                throw e
             } catch (e: Exception) {
                 enabled = false
                 prefs.localGridEnabled = false
                 LocalGridRuntime.update(
                     LocalGridStatus.Failed(
-                        e.message ?: context.getString(ViewerResourceBridge.stringResByName("settings_local_region_service_start_failed", "Could not start Local Region foreground service.")),
+                        e.toUserFacingError(
+                            context = context,
+                            fallbackResId = ViewerResourceBridge.stringResByName(
+                                "settings_local_region_service_start_failed",
+                                "Could not start Local Region foreground service.",
+                            ),
+                            logTag = "SettingsLocalRegionPanel",
+                        ),
                     ),
                 )
             }

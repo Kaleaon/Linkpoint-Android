@@ -22,30 +22,165 @@ internal inline fun <T> accumulateDrawnCollectionLoad(
     }
 }
 
+internal inline fun <K, T> accumulateVisibleDrawnMapLoad(
+    entries: Map<K, T>,
+    visibleKeys: Set<K>?,
+    faceCountOf: (T) -> Int,
+    faceIndexCountAt: (T, Int) -> Int,
+    appliedHiddenOf: (T) -> BooleanArray,
+    onVisibleFace: (entry: T, triangles: Int) -> Unit,
+) {
+    for ((key, entry) in entries) {
+        if (visibleKeys != null && key !in visibleKeys) continue
+        val count = faceCountOf(entry)
+        val hidden = appliedHiddenOf(entry)
+        for (i in 0 until count) {
+            if (i < hidden.size && hidden[i]) continue
+            onVisibleFace(entry, faceIndexCountAt(entry, i) / 3)
+        }
+    }
+}
+
+internal inline fun <B> accumulateVisibleStaticPoolLoad(
+    forEachBatch: ((B) -> Unit) -> Unit,
+    visibleLocalIds: Set<Long>?,
+    crossinline memberIdsOf: (B) -> LongArray,
+    crossinline activeCountOf: (B) -> Int,
+    crossinline faceCountOf: (B) -> Int,
+    crossinline faceIndexCountAt: (B, Int) -> Int,
+    crossinline onVisibleBatch: (batch: B, drawCalls: Int, triangles: Int) -> Unit,
+) {
+    forEachBatch { batch ->
+        val visibleMembers = if (visibleLocalIds == null) {
+            activeCountOf(batch).coerceAtLeast(0)
+        } else {
+            val ids = memberIdsOf(batch)
+            var matched = 0
+            for (i in 0 until ids.size) {
+                val id = ids[i]
+                if (id != StaticInstancingPolicy.VACANT_SLOT_MEMBER_ID && id in visibleLocalIds) {
+                    matched++
+                }
+            }
+            matched
+        }
+        if (visibleMembers <= 0) return@forEachBatch
+        val faceCount = faceCountOf(batch).coerceAtLeast(0)
+        if (faceCount == 0) return@forEachBatch
+        var perInstanceTris = 0
+        for (i in 0 until faceCount) {
+            perInstanceTris += faceIndexCountAt(batch, i).coerceAtLeast(0) / 3
+        }
+        onVisibleBatch(batch, faceCount, perInstanceTris * visibleMembers)
+    }
+}
+
+internal fun computeFilamentCameraDrawLoadSignature(
+    camX: Float,
+    camY: Float,
+    camZ: Float,
+    targetX: Float,
+    targetY: Float,
+    targetZ: Float,
+    fovDegrees: Float,
+): Long {
+    val qx = (camX * 4f).toInt().toLong()
+    val qy = (camY * 4f).toInt().toLong()
+    val qz = (camZ * 4f).toInt().toLong()
+    val fx = ((targetX - camX) * 64f).toInt().toLong()
+    val fy = ((targetY - camY) * 64f).toInt().toLong()
+    val fz = ((targetZ - camZ) * 64f).toInt().toLong()
+    val qFov = (fovDegrees * 4f).toInt().toLong()
+    var h = 1125899906842597L
+    h = 31L * h + qx
+    h = 31L * h + qy
+    h = 31L * h + qz
+    h = 31L * h + fx
+    h = 31L * h + fy
+    h = 31L * h + fz
+    h = 31L * h + qFov
+    return h
+}
+
+internal fun refreshVisibleCandidateIdsFromFrustum(
+    scene: SceneStore,
+    residentIds: Iterable<Long>,
+    culler: FrustumCuller,
+    outVisibleIds: MutableSet<Long>,
+): Boolean {
+    val previousCount = outVisibleIds.size
+    var changed = false
+    for (id in residentIds) {
+        val obj = scene.get(id) ?: continue
+        val radius = maxOf(obj.scale.x, obj.scale.y, obj.scale.z, 0.5f) * 0.87f
+        val visible = culler.intersectsSphere(obj.position.x, obj.position.y, obj.position.z, radius)
+        if (visible) {
+            if (outVisibleIds.add(id)) {
+                changed = true
+            }
+        } else {
+            if (outVisibleIds.remove(id)) {
+                changed = true
+            }
+        }
+    }
+    return changed || outVisibleIds.size != previousCount
+}
+
 internal fun WorldRendererFrameLoopDelegate.recomputeDrawnLoadMetricsImpl() {
     with(host) {
-        var calls = staticInstancePool.totalDrawCalls
-        var tris = staticInstancePool.totalTriangleCount
-        accumulateDrawnCollectionLoad(
-            entries = drawn.values,
+        val visibleFilter: Set<Long>? = if (hasVisibleCandidateSnapshot) lastVisibleCandidateIds else null
+        var calls = 0
+        var tris = 0
+        var shadowCalls = 0
+        var shadowTris = 0
+        accumulateVisibleStaticPoolLoad(
+            forEachBatch = staticInstancePool.stickyPool::forEachBatch,
+            visibleLocalIds = visibleFilter,
+            memberIdsOf = { it.memberIds },
+            activeCountOf = { it.activeCount },
             faceCountOf = { it.faces.size },
-            faceIndexCountAt = { d, i -> d.faces[i].indexCount },
-            appliedHiddenOf = { it.appliedHidden },
-        ) { faceTris ->
-            calls++
-            tris += faceTris
+            faceIndexCountAt = { batch, i -> batch.faces[i].indexCount },
+        ) { batch, batchCalls, batchTris ->
+            calls += batchCalls
+            tris += batchTris
+            if (batch.key.castShadows) {
+                shadowCalls += batchCalls
+                shadowTris += batchTris
+            }
         }
-        accumulateDrawnCollectionLoad(
-            entries = neighborDrawn.values,
+        accumulateVisibleDrawnMapLoad(
+            entries = drawn,
+            visibleKeys = visibleFilter,
             faceCountOf = { it.faces.size },
             faceIndexCountAt = { d, i -> d.faces[i].indexCount },
             appliedHiddenOf = { it.appliedHidden },
-        ) { faceTris ->
+        ) { entry, faceTris ->
             calls++
             tris += faceTris
+            if (entry.appliedCastShadows) {
+                shadowCalls++
+                shadowTris += faceTris
+            }
+        }
+        accumulateVisibleDrawnMapLoad(
+            entries = neighborDrawn,
+            visibleKeys = null,
+            faceCountOf = { it.faces.size },
+            faceIndexCountAt = { d, i -> d.faces[i].indexCount },
+            appliedHiddenOf = { it.appliedHidden },
+        ) { entry, faceTris ->
+            calls++
+            tris += faceTris
+            if (entry.appliedCastShadows) {
+                shadowCalls++
+                shadowTris += faceTris
+            }
         }
         cachedDrawnDrawCalls = calls
         cachedDrawnTriangleCount = tris
+        cachedShadowCasterDrawCalls = shadowCalls
+        cachedShadowCasterTriangleCount = shadowTris
     }
 }
 
@@ -76,6 +211,15 @@ internal fun populateFilamentFrameDrawLoad(
     categoryBeaconInScene: List<Boolean>,
     objectUpdateBlipInScene: List<Boolean>,
     objectUpdateBlipFaceIndexCount: Int,
+    shadowCasterDrawCalls: Int = 0,
+    shadowCasterTriangles: Int = 0,
+    sunShadowCascadeCount: Int = 0,
+    projectorShadowSlotCount: Int = 0,
+    localProbeSceneRedraw: Boolean = false,
+    planarMirrorRedraw: Boolean = false,
+    waterPlanarReflectionRedraw: Boolean = false,
+    refractionPassCount: Int = 0,
+    sceneDepthRedraw: Boolean = false,
 ): FilamentDrawLoadAccumulator {
     var overlayCalls =
         parcelOverlayFaceCount.coerceAtLeast(0) +
@@ -106,19 +250,46 @@ internal fun populateFilamentFrameDrawLoad(
         }
     }
 
+    val terrainCalls = rootTerrainDrawCalls.coerceAtLeast(0) + neighborTerrainDrawCalls.coerceAtLeast(0)
+    val terrainTris = rootTerrainTriangles.coerceAtLeast(0) + neighborTerrainTriangles.coerceAtLeast(0)
+    val safePrimCalls = primAndAvatarDrawCalls.coerceAtLeast(0)
+    val safePrimTris = primAndAvatarTriangles.coerceAtLeast(0)
+    val safeSkyWaterCalls = skyAndWaterDrawCalls.coerceAtLeast(0)
+    val safeSkyWaterTris = skyAndWaterTriangles.coerceAtLeast(0)
+
+    val shadowPasses = sunShadowCascadeCount.coerceAtLeast(0) + projectorShadowSlotCount.coerceAtLeast(0)
+    val shadowPassCalls = shadowCasterDrawCalls.coerceAtLeast(0) + terrainCalls
+    val shadowPassTris = shadowCasterTriangles.coerceAtLeast(0) + terrainTris
+
+    val reflectionAndProbePasses =
+        (if (localProbeSceneRedraw) 1 else 0) +
+            (if (planarMirrorRedraw) 1 else 0) +
+            (if (waterPlanarReflectionRedraw) 1 else 0) +
+            refractionPassCount.coerceAtLeast(0)
+    val worldColorPassCalls = safePrimCalls + terrainCalls + safeSkyWaterCalls
+    val worldColorPassTris = safePrimTris + terrainTris + safeSkyWaterTris
+
+    val depthPassCalls = if (sceneDepthRedraw) safePrimCalls + terrainCalls else 0
+    val depthPassTris = if (sceneDepthRedraw) safePrimTris + terrainTris else 0
+
+    val offscreenCalls = shadowPasses * shadowPassCalls + reflectionAndProbePasses * worldColorPassCalls + depthPassCalls
+    val offscreenTris = shadowPasses * shadowPassTris + reflectionAndProbePasses * worldColorPassTris + depthPassTris
+
     return out.populate(
-        primAndAvatarDrawCalls = primAndAvatarDrawCalls,
-        primAndAvatarTriangles = primAndAvatarTriangles,
-        terrainDrawCalls = rootTerrainDrawCalls.coerceAtLeast(0) + neighborTerrainDrawCalls.coerceAtLeast(0),
-        terrainTriangles = rootTerrainTriangles.coerceAtLeast(0) + neighborTerrainTriangles.coerceAtLeast(0),
-        skyAndWaterDrawCalls = skyAndWaterDrawCalls,
-        skyAndWaterTriangles = skyAndWaterTriangles,
+        primAndAvatarDrawCalls = safePrimCalls,
+        primAndAvatarTriangles = safePrimTris,
+        terrainDrawCalls = terrainCalls,
+        terrainTriangles = terrainTris,
+        skyAndWaterDrawCalls = safeSkyWaterCalls,
+        skyAndWaterTriangles = safeSkyWaterTris,
         particleDrawCalls = particleDrawCalls,
         particleTriangles = particleTriangles,
         hudDrawCalls = hudDrawCalls,
         hudTriangles = hudTriangles,
         overlayDrawCalls = overlayCalls,
         overlayTriangles = overlayTris,
+        offscreenDrawCalls = offscreenCalls,
+        offscreenTriangles = offscreenTris,
     )
 }
 
@@ -168,6 +339,15 @@ internal fun WorldRendererFrameLoopDelegate.computeTotalFrameDrawLoad(out: Filam
             categoryBeaconInScene = categoryBeaconInScene,
             objectUpdateBlipInScene = objectUpdateBlipInScene,
             objectUpdateBlipFaceIndexCount = objectUpdateBlipFace?.indexCount ?: 0,
+            shadowCasterDrawCalls = cachedShadowCasterDrawCalls,
+            shadowCasterTriangles = cachedShadowCasterTriangleCount,
+            sunShadowCascadeCount = if (stats.sunShadowsActive) appliedSunCascades.coerceAtLeast(0) else 0,
+            projectorShadowSlotCount = lastFrameOffscreenProjectorShadowSlots,
+            localProbeSceneRedraw = lastFrameOffscreenLocalProbeSceneRedraw,
+            planarMirrorRedraw = lastFrameOffscreenMirrorRedraw,
+            waterPlanarReflectionRedraw = lastFrameOffscreenWaterReflectionRedraw,
+            refractionPassCount = lastFrameOffscreenRefractionPasses,
+            sceneDepthRedraw = lastFrameOffscreenSceneDepthRedraw,
         )
     }
 }
@@ -208,6 +388,11 @@ internal fun WorldRendererFrameLoopDelegate.publishFrameTelemetryStats(frameCoun
             swapPhaseMs = snap.swapPhaseMs,
             drawCalls = snap.drawCalls,
             triangleCount = snap.triangleCount,
+            mainPassDrawCalls = snap.mainPassDrawCalls,
+            mainPassTriangleCount = snap.mainPassTriangleCount,
+            offscreenDrawCalls = snap.offscreenDrawCalls,
+            offscreenTriangleCount = snap.offscreenTriangleCount,
+            drawTelemetryScope = snap.drawTelemetryScope,
             textureMemoryMb = textureMb,
             geometryMemoryMb = geometryMb,
             shadowBufferMemoryMb = shadowMb,

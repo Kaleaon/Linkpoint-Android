@@ -71,10 +71,10 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.text.NumberFormat
@@ -227,6 +227,7 @@ fun TryOnSandboxBannerHost(
                                 undoCoordinator = host.inventoryUndoCoordinator,
                                 context = context,
                             )
+                            if (result.scopeChanged) return@launch
                             val failureUiText = result.toHandoffErrorUiText()
                             if (result.movedFolderCount > 0) {
                                 host.reportTryOnHandoffResult(
@@ -286,6 +287,7 @@ fun TryOnSandboxBannerHost(
                                 undoCoordinator = host.inventoryUndoCoordinator,
                                 context = context,
                             )
+                            if (result.scopeChanged) return@launch
                             val failureUiText = result.toHandoffErrorUiText()
                             if (result.trashedCount > 0) {
                                 host.reportTryOnHandoffResult(
@@ -400,7 +402,7 @@ fun TryOnFloatingBar(
             AdaptiveContentActionRow(
                 modifier = Modifier
                     .defaultMinSize(minHeight = 56.dp)
-                    .audioClickable(role = Role.Button, onClick = onExpandDiff)
+                    .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onExpandDiff)
                     .semantics { contentDescription = expandCd },
                 contentPadding = PaddingValues(
                     horizontal = LocalLinkpointDensity.current.screenPadding,

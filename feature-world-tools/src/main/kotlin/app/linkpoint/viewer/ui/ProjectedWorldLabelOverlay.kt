@@ -49,7 +49,7 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabel
 import app.linkpoint.viewer.world.shared.ProjectedWorldLabelKind
 import app.linkpoint.viewer.world.shared.WorldLabelProjector
@@ -1169,7 +1169,7 @@ private fun ProjectedWorldLabelInteractiveTargetsOverlay(
                                 }
                                 .size(48.dp)
                                 .semantics { contentDescription = badgeCd }
-                                .audioClickable(role = Role.Button) {
+                                .themedAudioClickable(shape = LocalLinkpointLook.current.badgeShape, drawBorder = false, role = Role.Button) {
                                     findProjectedLabelForTarget(labelsState.value, target)?.let { currentLabel ->
                                         onSelectXRayAvatar?.invoke(currentLabel)
                                     }
@@ -1200,7 +1200,7 @@ private fun ProjectedWorldLabelInteractiveTargetsOverlay(
                                 }
                                 .size(48.dp)
                                 .semantics { contentDescription = budgetCd }
-                                .audioClickable(role = Role.Button) {
+                                .themedAudioClickable(shape = LocalLinkpointLook.current.badgeShape, drawBorder = false, role = Role.Button) {
                                     findProjectedLabelForTarget(labelsState.value, target)?.let { currentLabel ->
                                         onSelectBudgetObject?.invoke(currentLabel)
                                     }
@@ -1232,7 +1232,7 @@ private fun ProjectedWorldLabelInteractiveTargetsOverlay(
                                 }
                                 .size(48.dp)
                                 .semantics { contentDescription = pinCd }
-                                .audioClickable(role = Role.Button) {
+                                .themedAudioClickable(shape = LocalLinkpointLook.current.badgeShape, drawBorder = false, role = Role.Button) {
                                     onSelectSpatialPin?.invoke(target.pinId)
                                 }
                                 .testTag(target.testTag),

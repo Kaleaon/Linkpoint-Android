@@ -492,6 +492,9 @@
     <string name="im_merchant_send_item_cd">Отправить товар для %1$s</string>
     <string name="im_merchant_template_body_hint">Текст ответа</string>
     <string name="im_merchant_template_delete_cd">Удалить шаблон %1$s</string>
+    <string name="im_merchant_template_delete_confirm_action">Удалить</string>
+    <string name="im_merchant_template_delete_confirm_message">Удалить «%1$s»? Этот сохранённый шаблон ответа продавца невозможно восстановить.</string>
+    <string name="im_merchant_template_delete_confirm_title">Удалить шаблон ответа?</string>
     <string name="im_merchant_template_edit_cd">Редактировать шаблон %1$s</string>
     <string name="im_merchant_template_insert_cd">Вставить шаблон %1$s</string>
     <string name="im_merchant_template_item_fallback">ваш товар</string>
@@ -671,6 +674,7 @@
     <string name="inventory_bulk_verb_sharing">Отправка</string>
     <string name="inventory_bulk_verb_wearing">Надевание</string>
     <string name="inventory_bulk_wear_add">Надеть / Добавить</string>
+    <string name="inventory_calling_card_conference_unavailable">Нет действительных контактов в визитках для начала конференц-чата.</string>
     <string name="inventory_clear_filters">Сбросить фильтры</string>
     <string name="inventory_clipboard_clear">Очистить</string>
     <string name="inventory_clipboard_copied">«%1$s» скопировано — откройте папку и выберите «Вставить».</string>
@@ -1652,6 +1656,7 @@
     <string name="system_dialog_anonymous_resident">Житель</string>
     <string name="system_dialog_block_object">Заблокировать объект</string>
     <string name="system_dialog_block_owner">Заблокировать владельца</string>
+    <string name="system_dialog_category_calling_card_offer">ПРЕДЛОЖЕНИЕ ВИЗИТКИ</string>
     <string name="system_dialog_category_conference_invitation">ПРИГЛАШЕНИЕ В КОНФЕРЕНЦИЮ</string>
     <string name="system_dialog_category_estate_message">СООБЩЕНИЕ ВЛАДЕНИЯ</string>
     <string name="system_dialog_category_experience_permission">РАЗРЕШЕНИЕ ОПЫТА</string>
@@ -1672,6 +1677,7 @@
     <string name="system_dialog_group_enrollment_fee_paid">Вступительный взнос: %1$s (списывается при вступлении)</string>
     <string name="system_dialog_object_fallback">Объект</string>
     <string name="system_dialog_offer_accept">Принять</string>
+    <string name="system_dialog_offer_action_calling_card">предложил вам визитку</string>
     <string name="system_dialog_offer_action_friend">отправил(а) запрос на дружбу</string>
     <string name="system_dialog_offer_action_lure">предложил(а) телепортацию</string>
     <string name="system_dialog_offer_action_tp_request">запросил(а) телепортацию</string>

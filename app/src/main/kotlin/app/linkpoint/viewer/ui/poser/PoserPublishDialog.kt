@@ -18,6 +18,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
@@ -45,6 +46,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
+import app.linkpoint.viewer.ui.toUserFacingError
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -152,6 +154,7 @@ fun PoserPublishDialog(
     val quoteErrorFallback = stringResource(R.string.world_poser_publish_error_quote)
     val uploadErrorFallback = stringResource(R.string.world_poser_publish_error_upload)
 
+    val context = LocalContext.current
     val animNameState = rememberSaveable(initialName) {
         mutableStateOf(initialName.ifBlank { defaultPoseName }.take(63))
     }
@@ -277,7 +280,12 @@ fun PoserPublishDialog(
                             )
                             errorMessageState.value = null
                             val compiled = runCatching { actions.compilePose(options) }.getOrElse { err ->
-                                errorMessageState.value = err.message?.takeIf { it.isNotBlank() } ?: compileErrorFallback
+                                if (err is CancellationException) throw err
+                                errorMessageState.value = err.toUserFacingError(
+                                    context = context,
+                                    fallbackMessage = compileErrorFallback,
+                                    logTag = "PoserPublishDialog",
+                                )
                                 return@ThemedButton
                             }
                             stepState.value = PublishDialogStep.Quoting
@@ -295,7 +303,11 @@ fun PoserPublishDialog(
                                     throw ce
                                 } catch (err: Exception) {
                                     stepState.value = PublishDialogStep.Configure
-                                    errorMessageState.value = err.message?.takeIf { it.isNotBlank() } ?: quoteErrorFallback
+                                    errorMessageState.value = err.toUserFacingError(
+                                        context = context,
+                                        fallbackMessage = quoteErrorFallback,
+                                        logTag = "PoserPublishDialog",
+                                    )
                                 }
                             }
                         },
@@ -329,7 +341,11 @@ fun PoserPublishDialog(
                                     throw ce
                                 } catch (err: Exception) {
                                     stepState.value = PublishDialogStep.Configure
-                                    errorMessageState.value = err.message?.takeIf { it.isNotBlank() } ?: uploadErrorFallback
+                                    errorMessageState.value = err.toUserFacingError(
+                                        context = context,
+                                        fallbackMessage = uploadErrorFallback,
+                                        logTag = "PoserPublishDialog",
+                                    )
                                 }
                             }
                         },

@@ -61,11 +61,11 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
-import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.shouldRouteOverlayEscapeToDismissHandler
+import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import app.linkpoint.viewer.world.ArCoreTrackingStatus
 import app.linkpoint.viewer.world.CameraPassthroughLens
 import app.linkpoint.viewer.world.CameraPassthroughState
@@ -386,7 +386,7 @@ internal fun WorldCameraPassthroughOverlay(
                                 minHeight = densityTokens.minTouchTarget,
                             )
                             .clip(look.buttonShape)
-                            .audioClickable(
+                            .themedAudioClickable(
                                 role = Role.Button,
                                 onClick = if (state.isArCoreActive) onResetAnchor else onRecenter,
                             )
@@ -612,13 +612,17 @@ private fun ArViewfinderPillButton(
     val contentColor = if (active) scrimColors.activeAccentContent else scrimColors.glassPillContent
     val borderColor = if (active) scrimColors.activeAccentBorder else scrimColors.glassPillBorder
     val interactionModifier = if (toggleable) {
-        Modifier.audioToggleable(
+        Modifier.themedAudioToggleable(
+            shape = look.chipShape,
+            drawBorder = false,
             value = active,
             role = Role.Switch,
             onValueChange = { onClick() },
         )
     } else {
-        Modifier.audioClickable(
+        Modifier.themedAudioClickable(
+            shape = look.chipShape,
+            drawBorder = false,
             role = Role.Button,
             onClick = onClick,
         )

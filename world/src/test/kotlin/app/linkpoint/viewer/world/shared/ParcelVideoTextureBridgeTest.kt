@@ -8,6 +8,9 @@ import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.ObjectMediaPlayback
+import app.linkpoint.viewer.world.gles.GlesTextureCache
+import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
+import app.linkpoint.viewer.world.gles.drainAndUploadGlesMediaFrames
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -161,6 +164,95 @@ class ParcelVideoTextureBridgeTest {
 
             // Second eviction is a no-op
             assertFalse(coordinator.evictMedia(mediaId))
+        } finally {
+            scope.cancel()
+        }
+    }
+
+    @Test
+    fun `drainAndUploadGlesMediaFrames always releases parcel video frames on upload and failure`() {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
+        try {
+            val fetcher = TextureFetcher(dummyHttp(), scope, { null })
+            val nextGlId = AtomicInteger(900)
+            var shouldThrow = false
+            val textures = GlesTextureCache(
+                fetcher = fetcher,
+                isEs3 = true,
+                deleteOverride = {},
+                createMediaTextureIdOverride = { _, _, _ -> nextGlId.getAndIncrement() },
+                uploadMediaSubRectOverride = { _, _ ->
+                    if (shouldThrow) throw IllegalStateException("simulated upload failure")
+                },
+            )
+            val drawCache = RetainedGlesDrawCache<String>()
+            val mediaId = UUID.fromString("dddddddd-1111-2222-3333-444444444444")
+
+            val releasedNormal = AtomicInteger(0)
+            val normalFrame = ObjectMediaPlayback.MediaFrame(
+                textureWidth = 8,
+                textureHeight = 8,
+                dirtyX = 0,
+                dirtyY = 0,
+                dirtyWidth = 8,
+                dirtyHeight = 8,
+                rgba = ByteArray(8 * 8 * 4) { 0x33 },
+                onRelease = { releasedNormal.incrementAndGet() },
+            )
+            val uploaded = drainAndUploadGlesMediaFrames(
+                drainFrames = { emptyList() },
+                mediaImplFor = { _, _ -> null },
+                markMediaTextureCreated = { _, _ -> },
+                textures = textures,
+                retainedDrawCache = drawCache,
+                nowMs = 1_000L,
+                drainParcelVideoFrames = {
+                    listOf(
+                        ObjectMediaPlayback.ParcelVideoFrameEvent(
+                            mediaId = mediaId,
+                            frame = normalFrame,
+                            clearFirst = true,
+                        ),
+                    )
+                },
+            )
+            assertTrue(uploaded)
+            assertEquals("Uploaded parcel video frame must be released once", 1, releasedNormal.get())
+
+            // Even if uploadMediaSubRect throws, finally must release the pooled frame.
+            shouldThrow = true
+            val releasedOnFailure = AtomicInteger(0)
+            val failingFrame = ObjectMediaPlayback.MediaFrame(
+                textureWidth = 8,
+                textureHeight = 8,
+                dirtyX = 0,
+                dirtyY = 0,
+                dirtyWidth = 8,
+                dirtyHeight = 8,
+                rgba = ByteArray(8 * 8 * 4) { 0x44 },
+                onRelease = { releasedOnFailure.incrementAndGet() },
+            )
+            val result = runCatching {
+                drainAndUploadGlesMediaFrames(
+                    drainFrames = { emptyList() },
+                    mediaImplFor = { _, _ -> null },
+                    markMediaTextureCreated = { _, _ -> },
+                    textures = textures,
+                    retainedDrawCache = drawCache,
+                    nowMs = 2_000L,
+                    drainParcelVideoFrames = {
+                        listOf(
+                            ObjectMediaPlayback.ParcelVideoFrameEvent(
+                                mediaId = mediaId,
+                                frame = failingFrame,
+                                clearFirst = false,
+                            ),
+                        )
+                    },
+                )
+            }
+            assertTrue(result.isFailure)
+            assertEquals("Failed parcel video upload must still release frame", 1, releasedOnFailure.get())
         } finally {
             scope.cancel()
         }

@@ -64,9 +64,10 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioClickable
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -181,6 +182,7 @@ fun InventoryMediaPreviewSheet(
     onAddAnimationToAo: (InventoryItem) -> Unit,
     selfAvatarIdOverride: UUID? = null,
 ) {
+    val context = LocalContext.current
     val resolved = remember(inv, item) { inv.resolveItem(item) }
     val kind = remember(inv, resolved) {
         if (inv.effectiveAssetType(resolved) == InventoryActionLogic.ASSET_SOUND) {
@@ -249,7 +251,16 @@ fun InventoryMediaPreviewSheet(
         val result = host.sounds.fetch(validSoundId, forceRetry = forceRetry)
         soundLoadState = result.fold(
             onSuccess = { SoundAssetLoadState.Ready(it.info.durationMs) },
-            onFailure = { SoundAssetLoadState.Failed(it.message) },
+            onFailure = { err ->
+                if (err is CancellationException) throw err
+                SoundAssetLoadState.Failed(
+                    err.toUserFacingError(
+                        context = context,
+                        fallbackResId = FeatureInventoryR.string.inventory_preview_status_load_failed,
+                        logTag = "InventoryMediaPreviewSheet",
+                    ),
+                )
+            },
         )
     }
 
@@ -335,7 +346,6 @@ fun InventoryMediaPreviewSheet(
         },
     )
 
-    val context = LocalContext.current
     val metadataSubtitle = remember(inv, resolved, kind, soundLoadState, context) {
         buildPreviewMetadataSubtitle(
             typeLabel = InventoryActionLogic.assetTypeLabel(inv, resolved, context),
@@ -778,7 +788,7 @@ fun InventoryMediaPreviewSheetContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .audioClickable(role = Role.Button, onClick = onAddToAo)
+                    .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onAddToAo)
                     .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
                     .testTag("inventory_preview_add_to_ao"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -809,7 +819,7 @@ fun InventoryMediaPreviewSheetContent(
             modifier = Modifier
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
-                .audioClickable(role = Role.Button, onClick = onMoreActions)
+                .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onMoreActions)
                 .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.cardPadding)
                 .testTag("inventory_preview_more_actions"),
             verticalAlignment = Alignment.CenterVertically,

@@ -501,17 +501,32 @@ internal fun WorldRendererSceneSyncDelegate.hiddenFaceMaterialImpl(pbr: Resolved
     }
 }
 
+internal inline fun resolveExtendedPbrPlanForPolicy(
+    pbr: ResolvedPbr?,
+    mediaId: UUID?,
+    allowSecondaryMaps: Boolean,
+    allowExtendedPbr: Boolean,
+    resolveSecondaryId: (UUID?) -> UUID?,
+): ExtendedPbrPlan = resolveExtendedPbrPlan(
+    pbr = pbr,
+    allowExtendedPbr = allowSecondaryMaps && allowExtendedPbr,
+) { resolvedPbr, slot ->
+    resolveSecondaryId(effectiveSlotTexture(resolvedPbr, slot, mediaId))
+}
+
 internal inline fun WorldRendererSceneSyncDelegate.resolveExtendedPbrPlan(
     pbr: ResolvedPbr?,
     mediaId: UUID?,
     allowSecondaryMaps: Boolean,
+    allowExtendedPbr: Boolean = RenderTierPolicy.forTier(host.deviceTier).allowExtendedPbr,
     resolveSecondaryId: (UUID?) -> UUID?,
-): ExtendedPbrPlan = resolveExtendedPbrPlan(
+): ExtendedPbrPlan = resolveExtendedPbrPlanForPolicy(
     pbr = pbr,
-    allowExtendedPbr = allowSecondaryMaps,
-) { resolvedPbr, slot ->
-    resolveSecondaryId(effectiveSlotTexture(resolvedPbr, slot, mediaId))
-}
+    mediaId = mediaId,
+    allowSecondaryMaps = allowSecondaryMaps,
+    allowExtendedPbr = allowExtendedPbr,
+    resolveSecondaryId = resolveSecondaryId,
+)
 
 internal fun ExtendedPbrPlan.buildDiffuseTransmissionPackKey(targetDim: Int): DiffuseTransmissionPackKey? {
     if (sheenId != null && sheenChannelMask > 0.5f) return null

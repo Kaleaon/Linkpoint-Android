@@ -24,9 +24,15 @@ import app.linkpoint.core.benchmark.CanonicalWorkloadContract
 import app.linkpoint.core.benchmark.CanonicalWorkloads
 import app.linkpoint.core.diagnostics.SceneDiagnosticsFormatter
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
+import app.linkpoint.core.diagnostics.ThermalGovernorTelemetry
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.data.vramBudgetMb
+import app.linkpoint.viewer.net.CellularDataSaverPolicy
+import app.linkpoint.viewer.net.CellularDataSaverPreset
+import app.linkpoint.viewer.net.ThermalHealthLevel
+import app.linkpoint.viewer.net.ThermalPresetCoordinator
+import app.linkpoint.viewer.net.ThermalStepDownReason
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.DevicePowerDisplayMonitor
 import app.linkpoint.viewer.world.FilamentBackendApi
@@ -157,7 +163,8 @@ class ThermalStabilityInstrumentationTest {
             assertFalse(monitor.telemetry.value.powerState.appBatterySaver)
 
             // 4. Deterministic on-device governor ramp fed by real DevicePowerDisplayMonitor telemetry.
-            val ramp = runDeterministicGovernorRamp(monitor)
+            val rampResult = runDeterministicGovernorRamp(monitor)
+            val ramp = rampResult.summary
             assertTrue("Expected FULL -> BALANCED -> CONSERVE step-down in ramp: $ramp", ramp.sawFullToBalanced && ramp.sawBalancedToConserve)
             assertTrue("Expected CONSERVE -> BALANCED -> FULL recovery in ramp: $ramp", ramp.sawConserveToBalanced && ramp.sawBalancedToFull)
             assertTrue("Expected ADPF preferPowerEfficiency to engage under thermal pressure", ramp.sawPreferPowerEfficiencyTrue)
@@ -166,6 +173,49 @@ class ThermalStabilityInstrumentationTest {
                 "Governor ramp oscillation count ${ramp.oscillationCount} exceeded limit $MAX_RAMP_OSCILLATIONS",
                 ramp.oscillationCount <= MAX_RAMP_OSCILLATIONS,
             )
+
+            // 5. Feed real DevicePowerDisplayMonitor + AdaptiveFrameGovernor telemetry into
+            // ThermalPresetCoordinator and CellularDataSaverPolicy.resolveRuntime.
+            val presetSummary = runThermalPresetCoordinationSoak(
+                nominalTelemetry = rampResult.nominalTelemetry,
+                elevatedTelemetry = rampResult.elevatedTelemetry,
+                throttlingTelemetry = rampResult.throttlingTelemetry,
+                recoveryTelemetry = rampResult.recoveryTelemetry,
+            )
+            assertThermalPresetCoordinationSummary(presetSummary, suiteContext = "deterministic-bridge")
+            val presetReportJson = reportJsonEncoder.encodeToString(
+                JsonObject.serializer(),
+                presetSummary.toJsonObject(),
+            )
+            writeArtifactFile(context, "thermal-preset-coordination-bridge-report.json", presetReportJson)
+        } finally {
+            monitor.setThermalOverrideForTesting(null)
+            monitor.stop()
+        }
+    }
+
+    @Test
+    fun thermalPresetCoordinationAndCellularDataSaverSoakOnAndroid() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val displayManager = context.getSystemService(DisplayManager::class.java)
+        val defaultDisplay = displayManager?.getDisplay(Display.DEFAULT_DISPLAY)
+        val monitor = DevicePowerDisplayMonitor(context)
+        try {
+            monitor.start(defaultDisplay)
+            monitor.refresh(displayOverride = defaultDisplay)
+            val rampResult = runDeterministicGovernorRamp(monitor)
+            val presetSummary = runThermalPresetCoordinationSoak(
+                nominalTelemetry = rampResult.nominalTelemetry,
+                elevatedTelemetry = rampResult.elevatedTelemetry,
+                throttlingTelemetry = rampResult.throttlingTelemetry,
+                recoveryTelemetry = rampResult.recoveryTelemetry,
+            )
+            assertThermalPresetCoordinationSummary(presetSummary, suiteContext = "standalone-soak")
+            val reportJson = reportJsonEncoder.encodeToString(
+                JsonObject.serializer(),
+                presetSummary.toJsonObject(),
+            )
+            writeArtifactFile(context, "thermal-preset-coordination-soak-report.json", reportJson)
         } finally {
             monitor.setThermalOverrideForTesting(null)
             monitor.stop()
@@ -855,6 +905,9 @@ class ThermalStabilityInstrumentationTest {
                             expectedHeadroomTier = "NORMAL",
                             expectedPreferPowerEfficiency = osBatterySaverActive,
                             maxAllowedPacingRatio = nominalMaxPacingRatio,
+                            maxPeakPacingRatio = maxOf(execConfig.maxPeakPacingRatio, nominalMaxPacingRatio),
+                            maxJankPercent = execConfig.maxJankPercent,
+                            maxP95FrameTimeMs = execConfig.maxP95FrameTimeMs,
                         ),
                         ThermalPhaseSpec(
                             name = "elevated",
@@ -867,6 +920,9 @@ class ThermalStabilityInstrumentationTest {
                             expectedHeadroomTier = "PRE_THROTTLE",
                             expectedPreferPowerEfficiency = true,
                             maxAllowedPacingRatio = elevatedMaxPacingRatio,
+                            maxPeakPacingRatio = maxOf(execConfig.maxPeakPacingRatio, elevatedMaxPacingRatio),
+                            maxJankPercent = execConfig.maxJankPercent,
+                            maxP95FrameTimeMs = execConfig.maxP95FrameTimeMs,
                         ),
                         ThermalPhaseSpec(
                             name = "throttling",
@@ -879,6 +935,9 @@ class ThermalStabilityInstrumentationTest {
                             expectedHeadroomTier = "THROTTLED",
                             expectedPreferPowerEfficiency = true,
                             maxAllowedPacingRatio = throttlingMaxPacingRatio,
+                            maxPeakPacingRatio = maxOf(execConfig.maxPeakPacingRatio, throttlingMaxPacingRatio),
+                            maxJankPercent = execConfig.maxJankPercent,
+                            maxP95FrameTimeMs = execConfig.maxP95FrameTimeMs,
                         ),
                         ThermalPhaseSpec(
                             name = "recovery",
@@ -891,10 +950,14 @@ class ThermalStabilityInstrumentationTest {
                             expectedHeadroomTier = "NORMAL",
                             expectedPreferPowerEfficiency = osBatterySaverActive,
                             maxAllowedPacingRatio = recoveryMaxPacingRatio,
+                            maxPeakPacingRatio = maxOf(execConfig.maxPeakPacingRatio, recoveryMaxPacingRatio),
+                            maxJankPercent = execConfig.maxJankPercent,
+                            maxP95FrameTimeMs = execConfig.maxP95FrameTimeMs,
                         ),
                     )
 
                     val phaseSummaries = ArrayList<ThermalPhaseSummary>(phases.size)
+                    val phaseTelemetryByName = LinkedHashMap<String, ThermalGovernorTelemetry>(phases.size)
                     val phaseTierViolations = ArrayList<String>()
                     val pacingFailures = ArrayList<String>()
                     val observedTierSequence = ArrayList<String>()
@@ -1006,16 +1069,31 @@ class ThermalStabilityInstrumentationTest {
 
                         val finalSnap = requireNotNull(lastSnapshot)
                         val finalTg = requireNotNull(finalSnap.thermalGovernor)
+                        val frameTelemetry = finalSnap.frameTelemetry
+                        phaseTelemetryByName[phase.name] = finalTg
                         val finalEmaFrameTimeMs = finalTg.emaFrameTimeMs
-                        val pacingRatio = if (finalTg.targetFrameTimeMs > 0f) {
-                            finalEmaFrameTimeMs / finalTg.targetFrameTimeMs
+                        val effectiveMaxEmaFrameTimeMs = if (finalEmaFrameTimeMs.isFinite()) {
+                            maxOf(maxEmaFrameTimeMs, finalEmaFrameTimeMs)
                         } else {
-                            Float.POSITIVE_INFINITY
+                            maxEmaFrameTimeMs
                         }
-                        val pacingBudgetPassed = finalEmaFrameTimeMs.isFinite() &&
-                            maxEmaFrameTimeMs.isFinite() &&
-                            finalTg.targetFrameTimeMs > 0f &&
-                            pacingRatio <= phase.maxAllowedPacingRatio
+                        val jankPercent = frameTelemetry?.jankPercent?.takeIf { it.isFinite() } ?: 0f
+                        val p95Ms = frameTelemetry?.p95FrameMs?.takeIf { it.isFinite() } ?: 0f
+                        val p99Ms = frameTelemetry?.p99FrameMs?.takeIf { it.isFinite() } ?: 0f
+                        val pacingEval = ThermalSoakExecutionConfig.evaluatePhasePacingBudget(
+                            finalEmaFrameTimeMs = finalEmaFrameTimeMs,
+                            maxEmaFrameTimeMs = effectiveMaxEmaFrameTimeMs,
+                            targetFrameTimeMs = finalTg.targetFrameTimeMs,
+                            maxAllowedPacingRatio = phase.maxAllowedPacingRatio,
+                            maxPeakPacingRatio = phase.maxPeakPacingRatio,
+                            jankPercent = jankPercent,
+                            maxJankPercent = phase.maxJankPercent,
+                            p95Ms = p95Ms,
+                            maxP95FrameTimeMs = phase.maxP95FrameTimeMs,
+                        )
+                        val pacingRatio = pacingEval.finalPacingRatio
+                        val peakPacingRatio = pacingEval.peakPacingRatio
+                        val pacingBudgetPassed = pacingEval.passed
 
                         val diagnosticsJson = SceneDiagnosticsFormatter.toJson(finalSnap, prettyPrint = false)
                         val diagnosticsFileName = if (useRegionCrossing) {
@@ -1058,27 +1136,34 @@ class ThermalStabilityInstrumentationTest {
                         if (!pacingBudgetPassed) {
                             val failureMsg = "[$backendName] Phase ${phase.name} exceeded pacing budget " +
                                 "(profile=$executionProfile): finalEma=${finalEmaFrameTimeMs}ms, " +
-                                "maxEma=${maxEmaFrameTimeMs}ms, target=${finalTg.targetFrameTimeMs}ms, " +
-                                "ratio=$pacingRatio, limit=${phase.maxAllowedPacingRatio}"
+                                "maxEma=${effectiveMaxEmaFrameTimeMs}ms, target=${finalTg.targetFrameTimeMs}ms, " +
+                                "ratio=$pacingRatio (limit=${phase.maxAllowedPacingRatio}), " +
+                                "peakRatio=$peakPacingRatio (limit=${phase.maxPeakPacingRatio}), " +
+                                "jank=$jankPercent% (limit=${phase.maxJankPercent}%), " +
+                                "p95=${p95Ms}ms (limit=${phase.maxP95FrameTimeMs}ms), " +
+                                "reasons=${pacingEval.violations.joinToString("; ")}"
                             Log.w(LOG_TAG, failureMsg)
                             pacingFailures += failureMsg
                         }
 
-                        val frameTelemetry = finalSnap.frameTelemetry
                         phaseSummaries += ThermalPhaseSummary(
                             phase = phase.name,
                             budgetTier = finalTg.budgetTier,
                             emaFrameTimeMs = finalEmaFrameTimeMs,
                             finalEmaFrameTimeMs = finalEmaFrameTimeMs,
-                            maxEmaFrameTimeMs = maxEmaFrameTimeMs,
+                            maxEmaFrameTimeMs = effectiveMaxEmaFrameTimeMs,
                             targetFrameTimeMs = finalTg.targetFrameTimeMs,
                             pacingRatio = pacingRatio,
                             maxAllowedPacingRatio = phase.maxAllowedPacingRatio,
+                            peakPacingRatio = peakPacingRatio,
+                            maxAllowedPeakPacingRatio = phase.maxPeakPacingRatio,
+                            maxAllowedJankPercent = phase.maxJankPercent,
+                            maxAllowedP95FrameTimeMs = phase.maxP95FrameTimeMs,
                             pacingBudgetPassed = pacingBudgetPassed,
                             sampleCount = sampleTiers.size,
-                            jankPercent = frameTelemetry?.jankPercent?.takeIf { it.isFinite() } ?: 0f,
-                            p95Ms = frameTelemetry?.p95FrameMs?.takeIf { it.isFinite() } ?: 0f,
-                            p99Ms = frameTelemetry?.p99FrameMs?.takeIf { it.isFinite() } ?: 0f,
+                            jankPercent = jankPercent,
+                            p95Ms = p95Ms,
+                            p99Ms = p99Ms,
                             gpuSampleCount = frameTelemetry?.gpuDurationSampleCount ?: 0,
                             thermalPressure = finalTg.thermalPressure,
                             thermalHeadroom = finalTg.thermalHeadroom,
@@ -1170,6 +1255,25 @@ class ThermalStabilityInstrumentationTest {
                     )
                     val passed = gateDecision.passed
 
+                    val thermalPresetCoordination = runThermalPresetCoordinationSoak(
+                        nominalTelemetry = requireNotNull(phaseTelemetryByName["nominal"]) {
+                            "[$backendName] Missing nominal ThermalGovernorTelemetry"
+                        },
+                        elevatedTelemetry = requireNotNull(phaseTelemetryByName["elevated"]) {
+                            "[$backendName] Missing elevated ThermalGovernorTelemetry"
+                        },
+                        throttlingTelemetry = requireNotNull(phaseTelemetryByName["throttling"]) {
+                            "[$backendName] Missing throttling ThermalGovernorTelemetry"
+                        },
+                        recoveryTelemetry = requireNotNull(phaseTelemetryByName["recovery"]) {
+                            "[$backendName] Missing recovery ThermalGovernorTelemetry"
+                        },
+                    )
+                    assertThermalPresetCoordinationSummary(
+                        summary = thermalPresetCoordination,
+                        suiteContext = backendName,
+                    )
+
                     val activeGraphicsApi = if (useGles) {
                         "GLES"
                     } else {
@@ -1200,6 +1304,7 @@ class ThermalStabilityInstrumentationTest {
                         oscillationCount = oscillationCount,
                         maxAllowedOscillations = MAX_LIVE_OSCILLATIONS,
                         governorRamp = governorRamp,
+                        thermalPresetCoordination = thermalPresetCoordination,
                         passed = passed,
                         violations = gateDecision.violations,
                     )
@@ -1538,8 +1643,54 @@ class ThermalStabilityInstrumentationTest {
                         return ref.get()
                     }
 
+                    // Bounded region-settle and EMA-warmup loop: wait for initial region load,
+                    // render loop telemetry, and steady-state EMA pacing before starting the soak timer.
                     markStage("live-soak-warmup")
-                    Thread.sleep(LIVE_SOAK_WARMUP_MS)
+                    val warmupStartMs = System.currentTimeMillis()
+                    val warmupDeadlineMs = warmupStartMs + ThermalSoakExecutionConfig.HARDWARE_WARMUP_MAX_DURATION_MS
+                    var settledWarmupSamples = 0
+                    var lastWarmupEmaMs = Float.NaN
+                    var lastWarmupRatio = Float.NaN
+                    var lastWarmupRegionName = host.session.region.value?.name ?: "none"
+                    while (true) {
+                        stageSinceMs.set(System.currentTimeMillis())
+                        Thread.sleep(WARMUP_POLL_INTERVAL_MS)
+                        val regionSettled = host.session.state.value == ConnectionState.CONNECTED &&
+                            host.session.region.value != null
+                        lastWarmupRegionName = host.session.region.value?.name ?: "none"
+                        val warmupSnap = captureSnapshot()
+                        val tg = warmupSnap.thermalGovernor
+                        val hasFrameSamples = (warmupSnap.frameTelemetry?.sampleCount ?: 0) > 0
+                        if (regionSettled &&
+                            hasFrameSamples &&
+                            tg != null &&
+                            tg.emaFrameTimeMs.isFinite() &&
+                            tg.emaFrameTimeMs > 0f &&
+                            tg.targetFrameTimeMs > 0f
+                        ) {
+                            lastWarmupEmaMs = tg.emaFrameTimeMs
+                            lastWarmupRatio = tg.emaFrameTimeMs / tg.targetFrameTimeMs
+                            if (lastWarmupRatio <= soakSpec.maxAllowedPacingRatio) {
+                                settledWarmupSamples++
+                            } else {
+                                settledWarmupSamples = 0
+                            }
+                        } else {
+                            settledWarmupSamples = 0
+                        }
+                        val nowMs = System.currentTimeMillis()
+                        val minElapsed = (nowMs - warmupStartMs) >= ThermalSoakExecutionConfig.HARDWARE_WARMUP_MIN_DURATION_MS
+                        if ((minElapsed && settledWarmupSamples >= WARMUP_SETTLED_CONSECUTIVE_SAMPLES) || nowMs >= warmupDeadlineMs) {
+                            break
+                        }
+                    }
+                    val warmupDurationMs = System.currentTimeMillis() - warmupStartMs
+                    Log.i(
+                        LOG_TAG,
+                        "live-soak-warmup[$backendName]: durationMs=$warmupDurationMs region=$lastWarmupRegionName " +
+                            "settledSamples=$settledWarmupSamples emaMs=$lastWarmupEmaMs " +
+                            "ratio=$lastWarmupRatio limit=${soakSpec.maxAllowedPacingRatio}",
+                    )
 
                     val powerManager = context.getSystemService(PowerManager::class.java)
                     val soakStartMs = System.currentTimeMillis()
@@ -1655,7 +1806,13 @@ class ThermalStabilityInstrumentationTest {
                         "[$backendName] Live soak completed without capturing any SceneDiagnosticsSnapshot"
                     }
                     val finalTg = requireNotNull(finalSnap.thermalGovernor)
+                    val frameTelemetry = finalSnap.frameTelemetry
                     val finalEmaFrameTimeMs = finalTg.emaFrameTimeMs
+                    val effectiveMaxEmaFrameTimeMs = if (finalEmaFrameTimeMs.isFinite()) {
+                        maxOf(maxEmaFrameTimeMs, finalEmaFrameTimeMs)
+                    } else {
+                        maxEmaFrameTimeMs
+                    }
                     val meanEmaFrameTimeMs = if (emaSampleCount > 0) (emaSum / emaSampleCount).toFloat() else finalEmaFrameTimeMs
                     val targetFrameTimeMs = finalTg.targetFrameTimeMs
                     val finalPacingRatio = if (targetFrameTimeMs > 0f) {
@@ -1663,6 +1820,14 @@ class ThermalStabilityInstrumentationTest {
                     } else {
                         Float.POSITIVE_INFINITY
                     }
+                    val peakPacingRatio = if (targetFrameTimeMs > 0f) {
+                        effectiveMaxEmaFrameTimeMs / targetFrameTimeMs
+                    } else {
+                        Float.POSITIVE_INFINITY
+                    }
+                    val jankPercent = frameTelemetry?.jankPercent?.takeIf { it.isFinite() } ?: 0f
+                    val p95Ms = frameTelemetry?.p95FrameMs?.takeIf { it.isFinite() } ?: 0f
+                    val p99Ms = frameTelemetry?.p99FrameMs?.takeIf { it.isFinite() } ?: 0f
                     val tierTransitions = buildTransitionSequence(observedTierSequence)
                     val oscillationCount = countTierTransitions(observedTierSequence)
 
@@ -1680,16 +1845,24 @@ class ThermalStabilityInstrumentationTest {
                         invalidHeadroomCount = invalidHeadroomCount,
                         maxOsThermalStatus = maxOsThermalStatus,
                         finalEmaFrameTimeMs = finalEmaFrameTimeMs,
-                        maxEmaFrameTimeMs = maxOf(maxEmaFrameTimeMs, finalEmaFrameTimeMs),
+                        maxEmaFrameTimeMs = effectiveMaxEmaFrameTimeMs,
                         targetFrameTimeMs = targetFrameTimeMs,
                         maxAllowedPacingRatio = soakSpec.maxAllowedPacingRatio,
+                        maxPeakPacingRatio = soakSpec.maxPeakPacingRatio,
+                        teleportsCompleted = teleportsCompleted,
+                        minRequiredTeleports = soakSpec.minRequiredTeleports,
+                        jankPercent = jankPercent,
+                        maxJankPercent = soakSpec.maxJankPercent,
+                        p95Ms = p95Ms,
+                        maxP95FrameTimeMs = soakSpec.maxP95FrameTimeMs,
+                        p99Ms = p99Ms,
+                        maxP99FrameTimeMs = soakSpec.maxP99FrameTimeMs,
                         oscillationCount = oscillationCount,
                         maxAllowedOscillations = soakSpec.maxAllowedOscillations,
                         baselineCaptureMode = isBaselineCaptureModeEnabled(),
                     )
 
                     val activeGraphicsApi = filamentRenderer?.activeFilamentApi?.name ?: requestedFilamentApi.name
-                    val frameTelemetry = finalSnap.frameTelemetry
                     val headroomDelta = if (initialHeadroom != null && finalHeadroom != null) {
                         finalHeadroom - initialHeadroom
                     } else {
@@ -1735,14 +1908,19 @@ class ThermalStabilityInstrumentationTest {
                         ),
                         framePacing = LiveThermalSoakFramePacing(
                             finalEmaFrameTimeMs = finalEmaFrameTimeMs,
-                            maxEmaFrameTimeMs = maxOf(maxEmaFrameTimeMs, finalEmaFrameTimeMs),
+                            maxEmaFrameTimeMs = effectiveMaxEmaFrameTimeMs,
                             meanEmaFrameTimeMs = meanEmaFrameTimeMs,
                             targetFrameTimeMs = targetFrameTimeMs,
                             finalPacingRatio = finalPacingRatio,
                             maxAllowedPacingRatio = soakSpec.maxAllowedPacingRatio,
-                            jankPercent = frameTelemetry?.jankPercent?.takeIf { it.isFinite() } ?: 0f,
-                            p95Ms = frameTelemetry?.p95FrameMs?.takeIf { it.isFinite() } ?: 0f,
-                            p99Ms = frameTelemetry?.p99FrameMs?.takeIf { it.isFinite() } ?: 0f,
+                            peakPacingRatio = peakPacingRatio,
+                            maxAllowedPeakPacingRatio = soakSpec.maxPeakPacingRatio,
+                            jankPercent = jankPercent,
+                            maxAllowedJankPercent = soakSpec.maxJankPercent,
+                            p95Ms = p95Ms,
+                            maxAllowedP95FrameTimeMs = soakSpec.maxP95FrameTimeMs,
+                            p99Ms = p99Ms,
+                            maxAllowedP99FrameTimeMs = soakSpec.maxP99FrameTimeMs,
                             gpuSampleCount = frameTelemetry?.gpuDurationSampleCount ?: 0,
                         ),
                         oscillationCount = oscillationCount,
@@ -1845,7 +2023,7 @@ class ThermalStabilityInstrumentationTest {
 
     private fun runDeterministicGovernorRamp(
         monitor: DevicePowerDisplayMonitor,
-    ): GovernorRampSummary {
+    ): DeterministicGovernorRampResult {
         val coordinator = SharedFramePacingCoordinator(
             deviceTier = DeviceTier.STANDARD,
             vsyncController = AdaptiveVSyncController(),
@@ -1865,7 +2043,7 @@ class ThermalStabilityInstrumentationTest {
             override: DevicePowerDisplayMonitor.ThermalSensorOverride,
             frames: Int,
             isRecovery: Boolean = false,
-        ) {
+        ): ThermalGovernorTelemetry {
             monitor.setThermalOverrideForTesting(override)
             val telemetry = monitor.telemetry.value.copy(
                 refreshRateHz = 60f,
@@ -1902,20 +2080,21 @@ class ThermalStabilityInstrumentationTest {
                 )
                 tierHistory += res.budget.tier.name
             }
+            return coordinator.buildThermalGovernorTelemetry(telemetry.powerState)
         }
 
         // Phase 1: Nominal (FULL)
-        pumpPhase(
+        val nominalTelemetry = pumpPhase(
             override = DevicePowerDisplayMonitor.ThermalSensorOverride(thermalHeadroom = 0.25f),
             frames = 6,
         )
         // Phase 2: Elevated (FULL -> BALANCED)
-        pumpPhase(
+        val elevatedTelemetry = pumpPhase(
             override = DevicePowerDisplayMonitor.ThermalSensorOverride(thermalHeadroom = 0.82f),
             frames = 8,
         )
         // Phase 3: Throttling (BALANCED -> CONSERVE)
-        pumpPhase(
+        val throttlingTelemetry = pumpPhase(
             override = DevicePowerDisplayMonitor.ThermalSensorOverride(
                 thermalHeadroom = 0.96f,
                 thermalThrottling = true,
@@ -1924,14 +2103,14 @@ class ThermalStabilityInstrumentationTest {
             frames = 8,
         )
         // Phase 4: Recovery (CONSERVE -> BALANCED -> FULL)
-        pumpPhase(
+        val recoveryTelemetry = pumpPhase(
             override = DevicePowerDisplayMonitor.ThermalSensorOverride(thermalHeadroom = 0.20f),
             frames = 25,
             isRecovery = true,
         )
 
         val transitions = buildTransitionSequence(tierHistory)
-        return GovernorRampSummary(
+        val summary = GovernorRampSummary(
             provenance = PROVENANCE_DETERMINISTIC_BRIDGE,
             tierTransitions = transitions,
             oscillationCount = (transitions.size - 1).coerceAtLeast(0),
@@ -1941,6 +2120,252 @@ class ThermalStabilityInstrumentationTest {
             sawBalancedToFull = hasDirectedEdge(transitions, BudgetTier.BALANCED.name, BudgetTier.FULL.name),
             sawPreferPowerEfficiencyTrue = sawPreferPowerEfficiencyTrue,
             sawPreferPowerEfficiencyFalseAfterRecovery = sawPreferPowerEfficiencyFalseAfterRecovery,
+        )
+        return DeterministicGovernorRampResult(
+            summary = summary,
+            nominalTelemetry = nominalTelemetry,
+            elevatedTelemetry = elevatedTelemetry,
+            throttlingTelemetry = throttlingTelemetry,
+            recoveryTelemetry = recoveryTelemetry,
+        )
+    }
+
+    private fun runThermalPresetCoordinationSoak(
+        nominalTelemetry: ThermalGovernorTelemetry,
+        elevatedTelemetry: ThermalGovernorTelemetry,
+        throttlingTelemetry: ThermalGovernorTelemetry,
+        recoveryTelemetry: ThermalGovernorTelemetry,
+    ): ThermalPresetCoordinationSummary {
+        assertEquals(
+            "ThermalPresetCoordinator default step-down hold must remain 15,000 ms",
+            15_000L,
+            ThermalPresetCoordinator.DEFAULT_STEP_DOWN_HOLD_MS,
+        )
+        assertEquals(
+            "ThermalPresetCoordinator default cooldown hold must remain 45,000 ms",
+            45_000L,
+            ThermalPresetCoordinator.DEFAULT_COOLDOWN_HOLD_MS,
+        )
+
+        val savedMaxTextureDim = 1024
+        val savedPredictivePreloading = true
+        val baseMeshMaxConcurrent = 6
+        val baseMeshMaxDecodeConcurrent = 3
+
+        val coordinator = ThermalPresetCoordinator()
+        val observedPresets = ArrayList<String>()
+
+        fun resolve(
+            saverActive: Boolean,
+            preset: CellularDataSaverPreset,
+        ) = CellularDataSaverPolicy.resolveRuntime(
+            savedMaxTextureDimension = savedMaxTextureDim,
+            savedPredictivePreloading = savedPredictivePreloading,
+            baseMeshMaxConcurrent = baseMeshMaxConcurrent,
+            baseMeshMaxDecodeConcurrent = baseMeshMaxDecodeConcurrent,
+            saverActive = saverActive,
+            preset = preset,
+        )
+
+        // 1. Opt-in gating: disabled coordination never steps down even under sustained throttling.
+        val optInDisabled = coordinator.evaluate(
+            telemetry = throttlingTelemetry,
+            nowMs = 50_000L,
+            thermalCoordinationEnabled = false,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        val optInDisabledRuntime = resolve(optInDisabled.effectiveSaverActive, optInDisabled.effectivePreset)
+        val optInGatingVerified = !optInDisabled.coordinationEnabled &&
+            !optInDisabled.thermalStepDownActive &&
+            !optInDisabled.effectiveSaverActive &&
+            optInDisabled.effectivePreset == CellularDataSaverPreset.BALANCED &&
+            optInDisabled.reason == ThermalStepDownReason.NONE &&
+            optInDisabledRuntime.maxTextureDimension == savedMaxTextureDim &&
+            optInDisabledRuntime.predictivePreloadingEnabled &&
+            optInDisabledRuntime.meshMaxConcurrent == baseMeshMaxConcurrent &&
+            optInDisabledRuntime.meshMaxDecodeConcurrent == baseMeshMaxDecodeConcurrent &&
+            !optInDisabledRuntime.parcelAudioGated &&
+            optInDisabledRuntime.maxVoiceBitrateBps == null
+
+        // 2. Nominal baseline on Wi-Fi (userSaverActive = false, saved BALANCED preset).
+        val baseline = coordinator.evaluate(
+            telemetry = nominalTelemetry,
+            nowMs = 100_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        observedPresets += baseline.effectivePreset.name
+
+        // 3. Brief thermal spike (< 15,000 ms) must be rejected without stepping down.
+        val spikeStart = coordinator.evaluate(
+            telemetry = elevatedTelemetry,
+            nowMs = 110_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        observedPresets += spikeStart.effectivePreset.name
+
+        val spikeBeforeHold = coordinator.evaluate(
+            telemetry = throttlingTelemetry,
+            nowMs = 124_999L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        observedPresets += spikeBeforeHold.effectivePreset.name
+        val briefSpikeRejected = !spikeStart.thermalStepDownActive &&
+            !spikeBeforeHold.thermalStepDownActive &&
+            spikeBeforeHold.effectivePreset == CellularDataSaverPreset.BALANCED
+
+        // 4. Sustained thermal pressure (>= 15,000 ms) steps down BALANCED -> STRICT.
+        val steppedDownHot = coordinator.evaluate(
+            telemetry = throttlingTelemetry,
+            nowMs = 125_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        observedPresets += steppedDownHot.effectivePreset.name
+        val strictRuntime = resolve(steppedDownHot.effectiveSaverActive, steppedDownHot.effectivePreset)
+        val balancedToStrictVerified = steppedDownHot.thermalStepDownActive &&
+            steppedDownHot.effectiveSaverActive &&
+            steppedDownHot.effectivePreset == CellularDataSaverPreset.STRICT &&
+            steppedDownHot.healthLevel == ThermalHealthLevel.HOT &&
+            steppedDownHot.reason != ThermalStepDownReason.NONE &&
+            strictRuntime.maxTextureDimension == CellularDataSaverPreset.STRICT.maxTextureDimension &&
+            !strictRuntime.predictivePreloadingEnabled &&
+            strictRuntime.meshMaxConcurrent == CellularDataSaverPreset.STRICT.meshMaxConcurrent &&
+            strictRuntime.meshMaxDecodeConcurrent == CellularDataSaverPreset.STRICT.meshMaxDecodeConcurrent &&
+            strictRuntime.parcelAudioGated &&
+            strictRuntime.maxVoiceBitrateBps == CellularDataSaverPreset.STRICT.maxVoiceBitrateBps
+
+        // 5. When user saver is active on STRICT, active thermal step-down clamps STRICT -> ULTRA.
+        val strictUserCoordinator = ThermalPresetCoordinator()
+        val _ = strictUserCoordinator.evaluate(
+            telemetry = throttlingTelemetry,
+            nowMs = 200_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = true,
+            userPreset = CellularDataSaverPreset.STRICT,
+        )
+        val steppedDownUltra = strictUserCoordinator.evaluate(
+            telemetry = throttlingTelemetry,
+            nowMs = 215_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = true,
+            userPreset = CellularDataSaverPreset.STRICT,
+        )
+        val ultraRuntime = resolve(steppedDownUltra.effectiveSaverActive, steppedDownUltra.effectivePreset)
+        val strictToUltraVerified = steppedDownUltra.thermalStepDownActive &&
+            steppedDownUltra.effectiveSaverActive &&
+            steppedDownUltra.effectivePreset == CellularDataSaverPreset.ULTRA &&
+            ultraRuntime.maxTextureDimension == CellularDataSaverPreset.ULTRA.maxTextureDimension &&
+            !ultraRuntime.predictivePreloadingEnabled &&
+            ultraRuntime.meshMaxConcurrent == CellularDataSaverPreset.ULTRA.meshMaxConcurrent &&
+            ultraRuntime.meshMaxDecodeConcurrent == CellularDataSaverPreset.ULTRA.meshMaxDecodeConcurrent &&
+            ultraRuntime.parcelAudioGated &&
+            ultraRuntime.maxVoiceBitrateBps == CellularDataSaverPreset.ULTRA.maxVoiceBitrateBps
+
+        // 6. Cooldown recovery: hold STRICT for 44,999 ms without oscillation, restore at 45,000 ms.
+        val coolStart = coordinator.evaluate(
+            telemetry = recoveryTelemetry,
+            nowMs = 130_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        observedPresets += coolStart.effectivePreset.name
+
+        val coolMid = coordinator.evaluate(
+            telemetry = recoveryTelemetry,
+            nowMs = 155_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        observedPresets += coolMid.effectivePreset.name
+
+        val coolBeforeCooldown = coordinator.evaluate(
+            telemetry = recoveryTelemetry,
+            nowMs = 174_999L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        observedPresets += coolBeforeCooldown.effectivePreset.name
+
+        val recovered = coordinator.evaluate(
+            telemetry = recoveryTelemetry,
+            nowMs = 175_000L,
+            thermalCoordinationEnabled = true,
+            userSaverActive = false,
+            userPreset = CellularDataSaverPreset.BALANCED,
+        )
+        observedPresets += recovered.effectivePreset.name
+
+        val cooldownHoldVerified = coolStart.thermalStepDownActive &&
+            coolStart.effectivePreset == CellularDataSaverPreset.STRICT &&
+            coolMid.thermalStepDownActive &&
+            coolMid.effectivePreset == CellularDataSaverPreset.STRICT &&
+            coolBeforeCooldown.thermalStepDownActive &&
+            coolBeforeCooldown.effectivePreset == CellularDataSaverPreset.STRICT &&
+            !recovered.thermalStepDownActive &&
+            !recovered.effectiveSaverActive &&
+            recovered.effectivePreset == CellularDataSaverPreset.BALANCED &&
+            recovered.reason == ThermalStepDownReason.NONE
+
+        val restoredWifiRuntime = resolve(recovered.effectiveSaverActive, recovered.effectivePreset)
+        val savedWifiPrefsPreserved = !restoredWifiRuntime.saverActive &&
+            restoredWifiRuntime.effectivePreset == CellularDataSaverPreset.BALANCED &&
+            restoredWifiRuntime.maxTextureDimension == savedMaxTextureDim &&
+            restoredWifiRuntime.predictivePreloadingEnabled == savedPredictivePreloading &&
+            restoredWifiRuntime.meshMaxConcurrent == baseMeshMaxConcurrent &&
+            restoredWifiRuntime.meshMaxDecodeConcurrent == baseMeshMaxDecodeConcurrent &&
+            !restoredWifiRuntime.parcelAudioGated &&
+            restoredWifiRuntime.maxVoiceBitrateBps == null
+
+        val presetTransitions = buildTransitionSequence(observedPresets)
+        val oscillationCount = (presetTransitions.size - 1).coerceAtLeast(0)
+        return ThermalPresetCoordinationSummary(
+            stepDownHoldMs = ThermalPresetCoordinator.DEFAULT_STEP_DOWN_HOLD_MS,
+            cooldownHoldMs = ThermalPresetCoordinator.DEFAULT_COOLDOWN_HOLD_MS,
+            optInGatingVerified = optInGatingVerified,
+            briefSpikeRejected = briefSpikeRejected,
+            balancedToStrictVerified = balancedToStrictVerified,
+            strictToUltraVerified = strictToUltraVerified,
+            cooldownHoldVerified = cooldownHoldVerified,
+            savedWifiPrefsPreserved = savedWifiPrefsPreserved,
+            presetTransitions = presetTransitions,
+            oscillationCount = oscillationCount,
+        )
+    }
+
+    private fun assertThermalPresetCoordinationSummary(
+        summary: ThermalPresetCoordinationSummary,
+        suiteContext: String,
+    ) {
+        assertTrue("[$suiteContext] Expected opt-in gating verification to pass: $summary", summary.optInGatingVerified)
+        assertTrue("[$suiteContext] Expected brief thermal spike (<15s) rejection to pass: $summary", summary.briefSpikeRejected)
+        assertTrue("[$suiteContext] Expected BALANCED -> STRICT step-down verification to pass: $summary", summary.balancedToStrictVerified)
+        assertTrue("[$suiteContext] Expected STRICT -> ULTRA step-down verification to pass: $summary", summary.strictToUltraVerified)
+        assertTrue("[$suiteContext] Expected 45s cooldown hold and recovery without oscillation: $summary", summary.cooldownHoldVerified)
+        assertTrue("[$suiteContext] Expected saved user Wi-Fi preferences to remain preserved: $summary", summary.savedWifiPrefsPreserved)
+        assertEquals(
+            "[$suiteContext] Expected clean BALANCED -> STRICT -> BALANCED preset transition sequence",
+            listOf(
+                CellularDataSaverPreset.BALANCED.name,
+                CellularDataSaverPreset.STRICT.name,
+                CellularDataSaverPreset.BALANCED.name,
+            ),
+            summary.presetTransitions,
+        )
+        assertEquals(
+            "[$suiteContext] Expected zero extra preset oscillations (2 clean transitions: step-down + recovery)",
+            2,
+            summary.oscillationCount,
         )
     }
 
@@ -2021,6 +2446,9 @@ class ThermalStabilityInstrumentationTest {
         val expectedHeadroomTier: String,
         val expectedPreferPowerEfficiency: Boolean,
         val maxAllowedPacingRatio: Float,
+        val maxPeakPacingRatio: Float,
+        val maxJankPercent: Float,
+        val maxP95FrameTimeMs: Float,
     )
 
     private data class ThermalPhaseSummary(
@@ -2032,6 +2460,10 @@ class ThermalStabilityInstrumentationTest {
         val targetFrameTimeMs: Float,
         val pacingRatio: Float,
         val maxAllowedPacingRatio: Float,
+        val peakPacingRatio: Float,
+        val maxAllowedPeakPacingRatio: Float,
+        val maxAllowedJankPercent: Float,
+        val maxAllowedP95FrameTimeMs: Float,
         val pacingBudgetPassed: Boolean,
         val sampleCount: Int,
         val jankPercent: Float,
@@ -2057,6 +2489,10 @@ class ThermalStabilityInstrumentationTest {
             put("targetFrameTimeMs", targetFrameTimeMs)
             put("pacingRatio", pacingRatio)
             put("maxAllowedPacingRatio", maxAllowedPacingRatio)
+            put("peakPacingRatio", peakPacingRatio)
+            put("maxAllowedPeakPacingRatio", maxAllowedPeakPacingRatio)
+            put("maxAllowedJankPercent", maxAllowedJankPercent)
+            put("maxAllowedP95FrameTimeMs", maxAllowedP95FrameTimeMs)
             put("pacingBudgetPassed", pacingBudgetPassed)
             put("sampleCount", sampleCount)
             put("jankPercent", jankPercent)
@@ -2099,6 +2535,40 @@ class ThermalStabilityInstrumentationTest {
         }
     }
 
+    private data class DeterministicGovernorRampResult(
+        val summary: GovernorRampSummary,
+        val nominalTelemetry: ThermalGovernorTelemetry,
+        val elevatedTelemetry: ThermalGovernorTelemetry,
+        val throttlingTelemetry: ThermalGovernorTelemetry,
+        val recoveryTelemetry: ThermalGovernorTelemetry,
+    )
+
+    private data class ThermalPresetCoordinationSummary(
+        val stepDownHoldMs: Long,
+        val cooldownHoldMs: Long,
+        val optInGatingVerified: Boolean,
+        val briefSpikeRejected: Boolean,
+        val balancedToStrictVerified: Boolean,
+        val strictToUltraVerified: Boolean,
+        val cooldownHoldVerified: Boolean,
+        val savedWifiPrefsPreserved: Boolean,
+        val presetTransitions: List<String>,
+        val oscillationCount: Int,
+    ) {
+        fun toJsonObject(): JsonObject = buildJsonObject {
+            put("stepDownHoldMs", stepDownHoldMs)
+            put("cooldownHoldMs", cooldownHoldMs)
+            put("optInGatingVerified", optInGatingVerified)
+            put("briefSpikeRejected", briefSpikeRejected)
+            put("balancedToStrictVerified", balancedToStrictVerified)
+            put("strictToUltraVerified", strictToUltraVerified)
+            put("cooldownHoldVerified", cooldownHoldVerified)
+            put("savedWifiPrefsPreserved", savedWifiPrefsPreserved)
+            put("presetTransitions", buildJsonArray { presetTransitions.forEach { add(JsonPrimitive(it)) } })
+            put("oscillationCount", oscillationCount)
+        }
+    }
+
     private data class ThermalStabilityReport(
         val schemaVersion: Int,
         val suiteName: String,
@@ -2124,6 +2594,7 @@ class ThermalStabilityInstrumentationTest {
         val oscillationCount: Int,
         val maxAllowedOscillations: Int,
         val governorRamp: GovernorRampSummary,
+        val thermalPresetCoordination: ThermalPresetCoordinationSummary,
         val passed: Boolean,
         val violations: List<String> = emptyList(),
     ) {
@@ -2158,6 +2629,7 @@ class ThermalStabilityInstrumentationTest {
             put("oscillationCount", oscillationCount)
             put("maxAllowedOscillations", maxAllowedOscillations)
             put("governorRamp", governorRamp.toJsonObject())
+            put("thermalPresetCoordination", thermalPresetCoordination.toJsonObject())
             put("passed", passed)
             put("violations", buildJsonArray { violations.forEach { add(JsonPrimitive(it)) } })
         }
@@ -2223,9 +2695,14 @@ class ThermalStabilityInstrumentationTest {
         val targetFrameTimeMs: Float,
         val finalPacingRatio: Float,
         val maxAllowedPacingRatio: Float,
+        val peakPacingRatio: Float,
+        val maxAllowedPeakPacingRatio: Float,
         val jankPercent: Float,
+        val maxAllowedJankPercent: Float,
         val p95Ms: Float,
+        val maxAllowedP95FrameTimeMs: Float,
         val p99Ms: Float,
+        val maxAllowedP99FrameTimeMs: Float,
         val gpuSampleCount: Int,
     ) {
         fun toJsonObject(): JsonObject = buildJsonObject {
@@ -2235,9 +2712,14 @@ class ThermalStabilityInstrumentationTest {
             put("targetFrameTimeMs", targetFrameTimeMs)
             put("finalPacingRatio", finalPacingRatio)
             put("maxAllowedPacingRatio", maxAllowedPacingRatio)
+            put("peakPacingRatio", peakPacingRatio)
+            put("maxAllowedPeakPacingRatio", maxAllowedPeakPacingRatio)
             put("jankPercent", jankPercent)
+            put("maxAllowedJankPercent", maxAllowedJankPercent)
             put("p95Ms", p95Ms)
+            put("maxAllowedP95FrameTimeMs", maxAllowedP95FrameTimeMs)
             put("p99Ms", p99Ms)
+            put("maxAllowedP99FrameTimeMs", maxAllowedP99FrameTimeMs)
             put("gpuSampleCount", gpuSampleCount)
         }
     }
@@ -2306,7 +2788,6 @@ class ThermalStabilityInstrumentationTest {
     companion object {
         private const val LOG_TAG = "ThermalStabilitySuite"
         private const val LIVE_SOAK_MODE = "live_sensor_soak"
-        private const val LIVE_SOAK_WARMUP_MS = 3_000L
         private const val LIVE_SOAK_TELEPORT_TIMEOUT_MS = 10_000L
         private const val LIVE_SOAK_YAW_STEP_RAD = 0.18f
         private const val MOCK_GRID_REGION_COUNT = 6

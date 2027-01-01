@@ -56,7 +56,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.delay
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
@@ -126,7 +126,8 @@ fun InlineTranslationFooter(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .audioClickable(
+                        .themedAudioClickable(
+                            drawBorder = false,
                             role = Role.Button,
                             onClickLabel = toggleLabel,
                             onClick = onToggleOriginal,

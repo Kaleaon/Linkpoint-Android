@@ -58,8 +58,8 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -600,7 +600,7 @@ private fun ReadyKitAccordionSection(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(look.tileShape)
-                    .audioClickable(role = Role.Button, onClick = onToggleExpanded)
+                    .themedAudioClickable(shape = look.tileShape, drawBorder = false, role = Role.Button, onClick = onToggleExpanded)
                     .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding)
                     .testTag("event_reminder_ready_kit_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
@@ -688,7 +688,7 @@ private fun ReadyKitPickerRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = 48.dp)
             .clip(look.tileShape)
-            .audioClickable(role = Role.Button, onClick = onClick)
+            .themedAudioClickable(shape = look.tileShape, drawBorder = false, role = Role.Button, onClick = onClick)
             .padding(horizontal = density.cardPadding, vertical = density.rowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.listSpacing),

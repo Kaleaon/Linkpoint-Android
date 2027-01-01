@@ -694,6 +694,11 @@
     <string name="shell_classic_start">开始</string>
     <string name="shell_classic_start_menu">开始菜单</string>
     <string name="shell_classic_winamp_status_online">Second Life · 在线</string>
+    <string name="shell_crt_status_off_cd">CRT 扫描线已关闭</string>
+    <string name="shell_crt_status_on_cd">CRT 扫描线已开启</string>
+    <string name="shell_crt_status_paused_a11y_cd">由于高对比度或减弱动态效果，CRT 扫描线已暂停</string>
+    <string name="shell_crt_status_paused_power_cd">由于省电或温控策略，CRT 扫描线已暂停</string>
+    <string name="shell_crt_status_suppressed_viewport_cd">3D 视口上 CRT 扫描线已关闭</string>
     <string name="shell_design_pack_chevron">CHEVRON %1$s · %2$s</string>
     <string name="shell_design_pack_chv_0_locked">CHV-0%1$s · %2$s // 锁起</string>
     <string name="shell_design_pack_link">链接</string>
@@ -880,6 +885,7 @@
     <string name="shell_login_connecting">正在连接…</string>
     <string name="shell_login_crt_off">CRT:关</string>
     <string name="shell_login_crt_on">CRT:开</string>
+    <string name="shell_login_crt_paused">CRT:暂停</string>
     <string name="shell_login_custom_region_or_slurl">自定义区域或 SLurl…</string>
     <string name="shell_login_delete_active_custom_grid_error">删除活动自定义网格前，请先断开连接或取消重新连接。</string>
     <string name="shell_login_destination">目标:%1$s</string>
@@ -1083,8 +1089,10 @@
     <string name="shell_stargate_sector_cartography">制图</string>
     <string name="shell_stargate_sector_command">指挥部</string>
     <string name="shell_stargate_sector_operations">行动部</string>
+    <string name="shell_state_3d_off">3D 关</string>
     <string name="shell_state_off">关</string>
     <string name="shell_state_on">开</string>
+    <string name="shell_state_paused">已暂停</string>
     <string name="shell_subview_cache">缓存</string>
     <string name="shell_subview_destinations_categories">分类</string>
     <string name="shell_subview_destinations_featured">精选</string>
@@ -1098,7 +1106,26 @@
         <item quantity="other">已清除 %1$d 条最近传送记录</item>
     </plurals>
     <string name="shell_teleport_history_dropd_search_region_or_coords">搜索区域或坐标…</string>
+    <string name="shell_topbar_location_cluster_cd">%1$s 的位置详情。双击查看地块状态和快捷操作。</string>
+    <string name="shell_topbar_maturity_badge_cd">内容分级：%1$s</string>
     <string name="shell_topbar_notifications_count">通知 (%1$d)</string>
+    <string name="shell_topbar_parcel_action_about_land">关于土地</string>
+    <string name="shell_topbar_parcel_action_add_landmark">添加地标</string>
+    <string name="shell_topbar_parcel_action_copy_slurl">复制 SLurl</string>
+    <string name="shell_topbar_parcel_location_hidden_note">启用位置隐私时，位置详情和分享操作已隐藏。</string>
+    <string name="shell_topbar_parcel_no_restrictions">当前地块无限制</string>
+    <string name="shell_topbar_parcel_open_details_action">打开地块状态</string>
+    <string name="shell_topbar_parcel_restriction_damage">允许伤害</string>
+    <string name="shell_topbar_parcel_restriction_for_sale">出售中</string>
+    <string name="shell_topbar_parcel_restriction_no_build">禁止建造</string>
+    <string name="shell_topbar_parcel_restriction_no_fly">禁止飞行</string>
+    <string name="shell_topbar_parcel_restriction_no_push">禁止推搡</string>
+    <string name="shell_topbar_parcel_restriction_no_scripts">禁止脚本</string>
+    <string name="shell_topbar_parcel_restriction_no_voice">禁止语音</string>
+    <string name="shell_topbar_parcel_restrictions_heading">地块限制</string>
+    <plurals name="shell_topbar_parcel_restrictions_more_cd">
+        <item quantity="other">另外 %1$d 项地块限制</item>
+    </plurals>
     <string name="shell_undo_action">撤销</string>
     <string name="shell_update_available_body">您正在使用 v%1$s。 从项目 GitHub 的版本中新建的下载, 并安装在这个版本上 —— 您的设置被保存 。</string>
     <string name="shell_update_available_title">更新可用</string>

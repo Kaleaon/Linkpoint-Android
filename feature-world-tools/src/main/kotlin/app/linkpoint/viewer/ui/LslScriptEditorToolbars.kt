@@ -70,9 +70,9 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
@@ -899,7 +899,9 @@ fun LslScriptDiagnosticsList(
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(LocalLinkpointLook.current.tileShape)
-                        .audioClickable(
+                        .themedAudioClickable(
+                            shape = LocalLinkpointLook.current.tileShape,
+                            drawBorder = false,
                             role = Role.Button,
                             onClickLabel = jumpLabel,
                         ) {
@@ -975,7 +977,9 @@ fun LslScriptDiagnosticsList(
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(LocalLinkpointLook.current.tileShape)
-                        .audioClickable(
+                        .themedAudioClickable(
+                            shape = LocalLinkpointLook.current.tileShape,
+                            drawBorder = false,
                             role = Role.Button,
                             onClickLabel = jumpLabel,
                         ) {
@@ -1022,7 +1026,9 @@ fun LslScriptDiagnosticsList(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(LocalLinkpointLook.current.tileShape)
-                    .audioClickable(
+                    .themedAudioClickable(
+                        shape = LocalLinkpointLook.current.tileShape,
+                        drawBorder = false,
                         role = Role.Button,
                         onClickLabel = jumpLabel,
                     ) {

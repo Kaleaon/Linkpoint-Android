@@ -779,6 +779,9 @@ class ParcelAdminMediaAndGatesComposeRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("parcel_see_avatars_switch").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_avatar_privacy_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_avatar_privacy_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("parcel_see_avatars_unsupported_note").assertDoesNotExist()
         composeRule.onNodeWithTag("parcel_see_avatars_private_caption").assertDoesNotExist()
@@ -833,6 +836,9 @@ class ParcelAdminMediaAndGatesComposeRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("parcel_see_avatars_unsupported_note").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_avatar_privacy_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_avatar_privacy_card").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("parcel_see_avatars_unsupported_note").performScrollTo().assertIsDisplayed()
         val _ = composeRule
@@ -875,6 +881,9 @@ class ParcelAdminMediaAndGatesComposeRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("parcel_see_avatars_switch").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_avatar_privacy_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_avatar_privacy_card").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("parcel_see_avatars_unsupported_note").assertDoesNotExist()
         val _ = composeRule

@@ -129,22 +129,28 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
 
         ViewportHoverTooltipOverlay(
             hoveredTargetFlow = renderer.hoveredWorldTarget,
-            visible = !zenMode && !capturing360 && !anyOverlayOpen && !pointerCaptured,
+            visible = shouldShowViewportHoverTooltipOverlay(
+                anyOverlayOpen = anyOverlayOpen,
+                pointerCaptured = pointerCaptured,
+                isolationState = isolationState,
+            ),
         )
 
         StylusHoverReticleOverlay(
             hoverState = dragAndStylusState.stylusHoverState,
-            visible = !zenMode && !capturing360 && !anyOverlayOpen,
+            visible = shouldShowStylusHoverReticleOverlay(
+                anyOverlayOpen = anyOverlayOpen,
+                isolationState = isolationState,
+            ),
         )
 
         ViewportGizmoOverlay(
             stateFlow = renderer.projectedGizmoState,
-            visible = !zenMode && !capturing360 && !anyOverlayOpen &&
-                (
-                    activeTool == ActiveWorldTool.BUILD_STUDIO ||
-                        activeTool == ActiveWorldTool.POSER ||
-                        activeTool == ActiveWorldTool.TERRAIN_SCULPT
-                    ),
+            visible = shouldShowViewportGizmoOverlay(
+                activeTool = activeTool,
+                anyOverlayOpen = anyOverlayOpen,
+                isolationState = isolationState,
+            ),
             onModeChange = { gizmoMode = it },
             onCoordFrameToggle = {
                 host.updateBuildGridSettings { current ->
@@ -166,7 +172,12 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
             horizontalAnchor = resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive),
         )
 
-        if (activeTool == ActiveWorldTool.TERRAIN_SCULPT && !zenMode && !capturing360 && !anyOverlayOpen) {
+        if (shouldShowTerrainSculptTopStatusPill(
+                activeTool = activeTool,
+                anyOverlayOpen = anyOverlayOpen,
+                isolationState = isolationState,
+            )
+        ) {
             val terrainParcel = host.session.parcel.collectAsStateWithLifecycle().value
             val terrainRegion = host.session.region.collectAsStateWithLifecycle().value
             val terrainCanTerraform = host.session.canTerraformCurrentParcel(
@@ -316,12 +327,13 @@ internal fun WorldScreenState.WorldViewportLabelsAndReticle(
         )
 
         MouselookRecaptureHint(
-            visible = !capturing360 &&
-                !zenMode &&
-                !anyOverlayOpen &&
-                mouselookRecapturePromptVisible &&
-                !pointerCaptured &&
-                camMode == CameraMode.MOUSELOOK,
+            visible = shouldShowMouselookRecaptureHint(
+                anyOverlayOpen = anyOverlayOpen,
+                mouselookRecapturePromptVisible = mouselookRecapturePromptVisible,
+                pointerCaptured = pointerCaptured,
+                isMouselook = camMode == CameraMode.MOUSELOOK,
+                isolationState = isolationState,
+            ),
         )
     }
 }

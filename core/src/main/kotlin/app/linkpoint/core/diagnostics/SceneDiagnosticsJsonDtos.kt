@@ -86,6 +86,11 @@ internal data class JsonDrawLoad(
     val drawCalls: Int,
     val triangleCount: Int,
     val kTris: Float,
+    val mainPassDrawCalls: Int = drawCalls,
+    val mainPassTriangleCount: Int = triangleCount,
+    val offscreenDrawCalls: Int = 0,
+    val offscreenTriangleCount: Int = 0,
+    val scope: String? = null,
 )
 
 @Serializable

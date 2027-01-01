@@ -559,6 +559,7 @@ internal fun isDepthOnlySwappableShaderPath(materialName: String?): Boolean {
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2,
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3,
         RenderTierPolicy.MATERIAL_PRIM_MIRROR,
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
         Materials.MATERIAL_TERRAIN,

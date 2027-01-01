@@ -288,10 +288,27 @@ fun panelChromeStyle(
     } else {
         emptyList()
     }
+    val chamferHeaderEnvelope = if (look.card == CardStyle.CHAMFER && containerColor.alpha < 1f) {
+        val panelOverBlack = ColorContrast.compositeOver(containerColor, ColorContrast.BLACK)
+        val panelOverWhite = ColorContrast.compositeOver(containerColor, ColorContrast.WHITE)
+        listOf(
+            effectiveHeaderBackground,
+            ColorContrast.compositeOver(headerBackground, panelOverBlack),
+            ColorContrast.compositeOver(headerBackground, panelOverWhite),
+        )
+    } else {
+        emptyList()
+    }
     val titleColor = when {
         isOrbitalFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             headerFg,
             orbitalHeaderEnvelope,
+            resolved.textFloor,
+        )
+
+        chamferHeaderEnvelope.isNotEmpty() -> ColorContrast.ensureMinContrastAgainstAll(
+            headerFg,
+            chamferHeaderEnvelope,
             resolved.textFloor,
         )
 
@@ -359,6 +376,12 @@ fun panelChromeStyle(
             resolved.textFloor,
         )
 
+        chamferHeaderEnvelope.isNotEmpty() -> ColorContrast.ensureMinContrastAgainstAll(
+            subtitleColor,
+            chamferHeaderEnvelope,
+            resolved.textFloor,
+        )
+
         chromeProfile == ChromeProfile.TERMINAL_CRT || look.card == CardStyle.CHAMFER -> ColorContrast.ensureMinContrast(
             subtitleColor,
             effectiveHeaderBackground,
@@ -369,6 +392,12 @@ fun panelChromeStyle(
     }
     val closeIconTint = when {
         isBeveled -> colorScheme.onSurface
+
+        chamferHeaderEnvelope.isNotEmpty() -> ColorContrast.ensureMinContrastAgainstAll(
+            headerFg,
+            chamferHeaderEnvelope,
+            resolved.textFloor,
+        )
 
         look.head == HeadStyle.SWEEP || look.head == HeadStyle.TITLEBAR ||
             chromeProfile == ChromeProfile.TERMINAL_CRT ||

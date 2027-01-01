@@ -37,8 +37,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
@@ -73,7 +73,9 @@ fun PrivacyShieldHeaderPill(
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .minimumInteractiveComponentSize()
             .clip(pillShape)
-            .audioClickable(
+            .themedAudioClickable(
+                shape = pillShape,
+                drawBorder = false,
                 role = Role.Button,
                 onClickLabel = clickActionLabel,
                 onClick = onClick,

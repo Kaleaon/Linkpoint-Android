@@ -1206,6 +1206,9 @@
         <item quantity="other">[Stato avatar] %1$d animazioni interrotte e revocati %2$s</item>
     </plurals>
     <string name="core_syschat_bought_parcel_access_pass">Pass di accesso acquistato per la particella \"%1$s\" (%2$s)</string>
+    <string name="core_syschat_calling_card_accepted">%1$s ha accettato il tuo biglietto da visita.</string>
+    <string name="core_syschat_calling_card_declined">%1$s ha rifiutato il tuo biglietto da visita.</string>
+    <string name="core_syschat_calling_card_offered">Biglietto da visita offerto</string>
     <string name="core_syschat_canceled_parcel_sale">Vendita annullata per la particella \"%1$s\"</string>
     <string name="core_syschat_cof_sync_failed">Impossibile sincronizzare la cartella Outfit attuale per \"%1$s\".</string>
     <string name="core_syschat_conference_closed">Conferenza \"%1$s\" chiusa</string>
@@ -2513,6 +2516,9 @@
         <item quantity="many">Macro %1$s completata (%2$d passaggi).</item>
         <item quantity="other">Macro %1$s completata (%2$d passaggi).</item>
     </plurals>
+    <string name="script_dialog_macro_delete_confirm_action">Elimina</string>
+    <string name="script_dialog_macro_delete_confirm_message">Eliminare \"%1$s\"? Questa macro salvata del dialogo script non può essere recuperata.</string>
+    <string name="script_dialog_macro_delete_confirm_title">Eliminare la macro dello script?</string>
     <string name="script_dialog_macro_halted_cancelled">Macro %1$s arrestata.</string>
     <string name="script_dialog_macro_halted_different_object">Macro %1$s in pausa: un altro oggetto ha aperto una finestra di dialogo.</string>
     <string name="script_dialog_macro_halted_disconnected">Macro %1$s in pausa: simulatore disconnesso.</string>

@@ -218,7 +218,11 @@ fun NotecardReaderBottomSheet(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val reason = e.message?.takeIf { it.isNotBlank() } ?: context.getString(UiComponentsR.string.notecard_copy_unknown_error)
+                val reason = e.toUserFacingError(
+                    context = context,
+                    fallbackResId = UiComponentsR.string.notecard_copy_unknown_error,
+                    logTag = "NotecardReaderSheet",
+                )
                 itemCopyStates[item.itemId] = NotecardAttachmentCopyState.Failed(reason)
                 statusIsError = true
                 statusMessage = context.getString(UiComponentsR.string.notecard_copy_item_failed, item.name, reason)
@@ -245,7 +249,11 @@ fun NotecardReaderBottomSheet(
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        val reason = e.message?.takeIf { it.isNotBlank() } ?: context.getString(UiComponentsR.string.notecard_copy_unknown_error)
+                        val reason = e.toUserFacingError(
+                            context = context,
+                            fallbackResId = UiComponentsR.string.notecard_copy_unknown_error,
+                            logTag = "NotecardReaderSheet",
+                        )
                         itemCopyStates[item.itemId] = NotecardAttachmentCopyState.Failed(reason)
                         failed++
                     }
@@ -368,13 +376,20 @@ fun NotecardReaderBottomSheet(
             )
         }
 
+        val unifiedScroll = LocalCompactChromeUnifiedScroll.current
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .adaptiveSheetListHeight(
-                    columnScope = this,
-                    phoneMaxHeight = 560.dp,
-                    phoneMinHeight = 180.dp,
+                .then(
+                    if (unifiedScroll) {
+                        Modifier
+                    } else {
+                        Modifier.adaptiveSheetListHeight(
+                            columnScope = this,
+                            phoneMaxHeight = 560.dp,
+                            phoneMinHeight = 180.dp,
+                        )
+                    },
                 )
                 .testTag("notecard_reader_content_column"),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -395,7 +410,7 @@ fun NotecardReaderBottomSheet(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f, fill = isSideSheet)
+                    .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = isSideSheet))
                     .testTag("notecard_reader_body_viewport"),
             ) {
                 when {

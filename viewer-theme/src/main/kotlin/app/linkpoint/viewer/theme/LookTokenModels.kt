@@ -730,6 +730,7 @@ data class LcarsChromeTokens(
     val dialogSweepBodyVerticalPadding: Dp = 16.dp,
     val cardAccentBarWidth: Dp = 10.dp,
     val sweepDeskTitleBarEndPadding: Dp = 5.dp,
+    val pillInputEndClearance: Dp = 16.dp,
     val sweepDeskBottomCornerDelta: Dp = 8.dp,
     val floaterElbowBadgeMaxCapRadius: Dp = 24.dp,
     val toolHeaderHorizontalPadding: Dp = 12.dp,
@@ -740,6 +741,40 @@ data class LcarsChromeTokens(
     val progressCircularStrokeWidth: Dp = 4.dp,
     val progressCircularMinStrokeWidth: Dp = 2.dp,
     val activeTabIndicatorHeight: Dp = 3.dp,
+    val desktopBarSweepHeight: Dp = 6.dp,
+    val desktopCameraHudSweepHeight: Dp = 4.dp,
+    val desktopTaskbarPillCapHeight: Dp = 24.dp,
+    val railMergedBadgeHeight: Dp = 20.dp,
+    val railMergedBadgeVerticalPadding: Dp = 2.dp,
+    val worldBottomBarVerticalPadding: Dp = 2.dp,
+    val terminatorMaxHeight: Dp = 48.dp,
+    val terminatorVerticalPadding: Dp = 3.dp,
+    val slimRailMaxWidth: Dp = 88.dp,
+    val worldRailGap: Dp = 4.dp,
+    val worldTopBarCompactHeight: Dp = 48.dp,
+    val worldTopBarHeight: Dp = 50.dp,
+    val worldBottomBarHeight: Dp = 52.dp,
+    val compactNavActiveIndicatorWidth: Dp = 24.dp,
+    val compactNavTabIconSize: Dp = 18.dp,
+    val railBaseItemHeight: Dp = 58.dp,
+    val railBaseSubItemHeight: Dp = 48.dp,
+    val railSubViewExtraFixedHeight: Dp = 8.dp,
+    val slimRailItemHorizontalPadding: Dp = 4.dp,
+    val wideRailItemHorizontalPadding: Dp = 6.dp,
+    val slimRailIconSize: Dp = 13.dp,
+    val wideRailIconSize: Dp = 15.dp,
+    val railItemCompactVerticalPadding: Dp = 1.dp,
+    val railItemMediumVerticalPadding: Dp = 2.dp,
+    val railItemExpandedVerticalPadding: Dp = 5.dp,
+    val railItemMediumHeightThreshold: Dp = 54.dp,
+    val railActiveIndicatorSlimWidth: Dp = 3.dp,
+    val railActiveIndicatorWideWidth: Dp = 4.dp,
+    val railActiveIndicatorCompactHeight: Dp = 18.dp,
+    val railActiveIndicatorExpandedHeight: Dp = 26.dp,
+    val slimRailSubViewStartIndent: Dp = 2.dp,
+    val subViewBadgeMinSize: Dp = 16.dp,
+    val subViewBadgeVerticalPadding: Dp = 1.dp,
+    val dualRingSeparatorWidth: Dp = 1.5.dp,
     val hudChipInactiveAlpha: Float = 0.85f,
     val slimRailLabelLetterSpacing: TextUnit = 0.2.sp,
     val labelLetterSpacing: TextUnit = 0.8.sp,
@@ -784,6 +819,12 @@ data class LcarsChromeTokens(
         bottomStart = 6.dp,
         topEnd = 999.dp,
         bottomEnd = 999.dp,
+    ),
+    val multilineInputShape: Shape = RoundedCornerShape(
+        topStart = 6.dp,
+        bottomStart = 6.dp,
+        topEnd = 12.dp,
+        bottomEnd = 12.dp,
     ),
 ) {
     /**
@@ -1053,6 +1094,7 @@ data class ResolvedLook(
     val badgeShape: Shape,
     val chipShape: Shape,
     val inputShape: Shape,
+    val multilineInputShape: Shape = inputShape,
     val segShape: Shape,
     val navIndicatorShape: Shape,
     // Tonal surface roles (M3 surfaceDim / surfaceBright)
@@ -1171,6 +1213,7 @@ data class ResolvedLook(
     val floaterChromeStates: ResolvedFloaterChromeStates? = null,
     val glossCardSurface: Color = cardContrastSurface,
     val frostedCardEnvelope: List<Color> = emptyList(),
+    val aquaPorcelainCardEnvelope: List<Color> = emptyList(),
     // Mac Aqua horizontal pinstripe contrast-verified foreground tokens
     val macAquaPinstripeForeground: Color = Color.Unspecified,
     val macAquaPinstripeSecondaryForeground: Color = Color.Unspecified,
@@ -1193,8 +1236,9 @@ data class ResolvedLook(
      * surfaces (badges, filter chips, and feedback icon boxes) rendered inside themed cards.
      *
      * Always includes [cardContrastSurface], adds [glossCardSurface] when
-     * [surfaceTreatment] is [SurfaceTreatment.GLOSS], and appends [frostedCardEnvelope] when
-     * [surfaceTreatment] is [SurfaceTreatment.FROSTED].
+     * [surfaceTreatment] is [SurfaceTreatment.GLOSS], appends [frostedCardEnvelope] when
+     * [surfaceTreatment] is [SurfaceTreatment.FROSTED], and appends [aquaPorcelainCardEnvelope]
+     * when [surfaceTreatment] is [SurfaceTreatment.AQUA_PORCELAIN].
      */
     val cardContrastBackdrops: List<Color>
         get() = buildList {
@@ -1204,9 +1248,10 @@ data class ResolvedLook(
 
                 SurfaceTreatment.FROSTED -> addAll(frostedCardEnvelope)
 
+                SurfaceTreatment.AQUA_PORCELAIN -> addAll(aquaPorcelainCardEnvelope)
+
                 SurfaceTreatment.STANDARD,
                 SurfaceTreatment.BEVEL,
-                SurfaceTreatment.AQUA_PORCELAIN,
                 -> Unit
             }
         }.distinct()

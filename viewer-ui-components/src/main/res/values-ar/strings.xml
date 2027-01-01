@@ -1278,6 +1278,9 @@
         <item quantity="other">[صحة الصورة الرمزية] تم إيقاف %1$d حركة وإلغاء %2$s</item>
     </plurals>
     <string name="core_syschat_bought_parcel_access_pass">تم شراء تصريح دخول للقطعة \"%1$s\" (%2$s)</string>
+    <string name="core_syschat_calling_card_accepted">قبل %1$s بطاقة الاتصال الخاصة بك.</string>
+    <string name="core_syschat_calling_card_declined">رفض %1$s بطاقة الاتصال الخاصة بك.</string>
+    <string name="core_syschat_calling_card_offered">تم تقديم بطاقة الاتصال</string>
     <string name="core_syschat_canceled_parcel_sale">تم إلغاء بيع القطعة \"%1$s\"</string>
     <string name="core_syschat_cof_sync_failed">فشلت مزامنة مجلد الزي الحالي لـ \"%1$s\".</string>
     <string name="core_syschat_conference_closed">تم إغلاق المؤتمر \"%1$s\"</string>
@@ -2801,6 +2804,9 @@
         <item quantity="many">اكتمل الماكرو %1$s (%2$d خطوة).</item>
         <item quantity="other">اكتمل الماكرو %1$s (%2$d خطوة).</item>
     </plurals>
+    <string name="script_dialog_macro_delete_confirm_action">حذف</string>
+    <string name="script_dialog_macro_delete_confirm_message">هل تريد حذف \"%1$s\"؟ لا يمكن استعادة ماكرو حوار السكربت المحفوظ هذا.</string>
+    <string name="script_dialog_macro_delete_confirm_title">حذف ماكرو السكربت؟</string>
     <string name="script_dialog_macro_halted_cancelled">تم إيقاف الماكرو %1$s.</string>
     <string name="script_dialog_macro_halted_different_object">توقف الماكرو %1$s مؤقتاً: فتح كائن آخر مربع حوار.</string>
     <string name="script_dialog_macro_halted_disconnected">توقف الماكرو %1$s مؤقتاً: انقطع الاتصال بالمحاكي.</string>

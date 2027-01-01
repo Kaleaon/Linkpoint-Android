@@ -1182,6 +1182,9 @@
         <item quantity="other">[Avatar-Status] %1$d Animationen gestoppt und %2$s widerrufen</item>
     </plurals>
     <string name="core_syschat_bought_parcel_access_pass">Zugangspass für Parzelle \"%1$s\" (%2$s) gekauft</string>
+    <string name="core_syschat_calling_card_accepted">%1$s hat deine Visitenkarte angenommen.</string>
+    <string name="core_syschat_calling_card_declined">%1$s hat deine Visitenkarte abgelehnt.</string>
+    <string name="core_syschat_calling_card_offered">Visitenkarte angeboten</string>
     <string name="core_syschat_canceled_parcel_sale">Parzellenverkauf für \"%1$s\" abgebrochen</string>
     <string name="core_syschat_cof_sync_failed">Synchronisierung des Ordners „Aktuelles Outfit“ für \"%1$s\" fehlgeschlagen.</string>
     <string name="core_syschat_conference_closed">Konferenz \"%1$s\" geschlossen</string>
@@ -2417,6 +2420,9 @@
         <item quantity="one">Makro %1$s abgeschlossen (%2$d Schritt).</item>
         <item quantity="other">Makro %1$s abgeschlossen (%2$d Schritte).</item>
     </plurals>
+    <string name="script_dialog_macro_delete_confirm_action">Löschen</string>
+    <string name="script_dialog_macro_delete_confirm_message">\"%1$s\" löschen? Dieses gespeicherte Skriptdialog-Makro kann nicht wiederhergestellt werden.</string>
+    <string name="script_dialog_macro_delete_confirm_title">Skript-Makro löschen?</string>
     <string name="script_dialog_macro_halted_cancelled">Makro %1$s angehalten.</string>
     <string name="script_dialog_macro_halted_different_object">Makro %1$s pausiert: Ein anderes Objekt hat einen Dialog geöffnet.</string>
     <string name="script_dialog_macro_halted_disconnected">Makro %1$s pausiert: Verbindung zum Simulator getrennt.</string>

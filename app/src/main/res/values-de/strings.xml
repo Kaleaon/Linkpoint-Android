@@ -454,6 +454,9 @@
     <string name="im_merchant_send_item_cd">Artikel für %1$s senden</string>
     <string name="im_merchant_template_body_hint">Antwortnachricht</string>
     <string name="im_merchant_template_delete_cd">Vorlage %1$s löschen</string>
+    <string name="im_merchant_template_delete_confirm_action">Löschen</string>
+    <string name="im_merchant_template_delete_confirm_message">\"%1$s\" löschen? Diese gespeicherte Händler-Antwortvorlage kann nicht wiederhergestellt werden.</string>
+    <string name="im_merchant_template_delete_confirm_title">Antwortvorlage löschen?</string>
     <string name="im_merchant_template_edit_cd">Vorlage %1$s bearbeiten</string>
     <string name="im_merchant_template_insert_cd">Vorlage %1$s einfügen</string>
     <string name="im_merchant_template_item_fallback">dein Artikel</string>
@@ -607,6 +610,7 @@
     <string name="inventory_bulk_verb_sharing">Teilung</string>
     <string name="inventory_bulk_verb_wearing">Tragen</string>
     <string name="inventory_bulk_wear_add">Anziehen / Hinzufügen</string>
+    <string name="inventory_calling_card_conference_unavailable">Keine gültigen Visitenkarten-Kontakte für einen Konferenzchat.</string>
     <string name="inventory_clear_filters">Filter zurücksetzen</string>
     <string name="inventory_clipboard_clear">Leeren</string>
     <string name="inventory_clipboard_copied">„%1$s“ kopiert — Ordner öffnen und Einfügen wählen.</string>
@@ -1542,6 +1546,7 @@
     <string name="system_dialog_anonymous_resident">Ein Bewohner</string>
     <string name="system_dialog_block_object">Objekt blockieren</string>
     <string name="system_dialog_block_owner">Eigentümer blockieren</string>
+    <string name="system_dialog_category_calling_card_offer">VISITENKARTEN-ANGEBOT</string>
     <string name="system_dialog_category_conference_invitation">KONFERENZEINLADUNG</string>
     <string name="system_dialog_category_estate_message">ESTATE-NACHRICHT</string>
     <string name="system_dialog_category_experience_permission">EXPERIENCE-BERECHTIGUNG</string>
@@ -1562,6 +1567,7 @@
     <string name="system_dialog_group_enrollment_fee_paid">Beitrittsgebühr: %1$s (wird beim Beitritt abgebucht)</string>
     <string name="system_dialog_object_fallback">Objekt</string>
     <string name="system_dialog_offer_accept">Annehmen</string>
+    <string name="system_dialog_offer_action_calling_card">hat dir eine Visitenkarte angeboten</string>
     <string name="system_dialog_offer_action_friend">hat eine Freundschaftsanfrage gesendet</string>
     <string name="system_dialog_offer_action_lure">hat einen Teleport angeboten</string>
     <string name="system_dialog_offer_action_tp_request">hat einen Teleport angefragt</string>

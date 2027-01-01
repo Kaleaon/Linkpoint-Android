@@ -64,9 +64,9 @@ import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.unlinkContactAlt
 import kotlinx.coroutines.CancellationException
@@ -659,7 +659,7 @@ private fun LinkAltPickerDialog(
                             contentDescription = stringResource(ViewerResourceBridge.stringResByName("social_people_friends_search_clear", "Clear friend search")),
                             modifier = Modifier
                                 .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .audioClickable(role = Role.Button) { query = "" }
+                                .themedAudioClickable(role = Role.Button) { query = "" }
                                 .padding(12.dp),
                         )
                     }

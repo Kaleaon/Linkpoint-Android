@@ -649,6 +649,9 @@ internal class WorldRendererFrameLoopDelegate(
                                 },
                             )
                             refractionPassActiveNow = runLeftRefraction || runRightRefraction
+                            lastFrameOffscreenRefractionPasses =
+                                (if (runLeftRefraction && leftRefractionFramesSinceRedraw == 0) 1 else 0) +
+                                (if (runRightRefraction && rightRefractionFramesSinceRedraw == 0) 1 else 0)
                             lastStereoApplied = true
                         } else {
                             if (!stereoPreviewEnabled) {
@@ -758,7 +761,7 @@ internal class WorldRendererFrameLoopDelegate(
                 } else {
                     0
                 }
-                if (!firstFrameGate.hasCompleted && !useNativeCompletionCallback) {
+                if ((!firstFrameGate.hasCompleted || regionFirstFrameGate.isArmed) && !useNativeCompletionCallback) {
                     val _ = mainHandler.post(firstFrameCompletedRunnable)
                 }
                 if (cubemapRenderedThisFrame) {
@@ -907,14 +910,16 @@ internal class WorldRendererFrameLoopDelegate(
                 avatarSkinNanos = frameAvatarSkinPhaseNs,
                 uiNanos = frameUiPhaseNs,
                 swapNanos = frameSwapPhaseNs,
-                drawCalls = drawLoad.drawCalls,
-                triangleCount = drawLoad.triangleCount,
+                drawCalls = drawLoad.mainPassDrawCalls,
+                triangleCount = drawLoad.mainPassTriangleCount,
                 textureBytes = gpuMem.textureBytes,
                 geometryBytes = gpuMem.geometryBytes,
                 shadowBufferBytes = gpuMem.passBufferBytes,
                 gpuWaitNanos = frameResult.measuredGpuDurationNanos,
                 drainedGpuDurationsNanos = drainedGpuDurationsNanos,
                 drainedGpuDurationCount = drainedGpuDurationCount,
+                offscreenDrawCalls = drawLoad.offscreenDrawCalls,
+                offscreenTriangleCount = drawLoad.offscreenTriangleCount,
             )
         }
     }

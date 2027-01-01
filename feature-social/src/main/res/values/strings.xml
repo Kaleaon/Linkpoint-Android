@@ -229,6 +229,9 @@
     <string name="group_notice_schedule_zone_local">Local</string>
     <string name="group_notice_schedule_zone_slt" translatable="false">SLT</string>
     <string name="group_notice_template_delete">Delete template</string>
+    <string name="group_notice_template_delete_confirm_action">Delete</string>
+    <string name="group_notice_template_delete_confirm_message">Delete \"%1$s\"? This saved group notice template cannot be recovered.</string>
+    <string name="group_notice_template_delete_confirm_title">Delete notice template?</string>
     <string name="group_notice_template_saved">Template saved for this group.</string>
     <string name="group_notice_templates_empty">No saved templates yet.</string>
     <string name="group_notice_templates_label">Templates</string>
@@ -852,6 +855,9 @@
     <string name="venue_profile_complexity_k_arc">%1$dk ARC</string>
     <string name="venue_profile_complexity_unlimited">Unlimited</string>
     <string name="venue_profile_delete_cd">Delete venue profile</string>
+    <string name="venue_profile_delete_confirm_action">Delete</string>
+    <string name="venue_profile_delete_confirm_message">Delete the saved venue profile for \"%1$s\"? Saved lighting, audio, graphics, and outfit overrides for this parcel will be removed.</string>
+    <string name="venue_profile_delete_confirm_title">Delete venue profile?</string>
     <string name="venue_profile_device_caps_note">Active device hardware tier, data, battery, or thermal limits remain enforced as upper bounds.</string>
     <string name="venue_profile_graphics_custom">Custom</string>
     <string name="venue_profile_graphics_value">%1$s · %2$d m Draw</string>

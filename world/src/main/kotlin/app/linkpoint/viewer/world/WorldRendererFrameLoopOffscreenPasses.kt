@@ -64,6 +64,7 @@ internal fun WorldRendererFrameLoopDelegate.runPreViewFramePasses(
         ) {
             unbindAndReleaseProjectorGoboAtlas()
         }
+        val hadProjectorShadow = materials.hasBoundProjectorShadow
         val boundProjectors = prepared.projectorShadowBound
         if (prepared.projectorShadowActive) {
             val targetSlotSize = prepared.projectorShadowSlotSize
@@ -102,6 +103,9 @@ internal fun WorldRendererFrameLoopDelegate.runPreViewFramePasses(
             projectorShadowFramesSinceRedraw = 0
             projectorShadowSceneMotionDirty = false
             projectorShadowAvatarMoved = false
+        }
+        if (hadProjectorShadow != materials.hasBoundProjectorShadow) {
+            forceSync = true
         }
     }
 }
@@ -457,6 +461,17 @@ internal fun WorldRendererFrameLoopDelegate.prepareOffscreenPassFrame(
     val redrawWaterPlanarReflection = waterPlanarReflectionEligible &&
         plan.shouldExecute(OffscreenPassKind.WATER_PLANAR_REFLECTION)
     val redrawSceneDepth = sceneDepthEligible && plan.shouldExecute(OffscreenPassKind.SCENE_DEPTH)
+
+    lastFrameOffscreenProjectorShadowSlots = if (executeProjectorShadow) {
+        boundProjectors.size.coerceAtMost(ProjectorShadowPass.MAX_ATLAS_SLOTS)
+    } else {
+        0
+    }
+    lastFrameOffscreenLocalProbeSceneRedraw = redrawLocalProbeScene
+    lastFrameOffscreenMirrorRedraw = redrawMirror
+    lastFrameOffscreenWaterReflectionRedraw = redrawWaterPlanarReflection
+    lastFrameOffscreenRefractionPasses = if (redrawMonoRefraction) 1 else 0
+    lastFrameOffscreenSceneDepthRedraw = redrawSceneDepth
 
     PreparedOffscreenFrame(
         powerPolicy = powerPolicy,

@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.cache.AvatarPrefetchHooks
+import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.AutomationConditionType
@@ -63,6 +64,7 @@ import app.linkpoint.viewer.ui.applyShapePreviewToSceneStore
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.DevicePowerState
 import app.linkpoint.viewer.world.ExternalPresentationPolicy
+import app.linkpoint.viewer.world.NativeJ2kDecoder
 import app.linkpoint.viewer.world.ViewportVideoRecorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -311,7 +313,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
     renderBackendProbeJob = refreshRenderBackendCapabilityAsync()
     bugReporter.networkOnlineProvider = { networkMonitor.isOnline.value }
     bugReporter.contextProvider = {
-        val worldStats = latestWorldStats.value
+        val telemetry = captureHostTelemetryBundle()
         AutoBugReporter.SessionContextSnapshot(
             gridName = Grid.byKey(prefs.gridKey, customGrids.value).label,
             avatarName = session.selfName?.takeIf { it.isNotBlank() } ?: "—",
@@ -323,12 +325,18 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             telemetryLines = errorRecoveryManager.telemetryLogs.value.take(20).map {
                 "[${it.code}] ${it.category}: ${it.message}"
             },
-            thermalGovernor = worldStats.thermalGovernor,
-            simTelemetry = session.simTelemetry.value.takeIf { it.hasLiveSample },
-            assetTelemetry = assetPipelineTelemetrySnapshot(),
-            networkTelemetry = networkTelemetrySnapshot(),
-            gpuTextureEvictions = worldStats.gpuTextureEvictions,
-            gpuTextureEvictedBytes = worldStats.gpuTextureEvictedBytes,
+            pipelineTelemetry = telemetry.pipelineTelemetry,
+            frameTelemetry = telemetry.frameTelemetry,
+            uiFrameTelemetry = telemetry.uiFrameTelemetry,
+            textureDecodeTelemetry = telemetry.textureDecodeTelemetry,
+            streamerStats = telemetry.streamerStats,
+            avatarComplexity = telemetry.avatarComplexity,
+            thermalGovernor = telemetry.thermalGovernor,
+            simTelemetry = telemetry.simTelemetry,
+            assetTelemetry = telemetry.assetTelemetry,
+            networkTelemetry = telemetry.networkTelemetry,
+            gpuTextureEvictions = telemetry.gpuTextureEvictions,
+            gpuTextureEvictedBytes = telemetry.gpuTextureEvictedBytes,
         )
     }
     // Automatically capture breadcrumbs, flush on login & connectivity recovery, and rebind active UDP/Caps transport.
@@ -625,6 +633,8 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             if (handle != null && lastRegionHandle != null && handle != lastRegionHandle) {
                 val _ = assetBlacklistStore.clearTemporary()
                 griefGuard.onSessionOrRegionReset()
+                J2kDecoder.resetTelemetry()
+                NativeJ2kDecoder.resetTelemetry()
                 if (progressiveDrawDistanceEnabled.value) {
                     progressiveDrawDistanceController.start(
                         targetDrawDistanceMeters = drawDistanceMeters.value,
@@ -951,6 +961,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     val legacyAccount = connectedScope.legacyAccountKey
                     chatDrafts.bindAccount(accountKey)
                     scriptEditorDrafts.bindAccount(accountKey)
+                    notecardEditorSessions.bindAccount(accountKey)
                     chatSentHistory.bindAccount(accountKey)
                     dismissedImThreads.bindAccount(accountKey)
                     chatNavigationState.bindAccount(accountKey)
@@ -986,6 +997,8 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                         clearSession = true,
                     )
                     griefGuard.onSessionOrRegionReset()
+                    J2kDecoder.resetTelemetry()
+                    NativeJ2kDecoder.resetTelemetry()
                     griefPanicShieldController.reset()
                     safeArrivalOverrideController.reset()
                     if (progressiveDrawDistanceEnabled.value) {

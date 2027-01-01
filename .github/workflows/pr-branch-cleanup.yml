@@ -1,20 +1,16 @@
 name: PR Branch Cleanup & Post-Merge Guard
 
-# Event-driven remote branch hygiene using tools/ci/prune_merged_branches.py:
-# 1. On `pull_request` (`closed`) for same-repo PRs: reports the closed/merged
-#    branch status and full head SHA without deleting refs.
-# 2. On manual `workflow_dispatch` on `refs/heads/main` (scheduled automated
-#    recovery runs every 3 hours in `branch-hygiene.yml`): checks (with bounded
-#    API calls) whether the branch has no open pull request and matches an
-#    already-merged pull request. Evaluates tree equivalence against
-#    `origin/main`: skips noisy warnings on no-ops, opens/links an idempotent
-#    draft follow-up PR for clean non-empty diffs when `PR_CREATE_TOKEN` is
-#    configured (or posts a compare-link recovery comment with `GITHUB_TOKEN`),
-#    and warns on conflicting diffs.
+# Manual post-merge recovery using tools/ci/prune_merged_branches.py:
+# On manual `workflow_dispatch` on `refs/heads/main` (scheduled automated
+# recovery runs every 3 hours in `branch-hygiene.yml`): checks (with bounded
+# API calls) whether the branch has no open pull request and matches an
+# already-merged pull request. Evaluates tree equivalence against
+# `origin/main`: skips noisy warnings on no-ops, opens/links an idempotent
+# draft follow-up PR for clean non-empty diffs when `PR_CREATE_TOKEN` is
+# configured (or posts a compare-link recovery comment with `GITHUB_TOKEN`),
+# and warns on conflicting diffs.
 
 on:
-  pull_request:
-    types: [closed]
   workflow_dispatch:
     inputs:
       branch:
@@ -35,52 +31,6 @@ permissions:
   contents: read
 
 jobs:
-  pr-close-cleanup:
-    name: Report Closed PR Head Branch Status
-    if: >-
-      github.event_name == 'pull_request' &&
-      github.event.action == 'closed' &&
-      github.event.pull_request.head.repo.full_name == github.repository
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    concurrency:
-      group: pr-close-cleanup-${{ github.event.pull_request.head.ref }}
-      cancel-in-progress: false
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - name: Check out default branch helper script
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ github.event.repository.default_branch }}
-          fetch-depth: 1
-
-      - name: Report closed PR branch status without deleting
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          PR_HEAD_REF: ${{ github.event.pull_request.head.ref }}
-          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}
-          PR_BASE_REF: ${{ github.event.pull_request.base.ref }}
-          PR_MERGED: ${{ github.event.pull_request.merged }}
-        run: |
-          set -euo pipefail
-          python3 tools/ci/prune_merged_branches.py \
-            --handle-pr-close \
-            --repo "${GITHUB_REPOSITORY}" \
-            --base "${PR_BASE_REF:-main}" \
-            --pr-number "${PR_NUMBER}" \
-            --head-ref "${PR_HEAD_REF}" \
-            --head-sha "${PR_HEAD_SHA}" \
-            --head-repo "${PR_HEAD_REPO:-}" \
-            --pr-merged "${PR_MERGED:-false}" \
-            --protect import-build \
-            --protect tests-only \
-            --summary-file "${GITHUB_STEP_SUMMARY}"
-
   post-merge-push-guard:
     name: Guard Against Pushes to Merged PR Branches
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'

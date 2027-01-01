@@ -572,6 +572,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">متوقف — عدم بث حالة الكتابة إلى السكان القريبين في الدردشة المحلية</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">مفعّل — بث حالة الكتابة إلى السكان القريبين في الدردشة المحلية</string>
     <string name="settings_chat_send_local_typing_indicators_title">إرسال حالة الكتابة في الدردشة المحلية</string>
+    <string name="settings_chat_text_colors_reset_undo">تمت إعادة تعيين ألوان نص الدردشة إلى افتراضيات السمة</string>
     <string name="settings_chat_text_colors_source_friends">الأصدقاء</string>
     <string name="settings_chat_text_colors_source_group">المجموعة</string>
     <string name="settings_chat_text_colors_source_im">الرسائل الفورية</string>
@@ -589,6 +590,9 @@
     <string name="settings_chat_translation_local_auto_title">ترجمة الدردشة المحلية تلقائيًا</string>
     <string name="settings_chat_translation_manage_packs_action">إدارة حزم اللغات غير المتصلة</string>
     <string name="settings_chat_translation_pack_delete">حذف</string>
+    <string name="settings_chat_translation_pack_delete_confirm_action">حذف</string>
+    <string name="settings_chat_translation_pack_delete_confirm_message">هل تريد حذف نموذج الترجمة دون اتصال الذي تم تنزيله للغة %1$s؟ ستحتاج إلى تنزيله مجددًا للترجمة دون اتصال.</string>
+    <string name="settings_chat_translation_pack_delete_confirm_title">حذف حزمة اللغة دون اتصال؟</string>
     <string name="settings_chat_translation_pack_download">تنزيل</string>
     <string name="settings_chat_translation_pack_downloaded">تم التنزيل · جاهز دون اتصال</string>
     <string name="settings_chat_translation_pack_downloading">جارٍ التنزيل…</string>
@@ -833,6 +837,8 @@
     <string name="settings_graphics_hw_bone_skinning">تكسية العظام عبر العتاد (GPU)</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">تحريك الأفاتار وAnimesh على معالج الرسوميات عبر مواد Filament الأساسية</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">متوقف — استخدام تحريك المعالج CPU كبديل لجميع الشبكات الهيكلية</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_summary">إبقاء الشبكات البعيدة عند مستوى التفاصيل الأساسي عند التقريب لتقليل حمل معالج الرسوميات</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_title">تجاهل تقريب مجال الرؤية لمستويات التفاصيل</string>
     <string name="settings_graphics_imu_head_tracking">تتبّع الرأس بمستشعر IMU العتادي</string>
     <string name="settings_graphics_imu_head_tracking_summary_available">يستخدم مستشعر دوران الجهاز لتوجيه العرض المجسم</string>
     <string name="settings_graphics_imu_head_tracking_summary_unavailable">لم يتم العثور على مستشعر دوران في هذا الجهاز</string>
@@ -874,6 +880,7 @@
     <string name="settings_graphics_progressive_draw_distance_interval_value">%1$dث</string>
     <string name="settings_graphics_progressive_draw_distance_summary">يبدأ عند 32 م عند تسجيل الدخول أو الانتقال الفوري ويتضاعف حتى مسافة الرسم المستهدفة</string>
     <string name="settings_graphics_progressive_draw_distance_title">مسافة الرسم التدريجية</string>
+    <string name="settings_graphics_reset_undo">تمت إعادة تعيين الرسوميات إلى %1$s</string>
     <string name="settings_graphics_section_aurora_shaders">الغلاف الجوي الشفقي والمظلّلات</string>
     <string name="settings_graphics_section_custom">إعدادات الرسوميات المخصصة</string>
     <string name="settings_graphics_section_quality_speed">الجودة والسرعة (من منخفض إلى فائق)</string>
@@ -1116,6 +1123,9 @@
     <string name="settings_proxy_auth_none">بدون</string>
     <string name="settings_proxy_auth_user_pass">اسم المستخدم وكلمة المرور</string>
     <string name="settings_proxy_close_cd">إغلاق إعدادات الوكيل</string>
+    <string name="settings_proxy_handoff_panel_title">الوكيل وتسليم الجهاز</string>
+    <string name="settings_proxy_handoff_subtitle_handoff_off">التسليم متوقف</string>
+    <string name="settings_proxy_handoff_subtitle_handoff_on">التسليم قيد التشغيل</string>
     <string name="settings_proxy_http_enable_summary">وكيل منفصل اختياري لطلبات الويب والأصول</string>
     <string name="settings_proxy_http_enable_title">تفعيل وكيل HTTP</string>
     <string name="settings_proxy_keystore_note">مشفّر باستخدام Android Keystore</string>
@@ -1161,16 +1171,17 @@
     <string name="settings_search_keywords_avatar_nameplates">لوحات الأسماء ألقاب المجموعات الأصدقاء مجموعات جهات الاتصال تلاشي مؤقت</string>
     <string name="settings_search_keywords_backup_restore_reset">نسخ احتياطي استعادة إعادة تعيين تصدير استيراد الافتراضي التخزين</string>
     <string name="settings_search_keywords_brand_header">نظرة عامة إصدار قناة لوحة ألوان تخطيط معلومات التطبيق</string>
+    <string name="settings_search_keywords_cellular_data_saver">خلوي توفير البيانات محدود الجوال الميزانية التوقعات الحراري الإعداد المسبق الاستخدام الشبكة cellular data saver metered budget forecast thermal</string>
     <string name="settings_search_keywords_chat_ai">دردشة ذكاء اصطناعي ملخص ردود ذكية aicore</string>
-    <string name="settings_search_keywords_chat_behavior">دردشة سلوك الإدخال الإملاء كتابة حركة مؤشر فقاعات علوية الاستبدال التلقائي أمر</string>
+    <string name="settings_search_keywords_chat_behavior">دردشة سلوك الإدخال الإملاء كتابة حركة مؤشر فقاعات علوية الاستبدال التلقائي أمر الألوان ألوان النص الطوابع الزمنية colors text colors</string>
     <string name="settings_search_keywords_chat_translation">الدردشة الترجمة ترجمة دون اتصال حزمة اللغة</string>
-    <string name="settings_search_keywords_connection">الاتصال إعادة الاتصال واي فاي البطارية الخلفية الشبكة</string>
+    <string name="settings_search_keywords_connection">الاتصال إعادة الاتصال واي فاي البطارية الخلفية الشبكة النطاق الترددي ذاكرة التخزين المؤقت المنبهات bandwidth cache alarms</string>
     <string name="settings_search_keywords_controls">التحكم الإدخال ذراع التحكم لوحة المفاتيح الاهتزاز</string>
     <string name="settings_search_keywords_diagnostics">المطور التشخيص خطأ تقرير السجلات تعطل الأداء المراقبة</string>
     <string name="settings_search_keywords_display_accessibility">العرض إمكانية الوصول الكثافة مضغوط خط كبير نوافذ عائمة سطح المكتب تقليل الحركة حجم الخط</string>
     <string name="settings_search_keywords_display_name">اسم العرض اسم المستخدم القديم الصورة الرمزية التنسيق</string>
     <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore حساب بريد تسجيل</string>
-    <string name="settings_search_keywords_graphics">الرسوميات الجودة الإطارات مسافة العرض الظلال التفاصيل توفير البطارية الذاكرة</string>
+    <string name="settings_search_keywords_graphics">الرسوميات الجودة الإطارات مسافة العرض الظلال التفاصيل توفير البطارية الذاكرة الأفاتار التعقيد البدائل الإعداد المسبق الحراري avatar complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">التراكب التخطيط المقياس الحشوة المنطقة الآمنة</string>
     <string name="settings_search_keywords_keyword_alerts">الكلمات المفتاحية تنبيهات الدردشة تمييز إشارة نغمة مراقبة</string>
     <string name="settings_search_keywords_language">اللغة الإعدادات الإقليمية الترجمة المنطقة العربية</string>
@@ -1180,7 +1191,8 @@
     <string name="settings_search_keywords_maturity">التصنيف العمري عام متوسط بالغ الحساب الانتقال العمر</string>
     <string name="settings_search_keywords_navigation_layout">التنقل علامات التبويب الشريط إعادة ترتيب تبديل إخفاء تخطيط إعداد مسبق مضغوط جانبي</string>
     <string name="settings_search_keywords_notifications">الإشعارات التنبيهات الرسائل المجموعة الصوت الفقاعات الرادار القنوات</string>
-    <string name="settings_search_keywords_security">الأمان البصمة القياسات الحيوية الدفع فتح القفل الحساب الخصوصية مسح السجل ملفات تعريف الارتباط المحادثات</string>
+    <string name="settings_search_keywords_proxy_handoff">وكيل بروكسي socks socks5 http تسليم استمرارية المتابعة جهاز أندرويد proxy handoff continuity</string>
+    <string name="settings_search_keywords_security">الأمان البصمة القياسات الحيوية الدفع فتح القفل الحساب الخصوصية مسح السجل ملفات تعريف الارتباط المحادثات كلمة المرور كلمات المرور المصادقة الثنائية password passwords mfa</string>
     <string name="settings_search_keywords_voice_shortcuts">اختصارات صوتية مساعد جوجل gemini أوامر صوتية روتين معلم كتم الصوت</string>
     <string name="settings_search_label">البحث في الإعدادات</string>
     <string name="settings_search_placeholder">ابحث في الإعدادات (مثل التصنيف، الإشعارات، RLVa)</string>

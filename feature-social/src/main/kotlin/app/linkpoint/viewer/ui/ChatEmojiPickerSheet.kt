@@ -51,11 +51,11 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberMovableFocusController
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.feature.social.R as FeatureSocialR
 
 private enum class EmojiPickerTab(
@@ -364,7 +364,7 @@ private fun EmojiGridCell(
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(LocalLinkpointLook.current.tileShape)
-            .audioClickable(role = Role.Button, onClick = onClick)
+            .themedAudioClickable(shape = LocalLinkpointLook.current.tileShape, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 contentDescription = cellDescription
             }

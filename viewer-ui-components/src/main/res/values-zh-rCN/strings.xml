@@ -1158,6 +1158,9 @@
         <item quantity="other">[虚拟形象健康] 已停止 %1$d 个动画并撤销 %2$s</item>
     </plurals>
     <string name="core_syschat_bought_parcel_access_pass">已购买地块“%1$s”（%2$s）的通行证</string>
+    <string name="core_syschat_calling_card_accepted">%1$s 接受了你的名片。</string>
+    <string name="core_syschat_calling_card_declined">%1$s 拒绝了你的名片。</string>
+    <string name="core_syschat_calling_card_offered">已发送名片</string>
     <string name="core_syschat_canceled_parcel_sale">已取消地块“%1$s”的出售</string>
     <string name="core_syschat_cof_sync_failed">无法为“%1$s”同步当前服装文件夹。</string>
     <string name="core_syschat_conference_closed">多人会话“%1$s”已关闭</string>
@@ -2321,6 +2324,9 @@
     <plurals name="script_dialog_macro_completed">
         <item quantity="other">宏 %1$s 已完成（%2$d 步）。</item>
     </plurals>
+    <string name="script_dialog_macro_delete_confirm_action">删除</string>
+    <string name="script_dialog_macro_delete_confirm_message">删除“%1$s”？此已保存的脚本对话框宏无法恢复。</string>
+    <string name="script_dialog_macro_delete_confirm_title">删除脚本宏？</string>
     <string name="script_dialog_macro_halted_cancelled">宏 %1$s 已停止。</string>
     <string name="script_dialog_macro_halted_different_object">宏 %1$s 已暂停：另一个对象打开了对话框。</string>
     <string name="script_dialog_macro_halted_disconnected">宏 %1$s 已暂停：模拟器已断开连接。</string>

@@ -50,8 +50,8 @@ import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
+import app.linkpoint.viewer.ui.components.themedAudioSelectable
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import java.util.Locale
 import app.linkpoint.feature.settings.R as FeatureSettingsR
@@ -265,7 +265,9 @@ private fun LanguagePickerRow(
             .defaultMinSize(minHeight = 48.dp)
             .clip(LocalLinkpointLook.current.tileShape)
             .background(rowBg)
-            .audioSelectable(
+            .themedAudioSelectable(
+                shape = LocalLinkpointLook.current.tileShape,
+                drawBorder = false,
                 selected = selected,
                 role = Role.RadioButton,
                 onClick = onClick,

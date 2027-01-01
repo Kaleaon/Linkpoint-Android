@@ -58,6 +58,7 @@ import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -73,12 +74,12 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.resolveThemedCardHorizontalPadding
+import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
 import java.util.UUID
@@ -212,7 +213,8 @@ internal fun SpendGuardrailBanner(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .audioToggleable(
+                        .themedAudioToggleable(
+                            drawBorder = false,
                             value = acknowledged,
                             role = Role.Switch,
                             onValueChange = onAcknowledgedChange,
@@ -797,7 +799,7 @@ internal fun TransactionsInsightsSection(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .semantics { stateDescription = stateText }
-                    .audioClickable(role = Role.Button, onClick = onToggleExpanded)
+                    .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onToggleExpanded)
                     .testTag("transactions_insights_toggle"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
@@ -1042,28 +1044,34 @@ internal fun TransactionsInsightsSection(
                     }
 
                     if (activeMode == TransactionsInsightsMode.INFLOW) {
-                        Row(
+                        ThemedAdaptiveKeyValueRow(
                             modifier = Modifier
-                                .fillMaxWidth()
                                 .padding(vertical = controlExtraSpacing)
                                 .testTag("transactions_30d_net_summary_line"),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            Text(
-                                text = stringResource(R.string.transactions_30d_net),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = contentCs.onSurfaceVariant,
-                            )
-                            Text(
-                                text = LocaleFormatters.formatSignedLinden(thirtyDayNet),
-                                style = MaterialTheme.typography.labelMedium.copy(
-                                    fontFamily = look.monoFontFamily,
-                                    fontWeight = FontWeight.SemiBold,
-                                ),
-                                color = if (thirtyDayNet >= 0) lp.ok else contentCs.error,
-                            )
-                        }
+                            labelWeight = 0.5f,
+                            valueWeight = 0.5f,
+                            rowVerticalAlignment = Alignment.CenterVertically,
+                            stackWidthThreshold = 260.dp,
+                            label = { labelModifier ->
+                                Text(
+                                    text = stringResource(R.string.transactions_30d_net),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = contentCs.onSurfaceVariant,
+                                    modifier = labelModifier,
+                                )
+                            },
+                            value = { valueModifier ->
+                                Text(
+                                    text = LocaleFormatters.formatSignedLinden(thirtyDayNet),
+                                    style = MaterialTheme.typography.labelMedium.copy(
+                                        fontFamily = look.monoFontFamily,
+                                        fontWeight = FontWeight.SemiBold,
+                                    ),
+                                    color = if (thirtyDayNet >= 0) lp.ok else contentCs.error,
+                                    modifier = valueModifier,
+                                )
+                            },
+                        )
                     }
 
                     if (dailyCapLinden > 0) {
@@ -1079,25 +1087,31 @@ internal fun TransactionsInsightsSection(
                             modifier = Modifier.fillMaxWidth().testTag("transactions_daily_budget_card"),
                         ) {
                             Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing)) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = stringResource(R.string.transactions_daily_budget_title),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = contentCs.onSurfaceVariant,
-                                    )
-                                    Text(
-                                        text = stringResource(R.string.transactions_daily_budget_progress, todayOutflow, dailyCapLinden),
-                                        style = MaterialTheme.typography.labelMedium.copy(
-                                            fontFamily = look.monoFontFamily,
-                                            fontWeight = FontWeight.SemiBold,
-                                        ),
-                                        color = if (overBy > 0) contentCs.error else contentCs.onSurface,
-                                    )
-                                }
+                                ThemedAdaptiveKeyValueRow(
+                                    labelWeight = 0.5f,
+                                    valueWeight = 0.5f,
+                                    rowVerticalAlignment = Alignment.CenterVertically,
+                                    stackWidthThreshold = 260.dp,
+                                    label = { labelModifier ->
+                                        Text(
+                                            text = stringResource(R.string.transactions_daily_budget_title),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = contentCs.onSurfaceVariant,
+                                            modifier = labelModifier,
+                                        )
+                                    },
+                                    value = { valueModifier ->
+                                        Text(
+                                            text = stringResource(R.string.transactions_daily_budget_progress, todayOutflow, dailyCapLinden),
+                                            style = MaterialTheme.typography.labelMedium.copy(
+                                                fontFamily = look.monoFontFamily,
+                                                fontWeight = FontWeight.SemiBold,
+                                            ),
+                                            color = if (overBy > 0) contentCs.error else contentCs.onSurface,
+                                            modifier = valueModifier,
+                                        )
+                                    },
+                                )
                                 ThemedLinearTrack(
                                     progress = ratio,
                                     fillColor = if (overBy > 0) contentCs.error else contentCs.primary,

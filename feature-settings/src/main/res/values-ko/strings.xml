@@ -572,6 +572,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">꺼짐 — 로컬 채팅에서 주변 주민에게 입력 상태를 알리지 않습니다</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">켜짐 — 로컬 채팅에서 주변 주민에게 입력 상태를 알립니다</string>
     <string name="settings_chat_send_local_typing_indicators_title">로컬 채팅 입력 상태 보내기</string>
+    <string name="settings_chat_text_colors_reset_undo">채팅 글자 색상을 테마 기본값으로 초기화했습니다</string>
     <string name="settings_chat_text_colors_source_friends">친구</string>
     <string name="settings_chat_text_colors_source_group">그룹</string>
     <string name="settings_chat_text_colors_source_im">개인 메시지</string>
@@ -589,6 +590,9 @@
     <string name="settings_chat_translation_local_auto_title">로컬 채팅 자동 번역</string>
     <string name="settings_chat_translation_manage_packs_action">오프라인 언어 팩 관리</string>
     <string name="settings_chat_translation_pack_delete">삭제</string>
+    <string name="settings_chat_translation_pack_delete_confirm_action">삭제</string>
+    <string name="settings_chat_translation_pack_delete_confirm_message">%1$s의 다운로드된 오프라인 번역 모델을 삭제할까요? 오프라인 번역을 사용하려면 다시 다운로드해야 합니다.</string>
+    <string name="settings_chat_translation_pack_delete_confirm_title">오프라인 언어 팩을 삭제할까요?</string>
     <string name="settings_chat_translation_pack_download">다운로드</string>
     <string name="settings_chat_translation_pack_downloaded">다운로드됨 · 오프라인 사용 가능</string>
     <string name="settings_chat_translation_pack_downloading">다운로드 중…</string>
@@ -833,6 +837,8 @@
     <string name="settings_graphics_hw_bone_skinning">하드웨어 본 스키닝 (GPU)</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">리깅 아바타와 Animesh를 Filament 기본 머티리얼로 GPU 스키닝 처리</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">꺼짐 — 모든 리깅 메시에 CPU 정점 스키닝 대체 사용</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_summary">확대 시 원거리 메시를 기본 LOD로 유지하여 GPU 부하를 줄입니다</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_title">LOD에 FOV 줌 무시</string>
     <string name="settings_graphics_imu_head_tracking">하드웨어 IMU 헤드 트래킹</string>
     <string name="settings_graphics_imu_head_tracking_summary_available">기기 회전 센서를 사용해 스테레오 시점을 제어합니다</string>
     <string name="settings_graphics_imu_head_tracking_summary_unavailable">이 기기에서 회전 벡터 센서가 감지되지 않았습니다</string>
@@ -874,6 +880,7 @@
     <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d초</string>
     <string name="settings_graphics_progressive_draw_distance_summary">로그인 또는 텔레포트 시 32m에서 시작해 목표 그리기 거리까지 2배씩 확대합니다</string>
     <string name="settings_graphics_progressive_draw_distance_title">점진적 그리기 거리</string>
+    <string name="settings_graphics_reset_undo">그래픽을 %1$s(으)로 초기화했습니다</string>
     <string name="settings_graphics_section_aurora_shaders">오로라 대기 및 셰이더</string>
     <string name="settings_graphics_section_custom">사용자 지정 그래픽 설정</string>
     <string name="settings_graphics_section_quality_speed">품질 및 속도 (낮음~울트라)</string>
@@ -1116,6 +1123,9 @@
     <string name="settings_proxy_auth_none">없음</string>
     <string name="settings_proxy_auth_user_pass">사용자 이름 및 비밀번호</string>
     <string name="settings_proxy_close_cd">프록시 설정 닫기</string>
+    <string name="settings_proxy_handoff_panel_title">프록시 및 기기 핸드오프</string>
+    <string name="settings_proxy_handoff_subtitle_handoff_off">핸드오프 꺼짐</string>
+    <string name="settings_proxy_handoff_subtitle_handoff_on">핸드오프 켜짐</string>
     <string name="settings_proxy_http_enable_summary">웹 및 에셋 요청용 선택적 별도 프록시</string>
     <string name="settings_proxy_http_enable_title">HTTP 프록시 사용</string>
     <string name="settings_proxy_keystore_note">Android Keystore로 암호화됨</string>
@@ -1161,16 +1171,17 @@
     <string name="settings_search_keywords_avatar_nameplates">이름표 그룹 칭호 친구 연락처 세트 잠시 표시 사라짐 내 아바타</string>
     <string name="settings_search_keywords_backup_restore_reset">백업 복원 초기화 재설정 내보내기 가져오기 기본값 저장소</string>
     <string name="settings_search_keywords_brand_header">개요 버전 채널 팔레트 레이아웃 앱 정보</string>
+    <string name="settings_search_keywords_cellular_data_saver">셀룰러 데이터 절약 종량제 모바일 예산 예측 발열 프리셋 사용량 세부내역 cellular data saver metered budget forecast thermal</string>
     <string name="settings_search_keywords_chat_ai">채팅 ai 요약 스마트 답장 aicore 온디바이스</string>
-    <string name="settings_search_keywords_chat_behavior">채팅 동작 입력 받아쓰기 타이핑 애니메이션 표시기 말풍선 머리 위 자동 바꾸기 명령어 포즈 ooc</string>
+    <string name="settings_search_keywords_chat_behavior">채팅 동작 입력 받아쓰기 타이핑 애니메이션 표시기 말풍선 머리 위 자동 바꾸기 명령어 포즈 ooc 색상 텍스트 색상 타임스탬프 스팸 방지 colors text colors</string>
     <string name="settings_search_keywords_chat_translation">채팅 번역 오프라인 언어 팩</string>
-    <string name="settings_search_keywords_connection">연결 재연결 와이파이 배터리 백그라운드 네트워크</string>
+    <string name="settings_search_keywords_connection">연결 재연결 와이파이 배터리 백그라운드 네트워크 대역폭 캐시 알람 bandwidth cache alarms</string>
     <string name="settings_search_keywords_controls">조작 입력 게임패드 컨트롤러 키보드 햅틱 진동</string>
     <string name="settings_search_keywords_diagnostics">개발자 진단 버그 보고서 로그 충돌 성능 모니터</string>
     <string name="settings_search_keywords_display_accessibility">화면 접근성 밀도 컴팩트 큰 글꼴 플로팅 창 데스크톱 동작 줄이기 글자 크기</string>
     <string name="settings_search_keywords_display_name">표시 이름 사용자 이름 레거시 아바타 형식</string>
     <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore 계정 이메일 로그인</string>
-    <string name="settings_search_keywords_graphics">그래픽 품질 프레임 그리기 거리 그림자 절전 배터리 메모리</string>
+    <string name="settings_search_keywords_graphics">그래픽 품질 프레임 그리기 거리 그림자 절전 배터리 메모리 아바타 복잡도 임포스터 프리셋 발열 avatar complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">오버레이 레이아웃 크기 여백 안전 영역</string>
     <string name="settings_search_keywords_keyword_alerts">키워드 알림 채팅 강조 멘션 소리 감시</string>
     <string name="settings_search_keywords_language">언어 로캘 번역 지역 한국어</string>
@@ -1180,7 +1191,8 @@
     <string name="settings_search_keywords_maturity">성인 등급 일반 보통 성인 계정 텔레포트 연령</string>
     <string name="settings_search_keywords_navigation_layout">탐색 내비게이션 탭 바 순서 변경 위치 바꾸기 숨기기 레이아웃 프리셋 컴팩트 레일</string>
     <string name="settings_search_keywords_notifications">알림 메시지 그룹 음성 말풍선 소리 레이더 채널</string>
-    <string name="settings_search_keywords_security">보안 생체인증 지문 결제 잠금 해제 계정 개인정보 기록삭제 쿠키 대화기록</string>
+    <string name="settings_search_keywords_proxy_handoff">프록시 socks socks5 http 릴레이 핸드오프 연속성 이어서 하기 android 해제 lan proxy handoff continuity</string>
+    <string name="settings_search_keywords_security">보안 생체인증 지문 결제 잠금 해제 계정 개인정보 기록삭제 쿠키 대화기록 비밀번호 암호 다중인증 mfa 2fa password passwords</string>
     <string name="settings_search_keywords_voice_shortcuts">음성 단축어 어시스턴트 gemini google 핸즈프리 루틴 랜드마크 음소거</string>
     <string name="settings_search_label">설정 검색</string>
     <string name="settings_search_placeholder">설정 검색(예: 등급, 알림, RLVa)</string>

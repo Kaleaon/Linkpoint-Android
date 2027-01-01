@@ -27,6 +27,24 @@ import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.MapCartographicPalette
 import java.util.UUID
 
+/**
+ * Resolves a contrast-verified color for blocked avatar markers on both the world minimap and
+ * People Radar, remapping to the Okabe-Ito-inspired error anchor when [colorVisionMode] is active
+ * and clamping contrast against the opaque [haloColor] to at least [chromeFloor] in all modes.
+ */
+fun resolveBlockedRadarMarkerColor(
+    blockedColor: Color,
+    haloColor: Color,
+    colorVisionMode: ColorVisionMode = ColorVisionMode.OFF,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
+): Color {
+    val opaqueHalo = haloColor.copy(alpha = 1f)
+    val isLightBackdrop = ColorContrast.relativeLuminance(opaqueHalo) > 0.35
+    val rawColor = ColorVisionPalette.errorAnchor(colorVisionMode, isLight = isLightBackdrop)
+        ?: blockedColor.copy(alpha = 1f)
+    return ColorContrast.ensureMinContrast(rawColor, opaqueHalo, chromeFloor)
+}
+
 fun resolveMiniMapPipColor(
     pip: MiniMapAvatarPip,
     friendColor: Color,
@@ -38,12 +56,12 @@ fun resolveMiniMapPipColor(
 ): Color {
     val isLightBackdrop = ColorContrast.relativeLuminance(haloColor) > 0.35
     if (pip.relationship == MiniMapRelationshipKind.BLOCKED) {
-        val anchor = ColorVisionPalette.errorAnchor(colorVisionMode, isLight = isLightBackdrop)
-        return if (anchor != null) {
-            ColorContrast.ensureMinContrast(anchor, haloColor, chromeFloor)
-        } else {
-            blockedColor
-        }
+        return resolveBlockedRadarMarkerColor(
+            blockedColor = blockedColor,
+            haloColor = haloColor,
+            colorVisionMode = colorVisionMode,
+            chromeFloor = chromeFloor,
+        )
     }
     val customArgb = pip.customColorArgb
     if (customArgb != null) {
@@ -78,7 +96,12 @@ fun resolveMiniMapPipColor(
             }
         }
 
-        MiniMapRelationshipKind.BLOCKED -> blockedColor
+        MiniMapRelationshipKind.BLOCKED -> resolveBlockedRadarMarkerColor(
+            blockedColor = blockedColor,
+            haloColor = haloColor,
+            colorVisionMode = colorVisionMode,
+            chromeFloor = chromeFloor,
+        )
 
         MiniMapRelationshipKind.RESIDENT -> residentColor
     }
@@ -90,16 +113,18 @@ fun rememberMinimapRadarContrastColors(
     colorScheme: ColorScheme,
     extra: LinkpointColors,
     mapPalette: MapCartographicPalette,
+    radarSurfaceColor: Color = colorScheme.surfaceContainerLow,
 ): MinimapRadarContrastColors {
     val highContrast = LocalHighContrastEnabled.current
     val colorVisionMode = LocalColorVisionMode.current
-    return remember(colorScheme, extra, mapPalette, highContrast, colorVisionMode) {
+    return remember(colorScheme, extra, mapPalette, highContrast, colorVisionMode, radarSurfaceColor) {
         resolveMinimapRadarContrastColors(
             colorScheme = colorScheme,
             extra = extra,
             mapPalette = mapPalette,
             highContrast = highContrast,
             colorVisionMode = colorVisionMode,
+            radarSurfaceColor = radarSurfaceColor,
         )
     }
 }
@@ -138,6 +163,7 @@ fun resolveMinimapRadarContrastColors(
     mapPalette: MapCartographicPalette,
     highContrast: Boolean = false,
     colorVisionMode: ColorVisionMode = ColorVisionMode.OFF,
+    radarSurfaceColor: Color = colorScheme.surfaceContainerLow,
 ): MinimapRadarContrastColors {
     val chromeFloor = if (highContrast) ColorContrast.WCAG_AA_TEXT else ColorContrast.WCAG_AA_CHROME
     fun haloFor(foreground: Color): Color {
@@ -159,38 +185,38 @@ fun resolveMinimapRadarContrastColors(
     val whisperRingRaw = ColorVisionPalette.okAnchor(colorVisionMode, extra.isLight)
         ?: extra.ok.copy(alpha = 1f)
     val shoutRingColor = if (colorVisionMode.isActive) {
-        ColorContrast.ensureMinContrast(shoutRingRaw, colorScheme.surfaceContainerLow, chromeFloor)
+        ColorContrast.ensureMinContrast(shoutRingRaw, radarSurfaceColor, chromeFloor)
     } else {
         shoutRingRaw
     }
     val chatRingColor = if (colorVisionMode.isActive) {
-        ColorContrast.ensureMinContrast(chatRingRaw, colorScheme.surfaceContainerLow, chromeFloor)
+        ColorContrast.ensureMinContrast(chatRingRaw, radarSurfaceColor, chromeFloor)
     } else {
         chatRingRaw
     }
     val whisperRingColor = if (colorVisionMode.isActive) {
-        ColorContrast.ensureMinContrast(whisperRingRaw, colorScheme.surfaceContainerLow, chromeFloor)
+        ColorContrast.ensureMinContrast(whisperRingRaw, radarSurfaceColor, chromeFloor)
     } else {
         whisperRingRaw
     }
     val fovConeFillColor = chatRingColor.copy(alpha = 0.22f)
     val fovConeOutlineColor = ColorContrast.ensureMinContrast(
         fg = chatRingColor,
-        bg = colorScheme.surfaceContainerLow,
+        bg = radarSurfaceColor,
         minRatio = chromeFloor,
     )
     val waypointRaw = ColorVisionPalette.errorAnchor(colorVisionMode, extra.isLight)
         ?: colorScheme.tertiary
     val waypointLineColor = ColorContrast.ensureMinContrast(
         fg = waypointRaw,
-        bg = colorScheme.surfaceContainerLow,
+        bg = radarSurfaceColor,
         minRatio = chromeFloor,
     )
     val trackingRaw = ColorVisionPalette.warnAnchor(colorVisionMode, extra.isLight)
         ?: extra.warn.copy(alpha = 1f)
     val trackingLineColor = ColorContrast.ensureMinContrast(
         fg = trackingRaw,
-        bg = colorScheme.surfaceContainerLow,
+        bg = radarSurfaceColor,
         minRatio = chromeFloor,
     )
 
@@ -348,25 +374,25 @@ fun DrawScope.drawMiniMapAvatarPips(
                     size = Size(haloHalf * 2f, haloHalf * 2f),
                 )
                 drawRect(
-                    color = blockedColor,
+                    color = pipColor,
                     topLeft = Offset(pt.x - half, pt.y - half),
                     size = Size(half * 2f, half * 2f),
                     style = Stroke(width = 1.75f),
                 )
                 val cross = 3.2f
                 drawLine(
-                    color = blockedColor,
+                    color = pipColor,
                     start = Offset(pt.x - cross, pt.y - cross),
                     end = Offset(pt.x + cross, pt.y + cross),
                     strokeWidth = 1.75f,
                 )
                 drawLine(
-                    color = blockedColor,
+                    color = pipColor,
                     start = Offset(pt.x + cross, pt.y - cross),
                     end = Offset(pt.x - cross, pt.y + cross),
                     strokeWidth = 1.75f,
                 )
-                drawPipAltitudeCaret(pt = pt, altitude = pip.altitude, color = blockedColor, offsetPx = 8f)
+                drawPipAltitudeCaret(pt = pt, altitude = pip.altitude, color = pipColor, offsetPx = 8f)
             }
 
             MiniMapRelationshipKind.RESIDENT -> {

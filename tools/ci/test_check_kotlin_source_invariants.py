@@ -43,6 +43,7 @@ from check_kotlin_source_invariants import (
     find_inverted_fill_max_before_width_in,
     find_local_config_screen_dimension_violations,
     find_material_icon_family_and_direction_violations,
+    find_migrated_radio_chip_picker_violations,
     find_nested_perform_ui_audio_violations,
     find_nearby_count_leaf_isolation_violations,
     find_non_ui_root_composable_violations,
@@ -6450,14 +6451,17 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 "    Box(modifier = Modifier.audioClickable(onClick = onClick)) {}",
                 "    Box(modifier = Modifier.audioSelectable(selected = true, interactionSource = separateSrc, onClick = onClick)) {}",
                 "    Box(modifier = Modifier.audioToggleable(value = false, onValueChange = {})) {}",
+                "    Box(modifier = Modifier.audioCombinedClickable(onClickLabel = \"Open\", onClick = onClick)) {}",
                 "}",
             ]
         )
         mixed_hits = find_unthemed_audio_interactive_violations(mixed_source, rel)
-        self.assertEqual(len(mixed_hits), 3, msg=f"Expected 3 unpaired hits, got: {mixed_hits}")
+        self.assertEqual(len(mixed_hits), 4, msg=f"Expected 4 unpaired hits, got: {mixed_hits}")
         self.assertIn(f"{rel}:10: .audioClickable", mixed_hits[0])
         self.assertIn(f"{rel}:11: .audioSelectable", mixed_hits[1])
         self.assertIn(f"{rel}:12: .audioToggleable", mixed_hits[2])
+        self.assertIn(f"{rel}:13: .audioCombinedClickable", mixed_hits[3])
+        self.assertIn(".themedAudioCombinedClickable", mixed_hits[3])
 
         # Paired chains (before/after), themedAudio* helpers, split-wrapper shared interactionSource,
         # extension declarations, and comments/strings must all pass.
@@ -6466,12 +6470,19 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 "@Composable",
                 "fun Modifier.audioClickable(onClick: () -> Unit): Modifier = this",
                 "@Composable",
+                "fun Modifier.audioCombinedClickable(onClickLabel: String, onClick: () -> Unit): Modifier = this",
+                "@Composable",
                 "fun CleanScreen(onClick: () -> Unit) {",
                 "    val src = remember { MutableInteractionSource() }",
                 "    Row(",
                 "        modifier = Modifier",
                 "            .themedInteractiveState(interactionSource = src)",
                 "            .audioClickable(interactionSource = src, onClick = onClick),",
+                "    ) {}",
+                "    Row(",
+                "        modifier = Modifier",
+                "            .themedInteractiveState(interactionSource = src)",
+                "            .audioCombinedClickable(onClickLabel = \"Open\", interactionSource = src, onClick = onClick),",
                 "    ) {}",
                 "    Row(",
                 "        modifier = Modifier",
@@ -6487,7 +6498,9 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 "    Box(modifier = Modifier.themedAudioClickable(onClick = onClick)) {}",
                 "    Box(modifier = Modifier.themedAudioSelectable(selected = true, onClick = onClick)) {}",
                 "    Box(modifier = Modifier.themedAudioToggleable(value = true, onValueChange = {})) {}",
+                "    Box(modifier = Modifier.themedAudioCombinedClickable(onClickLabel = \"Open\", onClick = onClick)) {}",
                 "    // Box(modifier = Modifier.audioClickable(onClick = onClick)) {}",
+                "    // Box(modifier = Modifier.audioCombinedClickable(onClickLabel = \"Open\", onClick = onClick)) {}",
                 '    val literal = ".audioClickable(onClick = onClick)"',
                 "}",
             ]
@@ -7095,6 +7108,46 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         }
         self.assertEqual(find_nearby_count_leaf_isolation_violations(good_sources), [])
 
+    def test_migrated_radio_chip_picker_guardrail_rejects_untyped_selected_chips(self) -> None:
+        settings_path = (
+            "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/"
+            "SecurityBiometricSettingsPanel.kt"
+        )
+        marketplace_path = (
+            "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/"
+            "MarketplaceListingsView.kt"
+        )
+        bad_sources = {
+            settings_path: (
+                "FlowRow {\n"
+                "    ThemedChip(selected = active == preset, onClick = {}, label = {})\n"
+                "}\n"
+            ),
+            marketplace_path: (
+                "FocusableHorizontalStrip {\n"
+                "    ThemedChip(selected = active == f, onClick = {}, label = {})\n"
+                "}\n"
+            ),
+        }
+        bad_violations = find_migrated_radio_chip_picker_violations(bad_sources)
+        self.assertEqual(len(bad_violations), 4)
+        self.assertTrue(any("ungrouped untyped ThemedChip(selected = ...)" in v for v in bad_violations))
+
+        good_sources = {
+            settings_path: (
+                "ThemedSingleSelectChipGroup(options = listOf(1), isSelected = { true }, "
+                "onSelect = {}, optionLabel = {})\n"
+            ),
+            marketplace_path: (
+                "Row(modifier = Modifier.selectableGroup()) {\n"
+                "    ThemedChip(selected = active == f, role = Role.RadioButton, onClick = {}, label = {})\n"
+                "}\n"
+                "ThemedChip(selected = sort != NAME, onClick = {}, label = {}, "
+                'modifier = Modifier.testTag("marketplace_sort_stock"))\n'
+            ),
+        }
+        self.assertEqual(find_migrated_radio_chip_picker_violations(good_sources), [])
+
     def test_raw_run_catching_in_ui_coroutines_flags_launch_and_with_context_only(self) -> None:
         rel_path = "app/src/main/kotlin/app/linkpoint/viewer/ui/SampleDialog.kt"
         bad_source = (
@@ -7132,6 +7185,212 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         )
         self.assertEqual(
             find_raw_run_catching_in_ui_coroutines_violations(good_source, rel_path),
+            [],
+        )
+
+    def test_broadened_lcars_geometry_dp_guardrails_reject_all_six_pattern_families(self) -> None:
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            default_ui_token_exemption_manifest,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_root = Path(tmp)
+            bad_sources = {
+                "DesktopSampleBar.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "fun DesktopSampleBar(otherChrome: Boolean) {\n"
+                    "    if (lcarsSweepColors != null) {\n"
+                    "        LcarsSweepBar(\n"
+                    "            height = 6.dp,\n"
+                    "            width = 24.dp,\n"
+                    "        )\n"
+                    "    } else if (otherChrome) {\n"
+                    "        OtherBar(\n"
+                    "            height = 4.dp,\n"
+                    "        )\n"
+                    "    }\n"
+                    "}\n"
+                ),
+                "SampleLcarsShell.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "internal val LCARS_BAD_CONST: Dp = 20.dp\n"
+                    "private val LCARS_BAD_SEP = 1.5.dp\n"
+                    "fun resolveSample(\n"
+                    "    railWidth: Dp = 76.dp,\n"
+                    "    railGap: Dp = 4.dp,\n"
+                    "    topBarHeight: Dp = 50.dp,\n"
+                    "    bottomBarHeight: Dp = 52.dp,\n"
+                    "    activeIndicatorHeight: Dp = 3.dp,\n"
+                    ") {\n"
+                    "    val a = x.coerceAtMost(4.dp)\n"
+                    "    val b = y.coerceIn(2.dp, 6.dp)\n"
+                    "    Box(\n"
+                    "        modifier = Modifier\n"
+                    "            .width(24.dp)\n"
+                    "            .height(4.dp)\n"
+                    "            .heightIn(min = 18.dp, max = 18.dp)\n"
+                    "            .size(16.dp)\n"
+                    "            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),\n"
+                    "    )\n"
+                    "    Rail(\n"
+                    "        iconSize = 18.dp,\n"
+                    "        baseItemHeight = 58.dp,\n"
+                    "        baseSubItemHeight = 48.dp,\n"
+                    "        triggerMinSize = 48.dp,\n"
+                    "    )\n"
+                    "}\n"
+                ),
+            }
+            violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                bad_sources,
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            geom_hits = [v for v in violations if "hardcoded LCARS geometry dp literal" in v]
+            expected_lines = [
+                "DesktopSampleBar.kt:5:",
+                "DesktopSampleBar.kt:6:",
+                "SampleLcarsShell.kt:2:",
+                "SampleLcarsShell.kt:3:",
+                "SampleLcarsShell.kt:5:",
+                "SampleLcarsShell.kt:6:",
+                "SampleLcarsShell.kt:7:",
+                "SampleLcarsShell.kt:8:",
+                "SampleLcarsShell.kt:9:",
+                "SampleLcarsShell.kt:11:",
+                "SampleLcarsShell.kt:12:",
+                "SampleLcarsShell.kt:15:",
+                "SampleLcarsShell.kt:16:",
+                "SampleLcarsShell.kt:17:",
+                "SampleLcarsShell.kt:18:",
+                "SampleLcarsShell.kt:19:",
+                "SampleLcarsShell.kt:22:",
+                "SampleLcarsShell.kt:23:",
+                "SampleLcarsShell.kt:24:",
+                "SampleLcarsShell.kt:25:",
+            ]
+            for prefix in expected_lines:
+                self.assertTrue(
+                    any(prefix in hit for hit in geom_hits),
+                    msg=f"Missing expected violation for {prefix}; got: {geom_hits}",
+                )
+            self.assertFalse(
+                any("DesktopSampleBar.kt:10:" in hit for hit in geom_hits),
+                msg=f"Sibling else-if branch must not leak LCARS geometry check: {geom_hits}",
+            )
+
+            clean_sources = {
+                "DesktopSampleBar.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "fun DesktopSampleBar(lcarsSweepColors: Any?, look: ResolvedLook) {\n"
+                    "    if (lcarsSweepColors != null) {\n"
+                    "        LcarsSweepBar(\n"
+                    "            height = look.lcars.desktopBarSweepHeight,\n"
+                    "            width = 0.dp,\n"
+                    "        )\n"
+                    "    }\n"
+                    "}\n"
+                ),
+                "SampleLcarsShell.kt": (
+                    "package app.linkpoint.viewer.ui\n"
+                    "internal val LCARS_GOOD_CONST: Dp = LcarsChromeTokens.Default.railMergedBadgeHeight\n"
+                    "fun resolveSample(\n"
+                    "    railWidth: Dp = LcarsChromeTokens.Default.compactSpineWidth,\n"
+                    "    railGap: Dp = LcarsChromeTokens.Default.worldRailGap,\n"
+                    ") {\n"
+                    "    val a = x.coerceAtMost(look.lcars.terminatorMaxHeight)\n"
+                    "    val b = y.coerceIn(0.dp, density.microSpacing)\n"
+                    "    Box(\n"
+                    "        modifier = Modifier\n"
+                    "            .width(look.lcars.compactNavActiveIndicatorWidth)\n"
+                    "            .defaultMinSize(minWidth = density.minTouchTarget, minHeight = density.minTouchTarget),\n"
+                    "    )\n"
+                    "}\n"
+                ),
+            }
+            clean_violations = check_ui_semantic_token_invariants(
+                tmp_root,
+                clean_sources,
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+            )
+            clean_geom_hits = [v for v in clean_violations if "hardcoded LCARS geometry dp literal" in v]
+            self.assertEqual(clean_geom_hits, [], msg=f"Unexpected violations on clean LCARS sources: {clean_geom_hits}")
+
+    def test_direct_control_state_tokens_resolve_in_composable_invariant(self) -> None:
+        from ui_semantic_token_invariants import (
+            find_direct_control_state_tokens_resolve_in_composable_violations,
+        )
+
+        display_path = "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/Sample.kt"
+        bad_source = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui.components",
+                "",
+                "@Composable",
+                "fun BadBodyControl() {",
+                "    val tokens = ThemedControlStateTokens.resolve(look, cs)",
+                "}",
+                "",
+                "@Composable",
+                "fun BadDefaultParamHelper(",
+                "    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, cs),",
+                ") {",
+                "    use(stateTokens)",
+                "}",
+                "",
+                "@Composable",
+                "fun BadExpressionBodyHelper(): Color =",
+                "    ThemedControlStateTokens.resolve(look, cs).errorTextColor",
+                "",
+            ]
+        )
+        violations = find_direct_control_state_tokens_resolve_in_composable_violations(
+            bad_source,
+            display_path,
+        )
+        self.assertEqual(len(violations), 3)
+        self.assertTrue(any("BadBodyControl()" in v and "body" in v for v in violations))
+        self.assertTrue(any("BadDefaultParamHelper()" in v and "default parameter" in v for v in violations))
+        self.assertTrue(any("BadExpressionBodyHelper()" in v and "body" in v for v in violations))
+
+        good_source = "\n".join(
+            [
+                "package app.linkpoint.viewer.ui.components",
+                "",
+                "@Composable",
+                "fun rememberThemedControlStateTokens(",
+                "    look: ResolvedLook = LocalLinkpointLook.current,",
+                "    colorScheme: ColorScheme = MaterialTheme.colorScheme,",
+                "): ThemedControlStateTokens {",
+                "    return remember(look, colorScheme) {",
+                "        ThemedControlStateTokens.resolve(look = look, colorScheme = colorScheme)",
+                "    }",
+                "}",
+                "",
+                "@Composable",
+                "fun GoodControl(",
+                "    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(),",
+                ") {",
+                "    val localTokens = rememberThemedControlStateTokens(look = look, colorScheme = cs)",
+                "    use(stateTokens, localTokens)",
+                "}",
+                "",
+                "fun pureNonComposableResolver(",
+                "    look: ResolvedLook,",
+                "    colorScheme: ColorScheme,",
+                "    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(look, colorScheme),",
+                "): Color = ThemedControlStateTokens.resolve(look, colorScheme).disabledTextColor",
+                "",
+            ]
+        )
+        self.assertEqual(
+            find_direct_control_state_tokens_resolve_in_composable_violations(
+                good_source,
+                display_path,
+            ),
             [],
         )
 

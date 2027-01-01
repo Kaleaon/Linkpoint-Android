@@ -929,7 +929,7 @@ fun LocalMeshManagerSheet(
                                 Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
                                 Text(
                                     text = stringResource(BuildStudioR.string.world_local_mesh_add_action),
-                                    maxLines = 1,
+                                    maxLines = 2,
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }

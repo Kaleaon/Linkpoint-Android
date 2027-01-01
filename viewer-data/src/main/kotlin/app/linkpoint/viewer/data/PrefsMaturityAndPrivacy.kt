@@ -185,7 +185,7 @@ internal class PrefsMaturityAndPrivacyDelegate(
         set(v) = host.editPrefs { putBoolean(Prefs.KEY_AUTO_BACKUP_SETTINGS_ENABLED, v) }
 
     override var mediaAutoPlayEnable: Boolean
-        get() = host.sp.getBoolean("media_auto_play_enable", true)
+        get() = host.sp.getBoolean("media_auto_play_enable", host.deviceTierDefaults.mediaAutoPlayEnable)
         set(v) = host.editPrefs { putBoolean("media_auto_play_enable", v) }
 
     override var mediaTentativeAutoPlay: Boolean

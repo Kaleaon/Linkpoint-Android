@@ -218,4 +218,95 @@ class ThemedHudChipLcarsBorderContrastTest {
             }
         }
     }
+
+    @Test
+    fun hudChipDualRingSeparatorBorderHandlesActiveLcarsAndEdgeCases() {
+        val palette = Palettes.ALL.first()
+        val lcarsPack = LayoutPacks.LCARS
+        val cs = buildLinkpointColorScheme(palette, lcarsPack, highContrast = true)
+        val extra = buildLinkpointExtraColors(palette, lcarsPack, highContrast = true)
+        val look = LookResolver.resolve(lcarsPack, cs, extra, highContrast = true)
+        val borderColors = hudChipBorderColors(
+            active = true,
+            accent = cs.primary,
+            navChrome = lcarsPack.navChrome,
+            colorScheme = cs,
+            extra = extra,
+            highContrast = true,
+        )
+        val activeCueColor = hudChipActiveBorderColor(
+            accent = cs.primary,
+            navChrome = lcarsPack.navChrome,
+            colorScheme = cs,
+            extra = extra,
+            highContrast = true,
+        )
+        val effectiveBorder = hudChipBorder(
+            showStatefulActiveCue = true,
+            navChrome = lcarsPack.navChrome,
+            resolvedLook = look,
+            chipBorderColor = borderColors.borderColor,
+            activeCueColor = activeCueColor,
+        )
+
+        val separatorStroke = hudChipDualRingSeparatorBorder(
+            enabled = true,
+            showStatefulActiveCue = true,
+            navChrome = lcarsPack.navChrome,
+            resolvedLook = look,
+            effectiveBorder = effectiveBorder,
+            separatorColor = borderColors.separatorColor,
+        )
+        assertTrue("Active HC LCARS chip must produce a separator stroke", separatorStroke != null)
+        assertEquals(
+            effectiveBorder!!.width + HUD_CHIP_DUAL_RING_SEPARATOR_WIDTH,
+            separatorStroke!!.width,
+        )
+        assertEquals(borderColors.separatorColor, (separatorStroke.brush as SolidColor).value)
+
+        assertNull(
+            "Disabled chip must skip separator border",
+            hudChipDualRingSeparatorBorder(
+                enabled = false,
+                showStatefulActiveCue = true,
+                navChrome = lcarsPack.navChrome,
+                resolvedLook = look,
+                effectiveBorder = effectiveBorder,
+                separatorColor = borderColors.separatorColor,
+            ),
+        )
+        assertNull(
+            "Null effectiveBorder must skip separator border",
+            hudChipDualRingSeparatorBorder(
+                enabled = true,
+                showStatefulActiveCue = true,
+                navChrome = lcarsPack.navChrome,
+                resolvedLook = look,
+                effectiveBorder = null,
+                separatorColor = borderColors.separatorColor,
+            ),
+        )
+        assertNull(
+            "Null separatorColor must skip separator border",
+            hudChipDualRingSeparatorBorder(
+                enabled = true,
+                showStatefulActiveCue = true,
+                navChrome = lcarsPack.navChrome,
+                resolvedLook = look,
+                effectiveBorder = effectiveBorder,
+                separatorColor = null,
+            ),
+        )
+        assertNull(
+            "Non-LCARS stateful active cue must skip separator border",
+            hudChipDualRingSeparatorBorder(
+                enabled = true,
+                showStatefulActiveCue = true,
+                navChrome = NavChrome.BOTTOM_DOCK,
+                resolvedLook = look,
+                effectiveBorder = effectiveBorder,
+                separatorColor = borderColors.separatorColor,
+            ),
+        )
+    }
 }

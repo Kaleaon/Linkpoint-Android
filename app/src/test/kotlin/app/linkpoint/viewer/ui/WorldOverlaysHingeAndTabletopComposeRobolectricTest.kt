@@ -1207,4 +1207,91 @@ class WorldOverlaysHingeAndTabletopComposeRobolectricTest {
         assertEquals("FLAT drop chip must stay centered", 360f, (dropChipFlat.left.value + dropChipFlat.right.value) * 0.5f, 2f)
         assertEquals("FLAT mouselook hint must stay centered", 360f, (hintFlat.left.value + hintFlat.right.value) * 0.5f, 2f)
     }
+
+    @Test
+    @Config(qualifiers = "w720dp-h900dp-port")
+    fun viewportLookCompareOverlayAvoidsHingeAndPassesTapsInBookAndTabletop() {
+        val bookHinge = HingeBoundsPx(left = 350, top = 0, right = 370, bottom = 900)
+        val book = bookPosture(bookHinge)
+        val tabletopHinge = HingeBoundsPx(left = 0, top = 440, right = 720, bottom = 460)
+        val tabletop = tabletopPosture(tabletopHinge)
+        var posture by mutableStateOf(book)
+        var direction by mutableStateOf(LayoutDirection.Ltr)
+        var splitFraction by mutableFloatStateOf(0.5f)
+        var viewportClicks = 0
+        lateinit var density: Density
+
+        composeRule.setContent {
+            density = LocalDensity.current
+            CompositionLocalProvider(
+                LocalWindowPosture provides posture,
+                LocalLayoutDirection provides direction,
+            ) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.BottomStart)
+                                .size(120.dp)
+                                .testTag("look_compare_underlying_viewport")
+                                .clickable { viewportClicks++ },
+                        )
+                        ViewportLookCompareOverlay(
+                            visible = true,
+                            splitRatio = splitFraction,
+                            beforeLabel = "Before",
+                            onSplitRatioChange = { splitFraction = it },
+                        )
+                    }
+                }
+            }
+        }
+
+        // BOOK LTR: stays in trailing pane and passes taps outside its bounds to underlying viewport
+        composeRule.waitForIdle()
+        val ltrHandle = composeRule.onNodeWithTag("viewport_look_compare_handle").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertInBookPane(
+            "ViewportLookCompareOverlay BOOK LTR",
+            ltrHandle,
+            density,
+            bookHinge,
+            book,
+            LayoutDirection.Ltr,
+            HingeSafeOverlayHorizontalAnchor.TRAILING,
+        )
+        val _ = composeRule.onNodeWithTag("look_compare_underlying_viewport").performClick()
+        assertEquals(1, viewportClicks)
+
+        // BOOK RTL: stays in physical left pane
+        composeRule.runOnUiThread { direction = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+        val rtlHandle = composeRule.onNodeWithTag("viewport_look_compare_handle").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertInBookPane(
+            "ViewportLookCompareOverlay BOOK RTL",
+            rtlHandle,
+            density,
+            bookHinge,
+            book,
+            LayoutDirection.Rtl,
+            HingeSafeOverlayHorizontalAnchor.TRAILING,
+        )
+
+        // TABLETOP: stays in upper pane above horizontal hinge and passes taps to lower-pane viewport
+        composeRule.runOnUiThread {
+            direction = LayoutDirection.Ltr
+            posture = tabletop
+        }
+        composeRule.waitForIdle()
+        val tabletopHandle = composeRule.onNodeWithTag("viewport_look_compare_handle").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertDisjointFromTabletopHinge(
+            "ViewportLookCompareOverlay TABLETOP",
+            tabletopHandle,
+            density,
+            tabletopHinge,
+            tabletop,
+            expectUpperPane = true,
+        )
+        val _ = composeRule.onNodeWithTag("look_compare_underlying_viewport").performClick()
+        assertEquals(2, viewportClicks)
+    }
 }

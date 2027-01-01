@@ -575,6 +575,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">Off — do not broadcast typing status to nearby residents in local chat</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">Enabled — broadcast typing status to nearby residents in local chat</string>
     <string name="settings_chat_send_local_typing_indicators_title">Send local chat typing status</string>
+    <string name="settings_chat_text_colors_reset_undo">Reset chat text colors to theme defaults</string>
     <string name="settings_chat_text_colors_source_friends">Friends</string>
     <string name="settings_chat_text_colors_source_group">Group</string>
     <string name="settings_chat_text_colors_source_im">IM</string>
@@ -592,6 +593,9 @@
     <string name="settings_chat_translation_local_auto_title">Auto-translate Local Chat</string>
     <string name="settings_chat_translation_manage_packs_action">Manage Offline Language Packs</string>
     <string name="settings_chat_translation_pack_delete">Delete</string>
+    <string name="settings_chat_translation_pack_delete_confirm_action">Delete</string>
+    <string name="settings_chat_translation_pack_delete_confirm_message">Delete the downloaded offline translation model for %1$s? You will need to download it again for offline translation.</string>
+    <string name="settings_chat_translation_pack_delete_confirm_title">Delete offline language pack?</string>
     <string name="settings_chat_translation_pack_download">Download</string>
     <string name="settings_chat_translation_pack_downloaded">Downloaded · Ready offline</string>
     <string name="settings_chat_translation_pack_downloading">Downloading…</string>
@@ -837,6 +841,8 @@
     <string name="settings_graphics_hw_bone_skinning">Hardware Bone Skinning (GPU)</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">Rigged avatars &amp; Animesh skin on GPU via Filament\'s core prim materials</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">Off — CPU vertex skinning fallback for all rigged meshes</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_summary">Keep distant meshes at base LOD when zoomed in to reduce GPU load</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_title">Ignore FOV zoom for LODs</string>
     <string name="settings_graphics_imu_head_tracking">Hardware IMU Head Tracking</string>
     <string name="settings_graphics_imu_head_tracking_summary_available">Uses device rotation sensor to steer stereo view</string>
     <string name="settings_graphics_imu_head_tracking_summary_unavailable">No rotation-vector sensor detected on this device</string>
@@ -878,6 +884,7 @@
     <string name="settings_graphics_progressive_draw_distance_interval_value">%1$ds</string>
     <string name="settings_graphics_progressive_draw_distance_summary">Start at 32m on login or teleport and double toward target draw distance</string>
     <string name="settings_graphics_progressive_draw_distance_title">Progressive Draw Distance</string>
+    <string name="settings_graphics_reset_undo">Reset graphics to %1$s</string>
     <string name="settings_graphics_section_aurora_shaders">Aurora Atmosphere &amp; Shaders</string>
     <string name="settings_graphics_section_custom">Custom Graphics Settings</string>
     <string name="settings_graphics_section_quality_speed">Quality and Speed (Low to Ultra)</string>
@@ -1120,6 +1127,9 @@
     <string name="settings_proxy_auth_none">None</string>
     <string name="settings_proxy_auth_user_pass">Username &amp; Password</string>
     <string name="settings_proxy_close_cd">Close proxy settings</string>
+    <string name="settings_proxy_handoff_panel_title">Proxy &amp; Device Handoff</string>
+    <string name="settings_proxy_handoff_subtitle_handoff_off">Handoff off</string>
+    <string name="settings_proxy_handoff_subtitle_handoff_on">Handoff on</string>
     <string name="settings_proxy_http_enable_summary">Optional separate proxy for web and asset requests</string>
     <string name="settings_proxy_http_enable_title">Enable HTTP Proxy</string>
     <string name="settings_proxy_http_host_placeholder" translatable="false">proxy.example.com</string>
@@ -1169,16 +1179,17 @@
     <string name="settings_search_keywords_avatar_nameplates">nameplates name tags group titles friends contact sets brief fade own avatar</string>
     <string name="settings_search_keywords_backup_restore_reset">backup restore reset export import json defaults storage</string>
     <string name="settings_search_keywords_brand_header">linkpoint overview version channel palette layout app info</string>
+    <string name="settings_search_keywords_cellular_data_saver">cellular data saver metered mobile budget forecast thermal preset usage breakdown textures traffic</string>
     <string name="settings_search_keywords_chat_ai">chat ai digest summary smart reply aicore on-device</string>
-    <string name="settings_search_keywords_chat_behavior">chat behavior input dictation typing animation indicator bubbles overhead auto-replace command pose ooc</string>
+    <string name="settings_search_keywords_chat_behavior">chat behavior input dictation typing animation indicator bubbles overhead auto-replace command pose ooc colors colour text colors timestamps anti-spam</string>
     <string name="settings_search_keywords_chat_translation">chat translation translate ml offline language pack</string>
-    <string name="settings_search_keywords_connection">connection reconnect wifi battery background network connectivity</string>
+    <string name="settings_search_keywords_connection">connection reconnect wifi battery background network connectivity bandwidth throttle cache alarms exact reminders</string>
     <string name="settings_search_keywords_controls">controls input gamepad controller keyboard haptics vibration rumble</string>
     <string name="settings_search_keywords_diagnostics">developer diagnostics bug report logs crash performance monitor</string>
     <string name="settings_search_keywords_display_accessibility">display accessibility density compact large type floaters desktop reduce motion font size</string>
     <string name="settings_search_keywords_display_name">display name username legacy avatar format identity</string>
     <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore</string>
-    <string name="settings_search_keywords_graphics">graphics quality fps draw distance shadows lod filament battery saver vram arc xr anti-aliasing</string>
+    <string name="settings_search_keywords_graphics">graphics quality fps draw distance shadows lod filament battery saver vram arc xr anti-aliasing avatar complexity impostor impostors preset presets thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">hud overlay layout scale padding safe area margin</string>
     <string name="settings_search_keywords_keyword_alerts">keyword alerts chat highlight mention tone watch trigger</string>
     <string name="settings_search_keywords_language">language locale translation region rtl english</string>
@@ -1188,7 +1199,8 @@
     <string name="settings_search_keywords_maturity">maturity rating general moderate adult account teleport age</string>
     <string name="settings_search_keywords_navigation_layout">navigation nav tabs bar reorder swap hide layout preset compact rail</string>
     <string name="settings_search_keywords_notifications">notifications alerts im group voice bubbles sound radar channels</string>
-    <string name="settings_search_keywords_security">security biometric fingerprint payment linden unlock account privacy clear history cookies transcripts</string>
+    <string name="settings_search_keywords_proxy_handoff">proxy socks5 http relay handoff continuity continue on android device release lan</string>
+    <string name="settings_search_keywords_security">security biometric fingerprint payment linden unlock account privacy clear history cookies transcripts password passwords mfa 2fa authenticator</string>
     <string name="settings_search_keywords_voice_shortcuts">voice shortcuts assistant gemini google hands-free app actions routine landmark mute</string>
     <string name="settings_search_label">Search settings</string>
     <string name="settings_search_placeholder">Search settings (e.g. Maturity, Notifications, RLVa)</string>

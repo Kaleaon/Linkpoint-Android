@@ -48,8 +48,8 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointBringIntoViewOnFocus
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.Locale
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
@@ -146,7 +146,8 @@ fun OutfitColorSwatchFilterBar(
                         selected = isSelected
                     }
                     .linkpointBringIntoViewOnFocus()
-                    .audioClickable(
+                    .themedAudioClickable(
+                        drawBorder = false,
                         role = Role.RadioButton,
                         onClickLabel = label,
                     ) {
@@ -312,7 +313,8 @@ fun ManualColorSwatchPickerDialog(
                                 contentDescription = hex
                                 selected = isSelected
                             }
-                            .audioClickable(
+                            .themedAudioClickable(
+                                drawBorder = false,
                                 role = Role.Button,
                                 onClickLabel = hex,
                             ) {

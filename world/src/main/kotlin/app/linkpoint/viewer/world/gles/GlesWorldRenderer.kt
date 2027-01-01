@@ -36,6 +36,7 @@ import app.linkpoint.core.scene.CinematicLookComparisonState
 import app.linkpoint.core.scene.CinematicLookSettings
 import app.linkpoint.core.scene.FlexibleParams
 import app.linkpoint.core.scene.FoliageMeshGenerator
+import app.linkpoint.core.scene.FovLodSyncDebouncer
 import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.GriefGuardCoordinator
@@ -258,6 +259,7 @@ class GlesWorldRenderer(
 
     internal var lastRegionHandle = 0L
     internal val firstFrameGate = app.linkpoint.viewer.world.FirstFrameSignalGate()
+    internal val regionFirstFrameGate = app.linkpoint.viewer.world.RegionFirstFrameSignalGate()
     internal val drawn = HashMap<Long, GlesDrawnObject>()
     internal val neighborDrawn = HashMap<app.linkpoint.viewer.world.shared.RegionObjectKey, GlesDrawnObject>()
     internal val neighborTrimCooldown = app.linkpoint.viewer.world.shared.NeighborTrimCooldown()
@@ -523,6 +525,17 @@ class GlesWorldRenderer(
             }
         }
 
+    /** Mirror of Second Life's `IgnoreFOVZoomForLODs` (false = scale mesh LOD by camera FOV zoom). */
+    @Volatile override var ignoreFovZoomForLods: Boolean = false
+        set(value) {
+            if (field != value) {
+                field = value
+                forceSync = true
+            }
+        }
+
+    internal val fovLodSyncDebouncer = FovLodSyncDebouncer()
+
     override var avatarPhysicsDetail: Float
         get() = avatarTracker.avatarPhysicsDetail
         set(value) {
@@ -753,6 +766,7 @@ class GlesWorldRenderer(
     internal val performanceHintController = RenderPerformanceHintController.create(context)
     internal val frameTelemetry = FramePacingTelemetry(
         gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_GLES_EXT_TIMER_QUERY_GPU_ELAPSED,
+        drawTelemetryScope = FramePerformanceTelemetry.DRAW_SCOPE_CULLED_EXACT,
     )
     internal val frameMetricsBridge = WindowFrameMetricsBridge(frameTelemetry) { currentVSyncDecision.targetFps }
     internal val pssSampler = ThrottledPssSampler(frameTelemetry)
@@ -1557,6 +1571,7 @@ class GlesWorldRenderer(
 
     override fun onStartLifecycleMonitoring() {
         frameTelemetry.resetWindow()
+        skipFrameStats.reset()
         displayPowerMonitor.start(attachedSurface?.display)
         frameMetricsBridge.attach(attachedSurface)
         pssSampler.start()

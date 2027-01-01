@@ -243,6 +243,7 @@ fun RlvaAuditSheet(
         },
         accentColor = if (restrictions.isNotEmpty()) cs.tertiary else cs.primary,
         onClose = onClose,
+        scrollableBody = !enabled,
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("rlva_audit_sheet"),
         footer = if (enabled) {
@@ -1035,7 +1036,7 @@ fun LovenseControlSheetContent(
         subtitle = subtitleText,
         accentColor = if (status.panicStopped || status.isActiveOutput) cs.error else cs.primary,
         onClose = onClose,
-        scrollableBody = embeddedInSheet,
+        scrollableBody = embeddedInSheet || !config.enabled,
         embeddedInSheet = embeddedInSheet,
         modifier = modifier.testTag("lovense_control_sheet"),
         footer = if (config.enabled) {

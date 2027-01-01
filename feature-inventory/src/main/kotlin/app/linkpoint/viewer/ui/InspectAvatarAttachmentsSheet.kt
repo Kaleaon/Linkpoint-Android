@@ -25,6 +25,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -73,7 +74,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -575,7 +576,7 @@ fun InspectAvatarAttachmentsSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val sheetTitle = stringResource(FeatureInventoryR.string.world_inspect_attachments_title)
     val isOwnAvatar = target.avatarId == host.session.selfId
-    var localMeshAttachmentTargetId by remember(target.avatarId) { mutableStateOf<Long?>(null) }
+    var localMeshAttachmentTargetId by rememberSaveable(target.avatarId) { mutableStateOf<Long?>(null) }
 
     ThemedBottomSheet(
         onDismissRequest = onDismiss,
@@ -1012,7 +1013,8 @@ private fun InspectedAttachmentCard(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .audioClickable(
+                        .themedAudioClickable(
+                            drawBorder = false,
                             role = Role.Button,
                             onClick = onToggleExpand,
                         ),
@@ -1199,7 +1201,8 @@ private fun InspectedAttachmentCard(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .audioClickable(
+                        .themedAudioClickable(
+                            drawBorder = false,
                             role = Role.Button,
                             onClick = onToggleExpand,
                         ),

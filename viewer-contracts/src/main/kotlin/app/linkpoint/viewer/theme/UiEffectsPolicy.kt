@@ -41,6 +41,7 @@ data class UiEffectsState(
     val expressiveMotionEnabled: Boolean = false,
     val expressiveMotionDowngraded: Boolean = false,
     val hardwareTier: DeviceHardwareTier = DeviceHardwareTier.STANDARD,
+    val crtPausedByReducedMotion: Boolean = false,
 ) {
     /**
      * True when live API 31+ `RenderEffect` 2D Compose backdrop blur is permitted by user
@@ -169,6 +170,7 @@ object UiEffectsPolicy {
             expressiveMotionEnabled = expressiveMotionEnabled,
             expressiveMotionDowngraded = expressiveRequested && !expressiveMotionEnabled,
             hardwareTier = hardwareTier,
+            crtPausedByReducedMotion = desiredCrt && !suspended && reducedMotion,
         )
     }
 

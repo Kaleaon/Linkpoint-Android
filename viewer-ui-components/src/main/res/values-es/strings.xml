@@ -1206,6 +1206,9 @@
         <item quantity="other">[Salud del avatar] Se detuvieron %1$d animaciones y se revocó %2$s</item>
     </plurals>
     <string name="core_syschat_bought_parcel_access_pass">Pase de acceso comprado para la parcela \"%1$s\" (%2$s)</string>
+    <string name="core_syschat_calling_card_accepted">%1$s aceptó tu tarjeta de visita.</string>
+    <string name="core_syschat_calling_card_declined">%1$s rechazó tu tarjeta de visita.</string>
+    <string name="core_syschat_calling_card_offered">Tarjeta de visita ofrecida</string>
     <string name="core_syschat_canceled_parcel_sale">Venta cancelada para la parcela \"%1$s\"</string>
     <string name="core_syschat_cof_sync_failed">No se pudo sincronizar la carpeta Atuendo actual para \"%1$s\".</string>
     <string name="core_syschat_conference_closed">Conferencia \"%1$s\" cerrada</string>
@@ -2513,6 +2516,9 @@
         <item quantity="many">Macro %1$s finalizada (%2$d pasos).</item>
         <item quantity="other">Macro %1$s finalizada (%2$d pasos).</item>
     </plurals>
+    <string name="script_dialog_macro_delete_confirm_action">Eliminar</string>
+    <string name="script_dialog_macro_delete_confirm_message">¿Eliminar \"%1$s\"? Esta macro guardada de diálogo de script no se puede recuperar.</string>
+    <string name="script_dialog_macro_delete_confirm_title">¿Eliminar macro de script?</string>
     <string name="script_dialog_macro_halted_cancelled">Macro %1$s detenida.</string>
     <string name="script_dialog_macro_halted_different_object">Macro %1$s en pausa: otro objeto abrió un diálogo.</string>
     <string name="script_dialog_macro_halted_disconnected">Macro %1$s en pausa: simulador desconectado.</string>

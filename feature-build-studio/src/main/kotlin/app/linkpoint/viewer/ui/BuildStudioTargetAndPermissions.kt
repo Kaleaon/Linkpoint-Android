@@ -44,6 +44,7 @@ import app.linkpoint.viewer.ui.components.BuildStudioExtendedFields
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedFilledTonalIconButton
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedRadioChipGroup
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -63,10 +64,9 @@ fun BuildStudioTargetFaceSelector(
     onFaceSelect: (Int) -> Unit,
 ) {
     val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier.fillMaxWidth(),
+    ThemedFlowActionRow(
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_section_target_face))
         Text(
@@ -317,10 +317,9 @@ fun BuildStudioQuickPermissionsSection(
     val curNextMask =
         inspectInfo?.nextOwnerMask
             ?: (ObjectPermissionsLogic.PERM_COPY or ObjectPermissionsLogic.PERM_MOVE)
-    Row(
-        modifier = Modifier.fillMaxWidth(),
+    ThemedFlowActionRow(
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
+        itemVerticalAlignment = Alignment.CenterVertically,
     ) {
         ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_quick_permissions))
         Text(

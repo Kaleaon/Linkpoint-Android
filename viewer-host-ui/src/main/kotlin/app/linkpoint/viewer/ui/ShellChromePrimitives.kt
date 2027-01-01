@@ -86,7 +86,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
-import app.linkpoint.viewer.ui.components.audioSelectable
+import app.linkpoint.viewer.ui.components.themedAudioSelectable
 import app.linkpoint.viewer.ui.components.usesRetroBevelChrome
 import kotlinx.coroutines.launch
 
@@ -713,7 +713,8 @@ fun Modifier.shellTabSelectable(
             interactionSource = resolvedInteractionSource,
             shape = shape,
         )
-        .audioSelectable(
+        .themedAudioSelectable(
+            shape = shape,
             selected = selected,
             interactionSource = resolvedInteractionSource,
             indication = ripple(),
@@ -952,6 +953,8 @@ data class ShellChromeState(
     val viewportWidthDp: Dp? = null,
     val subscreenHeader: ShellSubscreenHeader? = null,
     val renderedNavChromeMode: RenderedNavChromeMode? = null,
+    val parcelStatus: ParcelStatusSnapshot? = null,
+    val onOpenParcelStatus: (() -> Unit)? = null,
 ) {
     val isDesktopMode: Boolean
         get() = isWide && splitMode == SplitCockpitMode.DESKTOP_FLOATERS && desktopChrome.enabled

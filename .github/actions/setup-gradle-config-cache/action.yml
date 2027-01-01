@@ -30,6 +30,10 @@ inputs:
     description: 'Whether to include tools/ci/app_test_shard_timings.json in the cache key digest'
     required: false
     default: 'false'
+  extra-key-hash:
+    description: 'Optional precomputed hash or digest folded into CONFIG_HASH so job-specific configuration inputs invalidate stale config caches'
+    required: false
+    default: ''
   task-signature:
     description: 'Canonical Gradle task list and -P flags hashed into CONFIG_HASH so workflow task/flag changes invalidate stale config caches'
     required: false
@@ -72,6 +76,7 @@ runs:
         INPUT_EXTRA_RESTORE_KEYS: ${{ inputs.extra-restore-keys }}
         INPUT_INCLUDE_IMPORT_BUILD_SCRIPTS: ${{ inputs.include-import-build-scripts }}
         INPUT_INCLUDE_SHARD_TIMINGS: ${{ inputs.include-shard-timings }}
+        INPUT_EXTRA_KEY_HASH: ${{ inputs.extra-key-hash }}
         INPUT_TASK_SIGNATURE: ${{ inputs.task-signature }}
         INPUT_ENCRYPTION_KEY: ${{ inputs.encryption-key }}
         BASE_CONFIG_HASH: ${{ hashFiles('gradle.properties', 'settings.gradle.kts', '**/build.gradle.kts', 'build-logic/settings.gradle.kts', 'build-logic/src/main/**', 'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', 'tools/ci/gradle-cache-retention.init.gradle.kts', 'gradle/verification-metadata.xml', 'gradle/verification-keyring.keys', 'compose_stability.conf', 'app/google-services.json') }}
@@ -100,6 +105,9 @@ runs:
         fi
         if [ "${INPUT_INCLUDE_SHARD_TIMINGS}" = "true" ]; then
           CONFIG_HASH="$(printf '%s\n%s\n' "${CONFIG_HASH}" "${SHARD_TIMINGS_HASH}" | sha256sum | awk '{print $1}')"
+        fi
+        if [ -n "${INPUT_EXTRA_KEY_HASH:-}" ]; then
+          CONFIG_HASH="$(printf '%s\n%s\n' "${CONFIG_HASH}" "${INPUT_EXTRA_KEY_HASH}" | sha256sum | awk '{print $1}')"
         fi
         if [ -n "${INPUT_TASK_SIGNATURE}" ]; then
           TASK_SIGNATURE_HASH="$(printf '%s' "${INPUT_TASK_SIGNATURE}" | sha256sum | awk '{print $1}')"
@@ -167,6 +175,22 @@ runs:
         else
           STATUS="miss"
         fi
+        PRUNED_PATHS=()
+        if [ "${STATUS}" = "prefix-hit" ]; then
+          while IFS= read -r raw_path; do
+            trimmed="$(printf '%s' "${raw_path}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
+            [ -z "${trimmed}" ] && continue
+            case "${trimmed}" in
+              .gradle/configuration-cache|*/.gradle/configuration-cache)
+                expanded="${trimmed/#\~/${HOME}}"
+                if [ -e "${expanded}" ]; then
+                  rm -rf -- "${expanded}"
+                  PRUNED_PATHS+=("${trimmed}")
+                fi
+                ;;
+            esac
+          done <<< "${INPUT_PATH}"
+        fi
         PRESENT_PATHS=()
         while IFS= read -r raw_path; do
           trimmed="$(printf '%s' "${raw_path}" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')"
@@ -181,7 +205,12 @@ runs:
         else
           PRESENT_SUMMARY="none"
         fi
-        echo "Gradle configuration cache (${INPUT_SCOPE}): status=${STATUS}, matched=${CACHE_MATCHED_KEY:-none}, encryption_key=${ENCRYPTION_KEY_SOURCE}, restored_paths=${PRESENT_SUMMARY}"
+        if [ "${#PRUNED_PATHS[@]}" -gt 0 ]; then
+          PRUNED_SUMMARY="$(IFS=', '; echo "${PRUNED_PATHS[*]}")"
+        else
+          PRUNED_SUMMARY="none"
+        fi
+        echo "Gradle configuration cache (${INPUT_SCOPE}): status=${STATUS}, matched=${CACHE_MATCHED_KEY:-none}, encryption_key=${ENCRYPTION_KEY_SOURCE}, restored_paths=${PRESENT_SUMMARY}, pruned_paths=${PRUNED_SUMMARY}"
         if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
           {
             echo "### Gradle Configuration Cache (\`${INPUT_SCOPE}\`)"
@@ -191,5 +220,8 @@ runs:
             echo "- **Matched key:** \`${CACHE_MATCHED_KEY:-none}\`"
             echo "- **Encryption key:** \`GRADLE_ENCRYPTION_KEY\` aligned (\`${ENCRYPTION_KEY_SOURCE}\`)"
             echo "- **Restored paths present:** \`${PRESENT_SUMMARY}\`"
+            if [ "${STATUS}" = "prefix-hit" ]; then
+              echo "- **Prefix-hit pruned paths:** \`${PRUNED_SUMMARY}\` (kept \`build-logic/.gradle\`, \`build-logic/build\`, and \`dependencies-accessors\` warm)"
+            fi
           } >> "${GITHUB_STEP_SUMMARY}"
         fi

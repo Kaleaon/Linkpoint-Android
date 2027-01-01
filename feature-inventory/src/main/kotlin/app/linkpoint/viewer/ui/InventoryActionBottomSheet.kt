@@ -14,6 +14,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.AttachConflictPreview
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryState
@@ -33,7 +34,6 @@ import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
-import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.UUID
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
@@ -104,6 +104,11 @@ fun InventoryActionBottomSheet(
     onApplySettingsToParcelRequest: (InventoryItem) -> Unit = {},
     onOpenSettingsInEepEditor: (InventoryItem) -> Unit = {},
     onUseSharedEnvironment: () -> Unit = {},
+    onCallingCardViewProfile: (UUID, String) -> Unit = { _, _ -> },
+    onCallingCardSendIm: (UUID, String) -> Unit = { _, _ -> },
+    onCallingCardOfferTeleport: (UUID, String) -> Unit = { _, _ -> },
+    onCallingCardRequestTeleport: (UUID, String) -> Unit = { _, _ -> },
+    onFolderConferenceChat: (InventoryFolder, List<UUID>) -> Unit = { _, _ -> },
     onChangeThumbnail: ((InventoryTarget) -> Unit)? = null,
     onManageTags: ((InventoryTarget) -> Unit)? = null,
     aisThumbnailSupportedOverride: Boolean? = null,
@@ -171,8 +176,11 @@ fun InventoryActionBottomSheet(
                     InventoryActionFolderSection(
                         folder = target.folder,
                         inv = inv,
+                        host = host,
                         uiState = uiState,
+                        mutationBusy = mutationBusy,
                         isCrowdDietActive = isCrowdDietActive,
+                        onFolderConferenceChat = onFolderConferenceChat,
                         onWearFolderOutfit = onWearFolderOutfit,
                         onTryOnFolderOutfit = onTryOnFolderOutfit,
                         onRemoveFolderOutfit = onRemoveFolderOutfit,
@@ -223,6 +231,10 @@ fun InventoryActionBottomSheet(
                         onApplySettingsToParcelRequest = onApplySettingsToParcelRequest,
                         onOpenSettingsInEepEditor = onOpenSettingsInEepEditor,
                         onUseSharedEnvironment = onUseSharedEnvironment,
+                        onCallingCardViewProfile = onCallingCardViewProfile,
+                        onCallingCardSendIm = onCallingCardSendIm,
+                        onCallingCardOfferTeleport = onCallingCardOfferTeleport,
+                        onCallingCardRequestTeleport = onCallingCardRequestTeleport,
                     )
 
                     ThemedHorizontalDivider(
@@ -309,11 +321,78 @@ private fun InventoryActionItemPrimarySection(
     onApplySettingsToParcelRequest: (InventoryItem) -> Unit,
     onOpenSettingsInEepEditor: (InventoryItem) -> Unit,
     onUseSharedEnvironment: () -> Unit,
+    onCallingCardViewProfile: (UUID, String) -> Unit,
+    onCallingCardSendIm: (UUID, String) -> Unit,
+    onCallingCardOfferTeleport: (UUID, String) -> Unit,
+    onCallingCardRequestTeleport: (UUID, String) -> Unit,
 ) {
     val resolved = inv.resolveItem(item)
     val targetId = inv.linkTargetId(item)
     val caps = uiState.caps
     when (inv.effectiveAssetType(item)) {
+        InventoryActionLogic.ASSET_CALLING_CARD -> {
+            val recipientId = remember(inv, item) {
+                InventoryActionLogic.callingCardRecipientId(inv, item)
+            }
+            if (recipientId != null) {
+                val sessionState by host.session.state.collectAsStateWithLifecycle()
+                val isConnected = sessionState == ConnectionState.CONNECTED
+                val displayName = remember(recipientId, resolved.name, host.session.knownNames) {
+                    host.session.knownName(recipientId)?.takeIf { it.isNotBlank() }
+                        ?: resolved.name.ifBlank { "—" }
+                }
+                SafeListItem(
+                    headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_calling_card_view_profile)) },
+                    leadingContent = { Icon(LinkpointIcons.Avatar.Profile, contentDescription = null) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_sheet_calling_card_profile"),
+                    role = Role.Button,
+                    onClick = { onCallingCardViewProfile(recipientId, displayName) },
+                )
+                SafeListItem(
+                    headlineContent = {
+                        Text(
+                            text = stringResource(FeatureInventoryR.string.inventory_calling_card_send_im),
+                            fontWeight = FontWeight.Medium,
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    leadingContent = {
+                        Icon(
+                            LinkpointIcons.Comms.ChatThread,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                    },
+                    containerColor = MaterialTheme.colorScheme.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.12f),
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        .testTag("inventory_sheet_calling_card_im"),
+                    role = Role.Button,
+                    onClick = { onCallingCardSendIm(recipientId, displayName) },
+                )
+                SafeListItem(
+                    enabled = isConnected && !mutationBusy,
+                    headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_calling_card_offer_teleport)) },
+                    leadingContent = { Icon(LinkpointIcons.World.LocationPlace, contentDescription = null) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        .themedEnabledState(isConnected && !mutationBusy)
+                        .testTag("inventory_sheet_calling_card_offer_tp"),
+                    role = Role.Button,
+                    onClick = { onCallingCardOfferTeleport(recipientId, displayName) },
+                )
+                SafeListItem(
+                    enabled = isConnected && !mutationBusy,
+                    headlineContent = { Text(stringResource(FeatureInventoryR.string.inventory_calling_card_request_teleport)) },
+                    leadingContent = { Icon(LinkpointIcons.Comms.Send, contentDescription = null) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp)
+                        .themedEnabledState(isConnected && !mutationBusy)
+                        .testTag("inventory_sheet_calling_card_request_tp"),
+                    role = Role.Button,
+                    onClick = { onCallingCardRequestTeleport(recipientId, displayName) },
+                )
+            }
+        }
+
         InventoryActionLogic.ASSET_TEXTURE -> {
             SafeListItem(
                 headlineContent = { Text(stringResource(FeatureInventoryR.string.social_info_preview_texture)) },
@@ -1064,114 +1143,6 @@ private fun InventoryActionObjectMeshSection(
 }
 
 @Composable
-private fun InventoryActionClothingBodyPartSection(
-    item: InventoryItem,
-    resolved: InventoryItem,
-    targetId: UUID,
-    inv: InventoryState,
-    host: ViewerHost,
-    uiState: InventoryActionSheetUiState,
-    mutationBusy: Boolean,
-    onDismiss: () -> Unit,
-    onToggleWearableFavorite: (InventoryItem, Boolean) -> Unit,
-) {
-    val wornEntry = InventoryActionLogic.findWornWearable(inv, item, uiState.wornWearables)
-    val wt = wornEntry?.wearableType ?: inv.resolveWearableType(item)
-    if (uiState.itemEligibility?.isWearEligible == true) {
-        SafeListItem(
-            enabled = uiState.canMutateOutfit,
-            headlineContent = {
-                Text(
-                    if (wt != null) {
-                        stringResource(FeatureInventoryR.string.social_info_wear_replace_slot, stringResource(wt.labelRes()))
-                    } else {
-                        stringResource(FeatureInventoryR.string.social_info_wear)
-                    },
-                )
-            },
-            supportingContent = wt?.let { slot ->
-                { Text(stringResource(FeatureInventoryR.string.social_info_updates_wearable_layer_outfit, stringResource(slot.labelRes()))) }
-            },
-            leadingContent = {
-                Icon(
-                    LinkpointIcons.Avatar.Outfit,
-                    contentDescription = null,
-                    tint = if (!uiState.canMutateOutfit) {
-                        LocalContentColor.current
-                    } else if (wt != null && wt.allowsMultipleLayers) {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    } else {
-                        MaterialTheme.colorScheme.primary
-                    },
-                )
-            },
-            modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                .testTag("inventory_sheet_wear_item"),
-            role = Role.Button,
-            onClick = {
-                onDismiss()
-                val isLibraryItem = inv.isLibraryItem(resolved)
-                uiState.routeOutfitOutcome(uiState.itemActionController.wearItem(item, replace = true, isBusy = mutationBusy)) { ok ->
-                    formatInventorySheetDetail(uiState.sheetCtx, ok.detail, isLibraryItem, ViewerResourceBridge.stringResByName("world_drop_wearing_item"), item.name)
-                }
-            },
-        )
-        if (wt == null || wt.isStackable) {
-            SafeListItem(
-                enabled = uiState.canMutateOutfit,
-                headlineContent = { Text(stringResource(FeatureInventoryR.string.social_info_add_layer)) },
-                supportingContent = wt?.let { slot ->
-                    { Text(stringResource(FeatureInventoryR.string.social_info_wear_on_top_of_layers, stringResource(slot.labelRes()))) }
-                },
-                leadingContent = { Icon(LinkpointIcons.Layout.Layers, contentDescription = null) },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp)
-                    .testTag("inventory_sheet_add_layer"),
-                role = Role.Button,
-                onClick = {
-                    onDismiss()
-                    val isLibraryItem = inv.isLibraryItem(resolved)
-                    uiState.routeOutfitOutcome(uiState.itemActionController.wearItem(item, replace = false, isBusy = mutationBusy)) { ok ->
-                        formatInventorySheetDetail(uiState.sheetCtx, ok.detail, isLibraryItem, ViewerResourceBridge.stringResByName("social_info_notice_added_item"), item.name)
-                    }
-                },
-            )
-        }
-    }
-    if (wornEntry != null) {
-        val takeOffFailedMsg = stringResource(ViewerResourceBridge.stringResByName("inventory_takeoff_failed"), LocaleFormatters.isolateBidi(item.name))
-        InventoryWornWearableActions(
-            itemName = item.name,
-            wornEntry = wornEntry,
-            isConnected = uiState.isConnected,
-            isOutfitSwapBusy = uiState.isOutfitSwapBusy,
-            onEdit = {
-                onDismiss()
-                host.requestWearableEdit(wornEntry.wearableType, wornEntry.itemId)
-            },
-            onTakeOff = {
-                onDismiss()
-                uiState.routeOutfitOutcome(host.session.takeOffWearableItemResult(wornEntry.itemId), takeOffFailedMsg) {
-                    "Took off ${item.name}."
-                }
-            },
-        )
-    }
-    if (uiState.caps.canUseItemActions) {
-        val isFavorited = resolved.id in uiState.favoriteWearablesSnapshot.favoriteTargetIds ||
-            targetId in uiState.favoriteWearablesSnapshot.favoriteTargetIds
-        if (isFavorited || inv.canCreateLinkTo(resolved)) {
-            InventoryActionFavoriteWearableRow(
-                isFavorited = isFavorited,
-                enabled = uiState.isConnected && !mutationBusy,
-                onToggleFavorite = { currentlyFavorited ->
-                    onToggleWearableFavorite(resolved, currentlyFavorited)
-                },
-            )
-        }
-    }
-}
-
-@Composable
 private fun InventoryActionCommonManagementSection(
     target: InventoryTarget,
     inv: InventoryState,
@@ -1502,7 +1473,7 @@ private fun InventoryActionCommonManagementSection(
     )
 }
 
-private fun formatInventorySheetDetail(
+internal fun formatInventorySheetDetail(
     ctx: android.content.Context,
     detail: String?,
     isLibraryItem: Boolean,

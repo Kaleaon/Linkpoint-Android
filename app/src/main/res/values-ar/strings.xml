@@ -530,6 +530,9 @@
     <string name="im_merchant_send_item_cd">إرسال عنصر لـ %1$s</string>
     <string name="im_merchant_template_body_hint">رسالة الرد</string>
     <string name="im_merchant_template_delete_cd">حذف القالب %1$s</string>
+    <string name="im_merchant_template_delete_confirm_action">حذف</string>
+    <string name="im_merchant_template_delete_confirm_message">هل تريد حذف \"%1$s\"؟ لا يمكن استعادة قالب رد التاجر المحفوظ هذا.</string>
+    <string name="im_merchant_template_delete_confirm_title">حذف قالب الرد؟</string>
     <string name="im_merchant_template_edit_cd">تعديل القالب %1$s</string>
     <string name="im_merchant_template_insert_cd">إدراج القالب %1$s</string>
     <string name="im_merchant_template_item_fallback">العنصر الخاص بك</string>
@@ -735,6 +738,7 @@
     <string name="inventory_bulk_verb_sharing">التقاسم</string>
     <string name="inventory_bulk_verb_wearing">ارتداء الملابس</string>
     <string name="inventory_bulk_wear_add">اللبس/الإضافة</string>
+    <string name="inventory_calling_card_conference_unavailable">لا توجد جهات اتصال صالحة في بطاقات التعريف لبدء محادثة جماعية.</string>
     <string name="inventory_clear_filters">مسح الفلاتر</string>
     <string name="inventory_clipboard_clear">مسح</string>
     <string name="inventory_clipboard_copied">تم نسخ \"%1$s\" — افتح مجلدًا واختر لصق.</string>
@@ -1762,6 +1766,7 @@
     <string name="system_dialog_anonymous_resident">أحد المقيمين</string>
     <string name="system_dialog_block_object">حظر الكائن</string>
     <string name="system_dialog_block_owner">حظر المالك</string>
+    <string name="system_dialog_category_calling_card_offer">عرض بطاقة تعريف</string>
     <string name="system_dialog_category_conference_invitation">دعوة مؤتمر</string>
     <string name="system_dialog_category_estate_message">رسالة العقار</string>
     <string name="system_dialog_category_experience_permission">إذن التجربة</string>
@@ -1782,6 +1787,7 @@
     <string name="system_dialog_group_enrollment_fee_paid">رسوم الانضمام: %1$s (تُخصم عند الانضمام)</string>
     <string name="system_dialog_object_fallback">كائن</string>
     <string name="system_dialog_offer_accept">قبول</string>
+    <string name="system_dialog_offer_action_calling_card">قدّم لك بطاقة تعريف</string>
     <string name="system_dialog_offer_action_friend">أرسل طلب صداقة</string>
     <string name="system_dialog_offer_action_lure">عرض انتقالاً فورياً</string>
     <string name="system_dialog_offer_action_tp_request">طلب انتقالاً فورياً</string>

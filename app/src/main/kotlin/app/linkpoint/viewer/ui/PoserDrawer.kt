@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -69,7 +68,6 @@ import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -310,6 +308,7 @@ fun PoserDrawer(
         },
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
+        stargateChevronIndex = selectedGroup.ordinal,
         modifier = modifier.testTag("poser_drawer_panel"),
     ) {
         Column(
@@ -978,9 +977,9 @@ private enum class PoserTransformMode {
     POSITION,
 }
 
-private const val POSER_SPATIAL_TRANSLATION_STEP_M = 0.1f
-private const val POSER_SPATIAL_YAW_STEP_DEG = 15f
-private const val POSER_NEARBY_PICKER_LIMIT = 12
+internal const val POSER_SPATIAL_TRANSLATION_STEP_M = 0.1f
+internal const val POSER_SPATIAL_YAW_STEP_DEG = 15f
+internal const val POSER_NEARBY_PICKER_LIMIT = 12
 
 private fun resolveAlignmentReferenceTransforms(
     host: ViewerHost,
@@ -1020,148 +1019,7 @@ private fun resolveAlignmentReferenceTransforms(
 }
 
 @Composable
-private fun PoserTargetAvatarPickerSection(
-    isSelfTarget: Boolean,
-    activeTargetId: UUID?,
-    nearbyAvatars: List<NearbyAvatar>,
-    complexityByAvatar: Map<UUID, AvatarComplexityReport>,
-    selectedTargetIsJellyDoll: Boolean,
-    canShowNames: Boolean = true,
-    onSelectTarget: (UUID?) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    ThemedSectionTitle(stringResource(R.string.world_poser_section_target_avatar))
-    ThemedFlowActionRow(
-        modifier = Modifier.selectableGroup().testTag("poser_avatar_picker"),
-        horizontalSpacing = 6.dp,
-        verticalSpacing = 6.dp,
-    ) {
-        ThemedChip(
-            selected = isSelfTarget,
-            onClick = { onSelectTarget(null) },
-            label = { Text(stringResource(R.string.world_poser_target_self)) },
-            modifier =
-            Modifier
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("poser_target_self"),
-        )
-        for (avatar in nearbyAvatars.take(POSER_NEARBY_PICKER_LIMIT)) {
-            val isJellyDoll = complexityByAvatar[avatar.id]?.isJellyDoll == true
-            val rawName = avatar.name?.takeIf { it.isNotBlank() } ?: avatar.id.toString().take(8)
-            val baseName = RlvaPrivacyRedactor.redactResidentName(
-                rawName = rawName,
-                policy = RlvaPrivacyPolicy(canShowNames = canShowNames),
-            )
-            val label =
-                if (isJellyDoll) {
-                    stringResource(R.string.world_poser_target_jellydoll_badge, baseName)
-                } else {
-                    baseName
-                }
-            ThemedChip(
-                selected = !isSelfTarget && activeTargetId == avatar.id,
-                onClick = { onSelectTarget(avatar.id) },
-                label = { Text(label) },
-                modifier =
-                Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("poser_target_${avatar.id}"),
-            )
-        }
-    }
-    if (selectedTargetIsJellyDoll) {
-        Text(
-            text = stringResource(R.string.world_poser_target_jellydoll_notice),
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.testTag("poser_target_jellydoll_notice"),
-        )
-    }
-}
-
-@Composable
-private fun PoserSpatialAlignmentSection(
-    offset: AvatarSpatialOffset,
-    hasReferenceAvatar: Boolean,
-    hasAnyStagedState: Boolean,
-    onNudge: (deltaX: Float, deltaY: Float, deltaZ: Float, deltaYawDeg: Float) -> Unit,
-    onFaceTarget: () -> Unit,
-    onMatchHeight: () -> Unit,
-    onResetTarget: () -> Unit,
-    onResetAllAvatars: () -> Unit,
-) {
-    Column(
-        modifier = Modifier.fillMaxWidth().testTag("poser_spatial_alignment_section"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        PoserSpatialStepperRow(
-            label = stringResource(R.string.world_poser_spatial_offset_x),
-            formattedValue = LocaleFormatters.formatSignedDecimal(offset.deltaX, decimals = 2, template = "%s m"),
-            tagPrefix = "poser_offset_x",
-            onDecrease = { onNudge(-POSER_SPATIAL_TRANSLATION_STEP_M, 0f, 0f, 0f) },
-            onIncrease = { onNudge(POSER_SPATIAL_TRANSLATION_STEP_M, 0f, 0f, 0f) },
-        )
-        PoserSpatialStepperRow(
-            label = stringResource(R.string.world_poser_spatial_offset_y),
-            formattedValue = LocaleFormatters.formatSignedDecimal(offset.deltaY, decimals = 2, template = "%s m"),
-            tagPrefix = "poser_offset_y",
-            onDecrease = { onNudge(0f, -POSER_SPATIAL_TRANSLATION_STEP_M, 0f, 0f) },
-            onIncrease = { onNudge(0f, POSER_SPATIAL_TRANSLATION_STEP_M, 0f, 0f) },
-        )
-        PoserSpatialStepperRow(
-            label = stringResource(R.string.world_poser_spatial_offset_z),
-            formattedValue = LocaleFormatters.formatSignedDecimal(offset.deltaZ, decimals = 2, template = "%s m"),
-            tagPrefix = "poser_offset_z",
-            onDecrease = { onNudge(0f, 0f, -POSER_SPATIAL_TRANSLATION_STEP_M, 0f) },
-            onIncrease = { onNudge(0f, 0f, POSER_SPATIAL_TRANSLATION_STEP_M, 0f) },
-        )
-        PoserSpatialStepperRow(
-            label = stringResource(R.string.world_poser_spatial_offset_yaw),
-            formattedValue = stringResource(
-                R.string.world_poser_spatial_degrees_value,
-                LocaleFormatters.formatSignedDecimal(offset.yawDeg, decimals = 0),
-            ),
-            tagPrefix = "poser_offset_yaw",
-            onDecrease = { onNudge(0f, 0f, 0f, -POSER_SPATIAL_YAW_STEP_DEG) },
-            onIncrease = { onNudge(0f, 0f, 0f, POSER_SPATIAL_YAW_STEP_DEG) },
-        )
-        ThemedFlowActionRow(
-            horizontalSpacing = 6.dp,
-            verticalSpacing = 6.dp,
-        ) {
-            ThemedChip(
-                label = stringResource(R.string.world_poser_align_face_target),
-                icon = LinkpointIcons.Avatar.Profile,
-                enabled = hasReferenceAvatar,
-                onClick = onFaceTarget,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_align_face_target"),
-            )
-            ThemedChip(
-                label = stringResource(R.string.world_poser_align_match_height),
-                icon = LinkpointIcons.Action.MoveObject,
-                enabled = hasReferenceAvatar,
-                onClick = onMatchHeight,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_align_match_height"),
-            )
-            ThemedChip(
-                label = stringResource(R.string.world_poser_reset_target),
-                icon = LinkpointIcons.Action.ResetUndo,
-                onClick = onResetTarget,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_reset_target_button"),
-            )
-            ThemedChip(
-                label = stringResource(R.string.world_poser_reset_all_avatars),
-                icon = LinkpointIcons.Action.ResetUndo,
-                enabled = hasAnyStagedState,
-                onClick = onResetAllAvatars,
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_reset_all_avatars_button"),
-            )
-        }
-    }
-}
-
-@Composable
-private fun PoserSpatialStepperRow(
+internal fun PoserSpatialStepperRow(
     label: String,
     formattedValue: String,
     tagPrefix: String,

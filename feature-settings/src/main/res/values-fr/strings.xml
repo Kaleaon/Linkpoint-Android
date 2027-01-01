@@ -572,6 +572,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">Désactivé — ne pas diffuser l\'état de saisie aux résidents proches dans le chat local</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">Activé — diffuser l\'état de saisie aux résidents proches dans le chat local</string>
     <string name="settings_chat_send_local_typing_indicators_title">Envoyer l\'état de saisie du chat local</string>
+    <string name="settings_chat_text_colors_reset_undo">Couleurs du texte du chat réinitialisées aux valeurs du thème</string>
     <string name="settings_chat_text_colors_source_friends">Amis</string>
     <string name="settings_chat_text_colors_source_group">Groupe</string>
     <string name="settings_chat_text_colors_source_im">Messages privés</string>
@@ -589,6 +590,9 @@
     <string name="settings_chat_translation_local_auto_title">Traduire automatiquement le chat local</string>
     <string name="settings_chat_translation_manage_packs_action">Gérer les packs de langues hors ligne</string>
     <string name="settings_chat_translation_pack_delete">Supprimer</string>
+    <string name="settings_chat_translation_pack_delete_confirm_action">Supprimer</string>
+    <string name="settings_chat_translation_pack_delete_confirm_message">Supprimer le modèle de traduction hors ligne téléchargé pour %1$s ? Vous devrez le télécharger à nouveau pour traduire hors ligne.</string>
+    <string name="settings_chat_translation_pack_delete_confirm_title">Supprimer le pack de langue hors ligne ?</string>
     <string name="settings_chat_translation_pack_download">Télécharger</string>
     <string name="settings_chat_translation_pack_downloaded">Téléchargé · Prêt hors ligne</string>
     <string name="settings_chat_translation_pack_downloading">Téléchargement…</string>
@@ -833,6 +837,8 @@
     <string name="settings_graphics_hw_bone_skinning">Skinning osseux matériel (GPU)</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">Avatars riggés et Animesh traités sur GPU via les matériaux de base Filament</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">Désactivé — repli vers le skinning de sommets CPU pour tous les maillages riggés</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_summary">Conserver les maillages distants au LOD de base lors du zoom pour réduire la charge GPU</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_title">Ignorer le zoom FOV pour les LOD</string>
     <string name="settings_graphics_imu_head_tracking">Suivi de tête matériel par IMU</string>
     <string name="settings_graphics_imu_head_tracking_summary_available">Utilise le capteur de rotation de l\'appareil pour orienter la vue stéréo</string>
     <string name="settings_graphics_imu_head_tracking_summary_unavailable">Aucun capteur de vecteur de rotation détecté sur cet appareil</string>
@@ -874,6 +880,7 @@
     <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d s</string>
     <string name="settings_graphics_progressive_draw_distance_summary">Commence à 32 m à la connexion ou téléportation puis double jusqu\'à la distance cible</string>
     <string name="settings_graphics_progressive_draw_distance_title">Distance d\'affichage progressive</string>
+    <string name="settings_graphics_reset_undo">Graphismes réinitialisés sur %1$s</string>
     <string name="settings_graphics_section_aurora_shaders">Atmosphère aurore et shaders</string>
     <string name="settings_graphics_section_custom">Paramètres graphiques personnalisés</string>
     <string name="settings_graphics_section_quality_speed">Qualité et vitesse (Faible à Ultra)</string>
@@ -1116,6 +1123,9 @@
     <string name="settings_proxy_auth_none">Aucune</string>
     <string name="settings_proxy_auth_user_pass">Nom d\'utilisateur et mot de passe</string>
     <string name="settings_proxy_close_cd">Fermer les paramètres proxy</string>
+    <string name="settings_proxy_handoff_panel_title">Proxy et transfert d\'appareil</string>
+    <string name="settings_proxy_handoff_subtitle_handoff_off">Transfert désactivé</string>
+    <string name="settings_proxy_handoff_subtitle_handoff_on">Transfert activé</string>
     <string name="settings_proxy_http_enable_summary">Proxy distinct facultatif pour les requêtes Web et de ressources</string>
     <string name="settings_proxy_http_enable_title">Activer le proxy HTTP</string>
     <string name="settings_proxy_keystore_note">Chiffré avec Android Keystore</string>
@@ -1161,16 +1171,17 @@
     <string name="settings_search_keywords_avatar_nameplates">plaques noms titres groupe amis contacts brièvement fondu avatar</string>
     <string name="settings_search_keywords_backup_restore_reset">sauvegarde restaurer réinitialiser exporter importer paramètres par défaut stockage</string>
     <string name="settings_search_keywords_brand_header">aperçu version canal palette disposition application informations</string>
+    <string name="settings_search_keywords_cellular_data_saver">cellulaire économiseur données limité mobile budget prévision thermique préréglage utilisation répartition cellular data saver metered forecast thermal</string>
     <string name="settings_search_keywords_chat_ai">chat ia résumé réponses rapides aicore local</string>
-    <string name="settings_search_keywords_chat_behavior">chat comportement saisie dictée frappe animation indicateur bulles flottantes remplacement automatique commande pose ooc</string>
+    <string name="settings_search_keywords_chat_behavior">chat comportement saisie dictée frappe animation indicateur bulles flottantes remplacement automatique commande pose ooc couleurs couleurs du texte horodatages anti-spam colors</string>
     <string name="settings_search_keywords_chat_translation">discussion traduction traduire hors ligne pack langue</string>
-    <string name="settings_search_keywords_connection">connexion reconnexion wifi batterie arrière-plan réseau connectivité</string>
+    <string name="settings_search_keywords_connection">connexion reconnexion wifi batterie arrière-plan réseau connectivité bande passante cache alarmes rappels bandwidth alarms</string>
     <string name="settings_search_keywords_controls">commandes saisie manette contrôleur clavier haptique vibration</string>
     <string name="settings_search_keywords_diagnostics">développeur diagnostic bogue rapport journaux plantage performances moniteur</string>
     <string name="settings_search_keywords_display_accessibility">affichage accessibilité densité compact grand texte fenêtres flottantes bureau réduire animations taille police</string>
     <string name="settings_search_keywords_display_name">nom affiché nom utilisateur ancien avatar format</string>
     <string name="settings_search_keywords_firebase_account">firebase compte email google connexion cloud profil firestore</string>
-    <string name="settings_search_keywords_graphics">graphismes qualité images distance affichage ombres niveau détail économie batterie mémoire</string>
+    <string name="settings_search_keywords_graphics">graphismes qualité images distance affichage ombres niveau détail économie batterie mémoire avatar complexité imposteur préréglage thermique complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">interface superposition disposition échelle marge zone sûre</string>
     <string name="settings_search_keywords_keyword_alerts">mots-clés alertes discussion surbrillance mention tonalité veille</string>
     <string name="settings_search_keywords_language">langue paramètres régionaux traduction région français</string>
@@ -1180,7 +1191,8 @@
     <string name="settings_search_keywords_maturity">maturité classification général modéré adulte compte téléportation âge</string>
     <string name="settings_search_keywords_navigation_layout">navigation onglets barre réorganiser échanger masquer disposition préréglage compact rail</string>
     <string name="settings_search_keywords_notifications">notifications alertes messages groupe voix bulles son radar canaux</string>
-    <string name="settings_search_keywords_security">sécurité biométrie empreinte paiement déverrouiller compte confidentialité effacer historique cookies journaux</string>
+    <string name="settings_search_keywords_proxy_handoff">proxy socks socks5 http relais transfert continuité continuer appareil android libération lan handoff</string>
+    <string name="settings_search_keywords_security">sécurité biométrie empreinte paiement déverrouiller compte confidentialité effacer historique cookies journaux mot de passe mots de passe mfa 2fa authentificateur password passwords</string>
     <string name="settings_search_keywords_voice_shortcuts">raccourcis vocaux assistant gemini google mains libres actions routine repère couper voix</string>
     <string name="settings_search_label">Rechercher dans les paramètres</string>
     <string name="settings_search_placeholder">Rechercher des paramètres (ex. Maturité, Notifications, RLVa)</string>

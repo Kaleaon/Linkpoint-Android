@@ -572,6 +572,7 @@
     <string name="settings_chat_send_local_typing_indicators_summary_off">Выкл. — не передавать статус набора текста ближайшим жителям в локальном чате</string>
     <string name="settings_chat_send_local_typing_indicators_summary_on">Вкл. — передавать статус набора текста ближайшим жителям в локальном чате</string>
     <string name="settings_chat_send_local_typing_indicators_title">Передавать статус набора в локальном чате</string>
+    <string name="settings_chat_text_colors_reset_undo">Цвета текста чата сброшены к значениям темы</string>
     <string name="settings_chat_text_colors_source_friends">Друзья</string>
     <string name="settings_chat_text_colors_source_group">Группа</string>
     <string name="settings_chat_text_colors_source_im">Личные</string>
@@ -589,6 +590,9 @@
     <string name="settings_chat_translation_local_auto_title">Автоперевод локального чата</string>
     <string name="settings_chat_translation_manage_packs_action">Управление офлайн-пакетами языков</string>
     <string name="settings_chat_translation_pack_delete">Удалить</string>
+    <string name="settings_chat_translation_pack_delete_confirm_action">Удалить</string>
+    <string name="settings_chat_translation_pack_delete_confirm_message">Удалить загруженную офлайн-модель перевода для %1$s? Для офлайн-перевода её придётся загрузить снова.</string>
+    <string name="settings_chat_translation_pack_delete_confirm_title">Удалить офлайн-пакет языка?</string>
     <string name="settings_chat_translation_pack_download">Загрузить</string>
     <string name="settings_chat_translation_pack_downloaded">Загружен · Готов офлайн</string>
     <string name="settings_chat_translation_pack_downloading">Загрузка…</string>
@@ -833,6 +837,8 @@
     <string name="settings_graphics_hw_bone_skinning">Аппаратный скиннинг костей (GPU)</string>
     <string name="settings_graphics_hw_bone_skinning_summary_active">Аватары с ригом и Animesh обрабатываются на GPU базовыми материалами Filament</string>
     <string name="settings_graphics_hw_bone_skinning_summary_off">Выкл. — резервный скиннинг вершин на CPU для всех риггированных мешей</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_summary">Сохранять базовый уровень LOD для дальних мешей при приближении для снижения нагрузки на GPU</string>
+    <string name="settings_graphics_ignore_fov_zoom_for_lods_title">Игнорировать зум FOV для LOD</string>
     <string name="settings_graphics_imu_head_tracking">Аппаратный IMU-трекинг головы</string>
     <string name="settings_graphics_imu_head_tracking_summary_available">Использует датчик вращения устройства для управления стереовидом</string>
     <string name="settings_graphics_imu_head_tracking_summary_unavailable">На этом устройстве не обнаружен датчик вектора вращения</string>
@@ -874,6 +880,7 @@
     <string name="settings_graphics_progressive_draw_distance_interval_value">%1$d с</string>
     <string name="settings_graphics_progressive_draw_distance_summary">Начинает с 32 м при входе или телепортации и удваивается до целевой дальности</string>
     <string name="settings_graphics_progressive_draw_distance_title">Постепенная дальность прорисовки</string>
+    <string name="settings_graphics_reset_undo">Графика сброшена до %1$s</string>
     <string name="settings_graphics_section_aurora_shaders">Атмосфера Aurora и шейдеры</string>
     <string name="settings_graphics_section_custom">Пользовательские настройки графики</string>
     <string name="settings_graphics_section_quality_speed">Качество и скорость (от низкого до ультра)</string>
@@ -1116,6 +1123,9 @@
     <string name="settings_proxy_auth_none">Нет</string>
     <string name="settings_proxy_auth_user_pass">Имя пользователя и пароль</string>
     <string name="settings_proxy_close_cd">Закрыть настройки прокси</string>
+    <string name="settings_proxy_handoff_panel_title">Прокси и передача между устройствами</string>
+    <string name="settings_proxy_handoff_subtitle_handoff_off">Передача выключена</string>
+    <string name="settings_proxy_handoff_subtitle_handoff_on">Передача включена</string>
     <string name="settings_proxy_http_enable_summary">Дополнительный отдельный прокси для веб-запросов и ресурсов</string>
     <string name="settings_proxy_http_enable_title">Включить HTTP-прокси</string>
     <string name="settings_proxy_keystore_note">Зашифровано с помощью Android Keystore</string>
@@ -1161,16 +1171,17 @@
     <string name="settings_search_keywords_avatar_nameplates">таблички имена титулы групп друзья наборы контактов кратко скрывать аватар</string>
     <string name="settings_search_keywords_backup_restore_reset">резервная копия восстановить сбросить экспорт импорт по умолчанию хранилище</string>
     <string name="settings_search_keywords_brand_header">обзор версия канал палитра макет приложение информация</string>
+    <string name="settings_search_keywords_cellular_data_saver">сотовая экономия трафика лимит мобильный бюджет прогноз термо пресет расход детализация cellular data saver metered budget forecast thermal</string>
     <string name="settings_search_keywords_chat_ai">чат ии сводка быстрые ответы aicore локально</string>
-    <string name="settings_search_keywords_chat_behavior">чат поведение ввод диктовка набор печать анимация индикатор облака пузыри над головой автозамена команда поза ooc</string>
+    <string name="settings_search_keywords_chat_behavior">чат поведение ввод диктовка набор печать анимация индикатор облака пузыри над головой автозамена команда поза ooc цвета цвета текста время антиспам colors text colors</string>
     <string name="settings_search_keywords_chat_translation">чат перевод перевести офлайн языковой пакет</string>
-    <string name="settings_search_keywords_connection">подключение переподключение вайфай батарея фон сеть</string>
+    <string name="settings_search_keywords_connection">подключение переподключение вайфай батарея фон сеть пропускная способность кэш будильники bandwidth cache alarms</string>
     <string name="settings_search_keywords_controls">управление ввод геймпад контроллер клавиатура тактильный отклик вибрация</string>
     <string name="settings_search_keywords_diagnostics">разработчик диагностика ошибка отчёт журналы сбой производительность монитор</string>
     <string name="settings_search_keywords_display_accessibility">экран доступность спецвозможности плотность компактный крупный шрифт плавающие окна рабочий стол уменьшение движения размер текста</string>
     <string name="settings_search_keywords_display_name">отображаемое имя логин старое аватар формат</string>
     <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore аккаунт почта вход</string>
-    <string name="settings_search_keywords_graphics">графика качество кадры дальность прорисовки тени детализация экономия батареи память сглаживание</string>
+    <string name="settings_search_keywords_graphics">графика качество кадры дальность прорисовки тени детализация экономия батареи память сглаживание аватар сложность импостор пресет термо avatar complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">интерфейс наложение макет масштаб отступы безопасная зона</string>
     <string name="settings_search_keywords_keyword_alerts">ключевые слова оповещения чат подсветка упоминание сигнал</string>
     <string name="settings_search_keywords_language">язык локаль перевод регион русский</string>
@@ -1180,7 +1191,8 @@
     <string name="settings_search_keywords_maturity">возрастной рейтинг общий умеренный взрослый аккаунт телепорт возраст</string>
     <string name="settings_search_keywords_navigation_layout">навигация вкладки панель порядок обмен скрыть макет пресет компактный боковая панель</string>
     <string name="settings_search_keywords_notifications">уведомления оповещения сообщения группа голос пузыри звук радар каналы</string>
-    <string name="settings_search_keywords_security">безопасность биометрия отпечаток оплата разблокировка аккаунт приватность очистить историю куки логи</string>
+    <string name="settings_search_keywords_proxy_handoff">прокси socks socks5 http ретранслятор передача непрерывность продолжить устройство android освобождение lan proxy handoff continuity</string>
+    <string name="settings_search_keywords_security">безопасность биометрия отпечаток оплата разблокировка аккаунт приватность очистить историю куки логи пароль пароли mfa 2fa аутентификатор password passwords</string>
     <string name="settings_search_keywords_voice_shortcuts">голосовые команды ярлыки ассистент gemini google без рук сценарии ориентиры выключить голос</string>
     <string name="settings_search_label">Поиск настроек</string>
     <string name="settings_search_placeholder">Поиск настроек (напр., Рейтинг, Уведомления, RLVa)</string>
