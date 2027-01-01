@@ -3,7 +3,7 @@
   "source": "https://github.com/Kaleaon/linkpoint-design",
   "schemaVersion": 7,
   "sourceCommit": "4a4430d3aebebea7f17fdf27ef47d46a77f883b9",
-  "contentHash": "sha256:115b10254e64fffe94cf111109246ced0072001928ff5bed2d47a6599bacc25a",
+  "contentHash": "sha256:af18664d9ee8c4fb7c5fd7350717385a1ebc47aa3e80ae538bc076dfb8ed5621",
   "desktopAdaptation": {
     "windowChrome": {
       "titleBarHeightDp": 26,
@@ -3927,7 +3927,7 @@
           "cornerStyle": "PILL",
           "panelRadiusDp": 22,
           "controlRadiusDp": 999,
-          "borderWidthDp": 1,
+          "borderWidthDp": 0,
           "shadow": {
             "enabled": false,
             "offsetXDp": 0,
@@ -4068,7 +4068,7 @@
           "cornerStyle": "PILL",
           "panelRadiusDp": 22,
           "controlRadiusDp": 999,
-          "borderWidthDp": 1,
+          "borderWidthDp": 0,
           "shadow": {
             "enabled": false,
             "offsetXDp": 0,
@@ -8418,7 +8418,7 @@
           "cornerStyle": "PILL",
           "panelRadiusDp": 22,
           "controlRadiusDp": 999,
-          "borderWidthDp": 1,
+          "borderWidthDp": 0,
           "shadow": {
             "enabled": false,
             "offsetXDp": 0,
@@ -11114,7 +11114,7 @@
           "cornerStyle": "PILL",
           "panelRadiusDp": 22,
           "controlRadiusDp": 999,
-          "borderWidthDp": 1,
+          "borderWidthDp": 0,
           "shadow": {
             "enabled": false,
             "offsetXDp": 0,
