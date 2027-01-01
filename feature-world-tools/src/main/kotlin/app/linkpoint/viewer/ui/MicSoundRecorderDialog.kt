@@ -22,6 +22,8 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -66,6 +68,9 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDiscardChangesDialog
+import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
+import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
@@ -889,6 +894,7 @@ fun MicSoundRecorderDialog(
         title = stringResource(FeatureWorldToolsR.string.upload_mic_dialog_title),
         onDismissRequest = { requestDismiss() },
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+        scrollableBody = false,
         dismissButton = {
             ThemedButton(
                 enabled = !isEncodingWav,
@@ -1177,6 +1183,11 @@ private fun MicSoundRecorderDialogContent(
         else -> StatusBadgeTone.NEUTRAL
     }
     val countdownSpoken = stringResource(FeatureWorldToolsR.string.upload_mic_countdown_a11y, remainingSec)
+    val twoColumn = LocalAdaptiveDialogSpec.current.twoColumn
+    val isUnifiedScroll = LocalCompactChromeUnifiedScroll.current
+    val statusScrollState = rememberScrollState()
+    val controlsScrollState = rememberScrollState()
+    val singleColumnScrollState = rememberScrollState()
     val hasRecordedClip = recordedPcm != null && recordedPcm.isNotEmpty() && !isRecording
 
     Box(modifier = Modifier.fillMaxWidth()) {
@@ -1190,223 +1201,263 @@ private fun MicSoundRecorderDialogContent(
             modifier = Modifier.fillMaxWidth().testTag("mic_record_dialog"),
             verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(FeatureWorldToolsR.string.upload_mic_studio_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
-                    modifier = Modifier.weight(1f),
-                )
-                Spacer(Modifier.width(density.compactSpacing))
-                ThemedStatusBadge(
-                    label = statusBadgeLabel,
-                    icon = statusBadgeIcon,
-                    tone = statusBadgeTone,
-                    modifier = Modifier.testTag("mic_record_status_badge"),
-                )
-            }
-
-            recorderError?.let { err ->
-                ThemedInlineStatusBanner(
-                    message = err,
-                    modifier = Modifier.testTag("mic_record_error"),
-                    tone = StatusBadgeTone.ERROR,
-                    textStyle = MaterialTheme.typography.bodySmall,
-                    liveRegionMode = LiveRegionMode.Assertive,
-                )
-            }
-
-            if (hasRecordedClip) {
-                val totalDurationSec = recordedPcm.size.toFloat() / WavPcmParser.SL_SAMPLE_RATE_HZ.toFloat()
-                SoundStudioWaveformScrubber(
-                    waveformPeaks = waveformPeaks,
-                    totalDurationSec = totalDurationSec,
-                    trimStartFraction = trimStartFraction,
-                    trimEndFraction = trimEndFraction,
-                    playbackProgress = playbackProgress,
-                    isPlaying = isPlaying,
-                    chunkPlans = chunkPlans,
-                    enabled = !isEncodingWav,
-                    onTrimStartChange = onTrimStartChange,
-                    onTrimEndChange = onTrimEndChange,
-                )
-            } else {
-                ThemedAdaptiveKeyValueRow(
-                    labelWeight = 0.6f,
-                    valueWeight = 0.4f,
-                    rowVerticalAlignment = Alignment.CenterVertically,
-                    label = { labelModifier ->
-                        Text(
-                            text = stringResource(
-                                FeatureWorldToolsR.string.upload_mic_studio_elapsed_max,
-                                elapsedSec,
-                                maxDurationSec,
-                            ),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = if (isRecording) cs.error else cs.onSurface,
-                            modifier = labelModifier.testTag("mic_record_elapsed"),
-                        )
-                    },
-                    value = { valueModifier ->
-                        Text(
-                            text = stringResource(ViewerResourceBridge.stringResByName("upload_mic_countdown", "-%1\$.1fs"), remainingSec),
-                            style = MaterialTheme.typography.labelLarge,
-                            color = cs.onSurfaceVariant,
-                            modifier = valueModifier
-                                .semantics { contentDescription = countdownSpoken }
-                                .testTag("mic_record_countdown"),
-                        )
-                    },
-                )
-
-                Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
-                    Text(
-                        text = stringResource(FeatureWorldToolsR.string.upload_mic_level_label),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.clearAndSetSemantics {},
-                    )
-                    ThemedLinearTrack(
-                        progress = liveLevel.coerceIn(0f, 1f),
-                        height = 10.dp,
-                        contentDescription = stringResource(FeatureWorldToolsR.string.upload_mic_level_label),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("mic_record_level_meter"),
-                    )
-                }
-            }
-
-            if (isPlaying) {
-                Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
-                    Text(
-                        text = stringResource(FeatureWorldToolsR.string.upload_mic_playback_progress),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        modifier = Modifier.clearAndSetSemantics {},
-                    )
-                    ThemedLinearTrack(
-                        progress = playbackProgress.coerceIn(0f, 1f),
-                        height = 8.dp,
-                        contentDescription = stringResource(FeatureWorldToolsR.string.upload_mic_playback_progress),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("mic_record_playback_progress"),
-                    )
-                }
-            }
-
-            AdaptiveActionButtonGroup(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalSpacing = density.listSpacing,
-            ) { itemModifier ->
-                val recordButtonStateDesc = stringResource(
-                    when {
-                        isRecording -> FeatureWorldToolsR.string.upload_mic_status_recording
-                        recordedPcm != null -> FeatureWorldToolsR.string.upload_mic_status_recorded
-                        else -> FeatureWorldToolsR.string.upload_mic_status_ready
-                    },
-                )
-                ThemedButton(
-                    enabled = isRecording || !isEncodingWav,
-                    onClick = {
-                        if (isRecording) onStopRecording() else onStartRecording()
-                    },
-                    playInteractionSound = false,
-                    stateDescription = recordButtonStateDesc,
-                    modifier = itemModifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag(if (isRecording) "mic_record_stop_btn" else "mic_record_start_btn"),
-                ) {
-                    Icon(
-                        when {
-                            isRecording -> LinkpointIcons.Media.Stop
-                            recordedPcm == null -> LinkpointIcons.Media.VoiceMic
-                            else -> LinkpointIcons.Media.VoiceMic
-                        },
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                    Text(
-                        stringResource(
-                            when {
-                                isRecording -> FeatureWorldToolsR.string.upload_mic_stop
-                                recordedPcm == null -> FeatureWorldToolsR.string.upload_mic_start
-                                else -> FeatureWorldToolsR.string.upload_mic_retake
-                            },
-                        ),
-                    )
-                }
-
-                if (hasRecordedClip) {
-                    ThemedButton(
-                        enabled = !isEncodingWav,
-                        onClick = {
-                            if (isPlaying) onStopPlayback() else onStartPlayback(recordedPcm)
-                        },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        playInteractionSound = false,
-                        modifier = itemModifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("mic_record_play_btn"),
+            MovableTwoPaneContainer(
+                useTwoPane = twoColumn,
+                layoutKey = Pair(twoColumn, isUnifiedScroll),
+                twoPaneModifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f, fill = false),
+                stackedModifier = if (isUnifiedScroll) {
+                    Modifier.fillMaxWidth()
+                } else {
+                    Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .verticalScroll(singleColumnScrollState)
+                },
+                primaryTwoPaneModifier = {
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(statusScrollState)
+                },
+                secondaryTwoPaneModifier = {
+                    Modifier
+                        .weight(1f)
+                        .verticalScroll(controlsScrollState)
+                },
+                horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                primaryContent = { paneModifier ->
+                    Column(
+                        modifier = paneModifier.testTag("mic_record_status_pane"),
+                        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
                     ) {
-                        Icon(
-                            if (isPlaying) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(
-                            stringResource(
-                                if (isPlaying) FeatureWorldToolsR.string.upload_mic_stop_play else FeatureWorldToolsR.string.upload_mic_play,
-                            ),
-                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = stringResource(FeatureWorldToolsR.string.upload_mic_studio_subtitle),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = cs.onSurfaceVariant,
+                                modifier = Modifier.weight(1f),
+                            )
+                            Spacer(Modifier.width(density.compactSpacing))
+                            ThemedStatusBadge(
+                                label = statusBadgeLabel,
+                                icon = statusBadgeIcon,
+                                tone = statusBadgeTone,
+                                modifier = Modifier.testTag("mic_record_status_badge"),
+                            )
+                        }
+
+                        if (hasRecordedClip) {
+                            val totalDurationSec = recordedPcm.size.toFloat() / WavPcmParser.SL_SAMPLE_RATE_HZ.toFloat()
+                            SoundStudioWaveformScrubber(
+                                waveformPeaks = waveformPeaks,
+                                totalDurationSec = totalDurationSec,
+                                trimStartFraction = trimStartFraction,
+                                trimEndFraction = trimEndFraction,
+                                playbackProgress = playbackProgress,
+                                isPlaying = isPlaying,
+                                chunkPlans = chunkPlans,
+                                enabled = !isEncodingWav,
+                                onTrimStartChange = onTrimStartChange,
+                                onTrimEndChange = onTrimEndChange,
+                            )
+                        } else {
+                            ThemedAdaptiveKeyValueRow(
+                                labelWeight = 0.6f,
+                                valueWeight = 0.4f,
+                                rowVerticalAlignment = Alignment.CenterVertically,
+                                label = { labelModifier ->
+                                    Text(
+                                        text = stringResource(
+                                            FeatureWorldToolsR.string.upload_mic_studio_elapsed_max,
+                                            elapsedSec,
+                                            maxDurationSec,
+                                        ),
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = if (isRecording) cs.error else cs.onSurface,
+                                        modifier = labelModifier.testTag("mic_record_elapsed"),
+                                    )
+                                },
+                                value = { valueModifier ->
+                                    Text(
+                                        text = stringResource(ViewerResourceBridge.stringResByName("upload_mic_countdown", "-%1\$.1fs"), remainingSec),
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = cs.onSurfaceVariant,
+                                        modifier = valueModifier
+                                            .semantics { contentDescription = countdownSpoken }
+                                            .testTag("mic_record_countdown"),
+                                    )
+                                },
+                            )
+
+                            Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
+                                Text(
+                                    text = stringResource(FeatureWorldToolsR.string.upload_mic_level_label),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.clearAndSetSemantics {},
+                                )
+                                ThemedLinearTrack(
+                                    progress = liveLevel.coerceIn(0f, 1f),
+                                    height = 10.dp,
+                                    contentDescription = stringResource(FeatureWorldToolsR.string.upload_mic_level_label),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("mic_record_level_meter"),
+                                )
+                            }
+                        }
+
+                        if (isPlaying) {
+                            Column(verticalArrangement = Arrangement.spacedBy(density.listSpacing / 2)) {
+                                Text(
+                                    text = stringResource(FeatureWorldToolsR.string.upload_mic_playback_progress),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = cs.onSurfaceVariant,
+                                    modifier = Modifier.clearAndSetSemantics {},
+                                )
+                                ThemedLinearTrack(
+                                    progress = playbackProgress.coerceIn(0f, 1f),
+                                    height = 8.dp,
+                                    contentDescription = stringResource(FeatureWorldToolsR.string.upload_mic_playback_progress),
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("mic_record_playback_progress"),
+                                )
+                            }
+                        }
                     }
+                },
+                secondaryContent = { paneModifier ->
+                    Column(
+                        modifier = paneModifier.testTag("mic_record_controls_pane"),
+                        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+                    ) {
+                        recorderError?.let { err ->
+                            ThemedInlineStatusBanner(
+                                message = err,
+                                modifier = Modifier.testTag("mic_record_error"),
+                                tone = StatusBadgeTone.ERROR,
+                                textStyle = MaterialTheme.typography.bodySmall,
+                                liveRegionMode = LiveRegionMode.Assertive,
+                            )
+                        }
 
-                    ThemedChip(
-                        onClick = onToggleLoop,
-                        selected = loopEnabled,
-                        enabled = !isEncodingWav,
-                        leadingIcon = {
-                            Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
-                        },
-                        label = {
-                            Text(stringResource(FeatureWorldToolsR.string.upload_mic_studio_loop))
-                        },
-                        modifier = itemModifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("mic_studio_loop_btn"),
-                    )
-                }
-            }
+                        AdaptiveActionButtonGroup(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalSpacing = density.listSpacing,
+                        ) { itemModifier ->
+                            val recordButtonStateDesc = stringResource(
+                                when {
+                                    isRecording -> FeatureWorldToolsR.string.upload_mic_status_recording
+                                    recordedPcm != null -> FeatureWorldToolsR.string.upload_mic_status_recorded
+                                    else -> FeatureWorldToolsR.string.upload_mic_status_ready
+                                },
+                            )
+                            ThemedButton(
+                                enabled = isRecording || !isEncodingWav,
+                                onClick = {
+                                    if (isRecording) onStopRecording() else onStartRecording()
+                                },
+                                playInteractionSound = false,
+                                stateDescription = recordButtonStateDesc,
+                                modifier = itemModifier
+                                    .defaultMinSize(minHeight = 48.dp)
+                                    .testTag(if (isRecording) "mic_record_stop_btn" else "mic_record_start_btn"),
+                            ) {
+                                Icon(
+                                    when {
+                                        isRecording -> LinkpointIcons.Media.Stop
+                                        recordedPcm == null -> LinkpointIcons.Media.VoiceMic
+                                        else -> LinkpointIcons.Media.VoiceMic
+                                    },
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                                Text(
+                                    stringResource(
+                                        when {
+                                            isRecording -> FeatureWorldToolsR.string.upload_mic_stop
+                                            recordedPcm == null -> FeatureWorldToolsR.string.upload_mic_start
+                                            else -> FeatureWorldToolsR.string.upload_mic_retake
+                                        },
+                                    ),
+                                )
+                            }
 
-            if (hasRecordedClip) {
-                SoundStudioDspChipsRow(
-                    fadeInEnabled = fadeInEnabled,
-                    fadeOutEnabled = fadeOutEnabled,
-                    normalizeEnabled = normalizeEnabled,
-                    enabled = !isEncodingWav,
-                    onToggleFadeIn = onToggleFadeIn,
-                    onToggleFadeOut = onToggleFadeOut,
-                    onToggleNormalize = onToggleNormalize,
-                )
+                            if (hasRecordedClip) {
+                                ThemedButton(
+                                    enabled = !isEncodingWav,
+                                    onClick = {
+                                        if (isPlaying) onStopPlayback() else onStartPlayback(recordedPcm)
+                                    },
+                                    variant = ThemedButtonVariant.OUTLINED,
+                                    playInteractionSound = false,
+                                    modifier = itemModifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("mic_record_play_btn"),
+                                ) {
+                                    Icon(
+                                        if (isPlaying) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                                    Text(
+                                        stringResource(
+                                            if (isPlaying) FeatureWorldToolsR.string.upload_mic_stop_play else FeatureWorldToolsR.string.upload_mic_play,
+                                        ),
+                                    )
+                                }
 
-                if (chunkPlans.size > 1) {
-                    SoundStudioAutoSplitCard(
-                        chunkPlans = chunkPlans,
-                        estimatedFeeLinden = estimatedFeeLinden,
-                        includeLslScript = includeLslScript,
-                        enabled = !isEncodingWav,
-                        onToggleIncludeLsl = onToggleIncludeLsl,
-                        onPreviewLsl = onPreviewLsl,
-                    )
-                }
-            }
+                                ThemedChip(
+                                    onClick = onToggleLoop,
+                                    selected = loopEnabled,
+                                    enabled = !isEncodingWav,
+                                    leadingIcon = {
+                                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    },
+                                    label = {
+                                        Text(stringResource(FeatureWorldToolsR.string.upload_mic_studio_loop))
+                                    },
+                                    modifier = itemModifier
+                                        .defaultMinSize(minHeight = 48.dp)
+                                        .testTag("mic_studio_loop_btn"),
+                                )
+                            }
+                        }
+
+                        if (hasRecordedClip) {
+                            SoundStudioDspChipsRow(
+                                fadeInEnabled = fadeInEnabled,
+                                fadeOutEnabled = fadeOutEnabled,
+                                normalizeEnabled = normalizeEnabled,
+                                enabled = !isEncodingWav,
+                                onToggleFadeIn = onToggleFadeIn,
+                                onToggleFadeOut = onToggleFadeOut,
+                                onToggleNormalize = onToggleNormalize,
+                            )
+
+                            if (chunkPlans.size > 1) {
+                                SoundStudioAutoSplitCard(
+                                    chunkPlans = chunkPlans,
+                                    estimatedFeeLinden = estimatedFeeLinden,
+                                    includeLslScript = includeLslScript,
+                                    enabled = !isEncodingWav,
+                                    onToggleIncludeLsl = onToggleIncludeLsl,
+                                    onPreviewLsl = onPreviewLsl,
+                                )
+                            }
+                        }
+                    }
+                },
+            )
         }
     }
 }

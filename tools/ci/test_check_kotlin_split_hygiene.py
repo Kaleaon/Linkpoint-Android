@@ -36,9 +36,6 @@ def _write_allowlists(repo_root: Path, spacer_allowlist: dict[str, int]) -> Path
         "legacy_literal_content_padding_allowlist": {},
         "legacy_literal_spacer_allowlist": spacer_allowlist,
         "draw_round_rect_non_chamfer_allowlist": {},
-        "legacy_ad_hoc_max_width_breakpoint_allowlist": {},
-        "legacy_fixed_height_container_allowlist": {},
-        "legacy_ungated_multi_button_row_allowlist": {},
         "inline_spacing_override_allowlist": {},
     }
     path.write_text(json.dumps(doc, indent=2) + "\n", encoding="utf-8")

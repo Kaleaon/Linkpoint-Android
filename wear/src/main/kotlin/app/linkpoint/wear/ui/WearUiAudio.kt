@@ -1,6 +1,5 @@
 package app.linkpoint.wear.ui
 
-import android.os.Build
 import android.view.HapticFeedbackConstants
 import android.view.SoundEffectConstants
 import android.view.View
@@ -160,32 +159,16 @@ fun rememberWearUiAudioFeedback(): (WearUiAudioCue) -> Unit = LocalWearUiAudioFe
 @Composable
 fun rememberWearFeedback(): (WearFeedbackCue) -> Unit = LocalWearFeedback.current ?: NoOpWearFeedback
 
-internal fun resolveWearHapticConstant(
-    cue: WearFeedbackCue,
-    sdkInt: Int = Build.VERSION.SDK_INT,
-): Int = when (cue) {
+internal fun resolveWearHapticConstant(cue: WearFeedbackCue): Int = when (cue) {
     WearFeedbackCue.COUNTDOWN_TICK -> HapticFeedbackConstants.CLOCK_TICK
-
-    WearFeedbackCue.SUCCESS ->
-        if (sdkInt >= Build.VERSION_CODES.R) {
-            HapticFeedbackConstants.CONFIRM
-        } else {
-            HapticFeedbackConstants.CONTEXT_CLICK
-        }
-
-    WearFeedbackCue.ERROR ->
-        if (sdkInt >= Build.VERSION_CODES.R) {
-            HapticFeedbackConstants.REJECT
-        } else {
-            HapticFeedbackConstants.LONG_PRESS
-        }
+    WearFeedbackCue.SUCCESS -> HapticFeedbackConstants.CONFIRM
+    WearFeedbackCue.ERROR -> HapticFeedbackConstants.REJECT
 }
 
 internal fun performWearFeedback(
     view: View,
     cue: WearFeedbackCue,
     decision: WearAudioDecision,
-    sdkInt: Int = Build.VERSION.SDK_INT,
 ) {
     if (decision.allowAudio) {
         try {
@@ -195,7 +178,7 @@ internal fun performWearFeedback(
         }
     }
     if (decision.allowHaptics) {
-        val hapticConstant = resolveWearHapticConstant(cue, sdkInt)
+        val hapticConstant = resolveWearHapticConstant(cue)
         try {
             val _ = view.performHapticFeedback(hapticConstant)
         } catch (_: Throwable) {
