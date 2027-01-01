@@ -872,11 +872,11 @@ fun BomWearablesStatusCard(
                 ) {
                     if (isSyncActive) {
                         CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-                        Spacer(Modifier.size(6.dp))
+                        Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(ViewerResourceBridge.stringResByName("settings_outfit_bom_dialogs_rebaking", "Rebaking…")))
                     } else {
                         Icon(LinkpointIcons.Action.AutoFix, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.size(6.dp))
+                        Spacer(Modifier.size(LocalLinkpointDensity.current.compactSpacing))
                         Text(stringResource(ViewerResourceBridge.stringResByName("settings_outfit_bom_dialogs_rebake", "Rebake")))
                     }
                 }

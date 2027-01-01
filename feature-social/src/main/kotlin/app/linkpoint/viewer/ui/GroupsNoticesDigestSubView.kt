@@ -665,7 +665,7 @@ fun GroupsNoticesDigestSubView(
                             Box(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
+                                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
                                     .linkpointPoliteStatus()
                                     .testTag("groups_digest_inline_loading_${item.noticeId}"),
                             ) {
@@ -689,7 +689,7 @@ fun GroupsNoticesDigestSubView(
                                     )
                                 },
                                 modifier = Modifier
-                                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp)
+                                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
                                     .testTag("groups_digest_inline_error_${item.noticeId}"),
                             )
                         }

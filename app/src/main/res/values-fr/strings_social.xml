@@ -5,7 +5,6 @@
     <string name="alt_monitor_status_online">En ligne</string>
     <string name="alt_monitor_status_with_unread">%1$s · %2$s</string>
     <string name="alt_monitor_title">Moniteur d’alts</string>
-    <string name="alt_monitor_topbar_badge">Alts · %1$d</string>
     <string name="alt_monitor_topbar_badge_cd">Ouvrir le moniteur d’alts</string>
     <string name="camera_permission_recovery_ar_inspector_body">L\'autorisation de la caméra est désactivée. Ouvrez les paramètres Android pour autoriser l\'accès à la caméra afin de placer et inspecter des objets en AR.</string>
     <string name="camera_permission_recovery_ar_inspector_title">Accès à la caméra pour l\'inspecteur spatial AR</string>
@@ -650,11 +649,13 @@
     <string name="social_group_notice_meta_from">De %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · De %2$s</string>
     <string name="social_group_tab_bans">Bannissements</string>
+    <string name="social_group_tab_experiences">Expériences</string>
     <string name="social_group_tab_land_and_money">Terrains et argent</string>
     <string name="social_group_tab_members">Membres</string>
     <string name="social_group_tab_notices">Annonces</string>
     <string name="social_group_tab_overview">Aperçu</string>
     <string name="social_group_tab_roles">Rôles</string>
+    <string name="social_group_tab_titles">Titres</string>
     <string name="social_groups_grid_sent_no_groups">La grille n\'a pas (encore) envoyé vos groupes.</string>
     <string name="social_info_attached_badge">Attaché</string>
     <string name="social_info_by_sender">Par %1$s</string>

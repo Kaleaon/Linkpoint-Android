@@ -45,6 +45,8 @@ fun GroupsScreen(
     val chatUnread by host.session.chatUnreadState.collectAsStateWithLifecycle()
     val unreadGroupNotices by host.session.unreadGroupNoticeCounts.collectAsStateWithLifecycle()
     val activeGroupId by host.session.activeGroupId.collectAsStateWithLifecycle()
+    val currentRegion by host.session.region.collectAsStateWithLifecycle()
+    val titleRegionRules by host.groupTitleRegionCoordinator.rules.collectAsStateWithLifecycle()
     val profiles by host.session.groupProfiles.collectAsStateWithLifecycle()
     val titlesMap by host.session.groupTitles.collectAsStateWithLifecycle()
     val rolesMap by host.session.groupRoles.collectAsStateWithLifecycle()
@@ -218,7 +220,24 @@ fun GroupsScreen(
             } else {
                 val current = selectedGroup?.let { sel -> groups.firstOrNull { it.id == sel.id } }
 
-                if (activeSubView == "roles") {
+                if (activeSubView == "titles") {
+                    GroupsTitlesSubView(
+                        host = host,
+                        groups = groups,
+                        activeGroupId = activeGroupId,
+                        profiles = profiles,
+                        titlesMap = titlesMap,
+                        currentRegionName = currentRegion?.name,
+                        rules = titleRegionRules,
+                        isConnected = isConnected,
+                        titleUpdateFailedMsg = titleUpdateFailedMsg,
+                        runGroupInlineSessionAction = ::runGroupInlineSessionAction,
+                        onSetAutoSwitchEnabled = host.groupTitleRegionCoordinator::setAutoSwitchEnabled,
+                        onAssignRegion = host.groupTitleRegionCoordinator::assignRegion,
+                        onClearRegion = host.groupTitleRegionCoordinator::clearRegion,
+                        onToggleDefault = host.groupTitleRegionCoordinator::toggleDefaultAssignment,
+                    )
+                } else if (activeSubView == "roles") {
                     GroupsRolesSubView(
                         host = host,
                         groups = groups,
@@ -302,6 +321,9 @@ fun GroupsScreen(
                         onOpenGroupRoles = { group ->
                             rolesGroupId = group.id
                             host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "roles")
+                        },
+                        onSwitchTitle = {
+                            host.subViews.select(ScreenSubViewRegistry.SCREEN_GROUPS, "titles")
                         },
                         digestTotalCount = mergedDigestNotices.size,
                         digestUnreadCount = mergedDigestNotices.count { !it.isRead },

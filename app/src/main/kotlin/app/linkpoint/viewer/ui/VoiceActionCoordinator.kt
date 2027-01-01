@@ -870,7 +870,7 @@ internal fun VoiceLiveCaptionOverlayContent(
                 .fillMaxWidth()
                 .padding(
                     horizontal = LocalLinkpointDensity.current.listSpacing * clampedScale,
-                    vertical = 6.dp * clampedScale,
+                    vertical = LocalLinkpointDensity.current.compactSpacing * clampedScale,
                 ),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing * clampedScale / 4),
         ) {

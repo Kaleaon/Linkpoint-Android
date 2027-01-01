@@ -1989,6 +1989,8 @@
     <string name="world_map_copied_slurl">SLurl скопирован: %1$s</string>
     <string name="world_map_destination_invalid">Введите допустимое имя региона, Регион/x/y/z или SLurl</string>
     <string name="world_map_destination_label">Пункт назначения: %1$s</string>
+    <string name="world_map_double_tap_teleport_summary">Мгновенно телепортироваться при двойном касании региона в сети</string>
+    <string name="world_map_double_tap_teleport_title">Двойное касание карты мира для телепортации</string>
     <string name="world_map_enter_valid_destination">Введите корректное имя региона, Region/x/y/z или SLurl</string>
     <string name="world_map_find">Найти</string>
     <string name="world_map_friend_dismiss">Закрыть</string>

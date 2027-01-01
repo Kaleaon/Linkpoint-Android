@@ -1125,6 +1125,7 @@ private fun OfflineBuildStudioSubTabBar(
                 BuildStudioTab.TEXTURE -> viewerStringResource("world_build_studio_tab_texture", "Texture")
                 BuildStudioTab.CONTENTS -> viewerStringResource("world_build_studio_tab_contents", "Contents")
                 BuildStudioTab.FEATURES -> stringResource(BuildStudioR.string.world_build_studio_tab_features)
+                BuildStudioTab.PARTICLES -> stringResource(BuildStudioR.string.world_build_studio_tab_particles)
                 BuildStudioTab.ALIGN -> stringResource(BuildStudioR.string.world_build_studio_tab_align)
                 BuildStudioTab.ARRAY -> stringResource(BuildStudioR.string.world_build_studio_tab_array)
             }
@@ -1421,6 +1422,25 @@ private fun OfflineBuildStudioActiveTabSection(
                         selectedPrim.localId,
                         state.selectedFaceIndex,
                         OfflineAssetPickerSlot.LIGHT_PROJECTOR,
+                    )
+                },
+                onStatus = setStatus,
+            )
+        }
+
+        BuildStudioTab.PARTICLES -> if (selectedPrim != null) {
+            BuildStudioParticlesTab(
+                backend = backend,
+                selectedObject = selectedPrim,
+                inspectInfo = state.inspectInfoFor(selectedPrim.localId),
+                assetDisplayNames = assetDisplayNames,
+                onOpenAssetPicker = { assetType, title, _ ->
+                    onOpenAssetPicker(
+                        assetType,
+                        title,
+                        selectedPrim.localId,
+                        state.selectedFaceIndex,
+                        OfflineAssetPickerSlot.PARTICLE_TEXTURE,
                     )
                 },
                 onStatus = setStatus,

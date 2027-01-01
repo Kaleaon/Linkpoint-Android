@@ -21,6 +21,7 @@ import app.linkpoint.viewer.data.GroupSilenceDuration
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
@@ -86,7 +87,7 @@ fun GroupChatSilencePreferenceRow(
                     shape = LocalLinkpointLook.current.tileShape,
                 ) { menuExpanded = true }
                 .semantics(mergeDescendants = true) { contentDescription = "$rowCd, $statusText" }
-                .padding(vertical = 6.dp)
+                .padding(vertical = LocalLinkpointDensity.current.compactSpacing)
                 .testTag("group_pref_mute_selector"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.sectionSpacing),

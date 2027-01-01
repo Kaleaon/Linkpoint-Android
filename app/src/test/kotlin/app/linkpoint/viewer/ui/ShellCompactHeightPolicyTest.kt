@@ -898,4 +898,107 @@ class ShellCompactHeightPolicyTest {
             )
         }
     }
+
+    @Test
+    fun resolveEffectiveShellCompactHeightPolicy_promotesFloatingBookCompactRailAndPreservesStandardShells() {
+        val bookPosture = WindowPostureState(
+            kind = DevicePostureKind.BOOK,
+            hingeBoundsPx = HingeBoundsPx(left = 376, top = 0, right = 384, bottom = 460),
+            isSeparating = true,
+        )
+        val narrowCompactBookPolicy = resolveShellCompactHeightPolicy(
+            isWide = false,
+            isCompactHeight = true,
+            windowWidthDp = 760.dp,
+            posture = bookPosture,
+        )
+        assertFalse(narrowCompactBookPolicy.useStartRail)
+        assertFalse(narrowCompactBookPolicy.hideBottomBar)
+        assertTrue(narrowCompactBookPolicy.collapseHeaderToSingleLine)
+        assertFalse(narrowCompactBookPolicy.mergeHeaderIntoRail)
+
+        val promotedChromes = setOf(NavChrome.LIQUID_GLASS, NavChrome.ORBITAL_HUD)
+        for (chrome in promotedChromes) {
+            val effective = resolveEffectiveShellCompactHeightPolicy(
+                effectiveNavChrome = chrome,
+                keypadActive = false,
+                hasBookLeadingPane = true,
+                isCompactHeight = true,
+                compactPolicy = narrowCompactBookPolicy,
+            )
+            assertTrue("Expected $chrome to promote useStartRail", effective.useStartRail)
+            assertTrue("Expected $chrome to promote hideBottomBar", effective.hideBottomBar)
+            assertTrue("Expected $chrome to keep isCompactHeight", effective.isCompactHeight)
+            assertTrue("Expected $chrome to keep collapseHeaderToSingleLine", effective.collapseHeaderToSingleLine)
+            assertFalse("Expected $chrome to keep mergeHeaderIntoRail = false", effective.mergeHeaderIntoRail)
+        }
+
+        // All other 15 navigation shells keep their compact-height book policy unchanged.
+        for (chrome in NavChrome.entries.filterNot { it in promotedChromes }) {
+            val effective = resolveEffectiveShellCompactHeightPolicy(
+                effectiveNavChrome = chrome,
+                keypadActive = false,
+                hasBookLeadingPane = true,
+                isCompactHeight = true,
+                compactPolicy = narrowCompactBookPolicy,
+            )
+            assertEquals("Expected $chrome to preserve compactPolicy unchanged", narrowCompactBookPolicy, effective)
+        }
+
+        // Keypad mode, flat/tabletop (no book leading pane), non-compact height, and wide book keep compactPolicy unchanged.
+        val wideCompactBookPolicy = resolveShellCompactHeightPolicy(
+            isWide = true,
+            isCompactHeight = true,
+            windowWidthDp = 960.dp,
+            posture = bookPosture,
+        )
+        val nonCompactBookPolicy = resolveShellCompactHeightPolicy(
+            isWide = false,
+            isCompactHeight = false,
+            windowWidthDp = 760.dp,
+            posture = bookPosture,
+        )
+        for (chrome in promotedChromes) {
+            assertEquals(
+                narrowCompactBookPolicy,
+                resolveEffectiveShellCompactHeightPolicy(
+                    effectiveNavChrome = chrome,
+                    keypadActive = true,
+                    hasBookLeadingPane = true,
+                    isCompactHeight = true,
+                    compactPolicy = narrowCompactBookPolicy,
+                ),
+            )
+            assertEquals(
+                narrowCompactBookPolicy,
+                resolveEffectiveShellCompactHeightPolicy(
+                    effectiveNavChrome = chrome,
+                    keypadActive = false,
+                    hasBookLeadingPane = false,
+                    isCompactHeight = true,
+                    compactPolicy = narrowCompactBookPolicy,
+                ),
+            )
+            assertEquals(
+                nonCompactBookPolicy,
+                resolveEffectiveShellCompactHeightPolicy(
+                    effectiveNavChrome = chrome,
+                    keypadActive = false,
+                    hasBookLeadingPane = true,
+                    isCompactHeight = false,
+                    compactPolicy = nonCompactBookPolicy,
+                ),
+            )
+            assertEquals(
+                wideCompactBookPolicy,
+                resolveEffectiveShellCompactHeightPolicy(
+                    effectiveNavChrome = chrome,
+                    keypadActive = false,
+                    hasBookLeadingPane = true,
+                    isCompactHeight = true,
+                    compactPolicy = wideCompactBookPolicy,
+                ),
+            )
+        }
+    }
 }

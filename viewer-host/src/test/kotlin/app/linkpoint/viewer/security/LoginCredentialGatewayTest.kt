@@ -105,7 +105,7 @@ class LoginCredentialGatewayTest {
             LoginCredentialPolicy.mapGetCredentialException(GetCredentialUnsupportedException("no gms")),
         )
         assertEquals(
-            CredentialGetResult.Failed("transient"),
+            CredentialGetResult.Failed(CredentialFailureReason.PROVIDER_ERROR),
             LoginCredentialPolicy.mapGetCredentialException(GetCredentialUnknownException("transient")),
         )
 
@@ -122,7 +122,7 @@ class LoginCredentialGatewayTest {
             LoginCredentialPolicy.mapCreateCredentialException(CreateCredentialNoCreateOptionException("no provider")),
         )
         assertEquals(
-            CredentialSaveResult.Failed("error"),
+            CredentialSaveResult.Failed(CredentialFailureReason.PROVIDER_ERROR),
             LoginCredentialPolicy.mapCreateCredentialException(CreateCredentialUnknownException("error")),
         )
     }

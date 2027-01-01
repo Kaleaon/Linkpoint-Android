@@ -22,6 +22,7 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -75,70 +76,79 @@ fun TimelapseDimScreenOverlay(
             .testTag("timelapse_dim_screen_overlay"),
         contentAlignment = Alignment.Center,
     ) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
-            shape = look.cardShape,
-            containerColor = cs.surfaceContainerLowest,
-            modifier = Modifier.padding(density.sectionSpacing),
+        HingeSafeOverlayFrame(
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.BOTTOM,
+            paneContentAlignment = Alignment.Center,
+            paneTestTag = "timelapse_dim_screen_hinge_pane",
+            modifier = Modifier.fillMaxSize(),
         ) {
-            val contentCs = MaterialTheme.colorScheme
-            Column(
-                modifier = Modifier.padding(density.sectionSpacing),
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
+            ThemedSurface(
+                role = ThemedSurfaceRole.CARD,
+                shape = look.cardShape,
+                containerColor = cs.surfaceContainerLowest,
+                modifier = Modifier
+                    .padding(density.sectionSpacing)
+                    .testTag("timelapse_dim_overlay_card"),
             ) {
-                Text(
-                    text = titleText,
-                    style = MaterialTheme.typography.titleMedium,
-                    color = contentCs.onSurface,
-                    modifier = Modifier.testTag("timelapse_dim_overlay_title"),
-                )
-                Text(
-                    text = stringResource(R.string.phototools_timelapse_dim_overlay_elapsed, elapsedLabel),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = contentCs.onSurfaceVariant,
-                    modifier = Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("timelapse_dim_overlay_elapsed"),
-                )
-                Text(
-                    text = framesText,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = contentCs.onSurfaceVariant,
-                    modifier = Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("timelapse_dim_overlay_frames"),
-                )
-                Text(
-                    text = stringResource(R.string.phototools_timelapse_dim_overlay_output, outputLabel),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = contentCs.primary,
-                    modifier = Modifier
-                        .linkpointPoliteStatus()
-                        .testTag("timelapse_dim_overlay_output_duration"),
-                )
-                ThemedFlowActionRow(
-                    horizontalSpacing = 8.dp,
-                    verticalSpacing = 8.dp,
+                val contentCs = MaterialTheme.colorScheme
+                Column(
+                    modifier = Modifier.padding(density.sectionSpacing),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(density.itemSpacing),
                 ) {
-                    ThemedChip(
-                        label = stringResource(R.string.phototools_timelapse_dim_overlay_wake),
-                        icon = LinkpointIcons.Action.VisibilityOn,
-                        onClick = onWakeScreen,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("timelapse_dim_overlay_wake"),
+                    Text(
+                        text = titleText,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = contentCs.onSurface,
+                        modifier = Modifier.testTag("timelapse_dim_overlay_title"),
                     )
-                    ThemedChip(
-                        label = stringResource(R.string.phototools_timelapse_dim_overlay_stop),
-                        icon = LinkpointIcons.Media.Stop,
-                        checked = true,
-                        accent = contentCs.error,
-                        onClick = onStopCapture,
+                    Text(
+                        text = stringResource(R.string.phototools_timelapse_dim_overlay_elapsed, elapsedLabel),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = contentCs.onSurfaceVariant,
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("timelapse_dim_overlay_stop"),
+                            .linkpointPoliteStatus()
+                            .testTag("timelapse_dim_overlay_elapsed"),
                     )
+                    Text(
+                        text = framesText,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = contentCs.onSurfaceVariant,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("timelapse_dim_overlay_frames"),
+                    )
+                    Text(
+                        text = stringResource(R.string.phototools_timelapse_dim_overlay_output, outputLabel),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = contentCs.primary,
+                        modifier = Modifier
+                            .linkpointPoliteStatus()
+                            .testTag("timelapse_dim_overlay_output_duration"),
+                    )
+                    ThemedFlowActionRow(
+                        horizontalSpacing = 8.dp,
+                        verticalSpacing = 8.dp,
+                    ) {
+                        ThemedChip(
+                            label = stringResource(R.string.phototools_timelapse_dim_overlay_wake),
+                            icon = LinkpointIcons.Action.VisibilityOn,
+                            onClick = onWakeScreen,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("timelapse_dim_overlay_wake"),
+                        )
+                        ThemedChip(
+                            label = stringResource(R.string.phototools_timelapse_dim_overlay_stop),
+                            icon = LinkpointIcons.Media.Stop,
+                            checked = true,
+                            accent = contentCs.error,
+                            onClick = onStopCapture,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("timelapse_dim_overlay_stop"),
+                        )
+                    }
                 }
             }
         }
