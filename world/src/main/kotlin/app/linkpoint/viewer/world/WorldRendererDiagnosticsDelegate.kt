@@ -827,8 +827,13 @@ internal class WorldRendererDiagnosticsDelegate(
     }
 
     fun collectActiveTextureIds(): Set<UUID> {
+        val active = HashSet<UUID>(host.drawn.size * 2)
+        collectActiveTextureIdsInto(active)
+        return active
+    }
+
+    fun collectActiveTextureIdsInto(active: MutableSet<UUID>) {
         with(host) {
-            val active = HashSet<UUID>(drawn.size * 2)
             for (d in drawn.values) {
                 for (id in d.applied) if (id != null) active += id
                 for (id in d.appliedNormal) if (id != null) active += id
@@ -863,7 +868,6 @@ internal class WorldRendererDiagnosticsDelegate(
             for (i in activeBoundProjectors.indices) {
                 active += activeBoundProjectors[i].texture
             }
-            return active
         }
     }
 

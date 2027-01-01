@@ -234,6 +234,7 @@ internal fun GlesWorldRenderer.ensureGlInitialized() {
             it.initGpuResources()
         }
     texCache.collectActiveTextureIds = ::collectActiveTextureIds
+    texCache.collectActiveTextureIdsInto = ::collectActiveTextureIdsInto
     texCache.onAssetTextureUploaded = pendingTextureIndex::recordUploadedTexture
     texCache.onBeforeDestroyTexture = { textureId, oldGlId, replacementGlId ->
         textureDestroyEpoch++
@@ -432,6 +433,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     parcelHighlightOverlayRenderer.resetAfterContextLoss()
     renderMetadataOverlayRenderer.resetAfterContextLoss()
     textures?.collectActiveTextureIds = null
+    textures?.collectActiveTextureIdsInto = null
     textures?.onBeforeDestroyTexture = null
     textures?.onAssetTextureUploaded = null
     legacyBumpCache.onBeforeDestroyTexture = null
@@ -1664,6 +1666,11 @@ internal fun GlesWorldRenderer.collectActiveMeshBuffers(): Set<GlesMeshBuffer> {
 
 internal fun GlesWorldRenderer.collectActiveTextureIds(): Set<UUID> {
     val active = HashSet<UUID>(drawn.size * 2)
+    collectActiveTextureIdsInto(active)
+    return active
+}
+
+internal fun GlesWorldRenderer.collectActiveTextureIdsInto(active: MutableSet<UUID>) {
     for (d in drawn.values) {
         for (id in d.appliedTextureIds) if (id != null) active += id
         for (id in d.appliedNormalIds) if (id != null) active += id
@@ -1694,7 +1701,6 @@ internal fun GlesWorldRenderer.collectActiveTextureIds(): Set<UUID> {
         active += particleBatches.textureIdAt(i)
     }
     collectActiveGlesProjectorTextures(activeProjectors, active)
-    return active
 }
 
 internal fun GlesWorldRenderer.touchIfUnbound(
@@ -1831,6 +1837,7 @@ internal fun GlesWorldRenderer.destroyImpl() {
         lastMonoRenderHeight = 0
         lastMonoLinearSceneOutput = false
         textures?.collectActiveTextureIds = null
+        textures?.collectActiveTextureIdsInto = null
         textures?.onBeforeDestroyTexture = null
         textures?.onAssetTextureUploaded = null
         legacyBumpCache.onBeforeDestroyTexture = null

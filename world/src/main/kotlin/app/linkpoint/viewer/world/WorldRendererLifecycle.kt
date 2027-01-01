@@ -314,6 +314,7 @@ internal fun WorldRenderer.initializeWorldRenderer() {
         .build(engine, sunEntity)
     scene.addEntity(sunEntity)
     gpuTextures.collectActiveTextureIds = ::collectActiveTextureIds
+    gpuTextures.collectActiveTextureIdsInto = ::collectActiveTextureIdsInto
     gpuTextures.onBeforeDestroyTexture = { textureId, oldTexture, replacement, replacementRequiresShaderSrgbDecode, replacementIsRg8 ->
         materials.onBeforeDestroyTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode, replacementIsRg8)
         environmentRenderer.onBeforeDestroyTexture(oldTexture, replacement, replacementRequiresShaderSrgbDecode)

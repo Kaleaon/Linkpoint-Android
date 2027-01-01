@@ -372,6 +372,16 @@ class GpuTextures(
             coordinator.collectActiveTextureIds = value
         }
 
+    /**
+     * Allocation-free scratch-set collector of texture UUIDs currently bound to active scene
+     * surfaces. Takes precedence over [collectActiveTextureIds] when non-null.
+     */
+    var collectActiveTextureIdsInto: ((MutableSet<UUID>) -> Unit)?
+        get() = coordinator.collectActiveTextureIdsInto
+        set(value) {
+            coordinator.collectActiveTextureIdsInto = value
+        }
+
     /** Exact GPU bytes currently held (sum of the uploaded mip chains). */
     val textureBytesUsed: Long get() = coordinator.textureBytesUsed
 

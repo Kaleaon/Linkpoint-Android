@@ -663,6 +663,8 @@ internal fun WorldRenderer.evictInactiveCachesOnRegionChange() = diagnosticsDele
 
 internal fun WorldRenderer.collectActiveTextureIds(): Set<UUID> = diagnosticsDelegate.collectActiveTextureIds()
 
+internal fun WorldRenderer.collectActiveTextureIdsInto(active: MutableSet<UUID>) = diagnosticsDelegate.collectActiveTextureIdsInto(active)
+
 internal fun WorldRenderer.reclaimRetiredGeometry() = diagnosticsDelegate.reclaimRetiredGeometry()
 
 internal fun WorldRenderer.reclaimUnusedRetiredMaterials() = diagnosticsDelegate.reclaimUnusedRetiredMaterials()
