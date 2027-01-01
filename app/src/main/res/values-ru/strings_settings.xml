@@ -1384,6 +1384,7 @@
         <item quantity="other">Пресетов: %1$d</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">Хорошо читаемые светлые темы: бумага, аэро, гражданская и ледниковая</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">Современные тёмные темы: стекло, Metro и выразительные</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">3D-звуки объектов и окружения</string>
     <string name="settings_sound_parcel_media">Аудио и видео медиа участка</string>

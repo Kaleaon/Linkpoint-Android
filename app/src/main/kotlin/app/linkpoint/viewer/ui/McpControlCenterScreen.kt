@@ -559,6 +559,7 @@ private fun McpServerEndpointCard(
                     contentColor = contentCs.opaqueContainerColors(ContainerTone.TERTIARY).content,
                     shape = look.cardShape,
                     useDefaultBorder = false,
+                    allowBorderlessInBrutalist = false,
                     modifier = Modifier.fillMaxWidth(),
                 ) {
                     Text(
@@ -1380,6 +1381,7 @@ private fun AppFunctionsControlCard(
                         },
                         shape = look.cardShape,
                         useDefaultBorder = false,
+                        allowBorderlessInBrutalist = false,
                     ) {
                         Text(
                             text = pluralStringResource(
@@ -1748,6 +1750,7 @@ private fun McpCodeBlockSurface(
         containerColor = MaterialTheme.colorScheme.surfaceContainerHighest,
         shape = LocalLinkpointLook.current.inputShape,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         modifier = modifier.fillMaxWidth(),
         content = content,
     )
