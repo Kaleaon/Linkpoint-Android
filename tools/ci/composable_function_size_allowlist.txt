@@ -53,7 +53,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt::PoserDrawer 841
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt::ProfileExtrasDialog 535
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt::ProfileScreen 711
 app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt::QuickPrefsDrawer 783
-app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt::Main 804
+app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt::Main 801
 app/src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt::HeaderActionIcons 884
 app/src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt::OrbitalHudShell 696
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt::SharedMediaSheet 879
