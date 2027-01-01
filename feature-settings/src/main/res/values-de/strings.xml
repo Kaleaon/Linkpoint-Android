@@ -19,12 +19,17 @@
     <string name="avatar_render_settings_updated_today">Heute aktualisiert</string>
     <string name="avatar_render_settings_updated_yesterday">Gestern aktualisiert</string>
     <string name="custom_grid_edit_subtitle">Verbindungsdetails aktualisieren oder /get_grid_info neu laden, ohne gespeicherte Konten zu verlieren.</string>
+    <string name="custom_grid_fetch_info">Grid-Info abrufen</string>
+    <string name="custom_grid_info_economy_label">Wirtschaft:</string>
     <string name="custom_grid_info_help_label">Hilfe:</string>
+    <string name="custom_grid_info_nick_label">Kurzname:</string>
     <string name="custom_grid_info_password_label">Passwort:</string>
     <string name="custom_grid_info_register_label">Registrierung:</string>
     <string name="custom_grid_info_splash_label">Startseite:</string>
+    <string name="custom_grid_label_helper">Wird automatisch aus /get_grid_info ausgefüllt oder nutzt leer den Hostnamen.</string>
     <string name="custom_grid_nearby_heading">Grids in der Nähe</string>
     <string name="custom_grid_nearby_item_cd">Nahes Grid %1$s unter %2$s auswählen</string>
+    <string name="custom_grid_probe_success">Grid-Info über /get_grid_info überprüft.</string>
     <string name="custom_grid_refresh_failed_error">/get_grid_info für dieses Grid konnte nicht erreicht werden.</string>
     <string name="custom_grid_refresh_info">Grid-Info aktualisieren</string>
     <string name="custom_grid_refresh_success">Grid-Info aktualisiert.</string>

@@ -391,6 +391,7 @@ fun ThemedInlineStatusBanner(
     markTitleAsHeading: Boolean = false,
     messageMaxLines: Int = Int.MAX_VALUE,
     titleModifier: Modifier = Modifier,
+    messageModifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -490,6 +491,7 @@ fun ThemedInlineStatusBanner(
                                 color = foreground.contentColor,
                                 maxLines = messageMaxLines,
                                 overflow = messageOverflow,
+                                modifier = messageModifier,
                             )
                         }
                     } else {
@@ -499,7 +501,7 @@ fun ThemedInlineStatusBanner(
                             color = foreground.contentColor,
                             maxLines = messageMaxLines,
                             overflow = messageOverflow,
-                            modifier = Modifier.weight(1f),
+                            modifier = Modifier.weight(1f).then(messageModifier),
                         )
                     }
                     trailingAction?.invoke()
