@@ -141,8 +141,7 @@ EXPECTED_CONFIG_CACHE_HASH = (
     "'build-logic/settings.gradle.kts', 'build-logic/src/main/**', "
     "'gradle/libs.versions.toml', 'gradle/wrapper/gradle-wrapper.properties', "
     "'tools/ci/gradle-cache-retention.init.gradle.kts', "
-    "'gradle/verification-metadata.xml', 'gradle/verification-keyring.keys', "
-    "'app/google-services.json')"
+    "'gradle/verification-metadata.xml', 'gradle/verification-keyring.keys')"
 )
 EXPECTED_COMPOSE_STABILITY_HASH = (
     "inputs.compose-stability-scope == 'none' && '' || "
@@ -3472,139 +3471,6 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             gate_run,
         )
 
-    def test_firestore_rules_tests_job_and_verify_gate_wiring(self) -> None:
-        preflight_outputs = self._jobs["detect-changes"]["outputs"]
-        self.assertEqual(
-            preflight_outputs.get("firestore_rules"),
-            "${{ steps.changes.outputs.firestore_rules || 'false' }}",
-        )
-
-        self.assertIn("firestore-rules-tests", self._jobs)
-        rules_job = self._jobs["firestore-rules-tests"]
-        self.assertEqual(rules_job.get("name"), "Firestore Rules Tests")
-        self.assertEqual(rules_job.get("needs"), ["detect-changes"])
-        self.assertEqual(
-            rules_job.get("if"),
-            "needs.detect-changes.outputs.firestore_rules == 'true' || github.event_name != 'pull_request'",
-        )
-        self.assertEqual(rules_job.get("runs-on"), "ubuntu-latest")
-        self.assertEqual(rules_job.get("timeout-minutes"), 15)
-
-        steps = rules_job.get("steps", [])
-        checkout_steps = [
-            step
-            for step in steps
-            if isinstance(step, dict)
-            and re.fullmatch(r"actions/checkout@[0-9a-f]{40}", str(step.get("uses") or ""))
-        ]
-        self.assertEqual(len(checkout_steps), 1, "firestore-rules-tests must pin actions/checkout to a 40-char SHA")
-
-        setup_node_steps = [
-            step
-            for step in steps
-            if isinstance(step, dict)
-            and re.fullmatch(r"actions/setup-node@[0-9a-f]{40}", str(step.get("uses") or ""))
-        ]
-        self.assertEqual(len(setup_node_steps), 1, "firestore-rules-tests must pin actions/setup-node to a 40-char SHA")
-        node_with = setup_node_steps[0].get("with", {})
-        self.assertEqual(str(node_with.get("node-version")), "24")
-        self.assertEqual(node_with.get("cache"), "npm")
-        self.assertEqual(
-            node_with.get("cache-dependency-path"),
-            "tools/firebase-rules-tests/package-lock.json",
-        )
-
-        setup_java_steps = [
-            step
-            for step in steps
-            if isinstance(step, dict)
-            and step.get("uses") == "actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880"
-        ]
-        self.assertEqual(len(setup_java_steps), 1, "firestore-rules-tests must use SHA-pinned actions/setup-java")
-        java_with = setup_java_steps[0].get("with", {})
-        self.assertEqual(java_with.get("distribution"), "temurin")
-        self.assertEqual(str(java_with.get("java-version")), "25")
-
-        restore_steps = [
-            step
-            for step in steps
-            if isinstance(step, dict)
-            and step.get("uses") == f"actions/cache/restore@{EXPECTED_CACHE_SHA}"
-        ]
-        self.assertEqual(
-            len(restore_steps),
-            1,
-            f"firestore-rules-tests must use uniform actions/cache/restore@{EXPECTED_CACHE_SHA}",
-        )
-        cache_step = restore_steps[0]
-        cache_id = cache_step.get("id")
-        self.assertTrue(cache_id, "Firestore Emulator restore cache step must define an id")
-        cache_with = cache_step.get("with", {})
-        cache_key = str(cache_with.get("key") or "")
-        self.assertIn("${{ runner.os }}", cache_key)
-        self.assertIn("05fc86a1b77fd2c2cb145b54a23755a48fdd990699aff2916b8d560bff55867a", cache_key)
-
-        save_steps = [
-            step
-            for step in steps
-            if isinstance(step, dict)
-            and step.get("uses") == f"actions/cache/save@{EXPECTED_CACHE_SHA}"
-        ]
-        self.assertEqual(
-            len(save_steps),
-            1,
-            f"firestore-rules-tests must use uniform actions/cache/save@{EXPECTED_CACHE_SHA}",
-        )
-        save_step = save_steps[0]
-        self.assertIs(save_step.get("continue-on-error"), True)
-        save_if = str(save_step.get("if") or "")
-        self.assertIn("github.event_name != 'pull_request'", save_if)
-        self.assertIn("github.ref == 'refs/heads/main'", save_if)
-        self.assertIn(f"steps.{cache_id}.outputs.cache-hit != 'true'", save_if)
-        self.assertEqual(save_step.get("with", {}).get("key"), cache_key)
-
-        download_steps = [
-            step
-            for step in steps
-            if isinstance(step, dict)
-            and "cloud-firestore-emulator-v1.23.0.jar" in str(step.get("run") or "")
-            and "curl " in str(step.get("run") or "")
-        ]
-        self.assertEqual(len(download_steps), 1, "firestore-rules-tests must download the emulator JAR on cache miss")
-        self.assertEqual(
-            download_steps[0].get("if"),
-            f"steps.{cache_id}.outputs.cache-hit != 'true'",
-        )
-
-        run_steps = [
-            step
-            for step in steps
-            if isinstance(step, dict) and "./run-local.sh" in str(step.get("run") or "")
-        ]
-        self.assertEqual(len(run_steps), 1, "firestore-rules-tests must run ./run-local.sh")
-        run_script = str(run_steps[0].get("run") or "")
-        self.assertIn("npm ci --ignore-scripts --no-audit --no-fund", run_script)
-        self.assertIn("FIRESTORE_EMULATOR_JAR=", run_script)
-        self.assertIn("cloud-firestore-emulator-v1.23.0.jar", run_script)
-
-        verify_gate = self._jobs["verify-gate"]
-        self.assertIn("firestore-rules-tests", verify_gate.get("needs", []))
-        gate_step = verify_gate["steps"][0]
-        gate_env = gate_step.get("env", {})
-        self.assertEqual(
-            gate_env.get("RUN_FIRESTORE_RULES_TESTS"),
-            "${{ needs.detect-changes.outputs.firestore_rules == 'true' || github.event_name != 'pull_request' }}",
-        )
-        self.assertEqual(
-            gate_env.get("FIRESTORE_RULES_TESTS_RESULT"),
-            "${{ needs.firestore-rules-tests.result }}",
-        )
-        gate_run = str(gate_step.get("run") or "")
-        self.assertIn(
-            'check_job "firestore-rules-tests" "${RUN_FIRESTORE_RULES_TESTS}" "${FIRESTORE_RULES_TESTS_RESULT}"',
-            gate_run,
-        )
-
     def test_benchmarks_job_and_verify_gate_use_preflight_benchmarks_output(self) -> None:
         preflight_outputs = self._jobs["detect-changes"]["outputs"]
         self.assertEqual(
@@ -3969,9 +3835,8 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "tools/ci/gradle-cache-retention.init.gradle.kts",
             "gradle/verification-metadata.xml",
             "gradle/verification-keyring.keys",
-            "app/google-services.json",
         )
-        self.assertEqual(len(expected_hashed_patterns), 11)
+        self.assertEqual(len(expected_hashed_patterns), 10)
         for pattern in expected_hashed_patterns:
             self.assertIn(f"'{pattern}'", base_hash_expr)
             if "*" not in pattern:

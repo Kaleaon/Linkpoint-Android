@@ -488,7 +488,7 @@ fun SoundExplorerSection(
                                 .defaultMinSize(minHeight = 48.dp)
                                 .themedAudioClickable(
                                     role = Role.Button,
-                                    shape = MaterialTheme.shapes.small,
+                                    shape = LocalLinkpointLook.current.tileShape,
                                     onClickLabel = if (isExpanded) collapseDetailsLabel else expandDetailsLabel,
                                     sound = UiInteractionSound.SELECTION_TICK,
                                 ) {

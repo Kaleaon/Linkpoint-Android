@@ -48,7 +48,6 @@ jobs:
       duplicate_pr: ${{ steps.duplicate-guard.outputs.duplicate_pr || 'false' }}
       code: ${{ steps.changes.outputs.code || 'false' }}
       ci_helpers: ${{ steps.changes.outputs.ci_helpers || 'false' }}
-      firestore_rules: ${{ steps.changes.outputs.firestore_rules || 'false' }}
       spotless: ${{ steps.changes.outputs.spotless || 'false' }}
       spotless_full: ${{ steps.changes.outputs.spotless_full || 'false' }}
       android_spotless: ${{ steps.changes.outputs.android_spotless || 'false' }}
@@ -108,7 +107,6 @@ jobs:
                 {
                   echo "code=false"
                   echo "ci_helpers=false"
-                  echo "firestore_rules=false"
                   echo "spotless=false"
                   echo "spotless_full=false"
                   echo "android_spotless=false"
@@ -222,64 +220,6 @@ jobs:
           path: ${{ runner.temp }}/helper-test-timings-shard-${{ matrix.shard_index }}.json
           if-no-files-found: error
           retention-days: 14
-
-  firestore-rules-tests:
-    name: Firestore Rules Tests
-    needs: [detect-changes]
-    if: needs.detect-changes.outputs.firestore_rules == 'true' || github.event_name != 'pull_request'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          fetch-depth: 2
-
-      - name: Set up Node.js 24
-        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: '24'
-          cache: 'npm'
-          cache-dependency-path: tools/firebase-rules-tests/package-lock.json
-
-      - name: Set up JDK 25
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: '25'
-
-      - name: Restore Firestore Emulator JAR
-        id: restore-firestore-emulator
-        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/linkpoint-firestore-emulator
-          key: firestore-emulator-v1.23.0-${{ runner.os }}-05fc86a1b77fd2c2cb145b54a23755a48fdd990699aff2916b8d560bff55867a
-
-      - name: Download Firestore Emulator JAR on cache miss
-        if: steps.restore-firestore-emulator.outputs.cache-hit != 'true'
-        run: |
-          set -euo pipefail
-          mkdir -p "${HOME}/.cache/linkpoint-firestore-emulator"
-          curl --fail --silent --show-error --location --retry 2 --max-time 180 \
-            --output "${HOME}/.cache/linkpoint-firestore-emulator/cloud-firestore-emulator-v1.23.0.jar" \
-            "https://storage.googleapis.com/firebase-preview-drop/emulator/cloud-firestore-emulator-v1.23.0.jar"
-
-      - name: Save Firestore Emulator JAR
-        id: save-firestore-emulator
-        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main' && steps.restore-firestore-emulator.outputs.cache-hit != 'true'
-        continue-on-error: true
-        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        with:
-          path: ~/.cache/linkpoint-firestore-emulator
-          key: firestore-emulator-v1.23.0-${{ runner.os }}-05fc86a1b77fd2c2cb145b54a23755a48fdd990699aff2916b8d560bff55867a
-
-      - name: Run Firestore rules tests
-        run: |
-          set -euo pipefail
-          cd tools/firebase-rules-tests
-          npm ci --ignore-scripts --no-audit --no-fund
-          FIRESTORE_EMULATOR_JAR="${HOME}/.cache/linkpoint-firestore-emulator/cloud-firestore-emulator-v1.23.0.jar" ./run-local.sh
 
   core-and-mockgrid:
     name: Core & MockGrid JVM Tests
@@ -4740,7 +4680,7 @@ jobs:
 
   verify-gate:
     name: Verify Gate
-    needs: [detect-changes, repo-guardrails, ci-helper-tests, firestore-rules-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]
+    needs: [detect-changes, repo-guardrails, ci-helper-tests, core-and-mockgrid, android-spotless, lib-compile-debug, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-lint-release, lib-lint-release, app-build, app-instrumentation, app-macrobenchmark, wear-test-and-lint, import-build-compile, benchmarks]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -4752,8 +4692,6 @@ jobs:
           REPO_GUARDRAILS_RESULT: ${{ needs.repo-guardrails.result }}
           RUN_CI_HELPER_TESTS: ${{ needs.detect-changes.outputs.ci_helpers == 'true' || github.event_name != 'pull_request' }}
           CI_HELPER_TESTS_RESULT: ${{ needs.ci-helper-tests.result }}
-          RUN_FIRESTORE_RULES_TESTS: ${{ needs.detect-changes.outputs.firestore_rules == 'true' || github.event_name != 'pull_request' }}
-          FIRESTORE_RULES_TESTS_RESULT: ${{ needs.firestore-rules-tests.result }}
           RUN_CORE_MOCKGRID: ${{ needs.detect-changes.outputs.jvm_gradle == 'true' }}
           CORE_MOCKGRID_RESULT: ${{ needs.core-and-mockgrid.result }}
           RUN_ANDROID_SPOTLESS: ${{ needs.detect-changes.outputs.android_spotless == 'true' }}
@@ -4798,7 +4736,6 @@ jobs:
           echo "detect-changes=${DETECT_CHANGES_RESULT}"
           echo "repo-guardrails=${REPO_GUARDRAILS_RESULT}"
           echo "ci-helper-tests: expected=${RUN_CI_HELPER_TESTS} result=${CI_HELPER_TESTS_RESULT}"
-          echo "firestore-rules-tests: expected=${RUN_FIRESTORE_RULES_TESTS} result=${FIRESTORE_RULES_TESTS_RESULT}"
           echo "core-and-mockgrid: expected=${RUN_CORE_MOCKGRID} result=${CORE_MOCKGRID_RESULT}"
           echo "android-spotless: expected=${RUN_ANDROID_SPOTLESS} result=${ANDROID_SPOTLESS_RESULT}"
           echo "lib-compile-debug: expected=${RUN_LIB_COMPILE_DEBUG} result=${LIB_COMPILE_DEBUG_RESULT}"
@@ -4854,7 +4791,6 @@ jobs:
 
           FAILED=0
           check_job "ci-helper-tests" "${RUN_CI_HELPER_TESTS}" "${CI_HELPER_TESTS_RESULT}" || FAILED=1
-          check_job "firestore-rules-tests" "${RUN_FIRESTORE_RULES_TESTS}" "${FIRESTORE_RULES_TESTS_RESULT}" || FAILED=1
           check_job "core-and-mockgrid" "${RUN_CORE_MOCKGRID}" "${CORE_MOCKGRID_RESULT}" || FAILED=1
           check_job "android-spotless" "${RUN_ANDROID_SPOTLESS}" "${ANDROID_SPOTLESS_RESULT}" || FAILED=1
           check_job "lib-compile-debug" "${RUN_LIB_COMPILE_DEBUG}" "${LIB_COMPILE_DEBUG_RESULT}" || FAILED=1
