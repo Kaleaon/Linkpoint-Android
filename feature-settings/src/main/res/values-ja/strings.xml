@@ -725,6 +725,8 @@
     <string name="settings_controls_action_wheel_slots_summary">ホイール上の8カテゴリを並び替えます。</string>
     <string name="settings_controls_action_wheel_subtitle">ジェスチャー、アウトフィット、カメラ、ランドマーク、ツール、ボイス、座る/立つ、消音用の8分割メニュー。</string>
     <string name="settings_controls_action_wheel_title">ゲームパッドアクションホイール</string>
+    <string name="settings_controls_always_fly_after_teleport_summary">テレポート到着時に自動で飛行を開始します。RLVaや区画のルールに従います。</string>
+    <string name="settings_controls_always_fly_after_teleport_title">テレポート後は常に飛行する</string>
     <string name="settings_controls_camera_look_sensitivity">カメラ視点感度</string>
     <string name="settings_controls_clear_pad_undo">すべてのゲームパッドの結合をクリア</string>
     <string name="settings_controls_hardware_input_connected">接続済み: %1$s</string>

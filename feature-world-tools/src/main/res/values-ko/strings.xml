@@ -2037,6 +2037,7 @@
     <string name="world_lsl_script_editor_symbol_insert_cd">%1$s 삽입</string>
     <string name="world_lsl_script_editor_target_selector_cd">컴파일러 대상: %1$s</string>
     <string name="world_lsl_script_editor_upload_anyway">그래도 업로드</string>
+    <string name="world_map_legend_layer_active_route">활성 경로</string>
     <string name="world_map_legend_layer_adult_events">성인 이벤트</string>
     <string name="world_map_legend_layer_general_events">일반 이벤트</string>
     <string name="world_map_legend_layer_infohubs">인포허브 및 텔레허브</string>
@@ -2044,6 +2045,7 @@
     <string name="world_map_legend_layer_moderate_events">중간 등급 이벤트</string>
     <string name="world_map_legend_layer_people">사람</string>
     <string name="world_map_legend_layer_photo_memories">사진 추억</string>
+    <string name="world_map_legend_layer_visited_regions">방문한 지역</string>
     <string name="world_media_filter_action_add">추가</string>
     <string name="world_media_filter_action_allow_once">한 번만 허용</string>
     <string name="world_media_filter_action_always_allow">도메인 항상 허용</string>
