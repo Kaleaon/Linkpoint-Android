@@ -1137,7 +1137,7 @@ fun ChatComposerDictationBanner(
         textStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
         liveRegionAnnouncement = listeningLabel,
         modifier = Modifier
-            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
             .testTag("chat_composer_dictate_status"),
     )
 }
@@ -1168,7 +1168,7 @@ fun WorldChatBarBanners(
             Text(
                 text = err,
                 style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
             )
         }
     }

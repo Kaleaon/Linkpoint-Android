@@ -1061,6 +1061,12 @@ internal class WorldScreenState(
         stepUp = 0
         touchFirePressed = false
         touchJoystickState = TouchJoystickState.NEUTRAL
+        if (vehicleCockpitState.latchedThrottle != 0 || vehicleCockpitState.autoSlowTriggered) {
+            vehicleCockpitState = vehicleCockpitState.copy(
+                latchedThrottle = 0,
+                autoSlowTriggered = false,
+            )
+        }
         host.worldInput.clearHeld()
         host.session.haltMovement()
         if (cancelActiveTouchGestures) {

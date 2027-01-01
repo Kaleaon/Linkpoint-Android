@@ -45,14 +45,12 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/BedtimeWindDownComposeRobolectricTes
 app/src/test/kotlin/app/linkpoint/viewer/ui/BuildMarqueeAndCopySelectionComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/BuildStudioFoliageComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/CameraPbrScannerComposeRobolectricTest.kt
-app/src/test/kotlin/app/linkpoint/viewer/ui/ChatTranslationUiContractTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/ClickableSemanticsAuditTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/ColorVisionAndDyslexiaUiTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/CombatHudAndSettingsComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/CommandPaletteLocalizationTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/CompactHeightEightSheetsUnifiedScrollRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/CompanionAltLimitMessageTest.kt
-app/src/test/kotlin/app/linkpoint/viewer/ui/CompanionAltMonitorBadgeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagramComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/CrowdDietComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/CyberpunkRadialWireframeTest.kt

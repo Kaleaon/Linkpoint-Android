@@ -798,6 +798,86 @@
       "baseIgnoreCase": true,
       "bannedPattern": "جهاز\\s+إرسال",
       "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ja",
+      "category": "glossary_ja_nmt_hallucination",
+      "basePattern": ".",
+      "baseIgnoreCase": false,
+      "bannedPattern": "パユース",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ja",
+      "category": "glossary_ja_nmt_hallucination",
+      "basePattern": "\\bframe\\s+pacing\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "フレームのパッシング",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-es",
+      "category": "glossary_es_nmt_hallucination",
+      "basePattern": "\\bpanic\\s+stop\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bComida\\s+de\\s+parada\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-ko",
+      "category": "glossary_ko_nmt_hallucination",
+      "basePattern": "\\bconnection\\s+drops?\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "연결\\s*방울",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-ko",
+      "category": "glossary_ko_nmt_hallucination",
+      "basePattern": "\\blow-latency\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "저속\\s*Wi-?Fi",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-pt-rBR",
+      "category": "glossary_pt_br_nmt_hallucination",
+      "basePattern": "\\bbackground\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "\\bgotas\\s+de\\s+fundo\\b",
+      "bannedIgnoreCase": true
+    },
+    {
+      "localeDirName": "values-ar",
+      "category": "glossary_ar_nmt_hallucination",
+      "basePattern": "\\b(?:background|wi-?fi)\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "قطرات\\s+المعلومات",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_zh_nmt_hallucination",
+      "basePattern": ".",
+      "baseIgnoreCase": false,
+      "bannedPattern": "低常态",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-zh-rCN",
+      "category": "glossary_zh_nmt_hallucination",
+      "basePattern": "\\blogs?\\s+back\\s+in\\b",
+      "baseIgnoreCase": true,
+      "bannedPattern": "日志会自动返回",
+      "bannedIgnoreCase": false
+    },
+    {
+      "localeDirName": "values-pt-rBR",
+      "category": "glossary_pt_br_european_spelling",
+      "basePattern": ".",
+      "baseIgnoreCase": false,
+      "bannedPattern": "\\bActivo\\b",
+      "bannedIgnoreCase": true
     }
   ]
 }

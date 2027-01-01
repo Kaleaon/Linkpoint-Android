@@ -34,6 +34,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -168,6 +169,202 @@ class LocalGridInventoryAndObjectOpsTest {
         val storedById = inv.itemsSnapshot().associateBy { it.id }
         assertEquals(mergedPants, storedById[pantsId])
         assertEquals(mergedSkin, storedById[skinId])
+    }
+
+    @Test
+    fun mergeImportedIarProtectsAccountRootImportRootSystemAndNonImportFoldersWithDeterministicRemap() {
+        val ownerId = UUID.fromString("00000000-0000-0000-0000-0000000001aa")
+        val rootId = UUID.fromString("00000000-0000-0000-0000-0000000001bb")
+        val inv = AccountInventory(ownerId, rootId, isLibrary = false)
+        val importRootId = UUID.nameUUIDFromBytes("$rootId:Imported IAR".toByteArray(Charsets.UTF_8))
+        val trashId = requireNotNull(inv.findSystemFolderId(14))
+        val objectsId = requireNotNull(inv.findSystemFolderId(6))
+        val customUserFolderId = UUID.randomUUID()
+        assertNotNull(inv.createFolder(customUserFolderId, objectsId, -1, "User Custom"))
+
+        val archiveRootId = UUID.nameUUIDFromBytes("linkpoint-iar-root".toByteArray(Charsets.UTF_8))
+        val childFolderId = UUID.randomUUID()
+        val rootItemId = UUID.randomUUID()
+        val trashItemId = UUID.randomUUID()
+        val importRootItemId = UUID.randomUUID()
+        val userFolderItemId = UUID.randomUUID()
+        val childItemId = UUID.randomUUID()
+
+        // Intentionally supply child before parent to verify topological parent-to-child delta order.
+        val folders = listOf(
+            IarArchiveFolder(id = childFolderId, parentId = trashId, name = "Child Under Remapped Trash", path = "inventory/Root/Trash/Child"),
+            IarArchiveFolder(id = trashId, parentId = rootId, name = "Hijacked Trash", path = "inventory/Root/Trash"),
+            IarArchiveFolder(id = rootId, parentId = archiveRootId, name = "Hijacked Root", path = "inventory/Root"),
+            IarArchiveFolder(id = importRootId, parentId = archiveRootId, name = "Hijacked Import Root", path = "inventory/ImportRoot"),
+            IarArchiveFolder(id = customUserFolderId, parentId = archiveRootId, name = "Hijacked User Folder", path = "inventory/UserFolder"),
+        )
+        val items = listOf(
+            IarArchiveItem(id = rootItemId, parentFolderId = rootId, name = "Root Item", assetType = 7),
+            IarArchiveItem(id = trashItemId, parentFolderId = trashId, name = "Trash Item", assetType = 7),
+            IarArchiveItem(id = importRootItemId, parentFolderId = importRootId, name = "Import Root Item", assetType = 7),
+            IarArchiveItem(id = userFolderItemId, parentFolderId = customUserFolderId, name = "User Folder Item", assetType = 7),
+            IarArchiveItem(id = childItemId, parentFolderId = childFolderId, name = "Child Item", assetType = 7),
+        )
+        val parsed = IarInspectResult(
+            majorVersion = 0,
+            minorVersion = 3,
+            creatorName = "Untrusted",
+            createdAtEpochSec = 1_700_000_000L,
+            rootFolderId = archiveRootId,
+            folders = folders,
+            items = items,
+            assets = emptyMap(),
+            assetEntryCount = 0,
+        )
+        val includedIds = folders.mapTo(LinkedHashSet()) { it.id }
+
+        val firstDelta = inv.mergeImportedIar(ownerId, parsed, folders, items, includedIds)
+        val foldersById = inv.foldersSnapshot().associateBy { it.id }
+
+        // Root, import root, system folders, and non-import user folders must remain intact.
+        assertEquals("My Inventory", foldersById[rootId]?.name)
+        assertEquals(UUID(0L, 0L), foldersById[rootId]?.parentId)
+        assertEquals("Imported IAR", foldersById[importRootId]?.name)
+        assertEquals(rootId, foldersById[importRootId]?.parentId)
+        assertEquals("Trash", foldersById[trashId]?.name)
+        assertEquals(rootId, foldersById[trashId]?.parentId)
+        assertEquals("User Custom", foldersById[customUserFolderId]?.name)
+        assertEquals(objectsId, foldersById[customUserFolderId]?.parentId)
+        assertTrue(inv.itemsSnapshot().any { it.name == "Starter cube" && it.parentId == objectsId })
+
+        // Colliding folders must be remapped under importRootId, and child/item references updated.
+        val remappedRoot = foldersById.values.first { it.name == "Hijacked Root" }
+        val remappedTrash = foldersById.values.first { it.name == "Hijacked Trash" }
+        val remappedImportRoot = foldersById.values.first { it.name == "Hijacked Import Root" }
+        val remappedUser = foldersById.values.first { it.name == "Hijacked User Folder" }
+        val keptChild = requireNotNull(foldersById[childFolderId])
+
+        assertNotEquals(rootId, remappedRoot.id)
+        assertEquals(importRootId, remappedRoot.parentId)
+        assertNotEquals(trashId, remappedTrash.id)
+        assertEquals(remappedRoot.id, remappedTrash.parentId)
+        assertEquals(remappedTrash.id, keptChild.parentId)
+        assertNotEquals(importRootId, remappedImportRoot.id)
+        assertEquals(importRootId, remappedImportRoot.parentId)
+        assertNotEquals(customUserFolderId, remappedUser.id)
+        assertEquals(importRootId, remappedUser.parentId)
+
+        val itemsById = inv.itemsSnapshot().associateBy { it.id }
+        assertEquals(remappedRoot.id, itemsById[rootItemId]?.parentId)
+        assertEquals(remappedTrash.id, itemsById[trashItemId]?.parentId)
+        assertEquals(remappedImportRoot.id, itemsById[importRootItemId]?.parentId)
+        assertEquals(remappedUser.id, itemsById[userFolderItemId]?.parentId)
+        assertEquals(childFolderId, itemsById[childItemId]?.parentId)
+
+        // Delta must be ordered parent-to-child starting from importRootId.
+        val seen = hashSetOf(rootId)
+        for (folder in firstDelta.folders) {
+            assertTrue("Expected parent ${folder.parentId} before child ${folder.id}", folder.parentId in seen)
+            seen += folder.id
+        }
+
+        // Re-importing the exact same archive must update remapped folders in place without duplicates.
+        val countAfterFirst = inv.foldersSnapshot().size
+        val secondDelta = inv.mergeImportedIar(ownerId, parsed, folders, items, includedIds)
+        assertEquals(countAfterFirst, inv.foldersSnapshot().size)
+        assertEquals(firstDelta.folders.map { it.id }, secondDelta.folders.map { it.id })
+        assertTrue(inv.removeFolder(remappedRoot.id))
+        assertFalse(inv.hasFolder(remappedRoot.id))
+        assertFalse(inv.hasFolder(remappedTrash.id))
+        assertFalse(inv.hasFolder(childFolderId))
+        assertTrue(inv.hasFolder(rootId))
+        assertTrue(inv.hasFolder(trashId))
+    }
+
+    @Test
+    fun mergeImportedIarProtectsSharedLibraryRootImportRootAndSystemFolders() {
+        val libOwnerId = LocalGridServer.LIBRARY_OWNER_ID
+        val libRootId = LocalGridServer.LIBRARY_ROOT_ID
+        val libInv = AccountInventory(libOwnerId, libRootId, isLibrary = true)
+        val libImportRootId = UUID.nameUUIDFromBytes("$libRootId:Imported IAR".toByteArray(Charsets.UTF_8))
+        val libClothingId = requireNotNull(libInv.findSystemFolderId(5))
+        val archiveRootId = UUID.nameUUIDFromBytes("linkpoint-iar-root".toByteArray(Charsets.UTF_8))
+        val itemId = UUID.randomUUID()
+
+        val folders = listOf(
+            IarArchiveFolder(id = libRootId, parentId = archiveRootId, name = "Fake Library", path = "inventory/Fake Library"),
+            IarArchiveFolder(id = libClothingId, parentId = libRootId, name = "Fake Clothing", path = "inventory/Fake Library/Fake Clothing"),
+            IarArchiveFolder(id = libImportRootId, parentId = archiveRootId, name = "Fake Import Root", path = "inventory/Fake Import Root"),
+        )
+        val items = listOf(
+            IarArchiveItem(id = itemId, parentFolderId = libClothingId, name = "Imported Coat", assetType = 5),
+        )
+        val parsed = IarInspectResult(
+            majorVersion = 0,
+            minorVersion = 3,
+            creatorName = "Untrusted",
+            createdAtEpochSec = 1_700_000_000L,
+            rootFolderId = archiveRootId,
+            folders = folders,
+            items = items,
+            assets = emptyMap(),
+            assetEntryCount = 0,
+        )
+
+        val delta = libInv.mergeImportedIar(libOwnerId, parsed, folders, items, folders.mapTo(LinkedHashSet()) { it.id })
+        val byId = libInv.foldersSnapshot().associateBy { it.id }
+
+        assertEquals("Library", byId[libRootId]?.name)
+        assertEquals(UUID(0L, 0L), byId[libRootId]?.parentId)
+        assertEquals("Clothing", byId[libClothingId]?.name)
+        assertEquals(libRootId, byId[libClothingId]?.parentId)
+        assertEquals("Imported IAR", byId[libImportRootId]?.name)
+        assertEquals(libRootId, byId[libImportRootId]?.parentId)
+        assertTrue(libInv.itemsSnapshot().any { it.name == "Library Starter Shirt" && it.parentId == libClothingId })
+
+        val remappedClothing = byId.values.first { it.name == "Fake Clothing" }
+        assertNotEquals(libClothingId, remappedClothing.id)
+        assertEquals(remappedClothing.id, delta.items.single().parentId)
+        assertEquals(remappedClothing.id, libInv.findItem(itemId)?.parentId)
+    }
+
+    @Test
+    fun mergeImportedIarRejectsSelfParentAndMultiNodeCyclePayloadsBeforeCommit() {
+        val accountInv = AccountInventory(UUID.randomUUID(), UUID.randomUUID(), isLibrary = false)
+        val libraryInv = AccountInventory(LocalGridServer.LIBRARY_OWNER_ID, LocalGridServer.LIBRARY_ROOT_ID, isLibrary = true)
+
+        for (inv in listOf(accountInv, libraryInv)) {
+            val beforeFolders = inv.foldersSnapshot()
+            val beforeItems = inv.itemsSnapshot()
+            val archiveRootId = UUID.randomUUID()
+
+            // Self-parenting folder
+            val selfId = UUID.randomUUID()
+            val selfFolders = listOf(
+                IarArchiveFolder(id = selfId, parentId = selfId, name = "SelfLoop", path = "inventory/SelfLoop"),
+            )
+            val selfItems = listOf(
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = selfId, name = "Loop Item", assetType = 7),
+            )
+            val selfParsed = IarInspectResult(0, 3, null, null, archiveRootId, selfFolders, selfItems, emptyMap(), 0)
+            assertThrows(IllegalArgumentException::class.java) {
+                val _ = inv.mergeImportedIar(UUID.randomUUID(), selfParsed, selfFolders, selfItems, setOf(selfId))
+            }
+            assertEquals(beforeFolders, inv.foldersSnapshot())
+            assertEquals(beforeItems, inv.itemsSnapshot())
+
+            // Two-node cycle A <-> B
+            val aId = UUID.randomUUID()
+            val bId = UUID.randomUUID()
+            val cycleFolders = listOf(
+                IarArchiveFolder(id = aId, parentId = bId, name = "CycleA", path = "inventory/CycleA"),
+                IarArchiveFolder(id = bId, parentId = aId, name = "CycleB", path = "inventory/CycleB"),
+            )
+            val cycleItems = listOf(
+                IarArchiveItem(id = UUID.randomUUID(), parentFolderId = aId, name = "Cycle Item", assetType = 7),
+            )
+            val cycleParsed = IarInspectResult(0, 3, null, null, archiveRootId, cycleFolders, cycleItems, emptyMap(), 0)
+            assertThrows(IllegalArgumentException::class.java) {
+                val _ = inv.mergeImportedIar(UUID.randomUUID(), cycleParsed, cycleFolders, cycleItems, setOf(aId, bId))
+            }
+            assertEquals(beforeFolders, inv.foldersSnapshot())
+            assertEquals(beforeItems, inv.itemsSnapshot())
+        }
     }
 
     @Test

@@ -554,7 +554,6 @@ fun FoldableTwoPaneScaffold(
 
     val shouldEnterSplitBranch =
         showSecondary ||
-            splitMode == SplitCockpitMode.BOOK ||
             splitMode == SplitCockpitMode.TABLETOP ||
             (splitMode == SplitCockpitMode.PORTRAIT_STACKED && trailingTabletopBar != null)
     if (!shouldEnterSplitBranch) {

@@ -788,6 +788,39 @@ fun shouldUseFloatingBookCompactRail(
     !compactPolicy.useStartRail
 
 /**
+ * Resolves the effective [ShellCompactHeightPolicy] published through
+ * [LocalShellCompactHeightPolicy] for the active navigation chrome.
+ *
+ * Preserves [resolveShellCompactHeightPolicy] unchanged for standard shells while promoting
+ * [ShellCompactHeightPolicy.useStartRail] and [ShellCompactHeightPolicy.hideBottomBar] to `true`
+ * when [shouldUseFloatingBookCompactRail] activates a floating start rail on compact-height narrow
+ * book foldables (`LiquidGlassShell` and `OrbitalHudShell`), keeping
+ * [LocalShellCompactHeightPolicy] synchronized with [LocalRenderedNavChromeMode].
+ */
+fun resolveEffectiveShellCompactHeightPolicy(
+    effectiveNavChrome: NavChrome,
+    keypadActive: Boolean,
+    hasBookLeadingPane: Boolean,
+    isCompactHeight: Boolean,
+    compactPolicy: ShellCompactHeightPolicy,
+): ShellCompactHeightPolicy = if (
+    shouldUseFloatingBookCompactRail(
+        effectiveNavChrome = effectiveNavChrome,
+        keypadActive = keypadActive,
+        hasBookLeadingPane = hasBookLeadingPane,
+        isCompactHeight = isCompactHeight,
+        compactPolicy = compactPolicy,
+    )
+) {
+    compactPolicy.copy(
+        useStartRail = true,
+        hideBottomBar = true,
+    )
+} else {
+    compactPolicy
+}
+
+/**
  * Resolves whether the active shell should lift [MoreScreen] and nested subscreen
  * navigation into its top app bar instead of letting subscreens render stacked inline headers.
  *

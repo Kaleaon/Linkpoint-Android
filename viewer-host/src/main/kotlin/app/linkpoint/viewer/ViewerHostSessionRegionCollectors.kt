@@ -646,6 +646,22 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
         }
     }
     scope.launch {
+        combine(
+            session.state,
+            session.region,
+            session.groups,
+            groupTitleRegionCoordinator.hydrationRevision,
+        ) { connState, region, groups, _ ->
+            Triple(connState, region, groups)
+        }.collect { (connState, region, groups) ->
+            val _ = groupTitleRegionCoordinator.onSessionRegionOrGroupsChanged(
+                connectionState = connState,
+                region = region,
+                groups = groups,
+            )
+        }
+    }
+    scope.launch {
         val networkTransportFlow = networkMonitor.networkTransport
             ?: MutableStateFlow(NetworkTransport.NONE)
         val deviceContextFlow = combine(
@@ -970,6 +986,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     performanceDeckController.bindAccount(accountKey)
                     hopItineraryController.bindAccount(accountKey)
                     regionTrackerController.bindAccount(accountKey)
+                    groupTitleRegionCoordinator.bindAccount(accountKey)
                     hypergridPassportController.bindAccount(accountKey)
                     shoppingWishlistController.bindAccount(accountKey)
                     inventoryOrganizationController.bindAccount(accountKey)

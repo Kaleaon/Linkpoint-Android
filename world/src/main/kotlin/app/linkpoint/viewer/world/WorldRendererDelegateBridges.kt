@@ -137,10 +137,6 @@ internal fun WorldRenderer.collectScopedProjectorNativeHandles(
     out: MutableSet<Long>,
 ) = hudDelegate.collectScopedProjectorNativeHandles(projectors, out)
 
-internal fun WorldRenderer.dispatchViewportTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean = viewportPicker.dispatchViewportTap(hostView, tapX, tapY)
-
-internal fun WorldRenderer.dispatchViewportDoubleTap(hostView: android.view.View, tapX: Float, tapY: Float): Boolean = viewportPicker.dispatchViewportDoubleTap(hostView, tapX, tapY)
-
 internal fun WorldRenderer.syncMonoOffscreenTargetSize(width: Int, height: Int) = frameLoopDelegate.syncMonoOffscreenTargetSize(width, height)
 
 internal fun WorldRenderer.recomputeDrawnLoadMetrics() = frameLoopDelegate.recomputeDrawnLoadMetrics()
@@ -176,8 +172,6 @@ internal fun WorldRenderer.interactiveTargetsChanged(
 ): Boolean = avatarEffectsDelegate.interactiveTargetsChanged(previous, next)
 
 internal fun WorldRenderer.buildVirtualAccessibilityNodes(viewWidth: Int, viewHeight: Int): List<VirtualWorldNode> = avatarEffectsDelegate.buildVirtualAccessibilityNodes(viewWidth, viewHeight)
-
-internal fun WorldRenderer.handleVirtualNodeClick(node: VirtualWorldNode, viewWidth: Int, viewHeight: Int): Boolean = avatarEffectsDelegate.handleVirtualNodeClick(node, viewWidth, viewHeight)
 
 internal fun WorldRenderer.syncAvatarJointOverrides() = avatarEffectsDelegate.syncAvatarJointOverrides()
 
@@ -662,8 +656,6 @@ internal fun WorldRenderer.drainPendingTrim(
 ) = diagnosticsDelegate.drainPendingTrim(fromStoppedHandler, nowNanos)
 
 internal fun WorldRenderer.drainPendingDeviceTier() = diagnosticsDelegate.drainPendingDeviceTier()
-
-internal fun WorldRenderer.drainPendingBudget() = diagnosticsDelegate.drainPendingBudget()
 
 internal fun WorldRenderer.drainPendingGpuCacheFlush() = diagnosticsDelegate.drainPendingGpuCacheFlush()
 

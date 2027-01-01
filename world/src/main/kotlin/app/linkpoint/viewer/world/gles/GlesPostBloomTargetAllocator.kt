@@ -33,7 +33,13 @@ internal fun GlesPostBloomPass.allocateFbos(
 
         GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, sceneFbo)
         var resolvedColorSpec: GlesColorTargetSpec? = null
-        for (spec in GlesOffscreenFormatPolicy.colorTargetCandidates(isEs3, requireHdr = wantHdrColorTarget)) {
+        val colorCandidates = GlesOffscreenFormatPolicy.colorTargetCandidates(
+            isEs3 = isEs3,
+            requireHdr = wantHdrColorTarget,
+            wantMsaaSamples = wantMsaaSamples,
+            msaaFormatCaps = if (maxSamples > 0) msaaFormatCaps else null,
+        )
+        for (spec in colorCandidates) {
             val candidateTex = createColorTexture(width, height, spec)
             if (candidateTex == 0) continue
             GLES20.glFramebufferTexture2D(
@@ -207,11 +213,22 @@ internal fun GlesPostBloomPass.allocateFbos(
         activeColorTarget = chosenColorSpec
     }
 
-    if (wantMsaaSamples >= GlesAntiAliasingPolicy.MIN_MSAA_SAMPLES && isEs3 && !msaaUnsupported) {
-        val msaaColorSpec = if (wantSceneFbo) chosenColorSpec else GlesOffscreenFormatPolicy.SPEC_RGBA8
-        if (!allocateMsaaFbo(width, height, wantMsaaSamples, msaaColorSpec)) {
+    val msaaColorSpec = if (wantSceneFbo) chosenColorSpec else GlesOffscreenFormatPolicy.SPEC_RGBA8
+    val msaaLatchActive = if (msaaColorSpec.isHdrFloat) hdrMsaaUnsupported else msaaUnsupported
+    if (wantMsaaSamples >= GlesAntiAliasingPolicy.MIN_MSAA_SAMPLES && isEs3 && !msaaLatchActive) {
+        val formatSampleCap = if (maxSamples > 0) {
+            msaaFormatCaps.maxSamplesForFormat(msaaColorSpec.internalFormat)
+        } else {
+            wantMsaaSamples
+        }
+        val canAllocateForFormat = formatSampleCap >= wantMsaaSamples
+        if (!canAllocateForFormat || !allocateMsaaFbo(width, height, wantMsaaSamples, msaaColorSpec)) {
             destroyMsaaFbo()
-            msaaUnsupported = true
+            if (msaaColorSpec.isHdrFloat) {
+                hdrMsaaUnsupported = true
+            } else {
+                msaaUnsupported = true
+            }
         }
     }
 

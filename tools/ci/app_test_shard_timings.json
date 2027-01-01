@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "source": "app/build/test-results/testDebugUnitTest",
-  "classCount": 1088,
-  "totalSeconds": 3418.617,
+  "classCount": 1087,
+  "totalSeconds": 3416.917,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
     "app/linkpoint/viewer/Android10BaselineGuardrailTest": 0.055,
@@ -314,7 +314,6 @@
     "app/linkpoint/viewer/ui/CompactScrollAndBoundedPreviewRobolectricTest": 2.09,
     "app/linkpoint/viewer/ui/CompactViewportCanvasesAndSheetsRobolectricTest": 3.0,
     "app/linkpoint/viewer/ui/CompanionAltLimitMessageTest": 0.83,
-    "app/linkpoint/viewer/ui/CompanionAltMonitorBadgeRobolectricTest": 1.7,
     "app/linkpoint/viewer/ui/ComposeSemanticsAuditTest": 0.44,
     "app/linkpoint/viewer/ui/CompressedRailVerticalLayoutContractRobolectricTest": 1.7,
     "app/linkpoint/viewer/ui/ConferenceInviteComposeRobolectricTest": 2.6,
