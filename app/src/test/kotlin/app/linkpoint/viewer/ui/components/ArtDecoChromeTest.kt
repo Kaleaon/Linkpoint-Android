@@ -30,6 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertCountEquals
@@ -46,6 +47,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -77,6 +79,7 @@ import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import app.linkpoint.viewer.ui.AppearanceBottomSheet
 import app.linkpoint.viewer.ui.Composer
+import app.linkpoint.viewer.ui.LayoutWireframePreview
 import app.linkpoint.viewer.ui.LinkpointNavChromeShell
 import app.linkpoint.viewer.ui.MoreScreen
 import app.linkpoint.viewer.ui.NavDestination
@@ -91,6 +94,7 @@ import app.linkpoint.viewer.ui.WindowPostureState
 import app.linkpoint.viewer.ui.WorldChatBar
 import app.linkpoint.viewer.ui.WorldStatsAndPerformanceOverlay
 import app.linkpoint.viewer.ui.WorldTouchCockpit
+import app.linkpoint.viewer.ui.computeLeftRailWireframeGeometry
 import app.linkpoint.viewer.ui.resolveFeaturedComboChipShape
 import app.linkpoint.viewer.ui.resolveMoreHubChromeConfig
 import app.linkpoint.viewer.ui.resolveNonWorldSplitArtDecoStyle
@@ -111,6 +115,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
 class ArtDecoChromeTest {
@@ -2416,6 +2421,241 @@ class ArtDecoChromeTest {
                 assertEquals(1f, fallbackSurface.surfaceBackground.alpha, 0.0001f)
             }
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun artDecoWideShellMirrorsLeadingRailInRtl() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("deco"),
+                    layout = LayoutPacks.RULE_RAIL,
+                ) {
+                    val state = ShellChromeState(
+                        title = "Inventory",
+                        subtitle = "Ahern · 128,128",
+                        balance = "L$2,450",
+                        isWide = true,
+                        isCompactHeight = false,
+                        snack = remember { SnackbarHostState() },
+                        host = app.host,
+                        onOpenBalance = {},
+                        onOpenMyProfile = {},
+                        onOpenAppearance = {},
+                        onLogout = {},
+                        selectedDestination = NavDestination.INVENTORY,
+                        onSelectDestination = {},
+                        layout = LocalLinkpointLayout.current,
+                        look = LocalLinkpointLook.current,
+                    )
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LEFT_RAIL,
+                        state = state,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .testTag("art_deco_shell_rtl_content"),
+                        ) {
+                            Text("Art Deco Content")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val ltrRailBounds = composeRule.onNodeWithTag("shell_rule_rail_rail")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val ltrContentBounds = composeRule.onNodeWithTag("art_deco_shell_rtl_content")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertTrue(
+            "In LTR, the Art Deco rail must appear to the left of main content (rail=$ltrRailBounds, content=$ltrContentBounds)",
+            ltrRailBounds.right <= ltrContentBounds.left + 1f,
+        )
+
+        composeRule.runOnIdle { layoutDirection = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+
+        val rtlRailBounds = composeRule.onNodeWithTag("shell_rule_rail_rail")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val rtlContentBounds = composeRule.onNodeWithTag("art_deco_shell_rtl_content")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        assertTrue(
+            "In RTL, the Art Deco rail must mirror to the right of main content (rail=$rtlRailBounds, content=$rtlContentBounds)",
+            rtlContentBounds.right <= rtlRailBounds.left + 1f,
+        )
+        assertTrue(
+            "In RTL, the mirrored rail left edge must shift past its LTR left edge (ltr=$ltrRailBounds, rtl=$rtlRailBounds)",
+            rtlRailBounds.left > ltrRailBounds.left,
+        )
+    }
+
+    @Test
+    fun artDecoPanelSpineContainerMirrorsLeadingRuleSpineInRtl() {
+        var layoutDirection by mutableStateOf(LayoutDirection.Ltr)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides layoutDirection) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("deco"),
+                    layout = LayoutPacks.RULE_RAIL,
+                ) {
+                    PanelSpineContainer(
+                        spine = PanelSpineStyle.ART_DECO_RULE,
+                        accentColor = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("art_deco_spine_container"),
+                    ) { contentModifier ->
+                        Box(
+                            modifier = contentModifier
+                                .fillMaxWidth()
+                                .testTag("art_deco_spine_content")
+                                .padding(12.dp),
+                        ) {
+                            Text("Art Deco Spine Body")
+                        }
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val ltrContainerBounds = composeRule.onNodeWithTag("art_deco_spine_container")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val ltrContentBounds = composeRule.onNodeWithTag("art_deco_spine_content")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val ltrLeadingOffset = ltrContentBounds.left - ltrContainerBounds.left
+        val ltrTrailingOffset = ltrContainerBounds.right - ltrContentBounds.right
+        assertTrue(
+            "In LTR, the 3dp ART_DECO_RULE spine must offset content from the left edge (leading=$ltrLeadingOffset, trailing=$ltrTrailingOffset)",
+            ltrLeadingOffset >= 2f && ltrTrailingOffset <= 1f,
+        )
+
+        composeRule.runOnIdle { layoutDirection = LayoutDirection.Rtl }
+        composeRule.waitForIdle()
+
+        val rtlContainerBounds = composeRule.onNodeWithTag("art_deco_spine_container")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val rtlContentBounds = composeRule.onNodeWithTag("art_deco_spine_content")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .boundsInRoot
+        val rtlLeadingOffset = rtlContentBounds.left - rtlContainerBounds.left
+        val rtlTrailingOffset = rtlContainerBounds.right - rtlContentBounds.right
+        assertTrue(
+            "In RTL, the 3dp ART_DECO_RULE spine must mirror to the right edge (leading=$rtlLeadingOffset, trailing=$rtlTrailingOffset)",
+            rtlLeadingOffset <= 1f && rtlTrailingOffset >= 2f,
+        )
+    }
+
+    @Test
+    fun artDecoWireframePreviewRendersMirroredLeftRailInRtl() {
+        val ltr = computeLeftRailWireframeGeometry(
+            widthPx = 64f,
+            heightPx = 48f,
+            density = 1f,
+            isRtl = false,
+            highContrast = false,
+        )
+        val rtl = computeLeftRailWireframeGeometry(
+            widthPx = 64f,
+            heightPx = 48f,
+            density = 1f,
+            isRtl = true,
+            highContrast = false,
+        )
+        assertTrue(
+            "In LTR, LEFT_RAIL wireframe must order rail < divider < content (ltr=$ltr)",
+            ltr.railTopLeft.x < ltr.dividerX && ltr.dividerX < ltr.contentTopLeft.x,
+        )
+        assertTrue(
+            "In RTL, LEFT_RAIL wireframe must mirror to content < divider < rail (rtl=$rtl)",
+            rtl.contentTopLeft.x < rtl.dividerX && rtl.dividerX < rtl.railTopLeft.x,
+        )
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("deco"),
+                    layout = LayoutPacks.RULE_RAIL,
+                ) {
+                    LayoutWireframePreview(
+                        chrome = NavChrome.LEFT_RAIL,
+                        selected = true,
+                        modifier = Modifier
+                            .size(width = 64.dp, height = 48.dp)
+                            .testTag("art_deco_left_rail_wireframe_rtl"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("art_deco_left_rail_wireframe_rtl")
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(64.dp)
+            .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    fun artDecoThemedLinearProgressIndicatorRendersHairlineRuleInRtl() {
+        val ltrBounds = resolveSkeuomorphLinearProgressFillBounds(
+            trackWidthPx = 200f,
+            clampedProgress = 0.65f,
+            indeterminatePhase = 0f,
+            reducedMotion = false,
+            isRtl = false,
+        )
+        val rtlBounds = resolveSkeuomorphLinearProgressFillBounds(
+            trackWidthPx = 200f,
+            clampedProgress = 0.65f,
+            indeterminatePhase = 0f,
+            reducedMotion = false,
+            isRtl = true,
+        )
+        assertEquals(0f, ltrBounds.leftPx, 0.01f)
+        assertEquals(130f, ltrBounds.widthPx, 0.01f)
+        assertEquals(70f, rtlBounds.leftPx, 0.01f)
+        assertEquals(130f, rtlBounds.widthPx, 0.01f)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(
+                    palette = Palettes.byKey("deco"),
+                    layout = LayoutPacks.RULE_RAIL,
+                ) {
+                    ThemedLinearProgressIndicator(
+                        progress = { 0.65f },
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag(HAIRLINE_RULE_LINEAR_PROGRESS_TAG, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(10.dp)
     }
 
     private data class Quad(
