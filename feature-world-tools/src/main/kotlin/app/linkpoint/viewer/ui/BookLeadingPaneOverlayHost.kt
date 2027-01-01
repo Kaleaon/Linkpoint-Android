@@ -13,13 +13,9 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 
 /**
- * Computes the leading-pane width in dp for [SplitCockpitMode.WIDE_HORIZONTAL] splits while
- * preserving the canonical [baseWorldWeight] (`56%`) share of the unobstructed post-rail span
- * (`containerWidthDp - dividerWidthDp - floatingStartInsetDp`).
- *
- * When [floatingStartInsetDp] is strictly positive and less than `containerWidthDp - dividerWidthDp`,
- * returns `floatingStartInsetDp + baseWorldWeight * (containerWidthDp - dividerWidthDp - floatingStartInsetDp)`.
- * Otherwise falls back to `(containerWidthDp - dividerWidthDp) * baseWorldWeight`.
+ * Computes the leading-pane width in dp for [SplitCockpitMode.WIDE_HORIZONTAL] splits by
+ * delegating to the canonical bounded [resolveWideHorizontalSplitGeometry] resolver (36% target
+ * secondary pane clamped to `[320dp, min(420dp, 50% of unobstructed post-rail span)]`).
  *
  * Guards against non-finite, negative, or out-of-range inputs so the result is always finite and
  * non-negative.
@@ -28,28 +24,13 @@ fun resolveWideHorizontalPostRailLeadingPaneWidthDp(
     containerWidthDp: Float,
     dividerWidthDp: Float = 0f,
     floatingStartInsetDp: Float = 0f,
-    baseWorldWeight: Float = SPLIT_COCKPIT_WORLD_WEIGHT,
-): Float {
-    if (!containerWidthDp.isFinite() || containerWidthDp <= 0f) {
-        return 0f
-    }
-    val safeWeight = if (baseWorldWeight.isFinite()) {
-        baseWorldWeight.coerceIn(0f, 1f)
-    } else {
-        SPLIT_COCKPIT_WORLD_WEIGHT
-    }
-    val safeDivider = if (dividerWidthDp.isFinite()) dividerWidthDp.coerceAtLeast(0f) else 0f
-    val availableWidth = (containerWidthDp - safeDivider).coerceAtLeast(0f)
-    if (availableWidth <= 0f) {
-        return 0f
-    }
-    val safeStartInset = if (floatingStartInsetDp.isFinite()) floatingStartInsetDp else 0f
-    return if (safeStartInset > 0f && safeStartInset < availableWidth) {
-        safeStartInset + safeWeight * (availableWidth - safeStartInset)
-    } else {
-        availableWidth * safeWeight
-    }
-}
+    trailingRailWidthDp: Float = 0f,
+): Float = resolveWideHorizontalSplitGeometry(
+    containerWidthDp = containerWidthDp,
+    floatingStartInsetDp = floatingStartInsetDp,
+    dividerWidthDp = dividerWidthDp,
+    trailingRailWidthDp = trailingRailWidthDp,
+).primaryWidthDp
 
 /**
  * Resolves the leading-pane width in [Dp] for horizontal two-pane splits (`BOOK` foldable posture
@@ -61,7 +42,7 @@ fun resolveWideHorizontalPostRailLeadingPaneWidthDp(
  *   non-finite, or non-positive.
  * - Subtracts [dividerWidthDp] from [containerWidthDp] and returns `50%` for `BOOK` fallback or
  *   delegates to [resolveWideHorizontalPostRailLeadingPaneWidthDp] for `WIDE_HORIZONTAL` so
- *   floating start-rail overlays align with the compensated 56/44 World split seam.
+ *   floating start-rail overlays align with the bounded World split seam.
  * - Returns `null` for single-pane (`NONE`), vertical (`TABLETOP`, `PORTRAIT_STACKED`), and
  *   `DESKTOP_FLOATERS` modes.
  */

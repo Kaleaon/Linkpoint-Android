@@ -1214,7 +1214,7 @@ fun ParcelAudioBarContent(
                             ParcelAudioBarAlertBanner(
                                 alertText = alertText,
                                 isErrorAlert = isErrorAlert,
-                                shape = look.badgeShape,
+                                shape = look.tileShape,
                                 horizontalPadding = horizontalPadding,
                                 verticalPadding = verticalPadding,
                             )

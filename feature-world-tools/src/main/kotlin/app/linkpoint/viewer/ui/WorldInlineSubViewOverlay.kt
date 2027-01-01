@@ -576,11 +576,12 @@ fun WorldInlineSubViewOverlayHost(
         )
     }
     val effectiveDrawDistanceMeters = remember(
+        controlCap,
         graphicsSnapshot.drawDistanceMeters,
         runtimePolicy.governorBudget.drawDistanceScale,
     ) {
-        WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
-            userDrawDistanceMeters = graphicsSnapshot.drawDistanceMeters,
+        controlCap.effectiveDrawDistanceMeters(
+            rawDrawDistanceMeters = graphicsSnapshot.drawDistanceMeters,
             drawDistanceScale = runtimePolicy.governorBudget.drawDistanceScale,
         )
     }

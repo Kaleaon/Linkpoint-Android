@@ -87,6 +87,7 @@ import app.linkpoint.viewer.QuickRoutineStartResult
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -1040,7 +1041,8 @@ private fun CommandPaletteSearchBar(
     }
 
     val motion = rememberEffectiveLinkpointMotion()
-    val pulseScale = if (isListening && !motion.isMotionCollapsed) {
+    val allowVoiceHalo = look.chromeProfile != ChromeProfile.BRUTALIST && !look.highContrast
+    val pulseScale = if (isListening && allowVoiceHalo && !motion.isMotionCollapsed) {
         val transition = rememberInfiniteTransition(label = "micPulse")
         val animated by transition.animateFloat(
             initialValue = 0.96f,
@@ -1128,7 +1130,7 @@ private fun CommandPaletteSearchBar(
                         }
                         .testTag("command_palette_voice_button"),
                 ) {
-                    if (isListening) {
+                    if (isListening && look.chromeProfile != ChromeProfile.BRUTALIST && !look.highContrast) {
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
@@ -1138,19 +1140,21 @@ private fun CommandPaletteSearchBar(
                                 .background(cs.primaryContainer),
                         )
                     }
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(38.dp)
-                            .clip(look.buttonShape)
-                            .background(if (isListening) cs.error else cs.primaryContainer),
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.BADGE,
+                        shape = look.buttonShape,
+                        containerColor = if (isListening) cs.error else cs.primaryContainer,
+                        contentColor = if (isListening) cs.onError else cs.onPrimaryContainer,
+                        modifier = Modifier.size(38.dp),
                     ) {
-                        Icon(
-                            imageVector = if (isListening) LinkpointIcons.Action.Close else LinkpointIcons.Media.VoiceMic,
-                            contentDescription = null,
-                            tint = if (isListening) cs.onError else cs.onPrimaryContainer,
-                            modifier = Modifier.size(20.dp),
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isListening) LinkpointIcons.Action.Close else LinkpointIcons.Media.VoiceMic,
+                                contentDescription = null,
+                                tint = if (isListening) cs.onError else cs.onPrimaryContainer,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
                     }
                 }
             }

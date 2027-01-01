@@ -128,6 +128,10 @@ class BuildStudioLayoutComposeRobolectricTest {
                 .top
 
             // Scroll deep into the Object tab body to reach flags at the bottom.
+            val _ = composeRule.onNodeWithTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.OBJECT_METADATA))
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("build_flag_physical").performScrollTo()
             composeRule.waitForIdle()
 
