@@ -381,7 +381,7 @@ internal fun BlockedListScreen(host: ViewerHost) {
         modifier = Modifier.fillMaxSize(),
         maxWidth = 760.dp,
         contentModifier = Modifier.testTag("blocked_list_screen_content"),
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner LazyColumn owns scroll contentPadding
+        contentPadding = PaddingValues(),
     ) {
         LazyColumn(
             modifier = Modifier
@@ -696,7 +696,7 @@ private fun CopyableUuidButton(
                 contentDescription = copyCd
             }
             .themedAudioClickable(drawBorder = false, role = Role.Button) { onCopy(uuid) }
-            .padding(vertical = 4.dp)
+            .padding(vertical = LocalLinkpointDensity.current.microSpacing)
             .testTag("blocked_copy_uuid_$uuidText"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -905,7 +905,7 @@ private fun BlockedSoundCard(
                         imageVector = if (isPreviewing) LinkpointIcons.Media.Stop else LinkpointIcons.Media.Play,
                         contentDescription = null,
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(
                         stringResource(
                             if (isPreviewing) {

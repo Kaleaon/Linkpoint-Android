@@ -894,7 +894,10 @@
     <string name="social_voice_route_speaker">Динамик</string>
     <string name="social_voice_route_usb_headset">USB-гарнитура</string>
     <string name="social_voice_route_wired_headset">Проводная гарнитура</string>
+    <string name="social_voice_speaker_action_add_friend">Добавить в друзья</string>
+    <string name="social_voice_speaker_action_im">Личные</string>
     <string name="social_voice_speaker_audio_level_cd">Уровень звука %1$s</string>
+    <string name="social_voice_speaker_more_actions_cd">Другие действия для %1$s</string>
     <string name="social_voice_speaker_mute_cd">Заглушить %1$s</string>
     <string name="social_voice_speaker_unmute_cd">Включить звук %1$s</string>
     <string name="social_voice_speaker_volume_label">Громкость %1$s</string>

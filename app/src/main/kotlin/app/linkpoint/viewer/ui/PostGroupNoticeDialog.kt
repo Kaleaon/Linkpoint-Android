@@ -7,6 +7,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupInfo
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.GroupNoticeDraft
@@ -101,7 +102,7 @@ internal fun PostGroupNoticeDialog(
         },
         onScheduleNotice = { subject, body, attachment, scheduledAtMs ->
             withContext(GroupNoticeComposerIo.dispatcher) {
-                runCatching {
+                runCatchingCancellable {
                     val _ = ScheduledGroupNoticeCoordinator.scheduleNotice(
                         context = ctx,
                         accountScope = accountScope,

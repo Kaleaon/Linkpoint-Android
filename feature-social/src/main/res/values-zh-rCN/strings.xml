@@ -795,7 +795,10 @@
     <string name="social_voice_route_speaker">扬声器</string>
     <string name="social_voice_route_usb_headset">USB耳机</string>
     <string name="social_voice_route_wired_headset">有线耳机</string>
+    <string name="social_voice_speaker_action_add_friend">添加朋友</string>
+    <string name="social_voice_speaker_action_im">私聊</string>
     <string name="social_voice_speaker_audio_level_cd">%1$s 音频级别</string>
+    <string name="social_voice_speaker_more_actions_cd">%1$s 的更多操作</string>
     <string name="social_voice_speaker_mute_cd">静音 %1$s</string>
     <string name="social_voice_speaker_unmute_cd">解密 %1$s</string>
     <string name="social_voice_speaker_volume_label">%1$s 卷数</string>

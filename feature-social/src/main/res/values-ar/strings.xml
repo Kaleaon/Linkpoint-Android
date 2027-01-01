@@ -960,7 +960,10 @@
     <string name="social_voice_route_speaker">مكبر الصوت</string>
     <string name="social_voice_route_usb_headset">سماعة USB</string>
     <string name="social_voice_route_wired_headset">سماعة سلكية</string>
+    <string name="social_voice_speaker_action_add_friend">أضف صديق</string>
+    <string name="social_voice_speaker_action_im">الرسائل الفورية</string>
     <string name="social_voice_speaker_audio_level_cd">مستوى صوت %1$s</string>
+    <string name="social_voice_speaker_more_actions_cd">مزيد من الإجراءات لـ %1$s</string>
     <string name="social_voice_speaker_mute_cd">كتم %1$s</string>
     <string name="social_voice_speaker_unmute_cd">إلغاء كتم %1$s</string>
     <string name="social_voice_speaker_volume_label">درجة صوت %1$s</string>

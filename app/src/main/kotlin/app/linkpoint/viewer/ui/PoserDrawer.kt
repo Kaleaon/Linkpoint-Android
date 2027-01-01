@@ -42,7 +42,6 @@ import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoseTimelineState
 import app.linkpoint.core.scene.AvatarPoser
-import app.linkpoint.core.scene.AvatarSpatialOffset
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.BonePositionOffset
@@ -59,7 +58,6 @@ import app.linkpoint.core.scene.PoseRetargetOptions
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.RlvaPrivacyPolicy
 import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
@@ -67,6 +65,7 @@ import app.linkpoint.viewer.data.SafDocumentReadResult
 import app.linkpoint.viewer.data.SafDocumentReader
 import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -742,7 +741,7 @@ fun PoserDrawer(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(R.string.world_poser_save))
                 }
             }
@@ -1276,7 +1275,7 @@ private fun PoserPublishAndCaptureSection(
                 .testTag("poser_capture_pose_button"),
         ) {
             Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(stringResource(R.string.world_poser_capture_pose_action))
         }
         ThemedButton(
@@ -1288,7 +1287,7 @@ private fun PoserPublishAndCaptureSection(
                 .testTag("poser_publish_anim_button"),
         ) {
             Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(stringResource(R.string.world_poser_publish_anim_action))
         }
         ThemedButton(
@@ -1345,7 +1344,7 @@ private fun PoserPublishAndCaptureSection(
                 .testTag("poser_export_anim_button"),
         ) {
             Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(stringResource(R.string.world_poser_export_anim_action))
         }
         ThemedButton(

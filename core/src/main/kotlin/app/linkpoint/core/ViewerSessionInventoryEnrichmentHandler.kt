@@ -10,6 +10,7 @@ import app.linkpoint.core.ViewerSession.Companion.FT_SUITCASE
 import app.linkpoint.core.ViewerSession.Companion.extractAllLandmarks
 import app.linkpoint.core.ViewerSession.Companion.extractFavoriteLandmarks
 import app.linkpoint.core.inventory.MarketplaceListing
+import app.linkpoint.core.inventory.MarketplaceValidationReport
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.tools.ResolvedLandmark
@@ -597,6 +598,28 @@ internal suspend fun ViewerSession.associateMarketplaceListingImpl(
     versionFolderId: UUID? = null,
 ): MarketplaceListing = run {
     directDeliveryDelegate.associateMarketplaceListing(listingId, listingFolderId, versionFolderId)
+}
+
+/** Creates a new inactive Marketplace listing for [listingFolderId] via `POST /listings`. */
+internal suspend fun ViewerSession.createMarketplaceListingImpl(
+    listingFolderId: UUID,
+    versionFolderId: UUID? = null,
+    title: String? = null,
+): MarketplaceListing = run {
+    directDeliveryDelegate.createMarketplaceListing(listingFolderId, versionFolderId, title)
+}
+
+/** Disassociates a Marketplace listing via `DELETE /listing/{id}` without modifying local inventory. */
+internal suspend fun ViewerSession.disassociateMarketplaceListingImpl(listingId: Int) {
+    directDeliveryDelegate.disassociateMarketplaceListing(listingId)
+}
+
+/** Runs recursive SLM compliance validation on [listingFolderId], hydrating unloaded subfolders as needed. */
+internal suspend fun ViewerSession.validateMarketplaceListingFolderImpl(
+    listingFolderId: UUID,
+    versionFolderId: UUID? = null,
+): MarketplaceValidationReport = run {
+    directDeliveryDelegate.validateMarketplaceListingFolder(listingFolderId, versionFolderId)
 }
 
 internal const val DEFAULT_INVENTORY_PATH_PANE_ID = "default"

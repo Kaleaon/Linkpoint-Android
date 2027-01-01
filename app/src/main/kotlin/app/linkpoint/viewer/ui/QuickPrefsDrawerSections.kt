@@ -121,7 +121,7 @@ internal fun QuickPrefsHudLayoutSection(
             contentDescription = null,
             modifier = Modifier.size(18.dp),
         )
-        Spacer(Modifier.width(6.dp))
+        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
         Text(stringResource(R.string.hud_layout_edit_2d_button))
     }
 }
