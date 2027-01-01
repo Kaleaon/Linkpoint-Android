@@ -563,9 +563,13 @@ open class LocalGridService : Service() {
         try {
             startForegroundNow(localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_STATUS_STARTING)))
         } catch (e: Exception) {
+            val _ = runCatching {
+                Log.w(TAG, "LocalGrid foreground start failed (${e::class.java.simpleName}): ${e.message}", e)
+            }
+            val fallback = localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_ERROR_START_FAILED))
             LocalGridRuntime.update(
                 LocalGridStatus.Failed(
-                    e.message ?: localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_ERROR_START_FAILED)),
+                    ViewerHostBridge.formatExceptionUserFacing(this, e, fallbackMessage = fallback),
                 ),
             )
             shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
@@ -675,7 +679,11 @@ open class LocalGridService : Service() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val errorMessage = e.message ?: localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_ERROR_START_FAILED))
+                val _ = runCatching {
+                    Log.w(TAG, "LocalGrid startup failed (${e::class.java.simpleName}): ${e.message}", e)
+                }
+                val fallback = localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_ERROR_START_FAILED))
+                val errorMessage = ViewerHostBridge.formatExceptionUserFacing(this@LocalGridService, e, fallbackMessage = fallback)
                 val shouldFail = synchronized(serverLock) {
                     if (!isActive || isDestroyed || startupGeneration.get() != generation) {
                         false

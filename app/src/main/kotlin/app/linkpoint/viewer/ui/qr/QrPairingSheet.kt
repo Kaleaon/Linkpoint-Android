@@ -182,7 +182,10 @@ fun QrPairingSheet(
 
                                 is NfcWriteResult.IoError -> {
                                     nfcStatusIsError = true
-                                    nfcStatusMessage = context.getString(R.string.qr_nfc_error_failed, result.message)
+                                    nfcStatusMessage = context.getString(
+                                        R.string.qr_nfc_error_failed,
+                                        context.getString(R.string.core_error_generic),
+                                    )
                                 }
                             }
                         }
