@@ -1,0 +1,3 @@
+login|layout_pack_font_scale_2.0x_metro|collapsed_node|tag='login_grid_health_refresh'
+login|layout_pack_font_scale_2.0x_swiss|collapsed_node|tag='login_grid_health_refresh'
+login|layout_pack_phone_360dp_ime_open_login_pipboy|min_touch_target|tag='login_grid_health_refresh'
