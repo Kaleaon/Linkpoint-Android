@@ -1100,6 +1100,12 @@ class OverlayMatrixCompletenessTest {
                 "Private inline resident/object block entry dialog helper scoped to BlockedListScreen.",
             "BuildStudioContentsTab.kt#BuildStudioBulkScriptConfirmDialog" to
                 "Private inline bulk-script confirmation dialog helper scoped to BuildStudioContentsTab.",
+            "BuildStudioContentsTab.kt#BuildStudioPreflightFixAllDialog" to
+                "Private inline preflight fix-all confirmation dialog helper scoped to BuildStudioContentsTab.",
+            "ChatImInboxSection.kt#ImSnoozePresetSheet" to
+                "Private inline IM snooze preset picker sheet helper scoped to ChatImInboxSection.",
+            "RezStudioPlanWizardDialog.kt#RezStudioPlanWizardDialogFrame" to
+                "Private internal dialog frame helper rendered inside RezStudioPlanWizardDialog.",
             "BuildStudioObjectTab.kt#BuildStudioAddItemDialog" to
                 "Inline build-studio add-item helper dialog scoped to BuildStudioObjectTab.",
             "CalendarScreen.kt#CalendarScreen" to

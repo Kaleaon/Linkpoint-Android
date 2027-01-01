@@ -34,11 +34,16 @@ import app.linkpoint.viewer.PendingObjectImInfo
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.chat.PendingModelDownloadPrompt
 import app.linkpoint.viewer.data.MerchantReplyTemplate
+import app.linkpoint.viewer.data.ResidentStoreGroup
+import app.linkpoint.viewer.data.ResidentStoreGroupSummary
+import app.linkpoint.viewer.data.ResidentVaultPreview
+import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.data.TenantLeaseRecord
 import app.linkpoint.viewer.input.GamepadButtonSpec
 import app.linkpoint.viewer.input.GamepadZone
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.theme.EditableThemeToken
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.BuyLindenSheet
 import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
@@ -1507,8 +1512,7 @@ internal object OverlayRegistryEmbeddedEntries {
         ConcreteOverlayEntry(
             surfaceId = "buy_linden_sheet",
             displayName = "Buy Linden Dollars Sheet",
-            relativeFilePath = "BuyLindenSheet.kt",
-            composableSymbol = "BuyLindenSheet",
+            relativeFilePath = "components/BuyLindenSheet.kt",
             archetype = OverlayArchetype.COMMERCE_CONFIRMATION_MODAL,
             rootTag = "buy_linden_sheet",
             rendersAsDialog = true,
@@ -1961,6 +1965,91 @@ internal object OverlayRegistryEmbeddedEntries {
                     disconnectedMsg = "Connect to manage landmarks.",
                     testTags = LandmarkDialogTestTags.Places,
                     onStatus = { _, _ -> },
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "export_resident_vault_sheet",
+            displayName = "Export Resident Vault Sheet",
+            relativeFilePath = "ResidentVaultBackupSheets.kt",
+            composableSymbol = "ExportResidentVaultSheet",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "settings_backup_export_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                ExportResidentVaultSheet(
+                    snapshotCounts = mapOf(
+                        SettingsCategory.APPEARANCE_UI to 8,
+                        SettingsCategory.GRAPHICS_PHOTOTOOLS to 12,
+                    ),
+                    storeGroupBytes = mapOf(
+                        ResidentStoreGroup.CHAT_SOCIAL to 48_128L,
+                        ResidentStoreGroup.WARDROBE_INVENTORY to 131_072L,
+                    ),
+                    selectedCategories = setOf(SettingsCategory.APPEARANCE_UI, SettingsCategory.GRAPHICS_PHOTOTOOLS),
+                    onSelectedCategoriesChange = {},
+                    selectedStoreGroups = setOf(ResidentStoreGroup.CHAT_SOCIAL),
+                    onSelectedStoreGroupsChange = {},
+                    buttonShape = LocalLinkpointLook.current.buttonShape,
+                    onDismiss = {},
+                    onExportVault = { _, _, _ -> },
+                    onExportPlaintextJson = {},
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "unlock_resident_vault_sheet",
+            displayName = "Unlock Resident Vault Sheet",
+            relativeFilePath = "ResidentVaultBackupSheets.kt",
+            composableSymbol = "UnlockResidentVaultSheet",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "settings_backup_vault_unlock_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                UnlockResidentVaultSheet(
+                    unlockError = null,
+                    unlocking = false,
+                    buttonShape = LocalLinkpointLook.current.buttonShape,
+                    onDismiss = {},
+                    onUnlock = {},
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "restore_resident_vault_sheet",
+            displayName = "Restore Resident Vault Sheet",
+            relativeFilePath = "ResidentVaultBackupSheets.kt",
+            composableSymbol = "RestoreResidentVaultSheet",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "settings_backup_restore_preview_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                RestoreResidentVaultSheet(
+                    preview = ResidentVaultPreview(
+                        exportedAtUtc = "2027-01-01T10:00:00Z",
+                        appVersion = "1.0.0",
+                        settingsDocument = null,
+                        storeGroups = mapOf(
+                            ResidentStoreGroup.CHAT_SOCIAL to ResidentStoreGroupSummary(
+                                group = ResidentStoreGroup.CHAT_SOCIAL,
+                                fileCount = 4,
+                                totalBytes = 48_128L,
+                            ),
+                            ResidentStoreGroup.WARDROBE_INVENTORY to ResidentStoreGroupSummary(
+                                group = ResidentStoreGroup.WARDROBE_INVENTORY,
+                                fileCount = 2,
+                                totalBytes = 131_072L,
+                            ),
+                        ),
+                    ),
+                    selectedCategories = emptySet(),
+                    onSelectedCategoriesChange = {},
+                    selectedStoreGroups = setOf(ResidentStoreGroup.CHAT_SOCIAL),
+                    onSelectedStoreGroupsChange = {},
+                    restoring = false,
+                    buttonShape = LocalLinkpointLook.current.buttonShape,
+                    onDismiss = {},
+                    onConfirmRestore = {},
                 )
             },
         ),

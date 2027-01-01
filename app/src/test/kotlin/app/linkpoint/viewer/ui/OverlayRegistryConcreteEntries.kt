@@ -108,6 +108,9 @@ import app.linkpoint.core.scene.VideoCaptureMode
 import app.linkpoint.core.scene.VisualComfortSettings
 import app.linkpoint.core.tools.ContactSet
 import app.linkpoint.core.tools.ContactSetState
+import app.linkpoint.core.tools.ExplorationContinentId
+import app.linkpoint.core.tools.ExplorationContinentProgress
+import app.linkpoint.core.tools.ExplorationProgressSummary
 import app.linkpoint.core.tools.SlurlDestination
 import app.linkpoint.core.tools.TeleportRallyMember
 import app.linkpoint.core.tools.TeleportRallyMemberStatus
@@ -145,6 +148,7 @@ import app.linkpoint.viewer.data.ScriptCompileOutcome
 import app.linkpoint.viewer.data.ScriptRevision
 import app.linkpoint.viewer.data.ScriptRevisionKind
 import app.linkpoint.viewer.data.SnapshotJournalEntry
+import app.linkpoint.viewer.data.VisitedRegionRecord
 import app.linkpoint.viewer.data.WardrobeHygieneReport
 import app.linkpoint.viewer.input.ActionWheelActivationMode
 import app.linkpoint.viewer.input.ActionWheelCategory
@@ -4709,6 +4713,55 @@ internal fun buildConcreteOverlayEntries(): List<ConcreteOverlayEntry> {
                         onReleaseScriptControls = {},
                     )
                 }
+            },
+        ),
+        // 186. ExplorationPassportSheet.kt
+        ConcreteOverlayEntry(
+            surfaceId = "exploration_passport_sheet",
+            displayName = "Exploration Passport Sheet",
+            relativeFilePath = "ExplorationPassportSheet.kt",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "exploration_passport_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                ExplorationPassportSheet(
+                    summary = ExplorationProgressSummary(
+                        totalUniqueRegions = 28,
+                        totalVisits = 64,
+                        continents = listOf(
+                            ExplorationContinentProgress(
+                                id = ExplorationContinentId.BELLISSERIA,
+                                visitedCount = 16,
+                                targetCount = 40,
+                            ),
+                            ExplorationContinentProgress(
+                                id = ExplorationContinentId.MAINLAND,
+                                visitedCount = 12,
+                                targetCount = 60,
+                            ),
+                        ),
+                    ),
+                    recentTrail = listOf(
+                        VisitedRegionRecord(
+                            gridX = 1000,
+                            gridY = 1000,
+                            regionName = "Ahern",
+                            firstVisitedEpochMs = OverlayFixtureFactory.BASE_EPOCH_MS - 86_400_000L,
+                            lastVisitedEpochMs = OverlayFixtureFactory.BASE_EPOCH_MS,
+                            visitCount = 5,
+                        ),
+                        VisitedRegionRecord(
+                            gridX = 1024,
+                            gridY = 1012,
+                            regionName = "Bellisseria Fairgrounds",
+                            firstVisitedEpochMs = OverlayFixtureFactory.BASE_EPOCH_MS - 172_800_000L,
+                            lastVisitedEpochMs = OverlayFixtureFactory.BASE_EPOCH_MS - 3_600_000L,
+                            visitCount = 2,
+                        ),
+                    ),
+                    onSelectRegion = {},
+                    onDismiss = {},
+                )
             },
         ),
     ) + OverlayRegistryEmbeddedEntries.ENTRIES
