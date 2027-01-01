@@ -1388,10 +1388,26 @@ internal class AvatarRenderer(
     }
 
     fun clear() {
+        clearInternal(destroySkinningBuffers = true)
+    }
+
+    /**
+     * Release all Kotlin pose, scratch, and staging state without destroying pooled Filament
+     * `SkinningBuffer` slabs (called during stalled-engine CPU-only emergency teardown).
+     */
+    fun clearCpuOnly() {
+        clearInternal(destroySkinningBuffers = false)
+    }
+
+    private fun clearInternal(destroySkinningBuffers: Boolean) {
         pendingBoundsBySlice.clear()
         inBatchedSkinningFrame = false
         boneStaging.clear()
-        skinningAtlas.clear()
+        if (destroySkinningBuffers) {
+            skinningAtlas.clear()
+        } else {
+            skinningAtlas.clearCpuOnly()
+        }
         cpuSkinScratch.clear()
         cpuPaletteScratch = null
         coordinator.clear()

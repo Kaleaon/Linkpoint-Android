@@ -28,6 +28,7 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
@@ -259,7 +260,7 @@ fun Modifier.rememberThemedChromeSurfaceDecoration(
     paintPorcelainBaseFill: Boolean = false,
     allowFrostedBackdropInHost: Boolean = false,
 ): Modifier {
-    val highContrast = LocalLinkpointLook.current.highContrast
+    val highContrast = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast
     val inFrostedHost = !allowFrostedBackdropInHost && LocalFrostedBackdropHost.current
     val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
         pack = pack,

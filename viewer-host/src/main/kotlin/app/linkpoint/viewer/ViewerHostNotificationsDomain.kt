@@ -57,6 +57,7 @@ interface ViewerHostNotificationsDomain {
     fun openNotificationDrawer()
     fun closeNotificationDrawer()
     fun playEventReminderForegroundChime()
+    fun playScheduledGroupNoticeForegroundChime()
     val privacyShieldState: StateFlow<PrivacyShieldState>
     val displayPrivacyPolicy: StateFlow<NotificationPrivacyPolicy>
     val pocketModeEnabled: StateFlow<Boolean>
@@ -339,6 +340,18 @@ internal class ViewerHostNotificationsDomainImpl(
                 respectDoNotDisturb = true,
                 channel = BackgroundNotificationChannel.EVENT_REMINDERS,
                 cooldownBucket = UiSoundCooldownBucket.EVENT_REMINDER,
+            )
+        }
+    }
+
+    /** Plays the foreground chime for a firing offline scheduled group notice reminder via [LocalUiSounds]. */
+    override fun playScheduledGroupNoticeForegroundChime() {
+        with(host) {
+            playUiSound(
+                effect = UiSoundEffect.GROUP_NOTICE,
+                respectDoNotDisturb = true,
+                channel = BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES,
+                cooldownBucket = UiSoundCooldownBucket.IM_AND_GROUPS,
             )
         }
     }
@@ -846,6 +859,7 @@ internal class ViewerHostNotificationsDomainImpl(
             canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
             canShowNearby = canShowNearby.value,
             canOpenInventory = !rlvaEnabled.value || session.rlva.canOpenInventory(),
+            canReceiveChat = !rlvaEnabled.value || session.rlva.canReceiveChat(),
         )
     }
 

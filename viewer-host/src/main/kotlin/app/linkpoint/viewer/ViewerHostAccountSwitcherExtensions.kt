@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.audio.MediaFilterRules
+import app.linkpoint.core.chat.DefaultAutoReplaceLists
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.OutfitActionResult
@@ -97,6 +98,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     }
     cancelPendingLookbookWritesForAccount(removedScope)
     val _ = snapshotJournalStore.clearAccount(removedScope)
+    val _ = explorationPassportStore.clearAccount(removedScope)
     val _ = spatialPinStore.clearAccount(removedScope)
     val _ = scriptDialogShortcutsStore.clearAccount(removedScope)
     val _ = gestureSoundboardStore.clearAccount(removedScope)
@@ -175,6 +177,10 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
             clearSession = false,
         )
         roleplayController.resetSessionState()
+        keywordAlertConfig.value = KeywordAlertConfig()
+        companionAlertFilterPolicy.invalidateKeywordMatcher()
+        chatAutoReplaceEnabled.value = false
+        chatAutoReplaceLists.value = DefaultAutoReplaceLists.defaults()
     }
 }
 

@@ -530,4 +530,117 @@ class WearDataLayerContractTest {
         )
         assertEquals("", WearPresenceSnapshot.fromPayloadMap(legacyPayload).paletteKey)
     }
+
+    @Test
+    fun `local chat snapshot enforces 12-message cap, 140-char truncation, sorting, and malformed JSON guards`() {
+        val longMessage = "a".repeat(200)
+        val messages = (1..16).map { i ->
+            WearLocalChatMessage(
+                id = i.toLong(),
+                senderName = "Resident $i",
+                text = if (i == 16) longMessage else "Hello $i",
+                timestampMs = i * 1_000L,
+                outgoing = i % 2 == 0,
+                chatType = if (i == 15) WearLocalChatType.WHISPER else WearLocalChatType.SAY,
+            )
+        }
+        val original = WearLocalChatSnapshot(connected = true, messages = messages, updatedAtMs = 55_000L)
+        val decoded = WearLocalChatSnapshot.fromPayloadBytes(original.toPayloadBytes())
+
+        assertTrue(decoded.connected)
+        assertEquals(WearSyncBounds.MAX_LOCAL_CHAT_MESSAGES, decoded.messages.size)
+        // Newest 12 messages kept, sorted newest-first.
+        assertEquals(16L, decoded.messages.first().id)
+        assertEquals(WearSyncBounds.MAX_LOCAL_CHAT_MESSAGE_CHARS, decoded.messages.first().text.length)
+        assertEquals(WearLocalChatType.WHISPER, decoded.messages[1].chatType)
+        assertEquals(5L, decoded.messages.last().id)
+        assertEquals(55_000L, decoded.updatedAtMs)
+
+        // Disconnected snapshot clears messages.
+        val offline = WearLocalChatSnapshot(connected = false, messages = messages, updatedAtMs = 10L).normalized()
+        assertFalse(offline.connected)
+        assertTrue(offline.messages.isEmpty())
+
+        assertEquals(WearLocalChatSnapshot.EMPTY, WearLocalChatSnapshot.fromJsonString("not-json"))
+        assertEquals(WearLocalChatSnapshot.EMPTY, WearLocalChatSnapshot.fromJsonString(null))
+    }
+
+    @Test
+    fun `gestures snapshot enforces 10-item cap, name truncation, deduplication, and malformed JSON guards`() {
+        val longName = "g".repeat(120)
+        val gestures = (1..14).map { i ->
+            WearGestureItem(
+                itemId = "00000000-0000-0000-0000-0000000000%02d".format(i),
+                name = if (i == 1) longName else "Gesture $i",
+                trigger = "/g$i",
+            )
+        } + WearGestureItem(
+            itemId = "00000000-0000-0000-0000-000000000001",
+            name = "Duplicate",
+            trigger = "/dup",
+        )
+        val original = WearGesturesSnapshot(connected = true, gestures = gestures, updatedAtMs = 66_000L)
+        val decoded = WearGesturesSnapshot.fromPayloadBytes(original.toPayloadBytes())
+
+        assertTrue(decoded.connected)
+        assertEquals(WearSyncBounds.MAX_ACTIVE_GESTURES, decoded.gestures.size)
+        assertEquals(WearSyncBounds.MAX_GESTURE_NAME_CHARS, decoded.gestures.first().name.length)
+        assertEquals(66_000L, decoded.updatedAtMs)
+
+        val offline = WearGesturesSnapshot(connected = false, gestures = gestures, updatedAtMs = 10L).normalized()
+        assertFalse(offline.connected)
+        assertTrue(offline.gestures.isEmpty())
+
+        assertEquals(WearGesturesSnapshot.EMPTY, WearGesturesSnapshot.fromJsonString("{bad"))
+        assertEquals(WearGesturesSnapshot.EMPTY, WearGesturesSnapshot.fromJsonString(null))
+    }
+
+    @Test
+    fun `local chat and gesture wear commands round-trip and reject malformed payloads`() {
+        val gestureUuid = "12345678-1234-1234-1234-1234567890ab"
+        val commands = listOf(
+            WearCommand.SendLocalChat(message = "Hello sandbox!", chatType = WearLocalChatType.SAY),
+            WearCommand.SendLocalChat(message = "psst", chatType = WearLocalChatType.WHISPER),
+            WearCommand.TriggerGesture(itemId = gestureUuid),
+        )
+        for (command in commands) {
+            val (path, payload) = command.toPathAndPayload()
+            assertEquals(command, WearCommand.fromPathAndPayload(path, payload))
+        }
+
+        // SendLocalChat defaults chatType to SAY when omitted.
+        assertEquals(
+            WearCommand.SendLocalChat(message = "Hi", chatType = WearLocalChatType.SAY),
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_SEND_LOCAL_CHAT,
+                """{"message":"Hi"}""".toByteArray(),
+            ),
+        )
+
+        // Malformed SendLocalChat payloads rejected.
+        assertNull(WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_SEND_LOCAL_CHAT, null))
+        assertNull(WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_SEND_LOCAL_CHAT, "bad".toByteArray()))
+        assertNull(
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_SEND_LOCAL_CHAT,
+                """{"message":"   ","chatType":"SAY"}""".toByteArray(),
+            ),
+        )
+        assertNull(
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_SEND_LOCAL_CHAT,
+                """{"message":"Hi","chatType":"SHOUT"}""".toByteArray(),
+            ),
+        )
+
+        // Malformed TriggerGesture payloads rejected.
+        assertNull(WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_TRIGGER_GESTURE, null))
+        assertNull(WearCommand.fromPathAndPayload(WearDataLayerPaths.CMD_TRIGGER_GESTURE, "bad".toByteArray()))
+        assertNull(
+            WearCommand.fromPathAndPayload(
+                WearDataLayerPaths.CMD_TRIGGER_GESTURE,
+                """{"itemId":"not-a-uuid"}""".toByteArray(),
+            ),
+        )
+    }
 }

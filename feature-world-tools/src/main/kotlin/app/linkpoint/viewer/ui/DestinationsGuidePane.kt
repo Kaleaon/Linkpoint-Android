@@ -151,7 +151,7 @@ fun ColumnScope.DestinationsGuidePane(
                 }
             }
             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-            SlurlWebView(
+            FeatureWorldToolsHostBridge.modals.SlurlWebView(
                 url = destinationsUrl,
                 reloadKey = reloadKey,
                 gridCacheKey = GridCacheKey.fromGrid(activeGrid),

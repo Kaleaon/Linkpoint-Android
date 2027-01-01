@@ -192,7 +192,8 @@ internal fun ViewerSession.attachInventoryItemResultInternal(
     } else {
         occupancy.totalWorn - displacedCount + 1
     }
-    if (!alreadyWorn && projectedCount > AttachmentOccupancySnapshot.MAX_ATTACHMENTS) {
+    val deferCapToSimulator = !add && effectiveReplacePt == 0
+    if (!alreadyWorn && !deferCapToSimulator && projectedCount > AttachmentOccupancySnapshot.MAX_ATTACHMENTS) {
         val msg = "Attachment limit reached (${occupancy.totalWorn} / ${AttachmentOccupancySnapshot.MAX_ATTACHMENTS}). Detach an item before adding \"${resolved.name}\"."
         val _ = _notices.tryEmit(
             ViewerNotice.Error(
@@ -762,7 +763,8 @@ internal fun ViewerSession.attachWorldObjectResultImpl(
     } else {
         occupancy.totalWorn - displacedCount + 1
     }
-    if (!alreadyWorn && projectedCount > AttachmentOccupancySnapshot.MAX_ATTACHMENTS) {
+    val deferCapToSimulator = !add && effectiveReplacePt == 0
+    if (!alreadyWorn && !deferCapToSimulator && projectedCount > AttachmentOccupancySnapshot.MAX_ATTACHMENTS) {
         val displayLabel = worldObj?.let { obj ->
             objectPropertiesFor(obj.localId, obj.fullId)?.name?.takeIf { it.isNotBlank() }
         } ?: "world object #$targetLocalId"
@@ -1289,7 +1291,8 @@ fun ViewerSession.previewAttachConflict(
     } else {
         (snapshot.totalWorn - displacedItems.size + 1).coerceAtLeast(1)
     }
-    val exceedsAttachmentCap = !alreadyWorn && projectedWornCount > snapshot.maxAttachments
+    val deferCapToSimulator = !add && effectivePointId == 0
+    val exceedsAttachmentCap = !alreadyWorn && !deferCapToSimulator && projectedWornCount > snapshot.maxAttachments
     return AttachConflictPreview(
         item = item,
         resolvedTargetId = resolvedTargetId,

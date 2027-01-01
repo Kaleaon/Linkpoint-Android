@@ -14,15 +14,22 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.drawOutline
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.inset
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -41,6 +48,7 @@ import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.theme.resolveThemedDashedBorderSpec
 
 data class ResolvedSurfaceCornerGeometry(
     val effectiveCornerRadius: Dp,
@@ -102,7 +110,10 @@ internal fun Modifier.themedViewportOverlayTacticalFrame(
             containerColor = containerColor,
             colorScheme = colorScheme,
             chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
-            strokeWidth = if (effectiveHighContrast) 2.dp else 1.5.dp,
+            strokeWidth = resolveStargateTacticalStrokeWidth(
+                highContrast = effectiveHighContrast,
+                baseWidth = 1.5.dp,
+            ),
             showChevronNotches = showTacticalChevronNotches,
             cornerRadii = resolveStargateChromeCornerRadii(
                 cornerRadii = cornerGeometry.asymmetricCornerRadii,
@@ -521,6 +532,8 @@ fun ThemedSurface(
     allowNeutralCardFillNormalization: Boolean = true,
     allowTacticalFrame: Boolean = true,
     showTacticalChevronNotches: Boolean = false,
+    frameModifier: Modifier = Modifier,
+    selected: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     ThemedClickableSurface(
@@ -545,6 +558,71 @@ fun ThemedSurface(
         allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
         allowTacticalFrame = allowTacticalFrame,
         showTacticalChevronNotches = showTacticalChevronNotches,
+        frameModifier = frameModifier,
+        selected = selected,
+        content = content,
+    )
+}
+
+/**
+ * Toggleable overload of [ThemedSurface] delegating to [ThemedToggleableSurface] so toggle
+ * controls automatically invert retro bevel polarity on press and checked states, suppress
+ * conflicting flat borders under retro bevel chrome, and render one focus ring with >= 48.dp
+ * touch targets.
+ */
+@Composable
+fun ThemedSurface(
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    role: ThemedSurfaceRole = ThemedSurfaceRole.TILE,
+    shape: Shape? = null,
+    containerColor: Color? = null,
+    contentColor: Color? = null,
+    border: BorderStroke? = null,
+    borderColor: Color? = null,
+    useDefaultBorder: Boolean = true,
+    allowBorderlessInBrutalist: Boolean = false,
+    tonalElevation: Dp? = null,
+    shadowElevation: Dp? = null,
+    contentPadding: PaddingValues? = null,
+    interactionSource: MutableInteractionSource? = null,
+    playInteractionSound: Boolean = true,
+    applySurfaceTreatment: Boolean = true,
+    allowRuleBorderRouting: Boolean = true,
+    allowNeutralCardFillNormalization: Boolean = true,
+    allowTacticalFrame: Boolean = true,
+    showTacticalChevronNotches: Boolean = false,
+    semanticRole: Role? = null,
+    onClickLabel: String? = null,
+    content: @Composable () -> Unit,
+) {
+    ThemedToggleableSurface(
+        checked = checked,
+        onCheckedChange = onCheckedChange,
+        modifier = modifier,
+        enabled = enabled,
+        role = role,
+        shape = shape,
+        color = containerColor,
+        contentColor = contentColor,
+        tonalElevation = tonalElevation,
+        shadowElevation = shadowElevation,
+        border = border,
+        borderColor = borderColor,
+        useDefaultBorder = useDefaultBorder,
+        allowBorderlessInBrutalist = allowBorderlessInBrutalist,
+        contentPadding = contentPadding,
+        interactionSource = interactionSource,
+        playInteractionSound = playInteractionSound,
+        applySurfaceTreatment = applySurfaceTreatment,
+        allowRuleBorderRouting = allowRuleBorderRouting,
+        allowNeutralCardFillNormalization = allowNeutralCardFillNormalization,
+        allowTacticalFrame = allowTacticalFrame,
+        showTacticalChevronNotches = showTacticalChevronNotches,
+        semanticRole = semanticRole,
+        onClickLabel = onClickLabel,
         content = content,
     )
 }
@@ -587,6 +665,7 @@ fun resolveThemedBorderStroke(
     containerColor: Color? = null,
     enforceMinWidth: Boolean = true,
     allowOnTonal: Boolean = false,
+    normalizeNeutralOutline: Boolean = true,
 ): BorderStroke? {
     val suppressForRetroBevel = !allowOnRetroBevel && look.usesRetroBevelChrome() && border.brush is SolidColor
     val suppressForTonal = shouldSuppressTonalSurfaceBorder(
@@ -602,6 +681,7 @@ fun resolveThemedBorderStroke(
         look.resolveInteractiveBorderColor(
             color = solidColor,
             containerColor = containerColor,
+            normalizeNeutralOutline = normalizeNeutralOutline,
         )
     } else {
         solidColor
@@ -638,6 +718,7 @@ fun Modifier.themedBorder(
     containerColor: Color? = null,
     enforceMinWidth: Boolean = true,
     allowOnTonal: Boolean = false,
+    normalizeNeutralOutline: Boolean = true,
 ): Modifier {
     val spec = resolveThemedBorderSpec(
         look = LocalLinkpointLook.current,
@@ -650,6 +731,7 @@ fun Modifier.themedBorder(
         containerColor = containerColor,
         enforceMinWidth = enforceMinWidth,
         allowOnTonal = allowOnTonal,
+        normalizeNeutralOutline = normalizeNeutralOutline,
     )
     return if (spec.width > 0.dp) {
         this.border(width = spec.width, color = spec.color, shape = spec.shape)
@@ -684,6 +766,7 @@ fun Modifier.themedBorder(
     containerColor: Color? = null,
     enforceMinWidth: Boolean = true,
     allowOnTonal: Boolean = false,
+    normalizeNeutralOutline: Boolean = true,
 ): Modifier {
     val look = LocalLinkpointLook.current
     val resolvedBorder = resolveThemedBorderStroke(
@@ -694,7 +777,85 @@ fun Modifier.themedBorder(
         containerColor = containerColor,
         enforceMinWidth = enforceMinWidth,
         allowOnTonal = allowOnTonal,
+        normalizeNeutralOutline = normalizeNeutralOutline,
     ) ?: return this
     val resolvedShape = shape ?: resolveThemedBorderShape(look, role)
     return this.border(border = resolvedBorder, shape = resolvedShape)
+}
+
+/**
+ * Draws a look-driven dashed (or solid in Terminal CRT / High Contrast mode) outline using
+ * [resolveThemedDashedBorderSpec] and semantic [role] shape unless [shape] is explicitly provided.
+ *
+ * Stroke width derives from [ResolvedLook.controlBorderWidth] (or [width] clamped to at least
+ * [ResolvedLook.controlBorderWidth] when [enforceMinWidth] is `true`), border color defaults to
+ * [ResolvedLook.wireframeInactiveBorderColor] contrast-clamped via
+ * [ResolvedLook.resolveInteractiveBorderColor], and [Stroke] / [PathEffect] allocations are
+ * remembered outside the draw lambda.
+ *
+ * Set [preserveDashAsNonColorCue] to `true` when dashing conveys a required non-color semantic
+ * distinction (e.g., color-vision preview badges) that must remain dashed under Terminal CRT and
+ * High Contrast modes.
+ */
+@Composable
+fun Modifier.themedDashedBorder(
+    color: Color? = null,
+    width: Dp? = null,
+    shape: Shape? = null,
+    role: ThemedSurfaceRole = ThemedSurfaceRole.TILE,
+    containerColor: Color? = null,
+    dashLength: Dp = 4.dp,
+    gapLength: Dp = 3.dp,
+    enforceContrast: Boolean = true,
+    enforceMinWidth: Boolean = true,
+    preserveDashAsNonColorCue: Boolean = false,
+): Modifier {
+    val look = LocalLinkpointLook.current
+    val colorScheme = MaterialTheme.colorScheme
+    val density = LocalDensity.current
+    val spec = resolveThemedDashedBorderSpec(
+        look = look,
+        colorScheme = colorScheme,
+        color = color,
+        width = width,
+        containerColor = containerColor,
+        dashLength = dashLength,
+        gapLength = gapLength,
+        enforceContrast = enforceContrast,
+        enforceMinWidth = enforceMinWidth,
+        preserveDashAsNonColorCue = preserveDashAsNonColorCue,
+    )
+    if (spec.strokeWidth <= 0.dp || spec.color == Color.Transparent) {
+        return this
+    }
+    val resolvedShape = shape ?: resolveThemedBorderShape(look, role)
+    val stroke = remember(density, spec.strokeWidth, spec.dashed, spec.dashLength, spec.gapLength) {
+        with(density) {
+            val strokeWidthPx = spec.strokeWidth.toPx()
+            val pathEffect = if (spec.dashed) {
+                PathEffect.dashPathEffect(
+                    floatArrayOf(spec.dashLength.toPx(), spec.gapLength.toPx()),
+                    0f,
+                )
+            } else {
+                null
+            }
+            Stroke(width = strokeWidthPx, pathEffect = pathEffect)
+        }
+    }
+    return this.drawWithContent {
+        drawContent()
+        val strokeWidthPx = stroke.width
+        if (size.width > strokeWidthPx && size.height > strokeWidthPx) {
+            val halfStroke = strokeWidthPx / 2f
+            inset(halfStroke) {
+                val outline = resolvedShape.createOutline(size, layoutDirection, this)
+                drawOutline(
+                    outline = outline,
+                    color = spec.color,
+                    style = stroke,
+                )
+            }
+        }
+    }
 }

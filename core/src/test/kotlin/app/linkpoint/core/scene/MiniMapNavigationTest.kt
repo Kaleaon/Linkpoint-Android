@@ -607,4 +607,173 @@ class MiniMapNavigationTest {
         assertNull(plainBelow.markColor)
         assertNull(plainBelow.customColorArgb)
     }
+
+    @Test
+    fun applyPinchZoomPreservesPivotPointInNorthUpAndRotatedModes() {
+        val self = Vec3(128f, 128f, 25f)
+        val canvasPx = 200f
+        val centroidX = 150f // u = 0.75
+        val centroidY = 60f // v = 0.30
+
+        // North-up mode: zoom in 1.6x (128m -> 80m)
+        val (worldBeforeX, worldBeforeY) = MiniMapNavigation.normalizedTapToRegionCoord(
+            u = centroidX / canvasPx,
+            v = centroidY / canvasPx,
+            centerX = self.x,
+            centerY = self.y,
+            spanMeters = 128f,
+            rotateWithCamera = false,
+            cameraYawRad = 0f,
+        )
+        val northUpResult = MiniMapNavigation.applyPinchZoom(
+            selfPos = self,
+            currentSpanMeters = 128f,
+            currentPanOffsetX = 0f,
+            currentPanOffsetY = 0f,
+            zoomChange = 1.6f,
+            centroidPxX = centroidX,
+            centroidPxY = centroidY,
+            canvasWidthPx = canvasPx,
+            canvasHeightPx = canvasPx,
+            rotateWithCamera = false,
+            cameraYawRad = 0f,
+        )
+        assertEquals(80f, northUpResult.spanMeters, 1e-3f)
+        val (vcNorthX, vcNorthY) = MiniMapNavigation.viewportCenter(self, northUpResult.panOffsetX, northUpResult.panOffsetY)
+        val (uAfterNorth, vAfterNorth) = MiniMapNavigation.projectToNormalized(
+            worldX = worldBeforeX,
+            worldY = worldBeforeY,
+            centerX = vcNorthX,
+            centerY = vcNorthY,
+            spanMeters = northUpResult.spanMeters,
+            rotateWithCamera = false,
+            cameraYawRad = 0f,
+        )
+        assertEquals(centroidX / canvasPx, uAfterNorth, 1e-3f)
+        assertEquals(centroidY / canvasPx, vAfterNorth, 1e-3f)
+
+        // Rotated camera-up mode (arbitrary yaw): zoom out 0.75x (96m -> 128m)
+        val yaw = (PI / 3.0).toFloat()
+        val (worldRotX, worldRotY) = MiniMapNavigation.normalizedTapToRegionCoord(
+            u = centroidX / canvasPx,
+            v = centroidY / canvasPx,
+            centerX = self.x + 10f,
+            centerY = self.y - 8f,
+            spanMeters = 96f,
+            rotateWithCamera = true,
+            cameraYawRad = yaw,
+        )
+        val rotatedResult = MiniMapNavigation.applyPinchZoom(
+            selfPos = self,
+            currentSpanMeters = 96f,
+            currentPanOffsetX = 10f,
+            currentPanOffsetY = -8f,
+            zoomChange = 0.75f,
+            centroidPxX = centroidX,
+            centroidPxY = centroidY,
+            canvasWidthPx = canvasPx,
+            canvasHeightPx = canvasPx,
+            rotateWithCamera = true,
+            cameraYawRad = yaw,
+        )
+        assertEquals(128f, rotatedResult.spanMeters, 1e-3f)
+        val (vcRotX, vcRotY) = MiniMapNavigation.viewportCenter(self, rotatedResult.panOffsetX, rotatedResult.panOffsetY)
+        val (uAfterRot, vAfterRot) = MiniMapNavigation.projectToNormalized(
+            worldX = worldRotX,
+            worldY = worldRotY,
+            centerX = vcRotX,
+            centerY = vcRotY,
+            spanMeters = rotatedResult.spanMeters,
+            rotateWithCamera = true,
+            cameraYawRad = yaw,
+        )
+        assertEquals(centroidX / canvasPx, uAfterRot, 1e-3f)
+        assertEquals(centroidY / canvasPx, vAfterRot, 1e-3f)
+    }
+
+    @Test
+    fun applyPinchZoomClampsSpanBoundsAndRejectsInvalidInputs() {
+        val self = Vec3(128f, 128f, 25f)
+        // Zooming way in clamps to MIN_SPAN_METERS (24f)
+        val zoomedIn = MiniMapNavigation.applyPinchZoom(
+            selfPos = self,
+            currentSpanMeters = 48f,
+            currentPanOffsetX = 0f,
+            currentPanOffsetY = 0f,
+            zoomChange = 10f,
+            centroidPxX = 100f,
+            centroidPxY = 100f,
+            canvasWidthPx = 200f,
+            canvasHeightPx = 200f,
+            rotateWithCamera = false,
+            cameraYawRad = 0f,
+        )
+        assertEquals(MiniMapNavigation.MIN_SPAN_METERS, zoomedIn.spanMeters, 1e-4f)
+
+        // Zooming further in while already at MIN_SPAN_METERS does not drift pan
+        val clampedAgain = MiniMapNavigation.applyPinchZoom(
+            selfPos = self,
+            currentSpanMeters = MiniMapNavigation.MIN_SPAN_METERS,
+            currentPanOffsetX = 12f,
+            currentPanOffsetY = -6f,
+            zoomChange = 2f,
+            centroidPxX = 160f,
+            centroidPxY = 40f,
+            canvasWidthPx = 200f,
+            canvasHeightPx = 200f,
+            rotateWithCamera = false,
+            cameraYawRad = 0f,
+        )
+        assertEquals(MiniMapNavigation.MIN_SPAN_METERS, clampedAgain.spanMeters, 1e-4f)
+        assertEquals(12f, clampedAgain.panOffsetX, 1e-4f)
+        assertEquals(-6f, clampedAgain.panOffsetY, 1e-4f)
+
+        // Zooming way out clamps to MAX_SPAN_METERS (256f)
+        val zoomedOut = MiniMapNavigation.applyPinchZoom(
+            selfPos = self,
+            currentSpanMeters = 128f,
+            currentPanOffsetX = 0f,
+            currentPanOffsetY = 0f,
+            zoomChange = 0.1f,
+            centroidPxX = 100f,
+            centroidPxY = 100f,
+            canvasWidthPx = 200f,
+            canvasHeightPx = 200f,
+            rotateWithCamera = false,
+            cameraYawRad = 0f,
+        )
+        assertEquals(MiniMapNavigation.MAX_SPAN_METERS, zoomedOut.spanMeters, 1e-4f)
+
+        // Non-finite or non-positive zoomChange leaves state unchanged
+        val invalidZoom = MiniMapNavigation.applyPinchZoom(
+            selfPos = self,
+            currentSpanMeters = 86f,
+            currentPanOffsetX = 4f,
+            currentPanOffsetY = -3f,
+            zoomChange = Float.NaN,
+            centroidPxX = 100f,
+            centroidPxY = 100f,
+            canvasWidthPx = 200f,
+            canvasHeightPx = 200f,
+            rotateWithCamera = false,
+            cameraYawRad = 0f,
+        )
+        assertEquals(86f, invalidZoom.spanMeters, 1e-4f)
+        assertEquals(4f, invalidZoom.panOffsetX, 1e-4f)
+        assertEquals(-3f, invalidZoom.panOffsetY, 1e-4f)
+    }
+
+    @Test
+    fun spanLabelAndNextPresetForSpanStepThroughStandardPresets() {
+        assertEquals("86m", MiniMapState(spanMeters = 86.2f).spanLabel)
+        assertEquals("24m", MiniMapNavigation.formatSpanLabel(10f))
+        assertEquals("256m", MiniMapNavigation.formatSpanLabel(512f))
+        assertEquals("128m", MiniMapNavigation.formatSpanLabel(Float.NaN))
+
+        assertEquals(MiniMapZoom.CLOSE_48M, MiniMapZoom.nextPresetForSpan(30f))
+        assertEquals(MiniMapZoom.STANDARD_128M, MiniMapZoom.nextPresetForSpan(48f))
+        assertEquals(MiniMapZoom.STANDARD_128M, MiniMapZoom.nextPresetForSpan(86f))
+        assertEquals(MiniMapZoom.REGION_256M, MiniMapZoom.nextPresetForSpan(128f))
+        assertEquals(MiniMapZoom.CLOSE_48M, MiniMapZoom.nextPresetForSpan(256f))
+    }
 }

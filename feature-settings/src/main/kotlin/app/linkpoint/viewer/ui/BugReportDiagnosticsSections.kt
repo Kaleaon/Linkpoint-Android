@@ -938,6 +938,8 @@ fun DiagnosticsAndBugReportsListHost(
     showClearShaderCacheConfirm: Boolean,
     onShowClearShaderCacheConfirmChange: (Boolean) -> Unit,
     onCacheBytesCleared: (Long) -> Unit,
+    circuitPingRttMs: Long? = sectionState.session.currentCircuit?.lastPingRttMs,
+    circuitPacketLossRatio: Float? = sectionState.session.currentCircuit?.packetLossRatio,
 ) {
     with(sectionState) {
         Box(Modifier.fillMaxSize(), contentAlignment = Alignment.TopCenter) {
@@ -952,8 +954,8 @@ fun DiagnosticsAndBugReportsListHost(
                     val telemetryClipLabel = stringResource(FeatureSettingsR.string.shell_bug_report_telemetry_clipboard_label)
                     LiveSimulatorTelemetryPanel(
                         simTelemetry = simTelemetry,
-                        circuitPingRttMs = session.currentCircuit?.lastPingRttMs,
-                        circuitPacketLossRatio = session.currentCircuit?.packetLossRatio,
+                        circuitPingRttMs = circuitPingRttMs,
+                        circuitPacketLossRatio = circuitPacketLossRatio,
                         regionName = region?.name,
                         nowMs = telemetryNowMs,
                         onCopySnapshot = { snapshot ->

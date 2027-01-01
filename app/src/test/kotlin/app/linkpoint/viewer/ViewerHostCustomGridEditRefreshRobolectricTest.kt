@@ -1597,4 +1597,99 @@ class ViewerHostCustomGridEditRefreshRobolectricTest {
             server.stop(0)
         }
     }
+
+    @Test
+    fun probeCustomGridInfoIsReadOnlyAndEnforcesCleartextPolicy() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+        val initialGrids = prefs.loadCustomGrids()
+        val initialActiveGridKey = host.activeGrid.value.key
+
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/get_grid_info") { exchange ->
+            val body = """
+                <gridinfo>
+                    <gridnick>kitely</gridnick>
+                    <gridname>Kitely Local</gridname>
+                    <login>http://127.0.0.1:${server.address.port}/</login>
+                    <welcome>https://kitely.example/welcome</welcome>
+                    <register>https://kitely.example/register</register>
+                    <help>https://kitely.example/help</help>
+                    <password>https://kitely.example/password</password>
+                    <economy>https://kitely.example/market</economy>
+                </gridinfo>
+            """.trimIndent().toByteArray()
+            exchange.sendResponseHeaders(200, body.size.toLong())
+            exchange.responseBody.use { it.write(body) }
+        }
+        server.start()
+        try {
+            val probed = runBlocking {
+                withTimeout(10_000L) {
+                    host.probeCustomGridInfo(
+                        rawUri = "http://127.0.0.1:${server.address.port}/",
+                        allowCleartextCaps = true,
+                    )
+                }
+            }
+            assertEquals("kitely", probed.gridNick)
+            assertEquals("Kitely Local", probed.gridName)
+            assertEquals("http://127.0.0.1:${server.address.port}/", probed.loginUrl)
+            assertEquals("https://kitely.example/welcome", probed.splashUrl)
+            assertEquals("https://kitely.example/register", probed.registerUrl)
+            assertEquals("https://kitely.example/help", probed.helpUrl)
+            assertEquals("https://kitely.example/password", probed.passwordUrl)
+            assertEquals("https://kitely.example/market", probed.economyUrl)
+
+            // Strictly read-only: must not persist custom grids or alter active grid selection.
+            assertEquals(initialGrids, prefs.loadCustomGrids())
+            assertEquals(initialGrids, host.customGrids.value)
+            assertEquals(initialActiveGridKey, host.activeGrid.value.key)
+
+            // Non-loopback cleartext HTTP without opt-in is rejected before network I/O.
+            val cleartextErr = runCatching {
+                runBlocking {
+                    host.probeCustomGridInfo(
+                        rawUri = "http://grid.remote.example:8002/",
+                        allowCleartextCaps = false,
+                    )
+                }
+            }.exceptionOrNull()
+            assertTrue("Expected cleartext remote URI to be rejected", cleartextErr is IllegalArgumentException)
+        } finally {
+            server.stop(0)
+        }
+    }
+
+    @Test
+    fun probeCustomGridInfoThrowsWhenGridInfoEndpointUnavailable() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val prefs = host.prefs
+        val initialGrids = prefs.loadCustomGrids()
+
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        server.createContext("/get_grid_info") { exchange ->
+            exchange.sendResponseHeaders(404, -1)
+            exchange.close()
+        }
+        server.start()
+        try {
+            val err = runCatching {
+                runBlocking {
+                    withTimeout(10_000L) {
+                        host.probeCustomGridInfo(
+                            rawUri = "http://127.0.0.1:${server.address.port}/",
+                            allowCleartextCaps = true,
+                        )
+                    }
+                }
+            }.exceptionOrNull()
+            assertTrue("Expected IllegalStateException when /get_grid_info returns 404", err is IllegalStateException)
+            assertEquals(initialGrids, prefs.loadCustomGrids())
+        } finally {
+            server.stop(0)
+        }
+    }
 }

@@ -136,5 +136,47 @@
     "autoExpandCollapsedWithActiveFilter": true,
     "manualToggleOverridesAutoExpand": true,
     "showActiveCountBadge": true
+  },
+  "appearanceEditors": {
+    "defaultExpandedSections": ["activeCategory", "wornBody", "wornClothing"],
+    "defaultCollapsedSections": [
+      "secondaryCategories",
+      "hoverHeightWhenZero",
+      "utilities",
+      "wornAttachments",
+      "wearableTint",
+      "textureSlots",
+      "detailContents"
+    ],
+    "hoverHeightExpandedByDefaultWhenZero": false,
+    "autoExpandOnSearchQuery": true,
+    "manualToggleOverridesSearchAutoExpand": true,
+    "bodyShapePrimaryHeaderActions": [
+      "undo",
+      "redo",
+      "compare",
+      "syncToGrid",
+      "revert",
+      "overflowMenu"
+    ],
+    "bodyShapeOverflowActions": [
+      "poseStand",
+      "resetNeutral",
+      "saveAsNew",
+      "exportXml",
+      "importXml"
+    ],
+    "outfitsInspectorPrimaryActions": ["primaryAction", "overflowMenu"],
+    "outfitsInspectorOverflowActions": [
+      "addToLook",
+      "pin",
+      "remove",
+      "findOriginal",
+      "takeOff",
+      "detach",
+      "rebake"
+    ],
+    "showCountBadges": true,
+    "showModifiedBadges": true
   }
 }

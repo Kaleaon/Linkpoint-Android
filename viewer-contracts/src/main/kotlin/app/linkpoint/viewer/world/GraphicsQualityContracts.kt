@@ -510,32 +510,41 @@ data class GraphicsQualitySnapshot(
     fun approxEqualsWorld(
         other: GraphicsQualitySnapshot,
         excludeAntiAliasing: Boolean = false,
-    ): Boolean = abs(drawDistanceMeters - other.drawDistanceMeters) < 1f &&
-        maxDrawnObjects == other.maxDrawnObjects &&
-        abs(lodFactor - other.lodFactor) < 0.05f &&
-        dynamicResolutionEnabled == other.dynamicResolutionEnabled &&
-        shadowDetail == other.shadowDetail &&
-        abs(shadowResolutionScale - other.shadowResolutionScale) < 0.05f &&
-        glowOn == other.glowOn &&
-        bounceLightLevel == other.bounceLightLevel &&
-        adaptiveExposure == other.adaptiveExposure &&
-        dynamicSkyIbl == other.dynamicSkyIbl &&
-        vramBudgetMb == other.vramBudgetMb &&
-        (excludeAntiAliasing || antiAliasingMode == other.antiAliasingMode) &&
-        ssaoQuality == other.ssaoQuality &&
-        ssrEnabled == other.ssrEnabled &&
-        maxTextureDimension == other.maxTextureDimension &&
-        keepWorldSceneInBackground == other.keepWorldSceneInBackground &&
-        predictiveTexturePreloading == other.predictiveTexturePreloading &&
-        auroraGodRaysEnabled == other.auroraGodRaysEnabled &&
-        auroraSkyEnabled == other.auroraSkyEnabled &&
-        pbrMaterialsEnabled == other.pbrMaterialsEnabled &&
-        basePresetLevel == other.basePresetLevel &&
-        abs(anisotropyLevel - other.anisotropyLevel) < 0.1f &&
-        terrainTriplanarEnabled == other.terrainTriplanarEnabled &&
-        volumetricCloudsEnabled == other.volumetricCloudsEnabled &&
-        softShadowPcssEnabled == other.softShadowPcssEnabled &&
-        effectsBudgetTier == other.effectsBudgetTier
+        maxAllowedTextureDimension: Int? = null,
+    ): Boolean {
+        val effectiveMaxTextureDimension = maxAllowedTextureDimension?.let {
+            minOf(maxTextureDimension, it)
+        } ?: maxTextureDimension
+        val otherEffectiveMaxTextureDimension = maxAllowedTextureDimension?.let {
+            minOf(other.maxTextureDimension, it)
+        } ?: other.maxTextureDimension
+        return abs(drawDistanceMeters - other.drawDistanceMeters) < 1f &&
+            maxDrawnObjects == other.maxDrawnObjects &&
+            abs(lodFactor - other.lodFactor) < 0.05f &&
+            dynamicResolutionEnabled == other.dynamicResolutionEnabled &&
+            shadowDetail == other.shadowDetail &&
+            abs(shadowResolutionScale - other.shadowResolutionScale) < 0.05f &&
+            glowOn == other.glowOn &&
+            bounceLightLevel == other.bounceLightLevel &&
+            adaptiveExposure == other.adaptiveExposure &&
+            dynamicSkyIbl == other.dynamicSkyIbl &&
+            vramBudgetMb == other.vramBudgetMb &&
+            (excludeAntiAliasing || antiAliasingMode == other.antiAliasingMode) &&
+            ssaoQuality == other.ssaoQuality &&
+            ssrEnabled == other.ssrEnabled &&
+            effectiveMaxTextureDimension == otherEffectiveMaxTextureDimension &&
+            keepWorldSceneInBackground == other.keepWorldSceneInBackground &&
+            predictiveTexturePreloading == other.predictiveTexturePreloading &&
+            auroraGodRaysEnabled == other.auroraGodRaysEnabled &&
+            auroraSkyEnabled == other.auroraSkyEnabled &&
+            pbrMaterialsEnabled == other.pbrMaterialsEnabled &&
+            basePresetLevel == other.basePresetLevel &&
+            abs(anisotropyLevel - other.anisotropyLevel) < 0.1f &&
+            terrainTriplanarEnabled == other.terrainTriplanarEnabled &&
+            volumetricCloudsEnabled == other.volumetricCloudsEnabled &&
+            softShadowPcssEnabled == other.softShadowPcssEnabled &&
+            effectsBudgetTier == other.effectsBudgetTier
+    }
 
     fun approxEqualsAvatar(other: GraphicsQualitySnapshot): Boolean = gpuSkinningEnabled == other.gpuSkinningEnabled &&
         maxAvatarComplexity == other.maxAvatarComplexity &&
@@ -560,9 +569,21 @@ data class GraphicsQualitySnapshot(
         other: GraphicsQualitySnapshot,
         scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
         excludeAntiAliasing: Boolean = false,
+        maxAllowedTextureDimension: Int? = null,
     ): Boolean = when (scope) {
-        GraphicsPresetApplyScope.ALL -> approxEqualsWorld(other, excludeAntiAliasing) && approxEqualsAvatar(other)
-        GraphicsPresetApplyScope.WORLD_ONLY -> approxEqualsWorld(other, excludeAntiAliasing)
+        GraphicsPresetApplyScope.ALL ->
+            approxEqualsWorld(
+                other,
+                excludeAntiAliasing = excludeAntiAliasing,
+                maxAllowedTextureDimension = maxAllowedTextureDimension,
+            ) && approxEqualsAvatar(other)
+
+        GraphicsPresetApplyScope.WORLD_ONLY -> approxEqualsWorld(
+            other,
+            excludeAntiAliasing = excludeAntiAliasing,
+            maxAllowedTextureDimension = maxAllowedTextureDimension,
+        )
+
         GraphicsPresetApplyScope.AVATAR_ONLY -> approxEqualsAvatar(other)
     }
 }

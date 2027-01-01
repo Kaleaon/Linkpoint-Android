@@ -311,7 +311,7 @@ val SETTINGS_PANEL_DESCRIPTORS: List<SettingsPanelDescriptor> = listOf(
         key = SETTINGS_CONTROLS_PANEL_KEY,
         titleRes = FeatureSettingsR.string.settings_controls_panel_title,
         keywordsRes = FeatureSettingsR.string.settings_search_keywords_controls,
-        keywords = listOf("controls", "gamepad", "controller", "haptics", "rumble"),
+        keywords = listOf("controls", "gamepad", "controller", "haptics", "rumble", "fly", "teleport"),
         category = SettingsPanelCategory.GRAPHICS_CONTROLS,
         defaultExpanded = false,
     ),

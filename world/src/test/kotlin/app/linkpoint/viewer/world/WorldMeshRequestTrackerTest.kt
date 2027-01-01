@@ -165,6 +165,52 @@ class WorldMeshRequestTrackerTest {
     }
 
     @Test
+    fun respectsFovZoomPolicyCapAndDisablesForegroundBoostUnderHardLoadShedding() {
+        val cappedWorld = WorldMeshRequestTracker.priorityForWorldMesh(
+            distanceMeters = 96f,
+            meshRadiusMeters = 2f,
+            fovDegrees = 15f,
+            maxFovZoomMultiplier = 1.0f,
+            allowForegroundPriorityBoost = false,
+        )
+        assertEquals(MeshRequestPriority.Tier.WORLD_DISTANT, cappedWorld.tier)
+        assertEquals(1.0f, cappedWorld.fovZoomMultiplier, 0f)
+
+        val constrainedWorld = WorldMeshRequestTracker.priorityForWorldMesh(
+            distanceMeters = 64f,
+            meshRadiusMeters = 2f,
+            foregroundDistanceMeters = 48f,
+            fovDegrees = 15f,
+            maxFovZoomMultiplier = 1.5f,
+            allowForegroundPriorityBoost = true,
+        )
+        val constrainedBeyondCap = WorldMeshRequestTracker.priorityForWorldMesh(
+            distanceMeters = 80f,
+            meshRadiusMeters = 2f,
+            foregroundDistanceMeters = 48f,
+            fovDegrees = 15f,
+            maxFovZoomMultiplier = 1.5f,
+            allowForegroundPriorityBoost = true,
+        )
+        assertEquals(MeshRequestPriority.Tier.WORLD_FOREGROUND, constrainedWorld.tier)
+        assertEquals(1.5f, constrainedWorld.fovZoomMultiplier, 0f)
+        assertEquals(MeshRequestPriority.Tier.WORLD_DISTANT, constrainedBeyondCap.tier)
+
+        val cappedAnimesh = WorldMeshRequestTracker.priorityForAvatarOrAnimesh(
+            isSelfAvatar = false,
+            isAvatarAttachment = false,
+            progressiveAvatarStreaming = true,
+            distanceMeters = 96f,
+            meshRadiusMeters = 2f,
+            fovDegrees = 15f,
+            maxFovZoomMultiplier = 1.0f,
+            allowForegroundPriorityBoost = false,
+        )
+        assertEquals(MeshRequestPriority.Tier.WORLD_DISTANT, cappedAnimesh.tier)
+        assertEquals(1.0f, cappedAnimesh.fovZoomMultiplier, 0f)
+    }
+
+    @Test
     fun cancelsSupersededLodAndCulledObjectsWithoutCancellingSharedVisibleInstance() = runBlocking {
         val meshBytes = sampleMeshBytes()
         val blockerNormal = UUID.randomUUID()

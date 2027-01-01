@@ -187,6 +187,7 @@ fun rememberCompactNavBarNeedsOverflowScroll(
     inlineIconReservedWidthDp: Dp = 0.dp,
     inlineBadgeReservedWidthDp: Dp = 0.dp,
     perTabInlineReservedWidthDp: ((NavDestination) -> Dp)? = null,
+    trailingReservedWidthDp: Dp = 0.dp,
 ): Boolean {
     if (items.isEmpty() || availableWidthDp <= 0.dp) return false
     val density = LocalDensity.current
@@ -199,6 +200,7 @@ fun rememberCompactNavBarNeedsOverflowScroll(
         leadingReservedWidthDp = leadingReservedWidthDp,
         inlineIconReservedWidthDp = inlineIconReservedWidthDp,
         inlineBadgeReservedWidthDp = inlineBadgeReservedWidthDp,
+        trailingReservedWidthDp = trailingReservedWidthDp,
     )
     val textBudgetPx = with(density) { textBudgetDp.toPx() }.toInt()
     val perTabExtraReservedPx = items.map { dest ->

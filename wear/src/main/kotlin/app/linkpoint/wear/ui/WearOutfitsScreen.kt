@@ -30,7 +30,6 @@ internal fun WearOutfitsScreen(
     isSending: Boolean,
     feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)?,
     onWearOutfit: (WearCommand.WearSavedOutfit) -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val norm = outfitsSnapshot.normalized()
@@ -38,13 +37,14 @@ internal fun WearOutfitsScreen(
     val canMutate = effectiveConnected && !isSending
     val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
+    val contentPadding = WearSpacingTokens.rememberScreenContentPadding()
 
     TransformingLazyColumn(
         modifier = modifier
             .fillMaxSize()
             .testTag(WearCompanionTestTags.OUTFITS_LIST),
         state = listState,
-        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
@@ -72,12 +72,11 @@ internal fun WearOutfitsScreen(
 
         if (!effectiveConnected) {
             item {
-                Text(
-                    text = stringResource(R.string.wear_status_disconnected_hint),
-                    color = palette.textSecondary,
-                    textAlign = TextAlign.Center,
+                WearOfflineBanner(
+                    transformation = SurfaceTransformation(transformationSpec),
                     modifier = Modifier
                         .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
                         .testTag(WearCompanionTestTags.OUTFITS_OFFLINE_TEXT),
                 )
             }
@@ -90,7 +89,7 @@ internal fun WearOutfitsScreen(
                     containerColor = palette.cardSurface,
                     contentColor = palette.textSecondary,
                     titleColor = palette.textPrimary,
-                    timeColor = palette.online,
+                    timeColor = palette.active,
                     transformation = SurfaceTransformation(transformationSpec),
                     title = {
                         Text(
@@ -102,7 +101,7 @@ internal fun WearOutfitsScreen(
                     time = {
                         Text(
                             text = stringResource(R.string.wear_outfits_active_badge),
-                            color = palette.online,
+                            color = palette.active,
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -149,9 +148,9 @@ internal fun WearOutfitsScreen(
                     enabled = canMutate && !isActive,
                     colors = if (isActive) {
                         ButtonDefaults.buttonColors(
-                            containerColor = palette.voiceLive,
-                            contentColor = palette.onVoiceLive,
-                            secondaryContentColor = palette.onVoiceLive,
+                            containerColor = palette.active,
+                            contentColor = palette.onActive,
+                            secondaryContentColor = palette.onActive,
                         )
                     } else {
                         ButtonDefaults.filledTonalButtonColors()
@@ -181,26 +180,6 @@ internal fun WearOutfitsScreen(
                         .testTag("${WearCompanionTestTags.OUTFIT_ITEM_PREFIX}${outfit.folderId}"),
                 )
             }
-        }
-
-        item {
-            WearAudioCompactButton(
-                onClick = onBack,
-                colors = ButtonDefaults.filledTonalButtonColors(),
-                transformation = SurfaceTransformation(transformationSpec),
-                audioCue = null,
-                label = {
-                    Text(
-                        text = stringResource(R.string.wear_action_back),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .transformedHeight(this, transformationSpec)
-                    .testTag(WearCompanionTestTags.BACK_CHIP),
-            )
         }
     }
 }

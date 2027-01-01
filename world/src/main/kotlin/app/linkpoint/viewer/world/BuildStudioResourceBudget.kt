@@ -5,6 +5,8 @@ import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureEviction
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
@@ -106,6 +108,46 @@ internal fun resolveBuildStudioExtendedPbrPlan(
 }
 
 /**
+ * Returns the [TextureUsage] required for a bound glTF PBR [TextureSlot] on [deviceTier], or
+ * `null` for slots that [OfflineBuildStudioRenderer] does not bind on that tier.
+ */
+internal fun buildStudioUsageForPbrSlot(
+    slot: TextureSlot,
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+): TextureUsage? {
+    val extendedEnabled = isBuildStudioExtendedPbrEnabled(deviceTier)
+    return when (slot) {
+        TextureSlot.BASE_COLOR,
+        TextureSlot.EMISSIVE,
+        -> TextureUsage.SRGB_COLOR
+
+        TextureSlot.NORMAL -> TextureUsage.TANGENT_NORMAL
+
+        TextureSlot.METALLIC_ROUGHNESS,
+        TextureSlot.OCCLUSION,
+        -> TextureUsage.LINEAR_DATA
+
+        TextureSlot.SHEEN_COLOR,
+        TextureSlot.DIFFUSE_TRANSMISSION_COLOR,
+        -> if (extendedEnabled) TextureUsage.SRGB_COLOR else null
+
+        TextureSlot.CLEARCOAT_NORMAL ->
+            if (extendedEnabled) TextureUsage.TANGENT_NORMAL else null
+
+        TextureSlot.CLEARCOAT,
+        TextureSlot.CLEARCOAT_ROUGHNESS,
+        TextureSlot.SHEEN_ROUGHNESS,
+        TextureSlot.ANISOTROPY,
+        TextureSlot.IRIDESCENCE,
+        TextureSlot.IRIDESCENCE_THICKNESS,
+        TextureSlot.DIFFUSE_TRANSMISSION,
+        -> if (extendedEnabled) TextureUsage.LINEAR_DATA else null
+
+        TextureSlot.SPECULAR -> null
+    }
+}
+
+/**
  * Returns the [TextureColorSpace] required for a bound glTF PBR [TextureSlot] on [deviceTier], or
  * `null` for slots that [OfflineBuildStudioRenderer] does not bind on that tier:
  * - [TextureColorSpace.SRGB] for `BASE_COLOR` and `EMISSIVE` on all tiers, and for `SHEEN_COLOR`
@@ -120,35 +162,7 @@ internal fun resolveBuildStudioExtendedPbrPlan(
 internal fun buildStudioColorSpaceForPbrSlot(
     slot: TextureSlot,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
-): TextureColorSpace? {
-    val extendedEnabled = isBuildStudioExtendedPbrEnabled(deviceTier)
-    return when (slot) {
-        TextureSlot.BASE_COLOR,
-        TextureSlot.EMISSIVE,
-        -> TextureColorSpace.SRGB
-
-        TextureSlot.NORMAL,
-        TextureSlot.METALLIC_ROUGHNESS,
-        TextureSlot.OCCLUSION,
-        -> TextureColorSpace.LINEAR
-
-        TextureSlot.SHEEN_COLOR,
-        TextureSlot.DIFFUSE_TRANSMISSION_COLOR,
-        -> if (extendedEnabled) TextureColorSpace.SRGB else null
-
-        TextureSlot.CLEARCOAT,
-        TextureSlot.CLEARCOAT_ROUGHNESS,
-        TextureSlot.CLEARCOAT_NORMAL,
-        TextureSlot.SHEEN_ROUGHNESS,
-        TextureSlot.ANISOTROPY,
-        TextureSlot.IRIDESCENCE,
-        TextureSlot.IRIDESCENCE_THICKNESS,
-        TextureSlot.DIFFUSE_TRANSMISSION,
-        -> if (extendedEnabled) TextureColorSpace.LINEAR else null
-
-        TextureSlot.SPECULAR -> null
-    }
-}
+): TextureColorSpace? = buildStudioUsageForPbrSlot(slot, deviceTier)?.let(::studioTextureColorSpace)
 
 private fun isBuildStudioBasePbrSlot(slot: TextureSlot): Boolean = when (slot) {
     TextureSlot.BASE_COLOR,
@@ -174,23 +188,9 @@ private fun isBuildStudioBasePbrSlot(slot: TextureSlot): Boolean = when (slot) {
 
 /**
  * Collects all non-null texture [UUID]s referenced by renderable prims in [objects] along with the
- * required [TextureColorSpace]s for each UUID, preserving deterministic encounter order.
- *
- * Includes:
- * - Legacy [FaceAppearance] textures ([TextureColorSpace.SRGB])
- * - Base glTF PBR slots (`BASE_COLOR`, `NORMAL`, `METALLIC_ROUGHNESS`, `EMISSIVE`, `OCCLUSION`)
- * - Packed extended glTF PBR slots (`CLEARCOAT`, `CLEARCOAT_ROUGHNESS`, `CLEARCOAT_NORMAL`,
- *   `SHEEN_COLOR`, `SHEEN_ROUGHNESS`, `ANISOTROPY`) via [resolveBuildStudioExtendedPbrPlan] ONLY
- *   when [isBuildStudioExtendedPbrEnabled] is `true` for [deviceTier] / [allowLit] AND the face
- *   shader is `OPAQUE_LIT`, `MASKED_LIT`, or `BLEND_LIT`
- * - Legacy Blinn-Phong [LegacyMaterial] `normMap` and `specMap` textures
- *   ([TextureColorSpace.LINEAR]) for faces without an active glTF PBR base material or override
- *
- * Unbound glTF `SPECULAR` maps, extended PBR maps on [DeviceTier.CONSTRAINED] or on
- * `REFRACTIVE_LIT` / `UNLIT_*` / `HIDDEN` faces, unbound split extended slots, and shadowed legacy
- * maps are excluded so they do not consume GPU texture budget.
+ * required [TextureUsage]s for each UUID, preserving deterministic encounter order.
  */
-internal fun collectActiveBuildStudioTextureColorSpaces(
+internal fun collectActiveBuildStudioTextureUsages(
     objects: Iterable<SimObject>,
     overridesForObject: (Long) -> Map<Int, MaterialOverride>? = { null },
     baseMaterialLookup: (UUID) -> GltfMaterial? = { null },
@@ -198,23 +198,23 @@ internal fun collectActiveBuildStudioTextureColorSpaces(
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     allowLit: Boolean = true,
     allowLitRefraction: Boolean = false,
-): LinkedHashMap<UUID, LinkedHashSet<TextureColorSpace>> {
-    val active = LinkedHashMap<UUID, LinkedHashSet<TextureColorSpace>>()
+): LinkedHashMap<UUID, LinkedHashSet<TextureUsage>> {
+    val active = LinkedHashMap<UUID, LinkedHashSet<TextureUsage>>()
     val extendedPbrTierEnabled = isBuildStudioExtendedPbrEnabled(deviceTier = deviceTier, allowLit = allowLit)
 
-    fun record(id: UUID?, colorSpace: TextureColorSpace) {
+    fun record(id: UUID?, usage: TextureUsage) {
         if (id == null || id == FaceAppearance.NULL_ID) return
-        val spaces = active.getOrPut(id) { LinkedHashSet() }
-        val _ = spaces.add(colorSpace)
+        val usages = active.getOrPut(id) { LinkedHashSet() }
+        val _ = usages.add(usage)
     }
 
     for (obj in objects) {
         if (obj.isAvatar || (obj.pcode != PCode.PRIM && !PCode.isFoliage(obj.pcode))) continue
         val textures = obj.textures
         if (textures != null) {
-            record(textures.default.textureId, TextureColorSpace.SRGB)
+            record(textures.default.textureId, TextureUsage.SRGB_COLOR)
             for (faceIdx in textures.explicitFaces) {
-                record(textures.face(faceIdx).textureId, TextureColorSpace.SRGB)
+                record(textures.face(faceIdx).textureId, TextureUsage.SRGB_COLOR)
             }
         }
         val overrides = overridesForObject(obj.localId)
@@ -239,8 +239,8 @@ internal fun collectActiveBuildStudioTextureColorSpaces(
                 val resolved = ResolvedPbr.resolve(baseMat, override)
                 for ((slot, texId) in resolved.textures) {
                     if (!isBuildStudioBasePbrSlot(slot)) continue
-                    val colorSpace = buildStudioColorSpaceForPbrSlot(slot, deviceTier) ?: continue
-                    record(texId, colorSpace)
+                    val usage = buildStudioUsageForPbrSlot(slot, deviceTier) ?: continue
+                    record(texId, usage)
                 }
                 if (extendedPbrTierEnabled && resolved.hasExtendedPbrTextures) {
                     val faceApp = textures?.face(faceIdx) ?: DEFAULT_BUILD_STUDIO_COLLECTION_FACE_APPEARANCE
@@ -261,19 +261,19 @@ internal fun collectActiveBuildStudioTextureColorSpaces(
                             pbr = resolved,
                             allowExtendedPbr = true,
                         )
-                        record(extPlan.clearcoatId, TextureColorSpace.LINEAR)
-                        record(extPlan.clearcoatRoughnessId, TextureColorSpace.LINEAR)
-                        record(extPlan.clearcoatNormalId, TextureColorSpace.LINEAR)
+                        record(extPlan.clearcoatId, TextureUsage.LINEAR_DATA)
+                        record(extPlan.clearcoatRoughnessId, TextureUsage.LINEAR_DATA)
+                        record(extPlan.clearcoatNormalId, TextureUsage.TANGENT_NORMAL)
                         record(
                             extPlan.sheenId,
-                            if (extPlan.sheenUsesSrgb) TextureColorSpace.SRGB else TextureColorSpace.LINEAR,
+                            if (extPlan.sheenUsesSrgb) TextureUsage.SRGB_COLOR else TextureUsage.LINEAR_DATA,
                         )
-                        record(extPlan.sheenRoughnessId, TextureColorSpace.LINEAR)
-                        record(extPlan.anisotropyId, TextureColorSpace.LINEAR)
-                        record(extPlan.iridescenceId, TextureColorSpace.LINEAR)
-                        record(extPlan.iridescenceThicknessId, TextureColorSpace.LINEAR)
-                        record(extPlan.diffuseTransmissionId, TextureColorSpace.LINEAR)
-                        record(extPlan.diffuseTransmissionColorId, TextureColorSpace.SRGB)
+                        record(extPlan.sheenRoughnessId, TextureUsage.LINEAR_DATA)
+                        record(extPlan.anisotropyId, TextureUsage.LINEAR_DATA)
+                        record(extPlan.iridescenceId, TextureUsage.LINEAR_DATA)
+                        record(extPlan.iridescenceThicknessId, TextureUsage.LINEAR_DATA)
+                        record(extPlan.diffuseTransmissionId, TextureUsage.LINEAR_DATA)
+                        record(extPlan.diffuseTransmissionColorId, TextureUsage.SRGB_COLOR)
                     }
                 }
             }
@@ -284,10 +284,43 @@ internal fun collectActiveBuildStudioTextureColorSpaces(
                 val hasPbrBase = matIds.getOrNull(faceIdx)?.takeUnless { it == FaceAppearance.NULL_ID } != null
                 val hasPbrOverride = overrides?.get(faceIdx) != null
                 if (hasPbrBase || hasPbrOverride) continue
-                record(legacyMat.normMap, TextureColorSpace.LINEAR)
-                record(legacyMat.specMap, TextureColorSpace.LINEAR)
+                record(legacyMat.normMap, TextureUsage.TANGENT_NORMAL)
+                record(legacyMat.specMap, TextureUsage.LINEAR_DATA)
             }
         }
+    }
+    return active
+}
+
+/**
+ * Collects all non-null texture [UUID]s referenced by renderable prims in [objects] along with the
+ * required [TextureColorSpace]s for each UUID, preserving deterministic encounter order.
+ */
+internal fun collectActiveBuildStudioTextureColorSpaces(
+    objects: Iterable<SimObject>,
+    overridesForObject: (Long) -> Map<Int, MaterialOverride>? = { null },
+    baseMaterialLookup: (UUID) -> GltfMaterial? = { null },
+    legacyMaterialsForObject: (Long) -> Map<Int, LegacyMaterial>? = { null },
+    deviceTier: DeviceTier = DeviceTier.STANDARD,
+    allowLit: Boolean = true,
+    allowLitRefraction: Boolean = false,
+): LinkedHashMap<UUID, LinkedHashSet<TextureColorSpace>> {
+    val usages = collectActiveBuildStudioTextureUsages(
+        objects = objects,
+        overridesForObject = overridesForObject,
+        baseMaterialLookup = baseMaterialLookup,
+        legacyMaterialsForObject = legacyMaterialsForObject,
+        deviceTier = deviceTier,
+        allowLit = allowLit,
+        allowLitRefraction = allowLitRefraction,
+    )
+    val active = LinkedHashMap<UUID, LinkedHashSet<TextureColorSpace>>(usages.size)
+    for ((id, idUsages) in usages) {
+        val spaces = LinkedHashSet<TextureColorSpace>(idUsages.size)
+        for (usage in idUsages) {
+            val _ = spaces.add(studioTextureColorSpace(usage))
+        }
+        active[id] = spaces
     }
     return active
 }
@@ -523,6 +556,25 @@ internal class BuildStudioTextureBudgetController<T : Any>(
 
     fun linearTexture(id: UUID): T? = textureCache.linearTexture(id)
 
+    fun normalTexture(id: UUID): T? = textureCache.normalTexture(id)
+
+    fun normalTextureIsRg8(id: UUID): Boolean = textureCache.normalTextureIsRg8(id)
+
+    fun colorTextureRequiresShaderSrgbDecode(id: UUID): Boolean = textureCache.colorTextureRequiresShaderSrgbDecode(id)
+
+    fun hasAllUsages(
+        id: UUID,
+        usages: Set<TextureUsage> = DEFAULT_SRGB_USAGES,
+    ): Boolean {
+        val effectiveUsages = if (usages.isEmpty()) DEFAULT_SRGB_USAGES else usages
+        for (usage in effectiveUsages) {
+            if (!textureCache.contains(DressingRoomTextureKey.forUsage(id, usage))) {
+                return false
+            }
+        }
+        return true
+    }
+
     fun hasAllColorSpaces(
         id: UUID,
         spaces: Set<TextureColorSpace> = DEFAULT_SRGB_COLOR_SPACES,
@@ -608,8 +660,8 @@ internal class BuildStudioTextureBudgetController<T : Any>(
             if (projectedCount <= maxCount && projectedBytes <= maxBytes) break
             var idSlots = 0
             var idBytes = 0L
-            for (space in TextureColorSpace.entries) {
-                val bytes = residentBytesByKey[DressingRoomTextureKey(id, space)] ?: continue
+            for (usage in TextureUsage.entries) {
+                val bytes = residentBytesByKey[DressingRoomTextureKey.forUsage(id, usage)] ?: continue
                 idSlots++
                 idBytes += bytes
             }
@@ -692,8 +744,8 @@ internal class BuildStudioTextureBudgetController<T : Any>(
         for (id in residentIdsOrder) {
             var idSlots = 0
             var idBytes = 0L
-            for (space in TextureColorSpace.entries) {
-                val bytes = residentBytesByKey[DressingRoomTextureKey(id, space)] ?: continue
+            for (usage in TextureUsage.entries) {
+                val bytes = residentBytesByKey[DressingRoomTextureKey.forUsage(id, usage)] ?: continue
                 idSlots++
                 idBytes += bytes
             }
@@ -809,6 +861,161 @@ internal class BuildStudioTextureBudgetController<T : Any>(
     }
 
     /**
+     * Removes any resident [UUID] from [attemptedTextureIds] if it now requires an additional
+     * [TextureUsage] that is not yet uploaded (for example, a texture already loaded as
+     * `LINEAR_DATA` that is subsequently bound to a `TANGENT_NORMAL` slot).
+     */
+    fun clearAttemptsForMissingUsages(requiredUsages: Map<UUID, Set<TextureUsage>>) {
+        for ((id, usages) in requiredUsages) {
+            if (id in residentIdsOrder && !hasAllUsages(id, usages)) {
+                val _ = attemptedIds.remove(id)
+            }
+        }
+    }
+
+    /**
+     * Usage-aware variant of [evictLowerPriorityForMissing] that evaluates missing
+     * [TextureUsage] slots per texture UUID.
+     */
+    fun evictLowerPriorityForMissingUsages(
+        prioritizedTextureIds: Iterable<UUID>,
+        deviceTier: DeviceTier,
+        requiredUsages: Map<UUID, Set<TextureUsage>> = emptyMap(),
+        flushAndWait: () -> Boolean,
+        onBeforeDestroyTexture: (T) -> Unit,
+        destroyTexture: (T) -> Unit,
+    ): Int {
+        if (residentIdsOrder.isEmpty()) return 0
+        val maxCount = maxTextureCount(deviceTier)
+        val maxBytes = maxDecodedBytes(deviceTier)
+        if (maxCount <= 0 || maxBytes <= 0L) return 0
+
+        val priorityById = buildPriorityRankMap(prioritizedTextureIds)
+        if (priorityById.isEmpty()) return 0
+
+        class MissingEntry(
+            val priorityRank: Int,
+            val neededSlots: Int,
+        )
+
+        val missingEntries = ArrayList<MissingEntry>()
+        for ((id, rank) in priorityById) {
+            val usages = requiredUsages[id]?.takeIf { it.isNotEmpty() } ?: DEFAULT_SRGB_USAGES
+            if (hasAllUsages(id, usages)) continue
+            if (id in attemptedIds && id !in residentIdsOrder) continue
+            var neededSlots = 0
+            for (usage in usages) {
+                if (!textureCache.contains(DressingRoomTextureKey.forUsage(id, usage))) {
+                    neededSlots++
+                }
+            }
+            if (neededSlots > 0) {
+                val _ = missingEntries.add(MissingEntry(priorityRank = rank, neededSlots = neededSlots))
+            }
+        }
+        if (missingEntries.isEmpty()) return 0
+
+        class ResidentEntry(
+            val id: UUID,
+            val priorityRank: Int,
+            val insertionIndex: Int,
+            val residentSlots: Int,
+            val residentBytes: Long,
+        )
+
+        val residentByLowestPriority = ArrayList<ResidentEntry>(residentIdsOrder.size)
+        var insertionIndex = 0
+        for (id in residentIdsOrder) {
+            var idSlots = 0
+            var idBytes = 0L
+            for (usage in TextureUsage.entries) {
+                val bytes = residentBytesByKey[DressingRoomTextureKey.forUsage(id, usage)] ?: continue
+                idSlots++
+                idBytes += bytes
+            }
+            val _ = residentByLowestPriority.add(
+                ResidentEntry(
+                    id = id,
+                    priorityRank = priorityById[id] ?: Int.MAX_VALUE,
+                    insertionIndex = insertionIndex++,
+                    residentSlots = idSlots,
+                    residentBytes = idBytes,
+                ),
+            )
+        }
+        residentByLowestPriority.sortWith(
+            compareByDescending<ResidentEntry> { it.priorityRank }
+                .thenBy { it.insertionIndex },
+        )
+
+        val avgBytesPerSlot = if (residentCount > 0 && residentBytes > 0L) {
+            (residentBytes / residentCount.toLong()).coerceAtLeast(1L)
+        } else {
+            0L
+        }
+
+        var projectedCount = residentCount
+        var projectedBytes = residentBytes
+        var evictionCursor = 0
+        val toEvict = ArrayList<UUID>()
+
+        for (missing in missingEntries) {
+            val estimatedNeededBytes = if (avgBytesPerSlot > 0L) {
+                minOf(avgBytesPerSlot * missing.neededSlots.toLong(), maxBytes)
+            } else {
+                0L
+            }
+            while (
+                evictionCursor < residentByLowestPriority.size &&
+                residentByLowestPriority[evictionCursor].priorityRank > missing.priorityRank &&
+                (projectedCount + missing.neededSlots > maxCount || projectedBytes + estimatedNeededBytes > maxBytes)
+            ) {
+                val victim = residentByLowestPriority[evictionCursor++]
+                val _ = toEvict.add(victim.id)
+                projectedCount = (projectedCount - victim.residentSlots).coerceAtLeast(0)
+                projectedBytes = (projectedBytes - victim.residentBytes).coerceAtLeast(0L)
+            }
+            if (projectedCount + missing.neededSlots <= maxCount && projectedBytes + estimatedNeededBytes <= maxBytes) {
+                projectedCount += missing.neededSlots
+                projectedBytes += estimatedNeededBytes
+            }
+        }
+
+        if (toEvict.isEmpty()) return 0
+        if (!flushAndWait()) return 0
+        for (id in toEvict) {
+            val _ = evictSingleIdLocked(
+                id = id,
+                onBeforeDestroyTexture = onBeforeDestroyTexture,
+                destroyTexture = destroyTexture,
+            )
+        }
+        return toEvict.size
+    }
+
+    /**
+     * Usage-aware variant of [selectMissingIdsToLoad] returning active texture IDs missing one or
+     * more required [TextureUsage]s.
+     */
+    fun selectMissingIdsToLoadForUsages(
+        activeTextureIds: Iterable<UUID>,
+        deviceTier: DeviceTier,
+        requiredUsages: Map<UUID, Set<TextureUsage>> = emptyMap(),
+    ): List<UUID> {
+        if (remainingTextureSlots(deviceTier) <= 0 || remainingDecodedBytes(deviceTier) <= 0L) {
+            return emptyList()
+        }
+        val missing = ArrayList<UUID>()
+        for (id in activeTextureIds) {
+            val usages = requiredUsages[id]?.takeIf { it.isNotEmpty() } ?: DEFAULT_SRGB_USAGES
+            if (hasAllUsages(id, usages)) continue
+            if (id in attemptedIds && id !in residentIdsOrder) continue
+            val _ = missing.add(id)
+        }
+        return missing
+    }
+
+    /**
      * Returns active texture IDs that are missing one or more required [TextureColorSpace]s and
      * are not permanently attempted, or an empty list when the cumulative tier count or byte
      * budget is already exhausted.
@@ -895,6 +1102,62 @@ internal class BuildStudioTextureBudgetController<T : Any>(
     }
 
     /**
+     * Uploads usage-prepared mip-chain [TextureData] entries (compressed ASTC/ETC2, packed RG8/RGBA8
+     * normals, or sRGB/linear mip chains) to [textureCache] while enforcing cumulative [deviceTier]
+     * count and byte ceilings using the actual uploaded mip-chain GPU byte footprint.
+     */
+    fun commitPreparedTextures(
+        prepared: Map<DressingRoomTextureKey, TextureData>,
+        deviceTier: DeviceTier,
+        requiredUsages: Map<UUID, Set<TextureUsage>> = emptyMap(),
+        createTexture: (DressingRoomTextureKey, TextureData) -> StudioUploadedTexture<T>?,
+    ): Int {
+        if (prepared.isEmpty()) return 0
+        val maxCount = maxTextureCount(deviceTier)
+        val maxBytes = maxDecodedBytes(deviceTier)
+        var uploadedCount = 0
+        val touchedIds = LinkedHashSet<UUID>(prepared.size)
+        for ((key, texData) in prepared) {
+            val _ = touchedIds.add(key.id)
+            if (textureCache.contains(key)) continue
+            val estimatedBytes = TextureEviction.gpuBytes(texData).coerceAtLeast(
+                texData.levels.sumOf { it.size.toLong() },
+            )
+            if (estimatedBytes <= 0L) continue
+            if (residentCount >= maxCount || residentBytes + estimatedBytes > maxBytes) {
+                continue
+            }
+            val uploaded = textureCache.uploadPreparedEntry(
+                key = key,
+                texData = texData,
+                createTexture = createTexture,
+            ) ?: continue
+            val trackedBytes = uploaded.gpuBytes.coerceAtLeast(1L)
+            residentBytesByKey[key] = trackedBytes
+            val _ = residentIdsOrder.add(key.id)
+            residentBytes += trackedBytes
+            uploadedCount++
+            if (key.usage == TextureUsage.SRGB_COLOR || key.id !in textureMetadataMap) {
+                textureMetadataMap[key.id] = TextureData(
+                    width = texData.width,
+                    height = texData.height,
+                    hasAlpha = texData.hasAlpha,
+                    levels = emptyList(),
+                    isFullyTransparent = texData.isFullyTransparent,
+                    isTopDown = texData.isTopDown,
+                )
+            }
+        }
+        for (id in touchedIds) {
+            val usages = requiredUsages[id]?.takeIf { it.isNotEmpty() } ?: DEFAULT_SRGB_USAGES
+            if (hasAllUsages(id, usages)) {
+                val _ = attemptedIds.add(id)
+            }
+        }
+        return uploadedCount
+    }
+
+    /**
      * Evicts any resident GPU textures matching [ids], unbinding each before destruction, and
      * clears their tracked byte counts, ordering, metadata, and attempted-ID entries.
      *
@@ -960,8 +1223,8 @@ internal class BuildStudioTextureBudgetController<T : Any>(
             destroyTexture(tex)
         }
         var removedBytes = 0L
-        for (space in TextureColorSpace.entries) {
-            removedBytes += residentBytesByKey.remove(DressingRoomTextureKey(id, space)) ?: 0L
+        for (usage in TextureUsage.entries) {
+            removedBytes += residentBytesByKey.remove(DressingRoomTextureKey.forUsage(id, usage)) ?: 0L
         }
         val _ = residentIdsOrder.remove(id)
         residentBytes = (residentBytes - removedBytes).coerceAtLeast(0L)
@@ -972,6 +1235,7 @@ internal class BuildStudioTextureBudgetController<T : Any>(
 
     companion object {
         private val DEFAULT_SRGB_COLOR_SPACES: Set<TextureColorSpace> = setOf(TextureColorSpace.SRGB)
+        private val DEFAULT_SRGB_USAGES: Set<TextureUsage> = setOf(TextureUsage.SRGB_COLOR)
     }
 }
 

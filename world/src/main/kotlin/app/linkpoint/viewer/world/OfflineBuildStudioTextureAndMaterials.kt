@@ -11,8 +11,11 @@ import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.J2kImage
 import app.linkpoint.core.image.LocalTextureRegistry
 import app.linkpoint.core.image.StudioLocalAssetStore
+import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureOps
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.FaceAppearance
@@ -436,6 +439,151 @@ internal fun <T : Any> finishBuildStudioTextureLoadBatch(
     )
 }
 
+internal data class BuildStudioPreparedBatchDecodeResult(
+    val preparedMap: Map<DressingRoomTextureKey, TextureData>,
+    val missedIds: List<UUID>,
+)
+
+/**
+ * Usage-aware background batch decode + mip-chain preparation helper for
+ * [OfflineBuildStudioRenderer].
+ *
+ * Decodes each queued texture UUID once, then runs [prepareStudioTextureMipChain] for each
+ * required [TextureUsage] (`SRGB_COLOR`, `LINEAR_DATA`, `TANGENT_NORMAL`) on the worker thread
+ * and enforces slot and compressed/mip-chain GPU byte budgets.
+ */
+internal fun decodeBuildStudioPreparedTextureLoadBatch(
+    batchIds: Iterable<UUID>,
+    batchRequiredUsages: Map<UUID, Set<TextureUsage>>,
+    remainingSlots: Int,
+    remainingBytes: Long,
+    capabilities: StudioTextureUploadCapabilities,
+    blockCompressor: TextureBlockCompressor? = NativeTextureCompressor,
+    decodeTexture: (UUID) -> TextureData?,
+): BuildStudioPreparedBatchDecodeResult {
+    val preparedMap = LinkedHashMap<DressingRoomTextureKey, TextureData>()
+    val missedIds = ArrayList<UUID>()
+    if (remainingSlots <= 0 || remainingBytes <= 0L) {
+        return BuildStudioPreparedBatchDecodeResult(
+            preparedMap = preparedMap,
+            missedIds = missedIds,
+        )
+    }
+    var plannedSlots = 0
+    var plannedBytes = 0L
+    for (id in batchIds) {
+        if (plannedSlots >= remainingSlots || plannedBytes >= remainingBytes) break
+        val usages = batchRequiredUsages[id].orEmpty().ifEmpty { setOf(TextureUsage.SRGB_COLOR) }
+        val neededCopies = usages.size.coerceAtLeast(1)
+        if (neededCopies > remainingSlots - plannedSlots) continue
+        val decoded = decodeTexture(id)
+        if (decoded == null) {
+            val _ = missedIds.add(id)
+            continue
+        }
+        val preparedEntries = ArrayList<Pair<DressingRoomTextureKey, TextureData>>(neededCopies)
+        var requiredBytes = 0L
+        for (usage in usages) {
+            val prepared = prepareStudioTextureMipChain(
+                base = decoded,
+                usage = usage,
+                capabilities = capabilities,
+                blockCompressor = blockCompressor,
+            )
+            val entryBytes = TextureEviction.gpuBytes(prepared).coerceAtLeast(
+                prepared.levels.sumOf { it.size.toLong() },
+            )
+            requiredBytes += entryBytes
+            val _ = preparedEntries.add(DressingRoomTextureKey.forUsage(id, usage) to prepared)
+        }
+        if (requiredBytes <= 0L || requiredBytes > remainingBytes - plannedBytes) continue
+        for ((key, prepared) in preparedEntries) {
+            preparedMap[key] = prepared
+        }
+        plannedSlots += preparedEntries.size
+        plannedBytes += requiredBytes
+    }
+    return BuildStudioPreparedBatchDecodeResult(
+        preparedMap = preparedMap,
+        missedIds = missedIds,
+    )
+}
+
+/**
+ * Usage-aware main-thread batch completion helper for [OfflineBuildStudioRenderer].
+ */
+internal fun <T : Any> finishBuildStudioPreparedTextureLoadBatch(
+    batch: BuildStudioTextureLoadBatch,
+    preparedMap: Map<DressingRoomTextureKey, TextureData>,
+    missedIds: Iterable<UUID>,
+    activeRequiredUsages: Map<UUID, Set<TextureUsage>>,
+    initialMaxSlots: Int,
+    initialMaxBytes: Long,
+    currentDeviceTier: DeviceTier,
+    textureBudgetController: BuildStudioTextureBudgetController<T>,
+    textureLoadQueue: BuildStudioTextureLoadQueue,
+    createTexture: (DressingRoomTextureKey, TextureData) -> StudioUploadedTexture<T>?,
+): BuildStudioBatchCommitResult {
+    val completedIds = LinkedHashSet<UUID>()
+    for (id in missedIds) {
+        if (id !in activeRequiredUsages) continue
+        textureBudgetController.markAttempted(id)
+        val _ = completedIds.add(id)
+    }
+
+    val filteredPrepared = LinkedHashMap<DressingRoomTextureKey, TextureData>()
+    val filteredRequiredUsages = LinkedHashMap<UUID, Set<TextureUsage>>()
+    var skippedStaleDecodedCount = 0
+    for ((key, texData) in preparedMap) {
+        val activeUsages = activeRequiredUsages[key.id]
+        if (activeUsages == null || key.usage !in activeUsages) {
+            skippedStaleDecodedCount++
+            continue
+        }
+        filteredPrepared[key] = texData
+        filteredRequiredUsages[key.id] = activeUsages.ifEmpty { setOf(TextureUsage.SRGB_COLOR) }
+    }
+
+    var uploadedCount = 0
+    if (filteredPrepared.isNotEmpty()) {
+        uploadedCount = textureBudgetController.commitPreparedTextures(
+            prepared = filteredPrepared,
+            deviceTier = currentDeviceTier,
+            requiredUsages = filteredRequiredUsages,
+            createTexture = createTexture,
+        )
+        for (id in filteredRequiredUsages.keys) {
+            val usages = filteredRequiredUsages[id].orEmpty().ifEmpty { setOf(TextureUsage.SRGB_COLOR) }
+            if (textureBudgetController.hasAllUsages(id, usages)) {
+                val _ = completedIds.add(id)
+            }
+        }
+    }
+
+    val remainingSlots = textureBudgetController.remainingTextureSlots(currentDeviceTier)
+    val remainingBytes = textureBudgetController.remainingDecodedBytes(currentDeviceTier)
+    val hasRemainingBudget = remainingSlots > 0 && remainingBytes > 0L
+    val budgetExpanded = textureBudgetController.maxTextureCount(currentDeviceTier) > initialMaxSlots ||
+        textureBudgetController.maxDecodedBytes(currentDeviceTier) > initialMaxBytes
+    val madeProgress = uploadedCount > 0 || completedIds.isNotEmpty() || skippedStaleDecodedCount > 0
+    val requeueActiveIds = if (hasRemainingBudget && (budgetExpanded || madeProgress)) {
+        activeRequiredUsages.keys
+    } else {
+        emptySet()
+    }
+    val _ = textureLoadQueue.completeBatch(
+        batch = batch,
+        completedIds = completedIds,
+        requeueActiveIds = requeueActiveIds,
+    )
+    return BuildStudioBatchCommitResult(
+        uploadedCount = uploadedCount,
+        completedIds = completedIds,
+        skippedStaleDecodedCount = skippedStaleDecodedCount,
+        shouldLaunchNextBatch = textureLoadQueue.hasPending && hasRemainingBudget,
+    )
+}
+
 /**
  * Pure-Kotlin face shader and alpha routing decision for offline prim faces.
  */
@@ -623,6 +771,7 @@ internal data class BuildStudioExtendedPbrBinding<T>(
     val clearcoatChannelMask: Float = 0f,
     val clearcoatNormalTexture: T? = null,
     val clearcoatNormalKhr: TextureTransform? = null,
+    val clearcoatNormalMapIsRg8: Boolean = false,
     val sheenTexture: T? = null,
     val sheenKhr: TextureTransform? = null,
     val sheenChannelMask: Float = 0f,
@@ -649,6 +798,8 @@ internal fun <T : Any> resolveBuildStudioExtendedPbrBinding(
     colorRequiresShaderSrgbDecode: Boolean = false,
     colorTexture: (UUID) -> T?,
     linearTexture: (UUID) -> T?,
+    normalTexture: (UUID) -> T? = linearTexture,
+    normalTextureIsRg8: (UUID) -> Boolean = { false },
     targetMaxDimension: Int = 0,
     packedClearcoat: (SplitClearcoatKey) -> BuildStudioPackedTexture<T>? = { null },
     packedSheen: (SplitSheenKey) -> BuildStudioPackedTexture<T>? = { null },
@@ -731,8 +882,9 @@ internal fun <T : Any> resolveBuildStudioExtendedPbrBinding(
         }
         iridescenceChannelMask = ccIridSel.iridescenceChannelMask
     }
-    val clearcoatNormalTex = plan.clearcoatNormalId?.let(linearTexture)
+    val clearcoatNormalTex = plan.clearcoatNormalId?.let(normalTexture)
     val clearcoatNormalKhr = clearcoatNormalTex?.let { plan.clearcoatNormalKhr }
+    val clearcoatNormalMapIsRg8 = clearcoatNormalTex != null && normalTextureIsRg8(plan.clearcoatNormalId)
     val sheenTex: T?
     val sheenKhr: TextureTransform?
     val sheenChannelMask: Float
@@ -828,6 +980,7 @@ internal fun <T : Any> resolveBuildStudioExtendedPbrBinding(
         clearcoatChannelMask = clearcoatChannelMask,
         clearcoatNormalTexture = clearcoatNormalTex,
         clearcoatNormalKhr = clearcoatNormalKhr,
+        clearcoatNormalMapIsRg8 = clearcoatNormalMapIsRg8,
         sheenTexture = sheenTex,
         sheenKhr = sheenKhr,
         sheenChannelMask = sheenChannelMask,
