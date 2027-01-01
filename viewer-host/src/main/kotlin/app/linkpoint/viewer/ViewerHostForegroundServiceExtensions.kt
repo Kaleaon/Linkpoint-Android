@@ -78,8 +78,12 @@ internal fun ViewerHost.syncVoiceAndMediaForegroundService(
             }
         },
     )
-    if (!reconciled && ViewerService.isRunning && !ViewerService.stopPending) {
-        stopSessionForegroundService(mediaActive = false)
+    if (!reconciled) {
+        if (ViewerService.isRunning && !ViewerService.stopPending) {
+            stopSessionForegroundService(mediaActive = false)
+        } else if (effectiveState == ConnectionState.DISCONNECTED) {
+            connectivityObserver?.stop()
+        }
     }
     return syncJob
 }
@@ -143,6 +147,8 @@ internal fun ViewerHost.syncForegroundServiceImpl(
     if (st == ConnectionState.DISCONNECTED && !mediaActive) {
         if (serviceRunning) {
             stopViewerService()
+        } else {
+            connectivityObserver?.stop()
         }
         return
     }
