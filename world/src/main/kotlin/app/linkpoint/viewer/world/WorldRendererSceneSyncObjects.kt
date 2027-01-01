@@ -143,6 +143,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                 frustumCuller = frustumCuller,
                 batterySaverEnabled = effectiveBatterySaver,
                 governorTier = budget.tier,
+                degradationPriority = budget.degradationPriority,
                 maxSkinDistanceMeters = skinDistances.activeDistanceMeters(effectiveGpuSkinningEnabled),
                 nameLookup = attachmentNameLookup,
                 effectiveMaxAvatarComplexity = effectiveMaxArc,

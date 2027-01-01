@@ -611,6 +611,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             frustumCuller = frustumCuller,
             batterySaverEnabled = effectiveBatterySaver,
             governorTier = currentBudget.tier,
+            degradationPriority = currentBudget.degradationPriority,
             maxSkinDistanceMeters = frameSkinDistances.activeDistanceMeters(
                 gpuSkinningEnabled && useEs3Pipeline && glContext.supportsHardwareSkinning,
             ),

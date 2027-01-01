@@ -413,6 +413,29 @@ class ImMerchantContextAndTemplatesRobolectricTest {
         assertEquals(2, reloaded.size)
         assertEquals("Thanks", reloaded[1].label)
         assertTrue(store.load("osgrid_other_merchant").isEmpty())
+
+        // Each template row exposes a single 48dp overflow trigger instead of 4 inline icon buttons
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("im_merchant_template_move_up_tpl_redeliver").assertDoesNotExist()
+        composeRule.onNodeWithTag("im_merchant_template_edit_tpl_redeliver").assertDoesNotExist()
+        val moreBtn = composeRule.onNodeWithTag("im_merchant_template_more_tpl_redeliver")
+        val _ = moreBtn.assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("im_merchant_template_move_up_tpl_redeliver")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("im_merchant_template_move_down_tpl_redeliver")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("im_merchant_template_edit_tpl_redeliver")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("im_merchant_template_delete_tpl_redeliver")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
     }
 
     @Test
