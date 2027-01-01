@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -46,6 +48,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
@@ -81,6 +84,7 @@ import app.linkpoint.viewer.ui.dispatchComposeKeyEvent
 import app.linkpoint.viewer.ui.rememberEffectiveImeVisible
 import app.linkpoint.viewer.ui.safeAreaChromeInsets
 import app.linkpoint.viewer.ui.safeAreaChromePadding
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
@@ -290,6 +294,90 @@ private data class SheetSurfaceSlotParams(
     val applySurfaceImePadding: Boolean,
     val applyPaneTitle: Boolean,
 )
+
+private data class BottomSheetMotionState(
+    val alpha: Float,
+    val translationX: Float,
+    val translationY: Float,
+)
+
+private fun Modifier.applyBottomSheetMotion(state: BottomSheetMotionState): Modifier = graphicsLayer {
+    alpha = state.alpha
+    translationX = state.translationX
+    translationY = state.translationY
+}
+
+@Composable
+private fun rememberBottomSheetMotionState(
+    isTrailingSideSheet: Boolean,
+): BottomSheetMotionState {
+    val motion = rememberEffectiveLinkpointMotion()
+    val overlayEntryProgress = remember {
+        Animatable(if (motion.isMotionCollapsed) 1f else 0f)
+    }
+    val sheetSettleProgress = remember {
+        Animatable(if (motion.isMotionCollapsed) 1f else 0f)
+    }
+    LaunchedEffect(motion.isMotionCollapsed) {
+        if (motion.isMotionCollapsed) {
+            overlayEntryProgress.snapTo(1f)
+            sheetSettleProgress.snapTo(1f)
+        } else {
+            coroutineScope {
+                val _ = launch {
+                    val _ = overlayEntryProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = motion.overlaySpec(),
+                    )
+                }
+                val _ = launch {
+                    val _ = sheetSettleProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = motion.settleSpec(),
+                    )
+                }
+            }
+        }
+    }
+    val effectiveOverlayProgress = if (motion.isMotionCollapsed) 1f else overlayEntryProgress.value
+    val effectiveSettleProgress = if (motion.isMotionCollapsed) 1f else sheetSettleProgress.value
+    val settleOffsetPx = with(LocalDensity.current) {
+        (if (motion.isExpressiveActive) 24.dp else 16.dp).toPx()
+    }
+    val offsetPx = if (motion.isMotionCollapsed) 0f else (1f - effectiveSettleProgress) * settleOffsetPx
+    return BottomSheetMotionState(
+        alpha = effectiveOverlayProgress.coerceIn(0f, 1f),
+        translationX = if (isTrailingSideSheet) offsetPx else 0f,
+        translationY = if (isTrailingSideSheet) 0f else offsetPx,
+    )
+}
+
+@Composable
+private fun rememberAnimatedSheetScrimColor(
+    presentation: AdaptiveSheetPresentation,
+    archetype: AdaptiveSheetArchetype,
+    scrimBaseColor: Color,
+    forceScrimFallback: Boolean,
+): Color {
+    val targetColor = when (presentation) {
+        AdaptiveSheetPresentation.BOTTOM_SHEET -> scrimBaseColor.copy(alpha = 0.55f)
+
+        AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
+        AdaptiveSheetPresentation.CENTERED_MODAL,
+        -> adaptiveSheetScrimColorFor(
+            archetype = archetype,
+            scrimBaseColor = scrimBaseColor,
+            forceScrimFallback = forceScrimFallback,
+        )
+    }
+    val motion = rememberEffectiveLinkpointMotion()
+    val animatedColor by animateColorAsState(
+        targetValue = targetColor,
+        animationSpec = remember(motion) { motion.overlaySpec<Color>() },
+        label = "themed_bottom_sheet_scrim",
+    )
+    return if (motion.isMotionCollapsed) targetColor else animatedColor
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -504,6 +592,9 @@ private fun ThemedBottomSheetImpl(
             ThemedDockedSheetSurface(
                 modifier = focusModifier
                     .then(params.surfaceModifier)
+                    .applyBottomSheetMotion(
+                        rememberBottomSheetMotionState(currentAdaptiveSpec.presentation == AdaptiveSheetPresentation.TRAILING_SIDE_SHEET),
+                    )
                     .onFocusChanged { panelHasFocus = it.hasFocus }
                     // ui-audio-primitive: modal sheet primitive dispatches transition close audio via currentHandleDismissRequest
                     .onPreviewKeyEvent { keyEvent ->
@@ -852,17 +943,12 @@ private fun ThemedBottomSheetImpl(
 
     if (mountDialogHost) {
         val presentation = adaptiveSpec.presentation
-        val dialogScrimColor = when (presentation) {
-            AdaptiveSheetPresentation.BOTTOM_SHEET -> cs.scrim.copy(alpha = 0.55f)
-
-            AdaptiveSheetPresentation.TRAILING_SIDE_SHEET,
-            AdaptiveSheetPresentation.CENTERED_MODAL,
-            -> adaptiveSheetScrimColorFor(
-                archetype = archetype,
-                scrimBaseColor = cs.scrim,
-                forceScrimFallback = splitPlacement.useScrimFallback,
-            )
-        }
+        val dialogScrimColor = rememberAnimatedSheetScrimColor(
+            presentation = presentation,
+            archetype = archetype,
+            scrimBaseColor = cs.scrim,
+            forceScrimFallback = splitPlacement.useScrimFallback,
+        )
         val paneContentAlignment = when (presentation) {
             AdaptiveSheetPresentation.BOTTOM_SHEET -> Alignment.BottomCenter
             AdaptiveSheetPresentation.TRAILING_SIDE_SHEET -> Alignment.CenterEnd
