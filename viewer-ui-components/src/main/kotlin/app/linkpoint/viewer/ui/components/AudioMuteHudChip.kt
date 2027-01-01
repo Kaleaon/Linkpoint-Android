@@ -6,6 +6,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
@@ -19,6 +20,7 @@ fun AudioMuteHudChip(
     muted: Boolean,
     onToggle: () -> Unit,
     modifier: Modifier = Modifier,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
     val cs = MaterialTheme.colorScheme
     val performUiAudio = rememberUiAudioPerformer()
@@ -36,6 +38,7 @@ fun AudioMuteHudChip(
             viewerStringResource("shell_master_audio_mute_state_unmuted", "Unmuted"),
         ),
         playInteractionSound = false,
+        scale = scale,
         onClick = {
             LinkpointUiAudio.performToggle(performUiAudio, muted)
             onToggle()

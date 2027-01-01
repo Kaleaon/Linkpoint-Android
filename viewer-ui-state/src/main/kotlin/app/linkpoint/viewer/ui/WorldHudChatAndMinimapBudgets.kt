@@ -285,6 +285,62 @@ fun computeSecondaryHudOverlayScaleTokens(
     )
 }
 
+const val HUD_CHIP_ICON_ONLY_SIZE_DP: Float = 20f
+const val HUD_CHIP_ACTIVE_CONFIRMATION_ICON_SIZE_DP: Float = 14f
+const val HUD_CHIP_WINAMP_LED_SIZE_DP: Float = 6f
+
+/**
+ * Shared scale-aware tokens for [ThemedHudChip] and sibling primary HUD cluster controls so icons,
+ * labels, internal padding, icon-to-label gap, and visible pill height scale proportionally across
+ * `0.75x..1.40x` while preserving the `48.dp` minimum touch-target floor on the outer interactive
+ * container.
+ */
+data class HudChipScaleTokens(
+    val clampedScale: Float,
+    val labeledIconSize: Dp,
+    val iconOnlySize: Dp,
+    val activeConfirmationIconSize: Dp,
+    val winampLedSize: Dp,
+    val visualPillMinHeight: Dp,
+    val touchTargetMinSize: Dp,
+    val horizontalPadding: Dp,
+    val verticalPadding: Dp,
+    val iconGap: Dp,
+    val minMetadataDp: Int = 0,
+) {
+    /** Scales [style] proportionally using [clampedScale] and [minMetadataDp]. */
+    fun scaleTextStyle(style: TextStyle): TextStyle = style.scaledForHudOverlay(
+        scale = clampedScale,
+        minMetadataDp = minMetadataDp,
+    )
+}
+
+/**
+ * Computes [HudChipScaleTokens] from a raw HUD cluster [scale] and [densityTokens], clamping to
+ * the supported range (`0.75f..1.40f`), preserving the `48.dp` touch-target floor, and scaling
+ * visual pill height, icon sizes, padding, and icon gap proportionally.
+ */
+fun computeHudChipScaleTokens(
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
+    densityTokens: ResolvedDensityTokens = LookResolver.densityTokensFor(DensityProfile.STANDARD),
+    minMetadataDp: Int = 0,
+): HudChipScaleTokens {
+    val clampedScale = HudOverlayLayoutSettings.clampClusterScale(scale)
+    return HudChipScaleTokens(
+        clampedScale = clampedScale,
+        labeledIconSize = (HUD_CHIP_ICON_SIZE_DP * clampedScale).dp,
+        iconOnlySize = (HUD_CHIP_ICON_ONLY_SIZE_DP * clampedScale).dp,
+        activeConfirmationIconSize = (HUD_CHIP_ACTIVE_CONFIRMATION_ICON_SIZE_DP * clampedScale).dp,
+        winampLedSize = (HUD_CHIP_WINAMP_LED_SIZE_DP * clampedScale).dp,
+        visualPillMinHeight = (HUD_MIN_TOUCH_TARGET.value * clampedScale).dp,
+        touchTargetMinSize = computeScaledTouchTargetDp(scale = clampedScale),
+        horizontalPadding = (densityTokens.hudChipHorizontalPadding.value * clampedScale).dp,
+        verticalPadding = (densityTokens.menuItemVerticalPadding.value * clampedScale).dp,
+        iconGap = (densityTokens.hudChipIconGap.value * clampedScale).dp,
+        minMetadataDp = minMetadataDp,
+    )
+}
+
 /**
  * Computes the available width inside Slot 1 (Top-Start) so overlays such as
  * [WorldPerformanceMonitorOverlay] respect [perfOverlayScale] while never colliding with

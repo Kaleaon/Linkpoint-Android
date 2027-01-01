@@ -874,6 +874,7 @@ private fun WorldScreenState.WorldHudActionClusterContent(
                 maxClusterWidthDp = oneHandedLayout?.outerStackWidthDp?.dp ?: Dp.Unspecified,
                 actionChipMinHeight = actionChipMinHeight,
                 actionSpacing = actionSpacing,
+                actionClusterScale = hudOverlayLayout.actionClusterScale,
                 isSeated = isSeated,
                 isFlying = isFlying,
                 isConnected = isConnected,

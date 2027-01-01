@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -44,6 +45,7 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
@@ -54,6 +56,7 @@ import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
@@ -116,7 +119,14 @@ fun VoiceCockpitPill(
     minHeight: Dp = AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT,
     itemSpacing: Dp = 6.dp,
     iconOnly: Boolean = false,
+    scale: Float = HudOverlayLayoutSettings.DEFAULT_CLUSTER_SCALE,
 ) {
+    val resolvedLookForScale = LocalLinkpointLook.current
+    val chipScaleTokens = computeHudChipScaleTokens(
+        scale = scale,
+        densityTokens = resolvedLookForScale.densityTokens,
+        minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp,
+    )
     val effectiveMinHeight = minHeight.coerceAtLeast(AccessibleControlsDefaults.MIN_CONTROL_ROW_HEIGHT)
     val pillMinSize = if (iconOnly) {
         Modifier.size(effectiveMinHeight)
@@ -341,23 +351,30 @@ fun VoiceCockpitPill(
                             imageVector = holdIcon,
                             contentDescription = null,
                             tint = fg,
+                            modifier = Modifier.size(chipScaleTokens.iconOnlySize),
                         )
                     }
                 } else {
                     Row(
-                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
+                        modifier = Modifier.padding(
+                            horizontal = (LocalLinkpointDensity.current.screenPadding.value * chipScaleTokens.clampedScale).dp,
+                            vertical = chipScaleTokens.verticalPadding,
+                        ),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing, Alignment.CenterHorizontally),
+                        horizontalArrangement = Arrangement.spacedBy(
+                            (LocalLinkpointLook.current.densityTokens.compactSpacing.value * chipScaleTokens.clampedScale).dp,
+                            Alignment.CenterHorizontally,
+                        ),
                     ) {
                         Icon(
                             imageVector = holdIcon,
                             contentDescription = null,
                             tint = fg,
-                            modifier = Modifier.size(16.dp),
+                            modifier = Modifier.size(chipScaleTokens.labeledIconSize),
                         )
                         Text(
                             text = displayLabel,
-                            style = MaterialTheme.typography.labelMedium.copy(
+                            style = chipScaleTokens.scaleTextStyle(MaterialTheme.typography.labelMedium).copy(
                                 fontFamily = resolvedLook.hudChipLabelFontFamily,
                                 fontWeight = if (pttActive || pack.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
                                     FontWeight.Bold
@@ -460,27 +477,59 @@ fun VoiceCockpitPill(
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
+                        modifier = Modifier.size(chipScaleTokens.iconOnlySize),
                     )
                 }
             } else {
                 ThemedChip(
-                    label = label,
-                    icon = icon,
+                    onClick = onVoicePillClick,
+                    label = {
+                        Text(
+                            text = label,
+                            style = chipScaleTokens.scaleTextStyle(LocalTextStyle.current).copy(
+                                fontWeight = if (voiceChecked) FontWeight.Bold else FontWeight.Medium,
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = null,
+                            modifier = Modifier.size(chipScaleTokens.labeledIconSize),
+                        )
+                    },
                     enabled = pillEnabled,
                     checked = voiceChecked,
                     contentDescription = if (isAudioFocusSuspended) pausedResumeCd else null,
                     stateDescription = voiceStateDesc,
                     accent = voiceAccent,
-                    onClick = onVoicePillClick,
                     modifier = pillMinSize.testTag("voice_cockpit_pill"),
                 )
             }
         }
         if (!iconOnly && (voiceState == VoiceSessionState.CONNECTED || voiceState == VoiceSessionState.FAILED)) {
+            val mixerLabel = stringResource(ViewerResourceBridge.stringResByName("social_voice_pill_mixer", "Mixer"))
             ThemedChip(
-                label = stringResource(ViewerResourceBridge.stringResByName("social_voice_pill_mixer", "Mixer")),
-                icon = LinkpointIcons.System.SlidersHorizontal,
                 onClick = onOpenControls,
+                label = {
+                    Text(
+                        text = mixerLabel,
+                        style = chipScaleTokens.scaleTextStyle(LocalTextStyle.current).copy(
+                            fontWeight = FontWeight.Medium,
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                leadingIcon = {
+                    Icon(
+                        imageVector = LinkpointIcons.System.SlidersHorizontal,
+                        contentDescription = null,
+                        modifier = Modifier.size(chipScaleTokens.labeledIconSize),
+                    )
+                },
                 modifier = pillMinSize.testTag("voice_mixer_open"),
             )
         }
