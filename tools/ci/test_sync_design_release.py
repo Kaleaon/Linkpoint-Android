@@ -91,6 +91,7 @@ class SyncDesignReleaseTest(unittest.TestCase):
             "canonical-tokens.json",
             "icon-registry.v1.json",
             "skin-contracts.v1.json",
+            "skin-contracts.v2.json",
             "navigation-taxonomy.v1.json",
             "declutter-contracts.v1.json",
             "screen-catalog.json",
@@ -128,6 +129,7 @@ class SyncDesignReleaseTest(unittest.TestCase):
             self.assertTrue((repo_dir / "app/src/main/design-tokens/canonical-tokens.json").is_file())
             self.assertTrue((repo_dir / "app/src/main/design-tokens/icon-registry.v1.json").is_file())
             self.assertTrue((repo_dir / "app/src/main/design-tokens/skin-contracts.v1.json").is_file())
+            self.assertTrue((repo_dir / "app/src/main/design-tokens/skin-contracts.v2.json").is_file())
             self.assertTrue((repo_dir / "app/src/main/design-tokens/release-manifest.json").is_file())
             self.assertTrue(
                 (repo_dir / "app/src/test/resources/navigation/navigation-taxonomy.v1.json").is_file()

@@ -134,14 +134,26 @@ fun GraphicsSettingsPanel(
             maxAllowedTextureDimension = maxAllowedTextureDimension,
         )
     }
-    val activeSavedPreset = remember(snapshot, savedPresets, backendCap.isGlesActive, maxAllowedTextureDimension) {
+    val activeSavedPreset = remember(
+        snapshot,
+        savedPresets,
+        presetApplyScope,
+        backendCap.isGlesActive,
+        maxAllowedTextureDimension,
+    ) {
         savedPresets.firstOrNull {
             it.snapshot.approxEquals(
                 snapshot,
+                scope = presetApplyScope,
                 excludeAntiAliasing = backendCap.isGlesActive,
                 maxAllowedTextureDimension = maxAllowedTextureDimension,
             )
         }
+    }
+    val savedPresetAvatarDiffers = remember(snapshot, activeSavedPreset, presetApplyScope) {
+        presetApplyScope == GraphicsPresetApplyScope.WORLD_ONLY &&
+            activeSavedPreset != null &&
+            !activeSavedPreset.snapshot.approxEqualsAvatar(snapshot)
     }
     val statusLabel = when {
         activeSavedPreset != null -> stringResource(FeatureSettingsR.string.settings_graphics_status_preset, activeSavedPreset.name)
@@ -219,6 +231,8 @@ fun GraphicsSettingsPanel(
             state = state,
             savedPresets = savedPresets,
             activeSavedPreset = activeSavedPreset,
+            presetApplyScope = presetApplyScope,
+            savedPresetAvatarDiffers = savedPresetAvatarDiffers,
             panelAccent = panelAccent,
         )
 

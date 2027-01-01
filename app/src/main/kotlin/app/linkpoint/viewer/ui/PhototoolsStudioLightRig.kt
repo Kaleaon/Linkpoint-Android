@@ -292,6 +292,7 @@ internal fun PhototoolsStudioLightRigSection(
                             shape = look.badgeShape,
                             containerColor = Color(swatch.r, swatch.g, swatch.b),
                             borderColor = if (isSwatchSelected) cs.onSurface else null,
+                            enabled = enabled,
                         ) {}
                     }
                 }
@@ -454,6 +455,7 @@ private fun StudioLightOrbitPad(
     }
 
     ThemedSurface(
+        enabled = enabled,
         modifier = Modifier
             .size(164.dp)
             .linkpointDpadCapture(
@@ -616,6 +618,7 @@ private fun StudioLightOrbitPad(
                 role = ThemedSurfaceRole.TILE,
                 shape = look.badgeShape,
                 containerColor = contentCs.surfaceContainerHigh,
+                enabled = enabled,
             ) {
                 Box(
                     modifier = Modifier.size(28.dp),

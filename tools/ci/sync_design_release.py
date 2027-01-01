@@ -28,6 +28,7 @@ BUNDLE_DESTINATIONS: dict[str, Path] = {
     "canonical-tokens.json": DESIGN_TOKENS_DIR / "canonical-tokens.json",
     "icon-registry.v1.json": DESIGN_TOKENS_DIR / "icon-registry.v1.json",
     "skin-contracts.v1.json": DESIGN_TOKENS_DIR / "skin-contracts.v1.json",
+    "skin-contracts.v2.json": DESIGN_TOKENS_DIR / "skin-contracts.v2.json",
     "navigation-taxonomy.v1.json": (
         REPO_ROOT / "app" / "src" / "test" / "resources" / "navigation" / "navigation-taxonomy.v1.json"
     ),
@@ -97,6 +98,7 @@ def verify_and_apply(bundle_dir: Path, repo_root: Path = REPO_ROOT) -> dict:
         "canonical-tokens.json": repo_root / "app" / "src" / "main" / "design-tokens" / "canonical-tokens.json",
         "icon-registry.v1.json": repo_root / "app" / "src" / "main" / "design-tokens" / "icon-registry.v1.json",
         "skin-contracts.v1.json": repo_root / "app" / "src" / "main" / "design-tokens" / "skin-contracts.v1.json",
+        "skin-contracts.v2.json": repo_root / "app" / "src" / "main" / "design-tokens" / "skin-contracts.v2.json",
         "navigation-taxonomy.v1.json": (
             repo_root / "app" / "src" / "test" / "resources" / "navigation" / "navigation-taxonomy.v1.json"
         ),

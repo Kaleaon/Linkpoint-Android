@@ -59,12 +59,12 @@ import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
@@ -104,6 +104,7 @@ fun BuildStudioContentsTab(
     onOpenBulkContentPermissions: (() -> Unit)? = null,
     onStatus: (String, Boolean) -> Unit = { _, _ -> },
     onCopyTaskItemToInventory: (suspend (SimObject, TaskInventoryItem) -> TaskItemCopyResult)? = null,
+    sectionState: BuildStudioSectionState = rememberBuildStudioSectionState(),
 ) {
     val cs = MaterialTheme.colorScheme
     val context = LocalContext.current
@@ -234,232 +235,235 @@ fun BuildStudioContentsTab(
     val stopScriptContentDesc = stringResource(BuildStudioR.string.world_build_studio_script_stop)
     val resetScriptContentDesc = stringResource(BuildStudioR.string.world_build_studio_script_reset)
 
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-        verticalAlignment = Alignment.CenterVertically,
+    val contentsExpanded = sectionState.isExpanded(BuildStudioSectionIds.CONTENTS_INVENTORY)
+    val contentsCount = BuildStudioSectionBadges.contentsItemCount(items)
+    ThemedAccordionSection(
+        title = stringResource(BuildStudioR.string.world_build_studio_object_contents_count, items?.size?.toString() ?: "…"),
+        expanded = contentsExpanded,
+        onToggle = { sectionState.toggle(BuildStudioSectionIds.CONTENTS_INVENTORY) },
+        activeCount = if (!contentsExpanded) contentsCount else 0,
+        activeBadgeTestTag = BuildStudioSectionTestTags.badge(BuildStudioSectionIds.CONTENTS_INVENTORY),
+        modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.CONTENTS_INVENTORY)),
+        headerAccessory = {
+            ThemedIconButton(
+                enabled = canMutate && backend.isLiveSession,
+                onClick = {
+                    val _ = backend.requestTaskInventory(selectedObject.localId) { onStatus(it, true) }
+                },
+                modifier =
+                Modifier
+                    .defaultMinSize(
+                        minWidth = 48.dp,
+                        minHeight = 48.dp,
+                    ).testTag("contents_refresh"),
+            ) {
+                Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(BuildStudioR.string.world_build_refresh_contents_cd))
+            }
+        },
     ) {
-        ThemedSectionTitle(
-            title = stringResource(BuildStudioR.string.world_build_studio_object_contents_count, items?.size?.toString() ?: "…"),
-            modifier = Modifier.weight(1f),
-        )
-        ThemedIconButton(
-            enabled = canMutate && backend.isLiveSession,
-            onClick = {
-                val _ = backend.requestTaskInventory(selectedObject.localId) { onStatus(it, true) }
-            },
-            modifier =
-            Modifier
-                .defaultMinSize(
-                    minWidth = 48.dp,
-                    minHeight = 48.dp,
-                ).testTag("contents_refresh"),
-        ) {
-            Icon(LinkpointIcons.Action.Refresh, contentDescription = stringResource(BuildStudioR.string.world_build_refresh_contents_cd))
+        if (!canModify) {
+            LinkpointInlineStatusBanner(
+                feedback = AsyncActionFeedback.Error(lockedReadOnlyMsg),
+                onDismiss = null,
+                testTag = "contents_read_only_banner",
+            )
         }
-    }
-    if (!canModify) {
-        LinkpointInlineStatusBanner(
-            feedback = AsyncActionFeedback.Error(lockedReadOnlyMsg),
-            onDismiss = null,
-            testTag = "contents_read_only_banner",
-        )
-    }
-    if (!supportsLiveScripts) {
-        Text(
-            text = stringResource(BuildStudioR.string.offline_build_error_script_execution_unsupported),
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-            modifier = Modifier.testTag("contents_offline_notice"),
-        )
-    }
-    BuildStudioContentsCreateActionBar(
-        backend = backend,
-        selectedObject = selectedObject,
-        canModify = canModify,
-        canMutateContents = canMutateContents,
-        supportsServerInventory = supportsServerInventory,
-        rlvaAllowsViewNote = rlvaAllowsViewNote,
-        rlvaAllowsViewScript = rlvaAllowsViewScript,
-        readOnlyMsg = readOnlyMsg,
-        onShowAddItemDialog = onShowAddItemDialog,
-        onStatus = onStatus,
-    )
-    if (scriptItems.isNotEmpty() && objId != null) {
-        BuildStudioScriptsStrip(
-            backend = backend,
-            objId = objId,
-            boxName = boxName,
-            scriptItems = scriptItems,
-            host = host,
-            canModify = canModify,
-            canMutate = canMutate,
-            canControlLiveScripts = canControlLiveScripts,
-            rlvaAllowsEdit = rlvaAllowsEdit,
-            rlvaAllowsViewScript = rlvaAllowsViewScript,
-            readOnlyMsg = readOnlyMsg,
-            rlvaEditRestrictedMsg = rlvaEditRestrictedMsg,
-            lockedReadOnlyMsg = lockedReadOnlyMsg,
-            disconnectedMsg = disconnectedMsg,
-            onRequestBulkAction = { pendingBulkScriptAction = it },
-            onRequestRecompileSheet = { showRecompileSheet = true },
-            onStatus = onStatus,
-        )
-    }
-    if (!items.isNullOrEmpty() && supportsServerInventory && host != null) {
-        BuildStudioBulkUnpackActions(
+        if (!supportsLiveScripts) {
+            Text(
+                text = stringResource(BuildStudioR.string.offline_build_error_script_execution_unsupported),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+                modifier = Modifier.testTag("contents_offline_notice"),
+            )
+        }
+        BuildStudioContentsCreateActionBar(
             backend = backend,
             selectedObject = selectedObject,
-            inspectInfo = inspectInfo,
-            items = items,
-            selfId = selfId,
-            activeGroupId = activeGroupId,
-            host = host,
-            boxName = boxName,
-            canMutate = canMutate,
-            copyingContents = copyingContents,
-            disconnectedMsg = disconnectedMsg,
-            onClearCopyWearError = onClearCopyWearError,
-            onCopyWearError = onCopyWearError,
+            canModify = canModify,
+            canMutateContents = canMutateContents,
+            supportsServerInventory = supportsServerInventory,
+            rlvaAllowsViewNote = rlvaAllowsViewNote,
+            rlvaAllowsViewScript = rlvaAllowsViewScript,
+            readOnlyMsg = readOnlyMsg,
+            onShowAddItemDialog = onShowAddItemDialog,
             onStatus = onStatus,
         )
-    }
-    if (copyWearFeedback is AsyncActionFeedback.Running) {
-        val copyingContentsLabel = viewerStringResource("world_build_studio_copying_contents", "Copying contents to inventory…")
-        val runningLabelText = copyWearFeedback.label
-            ?.takeIf { it.isNotBlank() }
-            ?: copyingContentsLabel
-        LinkpointLoadingState(
-            layout = LinkpointLoadingLayout.Inline,
-            label = runningLabelText,
-            modifier = Modifier.testTag("contents_copying_indicator"),
-        )
-    } else {
-        LinkpointInlineStatusBanner(
-            feedback = copyWearFeedback,
-            onDismiss = {
-                onClearCopyWearError()
-                host?.dismissUnpackProgress()
-            },
-            testTag = "contents_copy_wear_feedback",
-        )
-    }
-    if (auditReport != null && loadState !is TaskInventoryLoadState.Failed) {
-        BuildStudioPreflightSummaryStrip(
-            report = auditReport,
-            expanded = preflightExpanded,
-            onToggleExpanded = { preflightExpanded = !preflightExpanded },
-            onSelectPreset = { selectedPreset = it },
-            canFixPermissions = canFixPermissions,
-            onRequestFixAll = { pendingPermissionFixes = auditReport },
-            onOpenBulkContentPermissions = onOpenBulkContentPermissions,
-        )
-    }
-    when {
-        loadState is TaskInventoryLoadState.Failed -> {
-            ThemedInlineStatusBanner(
-                message = loadState.reason,
-                tone = StatusBadgeTone.ERROR,
-                icon = LinkpointIcons.Status.ErrorOutline,
-                modifier = Modifier.testTag("contents_error_banner"),
-                trailingAction = {
-                    ThemedButton(
-                        enabled = isConnected && backend.isLiveSession,
-                        onClick = {
-                            val _ = backend.requestTaskInventory(selectedObject.localId) { onStatus(it, true) }
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("contents_retry"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Text(viewerStringResource("action_retry", "Retry"))
-                    }
+        if (scriptItems.isNotEmpty() && objId != null) {
+            BuildStudioScriptsStrip(
+                backend = backend,
+                objId = objId,
+                boxName = boxName,
+                scriptItems = scriptItems,
+                host = host,
+                canModify = canModify,
+                canMutate = canMutate,
+                canControlLiveScripts = canControlLiveScripts,
+                rlvaAllowsEdit = rlvaAllowsEdit,
+                rlvaAllowsViewScript = rlvaAllowsViewScript,
+                readOnlyMsg = readOnlyMsg,
+                rlvaEditRestrictedMsg = rlvaEditRestrictedMsg,
+                lockedReadOnlyMsg = lockedReadOnlyMsg,
+                disconnectedMsg = disconnectedMsg,
+                onRequestBulkAction = { pendingBulkScriptAction = it },
+                onRequestRecompileSheet = { showRecompileSheet = true },
+                onStatus = onStatus,
+            )
+        }
+        if (!items.isNullOrEmpty() && supportsServerInventory && host != null) {
+            BuildStudioBulkUnpackActions(
+                backend = backend,
+                selectedObject = selectedObject,
+                inspectInfo = inspectInfo,
+                items = items,
+                selfId = selfId,
+                activeGroupId = activeGroupId,
+                host = host,
+                boxName = boxName,
+                canMutate = canMutate,
+                copyingContents = copyingContents,
+                disconnectedMsg = disconnectedMsg,
+                onClearCopyWearError = onClearCopyWearError,
+                onCopyWearError = onCopyWearError,
+                onStatus = onStatus,
+            )
+        }
+        if (copyWearFeedback is AsyncActionFeedback.Running) {
+            val copyingContentsLabel = viewerStringResource("world_build_studio_copying_contents", "Copying contents to inventory…")
+            val runningLabelText = copyWearFeedback.label
+                ?.takeIf { it.isNotBlank() }
+                ?: copyingContentsLabel
+            LinkpointLoadingState(
+                layout = LinkpointLoadingLayout.Inline,
+                label = runningLabelText,
+                modifier = Modifier.testTag("contents_copying_indicator"),
+            )
+        } else {
+            LinkpointInlineStatusBanner(
+                feedback = copyWearFeedback,
+                onDismiss = {
+                    onClearCopyWearError()
+                    host?.dismissUnpackProgress()
                 },
+                testTag = "contents_copy_wear_feedback",
             )
         }
-
-        items == null -> {
-            Text(
-                viewerStringResource("world_build_studio_loading_object_contents_from_simulator", "Loading object contents from simulator…"),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-                modifier = Modifier.linkpointPoliteStatus(),
+        if (auditReport != null && loadState !is TaskInventoryLoadState.Failed) {
+            BuildStudioPreflightSummaryStrip(
+                report = auditReport,
+                expanded = preflightExpanded,
+                onToggleExpanded = { preflightExpanded = !preflightExpanded },
+                onSelectPreset = { selectedPreset = it },
+                canFixPermissions = canFixPermissions,
+                onRequestFixAll = { pendingPermissionFixes = auditReport },
+                onOpenBulkContentPermissions = onOpenBulkContentPermissions,
             )
         }
-
-        items.isEmpty() -> {
-            Text(
-                stringResource(BuildStudioR.string.world_build_studio_object_contains_no_items),
-                style = MaterialTheme.typography.bodySmall,
-                color = cs.onSurfaceVariant,
-            )
-        }
-
-        else -> {
-            val badgeMLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_badge_m)
-            val badgeCLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_badge_c)
-            val badgeTLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_badge_t)
-            val permModifyLabel = viewerStringResource("inventory_properties_perm_modify", "Modify")
-            val permCopyLabel = viewerStringResource("inventory_properties_perm_copy", "Copy")
-            val permTransferLabel = viewerStringResource("inventory_properties_perm_transfer", "Transfer")
-            val permNoneLabel = viewerStringResource("world_object_perm_none", "None")
-            val leakTagLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_item_leak_tag)
-            val mismatchTagLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_item_mismatch_tag)
-            val readOnlyTagLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_item_read_only_tag)
-            val fixItemLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_fix_item)
-            for (item in items) {
-                BuildStudioContentsItemRow(
-                    item = item,
-                    backend = backend,
-                    selectedObject = selectedObject,
-                    objId = objId,
-                    inspectInfo = inspectInfo,
-                    selfId = selfId,
-                    activeGroupId = activeGroupId,
-                    host = host,
-                    runStatus = if (item.isScript) scriptStatusMap[objId to item.itemId] else null,
-                    itemAudit = auditByItemId[item.itemId],
-                    canModify = canModify,
-                    canMutate = canMutate,
-                    canMutateContents = canMutateContents,
-                    canControlLiveScripts = canControlLiveScripts,
-                    canFixPermissions = canFixPermissions,
-                    supportsLiveScripts = supportsLiveScripts,
-                    supportsServerInventory = supportsServerInventory,
-                    isOfflineLocked = isOfflineLocked,
-                    rlvaAllowsViewNote = rlvaAllowsViewNote,
-                    rlvaAllowsViewScript = rlvaAllowsViewScript,
-                    isCopyingItem = item.itemId in activeCopyItemIds,
-                    readOnlyMsg = readOnlyMsg,
-                    disconnectedMsg = disconnectedMsg,
-                    runningLabel = runningLabel,
-                    stoppedLabel = stoppedLabel,
-                    checkingLabel = checkingLabel,
-                    unknownLabel = unknownLabel,
-                    checkingContentDesc = checkingContentDesc,
-                    unknownContentDesc = unknownContentDesc,
-                    runScriptContentDesc = runScriptContentDesc,
-                    stopScriptContentDesc = stopScriptContentDesc,
-                    resetScriptContentDesc = resetScriptContentDesc,
-                    badgeMLabel = badgeMLabel,
-                    badgeCLabel = badgeCLabel,
-                    badgeTLabel = badgeTLabel,
-                    permModifyLabel = permModifyLabel,
-                    permCopyLabel = permCopyLabel,
-                    permTransferLabel = permTransferLabel,
-                    permNoneLabel = permNoneLabel,
-                    leakTagLabel = leakTagLabel,
-                    mismatchTagLabel = mismatchTagLabel,
-                    readOnlyTagLabel = readOnlyTagLabel,
-                    fixItemLabel = fixItemLabel,
-                    onEditScript = onEditScript,
-                    onViewNotecard = onViewNotecard,
-                    onRequestNoCopyMove = { pendingNoCopyToInventoryItem = it },
-                    onLaunchTaskItemCopy = ::launchTaskItemCopy,
-                    onRequestDeleteItem = onRequestDeleteItem,
-                    onStatus = onStatus,
+        when {
+            loadState is TaskInventoryLoadState.Failed -> {
+                ThemedInlineStatusBanner(
+                    message = loadState.reason,
+                    tone = StatusBadgeTone.ERROR,
+                    icon = LinkpointIcons.Status.ErrorOutline,
+                    modifier = Modifier.testTag("contents_error_banner"),
+                    trailingAction = {
+                        ThemedButton(
+                            enabled = isConnected && backend.isLiveSession,
+                            onClick = {
+                                val _ = backend.requestTaskInventory(selectedObject.localId) { onStatus(it, true) }
+                            },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("contents_retry"),
+                            variant = ThemedButtonVariant.OUTLINED,
+                        ) {
+                            Text(viewerStringResource("action_retry", "Retry"))
+                        }
+                    },
                 )
+            }
+
+            items == null -> {
+                Text(
+                    viewerStringResource("world_build_studio_loading_object_contents_from_simulator", "Loading object contents from simulator…"),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                    modifier = Modifier.linkpointPoliteStatus(),
+                )
+            }
+
+            items.isEmpty() -> {
+                Text(
+                    stringResource(BuildStudioR.string.world_build_studio_object_contains_no_items),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.onSurfaceVariant,
+                )
+            }
+
+            else -> {
+                val badgeMLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_badge_m)
+                val badgeCLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_badge_c)
+                val badgeTLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_badge_t)
+                val permModifyLabel = viewerStringResource("inventory_properties_perm_modify", "Modify")
+                val permCopyLabel = viewerStringResource("inventory_properties_perm_copy", "Copy")
+                val permTransferLabel = viewerStringResource("inventory_properties_perm_transfer", "Transfer")
+                val permNoneLabel = viewerStringResource("world_object_perm_none", "None")
+                val leakTagLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_item_leak_tag)
+                val mismatchTagLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_item_mismatch_tag)
+                val readOnlyTagLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_item_read_only_tag)
+                val fixItemLabel = stringResource(BuildStudioR.string.world_build_studio_preflight_fix_item)
+                for (item in items) {
+                    BuildStudioContentsItemRow(
+                        item = item,
+                        backend = backend,
+                        selectedObject = selectedObject,
+                        objId = objId,
+                        inspectInfo = inspectInfo,
+                        selfId = selfId,
+                        activeGroupId = activeGroupId,
+                        host = host,
+                        runStatus = if (item.isScript) scriptStatusMap[objId to item.itemId] else null,
+                        itemAudit = auditByItemId[item.itemId],
+                        canModify = canModify,
+                        canMutate = canMutate,
+                        canMutateContents = canMutateContents,
+                        canControlLiveScripts = canControlLiveScripts,
+                        canFixPermissions = canFixPermissions,
+                        supportsLiveScripts = supportsLiveScripts,
+                        supportsServerInventory = supportsServerInventory,
+                        isOfflineLocked = isOfflineLocked,
+                        rlvaAllowsViewNote = rlvaAllowsViewNote,
+                        rlvaAllowsViewScript = rlvaAllowsViewScript,
+                        isCopyingItem = item.itemId in activeCopyItemIds,
+                        readOnlyMsg = readOnlyMsg,
+                        disconnectedMsg = disconnectedMsg,
+                        runningLabel = runningLabel,
+                        stoppedLabel = stoppedLabel,
+                        checkingLabel = checkingLabel,
+                        unknownLabel = unknownLabel,
+                        checkingContentDesc = checkingContentDesc,
+                        unknownContentDesc = unknownContentDesc,
+                        runScriptContentDesc = runScriptContentDesc,
+                        stopScriptContentDesc = stopScriptContentDesc,
+                        resetScriptContentDesc = resetScriptContentDesc,
+                        badgeMLabel = badgeMLabel,
+                        badgeCLabel = badgeCLabel,
+                        badgeTLabel = badgeTLabel,
+                        permModifyLabel = permModifyLabel,
+                        permCopyLabel = permCopyLabel,
+                        permTransferLabel = permTransferLabel,
+                        permNoneLabel = permNoneLabel,
+                        leakTagLabel = leakTagLabel,
+                        mismatchTagLabel = mismatchTagLabel,
+                        readOnlyTagLabel = readOnlyTagLabel,
+                        fixItemLabel = fixItemLabel,
+                        onEditScript = onEditScript,
+                        onViewNotecard = onViewNotecard,
+                        onRequestNoCopyMove = { pendingNoCopyToInventoryItem = it },
+                        onLaunchTaskItemCopy = ::launchTaskItemCopy,
+                        onRequestDeleteItem = onRequestDeleteItem,
+                        onStatus = onStatus,
+                    )
+                }
             }
         }
     }

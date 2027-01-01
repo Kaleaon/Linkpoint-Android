@@ -102,7 +102,6 @@ import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.updateQuickPrefsLayoutSettings
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderSettingBounds
-import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -481,8 +480,8 @@ fun QuickPrefsDrawer(
                         QuickPrefsLayoutSettings.SECTION_GRAPHICS_PERF -> {
                             // Graphics & Performance Sliders (Draw Distance stays pinned; advanced controls collapse)
                             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_graphics_perf))
-                            val effectiveDrawDistance = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
-                                userDrawDistanceMeters = drawDistance,
+                            val effectiveDrawDistance = controlCap.effectiveDrawDistanceMeters(
+                                rawDrawDistanceMeters = drawDistance,
                                 drawDistanceScale = activeGovernorBudget.drawDistanceScale,
                             )
                             val drawDistanceScaledDown = effectiveDrawDistance < drawDistance - 0.5f

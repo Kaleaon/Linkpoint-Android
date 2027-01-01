@@ -6730,13 +6730,31 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             ),
             "ci-dispatch-5006",
         )
+        push_main_group = eval_group(
+            ci_group_expr,
+            {"github": {"workflow": "CI", "event_name": "push", "ref": "refs/heads/main", "event": {}}},
+        )
+        self.assertEqual(push_main_group, "ci-CI-push-refs/heads/main")
         self.assertEqual(
             eval_group(
                 ci_group_expr,
-                {"github": {"workflow": "CI", "event_name": "push", "ref": "refs/heads/main", "event": {}}},
+                {
+                    "github": {
+                        "workflow": "CI",
+                        "event_name": "merge_group",
+                        "ref": "refs/heads/gh-readonly-queue/main/pr-42-abc",
+                        "event": {},
+                    }
+                },
             ),
-            "ci-CI-push-refs/heads/main",
+            "ci-CI-merge_group-refs/heads/gh-readonly-queue/main/pr-42-abc",
         )
+        merge_group_main_ref = eval_group(
+            ci_group_expr,
+            {"github": {"workflow": "CI", "event_name": "merge_group", "ref": "refs/heads/main", "event": {}}},
+        )
+        self.assertEqual(merge_group_main_ref, "ci-CI-merge_group-refs/heads/main")
+        self.assertNotEqual(merge_group_main_ref, push_main_group)
 
         opensim_wf = load_wf(".github/workflows/opensim-live.yml")
         opensim_on = opensim_wf.get("on", opensim_wf.get("true"))
