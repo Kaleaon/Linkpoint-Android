@@ -2655,7 +2655,7 @@
     <string name="settings_outfits_appearance_preset_stylized">Stilisiert</string>
     <string name="settings_outfits_appearance_preset_tall">Groß</string>
     <string name="settings_outfits_appearance_proportion_heads">%1$.1f Köpfe</string>
-    <string name="settings_outfits_appearance_proportion_label">Proportion</string>
+    <string name="settings_outfits_appearance_proportion_label">Proportionen</string>
     <string name="settings_outfits_appearance_redo_available_state">Wiederholen verfügbar (%1$d)</string>
     <string name="settings_outfits_appearance_redo_unavailable_state">Keine Änderungen zum Wiederholen</string>
     <string name="settings_outfits_appearance_reset_local_shape">Lokale Formschieber zurücksetzen</string>

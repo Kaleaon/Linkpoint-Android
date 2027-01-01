@@ -2757,7 +2757,7 @@
     <string name="settings_outfits_appearance_preset_stylized">Stylisé</string>
     <string name="settings_outfits_appearance_preset_tall">Grand</string>
     <string name="settings_outfits_appearance_proportion_heads">%1$.1f têtes</string>
-    <string name="settings_outfits_appearance_proportion_label">Proportion</string>
+    <string name="settings_outfits_appearance_proportion_label">Proportions</string>
     <string name="settings_outfits_appearance_redo_available_state">Rétablir disponible (%1$d)</string>
     <string name="settings_outfits_appearance_redo_unavailable_state">Aucune modification à rétablir</string>
     <string name="settings_outfits_appearance_reset_local_shape">Réinitialiser les curseurs de forme locaux</string>
