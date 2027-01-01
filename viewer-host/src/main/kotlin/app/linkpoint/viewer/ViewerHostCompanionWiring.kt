@@ -154,7 +154,10 @@ internal fun createViewerHostBackgroundNotifications(runtime: ViewerHostRuntime,
             canSendIm = { targetId -> with(runtime.host) { canSendImTo(targetId) } },
             canReceiveIm = { senderId -> with(runtime.host) { !rlvaEnabled.value || session.rlva.canReceiveIm(senderId) } },
             canShowLocation = { with(runtime.host) { !rlvaEnabled.value || session.rlva.canShowLocation() } },
-            beforeInitialChannelRegistration = { runtime.host.reconcilePendingNotificationChannelsOnStartup() },
+            beforeInitialChannelRegistration = {
+                runtime.host.reconcilePendingNotificationChannelsOnStartup()
+                runtime.host.syncAccountNotificationGroupsImpl()
+            },
             notifyVipFriendIm = notifyVipFriendIm,
             isVipFriend = { with(runtime.host) { it in vipFriendIds.value } },
             notifyLindenSales = notifyLindenSales,
@@ -163,6 +166,22 @@ internal fun createViewerHostBackgroundNotifications(runtime: ViewerHostRuntime,
             groupNotificationRuleProvider = { groupId -> with(runtime.host) { groupNotificationRule(groupId) } },
             isGroupUntilRelogSnoozed = { groupId -> with(runtime.host) { isGroupUntilRelogSnoozed(groupId) } },
             selfNameProvider = { session.selfName },
+            activeAccountScopeProvider = { with(runtime.host) { activeAccountKey() } },
+            companionNotificationScopeResolver = { rawScope ->
+                with(runtime.host) {
+                    val saved = savedAccounts.value.firstOrNull { it.normalizedIdentity() == rawScope }
+                    if (saved != null) {
+                        prefs.canonicalAccountScope(saved.gridKey, saved.residentName)
+                    } else {
+                        val sep = rawScope.indexOf(':')
+                        if (sep > 0) {
+                            prefs.canonicalAccountScope(rawScope.substring(0, sep), rawScope.substring(sep + 1))
+                        } else {
+                            rawScope
+                        }
+                    }
+                }
+            },
         )
     }
 }
