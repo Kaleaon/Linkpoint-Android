@@ -143,7 +143,7 @@ internal fun ParcelAdminScreenState.ParcelExperiencesTabContent(
             }
         },
         onRefresh = {
-            val _ = runCatching { host.session.requestParcelExperienceLists() }
+            requestParcelRefresh { host.session.requestParcelExperienceLists() }
         },
         onSearchByName = { query ->
             host.session.findExperiencesByName(query)
@@ -1002,7 +1002,7 @@ internal fun ParcelAdminScreenState.ObjectsTabContent(
     val othersHighlightLabel = stringResource(R.string.settings_parcel_admin_highlight_others_label)
     val groupHighlightLabel = stringResource(R.string.settings_parcel_admin_highlight_group_label)
     val highlightSelectedOwners: (Set<UUID>) -> Unit = { ownerIds ->
-        if (canManage && isConnected && ownerIds.isNotEmpty()) {
+        if (canManage && ownerIds.isNotEmpty()) {
             val selectedList = ownerIds.toList()
             val matchingOwners = objectOwners.filter { it.ownerId in ownerIds }
             val primTotal = matchingOwners.sumOf { it.count }.takeIf { it > 0 }
@@ -1024,14 +1024,12 @@ internal fun ParcelAdminScreenState.ObjectsTabContent(
             } else {
                 countLabel
             }
-            val _ = runCatching {
-                host.session.selectParcelObjects(
-                    returnType = app.linkpoint.core.model.ParcelReturnType.LIST,
-                    ownerIds = selectedList,
-                    label = label,
-                    primCount = primTotal,
-                )
-            }
+            highlightParcelObjects(
+                returnType = app.linkpoint.core.model.ParcelReturnType.LIST,
+                ownerIds = selectedList,
+                label = label,
+                primCount = primTotal,
+            )
         }
     }
     ParcelObjectsSection(
@@ -1071,7 +1069,7 @@ internal fun ParcelAdminScreenState.ObjectsTabContent(
             }
         },
         onRefreshOwners = {
-            val _ = runCatching { host.session.requestParcelObjectOwners() }
+            requestParcelRefresh { host.session.requestParcelObjectOwners() }
         },
         onRequestReturnSelected = {
             if (canManage && selectedOwnerIds.isNotEmpty()) {
@@ -1080,24 +1078,20 @@ internal fun ParcelAdminScreenState.ObjectsTabContent(
             }
         },
         onRequestReturnOthers = {
-            if (canManage && isConnected) {
-                val _ = runCatching {
-                    host.session.selectParcelObjects(
-                        returnType = app.linkpoint.core.model.ParcelReturnType.OTHER,
-                        label = othersHighlightLabel,
-                    )
-                }
+            if (canManage) {
+                highlightParcelObjects(
+                    returnType = app.linkpoint.core.model.ParcelReturnType.OTHER,
+                    label = othersHighlightLabel,
+                )
             }
             pendingReturnType = 8L
         },
         onRequestReturnGroup = {
-            if (canManage && isConnected) {
-                val _ = runCatching {
-                    host.session.selectParcelObjects(
-                        returnType = app.linkpoint.core.model.ParcelReturnType.GROUP,
-                        label = groupHighlightLabel,
-                    )
-                }
+            if (canManage) {
+                highlightParcelObjects(
+                    returnType = app.linkpoint.core.model.ParcelReturnType.GROUP,
+                    label = groupHighlightLabel,
+                )
             }
             pendingReturnType = 4L
         },
@@ -1108,50 +1102,42 @@ internal fun ParcelAdminScreenState.ObjectsTabContent(
         onOpenBudgetInspector = { showBudgetInspector = true },
         activeHighlight = activeHighlight,
         onToggleHighlightOwner = { owner ->
-            if (canManage && isConnected) {
+            if (canManage) {
                 val label = resolveResidentDisplayName(
                     owner.name,
                     if (!owner.isGroupOwned) knownNames[owner.ownerId] else null,
                 )
-                val _ = runCatching {
-                    host.session.selectParcelObjects(
-                        returnType = app.linkpoint.core.model.ParcelReturnType.LIST,
-                        ownerIds = listOf(owner.ownerId),
-                        label = label,
-                        primCount = owner.count,
-                    )
-                }
+                highlightParcelObjects(
+                    returnType = app.linkpoint.core.model.ParcelReturnType.LIST,
+                    ownerIds = listOf(owner.ownerId),
+                    label = label,
+                    primCount = owner.count,
+                )
             }
         },
         onHighlightSelected = { highlightSelectedOwners(selectedOwnerIds) },
         onShowOwner = {
-            if (canManage && isConnected) {
-                val _ = runCatching {
-                    host.session.selectParcelObjects(
-                        returnType = app.linkpoint.core.model.ParcelReturnType.OWNER,
-                        label = ownerHighlightLabel,
-                    )
-                }
+            if (canManage) {
+                highlightParcelObjects(
+                    returnType = app.linkpoint.core.model.ParcelReturnType.OWNER,
+                    label = ownerHighlightLabel,
+                )
             }
         },
         onShowOthers = {
-            if (canManage && isConnected) {
-                val _ = runCatching {
-                    host.session.selectParcelObjects(
-                        returnType = app.linkpoint.core.model.ParcelReturnType.OTHER,
-                        label = othersHighlightLabel,
-                    )
-                }
+            if (canManage) {
+                highlightParcelObjects(
+                    returnType = app.linkpoint.core.model.ParcelReturnType.OTHER,
+                    label = othersHighlightLabel,
+                )
             }
         },
         onShowGroup = {
-            if (canManage && isConnected) {
-                val _ = runCatching {
-                    host.session.selectParcelObjects(
-                        returnType = app.linkpoint.core.model.ParcelReturnType.GROUP,
-                        label = groupHighlightLabel,
-                    )
-                }
+            if (canManage) {
+                highlightParcelObjects(
+                    returnType = app.linkpoint.core.model.ParcelReturnType.GROUP,
+                    label = groupHighlightLabel,
+                )
             }
         },
         onClearHighlight = { host.session.clearParcelObjectHighlight() },

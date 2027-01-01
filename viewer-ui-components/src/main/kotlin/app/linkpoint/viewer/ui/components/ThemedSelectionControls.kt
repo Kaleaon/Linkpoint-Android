@@ -134,7 +134,7 @@ fun ThemedChip(
     val useFrostedGlass = frostedMode == FrostedControlSurfaceMode.STANDALONE_GLASS
     val useNestedFrostedInset = frostedMode == FrostedControlSurfaceMode.NESTED_INSET
     val forceOpaqueContainer = frostedMode == FrostedControlSurfaceMode.OPAQUE_FALLBACK
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
+    val stateTokens = rememberThemedControlStateTokens(look = look, colorScheme = cs)
     val densityTokens = look.densityTokens
     val chipLabelHorizontalPadding = (densityTokens.menuItemHorizontalPadding - 10.dp).coerceAtLeast(0.dp)
     val chipLabelVerticalPadding = (densityTokens.controlVerticalPadding - 6.dp).coerceAtLeast(0.dp)
@@ -537,10 +537,9 @@ fun resolveThemedFilterChipColors(
     selected: Boolean,
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(
         look = look,
         colorScheme = colorScheme,
-        highContrast = LocalHighContrastEnabled.current,
     ),
     useFrostedGlass: Boolean = false,
     forceOpaqueContainer: Boolean = false,
@@ -667,10 +666,9 @@ fun resolveThemedFilterChipBorder(
     selected: Boolean,
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(
         look = look,
         colorScheme = colorScheme,
-        highContrast = LocalHighContrastEnabled.current,
     ),
 ): BorderStroke? = if (look.retroControlBevel.enabled || (look.look.card == CardStyle.TONAL && !look.highContrast)) {
     null
@@ -704,10 +702,9 @@ fun resolveNestedFrostedActiveChipBorderColor(
 fun resolveThemedAssistChipColors(
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(
         look = look,
         colorScheme = colorScheme,
-        highContrast = LocalHighContrastEnabled.current,
     ),
     active: Boolean = false,
     useFrostedGlass: Boolean = false,
@@ -837,10 +834,9 @@ fun resolveThemedAssistChipBorder(
     enabled: Boolean,
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(
         look = look,
         colorScheme = colorScheme,
-        highContrast = LocalHighContrastEnabled.current,
     ),
     active: Boolean = false,
 ): BorderStroke? = if (look.retroControlBevel.enabled || (look.look.card == CardStyle.TONAL && !look.highContrast)) {

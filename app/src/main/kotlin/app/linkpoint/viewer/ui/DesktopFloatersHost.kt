@@ -71,6 +71,8 @@ import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.UiInteractionSound
+import app.linkpoint.viewer.ui.components.UnifiedSoundSection
+import app.linkpoint.viewer.ui.components.UnifiedSoundSheetContent
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import kotlinx.coroutines.CancellationException
@@ -1099,9 +1101,11 @@ private fun DesktopFloaterSystemAndToolsContent(
 
         DesktopFloaterContentTarget.GRID_CONSOLE -> GridConsoleScreen(host)
 
-        DesktopFloaterContentTarget.VOICE -> VoiceControlsSheet(
+        DesktopFloaterContentTarget.VOICE -> UnifiedSoundSheetContent(
             host = host,
-            embeddedInFloater = true,
+            onClose = {},
+            initialSection = UnifiedSoundSection.VOICE,
+            modifier = Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing),
         )
 
         else -> {
