@@ -223,7 +223,7 @@ data class StudioTextureUploadCapabilities(
 ) {
     fun isSrgbSupported(format: TexturePixelFormat): Boolean = when (format) {
         TexturePixelFormat.RGBA8 -> supportsSrgb8A8
-        TexturePixelFormat.RG8 -> false
+        TexturePixelFormat.RG8, TexturePixelFormat.EAC_RG11 -> false
         else -> supportsCompressedSrgb(format)
     }
 
@@ -328,6 +328,32 @@ fun prepareStudioTextureMipChain(
         TextureOps.flipRgbaVertical(level0, w, h)
     }
     if (usage.isTangentNormalMap) {
+        if ((!base.hasAlpha || usage.isLuminanceBump) &&
+            blockCompressor != null &&
+            capabilities.compressionProfile.normalMapFormat == TexturePixelFormat.EAC_RG11
+        ) {
+            val eacLevels = blockCompressor.compressMipChain(
+                rgbaTopDown = rgbaTopDown,
+                width = w,
+                height = h,
+                format = TexturePixelFormat.EAC_RG11,
+                usage = TextureUsage.TANGENT_NORMAL,
+            )?.takeIf { it.isNotEmpty() }
+            if (eacLevels != null) {
+                return TextureData(
+                    width = w,
+                    height = h,
+                    hasAlpha = false,
+                    levels = eacLevels,
+                    isFullyTransparent = base.isFullyTransparent,
+                    isPreviewMip = base.isPreviewMip,
+                    targetMaxDimension = base.targetMaxDimension,
+                    pixelFormat = TexturePixelFormat.EAC_RG11,
+                    usage = usage,
+                    isTopDown = true,
+                )
+            }
+        }
         val targetFormat = if (base.hasAlpha && !usage.isLuminanceBump) {
             TexturePixelFormat.RGBA8
         } else {

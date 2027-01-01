@@ -70,9 +70,13 @@ enum class TexturePixelFormat(
     RG8(cacheTag = "rg8", wireId = 4, blockBytes = 0, blockWidth = 1, blockHeight = 1),
     ASTC_6X6(cacheTag = "astc6x6", wireId = 5, blockBytes = 16, blockWidth = 6, blockHeight = 6),
     ASTC_8X8(cacheTag = "astc8x8", wireId = 6, blockBytes = 16, blockWidth = 8, blockHeight = 8),
+    EAC_RG11(cacheTag = "eacrg11", wireId = 7, blockBytes = 16, blockWidth = 4, blockHeight = 4),
     ;
 
     val isCompressed: Boolean get() = blockBytes > 0
+
+    /** True when this format stores two channels (R and G) only, requiring shader Z reconstruction for normal maps. */
+    val isTwoChannel: Boolean get() = this == RG8 || this == EAC_RG11
 
     /** Exact GPU byte size of a single mip level with dimensions [width] x [height]. */
     fun mipLevelBytes(width: Int, height: Int): Long {
@@ -113,6 +117,7 @@ data class TextureCompressionProfile(
     val worldDiffuseAlphaFormat: TexturePixelFormat = alphaFormat,
     val pressureDiffuseOpaqueFormat: TexturePixelFormat = worldDiffuseOpaqueFormat,
     val pressureDiffuseAlphaFormat: TexturePixelFormat = worldDiffuseAlphaFormat,
+    val normalMapFormat: TexturePixelFormat = TexturePixelFormat.RG8,
 ) {
     val isEnabled: Boolean
         get() = opaqueFormat.isCompressed ||
@@ -120,7 +125,8 @@ data class TextureCompressionProfile(
             worldDiffuseOpaqueFormat.isCompressed ||
             worldDiffuseAlphaFormat.isCompressed ||
             pressureDiffuseOpaqueFormat.isCompressed ||
-            pressureDiffuseAlphaFormat.isCompressed
+            pressureDiffuseAlphaFormat.isCompressed ||
+            normalMapFormat.isCompressed
 
     fun formatFor(hasAlpha: Boolean): TexturePixelFormat = if (hasAlpha) alphaFormat else opaqueFormat
 
@@ -138,6 +144,9 @@ data class TextureCompressionProfile(
         highPriority: Boolean = false,
         distantOrPressured: Boolean = false,
     ): TexturePixelFormat {
+        if (usage.isTangentNormalMap) {
+            return if (hasAlpha && !usage.isLuminanceBump) TexturePixelFormat.RGBA8 else normalMapFormat
+        }
         if (usage != TextureUsage.SRGB_COLOR || highPriority) {
             return formatFor(hasAlpha)
         }
@@ -155,7 +164,8 @@ data class TextureCompressionProfile(
                 format == worldDiffuseOpaqueFormat ||
                 format == worldDiffuseAlphaFormat ||
                 format == pressureDiffuseOpaqueFormat ||
-                format == pressureDiffuseAlphaFormat
+                format == pressureDiffuseAlphaFormat ||
+                format == normalMapFormat
             )
 
     /** True when this profile differentiates adaptive diffuse tiers from [opaqueFormat]/[alphaFormat]. */
@@ -166,10 +176,17 @@ data class TextureCompressionProfile(
             pressureDiffuseAlphaFormat != worldDiffuseAlphaFormat
 
     val cacheKeySuffix: String
-        get() = if (!hasAdaptiveDiffuseTiers) {
-            "${opaqueFormat.cacheTag}_${alphaFormat.cacheTag}"
-        } else {
-            "${opaqueFormat.cacheTag}_${alphaFormat.cacheTag}_${worldDiffuseOpaqueFormat.cacheTag}_${pressureDiffuseOpaqueFormat.cacheTag}"
+        get() {
+            val base = if (!hasAdaptiveDiffuseTiers) {
+                "${opaqueFormat.cacheTag}_${alphaFormat.cacheTag}"
+            } else {
+                "${opaqueFormat.cacheTag}_${alphaFormat.cacheTag}_${worldDiffuseOpaqueFormat.cacheTag}_${pressureDiffuseOpaqueFormat.cacheTag}"
+            }
+            return if (normalMapFormat == TexturePixelFormat.RG8) {
+                base
+            } else {
+                "${base}_${normalMapFormat.cacheTag}"
+            }
         }
 
     companion object {
