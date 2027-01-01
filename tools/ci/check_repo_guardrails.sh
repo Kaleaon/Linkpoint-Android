@@ -2804,6 +2804,31 @@ else
     end
   end
 
+  check_unit_test_timeout_parity = lambda do |job_name, step_name, job_cfg, steps, run_script|
+    job_timeout = job_cfg["timeout-minutes"]
+    timeout_match = run_script.match(/(?:^|\s)"?-Plinkpoint\.unitTestTimeoutMinutes=(\d+)"?(?:\s|$)/)
+    if timeout_match.nil?
+      errors << "reusable-verify.yml (job #{job_name}, step #{step_name}): must pass an explicit positive integer -Plinkpoint.unitTestTimeoutMinutes=<N>"
+    else
+      unit_timeout_minutes = timeout_match[1].to_i
+      if unit_timeout_minutes <= 0
+        errors << "reusable-verify.yml (job #{job_name}, step #{step_name}): -Plinkpoint.unitTestTimeoutMinutes must be positive (got #{unit_timeout_minutes})"
+      elsif !job_timeout.is_a?(Integer) || job_timeout <= 0
+        errors << "reusable-verify.yml (job #{job_name}): timeout-minutes must be a positive integer (got #{job_timeout.inspect})"
+      elsif unit_timeout_minutes >= job_timeout
+        errors << "reusable-verify.yml (job #{job_name}, step #{step_name}): -Plinkpoint.unitTestTimeoutMinutes=#{unit_timeout_minutes} must be strictly below job timeout-minutes (#{job_timeout})"
+      end
+    end
+    restore_config_step = steps.find { |s| s.is_a?(Hash) && s["id"] == "restore-config-cache" }
+    if restore_config_step.is_a?(Hash) && timeout_match
+      restore_task_signature = (restore_config_step["with"].is_a?(Hash) ? restore_config_step["with"]["task-signature"] : nil).to_s
+      expected_timeout_flag = "-Plinkpoint.unitTestTimeoutMinutes=#{timeout_match[1]}"
+      unless restore_task_signature.include?(expected_timeout_flag)
+        errors << "reusable-verify.yml (job #{job_name}, step restore-config-cache): task-signature must include #{expected_timeout_flag} to match step #{step_name}"
+      end
+    end
+  end
+
   app_unit_tests_job = reusable_jobs["app-unit-tests"]
   if !app_unit_tests_job.is_a?(Hash)
     errors << "reusable-verify.yml: must define an app-unit-tests job"
@@ -2842,28 +2867,7 @@ else
       unless app_unit_run.match?(/(?:^|\s)--continue(?:\s|$)/)
         errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass --continue"
       end
-      app_unit_job_timeout = app_unit_tests_job["timeout-minutes"]
-      timeout_match = app_unit_run.match(/(?:^|\s)"?-Plinkpoint\.unitTestTimeoutMinutes=(\d+)"?(?:\s|$)/)
-      if timeout_match.nil?
-        errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): must pass an explicit positive integer -Plinkpoint.unitTestTimeoutMinutes=<N>"
-      else
-        unit_timeout_minutes = timeout_match[1].to_i
-        if unit_timeout_minutes <= 0
-          errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): -Plinkpoint.unitTestTimeoutMinutes must be positive (got #{unit_timeout_minutes})"
-        elsif !app_unit_job_timeout.is_a?(Integer) || app_unit_job_timeout <= 0
-          errors << "reusable-verify.yml (job app-unit-tests): timeout-minutes must be a positive integer (got #{app_unit_job_timeout.inspect})"
-        elsif unit_timeout_minutes >= app_unit_job_timeout
-          errors << "reusable-verify.yml (job app-unit-tests, step app-unit-tests): -Plinkpoint.unitTestTimeoutMinutes=#{unit_timeout_minutes} must be strictly below job timeout-minutes (#{app_unit_job_timeout})"
-        end
-      end
-      app_unit_restore_config_step = app_unit_steps.find { |s| s.is_a?(Hash) && s["id"] == "restore-config-cache" }
-      if app_unit_restore_config_step.is_a?(Hash) && timeout_match
-        restore_task_signature = (app_unit_restore_config_step["with"].is_a?(Hash) ? app_unit_restore_config_step["with"]["task-signature"] : nil).to_s
-        expected_timeout_flag = "-Plinkpoint.unitTestTimeoutMinutes=#{timeout_match[1]}"
-        unless restore_task_signature.include?(expected_timeout_flag)
-          errors << "reusable-verify.yml (job app-unit-tests, step restore-config-cache): task-signature must include #{expected_timeout_flag} to match step app-unit-tests"
-        end
-      end
+      check_unit_test_timeout_parity.call("app-unit-tests", "app-unit-tests", app_unit_tests_job, app_unit_steps, app_unit_run)
     end
   end
 
@@ -2894,6 +2898,7 @@ else
       unless roborazzi_run.match?(/(?:^|\s)--continue(?:\s|$)/)
         errors << "reusable-verify.yml (job app-roborazzi, step app-roborazzi): must pass --continue"
       end
+      check_unit_test_timeout_parity.call("app-roborazzi", "app-roborazzi", app_roborazzi_job, roborazzi_steps, roborazzi_run)
     end
     roborazzi_upload_steps = roborazzi_steps.select do |s|
       s.is_a?(Hash) && s["uses"].to_s.start_with?("actions/upload-artifact@")
