@@ -95,6 +95,9 @@ internal fun TouchCockpitDrivePadColumn(
             onToggleAutoSlow = driveCallbacks.onToggleVehicleAutoSlow,
             onSwitchToStandardPad = { driveCallbacks.onSetVehiclePreferStandardPad(true) },
             onReleaseScriptControls = driveCallbacks.onReleaseScriptControls,
+            leftSteerInteraction = driveInteractions.left,
+            rightSteerInteraction = driveInteractions.right,
+            onPulseSteerStep = driveCallbacks.onPulseTurnStep,
             modifier = Modifier.testTag("world_touch_cockpit_drive_deck"),
         )
         return

@@ -36,6 +36,11 @@ internal fun ViewerHost.setDoubleTapLandActionImpl(action: DoubleTapLandAction) 
     doubleTapLandAction.value = action
 }
 
+internal fun ViewerHost.setWorldMapDoubleTapTeleportImpl(enabled: Boolean) {
+    prefs.worldMapDoubleTapTeleport = enabled
+    worldMapDoubleTapTeleport.value = enabled
+}
+
 internal fun ViewerHost.onMultiHudStateMutatedImpl(immediate: Boolean) {
     multiHudPersistence.onMutation(immediate)
     _hudTapMacros.value = multiHudState.hudTapMacros
