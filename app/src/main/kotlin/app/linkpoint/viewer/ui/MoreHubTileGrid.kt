@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
@@ -225,16 +226,19 @@ internal fun MoreHubTile(
             }
 
             navChrome == NavChrome.STARGATE_COMMAND -> {
+                val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
                 val tactical = stargateTacticalColors(
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = tileSurfaceColor,
-                    highContrast = look.highContrast,
+                    highContrast = effectiveHighContrast,
                 )
                 Modifier.stargateTacticalFrame(
                     borderColor = tactical.border,
                     chevronColor = tactical.chevronActive,
                     chamferSize = resolveChamferCutSize(layout, ChamferSurfaceRole.TILE),
+                    sideChevronColor = tactical.chevronSide,
+                    highContrast = effectiveHighContrast,
                 )
             }
 

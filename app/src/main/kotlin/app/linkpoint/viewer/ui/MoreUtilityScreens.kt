@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -224,16 +225,19 @@ internal fun MoreProfileCard(
             }
 
             PreviewCardChrome.STARGATE_COMMAND -> {
+                val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
                 val tactical = stargateTacticalColors(
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = hubChrome.profileSurfaceColor,
-                    highContrast = look.highContrast,
+                    highContrast = effectiveHighContrast,
                 )
                 Modifier.stargateTacticalFrame(
                     borderColor = tactical.border,
                     chevronColor = tactical.chevronActive,
                     chamferSize = layout.cornerMedium.coerceAtLeast(6.dp),
+                    sideChevronColor = tactical.chevronSide,
+                    highContrast = effectiveHighContrast,
                 )
             }
 

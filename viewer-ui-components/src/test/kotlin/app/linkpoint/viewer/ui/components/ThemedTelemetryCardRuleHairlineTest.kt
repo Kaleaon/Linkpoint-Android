@@ -489,4 +489,80 @@ class ThemedTelemetryCardRuleHairlineTest {
             failures.isEmpty(),
         )
     }
+
+    @Test
+    fun resolveStargateTacticalStrokeWidthPreservesStandardWidthsAndEnforces2dpInHighContrast() {
+        assertEquals(1.dp, resolveStargateTacticalStrokeWidth(highContrast = false, baseWidth = 1.dp))
+        assertEquals(1.25.dp, resolveStargateTacticalStrokeWidth(highContrast = false, baseWidth = 1.25.dp))
+        assertEquals(1.5.dp, resolveStargateTacticalStrokeWidth(highContrast = false, baseWidth = 1.5.dp))
+        assertEquals(2.5.dp, resolveStargateTacticalStrokeWidth(highContrast = false, baseWidth = 2.5.dp))
+
+        assertEquals(2.dp, resolveStargateTacticalStrokeWidth(highContrast = true, baseWidth = 1.dp))
+        assertEquals(2.dp, resolveStargateTacticalStrokeWidth(highContrast = true, baseWidth = 1.25.dp))
+        assertEquals(2.dp, resolveStargateTacticalStrokeWidth(highContrast = true, baseWidth = 1.5.dp))
+        assertEquals(2.5.dp, resolveStargateTacticalStrokeWidth(highContrast = true, baseWidth = 2.5.dp))
+    }
+
+    @Test
+    fun resolveThemedTelemetryCardChromeSpecScalesStargateStrokeWidthTo2dpInHighContrast() {
+        val palette = Palettes.byKey("stargate_atlantis")
+        val stdCs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE, highContrast = false)
+        val stdExtra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE, highContrast = false)
+        val stdLook = LookResolver.resolve(LayoutPacks.STARGATE, stdCs, stdExtra, highContrast = false)
+
+        val stdSpec = resolveThemedTelemetryCardChromeSpec(
+            pack = LayoutPacks.STARGATE,
+            look = stdLook,
+            colorScheme = stdCs,
+            useBadgeShape = false,
+            containerColor = stdCs.surfaceContainerLow,
+            accentColor = stdCs.primary,
+            borderColor = null,
+            showBorder = true,
+            backdropColor = stdLook.cardContrastSurface,
+            highContrast = false,
+        )
+        assertEquals(LayoutPacks.STARGATE.borderWidth.coerceAtLeast(1.dp), stdSpec.stargateStrokeWidth)
+
+        // Live LocalHighContrastEnabled toggle while look.highContrast is still false
+        val liveHcSpec = resolveThemedTelemetryCardChromeSpec(
+            pack = LayoutPacks.STARGATE,
+            look = stdLook,
+            colorScheme = stdCs,
+            useBadgeShape = false,
+            containerColor = stdCs.surfaceContainerLow,
+            accentColor = stdCs.primary,
+            borderColor = null,
+            showBorder = true,
+            backdropColor = stdLook.cardContrastSurface,
+            highContrast = true,
+        )
+        assertTrue(
+            "Expected stargateStrokeWidth >= 2.dp in live High Contrast mode, got ${liveHcSpec.stargateStrokeWidth}",
+            liveHcSpec.stargateStrokeWidth >= 2.dp,
+        )
+        assertEquals(liveHcSpec.cyberpunkTickStrokeWidth, liveHcSpec.stargateStrokeWidth)
+
+        // Theme-level High Contrast mode
+        val hcCs = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE, highContrast = true)
+        val hcExtra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE, scheme = hcCs, highContrast = true)
+        val hcLook = LookResolver.resolve(LayoutPacks.STARGATE, hcCs, hcExtra, highContrast = true)
+        val hcSpec = resolveThemedTelemetryCardChromeSpec(
+            pack = LayoutPacks.STARGATE,
+            look = hcLook,
+            colorScheme = hcCs,
+            useBadgeShape = false,
+            containerColor = hcCs.surfaceContainerLow,
+            accentColor = hcCs.primary,
+            borderColor = null,
+            showBorder = true,
+            backdropColor = hcLook.cardContrastSurface,
+            highContrast = true,
+        )
+        assertTrue(
+            "Expected stargateStrokeWidth >= 2.dp in theme High Contrast mode, got ${hcSpec.stargateStrokeWidth}",
+            hcSpec.stargateStrokeWidth >= 2.dp,
+        )
+        assertEquals(hcSpec.cyberpunkTickStrokeWidth, hcSpec.stargateStrokeWidth)
+    }
 }

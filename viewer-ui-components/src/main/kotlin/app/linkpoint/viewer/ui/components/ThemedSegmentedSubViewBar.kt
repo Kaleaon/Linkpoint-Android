@@ -62,6 +62,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -170,6 +171,7 @@ fun <T> ThemedSegmentedSelector(
         segStyle == SegStyle.PIVOT -> densityTokens.controlVerticalPadding / 3
         else -> 0.dp
     }
+    val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
     val bottomHairlineColor = tokens.bottomHairlineColor
     val containerModifier = modifier
         .then(if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier)
@@ -186,7 +188,7 @@ fun <T> ThemedSegmentedSelector(
                     colorScheme = cs,
                     chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
                     showChevronNotches = false,
-                    highContrast = look.highContrast,
+                    highContrast = effectiveHighContrast,
                 )
 
                 isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
