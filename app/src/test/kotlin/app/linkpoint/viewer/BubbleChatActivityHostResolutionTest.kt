@@ -3,14 +3,25 @@ package app.linkpoint.viewer
 import android.content.ComponentName
 import android.content.Intent
 import android.provider.Settings
+import android.view.KeyEvent
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.audio.UiSoundEffect
+import app.linkpoint.viewer.data.KeypadModeOverride
+import app.linkpoint.viewer.ui.SoftKeyAction
+import app.linkpoint.viewer.ui.SoftKeyEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -306,5 +317,176 @@ class BubbleChatActivityHostResolutionTest {
             "Stopping the last bubble while MainActivity is stopped must block IM chimes",
             warmHost.uiSounds.isAllowedByPolicy(UiSoundEffect.IM_RECEIVED, volume = 1f, userInitiated = false),
         )
+    }
+
+    @Test
+    fun coldLaunchIgnoresInterceptedSoftKeysAndKeepsHostNull() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        assertNull(app.hostOrNull)
+
+        val controller = Robolectric.buildActivity(BubbleChatActivity::class.java).setup()
+        try {
+            val activity = controller.get()
+            Shadows.shadowOf(activity.mainLooper).idle()
+            composeRule.waitForIdle()
+
+            val callback = requireNotNull(activity.window.callback)
+            assertFalse(
+                "Cold BubbleChatActivity must not consume KEYCODE_SOFT_LEFT",
+                callback.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)),
+            )
+            assertFalse(
+                "Cold BubbleChatActivity must not consume KEYCODE_MENU",
+                callback.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU)),
+            )
+            assertFalse(
+                "Cold BubbleChatActivity must not consume KEYCODE_SOFT_RIGHT",
+                callback.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)),
+            )
+            assertNull("Dispatching soft keys on cold bubble must leave ViewerHost null", app.hostOrNull)
+            val _ = composeRule.onNodeWithText(activity.getString(R.string.bubble_chat_unavailable)).assertIsDisplayed()
+        } finally {
+            val _ = controller.pause().stop().destroy()
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun warmBubbleProvidesKeypadAndInputLocalsForComposerFocusAndKeypadOverride() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val warmHost = app.host
+        val peerId = UUID.fromString("dddddddd-1111-2222-3333-444444444444")
+        warmHost.chatSentHistory.clearAll()
+        warmHost.chatSentHistory.record(ChatDraftKey.Im(peerId), "Previous bubble message")
+        warmHost.setKeypadModeOverride(KeypadModeOverride.FORCE_ON)
+
+        val deepLink = NotificationDeepLink(
+            destination = NotificationDestination.PRIVATE_IM,
+            targetId = peerId,
+            displayName = "Morgan Resident",
+        )
+        val controller = Robolectric.buildActivity(
+            BubbleChatActivity::class.java,
+            deepLink.applyToIntent(Intent(app, BubbleChatActivity::class.java)),
+        ).setup()
+        try {
+            val activity = controller.get()
+            Shadows.shadowOf(activity.mainLooper).idle()
+            composeRule.waitForIdle()
+
+            val composer = composeRule.onNode(hasSetTextAction())
+            val _ = composer.performClick()
+            composeRule.waitForIdle()
+
+            assertTrue(
+                "Focusing composer in warm bubble must update LocalWorldInputController textInputFocused",
+                warmHost.worldInput.textInputFocused,
+            )
+            assertTrue(
+                "Focusing composer in warm bubble must update LocalSoftKeyRegistry textInputFocused",
+                warmHost.softKeyHost.isTextInputFocused.value,
+            )
+
+            // With KeypadModeOverride.FORCE_ON, LocalKeypadMode is active so DPAD_UP does not recall sent history.
+            val _ = composer.performKeyInput { pressKey(Key.DirectionUp) }
+            composeRule.waitForIdle()
+            val _ = composer.assertTextContains("")
+
+            // Switching to FORCE_OFF disables keypad mode so DPAD_UP recalls the recorded IM history line.
+            warmHost.setKeypadModeOverride(KeypadModeOverride.FORCE_OFF)
+            Shadows.shadowOf(activity.mainLooper).idle()
+            composeRule.waitForIdle()
+            val _ = composer.performClick()
+            composeRule.waitForIdle()
+            val _ = composer.performKeyInput { pressKey(Key.DirectionUp) }
+            composeRule.waitForIdle()
+            val _ = composer.assertTextContains("Previous bubble message")
+        } finally {
+            warmHost.setKeypadModeOverride(KeypadModeOverride.AUTO)
+            warmHost.chatSentHistory.clearAll()
+            val _ = controller.pause().stop().destroy()
+        }
+    }
+
+    @Test
+    fun warmBubbleInterceptsSoftKeysWithTextInputAndImeGuardsWithoutForwardingWorldMovement() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val warmHost = app.host
+        val entryId = "bubble_soft_key_test"
+        var leftCount = 0
+        var rightCount = 0
+
+        val deepLink = NotificationDeepLink(
+            destination = NotificationDestination.PRIVATE_IM,
+            targetId = UUID.fromString("eeeeeeee-1111-2222-3333-444444444444"),
+            displayName = "Quinn Resident",
+        )
+        val controller = Robolectric.buildActivity(
+            BubbleChatActivity::class.java,
+            deepLink.applyToIntent(Intent(app, BubbleChatActivity::class.java)),
+        ).setup()
+        try {
+            val activity = controller.get()
+            Shadows.shadowOf(activity.mainLooper).idle()
+            composeRule.waitForIdle()
+
+            warmHost.softKeyHost.pushOrUpdate(
+                SoftKeyEntry(
+                    id = entryId,
+                    left = SoftKeyAction("Options", allowDuringTextInput = false) { leftCount++ },
+                    right = SoftKeyAction("Close", allowDuringTextInput = true) { rightCount++ },
+                ),
+            )
+
+            val callback = requireNotNull(activity.window.callback)
+
+            // Unfocused with hidden IME: left, menu, and right soft keys all dispatch.
+            assertTrue(callback.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)))
+            assertTrue(callback.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MENU)))
+            assertTrue(callback.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)))
+            assertEquals(2, leftCount)
+            assertEquals(1, rightCount)
+
+            // With text input focused (IME hidden): opted-out left soft key is blocked; opted-in right still dispatches.
+            val _ = composeRule.onNode(hasSetTextAction()).performClick()
+            composeRule.waitForIdle()
+            assertTrue(warmHost.worldInput.textInputFocused)
+            assertFalse(callback.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)))
+            assertTrue(callback.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)))
+            assertEquals(2, leftCount)
+            assertEquals(2, rightCount)
+
+            // With software IME visible on the window decor view: even opted-in right soft key is blocked.
+            val imeVisibleInsets = WindowInsetsCompat.Builder()
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+                .build()
+            activity.rootWindowInsetsProvider = { imeVisibleInsets }
+            assertFalse(callback.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_LEFT)))
+            assertFalse(callback.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_SOFT_RIGHT)))
+            assertEquals(2, leftCount)
+            assertEquals(2, rightCount)
+
+            // Clear IME and verify 3D movement keys are NOT forwarded to worldInput.
+            val imeHiddenInsets = WindowInsetsCompat.Builder()
+                .setVisible(WindowInsetsCompat.Type.ime(), false)
+                .build()
+            activity.rootWindowInsetsProvider = { imeHiddenInsets }
+            warmHost.worldInput.worldActive = true
+            warmHost.worldInput.viewportFocused = true
+            warmHost.worldInput.clearHeld()
+            val _ = callback.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_W))
+            assertEquals(
+                "BubbleChatActivity must not forward 3D movement keys to host.worldInput",
+                0f,
+                warmHost.worldInput.axes.value.moveForward,
+                0.0001f,
+            )
+        } finally {
+            warmHost.softKeyHost.pop(entryId)
+            warmHost.worldInput.clearHeld()
+            warmHost.worldInput.worldActive = false
+            warmHost.worldInput.viewportFocused = false
+            val _ = controller.pause().stop().destroy()
+        }
     }
 }

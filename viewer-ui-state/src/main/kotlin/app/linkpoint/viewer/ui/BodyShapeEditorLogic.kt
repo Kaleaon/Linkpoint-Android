@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
+import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WearableType
 import app.linkpoint.core.scene.LLWearable
 import app.linkpoint.core.scene.ShapeSliderSpec
@@ -9,6 +11,26 @@ import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import java.util.UUID
 import kotlin.math.roundToInt
+
+/** Canonical proportional preset identifiers for Body Shape Studio. */
+enum class BodyShapePresetId(val testTagSuffix: String) {
+    REALISTIC("realistic"),
+    PETITE("petite"),
+    ATHLETIC("athletic"),
+    TALL("tall"),
+    STYLIZED("stylized"),
+}
+
+/**
+ * Proportional body shape preset metadata.
+ *
+ * Preset values are resolved sex-aware via [BodyShapeEditorLogic.presetParams] and never alter
+ * avatar sex (`IDX_MALE`) or non-shape wearable slots.
+ */
+data class BodyShapePreset(
+    val id: BodyShapePresetId,
+    val label: String,
+)
 
 /** Per-slider before/after preview entry for an XML shape import. */
 data class ShapeSliderDiff(
@@ -444,4 +466,262 @@ object BodyShapeEditorLogic {
         "Extremities" -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_EXTREMITIES)
         else -> ViewerResourceBridge.stringRes(ViewerHostStringKey.SETTINGS_OUTFITS_APPEARANCE_SHAPE_CATEGORY_BODY)
     }
+
+    /** Ordered proportional presets exposed in Body Shape Studio. */
+    val proportionalPresets: List<BodyShapePreset> = listOf(
+        BodyShapePreset(BodyShapePresetId.REALISTIC, "Realistic"),
+        BodyShapePreset(BodyShapePresetId.PETITE, "Petite"),
+        BodyShapePreset(BodyShapePresetId.ATHLETIC, "Athletic"),
+        BodyShapePreset(BodyShapePresetId.TALL, "Tall"),
+        BodyShapePreset(BodyShapePresetId.STYLIZED, "Stylized"),
+    )
+
+    /**
+     * Resolve sex-aware `WearableType.SHAPE` parameter floats (keyed by canonical `avatar_lad.xml`
+     * parameter ID) for [presetId] without altering avatar sex (`id=80`) or non-shape wearables.
+     */
+    fun presetParams(
+        presetId: BodyShapePresetId,
+        isMale: Boolean,
+    ): Map<Int, Float> {
+        val normalizedByParamId: Map<Int, Float> = when (presetId) {
+            BodyShapePresetId.REALISTIC -> if (isMale) {
+                mapOf(
+                    33 to 0.56f, // Height (~1.80 m)
+                    34 to 0.42f, // Body Thickness
+                    637 to 0.08f, // Body Fat
+                    36 to 0.54f, // Shoulders
+                    38 to 0.50f, // Torso Length
+                    678 to 0.52f, // Torso Muscles (Male)
+                    685 to 0.44f, // Pectorals
+                    693 to 0.60f, // Arm Length
+                    756 to 0.50f, // Neck Length
+                    683 to 0.48f, // Neck Thickness
+                    37 to 0.48f, // Hip Width
+                    692 to 0.50f, // Leg Length
+                    652 to 0.52f, // Leg Muscles
+                    795 to 0.34f, // Butt Size
+                    682 to 0.50f, // Head Size
+                )
+            } else {
+                mapOf(
+                    33 to 0.46f, // Height (~1.72 m)
+                    34 to 0.36f, // Body Thickness
+                    637 to 0.06f, // Body Fat
+                    36 to 0.42f, // Shoulders
+                    38 to 0.49f, // Torso Length
+                    649 to 0.46f, // Torso Muscles (Female)
+                    693 to 0.58f, // Arm Length
+                    756 to 0.50f, // Neck Length
+                    683 to 0.40f, // Neck Thickness
+                    37 to 0.54f, // Hip Width
+                    692 to 0.50f, // Leg Length
+                    652 to 0.48f, // Leg Muscles
+                    795 to 0.42f, // Butt Size
+                    682 to 0.48f, // Head Size
+                )
+            }
+
+            BodyShapePresetId.PETITE -> if (isMale) {
+                mapOf(
+                    33 to 0.36f, // Height (~1.64 m)
+                    34 to 0.32f, // Body Thickness
+                    637 to 0.04f, // Body Fat
+                    36 to 0.44f, // Shoulders
+                    38 to 0.46f, // Torso Length
+                    678 to 0.44f, // Torso Muscles (Male)
+                    685 to 0.36f, // Pectorals
+                    693 to 0.52f, // Arm Length
+                    756 to 0.48f, // Neck Length
+                    683 to 0.42f, // Neck Thickness
+                    37 to 0.44f, // Hip Width
+                    692 to 0.45f, // Leg Length
+                    652 to 0.46f, // Leg Muscles
+                    795 to 0.30f, // Butt Size
+                    682 to 0.46f, // Head Size
+                )
+            } else {
+                mapOf(
+                    33 to 0.28f, // Height (~1.57 m)
+                    34 to 0.28f, // Body Thickness
+                    637 to 0.04f, // Body Fat
+                    36 to 0.36f, // Shoulders
+                    38 to 0.45f, // Torso Length
+                    649 to 0.40f, // Torso Muscles (Female)
+                    693 to 0.50f, // Arm Length
+                    756 to 0.48f, // Neck Length
+                    683 to 0.36f, // Neck Thickness
+                    37 to 0.48f, // Hip Width
+                    692 to 0.44f, // Leg Length
+                    652 to 0.44f, // Leg Muscles
+                    795 to 0.36f, // Butt Size
+                    682 to 0.45f, // Head Size
+                )
+            }
+
+            BodyShapePresetId.ATHLETIC -> if (isMale) {
+                mapOf(
+                    33 to 0.62f, // Height (~1.85 m)
+                    34 to 0.48f, // Body Thickness
+                    637 to 0.02f, // Body Fat
+                    36 to 0.68f, // Shoulders
+                    38 to 0.52f, // Torso Length
+                    678 to 0.72f, // Torso Muscles (Male)
+                    685 to 0.62f, // Pectorals
+                    693 to 0.64f, // Arm Length
+                    756 to 0.52f, // Neck Length
+                    683 to 0.56f, // Neck Thickness
+                    37 to 0.46f, // Hip Width
+                    692 to 0.54f, // Leg Length
+                    652 to 0.68f, // Leg Muscles
+                    795 to 0.38f, // Butt Size
+                    682 to 0.50f, // Head Size
+                )
+            } else {
+                mapOf(
+                    33 to 0.52f, // Height (~1.77 m)
+                    34 to 0.38f, // Body Thickness
+                    637 to 0.02f, // Body Fat
+                    36 to 0.52f, // Shoulders
+                    38 to 0.50f, // Torso Length
+                    649 to 0.66f, // Torso Muscles (Female)
+                    693 to 0.60f, // Arm Length
+                    756 to 0.52f, // Neck Length
+                    683 to 0.44f, // Neck Thickness
+                    37 to 0.52f, // Hip Width
+                    692 to 0.54f, // Leg Length
+                    652 to 0.64f, // Leg Muscles
+                    795 to 0.44f, // Butt Size
+                    682 to 0.48f, // Head Size
+                )
+            }
+
+            BodyShapePresetId.TALL -> if (isMale) {
+                mapOf(
+                    33 to 0.76f, // Height (~1.97 m)
+                    34 to 0.44f, // Body Thickness
+                    637 to 0.05f, // Body Fat
+                    36 to 0.58f, // Shoulders
+                    38 to 0.56f, // Torso Length
+                    678 to 0.56f, // Torso Muscles (Male)
+                    685 to 0.48f, // Pectorals
+                    693 to 0.68f, // Arm Length
+                    756 to 0.56f, // Neck Length
+                    683 to 0.48f, // Neck Thickness
+                    37 to 0.48f, // Hip Width
+                    692 to 0.62f, // Leg Length
+                    652 to 0.56f, // Leg Muscles
+                    795 to 0.36f, // Butt Size
+                    682 to 0.52f, // Head Size
+                )
+            } else {
+                mapOf(
+                    33 to 0.66f, // Height (~1.89 m)
+                    34 to 0.35f, // Body Thickness
+                    637 to 0.04f, // Body Fat
+                    36 to 0.46f, // Shoulders
+                    38 to 0.54f, // Torso Length
+                    649 to 0.48f, // Torso Muscles (Female)
+                    693 to 0.64f, // Arm Length
+                    756 to 0.55f, // Neck Length
+                    683 to 0.40f, // Neck Thickness
+                    37 to 0.54f, // Hip Width
+                    692 to 0.62f, // Leg Length
+                    652 to 0.52f, // Leg Muscles
+                    795 to 0.42f, // Butt Size
+                    682 to 0.50f, // Head Size
+                )
+            }
+
+            BodyShapePresetId.STYLIZED -> if (isMale) {
+                mapOf(
+                    33 to 0.64f, // Height (~1.88 m)
+                    34 to 0.36f, // Body Thickness
+                    637 to 0.00f, // Body Fat
+                    36 to 0.72f, // Shoulders
+                    38 to 0.48f, // Torso Length
+                    678 to 0.64f, // Torso Muscles (Male)
+                    685 to 0.56f, // Pectorals
+                    693 to 0.68f, // Arm Length
+                    756 to 0.58f, // Neck Length
+                    683 to 0.42f, // Neck Thickness
+                    37 to 0.40f, // Hip Width
+                    692 to 0.66f, // Leg Length
+                    652 to 0.54f, // Leg Muscles
+                    795 to 0.34f, // Butt Size
+                    682 to 0.58f, // Head Size
+                )
+            } else {
+                mapOf(
+                    33 to 0.54f, // Height (~1.80 m)
+                    34 to 0.28f, // Body Thickness
+                    637 to 0.00f, // Body Fat
+                    36 to 0.34f, // Shoulders
+                    38 to 0.44f, // Torso Length
+                    649 to 0.42f, // Torso Muscles (Female)
+                    693 to 0.64f, // Arm Length
+                    756 to 0.58f, // Neck Length
+                    683 to 0.34f, // Neck Thickness
+                    37 to 0.62f, // Hip Width
+                    692 to 0.68f, // Leg Length
+                    652 to 0.46f, // Leg Muscles
+                    795 to 0.54f, // Butt Size
+                    682 to 0.58f, // Head Size
+                )
+            }
+        }
+        val out = LinkedHashMap<Int, Float>(normalizedByParamId.size)
+        for ((paramId, normalized) in normalizedByParamId) {
+            val spec = VisualParams.sliderFor(WearableType.SHAPE, paramId) ?: continue
+            if (!VisualParams.matchesAvatarSex(spec, isMale)) continue
+            val clamped = normalized.coerceIn(0f, 1f)
+            out[paramId] = spec.valueMin + clamped * (spec.valueMax - spec.valueMin)
+        }
+        return out
+    }
+
+    /**
+     * Collect saved `WearableType.SHAPE` inventory items available as Morph Blender targets.
+     *
+     * Excludes inventory links whose targets are unresolved, items in Trash, items without a valid
+     * non-null asset UUID, and optionally [excludeItemId] (the currently worn shape).
+     */
+    fun savedShapeInventoryItems(
+        inventory: InventoryState,
+        excludeItemId: UUID? = null,
+    ): List<InventoryItem> {
+        val trashFolderId = inventory.trashFolderId()
+        fun isInTrash(folderId: UUID): Boolean {
+            if (trashFolderId == null) return false
+            var current: UUID? = folderId
+            var hops = 0
+            while (current != null && hops < 64) {
+                if (current == trashFolderId) return true
+                current = inventory.folders[current]?.parentId
+                hops++
+            }
+            return false
+        }
+
+        val seenIds = HashSet<UUID>()
+        val result = ArrayList<InventoryItem>()
+        for ((folderId, folderItems) in inventory.items) {
+            if (isInTrash(folderId)) continue
+            for (raw in folderItems) {
+                val resolved = inventory.resolveItem(raw)
+                if (resolved.isLink) continue
+                if (excludeItemId != null && resolved.id == excludeItemId) continue
+                val assetId = resolved.assetId ?: continue
+                if (assetId == NULL_UUID) continue
+                if (inventory.resolveWearableType(resolved) != WearableType.SHAPE) continue
+                if (seenIds.add(resolved.id)) {
+                    result.add(resolved)
+                }
+            }
+        }
+        result.sortWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.name })
+        return result
+    }
+
+    private val NULL_UUID: UUID = UUID(0L, 0L)
 }

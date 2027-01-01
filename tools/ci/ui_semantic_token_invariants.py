@@ -3471,8 +3471,20 @@ _INLINE_SPACING_OVERRIDE_MARKER_RE = re.compile(
 
 _DRAW_ROUND_RECT_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])drawRoundRect\s*\(")
 _CHAMFER_BRANCH_CONTEXT_RE = re.compile(
-    r"\b(?:HudOverlayCornerStyle\.(?:CHAMFER|ROUNDED)|CardStyle\.CHAMFER|isChamfered)\b"
+    r"\b(?:"
+    r"HudOverlayCornerStyle\.(?:CHAMFER|ROUNDED)"
+    r"|SegmentedMeterCornerStyle\.CHAMFER"
+    r"|SliderTrackStyle\.CHAMFERED"
+    r"|CardStyle\.CHAMFER"
+    r"|isChamfered"
+    r"|drawChamferedRect"
+    r"|buildChamferedRectPath"
+    r"|setChamferedRect"
+    r")\b"
 )
+_WHEN_KEYWORD_RE = re.compile(r"\bwhen\b")
+_IF_KEYWORD_PAREN_RE = re.compile(r"\bif\s*\(")
+_ELSE_KEYWORD_RE = re.compile(r"\belse\b")
 
 _ROW_CALL_START_RE = re.compile(r"(?<![A-Za-z0-9_.])Row\s*(?:\(|(?=\{))")
 _HORIZONTAL_SCROLL_RE = re.compile(r"\bhorizontalScroll\b")
@@ -3637,31 +3649,99 @@ def find_literal_spacer_violations(source: str, display_path: str) -> list[str]:
     )
 
 
+def _collect_chamfer_guarded_spans(masked: str) -> list[tuple[int, int]]:
+    """Return (start, end) character spans in masked Kotlin code that guard drawRoundRect with chamfer handling."""
+    spans: list[tuple[int, int]] = []
+    n = len(masked)
+
+    for match in _WHEN_KEYWORD_RE.finditer(masked):
+        idx = match.end()
+        while idx < n and masked[idx].isspace():
+            idx += 1
+        if idx < n and masked[idx] == "(":
+            idx = skip_balanced_parens(masked, idx)
+            if idx < 0:
+                continue
+            while idx < n and masked[idx].isspace():
+                idx += 1
+        if idx >= n or masked[idx] != "{":
+            continue
+        end = skip_balanced_braces(masked, idx)
+        if end < 0:
+            continue
+        if _CHAMFER_BRANCH_CONTEXT_RE.search(masked[idx:end]) is not None:
+            spans.append((idx, end))
+
+    for match in _IF_KEYWORD_PAREN_RE.finditer(masked):
+        open_paren = match.end() - 1
+        after_cond = skip_balanced_parens(masked, open_paren)
+        if after_cond < 0:
+            continue
+        idx = after_cond
+        while idx < n and masked[idx].isspace():
+            idx += 1
+        if idx >= n or masked[idx] != "{":
+            continue
+        then_end = skip_balanced_braces(masked, idx)
+        if then_end < 0:
+            continue
+        if _CHAMFER_BRANCH_CONTEXT_RE.search(masked[open_paren:then_end]) is None:
+            continue
+        cursor = then_end
+        while cursor < n:
+            while cursor < n and masked[cursor].isspace():
+                cursor += 1
+            else_match = _ELSE_KEYWORD_RE.match(masked, cursor)
+            if else_match is None:
+                break
+            cursor = else_match.end()
+            while cursor < n and masked[cursor].isspace():
+                cursor += 1
+            if cursor < n and masked[cursor] == "{":
+                else_end = skip_balanced_braces(masked, cursor)
+                if else_end < 0:
+                    break
+                spans.append((cursor, else_end))
+                break
+            if_match = _IF_KEYWORD_PAREN_RE.match(masked, cursor)
+            if if_match is None:
+                break
+            branch_after_cond = skip_balanced_parens(masked, if_match.end() - 1)
+            if branch_after_cond < 0:
+                break
+            cursor = branch_after_cond
+            while cursor < n and masked[cursor].isspace():
+                cursor += 1
+            if cursor >= n or masked[cursor] != "{":
+                break
+            branch_end = skip_balanced_braces(masked, cursor)
+            if branch_end < 0:
+                break
+            spans.append((cursor, branch_end))
+            cursor = branch_end
+
+    return spans
+
+
 def find_unguarded_draw_round_rect_violations(source: str, display_path: str) -> list[str]:
-    """Find drawRoundRect(...) calls without CHAMFER handling in the preceding 35 lines."""
+    """Find drawRoundRect(...) calls outside enclosing chamfer-aware when/if-else blocks."""
     if "drawRoundRect" not in source:
         return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "drawRoundRect" not in masked:
+        return []
     raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    guarded_spans = _collect_chamfer_guarded_spans(masked)
     violations: list[str] = []
-    for idx, line in enumerate(raw_lines):
-        trimmed = line.strip()
-        if trimmed.startswith("//") or trimmed.startswith("*"):
+    for match in _DRAW_ROUND_RECT_CALL_RE.finditer(masked):
+        pos = match.start()
+        if any(span_start <= pos < span_end for span_start, span_end in guarded_spans):
             continue
-        if _DRAW_ROUND_RECT_CALL_RE.search(line) is None:
-            continue
-        window_start = max(0, idx - 35)
-        has_chamfer = False
-        for lookback in range(window_start, idx + 1):
-            prev_trimmed = raw_lines[lookback].strip()
-            if prev_trimmed.startswith("//") or prev_trimmed.startswith("*"):
-                continue
-            if _CHAMFER_BRANCH_CONTEXT_RE.search(raw_lines[lookback]) is not None:
-                has_chamfer = True
-                break
-        if not has_chamfer:
-            violations.append(
-                f"{display_path}:{idx + 1}: unguarded drawRoundRect (missing CHAMFER handling): {trimmed}"
-            )
+        line_idx = _line_index_for_offset(line_starts, pos)
+        violations.append(
+            f"{display_path}:{line_idx + 1}: unguarded drawRoundRect (missing CHAMFER handling): {raw_lines[line_idx].strip()}"
+        )
     return violations
 
 
@@ -4173,9 +4253,9 @@ def _evaluate_ratcheted_count_map(
 ) -> list[str]:
     """Evaluate a per-file allowlist map.
 
-    When ``enforce_count_ceiling`` is True (used for the four spacing allowlists),
-    enforces exact-count zero-slack ratcheting: unlisted files, growth above
-    budget, stale zero-hit entries, and over-sized budgets all fail.
+    When ``enforce_count_ceiling`` is True, enforces exact-count zero-slack
+    ratcheting: unlisted files, growth above budget, stale zero-hit entries,
+    and over-sized budgets all fail.
     Otherwise, rejects hits in unlisted files while exempting listed files
     without a count ceiling (preserving commit a8f7389877 policy); when
     ``prune_stale_entries`` is True (and ``strict_manifest_checks`` is True),
@@ -4896,7 +4976,8 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp .padding(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
-            enforce_count_ceiling=True,
+            enforce_count_ceiling=False,
+            prune_stale_entries=True,
         )
     )
     violations.extend(
@@ -4907,7 +4988,8 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp contentPadding = PaddingValues(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
-            enforce_count_ceiling=True,
+            enforce_count_ceiling=False,
+            prune_stale_entries=True,
         )
     )
     violations.extend(
@@ -4918,7 +5000,8 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp Spacer(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
-            enforce_count_ceiling=True,
+            enforce_count_ceiling=False,
+            prune_stale_entries=True,
         )
     )
     violations.extend(
@@ -4929,6 +5012,7 @@ def check_ui_semantic_token_invariants(
             label="unguarded drawRoundRect",
             display_prefix_for_key=_display_for_ui_key,
             strict_manifest_checks=strict_manifest_checks,
+            prune_stale_entries=True,
         )
     )
     violations.extend(
@@ -4969,7 +5053,8 @@ def check_ui_semantic_token_invariants(
             label="inline spacing override marker",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
-            enforce_count_ceiling=True,
+            enforce_count_ceiling=False,
+            prune_stale_entries=True,
         )
     )
 

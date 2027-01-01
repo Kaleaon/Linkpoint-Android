@@ -61,6 +61,7 @@ internal class ViewerSessionWorldDelegate(
     override val agentExperiences: StateFlow<AgentExperiencesState> get() = with(session) { _agentExperiences }
     override val parcelExperiences: StateFlow<ParcelExperiencesState> get() = with(session) { _parcelExperiences }
     override val regionExperiences: StateFlow<RegionExperiencesState> get() = with(session) { _regionExperiences }
+    override val groupExperiences: StateFlow<Map<UUID, GroupExperiencesState>> get() = with(session) { _groupExperiences }
     override val doNotDisturb: StateFlow<Boolean> get() = with(session) { _doNotDisturb }
     override val alwaysRun: StateFlow<Boolean> get() = with(session) { _alwaysRun }
     override val isSeated: StateFlow<Boolean> get() = with(session) { _isSeated }
@@ -130,7 +131,7 @@ internal class ViewerSessionWorldDelegate(
     override fun clearRegionDebugConsole() = with(session) { clearRegionDebugConsoleImpl() }
     override fun trimNavigationCaches(tier: MemoryTrimTier) = with(session) { trimNavigationCachesImpl(tier) }
     override fun setFixedEnvironment(sky: Sky, water: Water, sourceAssetId: UUID?) = with(session) { setFixedEnvironmentImpl(sky, water, sourceAssetId) }
-    override fun clearFixedEnvironment() = with(session) { clearFixedEnvironmentImpl() }
+    override fun clearFixedEnvironment(): Boolean = with(session) { clearFixedEnvironmentImpl() }
     override suspend fun switchToActiveCallResult(): app.linkpoint.core.voice.VoiceActionResult = with(session) { switchToActiveCallResultImpl() }
     override suspend fun switchToActiveCall(): Boolean = with(session) { switchToActiveCallResult().isSuccess }
     override suspend fun connect(result: LoginResult, grid: Grid?, isAutoReconnect: Boolean) = with(session) { connectImpl(result, grid, isAutoReconnect) }
@@ -328,6 +329,7 @@ internal class ViewerSessionWorldDelegate(
     ): Result<Unit> = with(session) { updateAgentExperienceImpl(experienceId, action) }
     override suspend fun requestExperienceSummary(experienceId: UUID): ExperienceSummary? = with(session) { requestExperienceSummaryImpl(experienceId) }
     override suspend fun refreshRegionExperiences(force: Boolean): Result<Unit> = with(session) { refreshRegionExperiencesImpl(force) }
+    override suspend fun refreshGroupExperiences(groupId: UUID, force: Boolean): Result<Unit> = with(session) { refreshGroupExperiencesImpl(groupId, force) }
     override suspend fun updateRegionExperiences(
         keyIds: List<UUID>,
         allowedIds: List<UUID>,
@@ -377,7 +379,7 @@ internal class ViewerSessionWorldDelegate(
         dayCycleOverride: Map<String, Any?>?,
         dayOffset: Double,
         trackAltitudes: List<Double>,
-    ) = with(session) { applyEnvironmentToGridImpl(sky, water, parcelLocalId, dayLength, dayCycleOverride, dayOffset, trackAltitudes) }
+    ): Boolean = with(session) { applyEnvironmentToGridImpl(sky, water, parcelLocalId, dayLength, dayCycleOverride, dayOffset, trackAltitudes) }
     override suspend fun applySettingsAssetLocally(assetId: UUID): ParsedEnvironmentSettings? = with(session) { applySettingsAssetLocallyImpl(assetId) }
     override suspend fun applySettingsAssetToGrid(
         assetId: UUID,

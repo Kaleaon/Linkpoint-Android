@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -25,6 +26,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -61,6 +64,7 @@ import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -234,6 +238,80 @@ fun AddCustomGridDialog(
             )
         }.exceptionOrNull()
     }
+    val labelFocusRequester = remember { FocusRequester() }
+    val submitGrid: () -> Unit = submitGrid@{
+        if (probing || uriText.isBlank()) return@submitGrid
+        val validationError = validateCurrentUri()
+        if (validationError != null) {
+            errorMessage = validationError.toUserFacingError(
+                context = context,
+                fallbackResId = FeatureSettingsR.string.shell_login_invalid_uri_error,
+                logTag = "AddCustomGridDialog",
+            )
+            return@submitGrid
+        }
+        probeJob?.cancel()
+        probing = true
+        errorMessage = null
+        refreshStatusMessage = null
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                val targetEdit = editingGrid
+                val saveEdit = onSaveEditedGrid
+                if (targetEdit != null && saveEdit != null) {
+                    saveEdit(
+                        targetEdit.key,
+                        uriText,
+                        nicknameText,
+                        allowCleartextCaps,
+                        allowInsecureTls,
+                    )
+                } else {
+                    val tlsPinAdd = onAddGridWithTlsPin
+                    val transportAdd = onAddGridWithTransport
+                    when {
+                        tlsPinAdd != null -> tlsPinAdd(
+                            uriText,
+                            nicknameText,
+                            allowCleartextCaps,
+                            allowInsecureTls,
+                            tlsFingerprintSha256,
+                        )
+
+                        transportAdd != null -> transportAdd(
+                            uriText,
+                            nicknameText,
+                            allowCleartextCaps,
+                            allowInsecureTls,
+                        )
+
+                        else -> onAddGrid(uriText, nicknameText)
+                    }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalArgumentException) {
+                errorMessage = e.toUserFacingError(
+                    context = context,
+                    fallbackResId = FeatureSettingsR.string.shell_login_invalid_uri_error,
+                    logTag = "AddCustomGridDialog",
+                )
+            } catch (e: Exception) {
+                errorMessage = e.toUserFacingError(
+                    context = context,
+                    fallbackResId = FeatureSettingsR.string.shell_login_add_grid_failed_error,
+                    logTag = "AddCustomGridDialog",
+                )
+            } finally {
+                if (probeJob === coroutineContext[Job]) {
+                    probeJob = null
+                    probing = false
+                }
+            }
+        }
+        probeJob = job
+        val _ = job.start()
+    }
 
     ThemedDialog(
         title = stringResource(
@@ -244,78 +322,7 @@ fun AddCustomGridDialog(
         confirmButton = {
             ThemedButton(
                 enabled = !probing && uriText.isNotBlank(),
-                onClick = {
-                    val validationError = validateCurrentUri()
-                    if (validationError != null) {
-                        errorMessage = validationError.toUserFacingError(
-                            context = context,
-                            fallbackResId = FeatureSettingsR.string.shell_login_invalid_uri_error,
-                            logTag = "AddCustomGridDialog",
-                        )
-                        return@ThemedButton
-                    }
-                    probeJob?.cancel()
-                    probing = true
-                    errorMessage = null
-                    refreshStatusMessage = null
-                    val job = scope.launch(start = CoroutineStart.LAZY) {
-                        try {
-                            val targetEdit = editingGrid
-                            val saveEdit = onSaveEditedGrid
-                            if (targetEdit != null && saveEdit != null) {
-                                saveEdit(
-                                    targetEdit.key,
-                                    uriText,
-                                    nicknameText,
-                                    allowCleartextCaps,
-                                    allowInsecureTls,
-                                )
-                            } else {
-                                val tlsPinAdd = onAddGridWithTlsPin
-                                val transportAdd = onAddGridWithTransport
-                                when {
-                                    tlsPinAdd != null -> tlsPinAdd(
-                                        uriText,
-                                        nicknameText,
-                                        allowCleartextCaps,
-                                        allowInsecureTls,
-                                        tlsFingerprintSha256,
-                                    )
-
-                                    transportAdd != null -> transportAdd(
-                                        uriText,
-                                        nicknameText,
-                                        allowCleartextCaps,
-                                        allowInsecureTls,
-                                    )
-
-                                    else -> onAddGrid(uriText, nicknameText)
-                                }
-                            }
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: IllegalArgumentException) {
-                            errorMessage = e.toUserFacingError(
-                                context = context,
-                                fallbackResId = FeatureSettingsR.string.shell_login_invalid_uri_error,
-                                logTag = "AddCustomGridDialog",
-                            )
-                        } catch (e: Exception) {
-                            errorMessage = e.toUserFacingError(
-                                context = context,
-                                fallbackResId = FeatureSettingsR.string.shell_login_add_grid_failed_error,
-                                logTag = "AddCustomGridDialog",
-                            )
-                        } finally {
-                            if (probeJob === coroutineContext[Job]) {
-                                probeJob = null
-                                probing = false
-                            }
-                        }
-                    }
-                    probeJob = job
-                    val _ = job.start()
-                },
+                onClick = submitGrid,
                 modifier = Modifier.testTag("custom_grid_confirm"),
             ) {
                 Text(
@@ -474,6 +481,11 @@ fun AddCustomGridDialog(
                 keyboardType = KeyboardType.Uri,
                 imeAction = ImeAction.Next,
             ),
+            keyboardActions = KeyboardActions(
+                onNext = {
+                    val _ = labelFocusRequester.requestFocusSafely()
+                },
+            ),
             modifier = Modifier
                 .fillMaxWidth()
                 .linkpointFieldError(errorMessage)
@@ -486,7 +498,20 @@ fun AddCustomGridDialog(
                 label = { Text(stringResource(FeatureSettingsR.string.shell_login_grid_label_optional)) },
                 singleLine = true,
                 enabled = !probing,
-                modifier = Modifier.fillMaxWidth().testTag("custom_grid_label_input"),
+                keyboardOptions = KeyboardOptions(
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (!probing && uriText.isNotBlank()) {
+                            submitGrid()
+                        }
+                    },
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(labelFocusRequester)
+                    .testTag("custom_grid_label_input"),
             )
         }
         ThemedSwitchRow(
@@ -512,7 +537,20 @@ fun AddCustomGridDialog(
                 label = { Text(stringResource(FeatureSettingsR.string.shell_login_grid_label_optional)) },
                 singleLine = true,
                 enabled = !probing,
-                modifier = Modifier.fillMaxWidth().testTag("custom_grid_label_input"),
+                keyboardOptions = KeyboardOptions(
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (!probing && uriText.isNotBlank()) {
+                            submitGrid()
+                        }
+                    },
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .focusRequester(labelFocusRequester)
+                    .testTag("custom_grid_label_input"),
             )
         }
         if (editingGrid != null) {

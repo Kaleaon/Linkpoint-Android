@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import android.os.Build
+import android.util.Log
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.DestinationKind
@@ -539,8 +540,9 @@ internal fun ViewerHost.loginImpl(
                 stopSessionForegroundService()
             }
         } catch (e: IllegalArgumentException) {
+            val _ = runCatching { Log.w("ViewerHostLogin", "Login invalid argument: ${e.message}", e) }
             loginUi.value = LoginUi.Failed(
-                message = e.message ?: loginFailureMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.LOGIN_FAILED_CHECK_DETAILS)),
+                message = loginFailureMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.LOGIN_FAILED_CHECK_DETAILS)),
                 typedReason = LoginFailureReason.InvalidInput,
             )
             if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
@@ -555,9 +557,11 @@ internal fun ViewerHost.loginImpl(
                 stopSessionForegroundService()
             }
         } catch (e: Exception) {
-            val detail =
-                e.message ?: e::class.simpleName
-                    ?: loginFailureMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.LOGIN_FAILED_UNKNOWN_ERROR))
+            val _ = runCatching {
+                Log.w("ViewerHostLogin", "Unexpected login error (${e::class.java.simpleName}): ${e.message}", e)
+            }
+            val fallback = loginFailureMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.LOGIN_FAILED_UNKNOWN_ERROR))
+            val detail = ViewerHostBridge.formatExceptionUserFacing(app, e, fallbackMessage = fallback)
             loginUi.value = LoginUi.Failed(
                 message = loginFailureMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.LOGIN_FAILED_COULD_NOT_CONNECT), detail),
                 typedReason = LoginFailureReason.ConnectionError(detail),

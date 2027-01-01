@@ -267,7 +267,7 @@ fun ReportAbuseDialog(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(
                         text = stringResource(
                             if (isSubmitting) R.string.report_abuse_submitting else R.string.report_abuse_submit,
