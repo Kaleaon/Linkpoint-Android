@@ -1539,7 +1539,7 @@ class ThemedModalChromeContractTest {
                 val expectedSubtitle = if (pack == LayoutPacks.TERMINAL) "> Region status" else "// Region status"
                 assertEquals(expectedSubtitle, panel.formatSubtitle("Region status"))
                 assertEquals(PanelSubtitlePlacement.BELOW_HEADER, panel.subtitlePlacement)
-                assertEquals(look.headerForeground, panel.closeIconTint)
+                assertEquals(panel.titleColor, panel.closeIconTint)
                 assertEquals(
                     ColorContrast.ensureMinContrast(cs.primary, modal.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME),
                     modal.borderColor,
@@ -1971,6 +1971,7 @@ class ThemedModalChromeContractTest {
 
     private val floatingHudOverlayFullFiles = setOf(
         "WorldCamFlyActionCluster.kt",
+        "WorldHudTopEssentialsChips.kt",
         "WorldHudTopOverlay.kt",
         "WorldZenToggleAndRenderReasons.kt",
     )
@@ -2049,6 +2050,7 @@ class ThemedModalChromeContractTest {
                 ThemedHudChip(label = "Fly", onClick = {})
                 ThemedHudIconButton(onClick = {}) {}
             """.trimIndent(),
+            "WorldHudTopEssentialsChips.kt" to "ThemedHudChip(label = \"Quick\", onClick = {})",
             "WorldHudTopOverlay.kt" to "ThemedHudIconButton(onClick = {}) {}",
             "WorldZenToggleAndRenderReasons.kt" to "ThemedHudIconButton(onClick = {}) {}",
             "DesktopCameraHud.kt" to """

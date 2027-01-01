@@ -1,13 +1,20 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.model.AbuseReportCategory
 import app.linkpoint.core.model.AbuseReportResult
 import app.linkpoint.core.model.AbuseReportTransport
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.data.AccountGridStorageHelper
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -215,21 +222,78 @@ object IncidentEvidenceFormatting {
 class IncidentEvidenceLockerStore(
     private val rootDir: File,
     private val clockMs: () -> Long = System::currentTimeMillis,
+    private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val lock = Any()
+    private val persistDispatcher: CoroutineDispatcher =
+        runCatching { ioDispatcher.limitedParallelism(1) }.getOrDefault(ioDispatcher)
+    private val persistScope = CoroutineScope(SupervisorJob() + persistDispatcher)
     private val _revision = MutableStateFlow(0L)
     val revision: StateFlow<Long> = _revision.asStateFlow()
+
+    private val dossierCache = HashMap<String, List<IncidentEvidenceDossier>>()
+    private val cacheGridKeyByAccount = HashMap<String, String?>()
+    private val accountEpochs = HashMap<String, Long>()
+    private val hydratedAccounts = HashSet<String>()
+    private val hydratingAccounts = HashSet<String>()
+    private val dossierFlows = HashMap<String, MutableStateFlow<List<IncidentEvidenceDossier>>>()
+    private val pendingWriteJobs = HashMap<String, Job>()
+    private val pendingHydrationJobs = HashMap<String, Job>()
+    private val emptyDossiersFlow: StateFlow<List<IncidentEvidenceDossier>> =
+        MutableStateFlow<List<IncidentEvidenceDossier>>(emptyList()).asStateFlow()
+
+    /**
+     * Returns a [StateFlow] of cached dossiers for [accountScope], triggering a one-time
+     * asynchronous hydration on [ioDispatcher] if the account has not yet been loaded into memory.
+     * Never performs synchronous disk I/O on the calling thread.
+     */
+    fun observeDossiers(accountScope: String): StateFlow<List<IncidentEvidenceDossier>> {
+        val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope)
+            ?: return emptyDossiersFlow
+        val key = accountKey.accountKey
+        return synchronized(lock) {
+            val flow = dossierFlows.getOrPut(key) {
+                MutableStateFlow(dossierCache[key].orEmpty())
+            }
+            if (key !in hydratedAccounts && key !in hydratingAccounts) {
+                val _ = hydratingAccounts.add(key)
+                val startEpoch = accountEpochs[key] ?: 0L
+                val job = persistScope.launch {
+                    val loaded = readIndexLocked(accountKey.dir)
+                    synchronized(lock) {
+                        val _ = hydratingAccounts.remove(key)
+                        val _ = pendingHydrationJobs.remove(key)
+                        if ((accountEpochs[key] ?: 0L) == startEpoch && key !in hydratedAccounts) {
+                            val pruned = enforceRetentionAndCapLocked(accountKey.dir, loaded)
+                            if (pruned != loaded) {
+                                writeIndexLocked(accountKey.dir, pruned)
+                                bumpRevisionLocked()
+                            }
+                            putCacheLocked(accountKey, pruned)
+                        }
+                    }
+                }
+                val _ = pendingHydrationJobs.put(key, job)
+            }
+            flow.asStateFlow()
+        }
+    }
+
+    /** Suspends until all queued asynchronous persistence writes and hydrations have completed. */
+    suspend fun awaitPendingWrites() {
+        while (true) {
+            val jobs = synchronized(lock) {
+                (pendingWriteJobs.values + pendingHydrationJobs.values).filter { it.isActive }
+            }
+            if (jobs.isEmpty()) break
+            jobs.forEach { it.join() }
+        }
+    }
 
     /** Loads all non-expired dossiers for [accountScope], newest first, pruning expired/excess entries. */
     fun loadDossiers(accountScope: String): List<IncidentEvidenceDossier> = synchronized(lock) {
         val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return emptyList()
-        val loaded = readIndexLocked(accountKey.dir)
-        val pruned = enforceRetentionAndCapLocked(accountKey.dir, loaded)
-        if (pruned != loaded) {
-            writeIndexLocked(accountKey.dir, pruned)
-            bumpRevisionLocked()
-        }
-        pruned
+        loadOrGetCachedLocked(accountKey, bumpRevisionOnPrune = true)
     }
 
     /** Returns a single dossier by [dossierId] for [accountScope], or null if missing/expired. */
@@ -288,8 +352,10 @@ class IncidentEvidenceLockerStore(
             attachScreenshot = true,
             submission = null,
         )
-        val current = readIndexLocked(accountKey.dir)
+        val current = getRawOrDiskLocked(accountKey)
         val updated = enforceRetentionAndCapLocked(accountKey.dir, listOf(dossier) + current)
+        val _ = bumpEpochLocked(accountKey.accountKey)
+        putCacheLocked(accountKey, updated)
         writeIndexLocked(accountKey.dir, updated)
         bumpRevisionLocked()
         updated.firstOrNull { it.id == dossierId } ?: dossier
@@ -305,7 +371,7 @@ class IncidentEvidenceLockerStore(
     ): IncidentEvidenceDossier? = synchronized(lock) {
         if (j2kBytes.isEmpty()) return null
         val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return null
-        val current = enforceRetentionAndCapLocked(accountKey.dir, readIndexLocked(accountKey.dir))
+        val current = loadOrGetCachedLocked(accountKey, bumpRevisionOnPrune = false)
         val idx = current.indexOfFirst { it.id == dossierId }
         if (idx < 0) return null
         val existing = current[idx]
@@ -322,7 +388,9 @@ class IncidentEvidenceLockerStore(
             screenshotCapturedAtMs = capturedAt ?: existing.screenshotCapturedAtMs,
             updatedAtMs = clockMs(),
         )
-        val next = current.toMutableList().apply { this[idx] = updatedDossier }
+        val next = current.toMutableList().apply { this[idx] = updatedDossier }.toList()
+        val _ = bumpEpochLocked(accountKey.accountKey)
+        putCacheLocked(accountKey, next)
         writeIndexLocked(accountKey.dir, next)
         bumpRevisionLocked()
         updatedDossier
@@ -343,7 +411,7 @@ class IncidentEvidenceLockerStore(
     ): IncidentEvidenceDossier? = synchronized(lock) {
         val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return null
         val now = clockMs()
-        val current = enforceRetentionAndCapLocked(accountKey.dir, readIndexLocked(accountKey.dir))
+        val current = loadOrGetCachedLocked(accountKey, bumpRevisionOnPrune = false)
         val active = resolveClipDestinationLocked(current, targetDossierId)
         if (active == null) {
             val targets = listOfNotNull(senderTarget)
@@ -390,6 +458,8 @@ class IncidentEvidenceLockerStore(
             updatedAtMs = now,
         )
         val next = replaceAndSortLocked(current, updatedDossier)
+        val _ = bumpEpochLocked(accountKey.accountKey)
+        putCacheLocked(accountKey, next)
         writeIndexLocked(accountKey.dir, next)
         bumpRevisionLocked()
         updatedDossier
@@ -411,7 +481,7 @@ class IncidentEvidenceLockerStore(
     ): IncidentEvidenceDossier? = synchronized(lock) {
         val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return null
         val now = clockMs()
-        val current = enforceRetentionAndCapLocked(accountKey.dir, readIndexLocked(accountKey.dir))
+        val current = loadOrGetCachedLocked(accountKey, bumpRevisionOnPrune = false)
         val active = resolveClipDestinationLocked(current, targetDossierId)
         if (active == null) {
             var merged = listOf(target)
@@ -439,6 +509,8 @@ class IncidentEvidenceLockerStore(
             updatedAtMs = now,
         )
         val next = replaceAndSortLocked(current, updatedDossier)
+        val _ = bumpEpochLocked(accountKey.accountKey)
+        putCacheLocked(accountKey, next)
         writeIndexLocked(accountKey.dir, next)
         bumpRevisionLocked()
         updatedDossier
@@ -454,7 +526,7 @@ class IncidentEvidenceLockerStore(
     ): IncidentEvidenceDossier? = synchronized(lock) {
         val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return null
         val now = clockMs()
-        val current = enforceRetentionAndCapLocked(accountKey.dir, readIndexLocked(accountKey.dir))
+        val current = loadOrGetCachedLocked(accountKey, bumpRevisionOnPrune = false)
         val active = resolveClipDestinationLocked(current, targetDossierId)
         if (active == null) {
             return createDossier(
@@ -492,19 +564,25 @@ class IncidentEvidenceLockerStore(
             updatedAtMs = now,
         )
         val next = replaceAndSortLocked(current, updatedDossier)
+        val _ = bumpEpochLocked(accountKey.accountKey)
+        putCacheLocked(accountKey, next)
         writeIndexLocked(accountKey.dir, next)
         bumpRevisionLocked()
         updatedDossier
     }
 
-    /** Auto-persists edits to category, summary, details, selected target, chat clip toggles, or screenshot flag. */
+    /**
+     * Auto-persists edits to category, summary, details, selected target, chat clip toggles, or
+     * screenshot flag. Updates the in-memory cache immediately and flushes to disk asynchronously
+     * on the serialized IO dispatcher.
+     */
     fun updateDraft(
         accountScope: String,
         dossierId: String,
         transform: (IncidentEvidenceDossier) -> IncidentEvidenceDossier,
     ): IncidentEvidenceDossier? = synchronized(lock) {
         val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return null
-        val current = enforceRetentionAndCapLocked(accountKey.dir, readIndexLocked(accountKey.dir))
+        val current = loadOrGetCachedLocked(accountKey, bumpRevisionOnPrune = false)
         val existing = current.firstOrNull { it.id == dossierId } ?: return null
         val transformed = transform(existing).copy(
             id = existing.id,
@@ -516,8 +594,10 @@ class IncidentEvidenceLockerStore(
             details = transformed.details.take(MAX_DETAILS_CHARS),
         )
         val next = replaceAndSortLocked(current, bounded)
-        writeIndexLocked(accountKey.dir, next)
+        val targetEpoch = bumpEpochLocked(accountKey.accountKey)
+        putCacheLocked(accountKey, next)
         bumpRevisionLocked()
+        enqueueAsyncPersistLocked(accountKey, targetEpoch, next)
         bounded
     }
 
@@ -541,60 +621,179 @@ class IncidentEvidenceLockerStore(
     /** Deletes a single dossier and removes its private `.j2c` and thumbnail files from disk. */
     fun deleteDossier(accountScope: String, dossierId: String): Boolean = synchronized(lock) {
         val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return false
-        val current = readIndexLocked(accountKey.dir)
+        val current = getRawOrDiskLocked(accountKey)
         val victim = current.firstOrNull { it.id == dossierId } ?: return false
         deleteDossierFilesLocked(accountKey.dir, victim)
         val remaining = current.filterNot { it.id == dossierId }
+        val _ = bumpEpochLocked(accountKey.accountKey)
+        putCacheLocked(accountKey, remaining)
         writeIndexLocked(accountKey.dir, remaining)
         bumpRevisionLocked()
         true
     }
 
     /** Reads the pre-captured JPEG2000 screenshot bytes for [dossierId], or null if unavailable. */
-    fun readScreenshotJ2kBytes(accountScope: String, dossierId: String): ByteArray? = synchronized(lock) {
-        val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return null
-        val dossier = readIndexLocked(accountKey.dir).firstOrNull { it.id == dossierId } ?: return null
-        val fileName = dossier.screenshotJ2kFileName ?: return null
-        val file = safeChildFile(accountKey.dir, fileName) ?: return null
+    fun readScreenshotJ2kBytes(accountScope: String, dossierId: String): ByteArray? {
+        val file = synchronized(lock) {
+            val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return null
+            val dossier = getRawOrDiskLocked(accountKey).firstOrNull { it.id == dossierId } ?: return null
+            val fileName = dossier.screenshotJ2kFileName ?: return null
+            safeChildFile(accountKey.dir, fileName)
+        } ?: return null
         if (!file.isFile) return null
-        runCatching { file.readBytes() }.getOrNull()?.takeIf { it.isNotEmpty() }
+        return runCatching { file.readBytes() }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
 
     /** Reads the pre-captured JPEG thumbnail bytes for [dossierId], or null if unavailable. */
-    fun readScreenshotThumbBytes(accountScope: String, dossierId: String): ByteArray? = synchronized(lock) {
-        val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return null
-        val dossier = readIndexLocked(accountKey.dir).firstOrNull { it.id == dossierId } ?: return null
-        val fileName = dossier.screenshotThumbFileName ?: return null
-        val file = safeChildFile(accountKey.dir, fileName) ?: return null
+    fun readScreenshotThumbBytes(accountScope: String, dossierId: String): ByteArray? {
+        val file = synchronized(lock) {
+            val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return null
+            val dossier = getRawOrDiskLocked(accountKey).firstOrNull { it.id == dossierId } ?: return null
+            val fileName = dossier.screenshotThumbFileName ?: return null
+            safeChildFile(accountKey.dir, fileName)
+        } ?: return null
         if (!file.isFile) return null
-        runCatching { file.readBytes() }.getOrNull()?.takeIf { it.isNotEmpty() }
+        return runCatching { file.readBytes() }.getOrNull()?.takeIf { it.isNotEmpty() }
     }
 
     /** Removes all evidence metadata and stored image files for [accountScope]. */
     fun clearAccount(accountScope: String): Boolean = synchronized(lock) {
         val accountKey = AccountGridStorageHelper.resolveAccountKey(rootDir, accountScope) ?: return false
+        val key = accountKey.accountKey
+        val hadCached = !dossierCache[key].isNullOrEmpty()
+        invalidateAccountCacheLocked(key)
         val cleared = AccountGridStorageHelper.clearAccountDir(
             rootDir = rootDir,
             accountDir = accountKey.dir,
             pruneEmptyParents = true,
         )
-        if (cleared) {
+        if (cleared || hadCached) {
             bumpRevisionLocked()
         }
-        cleared
+        cleared || hadCached
     }
 
     /** Removes all evidence metadata and image files belonging to [gridCacheKey]. */
     fun clearGrid(gridCacheKey: String): Boolean = synchronized(lock) {
+        if (gridCacheKey.isBlank()) return false
+        val safeGrid = GridCacheKey.sanitize(gridCacheKey)
+        val matchingKeys = buildSet {
+            cacheGridKeyByAccount.forEach { (accountKey, gridKey) ->
+                if (gridKey == safeGrid || accountKey.startsWith("$safeGrid/")) {
+                    val _ = add(accountKey)
+                }
+            }
+            dossierFlows.keys.forEach { accountKey ->
+                if (accountKey.startsWith("$safeGrid/")) {
+                    val _ = add(accountKey)
+                }
+            }
+        }
+        var hadCached = false
+        matchingKeys.forEach { key ->
+            if (!dossierCache[key].isNullOrEmpty()) {
+                hadCached = true
+            }
+            invalidateAccountCacheLocked(key)
+        }
         val cleared = AccountGridStorageHelper.clearCanonicalGridDir(
             rootDir = rootDir,
             gridCacheKey = gridCacheKey,
             rejectBlank = true,
         )
-        if (cleared) {
+        if (cleared || hadCached) {
             bumpRevisionLocked()
         }
-        cleared
+        cleared || hadCached
+    }
+
+    private fun loadOrGetCachedLocked(
+        accountKey: AccountGridStorageHelper.AccountKey,
+        bumpRevisionOnPrune: Boolean,
+    ): List<IncidentEvidenceDossier> {
+        val key = accountKey.accountKey
+        val cached = dossierCache[key]
+        if (cached != null) {
+            val cutoffMs = clockMs() - RETENTION_MS
+            val needsPrune = cached.size > MAX_DOSSIERS_PER_ACCOUNT || cached.any { it.updatedAtMs < cutoffMs }
+            if (!needsPrune) {
+                return cached
+            }
+            val pruned = enforceRetentionAndCapLocked(accountKey.dir, cached)
+            val _ = bumpEpochLocked(key)
+            putCacheLocked(accountKey, pruned)
+            writeIndexLocked(accountKey.dir, pruned)
+            if (bumpRevisionOnPrune) {
+                bumpRevisionLocked()
+            }
+            return pruned
+        }
+        val loaded = readIndexLocked(accountKey.dir)
+        val pruned = enforceRetentionAndCapLocked(accountKey.dir, loaded)
+        putCacheLocked(accountKey, pruned)
+        if (pruned != loaded) {
+            val _ = bumpEpochLocked(key)
+            writeIndexLocked(accountKey.dir, pruned)
+            if (bumpRevisionOnPrune) {
+                bumpRevisionLocked()
+            }
+        }
+        return pruned
+    }
+
+    private fun getRawOrDiskLocked(
+        accountKey: AccountGridStorageHelper.AccountKey,
+    ): List<IncidentEvidenceDossier> {
+        val key = accountKey.accountKey
+        dossierCache[key]?.let { return it }
+        val loaded = readIndexLocked(accountKey.dir)
+        putCacheLocked(accountKey, loaded)
+        return loaded
+    }
+
+    private fun putCacheLocked(
+        accountKey: AccountGridStorageHelper.AccountKey,
+        dossiers: List<IncidentEvidenceDossier>,
+    ) {
+        val key = accountKey.accountKey
+        val snapshot = dossiers.toList()
+        val _ = dossierCache.put(key, snapshot)
+        val _ = cacheGridKeyByAccount.put(key, accountKey.gridKey)
+        val _ = hydratedAccounts.add(key)
+        dossierFlows[key]?.value = snapshot
+    }
+
+    private fun invalidateAccountCacheLocked(key: String) {
+        val _ = bumpEpochLocked(key)
+        pendingWriteJobs.remove(key)?.cancel()
+        pendingHydrationJobs.remove(key)?.cancel()
+        val _ = hydratingAccounts.remove(key)
+        val _ = hydratedAccounts.remove(key)
+        val _ = dossierCache.remove(key)
+        val _ = cacheGridKeyByAccount.remove(key)
+        dossierFlows[key]?.value = emptyList()
+    }
+
+    private fun bumpEpochLocked(key: String): Long {
+        val next = (accountEpochs[key] ?: 0L) + 1L
+        val _ = accountEpochs.put(key, next)
+        return next
+    }
+
+    private fun enqueueAsyncPersistLocked(
+        accountKey: AccountGridStorageHelper.AccountKey,
+        targetEpoch: Long,
+        snapshot: List<IncidentEvidenceDossier>,
+    ) {
+        val key = accountKey.accountKey
+        val job = persistScope.launch {
+            synchronized(lock) {
+                if (accountEpochs[key] == targetEpoch) {
+                    writeIndexLocked(accountKey.dir, snapshot)
+                }
+            }
+        }
+        val _ = pendingWriteJobs.put(key, job)
     }
 
     private fun bumpRevisionLocked() {

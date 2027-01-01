@@ -235,7 +235,9 @@ class EndpointPolicy private constructor(
      * 2. No `https` -> `http` scheme downgrade, unless [allowHttpsDowngrade]
      *    (per-grid cleartext opt-in, or a `GET` to Linden Lab's own asset CDN
      *    host, whose official ViewerAsset path is plain HTTP).
-     * 3. No cross-host or cross-scheme redirects on `POST` requests (prevents credential forwarding).
+     * 3. No cross-host, cross-scheme, or cross-port redirects on `POST` requests (prevents
+     *    credential forwarding), except same-host `http` -> `https` upgrades with matching
+     *    effective ports or default port 80 -> 443.
      * 4. Zero-DNS literal host check via [validateHostLiteral].
      */
     fun validateRedirectUri(
@@ -271,14 +273,22 @@ class EndpointPolicy private constructor(
         val upperMethod = method.uppercase()
         if (upperMethod == "POST") {
             val currentHost = currentUri.host.orEmpty()
+            val currentPort = effectivePort(currentUri)
+            val nextPort = effectivePort(resolvedUri)
             val sameScheme = currentScheme == scheme
             val sameHost = currentHost.equals(nextHost, ignoreCase = true)
+            val samePort = currentPort == nextPort
             // Same-host http -> https upgrade (reverse-proxy fronted OpenSim caps)
-            // keeps the POST on the host the capability already pointed at.
-            val sameHostUpgrade = sameHost && currentScheme == "http" && scheme == "https"
-            if ((!sameScheme && !sameHostUpgrade) || !sameHost) {
+            // keeps the POST on the host the capability already pointed at, provided
+            // ports match or upgrade from default HTTP port 80 to HTTPS port 443.
+            val sameHostUpgrade = sameHost &&
+                currentScheme == "http" &&
+                scheme == "https" &&
+                (samePort || (currentPort == 80 && nextPort == 443))
+            val sameOriginPost = sameScheme && sameHost && samePort
+            if (!sameOriginPost && !sameHostUpgrade) {
                 throw EndpointBlockedException(
-                    "Blocked cross-origin POST redirect from $currentScheme://$currentHost to $scheme://$nextHost",
+                    "Blocked cross-origin POST redirect from $currentScheme://$currentHost:$currentPort to $scheme://$nextHost:$nextPort",
                 )
             }
         }
@@ -293,7 +303,9 @@ class EndpointPolicy private constructor(
      * Enforces:
      * 1. Valid `http(s)` scheme with no userinfo.
      * 2. No `https` -> `http` scheme downgrade.
-     * 3. No cross-host or cross-scheme redirects on `POST` requests (prevents credential forwarding).
+     * 3. No cross-host, cross-scheme, or cross-port redirects on `POST` requests (prevents
+     *    credential forwarding), except same-host `http` -> `https` upgrades with matching
+     *    effective ports or default port 80 -> 443.
      * 4. Target host resolves only to addresses permitted by this [EndpointPolicy].
      */
     fun validateRedirectHop(
@@ -425,6 +437,17 @@ class EndpointPolicy private constructor(
             if (isLoopbackHost(host)) return true
             val addr = parseIpLiteralOrNull(host) ?: return false
             return isDisallowedPublicAddress(addr)
+        }
+
+        /**
+         * Returns the effective TCP port for [uri], mapping implicit `http` to `80` and
+         * implicit `https` to `443` (or `-1` for other schemes without an explicit port).
+         */
+        fun effectivePort(uri: URI): Int = when {
+            uri.port != -1 -> uri.port
+            uri.scheme.equals("http", ignoreCase = true) -> 80
+            uri.scheme.equals("https", ignoreCase = true) -> 443
+            else -> -1
         }
 
         /**

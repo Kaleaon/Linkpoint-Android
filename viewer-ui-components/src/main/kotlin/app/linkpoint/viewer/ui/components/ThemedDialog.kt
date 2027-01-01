@@ -420,7 +420,6 @@ fun modalChromeTokens(
         )
     }
     val effectiveHeaderBgRef = if (
-        pack.navChrome == NavChrome.ORBITAL_HUD &&
         !isFrostedGlass &&
         headerBackground != Color.Transparent &&
         headerBackground.alpha < 1f

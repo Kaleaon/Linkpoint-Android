@@ -82,7 +82,6 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/CompactLayoutAdoption320dpComposeRob
 app/src/test/kotlin/app/linkpoint/viewer/ui/CompactNavBarShortLabelAndScrollRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/CompactScrollAndBoundedPreviewRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/CompactViewportCanvasesAndSheetsRobolectricTest.kt
-app/src/test/kotlin/app/linkpoint/viewer/ui/CompanionAltMonitorBadgeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/ConferenceInviteComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/ConferencePipBoyRowsComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/ContactSetsComposeRobolectricTest.kt
@@ -95,6 +94,8 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/DebugSettingsCompactLayoutComposeRob
 app/src/test/kotlin/app/linkpoint/viewer/ui/DebugSettingsScreenTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/DesktopCameraHudComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/DesktopCameraHudRtlObstacleRobolectricTest.kt
+app/src/test/kotlin/app/linkpoint/viewer/ui/DesktopChromeComposeRobolectricPart4Test.kt
+app/src/test/kotlin/app/linkpoint/viewer/ui/DesktopChromeComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/DestructiveActionGuardsComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/DockScrollWin95HeaderAndWorldHudInsetsRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/DocumentAudioReaderComposeRobolectricTest.kt

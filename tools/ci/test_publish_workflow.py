@@ -246,7 +246,27 @@ if len(args) >= 2 and args[0] == "api":
             per_page = 30
         per_page = max(1, min(per_page, 100))
 
-        jobs_list = list(state.get("run_jobs", {}).get(run_id, []))
+        run_jobs_map = state.get("run_jobs", {})
+        if run_id in run_jobs_map:
+            jobs_list = list(run_jobs_map[run_id])
+        else:
+            # Default completed green ci.yml runs in legacy fixtures to having passed verify / Verify Gate
+            # unless the test explicitly specifies run_jobs for that run_id.
+            jobs_list = []
+            for candidate in state.get("workflow_runs", {}).get("ci.yml", []):
+                if (
+                    str(candidate.get("id")) == run_id
+                    and candidate.get("status") == "completed"
+                    and candidate.get("conclusion") == "success"
+                ):
+                    jobs_list = [
+                        {
+                            "name": "verify / Verify Gate",
+                            "status": "completed",
+                            "conclusion": "success",
+                        }
+                    ]
+                    break
         save()
         if paginate:
             pages = [
@@ -1667,6 +1687,67 @@ class PublishWorkflowSimulationTest(unittest.TestCase):
         self.assertEqual(out_override["target_sha"], head_sha)
         self.assertEqual(out_override["verification_mode"], "reusable-verify")
         self.assertEqual(out_override["ci_run_id"], "")
+
+    def test_check_changes_defers_on_active_scheduled_ci_and_ignores_guardrails_only_push(self) -> None:
+        head_sha = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        # An active scheduled ci.yml run for HEAD_SHA defers cleanly without duplicating verify.
+        proc_defer, out_defer, summary_defer = self._run_check_changes_with_workflow_runs(
+            workflow_runs={
+                "ci.yml": [
+                    {
+                        "id": 1050,
+                        "head_sha": head_sha,
+                        "head_branch": "main",
+                        "event": "schedule",
+                        "status": "in_progress",
+                        "conclusion": None,
+                        "created_at": "2026-12-23T02:00:00Z",
+                    },
+                ],
+            },
+        )
+        self.assertEqual(proc_defer.returncode, 0, msg=f"{proc_defer.stdout}\n{proc_defer.stderr}")
+        self.assertEqual(out_defer["should_publish"], "false")
+        self.assertIn("Deferred (ci.yml active)", summary_defer)
+        self.assertIn("1050", summary_defer)
+
+        # A completed green push run that only ran Main Static Guardrails (no verify / Verify Gate)
+        # must not be promoted as verification_mode=ci-run; fall back to reusable-verify.
+        proc_guardrails, out_guardrails, summary_guardrails = self._run_check_changes_with_workflow_runs(
+            workflow_runs={
+                "ci.yml": [
+                    {
+                        "id": 1051,
+                        "head_sha": head_sha,
+                        "head_branch": "main",
+                        "event": "push",
+                        "status": "completed",
+                        "conclusion": "success",
+                        "created_at": "2026-12-23T02:05:00Z",
+                    },
+                ],
+            },
+            extra_state={
+                "run_jobs": {
+                    "1051": [
+                        {
+                            "name": "Main Static Guardrails",
+                            "status": "completed",
+                            "conclusion": "success",
+                        }
+                    ]
+                }
+            },
+        )
+        self.assertEqual(
+            proc_guardrails.returncode,
+            0,
+            msg=f"{proc_guardrails.stdout}\n{proc_guardrails.stderr}",
+        )
+        self.assertEqual(out_guardrails["should_publish"], "true")
+        self.assertEqual(out_guardrails["verification_mode"], "reusable-verify")
+        self.assertEqual(out_guardrails["ci_run_id"], "")
+        self.assertIn("Proceeding (scheduled verify fallback)", summary_guardrails)
 
     def test_verify_gate_validates_ci_run_and_verify_gate_job(self) -> None:
         target_sha = "1111111111111111111111111111111111111111"

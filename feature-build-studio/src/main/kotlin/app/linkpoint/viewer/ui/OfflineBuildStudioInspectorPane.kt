@@ -38,6 +38,7 @@ import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.ParcelBudgetPreset
+import app.linkpoint.core.scene.ParticlePreviewOverride
 import app.linkpoint.core.scene.PrimMesh
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.SubObjectEditMode
@@ -141,6 +142,7 @@ fun OfflineBuildStudioInspectorPane(
     onOpenAssetPicker: (Int, String, Long, Int, OfflineAssetPickerSlot) -> Unit,
     onStartFaceDropper: () -> Unit,
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit = {},
+    onUpdateParticlePreview: (ParticlePreviewOverride?) -> Unit = {},
     onEditScript: (SimObject, TaskInventoryItem) -> Unit = { _, _ -> },
     onViewNotecard: (SimObject, TaskInventoryItem) -> Unit = { _, _ -> },
     resolveSubObjectMeshForPrim: (SimObject) -> Pair<PrimMesh?, Boolean> = { null to false },
@@ -259,6 +261,7 @@ fun OfflineBuildStudioInspectorPane(
             onOpenAssetPicker = onOpenAssetPicker,
             onStartFaceDropper = onStartFaceDropper,
             onUpdateArrayGhostPreview = onUpdateArrayGhostPreview,
+            onUpdateParticlePreview = onUpdateParticlePreview,
             onEditScript = onEditScript,
             onViewNotecard = onViewNotecard,
             resolveSubObjectMeshForPrim = resolveSubObjectMeshForPrim,
@@ -1197,6 +1200,7 @@ private fun OfflineBuildStudioActiveTabSection(
     onOpenAssetPicker: (Int, String, Long, Int, OfflineAssetPickerSlot) -> Unit,
     onStartFaceDropper: () -> Unit,
     onUpdateArrayGhostPreview: (app.linkpoint.core.scene.ProceduralArrayGhostPreview?) -> Unit,
+    onUpdateParticlePreview: (ParticlePreviewOverride?) -> Unit,
     onEditScript: (SimObject, TaskInventoryItem) -> Unit,
     onViewNotecard: (SimObject, TaskInventoryItem) -> Unit,
     resolveSubObjectMeshForPrim: (SimObject) -> Pair<PrimMesh?, Boolean>,
@@ -1463,6 +1467,7 @@ private fun OfflineBuildStudioActiveTabSection(
                         OfflineAssetPickerSlot.PARTICLE_TEXTURE,
                     )
                 },
+                onUpdateParticlePreview = onUpdateParticlePreview,
                 onStatus = setStatus,
             )
         }
