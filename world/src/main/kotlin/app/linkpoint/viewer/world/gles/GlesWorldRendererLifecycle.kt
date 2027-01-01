@@ -1696,6 +1696,8 @@ internal fun GlesWorldRenderer.collectActiveTextureIds(): Set<UUID> {
     }
     envPasses?.collectActiveTextures(active)
     hudPass?.collectActiveTextures(active)
+    val waterPrims: GlesWaterPrimRenderer? = waterPrimRenderer
+    waterPrims?.collectActiveTextures(active)
     for (i in 0 until particleBatches.batchCount) {
         active += particleBatches.textureIdAt(i)
     }

@@ -336,7 +336,10 @@ class GlesWorldRenderer(
         estimateFaceBytes = GlesMeshBuffer::estimatedGpuBytes,
     )
     internal val particleStepCoordinator = SharedParticleStepCoordinator()
-    internal val waterPrimRenderer = GlesWaterPrimRenderer(scratchPool = sharedPool.geometryScratchPool)
+    internal val waterPrimRenderer = GlesWaterPrimRenderer(
+        scratchPool = sharedPool.geometryScratchPool,
+        onTouchReleasedTexture = { textures?.touch(it) },
+    )
     internal val waterPrimSyncCache = SharedWaterPrimSyncCache(
         includeDisplacers = true,
         computeUnderwater = true,
