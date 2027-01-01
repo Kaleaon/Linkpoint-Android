@@ -1443,6 +1443,7 @@ private fun TransactionsTopCounterpartiesSection(
             role = ThemedSurfaceRole.TILE,
             containerColor = contentCs.surfaceContainerLow,
             useDefaultBorder = false,
+            allowBorderlessInBrutalist = false,
             contentPadding = compactCardPadding,
             modifier = Modifier.fillMaxWidth().testTag("transactions_top_payers_card"),
         ) {
@@ -1490,6 +1491,7 @@ private fun TransactionsTopCounterpartiesSection(
             role = ThemedSurfaceRole.TILE,
             containerColor = contentCs.surfaceContainerLow,
             useDefaultBorder = false,
+            allowBorderlessInBrutalist = false,
             contentPadding = compactCardPadding,
             modifier = Modifier.fillMaxWidth().testTag("transactions_top_recipients_card"),
         ) {
@@ -1550,6 +1552,7 @@ private fun InsightsMetricTile(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainerLow,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         contentPadding = compactCardPadding,
         modifier = modifier,
     ) {

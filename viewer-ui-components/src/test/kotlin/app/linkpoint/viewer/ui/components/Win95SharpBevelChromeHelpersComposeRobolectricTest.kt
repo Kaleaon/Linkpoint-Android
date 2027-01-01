@@ -257,6 +257,43 @@ class Win95SharpBevelChromeHelpersComposeRobolectricTest {
                 expectedOuterPadding,
                 style.outerPadding,
             )
+            val modalTokens = modalChromeTokens(
+                pack = layout,
+                accentColor = colorScheme.primary,
+                colorScheme = colorScheme,
+                typography = typography,
+                extra = extra,
+                resolvedLook = look,
+            )
+            if (layout == LayoutPacks.WIN95) {
+                val expectedGradient = resolveWin95TitlebarGradientColors(
+                    colorScheme = colorScheme,
+                    highContrast = look.highContrast,
+                    startColor = colorScheme.primary,
+                    preferredContent = style.titleColor,
+                )
+                assertEquals(
+                    "WIN95 panelChromeStyle must populate headerGradientEnd",
+                    expectedGradient.end,
+                    style.headerGradientEnd,
+                )
+                assertEquals(
+                    "WIN95 modalChromeTokens must propagate headerGradientEnd",
+                    expectedGradient.end,
+                    modalTokens.panelStyle.headerGradientEnd,
+                )
+            } else {
+                assertEquals(
+                    "${layout.key} panelChromeStyle must leave headerGradientEnd null",
+                    null,
+                    style.headerGradientEnd,
+                )
+                assertEquals(
+                    "${layout.key} modalChromeTokens must leave headerGradientEnd null",
+                    null,
+                    modalTokens.panelStyle.headerGradientEnd,
+                )
+            }
         }
     }
 

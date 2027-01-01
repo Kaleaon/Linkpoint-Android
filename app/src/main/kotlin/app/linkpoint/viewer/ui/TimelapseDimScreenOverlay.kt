@@ -14,14 +14,22 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalInputModeManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -31,6 +39,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
+import app.linkpoint.viewer.ui.components.NonModalPanelFocusEffect
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -56,6 +65,21 @@ fun TimelapseDimScreenOverlay(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = LocalLinkpointDensity.current
+    val wakeLabel = stringResource(R.string.phototools_timelapse_dim_overlay_wake)
+    val wakeFocusRequester = remember { FocusRequester() }
+    val inputModeManager = LocalInputModeManager.current
+    var overlayHasFocus by remember { mutableStateOf(false) }
+
+    BackHandlerWithSoftKey(
+        softKeyRightLabel = wakeLabel,
+        priority = SoftKeyPriority.TOP_OVERLAY,
+        onBack = onWakeScreen,
+    )
+    NonModalPanelFocusEffect(
+        panelFocusRequester = wakeFocusRequester,
+        focusKey = inputModeManager.inputMode,
+        panelHasFocus = { overlayHasFocus },
+    )
     val elapsedLabel = ViewportVideoMediaStore.formatDurationLabel(videoRecordingState.elapsedMs)
     val outputLabel = ViewportVideoMediaStore.formatDurationLabel(videoRecordingState.estimatedOutputDurationMs)
     val titleText = if (videoRecordingState.captureMode == VideoCaptureMode.SKY_HYPERLAPSE) {
@@ -80,6 +104,7 @@ fun TimelapseDimScreenOverlay(
         modifier = modifier
             .fillMaxSize()
             .background(cs.scrim.copy(alpha = 0.90f))
+            .onFocusChanged { overlayHasFocus = it.hasFocus }
             .linkpointFocusable()
             .onKeyEvent { event ->
                 if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
@@ -101,7 +126,7 @@ fun TimelapseDimScreenOverlay(
             paneTestTag = "timelapse_dim_screen_hinge_pane",
             modifier = Modifier
                 .fillMaxSize()
-                .padding(shellOverlayInsets),
+                .worldHudOverlayInsetPadding(shellOverlayInsets),
         ) {
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
@@ -154,11 +179,12 @@ fun TimelapseDimScreenOverlay(
                         verticalSpacing = 8.dp,
                     ) {
                         ThemedChip(
-                            label = stringResource(R.string.phototools_timelapse_dim_overlay_wake),
+                            label = wakeLabel,
                             icon = LinkpointIcons.Action.VisibilityOn,
                             onClick = onWakeScreen,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
+                                .focusRequester(wakeFocusRequester)
                                 .testTag("timelapse_dim_overlay_wake"),
                         )
                         ThemedChip(

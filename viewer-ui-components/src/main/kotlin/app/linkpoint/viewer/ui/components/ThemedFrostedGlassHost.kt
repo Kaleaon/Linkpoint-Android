@@ -186,11 +186,13 @@ fun FrostedBackdropScope(
  * Unified frosted Liquid Glass host container that pairs [Modifier.themedLiquidGlass] with
  * [FrostedBackdropScope] using matching container tint, glass alpha, and refraction parameters.
  *
- * When [active] is `true`, [LocalGlassEffectsEnabled] is enabled, and the active look uses
- * [SurfaceTreatment.FROSTED], paints the frosted glass backdrop and provides calibrated
- * [MaterialTheme.colorScheme], [LocalLinkpointColorScheme], [LocalContentColor], and
- * [LocalFrostedBackdropHost] to all descendants. Acts as a transparent pass-through [Box] when
- * inactive or when non-frosted layout packs are active.
+ * When [active] is `true`, [LocalFrostedBackdropHost] is `false`, [LocalGlassEffectsEnabled] is
+ * enabled, and the active look uses [SurfaceTreatment.FROSTED], paints the frosted glass backdrop
+ * and provides calibrated [MaterialTheme.colorScheme], [LocalLinkpointColorScheme],
+ * [LocalContentColor], and [LocalFrostedBackdropHost] to all descendants. Acts as a transparent
+ * pass-through [Box] when inactive, when already nested inside an active frosted backdrop host
+ * (preserving the outer host's calibrated tokens without stacking a second shader pass), or when
+ * non-frosted layout packs are active.
  */
 @Composable
 fun ThemedFrostedGlassHost(
@@ -213,7 +215,11 @@ fun ThemedFrostedGlassHost(
 ) {
     val glassEnabled = LocalGlassEffectsEnabled.current
     val look = LocalLinkpointLook.current
-    val frostedActive = active && glassEnabled && look.surfaceTreatment == SurfaceTreatment.FROSTED
+    val inFrostedBackdropHost = LocalFrostedBackdropHost.current
+    val frostedActive = active &&
+        !inFrostedBackdropHost &&
+        glassEnabled &&
+        look.surfaceTreatment == SurfaceTreatment.FROSTED
     val resolvedTint = tintOverride ?: containerTint
     val hostModifier = if (frostedActive) {
         modifier.themedLiquidGlass(

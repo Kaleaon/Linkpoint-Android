@@ -1781,4 +1781,51 @@ class ShellErgonomicsAndA11yContractTest {
             }
         }
     }
+
+    @Test
+    fun m3ExpressiveShell_passesMatchingOverflowFadeColorAndEnforcesWcagChevronContrast() {
+        val m3Src = uiFile("M3ExpressiveShell.kt")
+        val m3Body = sliceFunction(m3Src, "internal fun M3ExpressiveShell(")
+
+        val dockNavBarMatch = Regex(
+            """shell_m3_expressive_dock[\s\S]*?AdaptiveCompactNavBar\s*\([\s\S]*?overflowFadeColor\s*=\s*cs\.surfaceContainerHigh\b""",
+        ).find(m3Body)
+        assertTrue(
+            "M3ExpressiveShell shell_m3_expressive_dock AdaptiveCompactNavBar must pass overflowFadeColor = cs.surfaceContainerHigh",
+            dockNavBarMatch != null,
+        )
+
+        val darkPalette = Palettes.byKey("material_design_dark")
+        val darkCs = buildLinkpointColorScheme(darkPalette, LayoutPacks.M3_EXPRESSIVE)
+        assertTrue(
+            "material_design_dark surfaceContainerHigh must differ from surface so matching overflowFadeColor prevents a dark chevron patch",
+            darkCs.surfaceContainerHigh != darkCs.surface,
+        )
+
+        assertEquals(64, Palettes.ALL.size)
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, cs, extra, highContrast = highContrast)
+                val expectedFloor = if (highContrast) {
+                    LookResolver.HIGH_CONTRAST_CHROME_FLOOR
+                } else {
+                    ColorContrast.WCAG_AA_CHROME
+                }
+                val chevronTint = resolveAdaptiveNavOverflowChevronTint(
+                    colorScheme = cs,
+                    look = look,
+                    surfaceTreatment = look.surfaceTreatment,
+                    fadeColor = cs.surfaceContainerHigh,
+                    glassEnabled = true,
+                )
+                val ratio = ColorContrast.contrastRatio(chevronTint, cs.surfaceContainerHigh.copy(alpha = 1f))
+                assertTrue(
+                    "${palette.key} (highContrast=$highContrast): M3 Expressive compact dock overflow chevron must satisfy >= $expectedFloor against cs.surfaceContainerHigh, got $ratio",
+                    ratio >= expectedFloor,
+                )
+            }
+        }
+    }
 }

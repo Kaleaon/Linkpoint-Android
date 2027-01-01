@@ -2,6 +2,10 @@
 <resources>
     <string name="a11y_state_collapsed">مطوي</string>
     <string name="a11y_state_expanded">موسّع</string>
+    <string name="a11y_state_not_selected">غير محدد</string>
+    <string name="a11y_state_off">متوقف</string>
+    <string name="a11y_state_on">مُفعّل</string>
+    <string name="a11y_state_selected">محدد</string>
     <string name="action_cancel">إلغاء</string>
     <string name="action_close">إغلاق</string>
     <string name="action_retry">إعادة المحاولة</string>
@@ -63,6 +67,8 @@
     <string name="chat_composer_hint_shout">اصرخ للمنطقة (أو &#x2066;/tp&#x2069;، &#x2066;/home&#x2069;…)</string>
     <string name="chat_composer_hint_whisper">اهمس لمن حولك (أو &#x2066;/tp&#x2069;، &#x2066;/home&#x2069;…)</string>
     <string name="chat_composer_send_cd">إرسال</string>
+    <string name="chat_composer_sending_as">الإرسال باسم %1$s</string>
+    <string name="chat_composer_sending_as_with_role">الإرسال باسم %1$s (%2$s)</string>
     <string name="chat_im_switcher_more_cd">المزيد من المحادثات (%1$d)</string>
     <string name="chat_keyword_alert_state_a11y">تمت مطابقة كلمة مفتاحية</string>
     <string name="chat_link_clipboard_link_label">رابط</string>
@@ -74,6 +80,7 @@
     <string name="chat_link_open_link">فتح الرابط</string>
     <string name="chat_link_open_specific_link">فتح الرابط: %1$s</string>
     <string name="combat_settings_validation_error">أدخل قيماً رقمية صالحة ضمن النطاقات المسموح بها قبل التطبيق.</string>
+    <string name="commerce_linden_payment_paying_from">الدفع من</string>
     <string name="contact_sheet_action_confirm_upload_sl">تأكيد الرفع (&#x2066;L$%1$d&#x2069;)</string>
     <plurals name="contact_sheet_action_save_all_frames">
         <item quantity="zero">حفظ %1$d إطار</item>
@@ -983,7 +990,14 @@
     <string name="inventory_quick_recents_collapse_cd">طي العناصر الأخيرة</string>
     <string name="inventory_quick_recents_expand_cd">توسيع العناصر الأخيرة</string>
     <string name="inventory_redo_target_missing">تعذرت الإعادة: العنصر أو المجلد لم يعد موجودا.</string>
+    <string name="inventory_search_match_creator">المنشئ: %1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">فتش كل المخزون…</string>
+    <string name="inventory_search_scope_all">الكل</string>
+    <string name="inventory_search_scope_creator">المنشئ</string>
+    <string name="inventory_search_scope_description">الوصف</string>
+    <string name="inventory_search_scope_name">الاسم</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">الجزء الآخر</string>
     <string name="inventory_section_library">المكتبة</string>
     <string name="inventory_section_marketplace">قوائم Marketplace</string>
@@ -1966,6 +1980,7 @@
     <string name="thumbnail_upload_confirm_btn_fee">رفع مقابل &#x2066;L$%1$d&#x2069;</string>
     <string name="thumbnail_upload_confirm_btn_free">رفع (مجاني)</string>
     <string name="thumbnail_upload_confirm_insufficient">رصيد &#x2066;L$&#x2069; غير كافٍ (ينقص &#x2066;L$%1$d&#x2069;).</string>
+    <string name="topbar_account_identity_cd">الحساب النشط: %1$s (%2$s)</string>
     <string name="transactions_buy_linden">شراء &#x2066;L$&#x2069;</string>
     <string name="transactions_no_matches">لا توجد تحويلات تطابق الفلتر الحالي.</string>
     <string name="transactions_receipt_amount">المبلغ: %1$s</string>

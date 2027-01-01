@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="account_identity_accent_color_label">Accent Color</string>
+    <string name="account_identity_customize_cd">Customize identity for %1$s</string>
+    <string name="account_identity_distinct_group_summary">Create a separate Android notification group for this account</string>
+    <string name="account_identity_distinct_group_title">Separate Notification Group</string>
+    <string name="account_identity_role_tag_label">Role Tag</string>
+    <string name="account_identity_role_tag_placeholder">e.g. Main, Store, RP</string>
+    <string name="account_identity_tone_choose">Choose Tone</string>
+    <string name="account_identity_tone_default">System default</string>
+    <string name="account_identity_tone_label">Notification Tone</string>
+    <string name="account_identity_tone_picker_title">Notification tone for %1$s</string>
+    <string name="account_identity_tone_silent">Silent</string>
     <string name="avatar_render_settings_add_resident">+ Add Resident</string>
     <string name="avatar_render_settings_add_resident_dialog_title">Add avatar render exception</string>
     <string name="avatar_render_settings_clear_all">Clear All</string>
@@ -844,6 +855,7 @@
     <string name="settings_gamepad_rumble_title">Gamepad Rumble</string>
     <string name="settings_graphics_adaptive_exposure_title">Adaptive Exposure</string>
     <string name="settings_graphics_atmospheric_sky">Atmospheric / Dynamic Sky Lighting</string>
+    <string name="settings_graphics_avatar_differs_from_saved_preset">Avatar settings differ from %1$s preset.</string>
     <string name="settings_graphics_avatar_differs_from_tier">Avatar settings differ from %1$s tier.</string>
     <string name="settings_graphics_avatar_physics_label">Avatar Physics</string>
     <string name="settings_graphics_avatar_physics_summary">Real-time bounce and sway simulation for avatar physics wearables (breast, belly, butt).</string>

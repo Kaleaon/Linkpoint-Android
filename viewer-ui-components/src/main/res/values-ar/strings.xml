@@ -2908,7 +2908,7 @@
     <string name="settings_graphics_aa_summary">ينعّم الحواف المتعرجة باستخدام FXAA أو TAA الزمني أو 4x MSAA على Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">يتوقف TAA وMSAA مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_aa_summary_constrained">يتم تعطيل TAA وMSAA 4x على الأجهزة المحدودة؛ بينما يظل خيار بلا وFXAA متاحين</string>
-    <string name="settings_graphics_aa_summary_gles">تتطلب أوضاع تنعيم الحواف محرك Filament PBR</string>
+    <string name="settings_graphics_aa_summary_gles">يدعم OpenGL ES وضعَي FXAA و4x MSAA (ويدعم ES 2.0 وضع 4x MSAA)؛ ويتطلب TAA محرك Filament PBR</string>
     <string name="settings_graphics_aa_summary_thermal">يتوقف TAA وMSAA مؤقتاً أثناء تفعيل الحماية الحرارية</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">متوقف مؤقتًا أثناء تفعيل موفر البطارية لحماية عمر البطارية</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">معطل على الأجهزة محدودة الموارد أثناء تقييد تأثيرات ما بعد المعالجة الاختيارية</string>
@@ -2928,8 +2928,8 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">فئة الجهاز أو الحماية الحرارية أو موفر البطارية تعطل حالياً خرائط PBR الثانوية على الأفاتارات.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">يتطلب تحجيم الدقة الديناميكي OpenGL ES 3.0+ (غير متوفر على OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">تتطلب إضاءة السماء الديناميكية القائمة على الصور (IBL) OpenGL ES 3.0+ (غير متوفر على OpenGL ES 2.0)</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 نشط · تتطلب الدقة الديناميكية وأجهزة الإسقاط الموضعية وSky IBL والمؤثرات اللاحقة ES 3.0+؛ ويتطلب تنعيم الحواف محرك Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES نشط · يتطلب تنعيم الحواف محرك Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 نشط · تتطلب الدقة الديناميكية وأجهزة الإسقاط النقطية وSky IBL وFXAA والمؤثرات اللاحقة إصدار ES 3.0+؛ ويبقى 4x MSAA متاحًا</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES نشط · يتوفر FXAA و4x MSAA؛ ويتطلب TAA محرك Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM اتجاهي + ظلال التلامس + كشافات البقع</string>
     <string name="settings_graphics_backend_projectors_summary_gles">ظلال اتجاهية PCF بخريطة واحدة وظلال أجهزة الإسقاط الموضعية على OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">GPU المكتشفة: %1$s · النشط: %2$s · %3$s</string>
@@ -2953,6 +2953,12 @@
     <string name="settings_graphics_dynamic_res_summary_off">متوقف — يصيّر دائماً بدقة العرض الأصلية</string>
     <string name="settings_graphics_dynamic_res_summary_on">يضبط مقياس تصيير وحدة الرسوميات تلقائياً في المشاهد الثقيلة للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">تديره الحماية الحرارية — تم تقليل مقياس التصيير ثلاثي الأبعاد للحفاظ على حرارة آمنة للجهاز</string>
+    <string name="settings_graphics_effects_budget_summary_battery_saver">محدود عند %1$s (%2$d أضواء محلية) أثناء تفعيل موفر البطارية. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_effects_budget_summary_constrained">محدود عند %1$s (%2$d أضواء محلية) على الأجهزة محدودة الموارد. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_effects_budget_summary_gles">يحد OpenGL ES تأثيرات %1$s إلى %2$d أضواء محلية. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_effects_budget_summary_governor_balanced">محدود عند %1$s (%2$d أضواء محلية) أثناء عمل منظم الإطارات في الوضع المتوازن. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_effects_budget_summary_governor_conserve">محدود عند %1$s (%2$d أضواء محلية) أثناء عمل منظم الإطارات في وضع التوفير. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_effects_budget_summary_thermal">محدود عند %1$s (%2$d أضواء محلية) أثناء تفعيل الحماية الحرارية. يتم حفظ التفضيل المحفوظ.</string>
     <string name="settings_graphics_glow_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية للحفاظ على عمر البطارية</string>
     <string name="settings_graphics_glow_summary_constrained">معطّل على الأجهزة المحدودة لإبقاء حمل وحدة الرسوميات ضمن الميزانية</string>
     <string name="settings_graphics_glow_summary_off">متوقف — يعطّل مرحلة معالجة التوهج اللاحقة</string>
@@ -3014,6 +3020,8 @@
     <string name="settings_graphics_ssr_summary_needs_ibl">فعّل إضاءة السماء الجوية / الديناميكية أعلاه لتنشيط SSR</string>
     <string name="settings_graphics_ssr_summary_off">متوقفة - تستخدم انعكاسات السماء IBL فقط (الضباب على وحدات التعبئة العامة المتنقلة)</string>
     <string name="settings_graphics_ssr_summary_on">النشاط - يعكس سطحاً مجاوراً على طابقين معدنيين من طراز PBR والمياه</string>
+    <string name="settings_graphics_vram_budget_summary_constrained">محدود عند %1$d ميجابايت على الأجهزة المحدودة لحماية ذاكرة الأنسجة. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_vram_budget_summary_hardware">محدود عند %1$d ميجابايت بسبب حدود ذاكرة الجهاز والذاكرة المخصصة. يتم حفظ التفضيل المحفوظ.</string>
     <string name="settings_graphics_vsync_live_target_compact">الهدف المباشر: %1$s (%2$s)</string>
     <string name="settings_lovense_active_objects_header">الكائنات المبرمجة النشطة (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">الجلسة</string>

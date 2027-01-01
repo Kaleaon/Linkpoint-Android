@@ -357,6 +357,7 @@ internal fun MerchantReplyTemplateManagerSheet(
                                             color = rowCs.onSurface,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.fillMaxWidth(),
                                         )
                                         Text(
                                             text = template.body,
@@ -364,6 +365,7 @@ internal fun MerchantReplyTemplateManagerSheet(
                                             color = rowCs.onSurfaceVariant,
                                             maxLines = 2,
                                             overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.fillMaxWidth(),
                                         )
                                     }
                                 },

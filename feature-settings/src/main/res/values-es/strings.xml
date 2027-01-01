@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="account_identity_accent_color_label">Color de énfasis</string>
+    <string name="account_identity_customize_cd">Personalizar identidad de %1$s</string>
+    <string name="account_identity_distinct_group_summary">Crear un grupo de notificaciones de Android separado para esta cuenta</string>
+    <string name="account_identity_distinct_group_title">Grupo de notificaciones separado</string>
+    <string name="account_identity_role_tag_label">Etiqueta de rol</string>
+    <string name="account_identity_role_tag_placeholder">p. ej., Principal, Tienda, RP</string>
+    <string name="account_identity_tone_choose">Elegir tono</string>
+    <string name="account_identity_tone_default">Predeterminado del sistema</string>
+    <string name="account_identity_tone_label">Tono de notificación</string>
+    <string name="account_identity_tone_picker_title">Tono de notificación para %1$s</string>
+    <string name="account_identity_tone_silent">Silencioso</string>
     <string name="avatar_render_settings_add_resident">+ Añadir residente</string>
     <string name="avatar_render_settings_add_resident_dialog_title">Añadir excepción de renderizado de avatar</string>
     <string name="avatar_render_settings_clear_all">Borrar todo</string>
@@ -840,6 +851,7 @@
     <string name="settings_gamepad_rumble_title">Vibración del mando</string>
     <string name="settings_graphics_adaptive_exposure_title">Exposición adaptable</string>
     <string name="settings_graphics_atmospheric_sky">Iluminación atmosférica / dinámica del cielo</string>
+    <string name="settings_graphics_avatar_differs_from_saved_preset">Los ajustes de avatar difieren del preajuste %1$s.</string>
     <string name="settings_graphics_avatar_differs_from_tier">Los ajustes de avatar difieren del nivel %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">Física del avatar</string>
     <string name="settings_graphics_avatar_physics_summary">Simulación en tiempo real de rebote y balanceo para prendas de física del avatar (pecho, abdomen, glúteos).</string>

@@ -12,12 +12,17 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.inventory.MarketplaceListingStatus
 import app.linkpoint.core.model.InventoryFolder
@@ -29,6 +34,9 @@ import app.linkpoint.core.model.PaymentStatus
 import app.linkpoint.viewer.MerchantReplyTemplateController
 import app.linkpoint.viewer.data.MerchantReplyTemplate
 import app.linkpoint.viewer.data.MerchantReplyTemplateStore
+import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,6 +51,8 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
@@ -426,5 +436,109 @@ class ImMerchantContextAndTemplatesRobolectricTest {
         val _ = composeRule.onNodeWithTag("im_merchant_template_delete_tpl_redeliver")
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Config(qualifiers = "w320dp-h533dp")
+    fun merchantReplyTemplateManagerStacksActionsBelowFullWidthTextAt320dp() {
+        val templates = listOf(
+            MerchantReplyTemplate(
+                id = "tpl_redeliver",
+                label = "Redelivery Sent Confirmation",
+                body = "Hi {buyer}, I just redelivered {item} ({amount}) to your inventory.",
+            ),
+            MerchantReplyTemplate(
+                id = "tpl_thanks",
+                label = "Order Follow-up",
+                body = "Thanks for visiting the store, {buyer}! Let me know if you need help.",
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.SWISS,
+            ) {
+                MerchantReplyTemplateManagerSheet(
+                    templates = templates,
+                    onSaveTemplate = { _, _, _ -> },
+                    onDeleteTemplate = {},
+                    onMoveTemplate = { _, _ -> },
+                    onDismiss = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val labelNode = composeRule.onNodeWithText("Redelivery Sent Confirmation")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val bodyNode = composeRule.onNodeWithText(
+            "Hi {buyer}, I just redelivered {item} ({amount}) to your inventory.",
+        )
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        val labelBounds = labelNode.getUnclippedBoundsInRoot()
+        val bodyBounds = bodyNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected template label to have readable width at 320dp under Swiss Grid density, " +
+                "got ${labelBounds.width}",
+            labelBounds.width >= 180.dp,
+        )
+        assertTrue(
+            "Expected template body preview to have readable width at 320dp under Swiss Grid density, " +
+                "got ${bodyBounds.width}",
+            bodyBounds.width >= 180.dp,
+        )
+
+        val moreButton = composeRule.onNodeWithTag("im_merchant_template_more_tpl_redeliver")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val moreBounds = moreButton.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Expected overflow button to stay within 320dp viewport (right=${moreBounds.right})",
+            moreBounds.right <= 320.dp,
+        )
+
+        val _ = moreButton.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_merchant_template_menu_tpl_redeliver")
+            .assertIsDisplayed()
+        val actionTags = listOf(
+            "im_merchant_template_move_up_tpl_redeliver",
+            "im_merchant_template_move_down_tpl_redeliver",
+            "im_merchant_template_edit_tpl_redeliver",
+            "im_merchant_template_delete_tpl_redeliver",
+        )
+        actionTags.forEach { tag ->
+            val _ = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .assertHeightIsAtLeast(48.dp)
+        }
+
+        val _ = composeRule.onNodeWithTag("im_merchant_template_move_up_tpl_redeliver")
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("im_merchant_template_move_down_tpl_redeliver")
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        val secondMore = composeRule.onNodeWithTag("im_merchant_template_more_tpl_thanks")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertWidthIsAtLeast(48.dp)
+            .assertHeightIsAtLeast(48.dp)
+        val _ = secondMore.performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("im_merchant_template_move_up_tpl_thanks")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("im_merchant_template_move_down_tpl_thanks")
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
     }
 }

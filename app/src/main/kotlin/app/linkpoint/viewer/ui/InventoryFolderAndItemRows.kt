@@ -15,20 +15,24 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventorySearchScope
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.WornWearable
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.data.InventoryItemTagEntry
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.searchHighlightColors
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.HapticEffect
@@ -40,6 +44,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.themedAudioCombinedClickable
 import app.linkpoint.viewer.ui.components.themedAudioToggleable
+import java.util.UUID
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @Composable
@@ -47,6 +52,8 @@ internal fun FolderRow(
     folder: InventoryFolder,
     inv: InventoryState,
     showLocation: Boolean,
+    searchQuery: String = "",
+    searchScope: InventorySearchScope = InventorySearchScope.ALL,
     isOpenSimGrid: Boolean = false,
     isMultiSelectMode: Boolean = false,
     isSelected: Boolean = false,
@@ -62,8 +69,36 @@ internal fun FolderRow(
 ) {
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrastEnabled.current
+    val searchHighlight = remember(
+        cs.secondary,
+        cs.onSecondary,
+        cs.secondaryContainer,
+        cs.onSecondaryContainer,
+        cs.surface,
+        cs.surfaceContainerLow,
+        cs.surfaceContainer,
+        cs.surfaceContainerHigh,
+        cs.onSurface,
+        cs.onSurfaceVariant,
+        highContrast,
+    ) {
+        cs.searchHighlightColors(highContrast = highContrast)
+    }
     val density = LocalLinkpointLook.current.densityTokens
     val isPipBoyInverted = isPipBoy && (isFocused || (isMultiSelectMode && isSelected) || isHighlighted)
+    val highlightedFolderName = remember(folder.name, searchQuery, searchScope, searchHighlight, isPipBoyInverted) {
+        if (searchQuery.isNotBlank() && (searchScope == InventorySearchScope.ALL || searchScope == InventorySearchScope.NAME)) {
+            buildInventorySearchHighlightedText(
+                text = folder.name,
+                query = searchQuery,
+                highlightColors = searchHighlight,
+                useActiveStyle = isPipBoyInverted,
+            )
+        } else {
+            AnnotatedString(folder.name)
+        }
+    }
     val parentPath = remember(inv, folder.parentId, showLocation) {
         if (!showLocation) null else folder.parentId?.let { inv.folderBreadcrumb(it) }
     }
@@ -106,6 +141,7 @@ internal fun FolderRow(
     if (isPipBoy) {
         PipBoyFolderRow(
             folder = folder,
+            highlightedName = highlightedFolderName,
             parentPath = parentPath,
             isUserProtected = isUserProtected,
             showSuitcaseBadge = showSuitcaseBadge,
@@ -126,7 +162,7 @@ internal fun FolderRow(
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
                 Text(
-                    text = folder.name,
+                    text = highlightedFolderName,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false),
@@ -249,6 +285,9 @@ internal fun ItemRow(
     item: InventoryItem,
     inv: InventoryState,
     showLocation: Boolean,
+    searchQuery: String = "",
+    searchScope: InventorySearchScope = InventorySearchScope.ALL,
+    knownNames: Map<UUID, String> = emptyMap(),
     relativeAge: String? = null,
     wornWearable: WornWearable? = null,
     isAttached: Boolean = false,
@@ -268,6 +307,22 @@ internal fun ItemRow(
     val context = LocalContext.current
     val isPipBoy = LocalLinkpointLayout.current.navChrome == NavChrome.PIP_BOY
     val cs = MaterialTheme.colorScheme
+    val highContrast = LocalHighContrastEnabled.current
+    val searchHighlight = remember(
+        cs.secondary,
+        cs.onSecondary,
+        cs.secondaryContainer,
+        cs.onSecondaryContainer,
+        cs.surface,
+        cs.surfaceContainerLow,
+        cs.surfaceContainer,
+        cs.surfaceContainerHigh,
+        cs.onSurface,
+        cs.onSurfaceVariant,
+        highContrast,
+    ) {
+        cs.searchHighlightColors(highContrast = highContrast)
+    }
     val isPipBoyInverted = isPipBoy && (isFocused || (isMultiSelectMode && isSelected) || isHighlighted)
     val isWorn = wornWearable != null || isAttached
     val wornLayerLabel = wornWearable?.let { stringResource(it.wearableType.labelRes()) }
@@ -290,7 +345,7 @@ internal fun ItemRow(
             },
         )
     }
-    val subtitle = remember(
+    val baseSubtitle = remember(
         item,
         inv,
         showLocation,
@@ -354,12 +409,74 @@ internal fun ItemRow(
                     append(" · ")
                     append(relativeAge)
                 }
-                if (item.description.isNotBlank()) {
-                    append(" · ")
-                    append(item.description)
-                }
             }
         }
+    }
+    val resolvedItem = remember(inv, item, searchQuery) {
+        if (searchQuery.isNotBlank()) inv.resolveItem(item) else item
+    }
+    val hiddenMatchCue = remember(item, resolvedItem, searchQuery, searchScope, knownNames) {
+        resolveInventoryHiddenFieldMatchCue(
+            item = item,
+            resolved = resolvedItem,
+            query = searchQuery,
+            scope = searchScope,
+            knownNames = knownNames,
+        )
+    }
+    val hiddenMatchCueText = when (hiddenMatchCue) {
+        is InventoryHiddenFieldMatchCue.Creator -> stringResource(R.string.inventory_search_match_creator, hiddenMatchCue.creatorName)
+        is InventoryHiddenFieldMatchCue.Uuid -> stringResource(R.string.inventory_search_match_uuid, hiddenMatchCue.matchedUuid)
+        null -> null
+    }
+    val highlightName = searchQuery.isNotBlank() && (searchScope == InventorySearchScope.ALL || searchScope == InventorySearchScope.NAME)
+    val highlightDescription = searchQuery.isNotBlank() && (searchScope == InventorySearchScope.ALL || searchScope == InventorySearchScope.DESCRIPTION)
+    val subtitleDescription = remember(item.description, resolvedItem.description, wornWearable, isAttached, searchQuery, highlightDescription) {
+        val candidateDesc = item.description.ifBlank {
+            if (highlightDescription && resolvedItem !== item) resolvedItem.description else ""
+        }
+        if (candidateDesc.isBlank()) {
+            null
+        } else if (wornWearable != null || isAttached) {
+            if (highlightDescription && candidateDesc.contains(searchQuery.trim(), ignoreCase = true)) {
+                candidateDesc
+            } else {
+                null
+            }
+        } else {
+            candidateDesc
+        }
+    }
+    val highlightedItemName = remember(item.name, searchQuery, highlightName, searchHighlight, isPipBoyInverted) {
+        if (highlightName) {
+            buildInventorySearchHighlightedText(
+                text = item.name,
+                query = searchQuery,
+                highlightColors = searchHighlight,
+                useActiveStyle = isPipBoyInverted,
+            )
+        } else {
+            AnnotatedString(item.name)
+        }
+    }
+    val highlightedSubtitle = remember(
+        baseSubtitle,
+        subtitleDescription,
+        hiddenMatchCueText,
+        searchQuery,
+        highlightDescription,
+        searchHighlight,
+        isPipBoyInverted,
+    ) {
+        buildInventorySubtitleWithHighlights(
+            baseSubtitle = baseSubtitle,
+            description = subtitleDescription,
+            hiddenMatchCueText = hiddenMatchCueText,
+            query = searchQuery,
+            highlightDescription = highlightDescription,
+            highlightColors = searchHighlight,
+            useActiveStyle = isPipBoyInverted,
+        )
     }
     val effectiveType = remember(inv, item) { inv.effectiveAssetType(item) }
     val leadingIcon = remember(effectiveType) { inventoryItemLeadingIcon(effectiveType) }
@@ -402,7 +519,9 @@ internal fun ItemRow(
     if (isPipBoy) {
         PipBoyItemRow(
             item = item,
-            subtitle = subtitle,
+            highlightedName = highlightedItemName,
+            subtitle = highlightedSubtitle.text,
+            highlightedSubtitle = highlightedSubtitle,
             leadingIcon = leadingIcon,
             isWorn = isWorn,
             isAttached = isAttached,
@@ -418,7 +537,7 @@ internal fun ItemRow(
         return
     }
     SafeListItem(
-        headlineContent = { Text(item.name) },
+        headlineContent = { Text(text = highlightedItemName) },
         supportingContent = {
             val subtitleRow: @Composable () -> Unit = {
                 Row(
@@ -437,7 +556,7 @@ internal fun ItemRow(
                         )
                     }
                     Text(
-                        text = subtitle,
+                        text = highlightedSubtitle,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         color = if (isWorn) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,

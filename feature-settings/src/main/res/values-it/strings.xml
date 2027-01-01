@@ -1,5 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="account_identity_accent_color_label">Colore principale</string>
+    <string name="account_identity_customize_cd">Personalizza identità per %1$s</string>
+    <string name="account_identity_distinct_group_summary">Crea un gruppo di notifiche Android separato per questo account</string>
+    <string name="account_identity_distinct_group_title">Gruppo notifiche separato</string>
+    <string name="account_identity_role_tag_label">Etichetta ruolo</string>
+    <string name="account_identity_role_tag_placeholder">es. Principale, Negozio, RP</string>
+    <string name="account_identity_tone_choose">Scegli suono</string>
+    <string name="account_identity_tone_default">Predefinito di sistema</string>
+    <string name="account_identity_tone_label">Suono notifica</string>
+    <string name="account_identity_tone_picker_title">Suono notifica per %1$s</string>
+    <string name="account_identity_tone_silent">Silenzioso</string>
     <string name="avatar_render_settings_add_resident">+ Aggiungi residente</string>
     <string name="avatar_render_settings_add_resident_dialog_title">Aggiungi eccezione di rendering avatar</string>
     <string name="avatar_render_settings_clear_all">Cancella tutto</string>
@@ -840,6 +851,7 @@
     <string name="settings_gamepad_rumble_title">Vibrazione gamepad</string>
     <string name="settings_graphics_adaptive_exposure_title">Esposizione adattiva</string>
     <string name="settings_graphics_atmospheric_sky">Illuminazione atmosferica / dinamica del cielo</string>
+    <string name="settings_graphics_avatar_differs_from_saved_preset">Le impostazioni avatar differiscono dalla preimpostazione %1$s.</string>
     <string name="settings_graphics_avatar_differs_from_tier">Le impostazioni avatar differiscono dal livello %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">Fisica dell\'avatar</string>
     <string name="settings_graphics_avatar_physics_summary">Simulazione in tempo reale di rimbalzo e oscillazione per i wearable fisici dell\'avatar (seno, pancia, glutei).</string>
