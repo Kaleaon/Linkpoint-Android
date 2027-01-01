@@ -1407,7 +1407,9 @@ fun ThemedHudChip(
             enabled = enabled,
             look = resolvedLook,
             colorScheme = cs,
+            highContrast = highContrast,
             stateTokens = stateTokens,
+            accent = accent.takeIf { it != cs.primary },
         )
         val interactionSource = remember { MutableInteractionSource() }
         ThemedHairlineChipTab(
