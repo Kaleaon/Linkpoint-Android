@@ -14,12 +14,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
@@ -1017,9 +1019,12 @@ class WorldHudPaneAwareFramingComposeRobolectricTest {
             )
 
             // Exit 2D HUD layout edit mode: interactive rails reappear and clusters stay put (0.0dp drift).
-            composeRule.onNodeWithTag("world_hud_2d_edit_done").performClick()
+            composeRule.onNodeWithTag("world_hud_2d_edit_done")
+                .assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.OnClick)
             composeRule.waitForIdle()
 
+            composeRule.onNodeWithTag("world_hud_2d_snap_grid_guide").assertDoesNotExist()
             composeRule.onNodeWithTag("world_toolbar_rail_left").assertIsDisplayed()
             composeRule.onNodeWithTag("world_toolbar_rail_right").assertIsDisplayed()
             val liveTopAfter = composeRule

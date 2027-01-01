@@ -913,6 +913,7 @@ fun Hud2dLayoutEditBanner(
     modifier: Modifier = Modifier,
     orientation: Hud2dLayoutOrientation = Hud2dLayoutOrientation.DEFAULT,
     dimmedForDragOverlap: Boolean = false,
+    scrollable: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -931,7 +932,7 @@ fun Hud2dLayoutEditBanner(
     ) {
         Column(
             modifier = Modifier
-                .verticalScroll(rememberScrollState())
+                .then(if (scrollable) Modifier.verticalScroll(rememberScrollState()) else Modifier)
                 .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
