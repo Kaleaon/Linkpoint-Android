@@ -84,12 +84,12 @@ fun LoginScreen(host: ViewerHost) {
     val initialAccountKey = "$gridKey|$name"
     val initialDraft = remember { host.currentLoginFormDraft(initialAccountKey) }
     var unlockedAccountKey by remember { mutableStateOf(initialDraft?.unlockedAccountKey) }
-    var biometricUnlockError by rememberSaveable { mutableStateOf<String?>(null) }
+    var biometricUnlockError by rememberSaveable(stateSaver = NullableUiTextSaver) { mutableStateOf<UiText?>(null) }
     var biometricUnlockMessageName by rememberSaveable { mutableStateOf<String?>(null) }
     var biometricUnlockToken by rememberSaveable { mutableLongStateOf(0L) }
     val biometricUnlockRestoredToken = remember { biometricUnlockToken }
     val biometricUnlockFeedback = BiometricUnlockFeedbackPolicy.feedbackForMessageName(biometricUnlockMessageName)
-    var saveProfileFeedbackMessage by rememberSaveable { mutableStateOf<String?>(null) }
+    var saveProfileFeedbackMessage by rememberSaveable(stateSaver = NullableUiTextSaver) { mutableStateOf<UiText?>(null) }
     var saveProfileFeedbackIsError by rememberSaveable { mutableStateOf(false) }
     var saveProfileFeedbackToken by rememberSaveable { mutableLongStateOf(0L) }
     val passwordFocusRequester = remember { FocusRequester() }
@@ -227,7 +227,7 @@ fun LoginScreen(host: ViewerHost) {
         val feedback = BiometricUnlockFeedbackPolicy.feedbackFor(outcome)
         biometricUnlockMessageName = feedback?.message?.name
         if (feedback != null) biometricUnlockToken = BiometricUnlockFeedbackPolicy.nextAnnouncementToken(biometricUnlockToken)
-        biometricUnlockError = formatBiometricUnlockErrorMessage(context, outcome, errorCode)
+        biometricUnlockError = formatBiometricUnlockErrorUiText(outcome, errorCode)
         if (feedback?.shouldClearSavedPasswordAvailability == true) hasSavedPasswordForAccount = false
         if (feedback?.shouldFocusPasswordField == true) requestPasswordFocusSafely(passwordFocusRequester)
     }
@@ -431,11 +431,11 @@ fun LoginScreen(host: ViewerHost) {
         credentialManagerLoading = credentialManagerLoading,
         hasSavedPasswordForAccount = hasSavedPasswordForAccount, unlockedAccountKey = unlockedAccountKey,
         biometricAccountUnlockEnabled = biometricAccountUnlockEnabled,
-        biometricUnlockError = biometricUnlockError,
+        biometricUnlockError = biometricUnlockError?.asString(),
         biometricUnlockFeedback = biometricUnlockFeedback,
         biometricUnlockToken = biometricUnlockToken,
         biometricUnlockAnnounce = BiometricUnlockFeedbackPolicy.shouldAnnounce(biometricUnlockToken, biometricUnlockRestoredToken),
-        saveProfileFeedbackMessage = saveProfileFeedbackMessage,
+        saveProfileFeedbackMessage = saveProfileFeedbackMessage?.asString(),
         saveProfileFeedbackIsError = saveProfileFeedbackIsError,
         saveProfileFeedbackToken = saveProfileFeedbackToken,
         passwordFocusRequester = passwordFocusRequester,
@@ -593,7 +593,7 @@ fun LoginScreen(host: ViewerHost) {
                 )
                 if (saved != null) {
                     name = saved.residentName
-                    saveProfileFeedbackMessage = context.getString(
+                    saveProfileFeedbackMessage = UiText.StringResource(
                         ViewerResourceBridge.stringResByName("shell_login_save_profile_saved", "Saved profile for %1\$s on %2\$s."),
                         saved.residentName,
                         grid.label,
@@ -601,7 +601,7 @@ fun LoginScreen(host: ViewerHost) {
                     saveProfileFeedbackIsError = false
                     saveProfileFeedbackToken += 1L
                 } else {
-                    saveProfileFeedbackMessage = context.getString(
+                    saveProfileFeedbackMessage = UiText.StringResource(
                         ViewerResourceBridge.stringResByName("shell_login_save_profile_name_required", "Enter a resident name before saving a profile."),
                     )
                     saveProfileFeedbackIsError = true
@@ -740,7 +740,7 @@ fun LoginScreen(host: ViewerHost) {
                 state = LoginSavedAccountFormState(
                     gridKey, name, password, passwordVisible, passwordEditedManually, mfa, start,
                     customStartMode, customStartInput, selectedFavoriteName, selectedDest,
-                    unlockedAccountKey, hasSavedPasswordForAccount, biometricUnlockError,
+                    unlockedAccountKey, hasSavedPasswordForAccount, biometricUnlockError?.asString(context),
                 ),
             )
             name = updated.name
@@ -755,14 +755,16 @@ fun LoginScreen(host: ViewerHost) {
             selectedDest = updated.selectedDest
             unlockedAccountKey = updated.unlockedAccountKey
             hasSavedPasswordForAccount = updated.hasSavedPasswordForAccount
-            biometricUnlockError = updated.biometricUnlockError
+            if (updated.biometricUnlockError == null) {
+                biometricUnlockError = null
+            }
         },
         onDismissRemoveAccount = { pendingRemoveAccount = null },
         pendingDeleteGrid = pendingDeleteGrid, customGrids = customGrids, savedAccounts = savedAccounts,
         onConfirmDeleteCustomGrid = { deletedKey ->
             val (deletedWasOfflineWorld, fallbackKey) = resolveCustomGridDeletionFallback(customGrids, deletedKey)
             pendingDeleteGrid = null
-            when (val result = performCustomGridDeletion(context, host, gridKey, deletedKey)) {
+            when (val result = performCustomGridDeletion(host, gridKey, deletedKey)) {
                 is CustomGridDeletionResult.Deleted -> {
                     gridSelection.resetDeletedGridReferences(deletedKey)
                     if (result.deletedActiveGrid) {
@@ -788,11 +790,10 @@ fun LoginScreen(host: ViewerHost) {
 private sealed interface CustomGridDeletionResult {
     data class Deleted(val deletedActiveGrid: Boolean) : CustomGridDeletionResult
 
-    data class Rejected(val message: String) : CustomGridDeletionResult
+    data class Rejected(val message: UiText) : CustomGridDeletionResult
 }
 
 private fun performCustomGridDeletion(
-    context: android.content.Context,
     host: ViewerHost,
     activeGridKey: String,
     deletedKey: String,
@@ -803,10 +804,8 @@ private fun performCustomGridDeletion(
     )
 } catch (e: IllegalStateException) {
     CustomGridDeletionResult.Rejected(
-        message = e.toUserFacingError(
-            context,
-            fallbackMessage = ViewerResourceBridge.getStringByName(
-                context,
+        message = e.toUserFacingErrorUiText(
+            fallbackResId = ViewerResourceBridge.stringResByName(
                 "shell_login_delete_active_custom_grid_error",
             ),
         ),

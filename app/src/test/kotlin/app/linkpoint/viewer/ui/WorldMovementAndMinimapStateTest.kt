@@ -266,6 +266,9 @@ class WorldMovementAndMinimapStateTest {
             "stepUp = 0",
             "touchFirePressed = false",
             "touchJoystickState = TouchJoystickState.NEUTRAL",
+            "vehicleCockpitState.latchedThrottle != 0 || vehicleCockpitState.autoSlowTriggered",
+            "latchedThrottle = 0",
+            "autoSlowTriggered = false",
             "host.worldInput.clearHeld()",
             "host.session.haltMovement()",
         )) {

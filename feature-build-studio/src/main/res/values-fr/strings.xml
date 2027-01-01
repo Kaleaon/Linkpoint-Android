@@ -449,6 +449,8 @@
     <string name="world_build_studio_delink">Déconnecter</string>
     <string name="world_build_studio_discard_body">Vous avez des modifications d\'objet non enregistrées. Les ignorer et fermer le studio ?</string>
     <string name="world_build_studio_display_overlays_section_title">Superpositions d\'affichage</string>
+    <string name="world_build_studio_edit_axis_at_root_label">Modifier l\'axe à la racine</string>
+    <string name="world_build_studio_edit_axis_at_root_summary">Ancrer les gizmos de déplacement et de rotation sur le prim racine</string>
     <string name="world_build_studio_edit_linked">Modifier les parties liées</string>
     <string name="world_build_studio_environment">Environnement</string>
     <string name="world_build_studio_eyedropper_apply_color">Appliquer la couleur</string>

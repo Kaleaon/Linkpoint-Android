@@ -1619,6 +1619,66 @@ class CommandPaletteComposeRobolectricTest {
     }
 
     @Test
+    fun swissGridChoiceSlotRendersSegmentedTextRadioTabsAndSwitchesSelection() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+
+        composeRule.setContent {
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.light },
+                layout = LayoutPacks.SWISS,
+            ) {
+                CommandPaletteSheetContent(
+                    routines = BuiltInRoutines.ALL,
+                    toolPermissions = perms,
+                    killSwitchEngaged = false,
+                    pendingApprovals = emptyList(),
+                    recentIds = emptyList(),
+                    canUndo = false,
+                    dictationController = null,
+                    onExecuteTool = { toolName, args -> bridge.executeTool(toolName, args) },
+                    onStartRoutine = { QuickRoutineStartResult.Started },
+                    onDispatchShortcut = {},
+                    onRecordRecent = {},
+                    onResolveApproval = { _, _ -> },
+                    onUndo = {},
+                    onDismissSheet = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("command_palette_search_input").performTextInput("set weather rain")
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("command_palette_slot_group_tool:set_weather_preset")
+            .assertIsDisplayed()
+            .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup))
+
+        composeRule.onNodeWithTag("command_palette_slot_tool:set_weather_preset_light_rain")
+            .assertIsDisplayed()
+            .assert(hasRole(Role.RadioButton))
+            .assertIsSelected()
+            .assertContentDescriptionEquals("Preset: Rain")
+            .assertHeightIsAtLeast(48.dp)
+
+        composeRule.onNodeWithTag("command_palette_slot_tool:set_weather_preset_misty_fog")
+            .assertIsDisplayed()
+            .assert(hasRole(Role.RadioButton))
+            .assertIsNotSelected()
+            .assertContentDescriptionEquals("Preset: Fog")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("command_palette_slot_tool:set_weather_preset_misty_fog")
+            .assertIsSelected()
+        composeRule.onNodeWithTag("command_palette_slot_tool:set_weather_preset_light_rain")
+            .assertIsNotSelected()
+    }
+
+    @Test
     fun clearVoiceSlotAndDisabledActionRowExposeInteractiveAndDisabledStates() {
         val policy = McpPolicyController()
         val bridge = RecordingBridge()

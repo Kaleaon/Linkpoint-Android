@@ -268,16 +268,20 @@ fun WorldTouchCockpit(
 
     val rootFrameStyle = resolveWorldTouchCockpitRootFrameStyle(navChrome = pack.navChrome)
     val topLeadingClearance = LocalShellTopLeadingClearance.current
-    val topLeadingClearanceDp = if (topLeadingClearance.isActive) {
-        val topSafeAreaDp = with(density) { WindowInsets.safeDrawing.getTop(this).toDp() }
-        topLeadingClearance.resolveUnconsumedTopClearanceDp(topSafeAreaDp)
+    val topCenterClearance = LocalShellTopCenterClearance.current
+    val topSafeAreaDp = if (topLeadingClearance.isActive || topCenterClearance.isActive) {
+        with(density) { WindowInsets.safeDrawing.getTop(this).toDp() }
     } else {
         0.dp
     }
+    val topChromeClearanceDp = maxOf(
+        topLeadingClearance.resolveUnconsumedTopClearanceDp(topSafeAreaDp),
+        topCenterClearance.resolveUnconsumedTopClearanceDp(topSafeAreaDp),
+    )
 
     ThemedSurface(
         modifier = modifier
-            .then(if (topLeadingClearanceDp > 0.dp) Modifier.padding(top = topLeadingClearanceDp) else Modifier)
+            .then(if (topChromeClearanceDp > 0.dp) Modifier.padding(top = topChromeClearanceDp) else Modifier)
             .fillMaxSize()
             .then(
                 when {

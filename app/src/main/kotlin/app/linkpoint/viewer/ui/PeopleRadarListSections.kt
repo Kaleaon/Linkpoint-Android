@@ -727,6 +727,7 @@ internal fun ColumnScope.RadarAvatarListSection(
     youngAvatarAlertEnabled: Boolean = false,
     youngAvatarAlertMaxDays: Int = 7,
     headerContent: (@Composable () -> Unit)? = null,
+    canShowName: (UUID?) -> Boolean = { !hideNames },
 ) {
     val cs = MaterialTheme.colorScheme
     with(uiState) {
@@ -828,6 +829,7 @@ internal fun ColumnScope.RadarAvatarListSection(
                     }
                 }
                 items(displayedNearby, key = { it.id }) { a ->
+                    val hideAvatarName = hideNames && a.id != host.session.selfId && !canShowName(a.id)
                     RadarAvatarCard(
                         host = host,
                         uiState = uiState,
@@ -844,7 +846,7 @@ internal fun ColumnScope.RadarAvatarListSection(
                         canModerateLand = canModerateLand,
                         canModerateParcelAvatars = canModerateParcelAvatars,
                         canManageEstate = canManageEstate,
-                        hideNames = hideNames,
+                        hideNames = hideAvatarName,
                         hideLocation = hideLocation,
                         friendIdSet = friendIdSet,
                         selectedAvatar = selectedAvatar,

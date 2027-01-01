@@ -3357,6 +3357,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui",
+                "wear/src/main/kotlin/app/linkpoint/wear/ui",
             ),
         )
         for rel_root in manifest.ui_kotlin_source_roots:
@@ -3512,21 +3513,56 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertEqual(len(find_literal_content_padding_violations(spacing_src, "Sample.kt")), 1)
         self.assertEqual(len(find_literal_spacer_violations(spacing_src, "Sample.kt")), 1)
 
-        # drawRoundRect chamfer guard
+        # drawRoundRect chamfer guard (enclosing when/if-else blocks, >35 lines apart, masked strings/comments)
+        padding_lines = [f"            val spacer{i} = {i}" for i in range(40)]
         drr_src = "\n".join(
             [
                 "Canvas(Modifier) {",
                 "    drawRoundRect(color = cs.primary)",
                 "    when (style) {",
                 "        HudOverlayCornerStyle.CHAMFER -> drawPath(p, cs.primary)",
+                *padding_lines,
                 "        HudOverlayCornerStyle.ROUNDED -> drawRoundRect(color = cs.secondary)",
                 "    }",
+                "    when (trackStyle) {",
+                "        SliderTrackStyle.ROUNDED -> {",
+                "            drawRoundRect(color = cs.primary)",
+                "        }",
+                *padding_lines,
+                "        SliderTrackStyle.CHAMFERED -> {",
+                "            drawPath(p, cs.primary)",
+                "        }",
+                "        SliderTrackStyle.PILL -> {",
+                "            drawRoundRect(color = cs.secondary)",
+                "        }",
+                "    }",
+                "    when (meterStyle) {",
+                "        SegmentedMeterCornerStyle.CHAMFER -> buildChamferedRectPath(p)",
+                *padding_lines,
+                "        SegmentedMeterCornerStyle.ROUNDED -> drawRoundRect(color = cs.tertiary)",
+                "    }",
+                "    when {",
+                "        isCyber -> {",
+                '            val fakeBrace = "}"',
+                "            reusablePath.setChamferedRect(0f, 0f, w, h, 3f)",
+                "            drawPath(reusablePath, cs.primary)",
+                "        }",
+                "        else -> drawRoundRect(color = cs.background)",
+                "    }",
+                "    if (isChamfered) {",
+                "        drawChamferedRect(p)",
+                "    } else {",
+                "        drawRoundRect(color = cs.surface)",
+                "    }",
+                "    // CardStyle.CHAMFER in a comment must not guard an unguarded call",
+                "    drawRoundRect(color = cs.error)",
                 "}",
             ]
         )
         drr_hits = find_unguarded_draw_round_rect_violations(drr_src, "Card.kt")
-        self.assertEqual(len(drr_hits), 1)
+        self.assertEqual(len(drr_hits), 2, f"Expected 2 unguarded drawRoundRect hits, got: {drr_hits}")
         self.assertIn("Card.kt:2:", drr_hits[0])
+        self.assertIn("drawRoundRect(color = cs.error)", drr_hits[1])
 
         # ad-hoc maxWidth breakpoint & fixed height
         layout_src = "\n".join(
@@ -3891,7 +3927,8 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 f"Expected stale inline override violation, got: {override_stale}",
             )
 
-            # Non-spacing allowlists retain commit a8f7389877 policy (no count ceiling, no stale failure).
+            # draw_round_rect_non_chamfer_allowlist retains commit a8f7389877 no-ceiling policy
+            # for listed files while pruning stale zero-hit entries under strict_manifest_checks.
             two_round_rects = (
                 "fun A() {\n"
                 "    drawRoundRect(color = c)\n"
@@ -3917,13 +3954,15 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 ratcheted_allowlists=non_spacing_budget,
             )
             self.assertFalse(
+                any("ScreenA.kt" in v for v in non_spacing_violations),
+                f"Expected allowlisted file to remain uncapped without count ceiling, got: {non_spacing_violations}",
+            )
+            self.assertTrue(
                 any(
-                    "draw_round_rect_non_chamfer_allowlist" in v
-                    or "ScreenA.kt" in v
-                    or "StaleScreen.kt" in v
+                    "StaleScreen.kt" in v and "stale draw_round_rect_non_chamfer_allowlist entry" in v
                     for v in non_spacing_violations
                 ),
-                f"Expected non-spacing allowlist to stay uncapped, got: {non_spacing_violations}",
+                f"Expected stale draw_round_rect_non_chamfer_allowlist entry to be pruned, got: {non_spacing_violations}",
             )
 
     def test_promoted_ungated_multi_button_row_high_risk_and_ratchet(self) -> None:
@@ -6653,7 +6692,10 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
     def test_non_ui_root_composable_guardrail_rejects_unlisted_allows_allowlisted_and_flags_stale_entries(
         self,
     ) -> None:
-        ui_roots = ("app/src/main/kotlin/app/linkpoint/viewer/ui",)
+        ui_roots = (
+            "app/src/main/kotlin/app/linkpoint/viewer/ui",
+            "wear/src/main/kotlin/app/linkpoint/wear/ui",
+        )
         allowlist = frozenset(
             {
                 "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
@@ -6667,9 +6709,13 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/ui/update/UpdateGate.kt": (
                 "package app.linkpoint.viewer.ui.update\n@Composable\nfun UpdateGate() {}\n"
             ),
-            # Under wear/ -> always excluded from Material 3 phone UI rules
+            # Inside wear ui_kotlin_source_roots -> audited and allowed
             "wear/src/main/kotlin/app/linkpoint/wear/ui/WearHome.kt": (
                 "package app.linkpoint.wear.ui\n@Composable\nfun WearHome() {}\n"
+            ),
+            # Under wear/ outside ui_kotlin_source_roots -> must fail unless allowlisted
+            "wear/src/main/kotlin/app/linkpoint/wear/tile/RogueTileComposable.kt": (
+                "package app.linkpoint.wear.tile\n@Composable\nfun RogueTileComposable() {}\n"
             ),
             # Allowlisted non-UI-root composable -> allowed
             "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt": (
@@ -6695,10 +6741,18 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             allowlist,
             check_stale_allowlist=True,
         )
-        self.assertEqual(len(violations), 4)
+        self.assertEqual(len(violations), 5)
         self.assertTrue(
             any(
                 "app/src/main/kotlin/app/linkpoint/viewer/update/RogueDialog.kt:3:" in v
+                and "outside ui_kotlin_source_roots" in v
+                for v in violations
+            ),
+            violations,
+        )
+        self.assertTrue(
+            any(
+                "wear/src/main/kotlin/app/linkpoint/wear/tile/RogueTileComposable.kt:2:" in v
                 and "outside ui_kotlin_source_roots" in v
                 for v in violations
             ),
@@ -6729,11 +6783,14 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             violations,
         )
 
-        # When only active allowlisted files remain and rogue file is removed, zero violations.
+        # When only active allowlisted files remain and rogue files are removed, zero violations.
         clean_sources = {
             k: v
             for k, v in main_sources.items()
-            if k != "app/src/main/kotlin/app/linkpoint/viewer/update/RogueDialog.kt"
+            if k not in {
+                "app/src/main/kotlin/app/linkpoint/viewer/update/RogueDialog.kt",
+                "wear/src/main/kotlin/app/linkpoint/wear/tile/RogueTileComposable.kt",
+            }
         }
         clean_allowlist = frozenset(
             {"app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt"}
@@ -7538,6 +7595,146 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
             [],
         )
+
+    def test_wear_ui_shared_guardrails_catch_all_8_synthetic_regression_classes_and_stale_exemptions(
+        self,
+    ) -> None:
+        from dataclasses import replace
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            default_ui_ratcheted_token_allowlists,
+            default_ui_token_exemption_manifest,
+            find_density_adoption_violations,
+        )
+
+        wear_root = "wear/src/main/kotlin/app/linkpoint/wear/ui"
+        base_manifest = replace(
+            default_ui_token_exemption_manifest(),
+            ui_kotlin_source_roots=(wear_root,),
+            raw_black_white_exempt_files=frozenset(),
+            raw_dialog_exempt_files=frozenset(),
+            raw_dropdown_menu_exempt_files=frozenset(),
+            raw_material3_control_exempt_files=frozenset({"WearUiAudio.kt"}),
+            unshaped_modal_exempt_files=frozenset({"WearUiAudio.kt"}),
+            raw_snackbar_host_exempt_files=frozenset(),
+            core_chrome_wrapper_files=frozenset(),
+            core_divider_wrapper_files=frozenset(),
+            raw_font_scale_allowed_files=frozenset(),
+            desktop_chrome_adaptive_height_files=(),
+            viewport_overlay_guarded_files=(),
+            circle_shape_exempt_files=frozenset(),
+            motion_guardrail_exempt_files=frozenset(),
+            non_spacing_inline_exemption_allowlists={},
+            non_ui_module_lcars_contract_files=frozenset(),
+            brutalist_ui_wash_exempt_canvas_overlays={},
+            verified_container_alpha_exemption_files=frozenset(),
+            decorative_or_glass_gated_surface_fill_counts={},
+            legacy_unthemed_audio_interactive_files=frozenset(),
+        )
+        empty_ratcheted = replace(
+            default_ui_ratcheted_token_allowlists(),
+            legacy_ungated_multi_button_row_allowlist={},
+        )
+
+        # 1. Verify WearSpacingTokens is accepted in density-adoption check only for wear/ files.
+        spaced_src = (
+            "Column(verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing)) {}\n"
+        )
+        self.assertEqual(
+            find_density_adoption_violations(spaced_src, f"{wear_root}/WearSample.kt"),
+            [],
+        )
+        self.assertNotEqual(
+            find_density_adoption_violations(
+                spaced_src,
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/PhoneSample.kt",
+            ),
+            [],
+        )
+
+        # 2. Verify all 8 previously bypassed non-dp regression classes fail under wear/ui/.
+        synthetic_regressions = {
+            "LiteralSpRegression.kt": (
+                "@Composable fun Bad() { Text(\"hi\", fontSize = 14.sp) }\n",
+                "14.sp",
+            ),
+            "SubOpaqueCopyAlphaRegression.kt": (
+                "@Composable fun Bad() { Box(Modifier.background(palette.cardSurface.copy(alpha = 0.5f))) }\n",
+                "alpha",
+            ),
+            "ModifierAlphaRegression.kt": (
+                "@Composable fun Bad() { Box(Modifier.alpha(0.38f)) }\n",
+                "alpha",
+            ),
+            "BoundedMaxLinesWithoutEllipsisRegression.kt": (
+                "@Composable fun Bad() { Text(text = \"hi\", maxLines = 2) }\n",
+                "maxLines",
+            ),
+            "UngatedMultiButtonRowRegression.kt": (
+                "@Composable fun Bad() {\n"
+                "    Row {\n"
+                "        WearAudioCompactButton(onClick = {}, label = { Text(\"Accept\") })\n"
+                "        WearAudioCompactButton(onClick = {}, label = { Text(\"Decline\") })\n"
+                "    }\n"
+                "}\n",
+                "multi-button Row",
+            ),
+            "PercentRoundedCornerShapeRegression.kt": (
+                "@Composable fun Bad() { Box(Modifier.clip(RoundedCornerShape(50))) }\n",
+                "RoundedCornerShape",
+            ),
+            "RawAnimationSpecRegression.kt": (
+                "@Composable fun Bad(v: Float) { animateFloatAsState(targetValue = v, animationSpec = tween(250)) }\n",
+                "animate*AsState",
+            ),
+            "RawFontScaleRegression.kt": (
+                "@Composable fun Bad() { val scale = LocalDensity.current.fontScale }\n",
+                "fontScale",
+            ),
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for filename, (src, expected_substr) in synthetic_regressions.items():
+                display_path = f"{wear_root}/{filename}"
+                hits = check_ui_semantic_token_invariants(
+                    root,
+                    {filename: src},
+                    base_manifest,
+                    strict_manifest_checks=False,
+                    ratcheted_allowlists=empty_ratcheted,
+                    ui_display_paths={filename: display_path},
+                )
+                self.assertTrue(
+                    any(display_path in h and expected_substr in h for h in hits),
+                    f"Expected synthetic regression {filename} ({expected_substr}) to fail, got: {hits}",
+                )
+
+            # 3. Verify WearUiAudio.kt exemptions trigger stale-entry errors when calls are removed.
+            wear_audio_clean = "package app.linkpoint.wear.ui\nfun noRawMaterialControls() = Unit\n"
+            wear_audio_display = f"{wear_root}/WearUiAudio.kt"
+            stale_hits = check_ui_semantic_token_invariants(
+                root,
+                {"WearUiAudio.kt": wear_audio_clean},
+                base_manifest,
+                strict_manifest_checks=True,
+                ratcheted_allowlists=empty_ratcheted,
+                ui_display_paths={"WearUiAudio.kt": wear_audio_display},
+            )
+            self.assertTrue(
+                any(
+                    "WearUiAudio.kt:1: stale raw_material3_control_exempt_files entry" in h
+                    for h in stale_hits
+                ),
+                f"Expected stale raw_material3_control_exempt_files violation, got: {stale_hits}",
+            )
+            self.assertTrue(
+                any(
+                    "WearUiAudio.kt:1: stale unshaped_modal_exempt_files entry" in h
+                    for h in stale_hits
+                ),
+                f"Expected stale unshaped_modal_exempt_files violation, got: {stale_hits}",
+            )
 
 
 if __name__ == "__main__":
