@@ -100,6 +100,7 @@
     <string name="diagnostics_packet_loss_label">패킷 손실</string>
     <string name="diagnostics_packet_loss_meter_cd">패킷 손실: %1$s, 목표 %2$s%% 이하</string>
     <string name="diagnostics_packet_loss_target">목표: ≤ %1$s%%</string>
+    <string name="diagnostics_pause_telemetry">텔레메트리 일시 중지</string>
     <string name="diagnostics_physics_fps_label">물리 FPS</string>
     <string name="diagnostics_physics_panel_subtitle">리전 물리, 스크립트 및 용량</string>
     <string name="diagnostics_physics_panel_title">시뮬레이터 및 물리 엔진</string>
@@ -108,6 +109,7 @@
     <string name="diagnostics_prim_meter_cd">리전 프림 사용량: %1$s</string>
     <string name="diagnostics_region_prims_label">리전 프림</string>
     <string name="diagnostics_region_product_label">리전 제품</string>
+    <string name="diagnostics_resume_telemetry">텔레메트리 재개</string>
     <string name="diagnostics_script_frame_time_label">스크립트 프레임 시간</string>
     <string name="diagnostics_sim_fps_meter_cd">시뮬레이터 FPS: %1$s / %2$s</string>
     <string name="diagnostics_sim_fps_target">목표: %1$s FPS</string>
@@ -126,6 +128,8 @@
     <string name="diagnostics_telemetry_stale_title">텔레메트리 일시 중지됨</string>
     <string name="diagnostics_telemetry_subtitle_live">실시간 · 업데이트 %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_no_sample">시뮬레이터 텔레메트리 대기 중</string>
+    <string name="diagnostics_telemetry_subtitle_paused">일시 중지됨 · %1$s</string>
+    <string name="diagnostics_telemetry_subtitle_paused_reduced_motion">일시 중지됨 · 동작 줄이기 활성 · %1$s</string>
     <string name="diagnostics_telemetry_subtitle_stale">오래된 데이터(마지막 측정값) · 업데이트 %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_stale_unknown_age">오래된 데이터(마지막 측정값) · %1$s · %2$s</string>
     <string name="diagnostics_time_dilation_label">시간 지연율</string>
@@ -1106,6 +1110,10 @@
     <string name="settings_panel_category_graphics_controls">그래픽 및 조작</string>
     <string name="settings_panel_category_system_data">시스템 및 데이터</string>
     <string name="settings_panel_state_minimized">접힘</string>
+    <string name="settings_pause_live_telemetry_summary_off">실시간 업데이트 활성 — 켜면 진단 및 셸 텔레메트리 스트립을 일시 중지합니다.</string>
+    <string name="settings_pause_live_telemetry_summary_on">진단 및 셸 스트립과 동기화됩니다.</string>
+    <string name="settings_pause_live_telemetry_summary_reduced_motion">동작 줄이기가 활성화되어 일시 중지됨 — 진단 및 셸 스트립과 동기화됩니다.</string>
+    <string name="settings_pause_live_telemetry_title">실시간 텔레메트리 일시 중지</string>
     <string name="settings_privacy_lookat_section_title">LookAt 개인정보 및 십자선</string>
     <string name="settings_privacy_system_search_summary_off">꺼짐. 인덱싱된 모든 랜드마크, 친구, 의상이 Android 시스템 검색에서 삭제됩니다.</string>
     <string name="settings_privacy_system_search_summary_on">저장된 랜드마크, 친구, 의상을 Android 시스템 검색에 인덱싱합니다. 채팅 내용과 자격 증명은 절대 인덱싱되지 않습니다.</string>

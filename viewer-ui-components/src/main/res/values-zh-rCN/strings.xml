@@ -2797,6 +2797,7 @@
     <string name="shell_cyberpunk_telemetry_status_sim_warn">模拟器警告</string>
     <string name="shell_cyberpunk_telemetry_status_sync">正在连接</string>
     <string name="shell_cyberpunk_telemetry_summary_cd">帧率：%1$s，状态：%2$s，区域：%3$s</string>
+    <string name="shell_cyberpunk_telemetry_summary_paused_cd">已暂停。帧率：%1$s，状态：%2$s，区域：%3$s</string>
     <string name="shell_cyberpunk_telemetry_unavailable">不可用</string>
     <string name="shell_desktop_nearby_chat_label">附近聊天消息</string>
     <string name="shell_desktop_say_button">发送</string>
@@ -3249,6 +3250,11 @@
     <string name="technical_details_hide">隐藏技术详情</string>
     <string name="technical_details_missing_capability">缺少能力：%1$s</string>
     <string name="technical_details_show">技术详情</string>
+    <string name="telemetry_pause_live_cd">暂停实时遥测</string>
+    <string name="telemetry_paused_badge">已暂停</string>
+    <string name="telemetry_resume_live_cd">恢复实时遥测</string>
+    <string name="telemetry_state_live">实时</string>
+    <string name="telemetry_state_paused">已暂停</string>
     <string name="teleport_keypad_backspace_cd">退格</string>
     <string name="teleport_keypad_bounds_error">坐标范围必须为 %1$d–%2$d</string>
     <string name="teleport_keypad_clear_cd">清除坐标</string>

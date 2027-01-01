@@ -100,6 +100,7 @@
     <string name="diagnostics_packet_loss_label">Paketverlust</string>
     <string name="diagnostics_packet_loss_meter_cd">Paketverlust: %1$s, Ziel %2$s%% oder weniger</string>
     <string name="diagnostics_packet_loss_target">Ziel: ≤ %1$s%%</string>
+    <string name="diagnostics_pause_telemetry">Telemetrie pausieren</string>
     <string name="diagnostics_physics_fps_label">Physik-FPS</string>
     <string name="diagnostics_physics_panel_subtitle">Regionsphysik, Skripte &amp; Kapazität</string>
     <string name="diagnostics_physics_panel_title">Simulator &amp; Physik-Engine</string>
@@ -108,6 +109,7 @@
     <string name="diagnostics_prim_meter_cd">Regions-Prim-Auslastung: %1$s</string>
     <string name="diagnostics_region_prims_label">Regions-Prims</string>
     <string name="diagnostics_region_product_label">Regionsprodukt</string>
+    <string name="diagnostics_resume_telemetry">Telemetrie fortsetzen</string>
     <string name="diagnostics_script_frame_time_label">Skript-Frame-Zeit</string>
     <string name="diagnostics_sim_fps_meter_cd">Sim-FPS: %1$s von %2$s</string>
     <string name="diagnostics_sim_fps_target">Ziel: %1$s FPS</string>
@@ -126,6 +128,8 @@
     <string name="diagnostics_telemetry_stale_title">Telemetrie pausiert</string>
     <string name="diagnostics_telemetry_subtitle_live">Live · Aktualisiert %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_no_sample">Warten auf Simulator-Telemetrie</string>
+    <string name="diagnostics_telemetry_subtitle_paused">Pausiert · %1$s</string>
+    <string name="diagnostics_telemetry_subtitle_paused_reduced_motion">Pausiert · Reduzierte Bewegung aktiv · %1$s</string>
     <string name="diagnostics_telemetry_subtitle_stale">Veraltet (zuletzt bekannt) · Aktualisiert %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_stale_unknown_age">Veraltet (zuletzt bekannt) · %1$s · %2$s</string>
     <string name="diagnostics_time_dilation_label">Zeitdilatation</string>
@@ -1106,6 +1110,10 @@
     <string name="settings_panel_category_graphics_controls">Grafik &amp; Steuerung</string>
     <string name="settings_panel_category_system_data">System &amp; Daten</string>
     <string name="settings_panel_state_minimized">Minimiert</string>
+    <string name="settings_pause_live_telemetry_summary_off">Live-Aktualisierungen aktiv — einschalten, um Diagnose- und Shell-Telemetrie zu pausieren.</string>
+    <string name="settings_pause_live_telemetry_summary_on">Synchronisiert mit Diagnose und Shell-Leisten.</string>
+    <string name="settings_pause_live_telemetry_summary_reduced_motion">Pausiert bei aktiver reduzierter Bewegung — synchronisiert mit Diagnose und Shell-Leisten.</string>
+    <string name="settings_pause_live_telemetry_title">Live-Telemetrie pausieren</string>
     <string name="settings_privacy_lookat_section_title">LookAt-Datenschutz &amp; Fadenkreuze</string>
     <string name="settings_privacy_system_search_summary_off">Aus. Alle indizierten Landmarken, Freunde und Outfits werden aus der Android-Systemsuche gelöscht.</string>
     <string name="settings_privacy_system_search_summary_on">Gespeicherte Landmarken, Freunde und Outfits für die Android-Systemsuche indizieren. Chatnachrichten und Zugangsdaten werden nie indiziert.</string>

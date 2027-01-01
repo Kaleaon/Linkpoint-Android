@@ -100,6 +100,7 @@
     <string name="diagnostics_packet_loss_label">Perte de paquets</string>
     <string name="diagnostics_packet_loss_meter_cd">Perte de paquets : %1$s, cible %2$s%% ou moins</string>
     <string name="diagnostics_packet_loss_target">Cible : ≤ %1$s%%</string>
+    <string name="diagnostics_pause_telemetry">Mettre en pause la télémétrie</string>
     <string name="diagnostics_physics_fps_label">IPS physique</string>
     <string name="diagnostics_physics_panel_subtitle">Physique de région, scripts et capacité</string>
     <string name="diagnostics_physics_panel_title">Simulateur et moteur physique</string>
@@ -108,6 +109,7 @@
     <string name="diagnostics_prim_meter_cd">Utilisation des prims de la région : %1$s</string>
     <string name="diagnostics_region_prims_label">Prims de région</string>
     <string name="diagnostics_region_product_label">Produit de région</string>
+    <string name="diagnostics_resume_telemetry">Reprendre la télémétrie</string>
     <string name="diagnostics_script_frame_time_label">Temps des scripts</string>
     <string name="diagnostics_sim_fps_meter_cd">IPS du sim : %1$s sur %2$s</string>
     <string name="diagnostics_sim_fps_target">Cible : %1$s IPS</string>
@@ -126,6 +128,8 @@
     <string name="diagnostics_telemetry_stale_title">Télémétrie en pause</string>
     <string name="diagnostics_telemetry_subtitle_live">En direct · Mis à jour %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_no_sample">En attente de la télémétrie du simulateur</string>
+    <string name="diagnostics_telemetry_subtitle_paused">En pause · %1$s</string>
+    <string name="diagnostics_telemetry_subtitle_paused_reduced_motion">En pause · Mouvement réduit actif · %1$s</string>
     <string name="diagnostics_telemetry_subtitle_stale">Obsolète (dernier connu) · Mis à jour %1$s · %2$s</string>
     <string name="diagnostics_telemetry_subtitle_stale_unknown_age">Obsolète (dernier connu) · %1$s · %2$s</string>
     <string name="diagnostics_time_dilation_label">Dilatation temporelle</string>
@@ -1106,6 +1110,10 @@
     <string name="settings_panel_category_graphics_controls">Graphismes et contrôles</string>
     <string name="settings_panel_category_system_data">Système et données</string>
     <string name="settings_panel_state_minimized">Réduit</string>
+    <string name="settings_pause_live_telemetry_summary_off">Mises à jour en direct actives — activez pour mettre en pause le diagnostic et les barres de télémétrie.</string>
+    <string name="settings_pause_live_telemetry_summary_on">Synchronisé avec le diagnostic et les barres d\'interface.</string>
+    <string name="settings_pause_live_telemetry_summary_reduced_motion">En pause lorsque Réduire les animations est actif — synchronisé avec le diagnostic et les barres.</string>
+    <string name="settings_pause_live_telemetry_title">Mettre en pause la télémétrie en direct</string>
     <string name="settings_privacy_lookat_section_title">Confidentialité LookAt et réticules</string>
     <string name="settings_privacy_system_search_summary_off">Désactivé. Tous les repères, amis et tenues indexés sont effacés de la recherche Android.</string>
     <string name="settings_privacy_system_search_summary_on">Indexer les repères, amis et tenues enregistrés pour la recherche Android. Les messages et identifiants ne sont jamais indexés.</string>

@@ -107,6 +107,7 @@ fun settingsDisplayAccessibilitySubtitle(
     reduceMotionEnabled: Boolean,
     colorVisionMode: ColorVisionMode = ColorVisionMode.OFF,
     dyslexiaReadingModeEnabled: Boolean = false,
+    telemetryPaused: Boolean = false,
 ): String {
     val activeLabels = buildList {
         if (colorVisionMode != ColorVisionMode.OFF) add(colorVisionModeLabel(colorVisionMode))
@@ -115,6 +116,7 @@ fun settingsDisplayAccessibilitySubtitle(
         if (largeTypeEnabled) add(stringResource(FeatureSettingsR.string.settings_large_type_title))
         if (desktopFloatersEnabled) add(stringResource(FeatureSettingsR.string.settings_desktop_floaters_title))
         if (reduceMotionEnabled) add(viewerStringResource("settings_reduce_motion", "Reduce motion"))
+        if (telemetryPaused) add(stringResource(FeatureSettingsR.string.settings_pause_live_telemetry_title))
     }
     return if (activeLabels.isEmpty()) {
         stringResource(FeatureSettingsR.string.settings_display_accessibility_subtitle_default)

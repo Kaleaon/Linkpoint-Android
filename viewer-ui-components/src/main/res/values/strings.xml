@@ -2908,6 +2908,7 @@
     <string name="shell_cyberpunk_telemetry_status_sim_warn">Simulator warning</string>
     <string name="shell_cyberpunk_telemetry_status_sync">Connecting</string>
     <string name="shell_cyberpunk_telemetry_summary_cd">Frame rate: %1$s, Status: %2$s, Region: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_summary_paused_cd">Paused. Frame rate: %1$s, Status: %2$s, Region: %3$s</string>
     <string name="shell_cyberpunk_telemetry_unavailable">Unavailable</string>
     <string name="shell_desktop_nearby_chat_label">Nearby chat message</string>
     <string name="shell_desktop_say_button">SAY</string>
@@ -3388,6 +3389,11 @@
     <string name="technical_details_hide">Hide technical details</string>
     <string name="technical_details_missing_capability">Missing capability: %1$s</string>
     <string name="technical_details_show">Technical details</string>
+    <string name="telemetry_pause_live_cd">Pause live telemetry</string>
+    <string name="telemetry_paused_badge">PAUSED</string>
+    <string name="telemetry_resume_live_cd">Resume live telemetry</string>
+    <string name="telemetry_state_live">Live</string>
+    <string name="telemetry_state_paused">Paused</string>
     <string name="teleport_keypad_axis_x" translatable="false">X</string>
     <string name="teleport_keypad_axis_y" translatable="false">Y</string>
     <string name="teleport_keypad_axis_z" translatable="false">Z</string>

@@ -2903,6 +2903,7 @@
     <string name="shell_cyberpunk_telemetry_status_sim_warn">Simulatorwarnung</string>
     <string name="shell_cyberpunk_telemetry_status_sync">Verbindung wird hergestellt</string>
     <string name="shell_cyberpunk_telemetry_summary_cd">Bildrate: %1$s, Status: %2$s, Region: %3$s</string>
+    <string name="shell_cyberpunk_telemetry_summary_paused_cd">Pausiert. Bildrate: %1$s, Status: %2$s, Region: %3$s</string>
     <string name="shell_cyberpunk_telemetry_unavailable">Nicht verfügbar</string>
     <string name="shell_desktop_nearby_chat_label">Nachricht im Umgebungs-Chat</string>
     <string name="shell_desktop_say_button">SAGEN</string>
@@ -3375,6 +3376,11 @@
     <string name="technical_details_hide">Technische Details ausblenden</string>
     <string name="technical_details_missing_capability">Fehlende Fähigkeit: %1$s</string>
     <string name="technical_details_show">Technische Details</string>
+    <string name="telemetry_pause_live_cd">Live-Telemetrie pausieren</string>
+    <string name="telemetry_paused_badge">PAUSIERT</string>
+    <string name="telemetry_resume_live_cd">Live-Telemetrie fortsetzen</string>
+    <string name="telemetry_state_live">Aktiv</string>
+    <string name="telemetry_state_paused">Pausiert</string>
     <string name="teleport_keypad_backspace_cd">Rücktaste</string>
     <string name="teleport_keypad_bounds_error">Koordinate muss %1$d–%2$d sein</string>
     <string name="teleport_keypad_clear_cd">Koordinate löschen</string>
