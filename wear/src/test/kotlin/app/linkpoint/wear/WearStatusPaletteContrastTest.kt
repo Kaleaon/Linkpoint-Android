@@ -13,6 +13,7 @@ import kotlin.math.pow
 
 class WearStatusPaletteContrastTest {
     private val wcagAaMinContrast = 4.5
+    private val wcagUiComponentMinContrast = 3.0
 
     @Test
     fun `default palette resolves to dark Cobalt and distinguishes AWAY from BUSY`() {
@@ -65,16 +66,20 @@ class WearStatusPaletteContrastTest {
             )
 
             val foregrounds = listOf(
+                "Primary" to palette.primaryArgb,
+                "Secondary" to palette.secondaryArgb,
                 "Online" to palette.onlineArgb,
                 "Away" to palette.awayArgb,
                 "Busy" to palette.busyArgb,
                 "Offline" to palette.offlineArgb,
                 "Error" to palette.errorArgb,
+                "VoiceLive" to palette.voiceLiveArgb,
                 "Primary text" to palette.textPrimaryArgb,
                 "Secondary text" to palette.textSecondaryArgb,
             )
             val backgrounds = listOf(
                 "TitleCard surface" to palette.cardSurfaceArgb,
+                "Chip surface" to palette.chipSurfaceArgb,
                 "Tile background" to palette.tileBackgroundArgb,
             )
 
@@ -87,6 +92,15 @@ class WearStatusPaletteContrastTest {
                         ratio >= wcagAaMinContrast,
                     )
                 }
+            }
+
+            for ((bgName, bgArgb) in backgrounds) {
+                val outlineRatio = contrastRatio(palette.outlineArgb, bgArgb)
+                assertTrue(
+                    "[$rawKey -> ${palette.paletteKey}] Outline (#${palette.outlineArgb.toUInt().toString(16)}) " +
+                        "on $bgName (#${bgArgb.toUInt().toString(16)}) has contrast $outlineRatio, expected >= $wcagUiComponentMinContrast",
+                    outlineRatio >= wcagUiComponentMinContrast,
+                )
             }
 
             val interactivePairs = listOf(

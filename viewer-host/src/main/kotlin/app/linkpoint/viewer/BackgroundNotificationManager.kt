@@ -294,6 +294,8 @@ class BackgroundNotificationManager constructor(
         override fun isVipFriend(accountScope: String, senderId: UUID): Boolean = isVipFriend(senderId)
 
         override fun isGroupMuted(accountScope: String, groupId: UUID, nowMs: Long): Boolean = isGroupMuted(groupId)
+
+        override fun keywordMatcher(accountScope: String): KeywordAlertMatcher? = keywordMatcherProvider()
     },
     internal val paymentNoticesFlow: StateFlow<List<PaymentNotice>> = session.paymentNotices,
     internal val notifyLindenSales: StateFlow<Boolean> = MutableStateFlow(true),
@@ -352,6 +354,8 @@ class BackgroundNotificationManager constructor(
             override fun isVipFriend(accountScope: String, senderId: UUID): Boolean = isVipFriend(senderId)
 
             override fun isGroupMuted(accountScope: String, groupId: UUID, nowMs: Long): Boolean = isGroupMuted(groupId)
+
+            override fun keywordMatcher(accountScope: String): KeywordAlertMatcher? = keywordMatcherProvider()
         },
         notifyLindenSales: StateFlow<Boolean> = MutableStateFlow(true),
         lindenSalesMinThresholdProvider: () -> Int = { 0 },

@@ -190,6 +190,10 @@
     <string name="more_mcp_agent_subtitle">本地 AI 桥接, 权限和杀关</string>
     <string name="more_my_land_label">我的土地</string>
     <string name="more_my_land_subtitle">自有地块、配额与群组捐赠</string>
+    <string name="more_nav_chat_subtitle">本地聊天、私聊与群组会话</string>
+    <string name="more_nav_friends_subtitle">在线好友与附近居民</string>
+    <string name="more_nav_map_subtitle">世界地图、区域与传送</string>
+    <string name="more_nav_radar_subtitle">附近居民、距离与提醒</string>
     <string name="more_offline_grid_label">离线网格</string>
     <string name="more_offline_grid_subtitle">本地单区域沙盒主机</string>
     <string name="more_outfits_label">外观, 穿戴和外形</string>
@@ -220,7 +224,7 @@
     <string name="notif_channel_mcp_approvals_name">MCP 审批</string>
     <string name="notif_channel_scheduled_group_notices_desc">重新连接后即可发送的定时群组通知离线提醒</string>
     <string name="notif_channel_scheduled_group_notices_name">定时群组通知</string>
-    <string name="offline_build_advisory_li_note">仅供参考估算；联机后以模拟器 GetObjectCost 为准。</string>
+    <string name="offline_build_advisory_li_note">仅供参考估算；连接后以区域的实际土地影响值为准。</string>
     <string name="offline_build_advisory_li_summary">估算土地影响（参考）：~%1$d LI</string>
     <string name="offline_build_budget_button_active">预算：%1$d LI</string>
     <string name="offline_build_budget_preset_label">%1$s m²（%2$d LI）</string>
@@ -588,8 +592,8 @@
     <string name="report_abuse_location_label">区域与坐标</string>
     <string name="report_abuse_object_label">对象</string>
     <string name="report_abuse_offender_label">施虐者/ 拥有者</string>
-    <string name="report_abuse_screenshot_fallback_hint">这个区域不发布SendUser ReportWithScreenshot的广告;报告将不经截图通过UDP用户Report发送.</string>
-    <string name="report_abuse_screenshot_hint">截取当前 3D 视图并通过 SendUserReportWithScreenshot 上传。</string>
+    <string name="report_abuse_screenshot_fallback_hint">此区域不支持举报截图；您的举报仍会在不附带截图的情况下发送。</string>
+    <string name="report_abuse_screenshot_hint">截取当前 3D 视图并将其附加到您的举报中。</string>
     <string name="report_abuse_screenshot_label">附加视图端口截图</string>
     <string name="report_abuse_submit">提交报告</string>
     <string name="report_abuse_submitting">正在提交…</string>
@@ -954,10 +958,14 @@
     <string name="shell_more_block_manager_title">屏蔽与静音管理</string>
     <string name="shell_more_block_no_objects">未找到匹配的附近物体。请尝试在下方输入 UUID。</string>
     <string name="shell_more_block_no_residents">未找到匹配的居民。请尝试在下方输入名称或 UUID。</string>
+    <string name="shell_more_block_no_sounds">没有匹配的最近声音。请从物品栏选择或在下方手动输入 UUID。</string>
     <string name="shell_more_block_search_objects">搜索附近物体</string>
     <string name="shell_more_block_search_residents">搜索居民</string>
+    <string name="shell_more_block_search_sounds">搜索最近的声音</string>
     <string name="shell_more_block_sound_name_optional">声音标签（可选）</string>
+    <string name="shell_more_block_sound_selected">已选声音：%1$s</string>
     <string name="shell_more_block_sound_type">声音</string>
+    <string name="shell_more_block_sound_unnamed">世界声音</string>
     <string name="shell_more_block_sound_uuid_label">声音 UUID</string>
     <string name="shell_more_block_summary_counts">总计：%1$d · 居民：%2$d · 物体：%3$d · 声音：%4$d</string>
     <string name="shell_more_block_uuid_clip_label">已屏蔽 UUID</string>

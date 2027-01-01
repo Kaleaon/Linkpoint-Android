@@ -51,8 +51,45 @@ DEFAULT_RES_REL_PATH = Path("app/src/main/res")
 WEAR_ALLOWLIST_REL_PATH = Path("wear/src/test/resources/localization/english_passthrough_allowlist.txt")
 WEAR_RES_REL_PATH = Path("wear/src/main/res")
 DEFAULT_APP_TEST_REL_PATH = Path("app/src/test")
+MOBILE_FEATURE_RES_REL_PATHS: tuple[Path, ...] = (
+    Path("feature-social/src/main/res"),
+    Path("feature-build-studio/src/main/res"),
+    Path("feature-world-tools/src/main/res"),
+    Path("feature-settings/src/main/res"),
+    Path("feature-inventory/src/main/res"),
+    Path("viewer-ui-components/src/main/res"),
+)
 SHARED_LOCALE_CATALOG_HELPER_REL_PATH = (
     "app/src/test/kotlin/app/linkpoint/viewer/ImportBuildGuardrailModeTest.kt"
+)
+# Kept 1:1 with UiLocalizationCoverageTest.kt.
+PROTOCOL_JARGON_DENYLIST_RE = re.compile(
+    r"\b(?:"
+    r"SendUserReportWithScreenshot|GroupBanList|ModifyMaterialParams|ObjectMedia|"
+    r"ModifyRegion|UpdateMaterialAgentInventory|RetrieveNavMeshSrc|"
+    r"SimConsoleAsync|SimConsole|RenderMaterials|GetObjectCost|"
+    r"UDP|LLSD\s+XML|Schema\s+v1\s+JSON|AES-GCM\s+Keystore"
+    r")\b"
+)
+# Explicit key-based allowlist for intentional developer-diagnostic, network-proxy,
+# performance-overlay, and expanded technical-detail string resources.
+PROTOCOL_JARGON_KEY_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "diagnostics_network_panel_subtitle",
+        "diagnostics_udp_inbound_label",
+        "diagnostics_udp_outbound_label",
+        "settings_cellular_data_saver_breakdown_udp",
+        "settings_connection_max_bandwidth_summary",
+        "settings_proxy_error_other_http_requires_socks5",
+        "settings_proxy_socks5_enable_summary",
+        "settings_proxy_socks5_enable_title",
+        "settings_proxy_socks5_section",
+        "settings_proxy_status_socks5",
+        "settings_proxy_status_socks5_and_http",
+        "technical_details_missing_capability",
+        "world_perf_overlay_network_resend_rate",
+        "world_perf_overlay_network_udp",
+    }
 )
 ALLOWLIST_ENTRY_RE = re.compile(
     r"^(?:string:[A-Za-z0-9_]+|plurals:[A-Za-z0-9_]+(?:\[(?:zero|one|two|few|many|other)\])?)$"
@@ -720,6 +757,14 @@ def check_xml_localization(
                             detail=f'embeds literal plural suffix "(s)" (use <plurals>): "{text}"',
                         )
                     )
+                if translatable and not location_prefix.startswith("wear/"):
+                    violations.extend(
+                        find_protocol_jargon_violations(
+                            text,
+                            key=name,
+                            location=f"values/{file_name}:string:{name}",
+                        )
+                    )
                 ignored_checks = [
                     part.strip()
                     for part in child.attrib.get(TOOLS_IGNORE_ATTR, "").split(",")
@@ -767,6 +812,14 @@ def check_xml_localization(
                                 category="unnumbered_placeholder",
                                 location=f"values/{file_name}:plurals:{name}[{quantity}]",
                                 detail=f'unnumbered format specifier in "{item_text}"',
+                            )
+                        )
+                    if translatable and not location_prefix.startswith("wear/"):
+                        violations.extend(
+                            find_protocol_jargon_violations(
+                                item_text,
+                                key=name,
+                                location=f"values/{file_name}:plurals:{name}[{quantity}]",
                             )
                         )
                 if "one" not in quantities:
@@ -904,6 +957,14 @@ def check_xml_localization(
                     base_entry = base_strings.get(name)
                     if base_entry is None or not base_entry.translatable:
                         continue
+                    if not location_prefix.startswith("wear/"):
+                        violations.extend(
+                            find_protocol_jargon_violations(
+                                text,
+                                key=name,
+                                location=f"{locale_dir_name}/{file_name}:string:{name}",
+                            )
+                        )
                     if not text.strip():
                         violations.append(
                             LocalizationViolation(
@@ -1179,6 +1240,92 @@ def check_xml_localization(
     ]
 
 
+def find_protocol_jargon_violations(
+    text: str,
+    *,
+    key: str,
+    location: str,
+) -> list[LocalizationViolation]:
+    """Flag raw Second Life capability identifiers and wire/transport jargon in non-diagnostic UI copy."""
+    if key in PROTOCOL_JARGON_KEY_ALLOWLIST:
+        return []
+    matches = sorted({m.group(0) for m in PROTOCOL_JARGON_DENYLIST_RE.finditer(text)})
+    if not matches:
+        return []
+    tokens = ", ".join(matches)
+    return [
+        LocalizationViolation(
+            category="protocol_jargon",
+            location=location,
+            detail=(
+                f'exposes raw protocol/capability jargon ({tokens}) in non-diagnostic copy: "{text}"'
+            ),
+        )
+    ]
+
+
+def check_protocol_jargon_in_res_dir(
+    *,
+    res_dir: Path,
+    location_prefix: str = "",
+) -> list[LocalizationViolation]:
+    """Scan values/ and Tier-1 values-* string catalogs in res_dir for unallowlisted protocol jargon."""
+    if not res_dir.is_dir():
+        return []
+    values_dir = res_dir / "values"
+    if not values_dir.is_dir():
+        return []
+    xml_files = discover_base_string_catalogs(values_dir)
+    if not xml_files:
+        return []
+    violations: list[LocalizationViolation] = []
+    locale_dirs = ["values", *sorted(TIER1_LOCALES.keys())]
+    for locale_dir_name in locale_dirs:
+        locale_dir = res_dir / locale_dir_name
+        if not locale_dir.is_dir():
+            continue
+        for file_name in xml_files:
+            xml_file = locale_dir / file_name
+            if not xml_file.is_file():
+                continue
+            try:
+                root = ET.parse(xml_file).getroot()
+            except ET.ParseError:
+                continue
+            for child in root:
+                name = child.attrib.get("name", "")
+                if not name:
+                    continue
+                if child.tag == "string":
+                    if child.attrib.get("translatable") == "false":
+                        continue
+                    text = _element_text(child)
+                    violations.extend(
+                        find_protocol_jargon_violations(
+                            text,
+                            key=name,
+                            location=f"{location_prefix}{locale_dir_name}/{file_name}:string:{name}",
+                        )
+                    )
+                elif child.tag == "plurals":
+                    if child.attrib.get("translatable") == "false":
+                        continue
+                    for item in child.findall("item"):
+                        quantity = item.attrib.get("quantity", "")
+                        item_text = _element_text(item)
+                        violations.extend(
+                            find_protocol_jargon_violations(
+                                item_text,
+                                key=name,
+                                location=(
+                                    f"{location_prefix}{locale_dir_name}/{file_name}:"
+                                    f"plurals:{name}[{quantity}]"
+                                ),
+                            )
+                        )
+    return violations
+
+
 def _find_matching_paren(source: str, open_args_start: int) -> int | None:
     """Return index of the closing ')' matching the '(' just before open_args_start."""
     depth = 1
@@ -1355,6 +1502,16 @@ def main(argv: list[str] | None = None) -> int:
             validated_modules.append(
                 (":wear", len(discover_base_string_catalogs(wear_res_dir / "values")))
             )
+
+        for feature_res_rel in MOBILE_FEATURE_RES_REL_PATHS:
+            feature_res_dir = repo_root / feature_res_rel
+            if feature_res_dir.is_dir():
+                violations.extend(
+                    check_protocol_jargon_in_res_dir(
+                        res_dir=feature_res_dir,
+                        location_prefix=f"{feature_res_rel.as_posix()}/",
+                    )
+                )
 
     if args.app_test_dir is not None:
         violations.extend(

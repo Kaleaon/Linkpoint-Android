@@ -631,6 +631,12 @@ class MaterialYouDynamicColorTest {
                 assertContrast("$label onInfo/info", extra.onInfo, extra.info, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$label onOverlayScrim/overlayScrim", extra.onOverlayScrim, extra.overlayScrim, ColorContrast.WCAG_AA_TEXT)
                 assertContrast("$label mutedTabOnBackground/bg", extra.mutedTabOnBackground, scheme.background, ColorContrast.WCAG_AA_TEXT)
+                assertContrast(
+                    "$label mutedTabOnBackground/surfaceContainerLow",
+                    extra.mutedTabOnBackground,
+                    scheme.surfaceContainerLow,
+                    ColorContrast.WCAG_AA_TEXT,
+                )
                 assertContrast("$label mutedOnSurface/surface", extra.mutedOnSurface, scheme.surface, ColorContrast.WCAG_AA_TEXT)
 
                 // Chrome & badge contrast >= 3.15 / 3.0
@@ -783,7 +789,13 @@ class MaterialYouDynamicColorTest {
                     "$label mutedTabOnBackground/bg",
                     extra.mutedTabOnBackground,
                     scheme.background,
-                    ColorContrast.WCAG_AA_TEXT,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
+                )
+                assertContrast(
+                    "$label mutedTabOnBackground/surfaceContainerLow",
+                    extra.mutedTabOnBackground,
+                    scheme.surfaceContainerLow,
+                    ColorContrast.WCAG_HIGH_CONTRAST_TEXT,
                 )
                 assertContrast(
                     "$label mutedOnSurface/surface",
@@ -1708,6 +1720,56 @@ class MaterialYouDynamicColorTest {
                 "Blue primary (isLight=$isLight) should harmonize green cooler than amber primary",
                 ColorContrast.toHsl(towardBlue).h > ColorContrast.toHsl(towardAmber).h,
             )
+        }
+    }
+
+    @Test
+    fun dynamicColorSchemesBadgeMeetsContrastFloorAcrossExtendedSurfaces() {
+        val voidLayout = LayoutPacks.ALL.first { it.useVoidBackground }
+        val nonVoidLayout = LayoutPacks.M3_EXPRESSIVE
+
+        for (testCase in syntheticCases) {
+            for (layout in listOf(nonVoidLayout, voidLayout)) {
+                for (highContrast in listOf(false, true)) {
+                    val scheme = buildLinkpointColorScheme(
+                        dynamicScheme = testCase.scheme,
+                        isLight = testCase.isLight,
+                        layout = layout,
+                        highContrast = highContrast,
+                    )
+                    val extra = buildLinkpointExtraColors(
+                        dynamicScheme = testCase.scheme,
+                        isLight = testCase.isLight,
+                        layout = layout,
+                        scheme = scheme,
+                        highContrast = highContrast,
+                    )
+                    val textFloor = ColorContrast.textFloor(highContrast)
+                    val badgeFloor = if (highContrast) textFloor else ColorContrast.chromeFloor(false)
+                    val label = "${testCase.name} × ${layout.key} (highContrast=$highContrast)"
+
+                    val extendedSurfaces = listOf(
+                        "background" to scheme.background,
+                        "surface" to scheme.surface,
+                        "surfaceContainerLow" to scheme.surfaceContainerLow,
+                        "surfaceContainer" to scheme.surfaceContainer,
+                        "surfaceContainerHigh" to scheme.surfaceContainerHigh,
+                        "surfaceContainerHighest" to scheme.surfaceContainerHighest,
+                        "surfaceDim" to scheme.surfaceDim,
+                        "surfaceBright" to scheme.surfaceBright,
+                        "surfaceVariant" to scheme.surfaceVariant,
+                    )
+                    for ((surfaceName, surfaceColor) in extendedSurfaces) {
+                        assertContrast(
+                            "$label badge/$surfaceName",
+                            extra.badge,
+                            surfaceColor,
+                            badgeFloor,
+                        )
+                    }
+                    assertContrast("$label onBadge/badge", extra.onBadge, extra.badge, textFloor)
+                }
+            }
         }
     }
 

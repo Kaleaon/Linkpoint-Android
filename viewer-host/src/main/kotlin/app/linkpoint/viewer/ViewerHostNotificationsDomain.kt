@@ -198,7 +198,6 @@ interface ViewerHostNotificationsDomain {
     fun setKeywordAlertsWatchLocal(watch: Boolean)
     fun setKeywordAlertsWatchPrivateIm(watch: Boolean)
     fun setKeywordAlertsWatchGroup(watch: Boolean)
-    fun nextToneRequestSeq(channelKey: String): Long
     fun isLatestToneRequest(channelKey: String, seq: Long): Boolean
     fun advanceAllToneRequestSeqs()
     fun <T> withToneRotationLock(block: () -> T): T
@@ -1361,6 +1360,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsEnabledForAccount(activeAccountKey(), enabled)
             keywordAlertConfig.update { it.copy(enabled = enabled) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1368,6 +1368,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsListForAccount(activeAccountKey(), rawKeywords)
             keywordAlertConfig.update { it.copy(rawKeywords = rawKeywords) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1375,6 +1376,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsNegativeListForAccount(activeAccountKey(), rawKeywords)
             keywordAlertConfig.update { it.copy(rawNegativeKeywords = rawKeywords) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1382,6 +1384,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsIncludeAvatarNameForAccount(activeAccountKey(), include)
             keywordAlertConfig.update { it.copy(includeAvatarName = include) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1389,6 +1392,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsWholeWordsForAccount(activeAccountKey(), wholeWords)
             keywordAlertConfig.update { it.copy(wholeWordsOnly = wholeWords) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1396,6 +1400,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsWatchLocalForAccount(activeAccountKey(), watch)
             keywordAlertConfig.update { it.copy(watchLocalChat = watch) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1403,6 +1408,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsWatchPrivateImForAccount(activeAccountKey(), watch)
             keywordAlertConfig.update { it.copy(watchPrivateIm = watch) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1410,11 +1416,8 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsWatchGroupForAccount(activeAccountKey(), watch)
             keywordAlertConfig.update { it.copy(watchGroupChat = watch) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
-    }
-
-    override fun nextToneRequestSeq(channelKey: String): Long = with(host) {
-        toneRequestCoordinator.nextToneRequestSeq(channelKey)
     }
 
     override fun isLatestToneRequest(channelKey: String, seq: Long): Boolean = with(host) {

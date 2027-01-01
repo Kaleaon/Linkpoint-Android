@@ -67,10 +67,12 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
@@ -9999,6 +10001,8 @@ class DesktopChromeComposeRobolectricTest {
                 else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false, unreadCount = 0)
             }
         }
+        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val titleById = floaters.associate { it.id to appContext.getString(it.titleRes) }
 
         composeRule.setContent {
             LinkpointTheme(
@@ -10019,14 +10023,59 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val chatPill = composeRule.onNodeWithTag("desktop_floater_pill_chat_active")
+        val chatConfig = chatPill.fetchSemanticsNode().config
+        assertEquals(Role.Button, chatConfig.getOrNull(SemanticsProperties.Role))
+        assertEquals(true, chatConfig.getOrNull(SemanticsProperties.Selected))
+        assertEquals("Active window, 5 unread", chatConfig.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(listOf(titleById.getValue("chat")), chatConfig.getOrNull(SemanticsProperties.Text)?.map { it.text })
+
+        val friendsPill = composeRule.onNodeWithTag("desktop_floater_pill_friends_minimized")
+        val friendsConfig = friendsPill.fetchSemanticsNode().config
+        assertEquals(Role.Button, friendsConfig.getOrNull(SemanticsProperties.Role))
+        assertEquals(false, friendsConfig.getOrNull(SemanticsProperties.Selected))
+        assertEquals("Minimized, 120 unread", friendsConfig.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(listOf(titleById.getValue("friends")), friendsConfig.getOrNull(SemanticsProperties.Text)?.map { it.text })
+
+        val groupsPill = composeRule.onNodeWithTag("desktop_floater_pill_groups_unfocused")
+        val groupsConfig = groupsPill.fetchSemanticsNode().config
+        assertEquals(Role.Button, groupsConfig.getOrNull(SemanticsProperties.Role))
+        assertEquals(false, groupsConfig.getOrNull(SemanticsProperties.Selected))
+        assertEquals("Open", groupsConfig.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(listOf(titleById.getValue("groups")), groupsConfig.getOrNull(SemanticsProperties.Text)?.map { it.text })
+
+        val noticesPill = composeRule.onNodeWithTag("desktop_floater_pill_notices_unfocused")
+        val noticesConfig = noticesPill.fetchSemanticsNode().config
+        assertEquals(Role.Button, noticesConfig.getOrNull(SemanticsProperties.Role))
+        assertEquals(false, noticesConfig.getOrNull(SemanticsProperties.Selected))
+        assertEquals("Open", noticesConfig.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(listOf(titleById.getValue("notices")), noticesConfig.getOrNull(SemanticsProperties.Text)?.map { it.text })
+
+        // Badges must not form stray non-clickable TalkBack focus stops in the merged tree.
+        composeRule.onNodeWithTag("desktop_floater_pill_badge_chat").assertDoesNotExist()
+        composeRule.onNodeWithTag("desktop_floater_pill_badge_friends").assertDoesNotExist()
+
+        // Visual badges and formatted count text remain rendered in the unmerged tree.
         val _ = composeRule
             .onNodeWithTag("desktop_floater_pill_badge_chat", useUnmergedTree = true)
             .assertIsDisplayed()
-            .assertTextContains("5")
+        val _ = composeRule
+            .onNode(
+                hasText("5") and hasAnyAncestor(hasTestTag("desktop_floater_pill_badge_chat")),
+                useUnmergedTree = true,
+            )
+            .assertIsDisplayed()
+        val _ = friendsPill.performScrollTo()
+        composeRule.waitForIdle()
         val _ = composeRule
             .onNodeWithTag("desktop_floater_pill_badge_friends", useUnmergedTree = true)
             .assertIsDisplayed()
-            .assertTextContains("99+")
+        val _ = composeRule
+            .onNode(
+                hasText("99+") and hasAnyAncestor(hasTestTag("desktop_floater_pill_badge_friends")),
+                useUnmergedTree = true,
+            )
+            .assertIsDisplayed()
         composeRule
             .onNodeWithTag("desktop_floater_pill_badge_groups", useUnmergedTree = true)
             .assertDoesNotExist()
@@ -10044,6 +10093,8 @@ class DesktopChromeComposeRobolectricTest {
                 else -> floater.copy(isOpen = false, isMinimized = false, isFocused = false, unreadCount = 0)
             }
         }
+        val appContext = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val chatTitle = appContext.getString(floaters.first { it.id == "chat" }.titleRes)
 
         composeRule.setContent {
             LinkpointTheme(
@@ -10064,13 +10115,27 @@ class DesktopChromeComposeRobolectricTest {
         }
         composeRule.waitForIdle()
 
+        val chatPill = composeRule.onNodeWithTag("desktop_floater_pill_chat_active")
+        val chatConfig = chatPill.fetchSemanticsNode().config
+        assertEquals(Role.Button, chatConfig.getOrNull(SemanticsProperties.Role))
+        assertEquals(true, chatConfig.getOrNull(SemanticsProperties.Selected))
+        assertEquals("Active window, 4 unread", chatConfig.getOrNull(SemanticsProperties.StateDescription))
+        assertEquals(listOf(chatTitle), chatConfig.getOrNull(SemanticsProperties.Text)?.map { it.text })
+
+        composeRule.onNodeWithTag("desktop_floater_pill_badge_chat").assertDoesNotExist()
+
         val _ = composeRule
             .onNodeWithTag("desktop_floater_pill_stargate_lock_chat", useUnmergedTree = true)
             .assertIsDisplayed()
         val _ = composeRule
             .onNodeWithTag("desktop_floater_pill_badge_chat", useUnmergedTree = true)
             .assertIsDisplayed()
-            .assertTextContains("4")
+        val _ = composeRule
+            .onNode(
+                hasText("4") and hasAnyAncestor(hasTestTag("desktop_floater_pill_badge_chat")),
+                useUnmergedTree = true,
+            )
+            .assertIsDisplayed()
     }
 
     @Test

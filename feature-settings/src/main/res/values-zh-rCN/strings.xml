@@ -343,7 +343,7 @@
     <string name="settings_auto_replace_entries_in_list">%1$s 中的条目</string>
     <string name="settings_auto_replace_export_failed">无法导出列表：%1$s</string>
     <string name="settings_auto_replace_export_list">导出列表</string>
-    <string name="settings_auto_replace_export_success">已将自动替换列表导出为 LLSD XML。</string>
+    <string name="settings_auto_replace_export_success">已将自动替换列表导出为兼容的 XML 文件。</string>
     <string name="settings_auto_replace_import_list">导入列表</string>
     <string name="settings_auto_replace_import_read_error">无法读取文件：%1$s</string>
     <string name="settings_auto_replace_import_too_large">所选文件过大，无法导入。</string>
@@ -467,7 +467,7 @@
     <string name="settings_cache_settings_purge_older_assets_now">现在就清理旧资产</string>
     <string name="settings_cache_settings_remove_passwords">删除密码</string>
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">从此设备中删除所有已保存的加密密码。 下次签名时, 您需要重新输入密码 。</string>
-    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">已保存的登录密码( AES-GCM keystore)</string>
+    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">已保存的登录密码（设备端加密）</string>
     <string name="settings_cache_settings_store_caches_in_app_private">将缓存存储在应用私有外部存储中</string>
     <string name="settings_cache_shared_appsearch_index_label">旧版搜索索引</string>
     <string name="settings_cache_shared_bug_reports_label">诊断错误报告</string>
@@ -662,6 +662,7 @@
     <string name="settings_controller_action_short_jump_fly_up">跳跃 / 上升</string>
     <string name="settings_controller_action_short_move_backward">后退</string>
     <string name="settings_controller_action_short_move_forward">前进</string>
+    <string name="settings_controller_action_short_open_action_wheel">轮盘</string>
     <string name="settings_controller_action_short_open_quick_menu">快捷菜单</string>
     <string name="settings_controller_action_short_orbit_down">环绕下</string>
     <string name="settings_controller_action_short_orbit_left">环绕左</string>
@@ -714,6 +715,22 @@
     <string name="settings_controller_stick_deflection_left">向左 %1$d%%</string>
     <string name="settings_controller_stick_deflection_right">向右 %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">向上 %1$d%%</string>
+    <string name="settings_controls_action_wheel_mode_label">触发方式</string>
+    <string name="settings_controls_action_wheel_move_next_cd">将%1$s向后移</string>
+    <string name="settings_controls_action_wheel_move_prev_cd">将%1$s向前移</string>
+    <string name="settings_controls_action_wheel_reset_slots">重置槽位</string>
+    <string name="settings_controls_action_wheel_slot_audio_mute">音频静音</string>
+    <string name="settings_controls_action_wheel_slot_camera_presets">镜头预设</string>
+    <string name="settings_controls_action_wheel_slot_gestures">手势</string>
+    <string name="settings_controls_action_wheel_slot_landmarks">地标</string>
+    <string name="settings_controls_action_wheel_slot_outfits">穿搭</string>
+    <string name="settings_controls_action_wheel_slot_quick_tools">快捷工具</string>
+    <string name="settings_controls_action_wheel_slot_sit_stand">坐下 / 站起</string>
+    <string name="settings_controls_action_wheel_slot_voice">语音</string>
+    <string name="settings_controls_action_wheel_slots_label">轮盘槽位</string>
+    <string name="settings_controls_action_wheel_slots_summary">调整轮盘上 8 个分类的排列顺序。</string>
+    <string name="settings_controls_action_wheel_subtitle">用于手势、穿搭、镜头预设、地标、工具、语音、坐下/站起和静音的 8 格快捷轮盘。</string>
+    <string name="settings_controls_action_wheel_title">手柄动作轮盘</string>
     <string name="settings_controls_camera_look_sensitivity">镜头视角灵敏度</string>
     <string name="settings_controls_clear_pad_undo">清除所有游戏纸绑定</string>
     <string name="settings_controls_hardware_input_connected">已连接：%1$s</string>
@@ -1249,7 +1266,7 @@
     <string name="shell_bug_report_auto_reporting_title">自动错误报告</string>
     <string name="shell_bug_report_auto_save_summary">捕获崩溃或错误时，自动将脱敏的 Markdown 副本保存到 Downloads/Linkpoint（Android 10+）。</string>
     <string name="shell_bug_report_auto_save_title">自动将报告保存到下载目录</string>
-    <string name="shell_bug_report_auto_upload_summary">在启动时、捕获后、登录时以及恢复网络连接时，在后台自动发送脱敏的 Schema v1 JSON 报告。</string>
+    <string name="shell_bug_report_auto_upload_summary">在启动时、捕获后、登录时以及恢复网络连接时，自动在后台上传脱敏后的崩溃报告。</string>
     <string name="shell_bug_report_auto_upload_title">自动上传至日志 / 报告端点</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">臭虫收集器 HTTPS 端点</string>
     <string name="shell_bug_report_capabilities">能力(%1$s):%2$s</string>

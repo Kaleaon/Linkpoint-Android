@@ -39,6 +39,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
@@ -132,6 +133,12 @@ class InventoryHeaderAndFilterSheetUiTest {
     private fun setSessionInventory(session: ViewerSession, state: InventoryState) {
         val field = ViewerSession::class.java.getDeclaredField("_inventory").apply { isAccessible = true }
         (field.get(session) as MutableStateFlow<InventoryState>).value = state
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun setSessionState(session: ViewerSession, state: ConnectionState) {
+        val field = ViewerSession::class.java.getDeclaredField("_state").apply { isAccessible = true }
+        (field.get(session) as MutableStateFlow<ConnectionState>).value = state
     }
 
     @Test
@@ -431,41 +438,47 @@ class InventoryHeaderAndFilterSheetUiTest {
     fun directToolbarNewFolderOpensDialogDirectlyAndHidesInReadOnlyContexts() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         val host = app.host
+        val previousState = host.session.state.value
+        setSessionState(host.session, ConnectionState.CONNECTED)
         host.prefs.inventoryLayoutMode = InventoryLayoutMode.LIST.prefValue
         setSessionInventory(host.session, sampleState())
         host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "all")
 
-        composeRule.setContent {
-            LinkpointTheme(palette = Palettes.ALL.first()) {
-                InventoryScreen(host = host)
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    InventoryScreen(host = host)
+                }
             }
+            composeRule.waitForIdle()
+
+            // Tap direct New Folder toolbar button -> opens New Folder dialog directly without create sheet.
+            composeRule.onNodeWithTag("inventory_toolbar_new_folder")
+                .assertIsDisplayed()
+                .assertWidthIsAtLeast(48.dp)
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("inventory_create_menu_sheet").assertDoesNotExist()
+            composeRule.onNodeWithText("New Folder").assertIsDisplayed()
+            composeRule.onNodeWithText("Cancel").performClick()
+            composeRule.waitForIdle()
+
+            // Navigate to Trash -> direct New Folder button is hidden.
+            composeRule.onNodeWithText("Trash").performClick()
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_toolbar_new_folder").assertDoesNotExist()
+
+            // Switch to Library -> direct New Folder button is hidden.
+            composeRule.runOnIdle {
+                host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "library")
+            }
+            composeRule.waitForIdle()
+            composeRule.onNodeWithTag("inventory_toolbar_new_folder").assertDoesNotExist()
+        } finally {
+            setSessionState(host.session, previousState)
         }
-        composeRule.waitForIdle()
-
-        // Tap direct New Folder toolbar button -> opens New Folder dialog directly without create sheet.
-        composeRule.onNodeWithTag("inventory_toolbar_new_folder")
-            .assertIsDisplayed()
-            .assertWidthIsAtLeast(48.dp)
-            .assertHeightIsAtLeast(48.dp)
-            .performClick()
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithTag("inventory_create_menu_sheet").assertDoesNotExist()
-        composeRule.onNodeWithText("New Folder").assertIsDisplayed()
-        composeRule.onNodeWithText("Cancel").performClick()
-        composeRule.waitForIdle()
-
-        // Navigate to Trash -> direct New Folder button is hidden.
-        composeRule.onNodeWithText("Trash").performClick()
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("inventory_toolbar_new_folder").assertDoesNotExist()
-
-        // Switch to Library -> direct New Folder button is hidden.
-        composeRule.runOnIdle {
-            host.subViews.select(ScreenSubViewRegistry.SCREEN_INVENTORY, "library")
-        }
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag("inventory_toolbar_new_folder").assertDoesNotExist()
     }
 
     @Test

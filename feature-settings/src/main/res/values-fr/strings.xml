@@ -343,7 +343,7 @@
     <string name="settings_auto_replace_entries_in_list">Entrées dans %1$s</string>
     <string name="settings_auto_replace_export_failed">Impossible d\'exporter les listes : %1$s</string>
     <string name="settings_auto_replace_export_list">Exporter la liste</string>
-    <string name="settings_auto_replace_export_success">Listes de remplacement automatique exportées en LLSD XML.</string>
+    <string name="settings_auto_replace_export_success">Listes de remplacement automatique exportées vers un fichier XML compatible.</string>
     <string name="settings_auto_replace_import_list">Importer une liste</string>
     <string name="settings_auto_replace_import_read_error">Impossible de lire le fichier : %1$s</string>
     <string name="settings_auto_replace_import_too_large">Le fichier sélectionné est trop volumineux pour être importé.</string>
@@ -467,7 +467,7 @@
     <string name="settings_cache_settings_purge_older_assets_now">Purger des biens plus anciens maintenant</string>
     <string name="settings_cache_settings_remove_passwords">Supprimer les mots de passe</string>
     <string name="settings_cache_settings_removes_all_saved_encrypted_passwords">Supprime tous les mots de passe cryptés enregistrés de cet appareil. Vous devrez réentrer votre mot de passe la prochaine fois que vous vous connectez.</string>
-    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Mots de passe enregistrés (AES-GCM Keystore)</string>
+    <string name="settings_cache_settings_saved_login_passwords_aes_gcm">Mots de passe enregistrés (chiffrés sur l\'appareil)</string>
     <string name="settings_cache_settings_store_caches_in_app_private">Magasiner les caches dans l\'App-Private External Storage</string>
     <string name="settings_cache_shared_appsearch_index_label">Index de recherche hérité</string>
     <string name="settings_cache_shared_bug_reports_label">Rapports de diagnostic de bogues</string>
@@ -662,6 +662,7 @@
     <string name="settings_controller_action_short_jump_fly_up">Sauter / Monter</string>
     <string name="settings_controller_action_short_move_backward">Reculer</string>
     <string name="settings_controller_action_short_move_forward">Avancer</string>
+    <string name="settings_controller_action_short_open_action_wheel">Roue</string>
     <string name="settings_controller_action_short_open_quick_menu">Menu rapide</string>
     <string name="settings_controller_action_short_orbit_down">Orbite bas</string>
     <string name="settings_controller_action_short_orbit_left">Orbite gauche</string>
@@ -714,6 +715,22 @@
     <string name="settings_controller_stick_deflection_left">gauche %1$d%%</string>
     <string name="settings_controller_stick_deflection_right">droite %1$d%%</string>
     <string name="settings_controller_stick_deflection_up">haut %1$d%%</string>
+    <string name="settings_controls_action_wheel_mode_label">Mode d\'activation</string>
+    <string name="settings_controls_action_wheel_move_next_cd">Déplacer %1$s après</string>
+    <string name="settings_controls_action_wheel_move_prev_cd">Déplacer %1$s avant</string>
+    <string name="settings_controls_action_wheel_reset_slots">Réinitialiser</string>
+    <string name="settings_controls_action_wheel_slot_audio_mute">Coupure du son</string>
+    <string name="settings_controls_action_wheel_slot_camera_presets">Préréglages caméra</string>
+    <string name="settings_controls_action_wheel_slot_gestures">Gestes</string>
+    <string name="settings_controls_action_wheel_slot_landmarks">Repères</string>
+    <string name="settings_controls_action_wheel_slot_outfits">Tenues</string>
+    <string name="settings_controls_action_wheel_slot_quick_tools">Outils rapides</string>
+    <string name="settings_controls_action_wheel_slot_sit_stand">Asseoir / Lever</string>
+    <string name="settings_controls_action_wheel_slot_voice">Voix</string>
+    <string name="settings_controls_action_wheel_slots_label">Emplacements de la roue</string>
+    <string name="settings_controls_action_wheel_slots_summary">Réorganisez les 8 catégories autour de la roue.</string>
+    <string name="settings_controls_action_wheel_subtitle">Menu radial rapide à 8 sections pour gestes, tenues, caméras, repères, outils, voix, s\'asseoir et couper le son.</string>
+    <string name="settings_controls_action_wheel_title">Roue d\'actions manette</string>
     <string name="settings_controls_camera_look_sensitivity">Sensibilité de rotation de caméra</string>
     <string name="settings_controls_clear_pad_undo">Effacé toutes les fixations du gamepad</string>
     <string name="settings_controls_hardware_input_connected">Connecté : %1$s</string>
@@ -1249,7 +1266,7 @@
     <string name="shell_bug_report_auto_reporting_title">Signalement automatique des bugs</string>
     <string name="shell_bug_report_auto_save_summary">Enregistre automatiquement des copies Markdown nettoyées dans Downloads/Linkpoint lors de la capture de plantages ou d’erreurs (Android 10+).</string>
     <string name="shell_bug_report_auto_save_title">Enregistrer automatiquement les rapports dans Téléchargements</string>
-    <string name="shell_bug_report_auto_upload_summary">Envoie automatiquement des rapports JSON Schema v1 nettoyés en arrière-plan au lancement, après capture, à la connexion et au retour du réseau.</string>
+    <string name="shell_bug_report_auto_upload_summary">Envoie automatiquement des rapports de plantage nettoyés en arrière-plan au lancement, après capture, à la connexion et au retour du réseau.</string>
     <string name="shell_bug_report_auto_upload_title">Envoi automatique vers le serveur de journaux / rapports</string>
     <string name="shell_bug_report_bug_collector_https_endpoint">Point de terminaison HTTPS du collecteur de bugs</string>
     <string name="shell_bug_report_capabilities">Capacités (%1$s): %2$s</string>

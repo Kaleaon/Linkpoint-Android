@@ -24,6 +24,8 @@ data class InputConfig(
     val leftStickMode: LeftStickMode = LeftStickMode.SL_STRAFE,
     val automaticFly: Boolean = true,
     val tapTapHoldRun: Boolean = true,
+    val actionWheelMode: ActionWheelActivationMode = ActionWheelActivationMode.HOLD,
+    val actionWheelSlots: List<ActionWheelCategory> = ActionWheelCategory.DEFAULT_SLOTS,
 ) {
     /** Find any OTHER action already bound to [chord]. */
     fun findKeyConflict(action: WorldAction, chord: KeyChord): WorldAction? = keyBindings.entries.firstOrNull { (act, chords) -> act != action && chords.any { it == chord } }?.key
@@ -101,6 +103,21 @@ data class InputConfig(
         leftStickMode = preset.leftStickMode,
     )
 
+    /** Return updated config with normalized 8-slot Action Wheel ordering. */
+    fun withActionWheelSlots(slots: List<ActionWheelCategory>): InputConfig = copy(
+        actionWheelSlots = ActionWheelCategory.normalizeSlots(slots),
+    )
+
+    /** Swap two slots on the 8-slice Action Wheel. */
+    fun swapActionWheelSlots(fromIndex: Int, toIndex: Int): InputConfig {
+        val current = ActionWheelCategory.normalizeSlots(actionWheelSlots).toMutableList()
+        if (fromIndex !in current.indices || toIndex !in current.indices || fromIndex == toIndex) return this
+        val tmp = current[fromIndex]
+        current[fromIndex] = current[toIndex]
+        current[toIndex] = tmp
+        return copy(actionWheelSlots = current)
+    }
+
     fun serialize(): String = buildString {
         appendLine("v=$CURRENT_CONFIG_VERSION")
         appendLine("deadzone=$stickDeadzone")
@@ -113,6 +130,8 @@ data class InputConfig(
         appendLine("leftStickMode=${leftStickMode.name}")
         appendLine("automaticFly=$automaticFly")
         appendLine("tapTapHoldRun=$tapTapHoldRun")
+        appendLine("actionWheelMode=${actionWheelMode.name}")
+        appendLine("actionWheelSlots=${ActionWheelCategory.normalizeSlots(actionWheelSlots).joinToString(",") { it.name }}")
         for (a in WorldAction.entries) {
             val chords = keyBindings[a].orEmpty().joinToString(",") { it.serialize() }
             appendLine("k.${a.name}=$chords")
@@ -122,7 +141,7 @@ data class InputConfig(
     }
 
     companion object {
-        const val CURRENT_CONFIG_VERSION: Int = 4
+        const val CURRENT_CONFIG_VERSION: Int = 5
 
         private val LEGACY_V2_SIT_OR_STAND_KEYS: List<KeyChord> = listOf(
             KeyChord(KeyEvent.KEYCODE_S, shift = true, ctrl = true),
@@ -176,6 +195,7 @@ data class InputConfig(
             WorldAction.FOCUS_CHAT to listOf(KeyChord(KeyEvent.KEYCODE_ENTER)),
             WorldAction.TOGGLE_ZEN_HUD to listOf(KeyChord(KeyEvent.KEYCODE_H, ctrl = true, alt = true)),
             WorldAction.OPEN_QUICK_MENU to emptyList(),
+            WorldAction.OPEN_ACTION_WHEEL to emptyList(),
             WorldAction.TOGGLE_MASTER_MUTE to listOf(KeyChord(KeyEvent.KEYCODE_M, alt = true)),
         )
 
@@ -197,6 +217,9 @@ data class InputConfig(
             var leftStick = DEFAULT.leftStickMode
             var automaticFly = DEFAULT.automaticFly
             var tapTapHoldRun = DEFAULT.tapTapHoldRun
+            var actionWheelMode = DEFAULT.actionWheelMode
+            var actionWheelSlots = DEFAULT.actionWheelSlots
+            var sawOpenActionWheelGamepad = false
             val keys = DEFAULT_SL_KEYS.toMutableMap()
             val pads = DEFAULT_GAMEPAD_BUTTONS.toMutableMap()
 
@@ -228,6 +251,17 @@ data class InputConfig(
 
                     k == "tapTapHoldRun" -> tapTapHoldRun = v.toBooleanStrictOrNull() ?: tapTapHoldRun
 
+                    k == "actionWheelMode" -> actionWheelMode = runCatching { ActionWheelActivationMode.valueOf(v) }.getOrDefault(actionWheelMode)
+
+                    k == "actionWheelSlots" -> {
+                        val parsedSlots = v.split(',').mapNotNull { token ->
+                            runCatching { ActionWheelCategory.valueOf(token.trim()) }.getOrNull()
+                        }
+                        if (parsedSlots.isNotEmpty()) {
+                            actionWheelSlots = ActionWheelCategory.normalizeSlots(parsedSlots)
+                        }
+                    }
+
                     k.startsWith("k.") -> {
                         val act = runCatching { WorldAction.valueOf(k.removePrefix("k.")) }.getOrNull() ?: continue
                         keys[act] = if (v.isEmpty()) emptyList() else v.split(',').mapNotNull { KeyChord.parse(it) }
@@ -235,6 +269,7 @@ data class InputConfig(
 
                     k.startsWith("g.") -> {
                         val act = runCatching { WorldAction.valueOf(k.removePrefix("g.")) }.getOrNull() ?: continue
+                        if (act == WorldAction.OPEN_ACTION_WHEEL) sawOpenActionWheelGamepad = true
                         pads[act] = v.toIntOrNull() ?: 0
                     }
                 }
@@ -250,9 +285,14 @@ data class InputConfig(
                     keys[WorldAction.OPEN_QUICK_MENU] = DEFAULT_SL_KEYS[WorldAction.OPEN_QUICK_MENU].orEmpty()
                 }
             }
-            if (version < CURRENT_CONFIG_VERSION) {
+            if (version < 4) {
                 if (keys[WorldAction.INTERACT_RETICLE] == LEGACY_V3_INTERACT_RETICLE_KEYS) {
                     keys[WorldAction.INTERACT_RETICLE] = DEFAULT_SL_KEYS[WorldAction.INTERACT_RETICLE].orEmpty()
+                }
+            }
+            if (version < 5) {
+                if (!sawOpenActionWheelGamepad && pads[WorldAction.TOGGLE_ZEN_HUD] == KeyEvent.KEYCODE_BUTTON_SELECT) {
+                    pads[WorldAction.TOGGLE_ZEN_HUD] = 0
                 }
             }
             return InputConfig(
@@ -268,6 +308,8 @@ data class InputConfig(
                 leftStickMode = leftStick,
                 automaticFly = automaticFly,
                 tapTapHoldRun = tapTapHoldRun,
+                actionWheelMode = actionWheelMode,
+                actionWheelSlots = actionWheelSlots,
             )
         }
 

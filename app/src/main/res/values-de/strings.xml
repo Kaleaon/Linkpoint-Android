@@ -450,6 +450,8 @@
     </plurals>
     <string name="im_merchant_redeliver_action">Neu liefern</string>
     <string name="im_merchant_redeliver_cd">%1$s neu liefern</string>
+    <string name="im_merchant_send_item_action">Artikel senden</string>
+    <string name="im_merchant_send_item_cd">Artikel für %1$s senden</string>
     <string name="im_merchant_template_body_hint">Antwortnachricht</string>
     <string name="im_merchant_template_delete_cd">Vorlage %1$s löschen</string>
     <string name="im_merchant_template_edit_cd">Vorlage %1$s bearbeiten</string>

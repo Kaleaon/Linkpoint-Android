@@ -431,6 +431,8 @@
     </plurals>
     <string name="im_merchant_redeliver_action">再配達</string>
     <string name="im_merchant_redeliver_cd">%1$sを再配達</string>
+    <string name="im_merchant_send_item_action">商品を送信</string>
+    <string name="im_merchant_send_item_cd">%1$sの商品を送信</string>
     <string name="im_merchant_template_body_hint">返信メッセージ</string>
     <string name="im_merchant_template_delete_cd">テンプレート%1$sを削除</string>
     <string name="im_merchant_template_edit_cd">テンプレート%1$sを編集</string>
