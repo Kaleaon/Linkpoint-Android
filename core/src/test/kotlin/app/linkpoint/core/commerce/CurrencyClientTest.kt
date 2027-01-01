@@ -35,6 +35,9 @@ class CurrencyClientTest {
     ) : Http {
         val capturedUrls = mutableListOf<String>()
         val capturedBodies = mutableListOf<String>()
+        val capturedMethods = mutableListOf<String>()
+        var postCallCount: Int = 0
+        var requestNoRedirectCallCount: Int = 0
         var lastTimeoutMs: Int = -1
         var lastMaxResponseBytes: Int = -1
 
@@ -53,7 +56,23 @@ class CurrencyClientTest {
             timeoutMs: Int,
             maxResponseBytes: Int,
         ): HttpResponse {
-            val text = body.toString(Charsets.UTF_8)
+            postCallCount++
+            fail("CurrencyClient must use requestNoRedirect instead of redirect-following post()")
+            throw AssertionError("Unreachable")
+        }
+
+        override suspend fun requestNoRedirect(
+            method: String,
+            url: String,
+            body: ByteArray?,
+            contentType: String?,
+            headers: Map<String, String>,
+            timeoutMs: Int,
+            maxResponseBytes: Int,
+        ): HttpResponse {
+            requestNoRedirectCallCount++
+            val text = body?.toString(Charsets.UTF_8).orEmpty()
+            capturedMethods += method
             capturedUrls += url
             capturedBodies += text
             lastTimeoutMs = timeoutMs
@@ -230,6 +249,9 @@ class CurrencyClientTest {
         assertEquals(503, quote.estimatedCostCents)
 
         assertEquals(listOf("https://secondlife.com/helpers/currency.php"), http.capturedUrls)
+        assertEquals(listOf("POST"), http.capturedMethods)
+        assertEquals(1, http.requestNoRedirectCallCount)
+        assertEquals(0, http.postCallCount)
         assertEquals(CurrencyClient.DEFAULT_TIMEOUT_MS, http.lastTimeoutMs)
         assertEquals(CurrencyClient.MAX_RESPONSE_BYTES, http.lastMaxResponseBytes)
 
@@ -272,6 +294,9 @@ class CurrencyClientTest {
         val success = result as CurrencyPurchaseResult.Success
         assertEquals(1250, success.currencyBought)
         assertEquals(503, success.estimatedCostCents)
+        assertEquals(listOf("POST"), http.capturedMethods)
+        assertEquals(1, http.requestNoRedirectCallCount)
+        assertEquals(0, http.postCallCount)
 
         val call = XmlRpc.parseMethodCall(http.capturedBodies.single())
         assertEquals("buyCurrency", call.method)
@@ -347,6 +372,62 @@ class CurrencyClientTest {
         val message = (result as CurrencyQuoteResult.NetworkError).message
         assertTrue(message.contains("size limit", ignoreCase = true))
         assertTrue(!message.contains(secureSessionId.toString()))
+    }
+
+    @Test
+    fun redirectsAreBlockedViaRequestNoRedirectWithoutLeakingLocationOrSecureSessionId() = runBlocking {
+        val agentId = UUID.randomUUID()
+        val secureSessionId = UUID.randomUUID()
+        val redirectLocation = "https://attacker.example/steal?sid=$secureSessionId"
+
+        for (status in listOf(301, 302, 307, 308)) {
+            val quoteHttp = CapturingHttp { _, _, _, _ ->
+                HttpResponse(
+                    status = status,
+                    body = ByteArray(0),
+                    headers = mapOf("Location" to redirectLocation),
+                )
+            }
+            val quoteResult = CurrencyClient(http = quoteHttp).getCurrencyQuote(
+                helperUri = Grid.AGNI.helperUri,
+                agentId = agentId,
+                secureSessionId = secureSessionId,
+                currencyBuy = 500,
+            )
+            assertTrue("Expected NetworkError for quote HTTP $status", quoteResult is CurrencyQuoteResult.NetworkError)
+            val quoteMessage = (quoteResult as CurrencyQuoteResult.NetworkError).message
+            assertTrue("Expected redirect failure message to include status $status: $quoteMessage", quoteMessage.contains("HTTP $status"))
+            assertTrue("Expected redirect failure message to mention redirect: $quoteMessage", quoteMessage.contains("redirect", ignoreCase = true))
+            assertTrue("Quote error must omit Location host", !quoteMessage.contains("attacker.example", ignoreCase = true))
+            assertTrue("Quote error must omit secureSessionId", !quoteMessage.contains(secureSessionId.toString(), ignoreCase = true))
+            assertEquals(1, quoteHttp.requestNoRedirectCallCount)
+            assertEquals(0, quoteHttp.postCallCount)
+            assertEquals(listOf("POST"), quoteHttp.capturedMethods)
+
+            val buyHttp = CapturingHttp { _, _, _, _ ->
+                HttpResponse(
+                    status = status,
+                    body = ByteArray(0),
+                    headers = mapOf("Location" to redirectLocation),
+                )
+            }
+            val buyResult = CurrencyClient(http = buyHttp).buyCurrency(
+                helperUri = Grid.AGNI.helperUri,
+                agentId = agentId,
+                secureSessionId = secureSessionId,
+                currencyBuy = 500,
+                estimatedCostCents = 210,
+            )
+            assertTrue("Expected NetworkError for buy HTTP $status", buyResult is CurrencyPurchaseResult.NetworkError)
+            val buyMessage = (buyResult as CurrencyPurchaseResult.NetworkError).message
+            assertTrue("Expected redirect failure message to include status $status: $buyMessage", buyMessage.contains("HTTP $status"))
+            assertTrue("Expected redirect failure message to mention redirect: $buyMessage", buyMessage.contains("redirect", ignoreCase = true))
+            assertTrue("Buy error must omit Location host", !buyMessage.contains("attacker.example", ignoreCase = true))
+            assertTrue("Buy error must omit secureSessionId", !buyMessage.contains(secureSessionId.toString(), ignoreCase = true))
+            assertEquals(1, buyHttp.requestNoRedirectCallCount)
+            assertEquals(0, buyHttp.postCallCount)
+            assertEquals(listOf("POST"), buyHttp.capturedMethods)
+        }
     }
 
     @Test

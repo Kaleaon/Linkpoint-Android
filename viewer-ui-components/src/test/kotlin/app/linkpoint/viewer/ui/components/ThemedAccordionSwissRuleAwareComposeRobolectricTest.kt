@@ -324,10 +324,17 @@ class ThemedAccordionSwissRuleAwareComposeRobolectricTest {
 
     @Test
     fun boxedPackPreservesAccordionBodyIndentAndCardContentPadding() {
+        val boxedPacks = listOf(
+            LayoutPacks.DEFAULT,
+            LayoutPacks.POLISHED,
+            LayoutPacks.LIQUID_GLASS,
+            LayoutPacks.FRUTIGER_AERO,
+        )
+        var activePack by mutableStateOf(boxedPacks.first())
         var resolvedLook: ResolvedLook? = null
         var cardPaddingDp = 0.dp
         composeRule.setContent {
-            LinkpointTheme(palette = Palettes.byKey("material_design"), layout = LayoutPacks.POLISHED) {
+            LinkpointTheme(palette = Palettes.byKey("material_design"), layout = activePack) {
                 resolvedLook = LocalLinkpointLook.current
                 cardPaddingDp = LocalLinkpointDensity.current.cardPadding
                 ThemedAccordionSection(
@@ -357,24 +364,27 @@ class ThemedAccordionSwissRuleAwareComposeRobolectricTest {
                 }
             }
         }
-        composeRule.waitForIdle()
+        for (pack in boxedPacks) {
+            composeRule.runOnUiThread { activePack = pack }
+            composeRule.waitForIdle()
 
-        val look = requireNotNull(resolvedLook)
-        val headerBounds = composeRule.onNodeWithTag("boxed_header").getUnclippedBoundsInRoot()
-        val bodyContainerBounds = composeRule.onNodeWithTag("boxed_body_container").getUnclippedBoundsInRoot()
-        val bodyTextBounds = composeRule.onNodeWithTag("boxed_body_text").getUnclippedBoundsInRoot()
+            val look = requireNotNull(resolvedLook)
+            val headerBounds = composeRule.onNodeWithTag("boxed_header").getUnclippedBoundsInRoot()
+            val bodyContainerBounds = composeRule.onNodeWithTag("boxed_body_container").getUnclippedBoundsInRoot()
+            val bodyTextBounds = composeRule.onNodeWithTag("boxed_body_text").getUnclippedBoundsInRoot()
 
-        assertEquals(
-            "Boxed pack must preserve compactSpacing body start indent",
-            look.densityTokens.compactSpacing.value,
-            (bodyContainerBounds.left - headerBounds.left).value,
-            1.5f,
-        )
-        assertEquals(
-            "Boxed pack must preserve boxed cardPadding inside body container",
-            cardPaddingDp.value,
-            (bodyTextBounds.left - bodyContainerBounds.left).value,
-            1.5f,
-        )
+            assertEquals(
+                "${pack.key}: Boxed pack must preserve compactSpacing body start indent",
+                look.densityTokens.compactSpacing.value,
+                (bodyContainerBounds.left - headerBounds.left).value,
+                1.5f,
+            )
+            assertEquals(
+                "${pack.key}: Boxed pack must preserve boxed cardPadding inside body container",
+                cardPaddingDp.value,
+                (bodyTextBounds.left - bodyContainerBounds.left).value,
+                1.5f,
+            )
+        }
     }
 }
