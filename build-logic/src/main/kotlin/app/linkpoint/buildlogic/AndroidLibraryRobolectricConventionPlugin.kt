@@ -54,6 +54,48 @@ class AndroidLibraryRobolectricConventionPlugin : Plugin<Project> {
                     ?.takeIf { it.isNotEmpty() }
                 ?: "1536m"
 
+        val configuredMaxParallelForks =
+            resolveConfiguredMaxTestForks(
+                providers = target.providers,
+                moduleProp = "linkpoint.${camelModuleName}TestMaxParallelForks",
+                globalProp = "linkpoint.maxTestForks",
+            )
+        val configuredJvmTestForkEvery =
+            resolveConfiguredTestForkEvery(
+                providers = target.providers,
+                moduleProp = "linkpoint.${camelModuleName}JvmTestForkEvery",
+                defaultForkEvery = DEFAULT_JVM_UNIT_TEST_FORK_EVERY,
+            )
+        val unitTestTimeoutMinutes =
+            resolveConfiguredUnitTestTimeoutMinutes(
+                providers = target.providers,
+                defaultMinutes = 10L,
+            )
+        val unitTestMethodTimeoutSeconds =
+            resolveConfiguredUnitTestMethodTimeoutSeconds(
+                providers = target.providers,
+                defaultSeconds = DEFAULT_JVM_UNIT_TEST_METHOD_TIMEOUT_SECONDS,
+            )
+        val jvmTestMaxHeapSize =
+            target.providers
+                .gradleProperty("linkpoint.${camelModuleName}JvmTestMaxHeapSize")
+                .orNull
+                ?.trim()
+                ?.takeIf { it.isNotEmpty() }
+                ?: DEFAULT_PURE_JVM_UNIT_TEST_MAX_HEAP_SIZE
+
+        val pureJvmUnitTest =
+            registerPureJvmUnitTestTask(
+                project = target,
+                enabled = hasModuleTestSources,
+                maxHeapSize = jvmTestMaxHeapSize,
+                configuredMaxParallelForks = configuredMaxParallelForks,
+                defaultMaxForksCap = 2,
+                forkEvery = configuredJvmTestForkEvery,
+                timeoutMinutes = unitTestTimeoutMinutes,
+                methodTimeoutSeconds = unitTestMethodTimeoutSeconds,
+            )
+
         target.extensions.configure(LibraryExtension::class.java) { android ->
             android.testOptions {
                 unitTests.isIncludeAndroidResources = true
@@ -69,6 +111,12 @@ class AndroidLibraryRobolectricConventionPlugin : Plugin<Project> {
                             test.jvmArgumentProviders.add(
                                 RobolectricOfflineArgProvider(robolectricDeps),
                             )
+                    }
+                    if (test.name == "testDebugUnitTest") {
+                        val _ = test.exclude(RobolectricTestClassPartitionSpec(includeRobolectric = true))
+                        val _ = test.inputs.property("linkpoint.unitTestPartition", "robolectric")
+                        attachUnitTestPartitionSafeguard(test)
+                        val _ = test.dependsOn(pureJvmUnitTest)
                     }
                 }
             }

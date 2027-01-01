@@ -240,7 +240,7 @@ class LocalGridServiceLifecycleTest {
         assertEquals(Service.START_NOT_STICKY, result)
         assertTrue(LocalGridRuntime.status.value is LocalGridStatus.Failed)
         assertEquals(
-            "Foreground start not allowed",
+            app.linkpoint.viewer.host.ViewerHostBridge.DEFAULT_USER_FACING_ERROR_FALLBACK,
             (LocalGridRuntime.status.value as LocalGridStatus.Failed).message,
         )
         assertEquals(false, service.lastEnabledPref)

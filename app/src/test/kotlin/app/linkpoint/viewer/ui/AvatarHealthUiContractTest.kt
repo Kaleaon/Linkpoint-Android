@@ -15,11 +15,13 @@ class AvatarHealthUiContractTest {
 
     private fun loadPackage(packageName: String, symbolName: String? = null): String = KotlinPackageSourceLookup.readPackageSourceAcrossModules(packageName, symbolName = symbolName)
 
+    private fun loadFiles(vararg files: String): String = files.joinToString("\n") { KotlinPackageSourceLookup.readAppSource("app/linkpoint/viewer/ui/$it") }
+
     @Test
     fun avatarHealthToolUsesModalSheetPresentationAndIsReachableFromWorldTools() {
         assertEquals(WorldToolPresentationMode.MODAL_SHEET, ActiveWorldTool.AVATAR_HEALTH.presentationMode)
 
-        val worldScreen = loadPackage("app.linkpoint.viewer.ui")
+        val worldScreen = loadFiles("WorldToolsMenuSheet.kt", "WorldOverlaySheetHost.kt")
         assertTrue(
             "World Tools menu must include Avatar Health chip",
             worldScreen.contains("world_avatar_health_chip") &&
@@ -63,7 +65,7 @@ class AvatarHealthUiContractTest {
 
     @Test
     fun outfitsScreenExposesAvatarHealthEntryShortcutNextToBomCard() {
-        val outfits = loadPackage("app.linkpoint.viewer.ui")
+        val outfits = loadFiles("OutfitsWornSubView.kt", "OutfitsAppearanceScreen.kt")
         assertTrue(
             "OutfitsAppearanceScreen must include Avatar Health shortcut button",
             outfits.contains("outfits_open_avatar_health_button") &&
@@ -103,5 +105,39 @@ class AvatarHealthUiContractTest {
         assertFalse(InventoryActionLogic.canMutateOutfit(isConnected = false, isOutfitMutationBusy = idleBusy))
         assertFalse(InventoryActionLogic.canMutateOutfit(isConnected = true, isOutfitMutationBusy = sessionBusy))
         assertFalse(InventoryActionLogic.canMutateOutfit(isConnected = true, isOutfitMutationBusy = folderBusy))
+    }
+
+    @Test
+    fun resolveCanonicalDetachPointNameReturnsCanonicalLowercaseNamesForKnownPointsAndEmptyForUnknown() {
+        // Known body attachment points
+        assertEquals("chest", resolveCanonicalDetachPointName(1))
+        assertEquals("skull", resolveCanonicalDetachPointName(2))
+        assertEquals("right forearm", resolveCanonicalDetachPointName(19))
+        assertEquals("right hind foot", resolveCanonicalDetachPointName(55))
+
+        // Known HUD attachment points
+        assertEquals("hud center 2", resolveCanonicalDetachPointName(31))
+        assertEquals("hud top right", resolveCanonicalDetachPointName(32))
+        assertEquals("hud center", resolveCanonicalDetachPointName(35))
+        assertEquals("hud bottom right", resolveCanonicalDetachPointName(38))
+
+        // Unknown / sentinel / out-of-range point IDs fall back to empty string for session resolution
+        assertEquals("", resolveCanonicalDetachPointName(0))
+        assertEquals("", resolveCanonicalDetachPointName(-1))
+        assertEquals("", resolveCanonicalDetachPointName(56))
+        assertEquals("", resolveCanonicalDetachPointName(99))
+    }
+
+    @Test
+    fun avatarHealthDetachUsesCanonicalPointNameInsteadOfLocalizedPointLabel() {
+        val sheet = loadPackage("app.linkpoint.viewer.ui", "AvatarHealthSheet")
+        assertTrue(
+            "AvatarHealthSheet detach handler must resolve canonical point name from entry.attachmentPoint",
+            sheet.contains("resolveCanonicalDetachPointName(entry.attachmentPoint)"),
+        )
+        assertFalse(
+            "AvatarHealthSheet must not pass localized pointLabel.lowercase() to detach APIs",
+            sheet.contains("pointLabel.lowercase()"),
+        )
     }
 }

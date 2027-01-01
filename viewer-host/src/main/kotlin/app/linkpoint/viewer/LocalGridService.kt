@@ -124,14 +124,16 @@ object LocalGridRuntime {
 
     @Volatile private var retainedAssets: Map<UUID, PfsBundledAsset> = emptyMap()
 
+    internal val retainedAssetCount: Int get() = retainedAssets.size
+    internal val retainedPbrMaterialCount: Int get() = retainedPbrMaterials.size
+
     fun activeSecret(): String? = secret
 
     fun update(status: LocalGridStatus, secret: String? = null, server: LocalGridServer? = null) {
         this.secret = if (status is LocalGridStatus.Hosting) secret else null
         this.activeServer = if (status is LocalGridStatus.Hosting) server else null
-        if (status !is LocalGridStatus.Hosting) {
-            retainedPbrMaterials = emptyMap()
-            retainedAssets = emptyMap()
+        if (status !is LocalGridStatus.Hosting || server != null) {
+            clearRetainedProjectResources()
         }
         mutableStatus.value = status
     }
@@ -172,11 +174,10 @@ object LocalGridRuntime {
 
     fun exportOar(output: OutputStream): OarExportResult {
         val running = activeServer
-        val prims = running?.sceneObjectsSnapshot().orEmpty()
-        val retainedOarAssets = collectRetainedOarAssets(prims)
         return if (running != null) {
-            running.exportOar(output, additionalAssets = retainedOarAssets)
+            running.exportOar(output)
         } else {
+            val retainedOarAssets = collectRetainedOarAssets(emptyList())
             LocalGridOarCodec.exportOar(
                 regionName = LocalGridServer.REGION_NAME,
                 prims = emptyList(),
@@ -262,9 +263,12 @@ object LocalGridRuntime {
     ): OarImportResult {
         val running = activeServer
         return if (running != null) {
+            clearRetainedProjectResources()
             running.importOar(input, limits)
         } else {
-            LocalGridOarCodec.importOar(input, limits)
+            val result = LocalGridOarCodec.importOar(input, limits)
+            retainOarResources(result.assets)
+            result
         }
     }
 
@@ -341,9 +345,50 @@ object LocalGridRuntime {
         clearLifecycle = ExternalStorageClearLifecycle.PRESERVED_ON_MANUAL_CLEAR,
     )
 
+    private fun clearRetainedProjectResources() {
+        retainedPbrMaterials = emptyMap()
+        retainedAssets = emptyMap()
+    }
+
     private fun retainProjectResources(project: PrimforgeProject) {
         retainedPbrMaterials = project.pbrMaterials.toMap()
         retainedAssets = project.assets.toMap()
+    }
+
+    private fun retainOarResources(assets: Map<UUID, OarArchiveAsset>) {
+        if (assets.isEmpty()) {
+            clearRetainedProjectResources()
+            return
+        }
+        val nextMaterials = LinkedHashMap<UUID, GltfMaterial>()
+        val nextAssets = LinkedHashMap<UUID, PfsBundledAsset>(assets.size)
+        for ((id, asset) in assets) {
+            if (asset.data.isEmpty()) continue
+            if (asset.assetType == LocalGridOarCodec.ASSET_TYPE_MATERIAL) {
+                val parsed = runCatching { GltfMaterial.parseAsset(asset.data) }.getOrNull()
+                if (parsed != null) {
+                    nextMaterials[id] = parsed
+                    continue
+                }
+            }
+            val kind = when (asset.assetType) {
+                LocalGridOarCodec.ASSET_TYPE_TEXTURE -> PfsAssetKind.TEXTURE
+                LocalGridOarCodec.ASSET_TYPE_MESH -> PfsAssetKind.MESH
+                LocalGridOarCodec.ASSET_TYPE_MATERIAL -> PfsAssetKind.GLTF_MATERIAL
+                LocalGridOarCodec.ASSET_TYPE_LSL -> PfsAssetKind.SCRIPT
+                LocalGridOarCodec.ASSET_TYPE_NOTECARD -> PfsAssetKind.NOTECARD
+                else -> PfsAssetKind.BINARY
+            }
+            val ext = asset.extension.substringAfterLast('.', "").ifBlank { kind.defaultExtension }
+            nextAssets[id] = PfsBundledAsset(
+                id = id,
+                extension = ext,
+                bytes = asset.data.copyOf(),
+                kind = kind,
+            )
+        }
+        retainedPbrMaterials = nextMaterials
+        retainedAssets = nextAssets
     }
 
     private fun buildProjectSnapshot(
@@ -352,17 +397,37 @@ object LocalGridRuntime {
         pbrMaterials: Map<UUID, GltfMaterial>,
         assets: Map<UUID, PfsBundledAsset>,
         textureStore: LocalTextureStore?,
+        sourceServer: LocalGridServer? = activeServer,
     ): PrimforgeProject {
-        val candidatePbrMaterials = LinkedHashMap<UUID, GltfMaterial>(retainedPbrMaterials.size + pbrMaterials.size)
-        candidatePbrMaterials.putAll(retainedPbrMaterials)
-        candidatePbrMaterials.putAll(pbrMaterials)
+        val (mergedPbrMaterials, baseAssets) = if (sourceServer != null) {
+            val collected = sourceServer.collectProjectAssets(
+                prims = prims,
+                pbrMaterials = pbrMaterials,
+                assets = assets,
+            )
+            collected.pbrMaterials to collected.assets
+        } else {
+            val candidatePbrMaterials = LinkedHashMap<UUID, GltfMaterial>(retainedPbrMaterials.size + pbrMaterials.size)
+            candidatePbrMaterials.putAll(retainedPbrMaterials)
+            candidatePbrMaterials.putAll(pbrMaterials)
 
-        val liveRefs = PrimforgeProjectCodec.collectLiveAssetReferences(
-            prims = prims,
-            pbrMaterials = candidatePbrMaterials,
-        )
-        val mergedPbrMaterials = liveRefs.pbrMaterials
-        val liveAssetIds = liveRefs.referencedAssetIds
+            val liveRefs = PrimforgeProjectCodec.collectLiveAssetReferences(
+                prims = prims,
+                pbrMaterials = candidatePbrMaterials,
+            )
+            val offlineAssets = LinkedHashMap<UUID, PfsBundledAsset>(retainedAssets.size + assets.size)
+            for ((id, asset) in retainedAssets) {
+                if (id in liveRefs.referencedAssetIds) {
+                    offlineAssets[id] = asset
+                }
+            }
+            for ((id, asset) in assets) {
+                if (id in liveRefs.referencedAssetIds) {
+                    offlineAssets[id] = asset
+                }
+            }
+            liveRefs.pbrMaterials to offlineAssets
+        }
 
         val localTextureAssets = if (textureStore != null) {
             LocalScenePrimMapper.collectReferencedLocalTextureAssets(
@@ -373,19 +438,8 @@ object LocalGridRuntime {
         } else {
             emptyMap()
         }
-        val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(
-            retainedAssets.size + assets.size + localTextureAssets.size,
-        )
-        for ((id, asset) in retainedAssets) {
-            if (id in liveAssetIds) {
-                mergedAssets[id] = asset
-            }
-        }
-        for ((id, asset) in assets) {
-            if (id in liveAssetIds) {
-                mergedAssets[id] = asset
-            }
-        }
+        val mergedAssets = LinkedHashMap<UUID, PfsBundledAsset>(baseAssets.size + localTextureAssets.size)
+        mergedAssets.putAll(baseAssets)
         mergedAssets.putAll(localTextureAssets)
 
         return PrimforgeProject(
@@ -412,20 +466,12 @@ object LocalGridRuntime {
             pbrMaterials = pbrMaterials,
             assets = assets,
             textureStore = textureStore,
+            sourceServer = running,
         )
-        return if (running != null) {
-            running.exportPfs(
-                output = output,
-                projectName = projectName,
-                pbrMaterials = snapshot.pbrMaterials,
-                assets = snapshot.assets,
-            )
-        } else {
-            PrimforgeProjectCodec.write(
-                project = snapshot,
-                output = output,
-            )
-        }
+        return PrimforgeProjectCodec.write(
+            project = snapshot,
+            output = output,
+        )
     }
 
     fun importPfs(
@@ -433,13 +479,14 @@ object LocalGridRuntime {
         limits: PfsReadLimits = DeviceTierDefaults.STANDARD.pfsReadLimits,
     ): PfsImportResult {
         val running = activeServer
-        val result = if (running != null) {
+        return if (running != null) {
+            clearRetainedProjectResources()
             running.importPfs(input = input, limits = limits)
         } else {
-            StudioPlanCodec.readProjectResult(input = input, limits = limits)
+            val result = StudioPlanCodec.readProjectResult(input = input, limits = limits)
+            retainProjectResources(result.project)
+            result
         }
-        retainProjectResources(result.project)
-        return result
     }
 
     private val autosaveLock = Any()
@@ -452,6 +499,7 @@ object LocalGridRuntime {
         pbrMaterials: Map<UUID, GltfMaterial> = emptyMap(),
         assets: Map<UUID, PfsBundledAsset> = emptyMap(),
         textureStore: LocalTextureStore? = null,
+        sourceServer: LocalGridServer? = activeServer,
     ): PfsExportResult = synchronized(autosaveLock) {
         val store = studioProjectStore(filesDir, tierDefaults)
         val project = buildProjectSnapshot(
@@ -460,6 +508,7 @@ object LocalGridRuntime {
             pbrMaterials = pbrMaterials,
             assets = assets,
             textureStore = textureStore,
+            sourceServer = sourceServer,
         )
         store.saveAtomic(project, clearJournal = true)
     }
@@ -492,10 +541,15 @@ object LocalGridRuntime {
             if (result.recoveredFromBackup || rawResult.replayedJournalEntries.isNotEmpty() || !store.projectFile.isFile) {
                 val _ = store.saveAtomic(recoveredProject, clearJournal = true)
             }
-            retainProjectResources(recoveredProject)
-            val recoveredPrims = recoveredProject.prims
-            if (recoveredPrims.isNotEmpty() || replayed.appliedEntries.isNotEmpty()) {
-                targetServer?.replaceSceneObjects(recoveredPrims)
+            if (targetServer != null) {
+                clearRetainedProjectResources()
+                val _ = targetServer.importProjectAssets(recoveredProject)
+                val recoveredPrims = recoveredProject.prims
+                if (recoveredPrims.isNotEmpty() || replayed.appliedEntries.isNotEmpty()) {
+                    targetServer.replaceSceneObjects(recoveredPrims)
+                }
+            } else {
+                retainProjectResources(recoveredProject)
             }
         } else {
             store.clearJournal()
@@ -565,9 +619,13 @@ open class LocalGridService : Service() {
         try {
             startForegroundNow(localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_STATUS_STARTING)))
         } catch (e: Exception) {
+            val _ = runCatching {
+                Log.w(TAG, "LocalGrid foreground start failed (${e::class.java.simpleName}): ${e.message}", e)
+            }
+            val fallback = localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_ERROR_START_FAILED))
             LocalGridRuntime.update(
                 LocalGridStatus.Failed(
-                    e.message ?: localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_ERROR_START_FAILED)),
+                    ViewerHostBridge.formatExceptionUserFacing(this, e, fallbackMessage = fallback),
                 ),
             )
             shutdownAndStop(clearEnabledPref = true, updateStatusToStopped = false, startId = startId)
@@ -677,7 +735,11 @@ open class LocalGridService : Service() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                val errorMessage = e.message ?: localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_ERROR_START_FAILED))
+                val _ = runCatching {
+                    Log.w(TAG, "LocalGrid startup failed (${e::class.java.simpleName}): ${e.message}", e)
+                }
+                val fallback = localizedString(ViewerHostBridge.stringRes(ViewerHostStringKey.LOCAL_GRID_ERROR_START_FAILED))
+                val errorMessage = ViewerHostBridge.formatExceptionUserFacing(this@LocalGridService, e, fallbackMessage = fallback)
                 val shouldFail = synchronized(serverLock) {
                     if (!isActive || isDestroyed || startupGeneration.get() != generation) {
                         false
@@ -963,6 +1025,7 @@ open class LocalGridService : Service() {
                 filesDir = rootDir,
                 tierDefaults = tierDefaults,
                 prims = snapshot.prims,
+                sourceServer = snapshot.server,
             )
             synchronized(autosaveStateLock) {
                 lastSavedServer = snapshot.server

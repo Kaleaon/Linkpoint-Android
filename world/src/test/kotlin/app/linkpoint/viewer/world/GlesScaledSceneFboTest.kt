@@ -850,7 +850,8 @@ class GlesScaledSceneFboTest {
         assertTrue(rendererSrc.contains("drawDistanceMeters = effectiveDrawDistanceMeters()"))
 
         // Requirement 2: thermalPressure and gpuOverloaded forwarded via SharedFramePacingCoordinator.
-        assertTrue(rendererSrc.contains("SharedFramePacingCoordinator(deviceTier = deviceTier)"))
+        val baseEngineSrc = loadPackage("world", "app.linkpoint.viewer.world")
+        assertTrue((rendererSrc + "\n" + baseEngineSrc).contains("SharedFramePacingCoordinator(deviceTier = deviceTier)"))
         assertTrue(rendererSrc.contains("framePacing.recordRenderedFrame("))
         assertTrue(rendererSrc.contains("thermalPressure = displayPowerMonitor.telemetry.value.powerState.thermalPressure"))
         assertTrue(rendererSrc.contains("gpuOverloaded = framePacing.isGpuOverloaded"))

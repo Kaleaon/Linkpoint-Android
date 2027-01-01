@@ -95,7 +95,15 @@ fun RoutineNfcWriteDialog(
                                 )
 
                                 is NfcWriteResult.IoError -> onWriteFeedback(
-                                    context.getString(ViewerResourceBridge.stringResByName("qr_nfc_error_failed", "Could not write NFC tag: %1\$s"), result.message),
+                                    context.getString(
+                                        ViewerResourceBridge.stringResByName("qr_nfc_error_failed", "Could not write NFC tag: %1\$s"),
+                                        context.getString(
+                                            ViewerResourceBridge.stringResByName(
+                                                "core_error_generic",
+                                                "Something went wrong. Please try again.",
+                                            ),
+                                        ),
+                                    ),
                                     true,
                                     false,
                                 )

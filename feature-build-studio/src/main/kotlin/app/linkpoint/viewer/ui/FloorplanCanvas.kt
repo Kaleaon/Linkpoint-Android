@@ -383,6 +383,7 @@ fun FloorplanCanvas(
             }
 
             // Top-left grid step badge.
+            val badgeCs = MaterialTheme.colorScheme
             val gridLabel = viewerStringResource(
                 "world_build_floorplan_grid_badge",
                 "Grid %1\$sm",
@@ -391,13 +392,13 @@ fun FloorplanCanvas(
             Text(
                 text = gridLabel,
                 style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                color = badgeCs.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(density.listSpacing)
-                    .background(cs.surfaceContainerHigh)
+                    .background(badgeCs.surfaceContainerHigh)
                     .padding(density.listSpacing)
                     .testTag("floorplan_grid_badge"),
             )

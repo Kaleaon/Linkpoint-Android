@@ -528,7 +528,7 @@ fun WorldGesturesSheetContent(
                 }
 
                 item(key = "sec_inv") {
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                     ThemedSectionTitle(
                         stringResource(FeatureInventoryR.string.world_gestures_inventory_section, filteredInventoryGestures.size),
                     )

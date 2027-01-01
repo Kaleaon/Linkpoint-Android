@@ -152,7 +152,7 @@ fun GroupsRolesSubView(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(rolesBackCd)
                     }
                     if (roleGroup != null) {
@@ -346,7 +346,7 @@ fun GroupsRolesSubView(
                             GroupRoleAbilityChips(
                                 powers = role.powers,
                                 modifier = Modifier
-                                    .padding(top = 4.dp)
+                                    .padding(top = LocalLinkpointDensity.current.microSpacing)
                                     .testTagForRoleId("group_role_powers", role.roleId),
                             )
                         }

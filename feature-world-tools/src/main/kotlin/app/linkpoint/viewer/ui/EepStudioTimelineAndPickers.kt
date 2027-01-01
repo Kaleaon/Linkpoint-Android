@@ -46,6 +46,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.env.Env
@@ -196,6 +197,7 @@ internal fun EepDayCycleTimelineCard(
             .fillMaxWidth()
             .testTag("eep_day_timeline"),
     ) {
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -204,11 +206,12 @@ internal fun EepDayCycleTimelineCard(
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 ThemedIconButton(
                     onClick = onTogglePlay,
+                    enabled = !working && !envLockedByRlva,
                     modifier = Modifier
                         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                         .testTag("eep_day_play_pause"),
@@ -222,14 +225,19 @@ internal fun EepDayCycleTimelineCard(
                                 FeatureWorldToolsR.string.world_eep_action_play_cycle
                             },
                         ),
-                        tint = cs.primary,
+                        tint = if (!working && !envLockedByRlva) cs.primary else cs.onSurfaceVariant,
                     )
                 }
                 Text(
                     text = timeReadout,
                     style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     color = cs.onSurface,
-                    modifier = Modifier.testTag("eep_day_time_readout"),
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("eep_day_time_readout"),
                 )
             }
 
