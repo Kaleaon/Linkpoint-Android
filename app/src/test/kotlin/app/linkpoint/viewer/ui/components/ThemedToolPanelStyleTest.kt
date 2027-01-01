@@ -2144,7 +2144,7 @@ class ThemedToolPanelStyleTest {
     }
 
     @Test
-    fun resolveThemedSurfaceStyleAppliesSixDpTileElevationForMacAquaAndZeroForShadowPolicyNone() {
+    fun resolveThemedSurfaceStyleAppliesFourDpTileElevationForMacAquaAndZeroForShadowPolicyNone() {
         val palette = Palettes.byKey("aqua_pinstripe")
         val aquaPack = LayoutPacks.MAC_AQUA
         val cs = buildLinkpointColorScheme(palette, aquaPack)
@@ -2153,16 +2153,16 @@ class ThemedToolPanelStyleTest {
 
         assertEquals(SurfaceTreatment.AQUA_PORCELAIN, aquaLook.surfaceTreatment)
         assertEquals(ShadowPolicy.ELEVATED, aquaLook.shadowPolicy)
-        assertEquals(6.dp, aquaLook.cardTonalElevation)
-        assertEquals(6.dp, aquaLook.cardShadowElevation)
+        assertEquals(4.dp, aquaLook.cardTonalElevation)
+        assertEquals(4.dp, aquaLook.cardShadowElevation)
 
         val tileStyle = resolveThemedSurfaceStyle(
             look = aquaLook,
             colorScheme = cs,
             role = ThemedSurfaceRole.TILE,
         )
-        assertEquals("MAC_AQUA TILE tonalElevation must be 6.dp", 6.dp, tileStyle.tonalElevation)
-        assertEquals("MAC_AQUA TILE shadowElevation must be 6.dp", 6.dp, tileStyle.shadowElevation)
+        assertEquals("MAC_AQUA TILE tonalElevation must be 4.dp", 4.dp, tileStyle.tonalElevation)
+        assertEquals("MAC_AQUA TILE shadowElevation must be 4.dp", 4.dp, tileStyle.shadowElevation)
 
         val flatAquaLook = aquaLook.copy(shadowPolicy = ShadowPolicy.NONE)
         val flatTileStyle = resolveThemedSurfaceStyle(

@@ -211,6 +211,7 @@ private fun MetroMoreLiveTile(
         containerColor = backgroundColor,
         contentColor = contentColor,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
         allowNeutralCardFillNormalization = false,

@@ -26,7 +26,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopMenuBar.kt::DesktopMenuButton
 app/src/main/kotlin/app/linkpoint/viewer/ui/DesktopTaskbar.kt::DesktopTaskbar 563
 app/src/main/kotlin/app/linkpoint/viewer/ui/FloaterWindowFrame.kt::FloaterWindowFrame 905
 app/src/main/kotlin/app/linkpoint/viewer/ui/GroupDetailView.kt::GroupDetailView 916
-app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryContentListSection.kt::InventoryContentListSection 513
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt::InventoryContextualActionSheetHost 947
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt::InventoryOrganizeDialogsHost 760
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt::InventoryScreen 994
@@ -54,7 +53,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt::ProfileExtra
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt::ProfileScreen 711
 app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt::QuickPrefsDrawer 783
 app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt::Main 801
-app/src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt::HeaderActionIcons 884
+app/src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt::HeaderActionIcons 875
 app/src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt::OrbitalHudShell 696
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt::SharedMediaSheet 879
 app/src/main/kotlin/app/linkpoint/viewer/ui/SnapshotPreviewFlickrSection.kt::SnapshotPreviewFlickrSection 800
@@ -124,13 +123,11 @@ feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreen.kt::Sett
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatLogHistorySheet.kt::ChatLogHistorySheet 690
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatVoiceBar.kt::ChatVoiceBar 533
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupNoticeCard.kt::GroupNoticeCard 544
-feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupNotificationRulesSheet.kt::GroupNotificationRulesSheetContent 562
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupsNoticesDigestSubView.kt::GroupsNoticesDigestSubView 646
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/PocketModeCommuterDeck.kt::PocketModeCommuterDeckContent 514
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/PostGroupNoticeDialogContent.kt::PostGroupNoticeDialogContent 571
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldChatBar.kt::WorldChatBar 963
 feature-social/src/main/kotlin/app/linkpoint/viewer/ui/WorldMinimapOverlay.kt::WorldMinimapOverlay 769
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/AltMonitorSheet.kt::AltMonitorSheetContent 632
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/AvatarHealthSheet.kt::AvatarHealthSheet 780
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/DofTapFocusReticleOverlay.kt::DofTapFocusReticleOverlay 584
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EepEditorDialog.kt::EepEditorDialog 849

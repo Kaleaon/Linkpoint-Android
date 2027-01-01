@@ -37,6 +37,7 @@ import app.linkpoint.viewer.data.ChatLogStore
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
@@ -239,17 +240,7 @@ internal fun LocalChat(
             canShowMirroredName = canShowLocalName,
         )
     }
-    val searchMatches = rememberTranscriptSearchMatchesForMessages(
-        messages = transcriptMessages,
-        translationStates = translationStates,
-        mutedIds = mutedIds,
-        resolveContactSet = { id, isBlocked -> ContactSets.resolve(contactSetState, id, isBlocked) },
-        searchState = searchState,
-        listState = listState,
-        leadingLayoutItems = if (compactHeaderContent != null) 1 else 0,
-    )
-    val activeSearchMatch = searchMatches.getOrNull(searchState.activeMatchIndex)
-    Column(
+    BoxWithConstraints(
         Modifier
             .fillMaxSize()
             .transcriptSearchKeyShortcuts(
@@ -258,176 +249,208 @@ internal fun LocalChat(
                 onClose = { searchState.close() },
             ),
     ) {
-        if (slashStatusAnnouncement.isNotBlank()) {
-            Box(
-                modifier = Modifier
-                    .size(1.dp)
-                    .linkpointPoliteStatus(slashStatusAnnouncement)
-                    .testTag("local_chat_slash_status"),
+        val effectiveFontScale = currentEffectiveFontScale()
+        val foldLookAtIntoTranscript = compactHeaderContent != null ||
+            shouldFoldSearchFilterHeaderIntoList(availableHeight = maxHeight, effectiveFontScale = effectiveFontScale)
+        val lookAtActionRow: @Composable () -> Unit = {
+            LocalChatLookAtActionRow(
+                enabled = !privacyShield.isActive,
+                notice = lookAtNotice,
+                noticeIsError = lookAtNoticeIsError,
+                onLookAtLastChatter = {
+                    handleLookAtResult(
+                        focusCameraOnLastLocalChatter(
+                            host = host,
+                            context = localContext,
+                        ),
+                    )
+                },
             )
         }
-        if (slashErrorAnnouncement.isNotBlank()) {
-            Box(
-                modifier = Modifier
-                    .size(1.dp)
-                    .linkpointAssertiveAlert(slashErrorAnnouncement)
-                    .testTag("local_chat_slash_error"),
-            )
-        }
-        InlineTranscriptSearchBar(
-            visible = searchState.isOpen,
-            query = searchState.query,
-            onQueryChange = searchState::updateQuery,
-            activeMatchIndex = searchState.activeMatchIndex,
-            totalMatches = searchMatches.size,
-            onPrevious = { searchState.previousMatch(searchMatches.size) },
-            onNext = { searchState.nextMatch(searchMatches.size) },
-            onClose = { searchState.close() },
-            worldInput = host.worldInput,
-            testTagPrefix = "local_chat",
-            showSearchOlderLogs = chatLogsEnabled,
-            onSearchOlderLogs = { onSearchOlderLogs(searchState.query) },
-        )
-        LocalChatLookAtActionRow(
-            enabled = !privacyShield.isActive,
-            notice = lookAtNotice,
-            noticeIsError = lookAtNoticeIsError,
-            onLookAtLastChatter = {
-                handleLookAtResult(
-                    focusCameraOnLastLocalChatter(
-                        host = host,
-                        context = localContext,
-                    ),
-                )
-            },
-        )
-        TranscriptList(
-            messages = transcriptMessages,
-            emptyMessage = stringResource(R.string.social_chat_transcript_empty),
-            clipboardLabel = stringResource(R.string.chat_link_clipboard_message_label),
-            rowTestTagPrefix = "chat_message_row_",
-            modifier = Modifier.weight(1f),
-            chatFontSize = localChatDisplay.chatFontSize,
-            showChatTimestamps = localChatDisplay.showChatTimestamps,
-            showChatTimestampSeconds = localChatDisplay.showChatTimestampSeconds,
-            clockDisplayMode = localChatDisplay.clockDisplayMode,
-            chatTextColors = localChatDisplay.chatTextColors,
-            friendIds = localFriendIds,
-            onQuickReplyMirrored = { replyTarget ->
-                openMirroredReplyTarget(
-                    host = host,
-                    target = replyTarget,
-                    residentFallback = localResidentFallback,
-                )
-            },
-            listState = listState,
-            initialAtBottom = persistedList.initialAtBottom,
-            searchQuery = if (searchState.isOpen) searchState.query else "",
-            activeSearchMatch = activeSearchMatch,
-            searchPausedAutoScroll = searchState.isOpen,
-            selfId = host.session.selfId,
-            mutedIds = mutedIds,
-            onToggleBlock = { id, name, isObject, currentlyMuted ->
-                val _ = runConnectedSessionAction(
-                    session = host.session,
-                    disconnectedMessage = disconnectedMsg,
-                    onDisconnected = { commandError = it },
-                ) {
-                    if (currentlyMuted) {
-                        host.session.unmuteEntity(id, name)
-                    } else {
-                        host.session.muteEntity(id, name, isObject = isObject)
+        val effectiveHeaderContent: (@Composable () -> Unit)? = if (compactHeaderContent != null || foldLookAtIntoTranscript) {
+            {
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    compactHeaderContent?.invoke()
+                    if (foldLookAtIntoTranscript) {
+                        lookAtActionRow()
                     }
                 }
-            },
-            onOpenProfile = { id, name -> host.openProfile(id, name) },
-            onSendIm = { id, name -> openDirectImThread(host, id, name, residentFallback = localResidentFallback) },
-            onClipToEvidenceLocker = { target ->
-                val _ = host.clipChatMessageToEvidenceLocker(
-                    messageId = target.messageId,
-                    senderId = target.senderId,
-                    senderName = target.senderName,
-                    bodyText = target.bodyText,
-                    timestampMs = target.timestampMs,
-                    isObject = target.isObject,
-                    channelLabel = target.channelLabel,
-                )
-            },
-            onFocusCamera = { id, name ->
-                handleLookAtResult(
-                    focusCameraOnNearbyResident(
-                        host = host,
-                        residentId = id,
-                        fallbackName = name,
-                        context = localContext,
-                    ),
-                )
-            },
-            nearbyResidentIds = nearbyResidentIds,
-            rlvaAllowsCameraLookup = rlvaAllowsCameraLookup,
-            onTeleportLandmark = { dest ->
-                host.teleportToLocation(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
-            },
-            onViewLandmarkOnMap = host::openLocationOnMap,
-            onSaveLandmark = host::saveLandmarkDestination,
-            isConnected = isConnected,
-            savedLandmarks = savedLandmarks,
-            mapBlocks = mapBlocks,
-            mapServerUrl = mapServerUrl,
-            mapTileLoader = host.mapTileLoader,
-            onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
-            resolveAgentName = { agentId ->
-                if (agentId == host.session.selfId || canShowLocalName(agentId)) {
-                    host.session.knownName(agentId)
-                } else {
-                    null
-                }
-            },
-            resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
-            resolveContactSet = { id, isBlocked -> ContactSets.resolve(contactSetState, id, isBlocked) },
-            onOpenFullLog = onOpenFullLog,
+            }
+        } else {
+            null
+        }
+        val searchMatches = rememberTranscriptSearchMatchesForMessages(
+            messages = transcriptMessages,
             translationStates = translationStates,
-            onTranslateMessage = { msgId, body ->
-                host.chatTranslationController.translateMessage(
-                    messageId = msgId,
-                    rawText = body,
-                    conversationId = ChatTranslationController.LOCAL_CONVERSATION_ID,
-                )
-            },
-            onToggleOriginal = { msgId -> host.chatTranslationController.toggleShowOriginal(msgId) },
-            queuedMessages = localQueued,
-            onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
-            keywordMatcher = keywordMatcher,
-            keywordScope = KeywordAlertScope.LOCAL_CHAT,
-            keywordHighlightColor = keywordAlertStyle.spanForeground,
-            keywordAlertStyle = keywordAlertStyle,
-            headerContent = compactHeaderContent,
+            mutedIds = mutedIds,
+            resolveContactSet = { id, isBlocked -> ContactSets.resolve(contactSetState, id, isBlocked) },
+            searchState = searchState,
+            listState = listState,
+            leadingLayoutItems = if (effectiveHeaderContent != null) 1 else 0,
         )
-        val localTypingText = rememberLocalTypingText(
-            typingPeers = localTypingPeers,
-            redactNames = hideNearbyNames || privacyShield.isActive,
-        )
-        if (localTypingText != null) {
-            ResponsiveReadingChromeContainer {
-                LocalTypingIndicatorRow(
-                    text = localTypingText,
+        val activeSearchMatch = searchMatches.getOrNull(searchState.activeMatchIndex)
+        Column(Modifier.fillMaxSize()) {
+            if (slashStatusAnnouncement.isNotBlank()) {
+                Box(
                     modifier = Modifier
-                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
-                        .testTag("local_typing_indicator"),
+                        .size(1.dp)
+                        .linkpointPoliteStatus(slashStatusAnnouncement)
+                        .testTag("local_chat_slash_status"),
                 )
             }
+            if (slashErrorAnnouncement.isNotBlank()) {
+                Box(
+                    modifier = Modifier
+                        .size(1.dp)
+                        .linkpointAssertiveAlert(slashErrorAnnouncement)
+                        .testTag("local_chat_slash_error"),
+                )
+            }
+            InlineTranscriptSearchBar(
+                visible = searchState.isOpen,
+                query = searchState.query,
+                onQueryChange = searchState::updateQuery,
+                activeMatchIndex = searchState.activeMatchIndex,
+                totalMatches = searchMatches.size,
+                onPrevious = { searchState.previousMatch(searchMatches.size) },
+                onNext = { searchState.nextMatch(searchMatches.size) },
+                onClose = { searchState.close() },
+                worldInput = host.worldInput,
+                testTagPrefix = "local_chat",
+                showSearchOlderLogs = chatLogsEnabled,
+                onSearchOlderLogs = { onSearchOlderLogs(searchState.query) },
+            )
+            if (!foldLookAtIntoTranscript) {
+                lookAtActionRow()
+            }
+            TranscriptList(
+                messages = transcriptMessages,
+                emptyMessage = stringResource(R.string.social_chat_transcript_empty),
+                clipboardLabel = stringResource(R.string.chat_link_clipboard_message_label),
+                rowTestTagPrefix = "chat_message_row_",
+                modifier = Modifier.weight(1f),
+                chatFontSize = localChatDisplay.chatFontSize,
+                showChatTimestamps = localChatDisplay.showChatTimestamps,
+                showChatTimestampSeconds = localChatDisplay.showChatTimestampSeconds,
+                clockDisplayMode = localChatDisplay.clockDisplayMode,
+                chatTextColors = localChatDisplay.chatTextColors,
+                friendIds = localFriendIds,
+                onQuickReplyMirrored = { replyTarget ->
+                    openMirroredReplyTarget(
+                        host = host,
+                        target = replyTarget,
+                        residentFallback = localResidentFallback,
+                    )
+                },
+                listState = listState,
+                initialAtBottom = persistedList.initialAtBottom,
+                searchQuery = if (searchState.isOpen) searchState.query else "",
+                activeSearchMatch = activeSearchMatch,
+                searchPausedAutoScroll = searchState.isOpen,
+                selfId = host.session.selfId,
+                mutedIds = mutedIds,
+                onToggleBlock = { id, name, isObject, currentlyMuted ->
+                    val _ = runConnectedSessionAction(
+                        session = host.session,
+                        disconnectedMessage = disconnectedMsg,
+                        onDisconnected = { commandError = it },
+                    ) {
+                        if (currentlyMuted) {
+                            host.session.unmuteEntity(id, name)
+                        } else {
+                            host.session.muteEntity(id, name, isObject = isObject)
+                        }
+                    }
+                },
+                onOpenProfile = { id, name -> host.openProfile(id, name) },
+                onSendIm = { id, name -> openDirectImThread(host, id, name, residentFallback = localResidentFallback) },
+                onClipToEvidenceLocker = { target ->
+                    val _ = host.clipChatMessageToEvidenceLocker(
+                        messageId = target.messageId,
+                        senderId = target.senderId,
+                        senderName = target.senderName,
+                        bodyText = target.bodyText,
+                        timestampMs = target.timestampMs,
+                        isObject = target.isObject,
+                        channelLabel = target.channelLabel,
+                    )
+                },
+                onFocusCamera = { id, name ->
+                    handleLookAtResult(
+                        focusCameraOnNearbyResident(
+                            host = host,
+                            residentId = id,
+                            fallbackName = name,
+                            context = localContext,
+                        ),
+                    )
+                },
+                nearbyResidentIds = nearbyResidentIds,
+                rlvaAllowsCameraLookup = rlvaAllowsCameraLookup,
+                onTeleportLandmark = { dest ->
+                    host.teleportToLocation(dest.region, dest.x.toFloat(), dest.y.toFloat(), dest.z.toFloat())
+                },
+                onViewLandmarkOnMap = host::openLocationOnMap,
+                onSaveLandmark = host::saveLandmarkDestination,
+                isConnected = isConnected,
+                savedLandmarks = savedLandmarks,
+                mapBlocks = mapBlocks,
+                mapServerUrl = mapServerUrl,
+                mapTileLoader = host.mapTileLoader,
+                onLinkClick = { uri, sender -> host.handleViewerUri(uri, sourceLabel = sender) },
+                resolveAgentName = { agentId ->
+                    if (agentId == host.session.selfId || canShowLocalName(agentId)) {
+                        host.session.knownName(agentId)
+                    } else {
+                        null
+                    }
+                },
+                resolveGroupName = { gid -> host.session.groups.value.firstOrNull { it.id == gid }?.name },
+                resolveContactSet = { id, isBlocked -> ContactSets.resolve(contactSetState, id, isBlocked) },
+                onOpenFullLog = onOpenFullLog,
+                translationStates = translationStates,
+                onTranslateMessage = { msgId, body ->
+                    host.chatTranslationController.translateMessage(
+                        messageId = msgId,
+                        rawText = body,
+                        conversationId = ChatTranslationController.LOCAL_CONVERSATION_ID,
+                    )
+                },
+                onToggleOriginal = { msgId -> host.chatTranslationController.toggleShowOriginal(msgId) },
+                queuedMessages = localQueued,
+                onCancelQueued = { val _ = host.cancelQueuedChatMessage(it) },
+                keywordMatcher = keywordMatcher,
+                keywordScope = KeywordAlertScope.LOCAL_CHAT,
+                keywordHighlightColor = keywordAlertStyle.spanForeground,
+                keywordAlertStyle = keywordAlertStyle,
+                headerContent = effectiveHeaderContent,
+            )
+            val localTypingText = rememberLocalTypingText(
+                typingPeers = localTypingPeers,
+                redactNames = hideNearbyNames || privacyShield.isActive,
+            )
+            if (localTypingText != null) {
+                ResponsiveReadingChromeContainer {
+                    LocalTypingIndicatorRow(
+                        text = localTypingText,
+                        modifier = Modifier
+                            .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
+                            .testTag("local_typing_indicator"),
+                    )
+                }
+            }
+            LocalChatComposerSection(
+                host = host,
+                isConnected = isConnected,
+                chatBarCommandLineEnabled = chatBarCommandLineEnabled,
+                defaultReplyLanguageCode = defaultReplyLanguageCode,
+                queueFullMsg = queueFullMsg,
+                commandError = commandError,
+                onCommandErrorChange = { commandError = it },
+                onSlashStatusAnnouncement = { slashStatusAnnouncement = it },
+                onSlashErrorAnnouncement = { slashErrorAnnouncement = it },
+            )
         }
-        LocalChatComposerSection(
-            host = host,
-            isConnected = isConnected,
-            chatBarCommandLineEnabled = chatBarCommandLineEnabled,
-            defaultReplyLanguageCode = defaultReplyLanguageCode,
-            queueFullMsg = queueFullMsg,
-            commandError = commandError,
-            onCommandErrorChange = { commandError = it },
-            onSlashStatusAnnouncement = { slashStatusAnnouncement = it },
-            onSlashErrorAnnouncement = { slashErrorAnnouncement = it },
-        )
     }
 }
 
@@ -761,6 +784,7 @@ private fun LocalChatComposerSection(
                         containerColor = channelBg,
                         contentColor = channelFg,
                         useDefaultBorder = false,
+                        allowBorderlessInBrutalist = false,
                         modifier = Modifier
                             .widthIn(max = 60.dp)
                             .semantics(mergeDescendants = true) {}

@@ -82,6 +82,7 @@ fun FriendPermissionsSection(
     onToggleRight: (Int) -> Unit,
     modifier: Modifier = Modifier,
     residentDisplayName: String? = friend.name,
+    showSectionHeader: Boolean = true,
     showReceivedSubtitle: Boolean = true,
     onlineSwitchTestTag: String = "friend_right_online_${friend.id}",
     mapSwitchTestTag: String = "friend_right_map_${friend.id}",
@@ -115,7 +116,9 @@ fun FriendPermissionsSection(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
     ) {
-        ThemedSectionTitle(title = stringResource(FeatureSocialR.string.social_people_permissions))
+        if (showSectionHeader) {
+            ThemedSectionTitle(title = stringResource(FeatureSocialR.string.social_people_permissions))
+        }
         Text(
             text = stringResource(FeatureSocialR.string.social_people_permissions_granted_by_you),
             style = MaterialTheme.typography.labelMedium,
