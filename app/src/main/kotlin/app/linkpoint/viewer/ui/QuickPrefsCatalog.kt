@@ -120,6 +120,7 @@ data class QuickPrefsCatalogEntry(
     val category: SettingsCategory,
     @param:StringRes val titleRes: Int,
     val control: QuickPrefsControlSpec,
+    val developerOnly: Boolean = false,
 )
 
 /**
@@ -1185,6 +1186,7 @@ object QuickPrefsCatalog {
                 read = { host -> host.showRenderStats.collectAsStateWithLifecycle().value },
                 write = { host, v -> host.setShowRenderStats(v) },
             ),
+            developerOnly = true,
         ),
         catalogEntry(
             prefKey = "show_lag_meter",
@@ -1193,6 +1195,7 @@ object QuickPrefsCatalog {
                 read = { host -> host.showLagMeter.collectAsStateWithLifecycle().value },
                 write = { host, v -> host.setShowLagMeter(v) },
             ),
+            developerOnly = true,
         ),
         // ---- Appearance & UI ----
         catalogEntry(
@@ -1533,6 +1536,7 @@ object QuickPrefsCatalog {
                 read = { host -> host.performanceMonitorEnabled.collectAsStateWithLifecycle().value },
                 write = { host, v -> host.setPerformanceMonitorEnabled(v) },
             ),
+            developerOnly = true,
         ),
         catalogEntry(
             prefKey = "developer_mode_enabled",
@@ -1541,6 +1545,7 @@ object QuickPrefsCatalog {
                 read = { host -> host.developerModeEnabled.collectAsStateWithLifecycle().value },
                 write = { host, v -> host.setDeveloperModeEnabled(v) },
             ),
+            developerOnly = true,
         ),
     )
 
@@ -1548,6 +1553,7 @@ object QuickPrefsCatalog {
         prefKey: String,
         @StringRes titleRes: Int,
         control: QuickPrefsControlSpec,
+        developerOnly: Boolean = false,
     ): QuickPrefsCatalogEntry {
         val resolvedCategory = PrefsKeyRegistry.resolve(prefKey)?.category ?: SettingsCategory.APPEARANCE_UI
         return QuickPrefsCatalogEntry(
@@ -1555,6 +1561,7 @@ object QuickPrefsCatalog {
             category = resolvedCategory,
             titleRes = titleRes,
             control = control,
+            developerOnly = developerOnly,
         )
     }
 

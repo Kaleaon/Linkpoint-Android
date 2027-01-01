@@ -303,7 +303,7 @@ internal enum class MoreScreen(
         labelRes = R.string.more_performance_deck_label,
         subtitleRes = R.string.more_performance_deck_subtitle,
         icon = LinkpointIcons.Media.AudioStream,
-        section = MoreSection.WORLD_AND_ASSETS,
+        section = MoreSection.SYSTEM_AND_ACCOUNT,
     ),
     ASSET_BLACKLIST(
         labelRes = R.string.more_asset_blacklist_label,

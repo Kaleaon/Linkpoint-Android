@@ -2,7 +2,7 @@
   "$schema": "https://kaleaon.github.io/linkpoint-design/declutter-contracts-schema.v1.json",
   "schemaVersion": 1,
   "id": "linkpoint-declutter-contracts-v1",
-  "description": "Canonical cross-platform UI declutter defaults governing parcel audio bar gating, voice bar gating, opt-in split pane visibility, More hub category collapse defaults, Settings panel collapse and filter auto-expand rules, chat chrome overflow with idle assist strip collapse, progressive-disclosure 3D World HUD clusters, Parcel/Estate admin accordion disclosure, and accordion/disclosure defaults for People Radar, People Friends, and Area Search filters.",
+  "description": "Canonical cross-platform UI declutter defaults governing parcel audio bar gating, voice bar gating, opt-in split pane visibility, More hub category collapse defaults, Settings panel collapse and filter auto-expand rules, chat chrome overflow with idle assist strip collapse, progressive-disclosure 3D World HUD clusters, Build Studio tab accordion progressive disclosure, appearance editor accordions with compact header overflow, accordion/disclosure defaults for People Radar, People Friends, and Area Search filters, EEP Environment Editor accordion disclosure with compact footer, Parcel/Estate admin accordion disclosure, Sound accordions, World AO accordions, Routines and Rules accordions, Phototools sub-panel accordions, Quick-Prefs developer gating, and Vehicle HUD row wrapping.",
   "parcelAudioBar": {
     "defaultVisibleWhenIdle": false,
     "showWhen": ["activeStream", "meteredPaused", "error"],
@@ -23,7 +23,7 @@
   "splitPane": {
     "defaultVisible": false,
     "optInToggleControl": true,
-    "preserveKeyboardShortcutsWhenOpen": ["Ctrl+K", "Cmd+K"]
+    "preserveKeyboardShortcutsWhenOpen": ["Ctrl+Shift+K", "Ctrl+K", "Cmd+K"]
   },
   "moreHub": {
     "defaultExpandedCategories": ["World and Assets", "Social and Grid"],
@@ -53,7 +53,7 @@
   "worldHud": {
     "progressiveDisclosureClusters": true,
     "defaultTopEssentialsCompact": ["SOUND", "QUICK_PREFS", "TOOLS_MENU"],
-    "defaultTopEssentialsTablet": ["SOUND", "QUICK_PREFS", "TOOLS_MENU", "SLT_CLOCK"],
+    "defaultTopEssentialsTablet": ["SOUND", "QUICK_PREFS", "TOOLS_MENU"],
     "defaultTransientOverlaysCollapsed": true,
     "transientOverlayDefaults": {
       "activeTool": "NONE",
@@ -63,10 +63,7 @@
       "chatMiniFeedExpanded": false
     },
     "poserDrawer": {
-      "alwaysVisibleSections": [
-        "quick_presets",
-        "body_group_joint"
-      ],
+      "alwaysVisibleSections": ["quick_presets", "body_group_joint"],
       "defaultCollapsedSections": [
         "publish_capture",
         "timeline",
@@ -75,40 +72,6 @@
       ],
       "showActiveOverrideBadges": true
     }
-  },
-  "parcelEstateAdmin": {
-    "defaultExpandedSections": [
-      "parcel_hero",
-      "parcel_media_stream",
-      "watchdog_urgent_leases"
-    ],
-    "defaultCollapsedSections": [
-      "parcel_prim_capacity",
-      "parcel_ownership_access",
-      "parcel_rights_flags",
-      "parcel_landing",
-      "parcel_avatar_privacy",
-      "parcel_shared_media",
-      "parcel_access_pass",
-      "parcel_allowed_banned",
-      "parcel_terraform_brush",
-      "estate_region_flags",
-      "estate_flags",
-      "estate_debug_switches",
-      "estate_object_return",
-      "estate_danger_actions",
-      "pathfinding_terrain_walkability",
-      "watchdog_upcoming_leases"
-    ],
-    "dangerSections": [
-      "estate_debug_switches",
-      "estate_object_return",
-      "estate_danger_actions"
-    ],
-    "dangerSectionsDefaultCollapsed": true,
-    "showCountBadges": true,
-    "showActiveOverrideBadges": true,
-    "keepApplyActionPairedWithSection": true
   },
   "peopleRadar": {
     "defaultFilterStripExpanded": false,
@@ -136,6 +99,232 @@
     "autoExpandCollapsedWithActiveFilter": true,
     "manualToggleOverridesAutoExpand": true,
     "showActiveCountBadge": true
+  },
+  "buildStudio": {
+    "maxDefaultExpandedSectionsPerTab": 1,
+    "showActiveBadgeWhenCollapsed": true,
+    "preserveExpandedStateAcrossTabSwitches": true,
+    "resetExpandedStateOnSheetClose": true,
+    "tabs": [
+      {
+        "id": "create",
+        "label": "Create",
+        "defaultExpandedSectionId": "create_rez_prim",
+        "sections": [
+          {
+            "id": "create_rez_prim",
+            "label": "Rez Primitives",
+            "defaultExpanded": true,
+            "activeBadgeRule": "none"
+          },
+          {
+            "id": "create_foliage",
+            "label": "Foliage Rezzer",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultFoliageSelection"
+          },
+          {
+            "id": "create_selection_linking",
+            "label": "Multi-Select & Linking",
+            "defaultExpanded": false,
+            "activeBadgeRule": "activeSelectionOrFilterCount"
+          },
+          {
+            "id": "create_selected_actions",
+            "label": "Selected Object Actions",
+            "defaultExpanded": false,
+            "activeBadgeRule": "activeCopyModeCount"
+          }
+        ]
+      },
+      {
+        "id": "object",
+        "label": "Object",
+        "defaultExpandedSectionId": "object_transform",
+        "sections": [
+          {
+            "id": "object_transform",
+            "label": "Position, Size & Rotation",
+            "defaultExpanded": true,
+            "activeBadgeRule": "none"
+          },
+          {
+            "id": "object_metadata",
+            "label": "Name, Description & Flags",
+            "defaultExpanded": false,
+            "activeBadgeRule": "hasNonDefaultFlags"
+          }
+        ]
+      },
+      {
+        "id": "permissions",
+        "label": "Permissions",
+        "defaultExpandedSectionId": "permissions_next_owner",
+        "sections": [
+          {
+            "id": "permissions_next_owner",
+            "label": "Next Owner Permissions",
+            "defaultExpanded": true,
+            "activeBadgeRule": "none"
+          },
+          {
+            "id": "permissions_sharing",
+            "label": "Group & Everyone Access",
+            "defaultExpanded": false,
+            "activeBadgeRule": "hasSharedPermissions"
+          }
+        ]
+      },
+      {
+        "id": "shape",
+        "label": "Shape",
+        "defaultExpandedSectionId": "shape_core",
+        "sections": [
+          {
+            "id": "shape_core",
+            "label": "Core Shape",
+            "defaultExpanded": true,
+            "activeBadgeRule": "nonDefaultHollowCount"
+          },
+          {
+            "id": "shape_circular_path",
+            "label": "Circular Path",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultCircularPathSliderCount"
+          },
+          {
+            "id": "shape_path_cut",
+            "label": "Path Cut",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultCutSliderCount"
+          },
+          {
+            "id": "shape_twist_taper",
+            "label": "Twist & Taper",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultTwistTaperSliderCount"
+          },
+          {
+            "id": "shape_shear",
+            "label": "Shear",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultShearSliderCount"
+          }
+        ]
+      },
+      {
+        "id": "texture",
+        "label": "Texture",
+        "defaultExpandedSectionId": "texture_base",
+        "sections": [
+          {
+            "id": "texture_base",
+            "label": "Base Texture",
+            "defaultExpanded": true,
+            "activeBadgeRule": "hasCustomTextureOrMaterial"
+          },
+          {
+            "id": "texture_uv_offsets",
+            "label": "UV Offsets & Mapping",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultUvTransformCount"
+          },
+          {
+            "id": "texture_glow_opacity",
+            "label": "Glow, Tint & Opacity",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultGlowOpacityCount"
+          },
+          {
+            "id": "texture_legacy_material",
+            "label": "Legacy Material",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultLegacyMaterialCount"
+          },
+          {
+            "id": "texture_pbr_parameters",
+            "label": "PBR Parameters",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultPbrParameterCount"
+          }
+        ]
+      },
+      {
+        "id": "contents",
+        "label": "Contents",
+        "defaultExpandedSectionId": "contents_inventory",
+        "sections": [
+          {
+            "id": "contents_inventory",
+            "label": "Object Contents",
+            "defaultExpanded": true,
+            "activeBadgeRule": "itemCount"
+          }
+        ]
+      },
+      {
+        "id": "features",
+        "label": "Features",
+        "defaultExpandedSectionId": null,
+        "sections": [
+          {
+            "id": "features_reflection_probe",
+            "label": "Reflection Probe",
+            "defaultExpanded": false,
+            "activeBadgeRule": "whenEnabled"
+          },
+          {
+            "id": "features_animesh",
+            "label": "Animated Mesh",
+            "defaultExpanded": false,
+            "activeBadgeRule": "whenEnabled"
+          },
+          {
+            "id": "features_point_light",
+            "label": "Point Light",
+            "defaultExpanded": false,
+            "activeBadgeRule": "whenEnabled"
+          },
+          {
+            "id": "features_light_projector",
+            "label": "Light Projector",
+            "defaultExpanded": false,
+            "activeBadgeRule": "whenTextureAssigned"
+          },
+          {
+            "id": "features_flexible_path",
+            "label": "Flexible Path",
+            "defaultExpanded": false,
+            "activeBadgeRule": "whenEnabled"
+          },
+          {
+            "id": "features_physics",
+            "label": "Physics",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultPhysicsSettings"
+          },
+          {
+            "id": "features_pathfinding",
+            "label": "Pathfinding",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultPathfindingType"
+          }
+        ]
+      },
+      {
+        "id": "align",
+        "label": "Align",
+        "defaultExpandedSectionId": "align_controls",
+        "sections": [
+          {
+            "id": "align_controls",
+            "label": "Alignment & Distribution",
+            "defaultExpanded": true,
+            "activeBadgeRule": "none"
+          }
+        ]
+      }
+    ]
   },
   "appearanceEditors": {
     "defaultExpandedSections": ["activeCategory", "wornBody", "wornClothing"],
@@ -178,5 +367,174 @@
     ],
     "showCountBadges": true,
     "showModifiedBadges": true
+  },
+  "eepEditor": {
+    "defaultExpandedGroups": [
+      "sun_moon_geometry",
+      "water_absorption_fog",
+      "day_cycle_scrubber"
+    ],
+    "defaultCollapsedGroups": [
+      "sunlight_horizon",
+      "atmosphere_clouds_ibl",
+      "surface_reflections"
+    ],
+    "nonCollapsibleGroups": ["day_cycle_scrubber"],
+    "showActiveOverrideBadgeWhenModified": true,
+    "compactFooter": {
+      "singlePrimaryRow": true,
+      "primaryActions": ["apply", "save"],
+      "overflowActions": [
+        "applyToParcel",
+        "applyToRegion",
+        "loadFromInventory",
+        "revert"
+      ]
+    }
+  },
+  "parcelEstateAdmin": {
+    "defaultExpandedSections": [
+      "parcel_hero",
+      "parcel_media_stream",
+      "watchdog_urgent_leases"
+    ],
+    "defaultCollapsedSections": [
+      "parcel_prim_capacity",
+      "parcel_ownership_access",
+      "parcel_rights_flags",
+      "parcel_landing",
+      "parcel_avatar_privacy",
+      "parcel_shared_media",
+      "parcel_access_pass",
+      "parcel_allowed_banned",
+      "parcel_terraform_brush",
+      "estate_region_flags",
+      "estate_flags",
+      "estate_debug_switches",
+      "estate_object_return",
+      "estate_danger_actions",
+      "pathfinding_terrain_walkability",
+      "watchdog_upcoming_leases"
+    ],
+    "dangerSections": [
+      "estate_debug_switches",
+      "estate_object_return",
+      "estate_danger_actions"
+    ],
+    "dangerSectionsDefaultCollapsed": true,
+    "showCountBadges": true,
+    "showActiveOverrideBadges": true,
+    "keepApplyActionPairedWithSection": true
+  },
+  "wearableHud": {
+    "sharedCompanionTargets": [
+      "wear_os",
+      "apple_widget",
+      "apple_live_activity"
+    ],
+    "activeMode": {
+      "visibleElements": ["PRESENCE_STATUS", "PRIMARY_ACTION", "VOICE_STATUS"],
+      "hiddenElements": [
+        "PARCEL_AUDIO_BAR",
+        "SPLIT_PANE",
+        "CHAT_ASSIST_STRIP",
+        "CAMERA_CONTROLS",
+        "MINIMAP"
+      ],
+      "maxInteractiveControls": 2
+    },
+    "ambientAodMode": {
+      "visibleElements": ["PRESENCE_STATUS", "CLOCK_TIMESTAMP"],
+      "hiddenElements": [
+        "PRIMARY_ACTION",
+        "VOICE_STATUS",
+        "PARCEL_AUDIO_BAR",
+        "SPLIT_PANE",
+        "CHAT_ASSIST_STRIP",
+        "CAMERA_CONTROLS",
+        "MINIMAP",
+        "SECONDARY_BADGES"
+      ],
+      "hideSecondaryHudChrome": true,
+      "disableAnimations": true,
+      "maxInteractiveControls": 0
+    }
+  },
+  "soundControls": {
+    "defaultExpandedSections": [
+      "master_mixer",
+      "ui_sounds_primary",
+      "parcel_music_primary",
+      "local_3d_primary"
+    ],
+    "defaultCollapsedSections": [
+      "ui_sounds_categories",
+      "ui_sounds_previews",
+      "parcel_music_custom_stream",
+      "parcel_music_bookmarks",
+      "parcel_music_recent_tracks",
+      "local_3d_spatial_radar",
+      "local_3d_live_mixer",
+      "local_3d_sound_explorer"
+    ],
+    "showActiveOverrideBadges": true,
+    "uiSoundEventCardsUseAccordionSemantics": true
+  },
+  "worldAo": {
+    "alwaysVisibleSections": [
+      "ao_transport",
+      "ao_master_toggle",
+      "dance_beat_clock"
+    ],
+    "defaultCollapsedSections": [
+      "ao_set_management",
+      "ao_slot_details",
+      "dance_synced_group",
+      "dance_queue_details"
+    ],
+    "showActiveOverrideBadges": true
+  },
+  "routinesAndRules": {
+    "defaultExpandedSections": ["rule_core", "routine_core"],
+    "defaultCollapsedSections": [
+      "rule_guard_conditions",
+      "rule_debounce_cooldown",
+      "routine_icon_picker",
+      "routine_advanced_step_options"
+    ],
+    "showActiveOverrideBadges": true
+  },
+  "phototoolsSubPanels": {
+    "defaultExpandedSections": [
+      "video_primary",
+      "studio_rig_primary",
+      "dof_primary"
+    ],
+    "defaultCollapsedSections": [
+      "video_timelapse_hyperlapse_advanced",
+      "studio_rig_color_gel",
+      "studio_rig_slot_tuning",
+      "dof_rack_focus"
+    ],
+    "showActiveOverrideBadges": true
+  },
+  "quickPrefsGating": {
+    "developerOnlyPrefKeys": [
+      "show_render_stats",
+      "show_lag_meter",
+      "performance_monitor_enabled",
+      "developer_mode_enabled"
+    ],
+    "hideDeveloperOnlyWhenDeveloperModeOff": true,
+    "preserveDeveloperToolsWhenEnabled": true
+  },
+  "vehicleHud": {
+    "wrappingActionRows": [
+      "vehicle_cockpit_throttle_row",
+      "vehicle_cockpit_trim_row"
+    ],
+    "minTouchTargetDp": 48,
+    "compactMinWidthDp": 216,
+    "compactMaxWidthDp": 304
   }
 }

@@ -1271,4 +1271,56 @@ class QuickPrefsEditModeComposeRobolectricTest {
             host.resetQuickPrefsLayoutSettings()
         }
     }
+
+    @Test
+    fun developerOnlyCatalogEntriesHiddenUntilDeveloperModeEnabled() {
+        val devKeys = listOf(
+            "show_render_stats",
+            "show_lag_meter",
+            "performance_monitor_enabled",
+            "developer_mode_enabled",
+        )
+        for (key in devKeys) {
+            val entry = QuickPrefsCatalog.findByPrefKey(key)
+            assertNotNull("Catalog must contain $key", entry)
+            assertTrue("$key must be marked developerOnly", entry!!.developerOnly)
+        }
+        assertFalse(
+            "Non-developer entry draw_distance_meters must not be developerOnly",
+            QuickPrefsCatalog.findByPrefKey("draw_distance_meters")!!.developerOnly,
+        )
+
+        var developerModeEnabled by mutableStateOf(false)
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                QuickPrefsAddSettingSheet(
+                    pinnedPrefKeys = emptySet(),
+                    onPinSetting = {},
+                    onUnpinSetting = {},
+                    onDismiss = {},
+                    developerModeEnabled = developerModeEnabled,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        for (key in devKeys) {
+            val _ = composeRule.onNodeWithTag("quick_prefs_catalog_search").performTextInput(key)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("quick_prefs_catalog_row_$key").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("quick_prefs_catalog_search_clear").performClick()
+            composeRule.waitForIdle()
+        }
+
+        composeRule.runOnIdle { developerModeEnabled = true }
+        composeRule.waitForIdle()
+
+        for (key in devKeys) {
+            val _ = composeRule.onNodeWithTag("quick_prefs_catalog_search").performTextInput(key)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("quick_prefs_catalog_row_$key").assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("quick_prefs_catalog_search_clear").performClick()
+            composeRule.waitForIdle()
+        }
+    }
 }
