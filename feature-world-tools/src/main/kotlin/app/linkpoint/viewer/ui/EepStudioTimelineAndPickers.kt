@@ -192,6 +192,7 @@ internal fun EepDayCycleTimelineCard(
             .fillMaxWidth()
             .testTag("eep_day_timeline"),
     ) {
+        val cs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
