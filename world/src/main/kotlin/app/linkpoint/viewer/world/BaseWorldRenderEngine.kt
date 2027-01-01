@@ -142,6 +142,7 @@ abstract class BaseWorldRenderEngine internal constructor(
     internal val sceneCullerScratch = SharedSceneCuller.Scratch()
     internal val lastVisibleCandidateIds = HashSet<Long>()
     internal val camPos = FloatArray(3)
+    internal val terrainHeightSampler: (Float, Float) -> Float? = { x, y -> session.heightmap.sampleBilinear(x, y) }
 
     /**
      * Reusable zero-allocation holder populated in place by [collectAndBudgetSceneCandidates].
