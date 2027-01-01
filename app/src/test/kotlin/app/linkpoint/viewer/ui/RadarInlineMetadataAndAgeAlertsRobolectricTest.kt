@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasTestTag
@@ -18,6 +19,8 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
+import app.linkpoint.viewer.ui.components.UiInteractionSound
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -165,5 +168,57 @@ class RadarInlineMetadataAndAgeAlertsRobolectricTest {
 
         composeRule.onNodeWithTag("radar_alert_young_avatar_increment").performScrollTo().performClick()
         assertEquals(15, host.radarAlertYoungAvatarMaxDays.value)
+    }
+
+    @Test
+    fun radarAlertSheetChipsEmitOnlyModalOpenWithoutOverlappingTapAudio() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val previousEnabled = host.radarAlertYoungAvatarEnabled.value
+        val previousMaxDays = host.radarAlertYoungAvatarMaxDays.value
+        host.setRadarAlertYoungAvatarEnabled(true)
+        host.setRadarAlertYoungAvatarMaxDays(7)
+
+        val captured = mutableListOf<UiInteractionSound>()
+        try {
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                    CompositionLocalProvider(LocalUiAudioFeedback provides { captured += it }) {
+                        RadarScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("radar_filter_toggle").performClick()
+            composeRule.waitForIdle()
+
+            // Age alert indicator chip opens RadarPresenceAlertsBottomSheet with only DRAWER_OPEN.
+            val _ = composeRule.onNodeWithTag("radar_filter_chip_strip")
+                .performScrollToNode(hasTestTag("radar_age_alert_indicator"))
+            composeRule.waitForIdle()
+            captured.clear()
+            val _ = composeRule.onNodeWithTag("radar_age_alert_indicator").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("radar_alerts_sheet").assertIsDisplayed()
+            assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+
+            // Dismiss the alerts sheet before testing the main alerts chip.
+            val _ = composeRule.onNodeWithTag("radar_alerts_sheet_close").performClick()
+            composeRule.waitForIdle()
+
+            // Alerts chip opens RadarPresenceAlertsBottomSheet with only DRAWER_OPEN.
+            val _ = composeRule.onNodeWithTag("radar_filter_chip_strip")
+                .performScrollToNode(hasTestTag("radar_alerts_chip"))
+            composeRule.waitForIdle()
+            captured.clear()
+            val _ = composeRule.onNodeWithTag("radar_alerts_chip").performClick()
+            composeRule.waitForIdle()
+            val _ = composeRule.onNodeWithTag("radar_alerts_sheet").assertIsDisplayed()
+            assertEquals(listOf(UiInteractionSound.DRAWER_OPEN), captured)
+        } finally {
+            host.setRadarAlertYoungAvatarEnabled(previousEnabled)
+            host.setRadarAlertYoungAvatarMaxDays(previousMaxDays)
+        }
     }
 }

@@ -311,24 +311,39 @@ internal suspend fun ViewerSession.requestAttachmentResourcesImpl(): CapabilityR
     return CapabilityResourceResult.Available(parsed)
 }
 
+private fun regionHandleToLlsdBinary(regionHandle: Long): ByteArray = ByteArray(8) { index ->
+    ((regionHandle ushr (56 - index * 8)) and 0xFFL).toByte()
+}
+
 /**
- * Resolves a global parcel UUID for [parcel] using `parcel.parcelId` when available,
- * or by querying `RemoteParcelRequest` with the current region ID and agent position.
+ * Resolves a global parcel UUID via the `RemoteParcelRequest` capability using region-local
+ * coordinates (`location`) and `region_id` and/or `region_handle` (encoded as 8-byte big-endian
+ * LLSD binary per Second Life's `ll_sd_from_U64` wire format).
+ *
+ * Capability URLs are used verbatim (including `http://` on custom or OpenSim grids).
  */
-internal suspend fun ViewerSession.resolveParcelIdForLandResourcesImpl(parcel: ParcelInfo? = this@resolveParcelIdForLandResourcesImpl._parcel.value): UUID? {
-    val direct = parcel?.parcelId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
-    if (direct != null) return direct
+internal suspend fun ViewerSession.resolveRemoteParcelIdImpl(
+    localX: Float,
+    localY: Float,
+    localZ: Float,
+    regionId: UUID? = null,
+    regionHandle: Long? = null,
+): UUID? {
     val remoteCapUrl = _capabilities.value["RemoteParcelRequest"]?.takeIf { it.isNotBlank() }
         ?: return null
-    val regionId = _region.value?.regionId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
-        ?: return null
-    val pos = _agentPosition.value ?: Vec3.ZERO
-    val payload = Llsd.toXml(
-        mapOf(
-            "location" to listOf(pos.x.toDouble(), pos.y.toDouble(), pos.z.toDouble()),
-            "region_id" to regionId,
-        ),
-    ).toByteArray(Charsets.UTF_8)
+    val validRegionId = regionId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+    val validRegionHandle = regionHandle?.takeIf { it != 0L }
+    if (validRegionId == null && validRegionHandle == null) return null
+
+    val bodyMap = LinkedHashMap<String, Any>(3)
+    bodyMap["location"] = listOf(localX.toDouble(), localY.toDouble(), localZ.toDouble())
+    if (validRegionId != null) {
+        bodyMap["region_id"] = validRegionId
+    }
+    if (validRegionHandle != null) {
+        bodyMap["region_handle"] = regionHandleToLlsdBinary(validRegionHandle)
+    }
+    val payload = Llsd.toXml(bodyMap).toByteArray(Charsets.UTF_8)
     val resp = try {
         val _ = endpointPolicy.validateUrl(remoteCapUrl, allowUnresolvedHost = true)
         http.post(
@@ -346,11 +361,31 @@ internal suspend fun ViewerSession.resolveParcelIdForLandResourcesImpl(parcel: P
     }
     if (resp.status !in 200..299 || resp.body.isEmpty()) return null
     val map = runCatching { Llsd.parseXml(resp.body).asLlsdMap() }.getOrNull() ?: return null
-    val resolved = when (val raw = map["parcel_id"]) {
+    return when (val raw = map["parcel_id"]) {
         is UUID -> raw
         is String -> runCatching { UUID.fromString(raw.trim()) }.getOrNull()
         else -> null
     }?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+}
+
+/**
+ * Resolves a global parcel UUID for [parcel] using `parcel.parcelId` when available,
+ * or by querying `RemoteParcelRequest` with the current region ID and agent position.
+ */
+internal suspend fun ViewerSession.resolveParcelIdForLandResourcesImpl(parcel: ParcelInfo? = this@resolveParcelIdForLandResourcesImpl._parcel.value): UUID? {
+    val direct = parcel?.parcelId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+    if (direct != null) return direct
+    val currentRegion = _region.value
+    val regionId = currentRegion?.regionId?.takeIf { it.mostSignificantBits != 0L || it.leastSignificantBits != 0L }
+        ?: return null
+    val pos = _agentPosition.value ?: Vec3.ZERO
+    val resolved = resolveRemoteParcelIdImpl(
+        localX = pos.x,
+        localY = pos.y,
+        localZ = pos.z,
+        regionId = regionId,
+        regionHandle = currentRegion.handle.takeIf { it != 0L },
+    )
     if (resolved != null) {
         _parcel.value?.let { current ->
             if (current.localId == parcel?.localId && current.parcelId == null) {

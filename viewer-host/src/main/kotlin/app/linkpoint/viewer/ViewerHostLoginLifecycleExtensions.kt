@@ -604,6 +604,7 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
         notecardEditorSessions.clear()
         chatSentHistory.clearAll()
         dismissedImThreads.clearAll()
+        imInboxTriage.clearSessionState()
         chatNavigationState.clearAll()
         disposeBulkUploadState()
         if (userInitiated || pendingInboundTextShare.value?.isSessionScoped == true) {
@@ -653,6 +654,8 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
     parcelInspectorJob?.cancel()
     parcelInspectorState.value = null
     aboutLandTargetParcel.value = null
+    clearParcelLandResourcesReport()
+    clearParcelBudgetFocusLocalId()
     pendingAgentActionPrompt.value = null
     pendingObjectImInfo.value = null
     experienceInspectorJob?.cancel()

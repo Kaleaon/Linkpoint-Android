@@ -68,10 +68,13 @@ fun resolveRoundedTactileBevelPalette(
 /**
  * Resolves the outer rim stroke color for [RoundedTactileBevelNode].
  *
- * Default rims (`rimColor == null`) calibrate [outlineVariant] against [surfaceContainerHigh]
- * using [ColorContrast.chromeFloor] (`4.5:1` in High-Contrast mode, `3.0:1` otherwise).
- * Disabled rims (`enabled == false`) scale their resolved alpha by
- * [ROUNDED_TACTILE_BEVEL_DISABLED_ALPHA_SCALE] (`0.38f`) to match [resolveRoundedTactileBevelPalette].
+ * Both default (`rimColor == null`, falling back to [outlineVariant]) and custom [rimColor]
+ * inputs are calibrated against [surfaceContainerHigh] using [ColorContrast.chromeFloor]
+ * (`4.5:1` in High-Contrast mode, `3.0:1` otherwise). Disabled rims (`enabled == false`) scale
+ * their resolved alpha by [ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA] (`0.65f`) in
+ * High-Contrast mode so control boundaries stay legible when decorative bevel arcs are hidden,
+ * and by [ROUNDED_TACTILE_BEVEL_DISABLED_ALPHA_SCALE] (`0.38f`) in standard mode to match
+ * [resolveRoundedTactileBevelPalette].
  */
 fun resolveRoundedTactileBevelRimColor(
     rimColor: Color?,
@@ -80,14 +83,16 @@ fun resolveRoundedTactileBevelRimColor(
     enabled: Boolean = true,
     highContrast: Boolean = false,
 ): Color {
-    val resolved = rimColor ?: ColorContrast.ensureMinContrast(
-        fg = outlineVariant,
+    val resolved = ColorContrast.ensureMinContrast(
+        fg = rimColor ?: outlineVariant,
         bg = surfaceContainerHigh,
         minRatio = ColorContrast.chromeFloor(highContrast),
     )
-    return if (enabled) {
-        resolved
+    if (enabled) return resolved
+    val disabledAlphaScale = if (highContrast) {
+        ThemedControlStateTokens.HIGH_CONTRAST_DISABLED_ALPHA
     } else {
-        resolved.copy(alpha = resolved.alpha * ROUNDED_TACTILE_BEVEL_DISABLED_ALPHA_SCALE)
+        ROUNDED_TACTILE_BEVEL_DISABLED_ALPHA_SCALE
     }
+    return resolved.copy(alpha = resolved.alpha * disabledAlphaScale)
 }

@@ -2141,6 +2141,307 @@ class AvatarSitHandshakeTest {
     }
 
     @Test
+    fun standUpClearsDirectionalMovementAndSprintFlagsWhilePreservingMouselookAndAlwaysRun() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Stand Move Clear", "pw", deviceId = "stand-move-clear"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+
+                val directionalAndSprintMask =
+                    AgentControl.AT_POS or
+                        AgentControl.AT_NEG or
+                        AgentControl.LEFT_POS or
+                        AgentControl.LEFT_NEG or
+                        AgentControl.UP_POS or
+                        AgentControl.UP_NEG or
+                        AgentControl.TURN_LEFT or
+                        AgentControl.TURN_RIGHT or
+                        AgentControl.YAW_POS or
+                        AgentControl.YAW_NEG or
+                        AgentControl.FAST_AT or
+                        AgentControl.FAST_LEFT or
+                        AgentControl.FAST_UP
+
+                val benchId = UUID(0x1234, 1L)
+                grid.sitResponseProvider = { id, _ ->
+                    Incoming.AvatarSitResponse(
+                        targetId = id,
+                        autoPilot = false,
+                        sitPosition = Vec3(0f, 0f, 0.55f),
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    )
+                }
+
+                assertTrue(session.sitOn(benchId))
+                val _ = session.isSeated.awaitState(what = "avatar seated on object") { it }
+
+                // Hold directional, sprint, and mouselook inputs while seated (e.g. vehicle controls or held joystick).
+                session.setMovement(
+                    forward = 1,
+                    strafe = -1,
+                    up = 1,
+                    turn = -1,
+                    fast = true,
+                    mouselook = true,
+                )
+                assertEquals(1, session.locomotion.value.forward)
+                assertEquals(-1, session.locomotion.value.strafe)
+                assertEquals(1, session.locomotion.value.up)
+                assertEquals(-1, session.locomotion.value.turn)
+                assertTrue(session.locomotion.value.isRunning)
+
+                grid.controlFlagsReceived.clear()
+                assertTrue(session.standUp())
+                grid.awaitCondition(what = "STAND_UP AgentUpdate received without directional/sprint flags") {
+                    it.controlFlagsReceived.any { flags ->
+                        (flags and AgentControl.STAND_UP) != 0L &&
+                            (flags and AgentControl.MOUSELOOK) != 0L &&
+                            (flags and directionalAndSprintMask) == 0L
+                    }
+                }
+                assertTrue(
+                    "No STAND_UP packet may carry stale directional or FAST_* flags",
+                    grid.controlFlagsReceived
+                        .filter { (it and AgentControl.STAND_UP) != 0L }
+                        .all { (it and directionalAndSprintMask) == 0L && (it and AgentControl.MOUSELOOK) != 0L },
+                )
+
+                val loco = session.locomotion.value
+                assertFalse(session.isSeated.value)
+                assertFalse(loco.isSeated)
+                assertFalse(loco.isGroundSitting)
+                assertEquals(0, loco.forward)
+                assertEquals(0, loco.strafe)
+                assertEquals(0, loco.up)
+                assertEquals(0, loco.turn)
+                assertFalse("standUp must clear locomotion isRunning", loco.isRunning)
+
+                // Standing up with persistent alwaysRun enabled must preserve alwaysRun while still clearing axes.
+                session.setAlwaysRun(true)
+                assertTrue(session.alwaysRun.value)
+                assertTrue(session.sitOn(benchId))
+                val _ = session.isSeated.awaitState(what = "avatar re-seated on object") { it }
+                session.setMovement(
+                    forward = 1,
+                    strafe = 1,
+                    up = -1,
+                    turn = 1,
+                    fast = false,
+                    mouselook = true,
+                )
+                assertTrue(session.locomotion.value.isRunning)
+
+                grid.controlFlagsReceived.clear()
+                assertTrue(session.standUp())
+                grid.awaitCondition(what = "second STAND_UP AgentUpdate received cleanly") {
+                    it.controlFlagsReceived.any { flags ->
+                        (flags and AgentControl.STAND_UP) != 0L &&
+                            (flags and AgentControl.MOUSELOOK) != 0L &&
+                            (flags and directionalAndSprintMask) == 0L
+                    }
+                }
+                assertTrue("standUp must preserve persistent alwaysRun preference", session.alwaysRun.value)
+                assertEquals(0, session.locomotion.value.forward)
+                assertEquals(0, session.locomotion.value.strafe)
+                assertEquals(0, session.locomotion.value.up)
+                assertEquals(0, session.locomotion.value.turn)
+                assertFalse(session.locomotion.value.isRunning)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun objectToGroundSitTransitionClearsDirectionalMovementAndSprintFlagsOnStandUp() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "Obj Ground Clear", "pw", deviceId = "obj-ground-clear"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+
+                val directionalAndSprintMask =
+                    AgentControl.AT_POS or
+                        AgentControl.AT_NEG or
+                        AgentControl.LEFT_POS or
+                        AgentControl.LEFT_NEG or
+                        AgentControl.UP_POS or
+                        AgentControl.UP_NEG or
+                        AgentControl.TURN_LEFT or
+                        AgentControl.TURN_RIGHT or
+                        AgentControl.YAW_POS or
+                        AgentControl.YAW_NEG or
+                        AgentControl.FAST_AT or
+                        AgentControl.FAST_LEFT or
+                        AgentControl.FAST_UP
+
+                val benchId = UUID(0x1234, 1L)
+                grid.sitResponseProvider = { id, _ ->
+                    Incoming.AvatarSitResponse(
+                        targetId = id,
+                        autoPilot = false,
+                        sitPosition = Vec3(0f, 0f, 0.55f),
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    )
+                }
+
+                assertTrue(session.sitOn(benchId))
+                val _ = session.isSeated.awaitState(what = "avatar seated on object") { it }
+
+                session.setMovement(
+                    forward = 1,
+                    strafe = -1,
+                    up = 1,
+                    turn = -1,
+                    fast = true,
+                    mouselook = true,
+                )
+                assertEquals(1, session.locomotion.value.forward)
+                assertTrue(session.locomotion.value.isRunning)
+
+                grid.controlFlagsReceived.clear()
+                assertTrue("Object-to-ground sit transition must succeed", session.sitOnGround())
+                grid.awaitCondition(what = "STAND_UP packet emitted during object-to-ground transition") {
+                    it.controlFlagsReceived.any { flags ->
+                        (flags and AgentControl.STAND_UP) != 0L &&
+                            (flags and AgentControl.MOUSELOOK) != 0L &&
+                            (flags and directionalAndSprintMask) == 0L
+                    }
+                }
+                assertTrue(
+                    "STAND_UP packets during object-to-ground sit must not include directional or FAST_* flags",
+                    grid.controlFlagsReceived
+                        .filter { (it and AgentControl.STAND_UP) != 0L }
+                        .all { (it and directionalAndSprintMask) == 0L && (it and AgentControl.MOUSELOOK) != 0L },
+                )
+
+                val loco = session.locomotion.value
+                assertEquals(0, loco.forward)
+                assertEquals(0, loco.strafe)
+                assertEquals(0, loco.up)
+                assertEquals(0, loco.turn)
+                assertFalse("Object-to-ground sit must clear locomotion isRunning", loco.isRunning)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
+    fun rlvaForceUnsitClearsDirectionalMovementAndSprintFlagsWhilePreservingMouselook() = runBlocking {
+        MockGrid().start().use { grid ->
+            val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)
+            val scope = liveIoTestScope()
+            try {
+                val login = LoginClient.login(
+                    http,
+                    LoginRequest(Grid("mock", "Mock", grid.loginUrl), "RLVa Unsit Clear", "pw", deviceId = "rlva-unsit-clear"),
+                )
+                val session = createTestViewerSession(http, scope)
+                session.connect(login)
+                val _ = session.scene.awaitObject(40L)
+                session.setRlvaEnabled(true)
+
+                val directionalAndSprintMask =
+                    AgentControl.AT_POS or
+                        AgentControl.AT_NEG or
+                        AgentControl.LEFT_POS or
+                        AgentControl.LEFT_NEG or
+                        AgentControl.UP_POS or
+                        AgentControl.UP_NEG or
+                        AgentControl.TURN_LEFT or
+                        AgentControl.TURN_RIGHT or
+                        AgentControl.YAW_POS or
+                        AgentControl.YAW_NEG or
+                        AgentControl.FAST_AT or
+                        AgentControl.FAST_LEFT or
+                        AgentControl.FAST_UP
+
+                val benchId = UUID(0x1234, 1L)
+                val collarId = UUID.randomUUID()
+                grid.sitResponseProvider = { id, _ ->
+                    Incoming.AvatarSitResponse(
+                        targetId = id,
+                        autoPilot = false,
+                        sitPosition = Vec3(0f, 0f, 0.55f),
+                        sitRotation = Quat.IDENTITY,
+                        cameraEyeOffset = Vec3.ZERO,
+                        cameraAtOffset = Vec3.ZERO,
+                        forceMouselook = false,
+                    )
+                }
+
+                assertTrue(session.sitOn(benchId))
+                val _ = session.isSeated.awaitState(what = "avatar seated on object") { it }
+
+                session.setMovement(
+                    forward = 1,
+                    strafe = -1,
+                    up = 1,
+                    turn = -1,
+                    fast = true,
+                    mouselook = true,
+                )
+                assertEquals(1, session.locomotion.value.forward)
+                assertTrue(session.locomotion.value.isRunning)
+
+                grid.controlFlagsReceived.clear()
+                grid.sendOwnerSay(collarId, "Collar", "@unsit=force")
+                grid.awaitCondition(what = "RLVa ForceUnsit emits clean STAND_UP AgentUpdate") {
+                    it.controlFlagsReceived.any { flags ->
+                        (flags and AgentControl.STAND_UP) != 0L &&
+                            (flags and AgentControl.MOUSELOOK) != 0L &&
+                            (flags and directionalAndSprintMask) == 0L
+                    }
+                }
+                val _ = session.isSeated.awaitState(what = "RLVa ForceUnsit clears seated state") { !it }
+                assertTrue(
+                    "RLVa ForceUnsit STAND_UP packets must not include directional or FAST_* flags",
+                    grid.controlFlagsReceived
+                        .filter { (it and AgentControl.STAND_UP) != 0L }
+                        .all { (it and directionalAndSprintMask) == 0L && (it and AgentControl.MOUSELOOK) != 0L },
+                )
+
+                val loco = session.locomotion.value
+                assertFalse(loco.isSeated)
+                assertFalse(loco.isGroundSitting)
+                assertEquals(0, loco.forward)
+                assertEquals(0, loco.strafe)
+                assertEquals(0, loco.up)
+                assertEquals(0, loco.turn)
+                assertFalse("RLVa ForceUnsit must clear locomotion isRunning", loco.isRunning)
+
+                session.logout()
+            } finally {
+                scope.cancel()
+            }
+        }
+    }
+
+    @Test
     fun rejectedSitResponseWhileSeatedPreservesActiveSitCameraAndEmitsNotice() = runBlocking {
         MockGrid().start().use { grid ->
             val http = UrlConnectionHttp(app.linkpoint.core.net.EndpointPolicy.ALLOW_LOCAL)

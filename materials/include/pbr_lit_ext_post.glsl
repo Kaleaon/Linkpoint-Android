@@ -1,5 +1,6 @@
         vec3 worldNormal = getWorldNormalVector();
         vec3 postAdd = vec3(0.0);
+        float postDiffuseTransmissionScale = 1.0 - material.diffuseTransmission;
         // Spot-light projector postLighting term on extended PBR surfaces:
         // prim_lit_ext_proj* samples the 2-slot gobo atlas on uProjMap (9/9 FL1 samplers);
         // prim_lit_ext* and prim_lit_ext_probe* evaluate untextured cones (0 added samplers).
@@ -50,7 +51,7 @@
 //!endif
                     0.0,
                     worldNormal,
-                    material.baseColor.rgb,
+                    material.baseColor.rgb * postDiffuseTransmissionScale,
                     material.metallic,
                     material.roughness,
                     material.ambientOcclusion,
@@ -87,7 +88,7 @@
 //!endif
                     0.5,
                     worldNormal,
-                    material.baseColor.rgb,
+                    material.baseColor.rgb * postDiffuseTransmissionScale,
                     material.metallic,
                     material.roughness,
                     material.ambientOcclusion,
@@ -100,7 +101,7 @@
         float amblitDot = min(abs(dot(worldNormal, materialParams.uAmblitLightDir)), 1.0) * 0.5;
         float amblitFactor = 1.0 - amblitDot * amblitDot;
         vec3 amblitTerm = materialParams.uAmblitGrey * amblitFactor * materialParams.uAmblitWeight
-            * (material.baseColor.rgb / 3.14159265)
+            * (material.baseColor.rgb / 3.14159265) * postDiffuseTransmissionScale
             * (1.0 - material.metallic) * material.ambientOcclusion;
         postAdd += amblitTerm;
 //!ifdef PBR_LIT_EXT_LOCAL_PROBE

@@ -58,14 +58,12 @@ import app.linkpoint.viewer.ui.components.SkeletonDetail
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.selects.select
 import java.util.Locale
@@ -85,6 +83,7 @@ internal enum class ParcelAdminTab(
     TERRAFORM("Terraform", labelRes = R.string.enum_parcel_admin_tab_terraform),
     ESTATE("Land & Estate", labelRes = R.string.enum_parcel_admin_tab_estate),
     EXPERIENCES("Experiences", labelRes = R.string.enum_parcel_admin_tab_experiences),
+    ENVIRONMENT("Environment", labelRes = R.string.enum_parcel_admin_tab_environment),
 }
 
 internal fun parcelDetailTabLabelRes(tabKey: String): Int = when (tabKey) {
@@ -95,6 +94,7 @@ internal fun parcelDetailTabLabelRes(tabKey: String): Int = when (tabKey) {
     "terraform" -> R.string.enum_parcel_admin_tab_terraform
     "estate" -> R.string.enum_parcel_admin_tab_estate
     "experiences" -> R.string.enum_parcel_admin_tab_experiences
+    "environment" -> R.string.enum_parcel_admin_tab_environment
     else -> R.string.enum_parcel_admin_tab_general
 }
 
@@ -291,6 +291,7 @@ fun ParcelAdminScreen(host: ViewerHost) {
         "terraform" -> ParcelAdminTab.TERRAFORM
         "estate" -> ParcelAdminTab.ESTATE
         "experiences" -> ParcelAdminTab.EXPERIENCES
+        "environment" -> ParcelAdminTab.ENVIRONMENT
         else -> ParcelAdminTab.GENERAL
     }
     val p = parcel
@@ -549,34 +550,19 @@ fun ParcelAdminScreen(host: ViewerHost) {
 
                 val pendingSwitch = activeDraft.pendingParcelSwitch
                 if (pendingSwitch != null) {
-                    val cs = MaterialTheme.colorScheme
-                    ThemedCard(
-                        containerColor = cs.secondaryContainer,
-                        contentColor = cs.onSecondaryContainer,
-                        accentBarColor = cs.primary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("parcel_draft_switch_banner"),
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            Text(
-                                text = stringResource(
-                                    R.string.settings_parcel_admin_parcel_switched_notice,
-                                    if (privacyPolicy.hideLocation) {
-                                        hiddenLocationLabel
-                                    } else {
-                                        pendingSwitch.name.ifBlank {
-                                            stringResource(R.string.settings_parcel_admin_parcel_number, pendingSwitch.localId)
-                                        }
-                                    },
-                                ),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSecondaryContainer,
-                                modifier = Modifier.linkpointPoliteStatus(),
-                            )
+                    ThemedInlineStatusBanner(
+                        message = stringResource(
+                            R.string.settings_parcel_admin_parcel_switched_notice,
+                            if (privacyPolicy.hideLocation) {
+                                hiddenLocationLabel
+                            } else {
+                                pendingSwitch.name.ifBlank {
+                                    stringResource(R.string.settings_parcel_admin_parcel_number, pendingSwitch.localId)
+                                }
+                            },
+                        ),
+                        tone = StatusBadgeTone.WARNING,
+                        bottomAction = {
                             ThemedFlowActionRow(horizontalSpacing = 8.dp) {
                                 ThemedButton(
                                     onClick = {
@@ -608,28 +594,14 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                     Text(stringResource(R.string.settings_parcel_admin_keep_editing))
                                 }
                             }
-                        }
-                    }
+                        },
+                        modifier = Modifier.testTag("parcel_draft_switch_banner"),
+                    )
                 } else if (activeDraft.serverChangedWhileDirty) {
-                    val cs = MaterialTheme.colorScheme
-                    ThemedCard(
-                        containerColor = cs.secondaryContainer,
-                        contentColor = cs.onSecondaryContainer,
-                        accentBarColor = cs.primary,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("parcel_draft_conflict_banner"),
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_parcel_admin_conflict_notice),
-                                style = MaterialTheme.typography.bodySmall,
-                                color = cs.onSecondaryContainer,
-                                modifier = Modifier.linkpointPoliteStatus(),
-                            )
+                    ThemedInlineStatusBanner(
+                        message = stringResource(R.string.settings_parcel_admin_conflict_notice),
+                        tone = StatusBadgeTone.WARNING,
+                        bottomAction = {
                             ThemedFlowActionRow(horizontalSpacing = 8.dp) {
                                 ThemedButton(
                                     onClick = { draft = activeDraft.keepLocalEdits() },
@@ -661,8 +633,9 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                     Text(stringResource(R.string.settings_parcel_admin_reload_server_values))
                                 }
                             }
-                        }
-                    }
+                        },
+                        modifier = Modifier.testTag("parcel_draft_conflict_banner"),
+                    )
                 }
 
                 LinkpointInlineStatusBanner(
@@ -867,6 +840,21 @@ fun ParcelAdminScreen(host: ViewerHost) {
                                 parcelExperiences = parcelExperiences,
                                 canManage = canManage,
                                 isConnected = isConnected,
+                            )
+                        }
+
+                        ParcelAdminTab.ENVIRONMENT -> {
+                            SharedEepAdminSection(
+                                host = host,
+                                scope = EepAdminScope.PARCEL,
+                                isConnected = isConnected,
+                                canManage = canManage,
+                                parcel = p,
+                                region = region,
+                                onStatus = { msg ->
+                                    retryAction = null
+                                    actionFeedback = AsyncActionFeedback.Success(msg)
+                                },
                             )
                         }
                     }

@@ -1,12 +1,15 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.Icon
@@ -36,8 +39,10 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.ResponsiveLazyColumn
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -49,6 +54,7 @@ import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedTintedBadge
+import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import java.util.Locale
 import java.util.UUID
@@ -218,43 +224,63 @@ fun GroupsTitlesSubView(
 
                     ThemedHorizontalDivider()
 
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text(
-                            text = stringResource(
-                                FeatureSocialR.string.group_titles_region_label,
-                                LocaleFormatters.isolateBidi(
-                                    cleanCurrentRegion ?: stringResource(FeatureSocialR.string.group_titles_region_unknown),
-                                ),
-                            ),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = contentCs.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier
-                                .weight(1f)
-                                .testTag("groups_titles_current_region"),
+                    BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                        val useRow = !isCompactActionBarSpace(
+                            maxWidth = maxWidth,
+                            fontScale = currentEffectiveFontScale(),
                         )
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(compactSpacing),
-                        ) {
-                            Text(
-                                text = stringResource(FeatureSocialR.string.group_titles_auto_switch_by_region),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = contentCs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            ThemedSwitch(
-                                checked = rules.autoSwitchEnabled,
-                                onCheckedChange = onSetAutoSwitchEnabled,
-                                modifier = Modifier.testTag("groups_titles_auto_switch_toggle"),
-                            )
-                        }
+                        MovableReflowRowOrColumn(
+                            useRow = useRow,
+                            horizontalSpacing = compactSpacing,
+                            verticalSpacing = compactSpacing,
+                            primaryRowModifier = { Modifier.weight(1f) },
+                            secondaryRowModifier = { Modifier },
+                            primaryColumnModifier = { Modifier.fillMaxWidth() },
+                            secondaryColumnModifier = { Modifier.fillMaxWidth() },
+                            primaryContent = { slotModifier ->
+                                Text(
+                                    text = stringResource(
+                                        FeatureSocialR.string.group_titles_region_label,
+                                        LocaleFormatters.isolateBidi(
+                                            cleanCurrentRegion ?: stringResource(FeatureSocialR.string.group_titles_region_unknown),
+                                        ),
+                                    ),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = contentCs.onSurfaceVariant,
+                                    maxLines = if (useRow) 1 else 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = slotModifier.testTag("groups_titles_current_region"),
+                                )
+                            },
+                            secondaryContent = { slotModifier ->
+                                Row(
+                                    modifier = slotModifier,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = if (useRow) {
+                                        Arrangement.spacedBy(compactSpacing)
+                                    } else {
+                                        Arrangement.SpaceBetween
+                                    },
+                                ) {
+                                    Text(
+                                        text = stringResource(FeatureSocialR.string.group_titles_auto_switch_by_region),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = contentCs.onSurfaceVariant,
+                                        maxLines = if (useRow) 1 else 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = if (useRow) Modifier else Modifier.weight(1f),
+                                    )
+                                    if (!useRow) {
+                                        Spacer(Modifier.width(compactSpacing))
+                                    }
+                                    ThemedSwitch(
+                                        checked = rules.autoSwitchEnabled,
+                                        onCheckedChange = onSetAutoSwitchEnabled,
+                                        modifier = Modifier.testTag("groups_titles_auto_switch_toggle"),
+                                    )
+                                }
+                            },
+                        )
                     }
                 }
             }

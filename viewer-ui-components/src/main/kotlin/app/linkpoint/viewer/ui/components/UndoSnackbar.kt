@@ -53,6 +53,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -363,7 +364,11 @@ fun resolveLinkpointSnackbarStyle(
     look: ResolvedLook,
     colorScheme: ColorScheme,
     pack: LayoutPack = LayoutPacks.byKey(look.layoutKey),
+    highContrast: Boolean = look.highContrast,
 ): LinkpointSnackbarStyle {
+    val effectiveHighContrast = highContrast || look.highContrast
+    val textFloor = ColorContrast.textFloor(effectiveHighContrast)
+    val chromeFloor = ColorContrast.chromeFloor(effectiveHighContrast)
     val useBevelChassis = look.surfaceTreatment == SurfaceTreatment.BEVEL &&
         LookResolver.isSharpBevel(pack) &&
         (pack.navChrome == NavChrome.WINAMP_CLASSIC || !ColorContrast.isLightSurface(colorScheme.surface))
@@ -373,7 +378,7 @@ fun resolveLinkpointSnackbarStyle(
     } else {
         colorScheme.inverseSurface
     }
-    val contrastBackgrounds = if (look.highContrast) {
+    val contrastBackgrounds = if (effectiveHighContrast) {
         listOf(containerColor)
     } else {
         when (look.surfaceTreatment) {
@@ -431,12 +436,12 @@ fun resolveLinkpointSnackbarStyle(
     val contentColor = ColorContrast.ensureMinContrastAgainstAll(
         baseContentColor,
         contrastBackgrounds,
-        look.textFloor,
+        textFloor,
     )
     val actionContentColor = ColorContrast.ensureMinContrastAgainstAll(
         baseActionColor,
         contrastBackgrounds,
-        look.textFloor,
+        textFloor,
     )
     val baseBorder = look.panelBorder ?: look.cardBorder ?: look.viewportOverlayBorder
     val contrastSafeBorder = baseBorder?.let { stroke ->
@@ -444,7 +449,7 @@ fun resolveLinkpointSnackbarStyle(
         val safeColor = ColorContrast.ensureMinContrastAgainstAll(
             rawColor,
             contrastBackgrounds,
-            look.chromeFloor,
+            chromeFloor,
         )
         look.borderStroke(color = safeColor, width = stroke.width, enforceContrast = false)
     }
@@ -457,7 +462,7 @@ fun resolveLinkpointSnackbarStyle(
         strokeWidth = 1.25.dp,
         showChevronNotches = false,
         showTopEdgeTicks = false,
-        highContrast = look.highContrast,
+        highContrast = effectiveHighContrast,
     ).surfaceBorder
     val elevation = when (look.overlayShadowPolicy) {
         ShadowPolicy.NONE -> 0.dp
@@ -578,7 +583,13 @@ fun LinkpointSnackbarHost(
     val pack = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
     val cs = MaterialTheme.colorScheme
-    val style = resolveLinkpointSnackbarStyle(look, cs, pack)
+    val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
+    val style = resolveLinkpointSnackbarStyle(
+        look = look,
+        colorScheme = cs,
+        pack = pack,
+        highContrast = effectiveHighContrast,
+    )
 
     val posture = LocalWindowPosture.current
     val layoutDirection = LocalLayoutDirection.current
@@ -722,6 +733,7 @@ fun LinkpointSnackbarHost(
                         showChevronNotches = false,
                         showTopEdgeTicks = false,
                         includeCyberpunkCornerTicks = true,
+                        highContrast = effectiveHighContrast,
                     )
                     .testTag("linkpoint_snackbar_surface"),
             ) {

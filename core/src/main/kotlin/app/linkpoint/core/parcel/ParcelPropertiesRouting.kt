@@ -265,6 +265,7 @@ internal fun parseParcelPropertiesEvent(
         simWideMaxPrims = intVal("SimWideMaxPrims"),
         simWideTotalPrims = intVal("SimWideTotalPrims"),
         parcelPrimBonus = floatValOrNull("ParcelPrimBonus"),
+        parcelEnvironmentVersion = envVersion,
     )
     return ParsedParcelProperties(
         sequenceId = ParcelPropertiesProtocol.extractSequenceId(eventBody, d),

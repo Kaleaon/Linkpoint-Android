@@ -28,6 +28,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.*
+import app.linkpoint.viewer.maxAllowedTextureDimension
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -105,18 +106,24 @@ fun SettingsScreen(
     }
     val state = rememberSettingsScreenState(lovenseConfig)
 
+    val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val excludeAntiAliasingForDisplay = renderBackendStatus.activeBackend == RenderEngineBackend.OPENGL_ES
-    val matchingGraphicsPreset = remember(graphicsSnapshot, excludeAntiAliasingForDisplay) {
+    val maxAllowedTextureDimension = remember(deviceTier, graphicsSnapshot.maxTextureDimension) {
+        host.maxAllowedTextureDimension
+    }
+    val matchingGraphicsPreset = remember(graphicsSnapshot, excludeAntiAliasingForDisplay, maxAllowedTextureDimension) {
         WorldRenderOptimization.matchingPreset(
             graphicsSnapshot,
             excludeAntiAliasing = excludeAntiAliasingForDisplay,
+            maxAllowedTextureDimension = maxAllowedTextureDimension,
         )
     }
-    val nearestGraphicsPreset = remember(graphicsSnapshot, excludeAntiAliasingForDisplay) {
+    val nearestGraphicsPreset = remember(graphicsSnapshot, excludeAntiAliasingForDisplay, maxAllowedTextureDimension) {
         GraphicsPreset.byLevel(
             WorldRenderOptimization.nearestPresetLevel(
                 graphicsSnapshot,
                 excludeAntiAliasing = excludeAntiAliasingForDisplay,
+                maxAllowedTextureDimension = maxAllowedTextureDimension,
             ),
         )
     }

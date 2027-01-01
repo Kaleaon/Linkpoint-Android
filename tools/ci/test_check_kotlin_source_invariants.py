@@ -15,6 +15,7 @@ _TOOLS_CI_DIR = str(Path(__file__).resolve().parent)
 if _TOOLS_CI_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_CI_DIR)
 
+import check_kotlin_source_invariants as invariants
 from check_kotlin_source_invariants import (
     COMPOSE_STABILITY_CONF_REL_PATH,
     CREATIVE_STUDIO_SINGLE_COLUMN_SHEET_ALLOWLIST,
@@ -60,6 +61,7 @@ from check_kotlin_source_invariants import (
     find_stale_robolectric_native_graphics_allowlist_notices,
     find_themed_bottom_sheet_archetype_violations,
     find_unguarded_compose_focus_requester_violations,
+    find_wear_non_voice_live_token_violations,
     find_width_in_before_fractional_fill_max_width,
     find_world_hud_drawer_scope_violations,
     find_world_hud_pane_window_class_violations,
@@ -7745,6 +7747,219 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 ),
                 f"Expected stale unshaped_modal_exempt_files violation, got: {stale_hits}",
             )
+
+    def test_wear_non_voice_live_token_invariant(self) -> None:
+        bad_src = "val c = palette.voiceLive\nval onC = palette.onVoiceLive\n"
+        self.assertEqual(
+            [],
+            find_wear_non_voice_live_token_violations(
+                bad_src,
+                "wear/src/main/kotlin/app/linkpoint/wear/ui/WearOverviewScreen.kt",
+            ),
+        )
+        self.assertEqual(
+            [],
+            find_wear_non_voice_live_token_violations(
+                bad_src,
+                "wear/src/main/kotlin/app/linkpoint/wear/tile/LinkpointTileService.kt",
+            ),
+        )
+        self.assertEqual(
+            [],
+            find_wear_non_voice_live_token_violations(
+                bad_src,
+                "wear/src/main/kotlin/app/linkpoint/wear/ui/WearStatusPalette.kt",
+            ),
+        )
+        hits = find_wear_non_voice_live_token_violations(
+            bad_src,
+            "wear/src/main/kotlin/app/linkpoint/wear/ui/WearOffersScreen.kt",
+        )
+        self.assertEqual(2, len(hits))
+        self.assertTrue(all("voiceLive" in h or "onVoiceLive" in h for h in hits))
+
+
+class ModalScrollAndDismissGuardrailTests(unittest.TestCase):
+    def test_double_scaled_compact_header_reserve_rejects_and_respects_allowlist(self) -> None:
+        bad_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun BadSheet() {\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            "        paneTitleText = \"Test\",\n"
+            "        compactBodyHeaderReserve = 200.dp * currentEffectiveFontScale().coerceAtLeast(1f),\n"
+            "        archetype = AdaptiveSheetArchetype.CONTENT_READER,\n"
+            "    ) {}\n"
+            "}\n"
+        )
+        good_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun GoodSheet() {\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            "        paneTitleText = \"Test\",\n"
+            "        compactBodyHeaderReserve = 200.dp,\n"
+            "        archetype = AdaptiveSheetArchetype.CONTENT_READER,\n"
+            "    ) {}\n"
+            "}\n"
+        )
+        rel = "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticSheet.kt"
+        hits = invariants.find_double_scaled_compact_header_reserve_violations(bad_src, rel)
+        self.assertEqual(len(hits), 1)
+        self.assertIn("currentEffectiveFontScale()", hits[0])
+        self.assertEqual(
+            invariants.find_double_scaled_compact_header_reserve_violations(good_src, rel),
+            [],
+        )
+        # Allowlisted files are exempt regardless of count (no count ceiling).
+        self.assertEqual(
+            invariants.find_double_scaled_compact_header_reserve_violations(
+                bad_src, rel, allowlist=frozenset({rel})
+            ),
+            [],
+        )
+        # MarketplaceComplianceSheet.kt must NOT be in the allowlist.
+        self.assertNotIn(
+            "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/MarketplaceComplianceSheet.kt",
+            invariants.DOUBLE_SCALED_COMPACT_HEADER_RESERVE_ALLOWLIST,
+        )
+
+    def test_unguarded_sheet_state_with_can_dismiss_rejects_and_allows_guarded(self) -> None:
+        bad_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun BadBusySheet(busy: Boolean) {\n"
+            "    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            "        paneTitleText = \"Busy\",\n"
+            "        sheetState = sheetState,\n"
+            "        canDismiss = !busy,\n"
+            "        archetype = AdaptiveSheetArchetype.CONTENT_READER,\n"
+            "    ) {}\n"
+            "}\n"
+        )
+        good_omitted_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun GoodOmittedSheet(busy: Boolean) {\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            "        paneTitleText = \"Busy\",\n"
+            "        canDismiss = !busy,\n"
+            "        archetype = AdaptiveSheetArchetype.CONTENT_READER,\n"
+            "    ) {}\n"
+            "}\n"
+        )
+        good_guarded_helper_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun GoodHelperSheet(busy: Boolean) {\n"
+            "    val sheetState = rememberGuardedThemedBottomSheetState(canDismiss = !busy)\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            "        paneTitleText = \"Busy\",\n"
+            "        sheetState = sheetState,\n"
+            "        canDismiss = !busy,\n"
+            "        archetype = AdaptiveSheetArchetype.CONTENT_READER,\n"
+            "    ) {}\n"
+            "}\n"
+        )
+        good_confirm_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun GoodConfirmSheet(busy: Boolean) {\n"
+            "    val sheetState = rememberModalBottomSheetState(\n"
+            "        skipPartiallyExpanded = true,\n"
+            "        confirmValueChange = { !busy },\n"
+            "    )\n"
+            "    ThemedBottomSheet(\n"
+            "        onDismissRequest = {},\n"
+            "        paneTitleText = \"Busy\",\n"
+            "        sheetState = sheetState,\n"
+            "        canDismiss = !busy,\n"
+            "        archetype = AdaptiveSheetArchetype.CONTENT_READER,\n"
+            "    ) {}\n"
+            "}\n"
+        )
+        rel = "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticBusySheet.kt"
+        hits = invariants.find_unguarded_sheet_state_with_can_dismiss_violations(bad_src, rel)
+        self.assertEqual(len(hits), 1)
+        self.assertIn("rememberGuardedThemedBottomSheetState", hits[0])
+        self.assertEqual(
+            invariants.find_unguarded_sheet_state_with_can_dismiss_violations(good_omitted_src, rel),
+            [],
+        )
+        self.assertEqual(
+            invariants.find_unguarded_sheet_state_with_can_dismiss_violations(good_guarded_helper_src, rel),
+            [],
+        )
+        self.assertEqual(
+            invariants.find_unguarded_sheet_state_with_can_dismiss_violations(good_confirm_src, rel),
+            [],
+        )
+        self.assertEqual(
+            invariants.find_unguarded_sheet_state_with_can_dismiss_violations(
+                bad_src, rel, allowlist=frozenset({rel})
+            ),
+            [],
+        )
+
+    def test_adaptive_dialog_list_without_reserve_rejects_direct_and_delegated(self) -> None:
+        bad_direct_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun BadPickerDialog() {\n"
+            "    ThemedDialog(\n"
+            "        title = \"Pick\",\n"
+            "        onDismissRequest = {},\n"
+            "        scrollableBody = false,\n"
+            "    ) {\n"
+            "        LazyColumn(modifier = Modifier.adaptiveDialogListHeight(columnScope = this)) {}\n"
+            "    }\n"
+            "}\n"
+        )
+        bad_delegated_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun BadDelegatedDialog() {\n"
+            "    ThemedDialog(\n"
+            "        title = \"Pick\",\n"
+            "        onDismissRequest = {},\n"
+            "        scrollableBody = false,\n"
+            "        content = { DelegatedBody() },\n"
+            "    )\n"
+            "}\n"
+            "@Composable private fun DelegatedBody() {\n"
+            "    LazyColumn(modifier = Modifier.adaptiveDialogListHeight(columnScope = this)) {}\n"
+            "}\n"
+        )
+        good_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun GoodPickerDialog() {\n"
+            "    ThemedDialog(\n"
+            "        title = \"Pick\",\n"
+            "        onDismissRequest = {},\n"
+            "        scrollableBody = false,\n"
+            "        compactBodyHeaderReserve = 96.dp,\n"
+            "    ) {\n"
+            "        LazyColumn(modifier = Modifier.adaptiveDialogListHeight(columnScope = this)) {}\n"
+            "    }\n"
+            "}\n"
+        )
+        rel = "app/src/main/kotlin/app/linkpoint/viewer/ui/SyntheticPickerDialog.kt"
+        self.assertEqual(
+            len(invariants.find_adaptive_dialog_list_without_reserve_violations(bad_direct_src, rel)),
+            1,
+        )
+        self.assertEqual(
+            len(invariants.find_adaptive_dialog_list_without_reserve_violations(bad_delegated_src, rel)),
+            1,
+        )
+        self.assertEqual(
+            invariants.find_adaptive_dialog_list_without_reserve_violations(good_src, rel),
+            [],
+        )
+        self.assertEqual(
+            invariants.find_adaptive_dialog_list_without_reserve_violations(
+                bad_direct_src, rel, allowlist=frozenset({rel})
+            ),
+            [],
+        )
 
 
 if __name__ == "__main__":

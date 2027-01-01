@@ -1232,4 +1232,130 @@ class RoutinesAndRulesComposeRobolectricTest {
         assertEquals("Trigger: Crowd drops to 1 or fewer avatar", singularLow)
         assertEquals("Trigger: Crowd drops to 3 or fewer avatars", pluralLow)
     }
+
+    @Test
+    fun createBatteryThresholdRuleWithPresetChipAndOnBatteryGuard() {
+        var savedRule: AutomationRule? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RoutinesAndRulesContent(
+                    allRoutines = BuiltInRoutines.ALL,
+                    customRoutines = emptyList(),
+                    rules = emptyList(),
+                    availableAoSetNames = emptyList(),
+                    routineStatus = QuickRoutineStatus.Idle,
+                    killSwitchEngaged = false,
+                    bannerState = null,
+                    initialTab = TAB_AUTO_RULES,
+                    onBack = {},
+                    onRunRoutine = {},
+                    onStopRoutine = {},
+                    onSaveRoutine = {},
+                    onDeleteRoutine = {},
+                    onMoveCustomRoutine = { _, _ -> },
+                    onSaveRule = { savedRule = it },
+                    onToggleRule = { _, _ -> },
+                    onDeleteRule = {},
+                    onUndoBanner = {},
+                    onDismissBanner = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("routines_rules_new_button").performClick()
+        composeRule.waitForIdle()
+
+        // Select Device category -> Battery Below trigger -> 15% preset chip.
+        val _ = composeRule.onNodeWithTag("rule_trigger_cat_device").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rule_trigger_battery_below").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rule_battery_preset_15").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // Add "Only on battery" guard condition.
+        val _ = composeRule.onNodeWithTag("rule_guard_add_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rule_guard_type_on_battery").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("rule_guard_confirm_add").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val saveBtn = composeRule.onNodeWithTag("rule_editor_save_button")
+        val _ = saveBtn.performScrollTo()
+        val _ = saveBtn.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val rule = savedRule
+        assertNotNull(rule)
+        assertEquals(AutomationTriggerType.BATTERY_BELOW, rule!!.triggerType)
+        assertEquals("15", rule.matchValue)
+        assertEquals(1, rule.conditions.size)
+        assertEquals(AutomationConditionType.ON_BATTERY, rule.conditions.first().type)
+    }
+
+    @Test
+    fun routineBuilderCreatesEnduranceGraphicsStepWithFpsCapDataSaverAndPocketMode() {
+        var savedRoutine: QuickRoutine? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RoutinesAndRulesContent(
+                    allRoutines = BuiltInRoutines.ALL,
+                    customRoutines = emptyList(),
+                    rules = emptyList(),
+                    availableAoSetNames = emptyList(),
+                    routineStatus = QuickRoutineStatus.Idle,
+                    killSwitchEngaged = false,
+                    bannerState = null,
+                    initialTab = TAB_ROUTINES,
+                    onBack = {},
+                    onRunRoutine = {},
+                    onStopRoutine = {},
+                    onSaveRoutine = { savedRoutine = it },
+                    onDeleteRoutine = {},
+                    onMoveCustomRoutine = { _, _ -> },
+                    onSaveRule = {},
+                    onToggleRule = { _, _ -> },
+                    onDeleteRule = {},
+                    onUndoBanner = {},
+                    onDismissBanner = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("routines_rules_new_button").performClick()
+        composeRule.waitForIdle()
+
+        val nameInput = composeRule.onNodeWithTag("routine_builder_name_input")
+        nameInput.performTextInput("My Endurance")
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("routine_step_kind_graphics").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("routine_graphics_fps_30").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("routine_graphics_data_saver_strict").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("routine_graphics_pocket_pause").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("routine_builder_add_step_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val saveBtn = composeRule.onNodeWithTag("routine_builder_save_button")
+        val _ = saveBtn.performScrollTo()
+        val _ = saveBtn.performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+
+        val routine = savedRoutine
+        assertNotNull(routine)
+        assertEquals("My Endurance", routine!!.name)
+        assertEquals(1, routine.steps.size)
+        val step = routine.steps.first()
+        assertEquals("configure_viewer_settings", step.toolName)
+        assertEquals("\"30\"", step.arguments["frameRateCap"]?.toString())
+        assertEquals("\"strict\"", step.arguments["cellularDataSaverPreset"]?.toString())
+        assertEquals("true", step.arguments["pocketModeEnabled"]?.toString())
+    }
 }

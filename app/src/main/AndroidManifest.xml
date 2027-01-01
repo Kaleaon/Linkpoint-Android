@@ -324,6 +324,10 @@
             android:exported="false" />
 
         <receiver
+            android:name=".notifications.ImSnoozeReminderReceiver"
+            android:exported="false" />
+
+        <receiver
             android:name=".notifications.ScheduledGroupNoticeReceiver"
             android:exported="false" />
 

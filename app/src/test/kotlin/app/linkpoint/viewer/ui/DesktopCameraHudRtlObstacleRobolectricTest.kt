@@ -16,6 +16,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
@@ -335,5 +336,54 @@ class DesktopCameraHudRtlObstacleRobolectricTest {
             val _ = host.layoutPackController.setZen(prevZen)
             host.setDesktopCameraHudVisible(prevCamHud)
         }
+    }
+
+    @Test
+    @Config(qualifiers = "w1440dp-h900dp-land")
+    fun rtlCameraHudPreservesPhysicalLeftToRightOrbitControlsAndActionDispatch() {
+        val actions = mutableListOf<DesktopCameraHudAction>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.POLISHED) {
+                    Box(Modifier.fillMaxSize()) {
+                        DesktopCameraHud(
+                            camMode = CameraMode.ORBIT,
+                            onAction = { actions += it },
+                            onClose = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val orbitLeftBounds = composeRule.onNodeWithTag("desktop_camera_hud_orbit_left")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val resetBounds = composeRule.onNodeWithTag("desktop_camera_hud_reset")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        val orbitRightBounds = composeRule.onNodeWithTag("desktop_camera_hud_orbit_right")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+
+        assertTrue(
+            "In RTL, desktop_camera_hud_orbit_left ($orbitLeftBounds) must stay physically left of reset ($resetBounds)",
+            orbitLeftBounds.right <= resetBounds.left + 0.5.dp,
+        )
+        assertTrue(
+            "In RTL, desktop_camera_hud_reset ($resetBounds) must stay physically left of orbit_right ($orbitRightBounds)",
+            resetBounds.right <= orbitRightBounds.left + 0.5.dp,
+        )
+
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_left").performClick()
+        val _ = composeRule.onNodeWithTag("desktop_camera_hud_orbit_right").performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            listOf(DesktopCameraHudAction.ORBIT_LEFT, DesktopCameraHudAction.ORBIT_RIGHT),
+            actions,
+        )
     }
 }

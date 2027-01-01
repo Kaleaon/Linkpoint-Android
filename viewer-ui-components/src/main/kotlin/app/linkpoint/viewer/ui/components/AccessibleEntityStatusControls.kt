@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ButtonColors
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -40,13 +41,13 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.host.ViewerHostStringKey
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalFrostedCompositeEnvelope
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.ResolvedLook
 
 /**
  * Shared 48dp Undo and Redo icon buttons for [ThemedToolPanel] `headerActions` across
@@ -274,6 +275,33 @@ fun ThemedEntityFilterChip(
     )
 }
 
+internal fun resolveThemedStatusBadgeColors(
+    tone: StatusBadgeTone,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    ok: Color,
+    warn: Color,
+    surface: Color = colorScheme.surface,
+    blendFraction: Float? = null,
+    highContrast: Boolean = look.highContrast,
+    backgroundEnvelope: List<Color> = emptyList(),
+): StatusBadgeColors = AccessibleControlsDefaults.resolveStatusBadgeColors(
+    tone = tone,
+    surface = surface,
+    surfaceVariant = colorScheme.surfaceVariant,
+    onSurface = colorScheme.onSurface,
+    onSurfaceVariant = colorScheme.onSurfaceVariant,
+    primary = colorScheme.primary,
+    error = colorScheme.error,
+    ok = ok,
+    warn = warn,
+    outlineVariant = look.wireframeInactiveBorderColor(colorScheme),
+    blendFraction = blendFraction,
+    brutalist = look.usesWireframeChromePolicy,
+    highContrast = highContrast || look.highContrast,
+    backgroundEnvelope = backgroundEnvelope,
+)
+
 /**
  * Non-color status pill combining a contrast-verified border, optional icon, text label, and
  * programmatic `stateDescription` semantics (WCAG 2.2 SC 1.4.1, 4.1.2, G14, G182, G207).
@@ -293,19 +321,14 @@ fun ThemedStatusBadge(
     val look = LocalLinkpointLook.current
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val backgroundEnvelope = LocalFrostedCompositeEnvelope.current
-    val colors = AccessibleControlsDefaults.resolveStatusBadgeColors(
+    val colors = resolveThemedStatusBadgeColors(
         tone = tone,
-        surface = surface,
-        surfaceVariant = cs.surfaceVariant,
-        onSurface = cs.onSurface,
-        onSurfaceVariant = cs.onSurfaceVariant,
-        primary = cs.primary,
-        error = cs.error,
+        look = look,
+        colorScheme = cs,
         ok = lp.ok,
         warn = lp.warn,
-        outlineVariant = cs.outlineVariant,
+        surface = surface,
         blendFraction = blendFraction,
-        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
         highContrast = highContrast,
         backgroundEnvelope = backgroundEnvelope,
     )
@@ -345,6 +368,35 @@ fun ThemedStatusBadge(
     }
 }
 
+internal fun resolveThemedStatusCardColors(
+    tone: StatusBadgeTone,
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    ok: Color,
+    warn: Color,
+    parentSurface: Color = colorScheme.surfaceContainerHigh,
+    blendFraction: Float? = null,
+    rawTitleAccent: Color? = null,
+    highContrast: Boolean = look.highContrast,
+    backgroundEnvelope: List<Color> = emptyList(),
+): StatusCardColors = AccessibleControlsDefaults.resolveStatusCardColors(
+    tone = tone,
+    parentSurface = parentSurface,
+    surfaceVariant = colorScheme.surfaceVariant,
+    onSurface = colorScheme.onSurface,
+    onSurfaceVariant = colorScheme.onSurfaceVariant,
+    primary = colorScheme.primary,
+    error = colorScheme.error,
+    ok = ok,
+    warn = warn,
+    outlineVariant = look.wireframeInactiveBorderColor(colorScheme),
+    blendFraction = blendFraction,
+    rawTitleAccent = rawTitleAccent,
+    brutalist = look.usesWireframeChromePolicy,
+    highContrast = highContrast || look.highContrast,
+    backgroundEnvelope = backgroundEnvelope,
+)
+
 /**
  * Shared contrast-calibrated status card and inline banner surface built on
  * [AccessibleControlsDefaults.resolveStatusCardColors] and [ThemedSurface].
@@ -371,20 +423,15 @@ fun ThemedStatusCard(
     val look = LocalLinkpointLook.current
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val backgroundEnvelope = LocalFrostedCompositeEnvelope.current
-    val colors = AccessibleControlsDefaults.resolveStatusCardColors(
+    val colors = resolveThemedStatusCardColors(
         tone = tone,
-        parentSurface = parentSurface,
-        surfaceVariant = cs.surfaceVariant,
-        onSurface = cs.onSurface,
-        onSurfaceVariant = cs.onSurfaceVariant,
-        primary = cs.primary,
-        error = cs.error,
+        look = look,
+        colorScheme = cs,
         ok = lp.ok,
         warn = lp.warn,
-        outlineVariant = cs.outlineVariant,
+        parentSurface = parentSurface,
         blendFraction = blendFraction,
         rawTitleAccent = rawTitleAccent,
-        brutalist = look.chromeProfile == ChromeProfile.BRUTALIST,
         highContrast = highContrast,
         backgroundEnvelope = backgroundEnvelope,
     )

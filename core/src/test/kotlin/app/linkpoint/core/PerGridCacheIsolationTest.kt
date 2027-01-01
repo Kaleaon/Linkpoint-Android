@@ -1797,6 +1797,107 @@ class PerGridCacheIsolationTest {
         }
     }
 
+    @Test
+    fun soundFetcherQueuedBehindGateDropsResponseWhenDiskDirectorySwitchesOrClears() = runBlocking {
+        val baseDir = File(tempRoot, "sound-gate-dirgen")
+        val agniKey = GridCacheKey.fromGrid(Grid.AGNI)
+        val osgridKey = GridCacheKey.fromGrid(Grid.OSGRID)
+        val manager = AssetCacheManager(
+            initialRootDir = baseDir,
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            initialGridKey = agniKey,
+        )
+
+        val blockerId = UUID.randomUUID()
+        val queuedSwitchId = UUID.randomUUID()
+        val blocker2Id = UUID.randomUUID()
+        val queuedClearId = UUID.randomUUID()
+        val oggBytes = minimalOggVorbisBytes(44_100)
+
+        val blockerStarted = CompletableDeferred<Unit>()
+        val releaseBlocker = CompletableDeferred<Unit>()
+        val blocker2Started = CompletableDeferred<Unit>()
+        val releaseBlocker2 = CompletableDeferred<Unit>()
+        val queuedHttpCalls = AtomicInteger(0)
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when {
+                url.contains(blockerId.toString()) -> {
+                    val _ = blockerStarted.complete(Unit)
+                    releaseBlocker.await()
+                    HttpResponse(200, oggBytes)
+                }
+
+                url.contains(blocker2Id.toString()) -> {
+                    val _ = blocker2Started.complete(Unit)
+                    releaseBlocker2.await()
+                    HttpResponse(200, oggBytes)
+                }
+
+                url.contains(queuedSwitchId.toString()) || url.contains(queuedClearId.toString()) -> {
+                    val _ = queuedHttpCalls.incrementAndGet()
+                    HttpResponse(200, oggBytes)
+                }
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(405, ByteArray(0))
+        }
+
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val fetcher = SoundFetcher(
+                http = http,
+                scope = scope,
+                capability = { "https://agni.example/ViewerAsset" },
+                maxConcurrent = 1,
+                diskCache = manager.sounds,
+            )
+
+            // 1. Hold the single permit, queue queuedSwitchId on Agni, then switch disk to OSgrid without fetcher.clear().
+            assertTrue(fetcher.request(blockerId))
+            withTimeout(5_000L) { blockerStarted.await() }
+            assertTrue(fetcher.request(queuedSwitchId))
+
+            assertTrue(manager.switchGrid(osgridKey))
+            val _ = releaseBlocker.complete(Unit)
+
+            awaitSoundReady(fetcher, blockerId, "blocker sound on Agni")
+            awaitSoundReady(fetcher, queuedSwitchId, "queued sound across grid switch")
+            assertNull("OSgrid sounds disk cache must not receive stale Agni sound", manager.sounds.get("sound_$queuedSwitchId"))
+
+            // 2. Hold the single permit on OSgrid, queue queuedClearId, then clear SOUNDS bucket without fetcher.clear().
+            assertTrue(fetcher.request(blocker2Id))
+            withTimeout(5_000L) { blocker2Started.await() }
+            assertTrue(fetcher.request(queuedClearId))
+
+            manager.clearBucket(CacheBucket.SOUNDS)
+            val _ = releaseBlocker2.complete(Unit)
+
+            awaitSoundReady(fetcher, blocker2Id, "blocker sound on OSgrid")
+            awaitSoundReady(fetcher, queuedClearId, "queued sound across SOUNDS clear")
+            assertNull("Cleared SOUNDS disk cache must not be repopulated by queued request", manager.sounds.get("sound_$queuedClearId"))
+            assertEquals("Both queued requests should have fetched in memory without persisting to switched/cleared disk", 2, queuedHttpCalls.get())
+        } finally {
+            val _ = releaseBlocker.complete(Unit)
+            val _ = releaseBlocker2.complete(Unit)
+            scope.cancel()
+        }
+    }
+
     private fun makeLogin(sim: FakeSim, folders: List<InventoryFolder> = emptyList(), rootId: UUID? = null): LoginResult = LoginResult(
         agentId = sim.agent.toString(),
         sessionId = UUID.randomUUID().toString(),

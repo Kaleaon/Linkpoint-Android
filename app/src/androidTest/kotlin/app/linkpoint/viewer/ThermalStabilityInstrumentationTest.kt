@@ -490,8 +490,12 @@ class ThermalStabilityInstrumentationTest {
             val _ = runCatching {
                 val dir = resolveOutputDir(context)
                 val _ = dir.mkdirs()
-                File(dir, progressFileName)
-                    .appendText("$stage\n", Charsets.UTF_8)
+                val progressFile = File(dir, progressFileName)
+                java.io.FileOutputStream(progressFile, true).use { fos ->
+                    fos.write("$stage\n".toByteArray(Charsets.UTF_8))
+                    fos.flush()
+                    val _ = runCatching { fos.fd.sync() }
+                }
             }
         }
         markStage("start")
@@ -977,13 +981,14 @@ class ThermalStabilityInstrumentationTest {
                         if (useRegionCrossing && phaseIdx > 0) {
                             val targetIndex = crossingTargetSequence[(phaseIdx - 1) % crossingTargetSequence.size]
                                 .coerceAtMost(localGrid.regions.lastIndex)
+                            val departedRegionIndex = activeRegionIndex
                             markStage("crossing-before-${phase.name}")
                             val _ = AndroidRegionCrossingRunner.executeRegionCrossingAndSettle(
                                 backendName = backendName,
                                 workloadTier = workloadTier,
                                 host = host,
                                 localGrid = localGrid,
-                                sourceRegionIndex = activeRegionIndex,
+                                sourceRegionIndex = departedRegionIndex,
                                 targetRegionIndex = targetIndex,
                                 contextLabel = "before ${phase.name}",
                                 logTag = LOG_TAG,
@@ -992,6 +997,14 @@ class ThermalStabilityInstrumentationTest {
                                 frameDiagnostics = ::frameDiagnosticsSummary,
                                 baseDeviceTier = execConfig.deviceTier,
                             )
+                            if (!useGles && departedRegionIndex != targetIndex) {
+                                // Proactively evict the departed region's textures and meshes from
+                                // Filament after settling in the target region so SwiftShader never
+                                // retains two regions' worth of native allocations simultaneously.
+                                val departedRegion = localGrid.regions[departedRegionIndex]
+                                filamentRenderer?.evictTextures(departedRegion.primTextureIds)
+                                filamentRenderer?.evictMeshes(departedRegion.meshAssetIds)
+                            }
                             activeRegionIndex = targetIndex
                         }
                         markStage("phase-${phase.name}")

@@ -8,7 +8,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -79,7 +78,7 @@ fun resolveThemedSurfaceContainerColor(
         }
     }
     if (
-        look.chromeProfile == ChromeProfile.BRUTALIST &&
+        look.usesWireframeChromePolicy &&
         containerColor != Color.Transparent &&
         containerColor != Color.Unspecified &&
         containerColor.alpha > 0f &&

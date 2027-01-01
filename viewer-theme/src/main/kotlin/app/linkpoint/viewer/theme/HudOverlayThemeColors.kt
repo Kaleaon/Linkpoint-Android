@@ -142,18 +142,36 @@ fun ColorScheme.hudRecessedOverlayContentColor(
     )
 }
 
+private fun ColorScheme.resolveHudOverlayBorderBaseColor(
+    look: ResolvedLook,
+    baseColor: Color,
+): Color {
+    val resolvedBase = if (baseColor == Color.Unspecified) outlineVariant else baseColor
+    return if (
+        look.chromeProfile == ChromeProfile.TERMINAL_CRT &&
+        (resolvedBase == outlineVariant || resolvedBase == outline)
+    ) {
+        look.wireframeInactiveBorderColor(this)
+    } else {
+        resolvedBase
+    }
+}
+
 /**
  * Returns a look-aware, contrast-verified border color (`>= 3.0:1` WCAG 2.1 AA chrome contrast,
  * or `>= 4.5:1` when [ResolvedLook.highContrast] is `true`) for recessed floating 3D HUD overlays
  * over [surfaceBackground] composited against `#000000` and `#FFFFFF` scenes. Resolves to `1.0f`
- * alpha in Brutalist and high-contrast modes and raises translucent alpha only as needed to
- * maintain composited contrast at or above the active floor.
+ * alpha in Brutalist and high-contrast modes, upgrades neutral border inputs (`Color.Unspecified`,
+ * [ColorScheme.outlineVariant], and [ColorScheme.outline]) via
+ * [ResolvedLook.wireframeInactiveBorderColor] in [ChromeProfile.TERMINAL_CRT], and raises
+ * translucent alpha only as needed to maintain composited contrast at or above the active floor.
  */
 fun ColorScheme.hudRecessedOverlayBorderColor(
     look: ResolvedLook,
     baseColor: Color = outlineVariant,
     surfaceBackground: Color = hudRecessedOverlaySurface(look),
 ): Color {
+    val effectiveBaseColor = resolveHudOverlayBorderBaseColor(look, baseColor)
     val backgrounds = if (surfaceBackground.alpha >= 1f) {
         listOf(surfaceBackground.copy(alpha = 1f))
     } else {
@@ -168,7 +186,7 @@ fun ColorScheme.hudRecessedOverlayBorderColor(
         ColorContrast.WCAG_AA_CHROME + 0.15
     }
     val clamped = ColorContrast.ensureMinContrastAgainstAll(
-        fg = baseColor,
+        fg = effectiveBaseColor,
         backgrounds = backgrounds,
         minRatio = targetRatio,
     )
@@ -223,9 +241,13 @@ fun ColorScheme.hudRecessedOverlayColors(
  * Returns a look-aware, contrast-verified HUD overlay border color using
  * [ResolvedLook.hudOverlayBorderAlpha].
  *
- * Clamps [baseColor] via [ColorContrast.ensureMinContrastAgainstAll] against [surfaceBackground]
- * composited over worst-case `#000000` and `#FFFFFF` 3D viewport backdrops so the resolved border
- * achieves at least [ColorContrast.WCAG_AA_CHROME] (`3.0:1`, or `4.5:1` when [highContrast] or
+ * Upgrades neutral border inputs (`Color.Unspecified`, [ColorScheme.outlineVariant], and
+ * [ColorScheme.outline]) via [ResolvedLook.wireframeInactiveBorderColor] when
+ * [ResolvedLook.chromeProfile] is [ChromeProfile.TERMINAL_CRT], while preserving explicit
+ * semantic border hues. Clamps the resolved base color via
+ * [ColorContrast.ensureMinContrastAgainstAll] against [surfaceBackground] composited over
+ * worst-case `#000000` and `#FFFFFF` 3D viewport backdrops so the resolved border achieves at
+ * least [ColorContrast.WCAG_AA_CHROME] (`3.0:1`, or `4.5:1` when [highContrast] or
  * [ResolvedLook.highContrast] is `true`) while preserving hue identity. Escalates translucent
  * alpha upward toward `1.0f` only when [ColorContrast.compositedContrastRatio] falls below the
  * active target floor. Resolves to crisp opaque `1.0f` borders in Brutalist, Cyberpunk, wireframe
@@ -240,6 +262,7 @@ fun ColorScheme.hudOverlayBorderColor(
     glassEnabled: Boolean = true,
     highContrast: Boolean = look.highContrast,
 ): Color {
+    val effectiveBaseColor = resolveHudOverlayBorderBaseColor(look, baseColor)
     val effectiveHighContrast = highContrast || look.highContrast
     val effectiveSurface = if (surfaceBackground == Color.Unspecified) {
         hudOverlaySurface(look, glassEnabled = glassEnabled)
@@ -267,7 +290,7 @@ fun ColorScheme.hudOverlayBorderColor(
         ColorContrast.WCAG_AA_CHROME
     }
     val clamped = ColorContrast.ensureMinContrastAgainstAll(
-        fg = baseColor,
+        fg = effectiveBaseColor,
         backgrounds = backgrounds,
         minRatio = targetRatio,
     )

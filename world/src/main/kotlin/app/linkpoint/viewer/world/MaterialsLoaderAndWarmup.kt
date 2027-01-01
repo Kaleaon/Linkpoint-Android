@@ -257,6 +257,22 @@ internal fun Materials.coreWarmupMaterialForName(name: String): Material? = when
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS -> primLitExtProbeBlend2Pass
 
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ]
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK]
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND]
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS]
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2 -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2]
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK]
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND]
+
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS]
+
     RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract
 
     RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN -> primLitRefractThin
@@ -280,8 +296,17 @@ internal fun Materials.warmOptionalVariantImpl(
     allowShadows: Boolean,
     allowSkinning: Boolean,
     onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)?,
+    compileMaterial: ((Material, Material.CompilerPriorityQueue, Int, Handler?, Runnable) -> Unit)? = null,
 ): Boolean {
     if (destroyed) return false
+    activeWarmupSettings = Materials.WarmupSettings(
+        handler = handler,
+        ssrEnabled = ssrEnabled,
+        vsmEnabled = vsmEnabled,
+        allowShadows = allowShadows,
+        allowSkinning = allowSkinning,
+        onVariantWarmed = onVariantWarmed,
+    )
     val material = when (name) {
         "beacon" -> beacon
         RenderTierPolicy.MATERIAL_AURORA_SKY -> auroraSky
@@ -302,6 +327,14 @@ internal fun Materials.warmOptionalVariantImpl(
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_MASK -> primLitExtProbeMask
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND -> primLitExtProbeBlend
         RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROBE_BLEND_2PASS -> primLitExtProbeBlend2Pass
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ]
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK]
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND]
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_BLEND_2PASS]
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2 -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2]
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK]
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND]
+        RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS]
         RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT -> primLitRefract
         RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN -> primLitRefractThin
         RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2 -> lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2]
@@ -320,6 +353,7 @@ internal fun Materials.warmOptionalVariantImpl(
         priorityQueue = MaterialVariantWarmupCoordinator.priorityQueueFor(name),
         handler = handler,
         onVariantWarmed = onVariantWarmed,
+        compileMaterial = compileMaterial,
     )
 }
 
@@ -333,6 +367,7 @@ internal fun Materials.scheduleMaterialWarmup(
     priorityQueue: Material.CompilerPriorityQueue = Material.CompilerPriorityQueue.HIGH,
     handler: Handler?,
     onVariantWarmed: ((completed: Int, scheduled: Int) -> Unit)?,
+    compileMaterial: ((Material, Material.CompilerPriorityQueue, Int, Handler?, Runnable) -> Unit)? = null,
 ): Boolean {
     if (destroyed) return false
     val variantMask = MaterialVariantWarmupCoordinator.variantMaskFor(
@@ -348,7 +383,11 @@ internal fun Materials.scheduleMaterialWarmup(
         phase = MaterialVariantWarmupCoordinator.WarmupPhase.forPriorityQueue(priorityQueue),
         cancelAction = { runnable -> handler?.removeCallbacks(runnable) },
         enqueueCompile = { mask, callback ->
-            material.compile(priorityQueue, mask, handler, callback)
+            if (compileMaterial != null) {
+                compileMaterial(material, priorityQueue, mask, handler, callback)
+            } else {
+                material.compile(priorityQueue, mask, handler, callback)
+            }
         },
         onCompleted = onVariantWarmed,
         onError = { matName, err ->
