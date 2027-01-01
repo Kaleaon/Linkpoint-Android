@@ -2,6 +2,10 @@
 <resources>
     <string name="a11y_state_collapsed">Compresso</string>
     <string name="a11y_state_expanded">Espanso</string>
+    <string name="a11y_state_not_selected">Non selezionato</string>
+    <string name="a11y_state_off">Disattivato</string>
+    <string name="a11y_state_on">Attivo</string>
+    <string name="a11y_state_selected">Selezionato</string>
     <string name="action_cancel">Annulla</string>
     <string name="action_close">Chiudi</string>
     <string name="action_retry">Riprova</string>

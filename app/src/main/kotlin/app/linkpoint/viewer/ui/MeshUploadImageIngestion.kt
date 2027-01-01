@@ -3,12 +3,14 @@ package app.linkpoint.viewer.ui
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
+import android.content.Context
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,7 +22,9 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -45,6 +49,9 @@ import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.PredictiveBackSheetContainer
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
@@ -53,6 +60,7 @@ import app.linkpoint.viewer.world.ArSpatialSubjectAdapter
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import kotlinx.coroutines.flow.drop
 import java.util.UUID
+import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Full Local Asset Upload Studio supporting on-device encoding and two-step server fee quotes:
@@ -127,7 +135,7 @@ fun AssetUploadScreen(
             onFinishUploading = { uiState.uploading = false },
             onStatusNotice = { uiState.statusNotice = it },
             onClearUploadError = { uiState.uploadError = null },
-            onReceiptAdded = { receipt -> uiState.receipts = listOf(receipt) + uiState.receipts.take(19) },
+            onReceiptAdded = uiState::recordUploadedReceipt,
         )
     }
     SideEffect {
@@ -480,6 +488,30 @@ fun AssetUploadScreen(
                                 )
                                 uiState.statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
                             },
+                            companionLslBanner = uiState.pendingSoundLslScript?.let { lslState ->
+                                {
+                                    CompanionSoundLslBanner(
+                                        state = lslState,
+                                        connected = connState == ConnectionState.CONNECTED,
+                                        onCopyScript = { source ->
+                                            val cm = ctx.getSystemService(ClipboardManager::class.java)
+                                            cm?.setPrimaryClip(
+                                                ClipData.newPlainText(lslState.scriptName, source),
+                                            )
+                                            uiState.statusNotice = ctx.getString(
+                                                R.string.upload_sound_studio_lsl_copied_notice,
+                                                lslState.scriptName,
+                                            )
+                                        },
+                                        onSaveToInventory = {
+                                            uiState.saveCompanionLslScriptToInventory(
+                                                inventory = inventory,
+                                                targetFolderId = targetFolderId,
+                                            )
+                                        },
+                                    )
+                                }
+                            },
                             modifier = if (unifiedScroll) Modifier.fillMaxWidth() else Modifier.weight(1f).fillMaxWidth(),
                         )
                     } else {
@@ -526,27 +558,7 @@ fun AssetUploadScreen(
                                         }
                                     },
                                     onExportGlb = {
-                                        val glb = (uiState.inspection as? AssetInspection.Mesh)?.glbBytes
-                                        if (glb != null) {
-                                            val suggested = (uiState.assetName.ifBlank { "converted_mesh" }) + ".glb"
-                                            glbSaver.launchWithStagedBytes(
-                                                suggestedFileName = suggested,
-                                                bytes = glb,
-                                                onStageFailed = { err ->
-                                                    uiState.uploadError = ctx.getString(
-                                                        R.string.commerce_upload_error_save_glb,
-                                                        err.toUserFacingError(
-                                                            context = ctx,
-                                                            fallbackResId = R.string.commerce_upload_error_write_failed,
-                                                            logTag = "MeshUploadDialog",
-                                                        ),
-                                                    )
-                                                },
-                                                onUnavailable = {
-                                                    uiState.uploadError = ctx.getString(R.string.picker_file_unavailable)
-                                                },
-                                            )
-                                        }
+                                        launchConvertedGlbSave(ctx, uiState, glbSaver)
                                     },
                                 )
                             },
@@ -568,11 +580,47 @@ fun AssetUploadScreen(
         }
     }
 
+    AssetUploadModalDialogsHost(host = host, uiState = uiState)
+}
+
+private fun launchConvertedGlbSave(
+    ctx: Context,
+    uiState: AssetUploadUiState,
+    glbSaver: SafPendingCreateDocumentLauncher,
+) {
+    val glb = (uiState.inspection as? AssetInspection.Mesh)?.glbBytes ?: return
+    val suggested = (uiState.assetName.ifBlank { "converted_mesh" }) + ".glb"
+    glbSaver.launchWithStagedBytes(
+        suggestedFileName = suggested,
+        bytes = glb,
+        onStageFailed = { err ->
+            uiState.uploadError = ctx.getString(
+                R.string.commerce_upload_error_save_glb,
+                err.toUserFacingError(
+                    context = ctx,
+                    fallbackResId = R.string.commerce_upload_error_write_failed,
+                    logTag = "MeshUploadDialog",
+                ),
+            )
+        },
+        onUnavailable = {
+            uiState.uploadError = ctx.getString(R.string.picker_file_unavailable)
+        },
+    )
+}
+
+@Composable
+private fun AssetUploadModalDialogsHost(
+    host: ViewerHost,
+    uiState: AssetUploadUiState,
+) {
     AssetUploadCaptureDialogs(
         host = host,
         showCameraCaptureDialog = uiState.showCameraCaptureDialog,
         showMicRecordDialog = uiState.showMicRecordDialog,
         audioFocusCoordinator = host.audioFocusCoordinator,
+        initialMicPcm = uiState.studioInitialPcm,
+        initialMicClipName = uiState.studioInitialClipName,
         onCameraCaptured = { pngBytes, capturedName ->
             uiState.showCameraCaptureDialog = false
             uiState.ingestCapturedImageBytes(pngBytes = pngBytes, displayName = capturedName)
@@ -580,9 +628,21 @@ fun AssetUploadScreen(
         onDismissCamera = { uiState.showCameraCaptureDialog = false },
         onMicRecorded = { wavBytes, recordedName ->
             uiState.showMicRecordDialog = false
+            uiState.studioInitialPcm = null
+            uiState.studioInitialClipName = null
             uiState.ingestRecordedSoundWav(wavBytes = wavBytes, displayName = recordedName)
         },
-        onDismissMic = { uiState.showMicRecordDialog = false },
+        onMicMultiChunkExport = { export ->
+            uiState.showMicRecordDialog = false
+            uiState.studioInitialPcm = null
+            uiState.studioInitialClipName = null
+            uiState.stageMultiChunkSoundExport(export)
+        },
+        onDismissMic = {
+            uiState.showMicRecordDialog = false
+            uiState.studioInitialPcm = null
+            uiState.studioInitialClipName = null
+        },
     )
 
     PbrScannerDialogHost(
@@ -820,6 +880,106 @@ private fun AssetUploadMetadataPane(
                 )
                 uiState.statusNotice = ctx.getString(R.string.commerce_upload_notice_copied_uuid, uuid.toString())
             },
+        )
+    }
+}
+
+@Composable
+private fun CompanionSoundLslBanner(
+    state: CompanionSoundLslState,
+    connected: Boolean,
+    onCopyScript: (String) -> Unit,
+    onSaveToInventory: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    var showPreview by remember { mutableStateOf(false) }
+    val resolvedSource = remember(state.chunkNames, state.chunkDurationsSec, state.uploadedUuidByChunkName, state.loopPlayback) {
+        state.resolvedScriptSource()
+    }
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("bulk_companion_lsl_banner"),
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(density.cardPadding),
+            verticalArrangement = Arrangement.spacedBy(density.compactSpacing),
+        ) {
+            Text(
+                text = stringResource(R.string.upload_sound_studio_lsl_banner_title, state.scriptName),
+                style = MaterialTheme.typography.titleSmall,
+                color = cs.onSurface,
+            )
+            Text(
+                text = stringResource(
+                    R.string.upload_sound_studio_lsl_banner_summary,
+                    state.linkedUuidCount,
+                    state.chunkNames.size,
+                ),
+                style = MaterialTheme.typography.bodySmall,
+                color = cs.onSurfaceVariant,
+            )
+            state.savedItemName?.let { savedName ->
+                Text(
+                    text = stringResource(R.string.upload_sound_studio_lsl_saved_notice, savedName),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = cs.primary,
+                    modifier = Modifier.testTag("bulk_companion_lsl_saved"),
+                )
+            }
+            state.saveError?.let { err ->
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = cs.error,
+                    modifier = Modifier.testTag("bulk_companion_lsl_error"),
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+            ) {
+                ThemedButton(
+                    onClick = { showPreview = true },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier.testTag("bulk_companion_lsl_preview_btn"),
+                ) {
+                    Text(stringResource(FeatureWorldToolsR.string.upload_mic_studio_preview_lsl))
+                }
+                ThemedButton(
+                    onClick = { onCopyScript(resolvedSource) },
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier.testTag("bulk_companion_lsl_copy_btn"),
+                ) {
+                    Text(stringResource(FeatureWorldToolsR.string.upload_mic_studio_copy_lsl))
+                }
+                ThemedButton(
+                    onClick = onSaveToInventory,
+                    variant = ThemedButtonVariant.PRIMARY,
+                    enabled = connected && !state.savingToInventory,
+                    modifier = Modifier.testTag("bulk_companion_lsl_save_btn"),
+                ) {
+                    Text(
+                        stringResource(
+                            if (state.savingToInventory) {
+                                R.string.upload_sound_studio_lsl_saving
+                            } else {
+                                R.string.upload_sound_studio_lsl_save_to_inventory
+                            },
+                        ),
+                    )
+                }
+            }
+        }
+    }
+    if (showPreview) {
+        SoundStudioLslPreviewDialog(
+            scriptSource = resolvedSource,
+            onCopy = { onCopyScript(resolvedSource) },
+            onDismiss = { showPreview = false },
         )
     }
 }

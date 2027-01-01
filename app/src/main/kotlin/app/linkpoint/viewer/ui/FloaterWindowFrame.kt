@@ -49,6 +49,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.compositeOver
@@ -81,6 +82,7 @@ import app.linkpoint.viewer.layout.LpViewport
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.FloaterActionButtonStyle
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
@@ -88,6 +90,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedFloaterChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.ui.components.LcarsDecorativeLabelKey
 import app.linkpoint.viewer.ui.components.LcarsDecorativeText
@@ -101,6 +104,7 @@ import app.linkpoint.viewer.ui.components.buildFloaterMoveCustomActions
 import app.linkpoint.viewer.ui.components.buildFloaterResizeCustomActions
 import app.linkpoint.viewer.ui.components.cyberpunkCornerTicks
 import app.linkpoint.viewer.ui.components.desktopShadow
+import app.linkpoint.viewer.ui.components.isWin95SharpBevelChrome
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.linkpointFocusRing
 import app.linkpoint.viewer.ui.components.linkpointHeading
@@ -108,6 +112,7 @@ import app.linkpoint.viewer.ui.components.macAquaPorcelainSurface
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.requestFocusSafely
+import app.linkpoint.viewer.ui.components.resolveWin95TitlebarGradientColors
 import app.linkpoint.viewer.ui.components.stargateTacticalFrameForSurface
 import app.linkpoint.viewer.ui.components.themedInteractiveStateOverlay
 import app.linkpoint.viewer.ui.components.themedPointerHoverIcon
@@ -520,6 +525,8 @@ internal fun FloaterWindowFrame(
                 } else {
                     chrome.titleBarBackground
                 }
+                val win95TitlebarGradient = resolveFloaterWin95TitlebarGradient(look, layout, cs, titleBarBackground, chrome.titleBarForeground)
+                val titleBarForeground = win95TitlebarGradient?.content ?: chrome.titleBarForeground
                 val isMacAquaChrome = chrome.isMacAquaChrome
                 val porcelainOwnsFill = isMacAquaChrome && chrome.windowSurface != Color.Transparent
                 val stargateAccentColor = if (isFocused) cs.primary else cs.outlineVariant
@@ -698,7 +705,11 @@ internal fun FloaterWindowFrame(
                                     if (isMacAquaChrome || isMacAqua || isFrostedChrome) {
                                         Modifier
                                     } else {
-                                        Modifier.background(titleBarBackground)
+                                        Modifier.floaterTitleBarFill(
+                                            titleBarBackground = titleBarBackground,
+                                            win95Start = win95TitlebarGradient?.start,
+                                            win95End = win95TitlebarGradient?.end,
+                                        )
                                     },
                                 )
                                 .then(headerDecorationModifier)
@@ -843,6 +854,7 @@ internal fun FloaterWindowFrame(
                                 FloaterTitleBarLeadingContent(
                                     panelId = panelId,
                                     chrome = chrome,
+                                    titleBarForeground = titleBarForeground,
                                     elbowBadgeLayout = elbowBadgeLayout,
                                     elbowBadgeHorizontalPadding = elbowBadgeHorizontalPadding,
                                     isMacAqua = isMacAqua,
@@ -928,28 +940,19 @@ internal fun FloaterWindowFrame(
                             )
                         }
                         if (titleBarExtraAction != null && wrapExtraActionToSecondRow) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .background(titleBarBackground)
-                                    .padding(chrome.titleBarPadding)
-                                    .testTag("floater_extra_action_row_$panelId"),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(
-                                    modifier = Modifier.onSizeChanged { size ->
-                                        if (size.width > 0) {
-                                            val measured = with(density) { size.width.toDp() }
-                                            if (measuredExtraActionWidthDp != measured) {
-                                                measuredExtraActionWidthDp = measured
-                                            }
-                                        }
-                                    },
-                                ) {
-                                    titleBarExtraAction()
-                                }
-                            }
+                            FloaterWrappedExtraActionRow(
+                                panelId = panelId,
+                                titleBarBackground = titleBarBackground,
+                                win95Start = win95TitlebarGradient?.start,
+                                win95End = win95TitlebarGradient?.end,
+                                titleBarPadding = chrome.titleBarPadding,
+                                onMeasuredExtraActionWidth = { measured ->
+                                    if (measuredExtraActionWidthDp != measured) {
+                                        measuredExtraActionWidthDp = measured
+                                    }
+                                },
+                                titleBarExtraAction = titleBarExtraAction,
+                            )
                         }
                         if (!shaded) {
                             FloaterExpandedBodySection(
@@ -996,10 +999,74 @@ internal fun FloaterWindowFrame(
     }
 }
 
+private fun resolveFloaterWin95TitlebarGradient(
+    look: ResolvedLook,
+    layout: LayoutPack,
+    colorScheme: androidx.compose.material3.ColorScheme,
+    titleBarBackground: Color,
+    preferredContent: Color,
+) = if (isWin95SharpBevelChrome(look = look, layout = layout)) {
+    resolveWin95TitlebarGradientColors(
+        colorScheme = colorScheme,
+        highContrast = look.highContrast,
+        startColor = titleBarBackground,
+        preferredContent = preferredContent,
+    )
+} else {
+    null
+}
+
+private fun Modifier.floaterTitleBarFill(
+    titleBarBackground: Color,
+    win95Start: Color?,
+    win95End: Color?,
+): Modifier = if (win95Start != null && win95End != null) {
+    background(Brush.horizontalGradient(listOf(win95Start, win95End)))
+} else {
+    background(titleBarBackground)
+}
+
+@Composable
+private fun FloaterWrappedExtraActionRow(
+    panelId: String,
+    titleBarBackground: Color,
+    win95Start: Color?,
+    win95End: Color?,
+    titleBarPadding: PaddingValues,
+    onMeasuredExtraActionWidth: (Dp) -> Unit,
+    titleBarExtraAction: @Composable () -> Unit,
+) {
+    val density = LocalDensity.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .floaterTitleBarFill(
+                titleBarBackground = titleBarBackground,
+                win95Start = win95Start,
+                win95End = win95End,
+            )
+            .padding(titleBarPadding)
+            .testTag("floater_extra_action_row_$panelId"),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier.onSizeChanged { size ->
+                if (size.width > 0) {
+                    onMeasuredExtraActionWidth(with(density) { size.width.toDp() })
+                }
+            },
+        ) {
+            titleBarExtraAction()
+        }
+    }
+}
+
 @Composable
 private fun RowScope.FloaterTitleBarLeadingContent(
     panelId: String,
     chrome: ResolvedFloaterChrome,
+    titleBarForeground: Color,
     elbowBadgeLayout: FloaterElbowBadgeLayout,
     elbowBadgeHorizontalPadding: Dp,
     isMacAqua: Boolean,
@@ -1089,7 +1156,7 @@ private fun RowScope.FloaterTitleBarLeadingContent(
     Text(
         text = renderedTitle,
         style = titleTextStyle,
-        color = chrome.titleBarForeground,
+        color = titleBarForeground,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         modifier = Modifier

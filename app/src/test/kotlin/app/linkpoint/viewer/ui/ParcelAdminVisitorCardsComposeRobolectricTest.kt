@@ -181,13 +181,21 @@ class ParcelAdminVisitorCardsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("parcel_hero_actions_row").assertIsDisplayed()
         composeRule.onNodeWithTag("parcel_readonly_banner").assertDoesNotExist()
 
-        // Prim Capacity card has breakdown and hides manager-only Return Others' Prims
+        // Prim Capacity card starts collapsed, then expands to show breakdown while hiding Return Others' Prims
         val _ = composeRule.onNodeWithTag("parcel_prim_usage_card").assertIsDisplayed()
+        composeRule.onNodeWithTag("parcel_prim_breakdown_grid").assertDoesNotExist()
+        composeRule.onNodeWithTag("parcel_return_others").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_prim_capacity_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_prim_breakdown_grid").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("parcel_return_others").assertDoesNotExist()
 
-        // Ownership & Access card shows 4 summary tiles
+        // Ownership & Access card starts collapsed, then expands to show 4 summary tiles
         val _ = composeRule.onNodeWithTag("parcel_ownership_access_card").performScrollTo().assertIsDisplayed()
-        val _ = composeRule.onNodeWithTag("parcel_ownership_owner").assertTextContains("Harbor Builders", substring = true)
+        composeRule.onNodeWithTag("parcel_ownership_owner").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_ownership_access_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("parcel_ownership_owner").performScrollTo().assertTextContains("Harbor Builders", substring = true)
         val _ = composeRule.onNodeWithTag("parcel_ownership_group").assertTextContains("Harbor Builders (Deeded)", substring = true)
         val _ = composeRule.onNodeWithTag("parcel_ownership_sale").assertTextContains("1500", substring = true)
         val _ = composeRule.onNodeWithTag("parcel_ownership_snapshot").assertTextContains("Public · Snapshot set", substring = true)
@@ -260,7 +268,10 @@ class ParcelAdminVisitorCardsComposeRobolectricTest {
         // Blank description is omitted from hero
         composeRule.onNodeWithTag("parcel_hero_description").assertDoesNotExist()
 
-        // Return Others' Prims is inside Prim Capacity card and opens confirmation dialog
+        // Return Others' Prims is gated inside collapsed Prim Capacity accordion and opens confirmation dialog once expanded
+        composeRule.onNodeWithTag("parcel_return_others").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_prim_capacity_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val returnBtn = composeRule.onNodeWithTag("parcel_return_others")
         val _ = returnBtn.performScrollTo().assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
         val _ = returnBtn.performClick()
@@ -337,11 +348,14 @@ class ParcelAdminVisitorCardsComposeRobolectricTest {
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.parcel_audio_status_stopped))
 
-        // Obscured URLs are hidden for visitors and Open Shared Media is disabled
+        // Obscured URLs are hidden for visitors and Open Shared Media is disabled (after expanding Shared Media)
         val _ = composeRule
             .onNodeWithTag("parcel_music_url_input")
             .performScrollTo()
             .assertTextContains(app.getString(R.string.parcel_audio_url_hidden))
+        composeRule.onNodeWithTag("parcel_media_url_input").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_shared_media_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule
             .onNodeWithTag("parcel_media_url_input")
             .performScrollTo()

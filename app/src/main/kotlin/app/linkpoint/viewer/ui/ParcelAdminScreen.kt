@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -30,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
@@ -469,65 +471,18 @@ fun ParcelAdminScreen(host: ViewerHost) {
                 modifier = Modifier.fillMaxSize().testTag("parcel_admin_screen"),
             ) {
                 if (p == null || activeDraft == null) {
-                    if (!isConnected) {
-                        SimulatorReconnectingBanner(testTag = "parcel_admin_reconnecting_banner")
-                    }
-                    LinkpointInlineStatusBanner(
-                        feedback = actionFeedback,
-                        onDismiss = if (actionFeedback !is AsyncActionFeedback.Running) {
-                            {
-                                actionFeedback = AsyncActionFeedback.Idle
-                                retryAction = null
-                            }
-                        } else {
-                            null
+                    ParcelAdminLoadingState(
+                        host = host,
+                        isConnected = isConnected,
+                        actionFeedback = actionFeedback,
+                        retryAction = retryAction,
+                        hasShellOverlayBottom = hasShellOverlayBottom,
+                        screenPadding = screenPadding,
+                        onUpdateFeedback = { feedback, retry ->
+                            actionFeedback = feedback
+                            retryAction = retry
                         },
-                        onRetry = retryAction,
-                        testTag = "parcel_admin_status_banner",
                     )
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("parcel_admin_loading_state"),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                    ) {
-                        SkeletonDetail(
-                            contentDescription = stringResource(R.string.settings_parcel_admin_waiting_for_parcel_data_from),
-                            modifier = Modifier.fillMaxWidth(),
-                        )
-                        ThemedButton(
-                            onClick = {
-                                val bounds = parcelRetryBoundsForPosition(host.session.agentPosition.value)
-                                val sent = host.session.requestParcelProperties(
-                                    west = bounds.west,
-                                    south = bounds.south,
-                                    east = bounds.east,
-                                    north = bounds.north,
-                                    snapSelection = false,
-                                    intent = ParcelPropertiesRequestIntent.CURRENT_PARCEL_REFRESH,
-                                )
-                                if (!sent) {
-                                    retryAction = null
-                                    actionFeedback = AsyncActionFeedback.Error(
-                                        ctx.getString(R.string.shell_reconnecting_action_unavailable),
-                                    )
-                                } else {
-                                    actionFeedback = AsyncActionFeedback.Idle
-                                    retryAction = null
-                                }
-                            },
-                            enabled = isConnected,
-                            variant = ThemedButtonVariant.OUTLINED,
-                            modifier = Modifier
-                                .defaultMinSize(
-                                    minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                    minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
-                                )
-                                .testTag("parcel_admin_retry_btn"),
-                        ) {
-                            Text(stringResource(R.string.action_retry))
-                        }
-                    }
                     return@ThemedToolPanel
                 }
 
@@ -902,6 +857,79 @@ private fun ParcelHeroActionsRow(
             modifier = Modifier.testTag("parcel_hero_actions_row"),
         ) {
             parcelHeroActions()
+        }
+    }
+}
+
+@Composable
+private fun ColumnScope.ParcelAdminLoadingState(
+    host: ViewerHost,
+    isConnected: Boolean,
+    actionFeedback: AsyncActionFeedback,
+    retryAction: (() -> Unit)?,
+    hasShellOverlayBottom: Boolean,
+    screenPadding: Dp,
+    onUpdateFeedback: (AsyncActionFeedback, (() -> Unit)?) -> Unit,
+) {
+    val ctx = LocalContext.current
+    if (!isConnected) {
+        SimulatorReconnectingBanner(testTag = "parcel_admin_reconnecting_banner")
+    }
+    LinkpointInlineStatusBanner(
+        feedback = actionFeedback,
+        onDismiss = if (actionFeedback !is AsyncActionFeedback.Running) {
+            { onUpdateFeedback(AsyncActionFeedback.Idle, null) }
+        } else {
+            null
+        },
+        onRetry = retryAction,
+        testTag = "parcel_admin_status_banner",
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .compactChromeAdaptiveVerticalScroll(columnScope = this, fill = true)
+            .then(if (hasShellOverlayBottom) Modifier.padding(bottom = screenPadding) else Modifier)
+            .shellOverlayBottomPadding()
+            .testTag("parcel_admin_loading_state"),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        SkeletonDetail(
+            contentDescription = stringResource(R.string.settings_parcel_admin_waiting_for_parcel_data_from),
+            modifier = Modifier.fillMaxWidth(),
+        )
+        ThemedButton(
+            onClick = {
+                val bounds = parcelRetryBoundsForPosition(host.session.agentPosition.value)
+                val sent = host.session.requestParcelProperties(
+                    west = bounds.west,
+                    south = bounds.south,
+                    east = bounds.east,
+                    north = bounds.north,
+                    snapSelection = false,
+                    intent = ParcelPropertiesRequestIntent.CURRENT_PARCEL_REFRESH,
+                )
+                if (!sent) {
+                    onUpdateFeedback(
+                        AsyncActionFeedback.Error(
+                            ctx.getString(R.string.shell_reconnecting_action_unavailable),
+                        ),
+                        null,
+                    )
+                } else {
+                    onUpdateFeedback(AsyncActionFeedback.Idle, null)
+                }
+            },
+            enabled = isConnected,
+            variant = ThemedButtonVariant.OUTLINED,
+            modifier = Modifier
+                .defaultMinSize(
+                    minWidth = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                    minHeight = LinkpointAsyncStateDefaults.MIN_ACTION_TOUCH_TARGET,
+                )
+                .testTag("parcel_admin_retry_btn"),
+        ) {
+            Text(stringResource(R.string.action_retry))
         }
     }
 }

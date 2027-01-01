@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "source": "app/build/test-results/testDebugUnitTest",
-  "classCount": 1125,
-  "totalSeconds": 3479.889,
+  "classCount": 1122,
+  "totalSeconds": 3474.189,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
     "app/linkpoint/viewer/Android10BaselineGuardrailTest": 0.055,
@@ -207,10 +207,7 @@
     "app/linkpoint/viewer/ui/BeaconsAndHighlightsUiTest": 1.7,
     "app/linkpoint/viewer/ui/BeatHapticsUiSyncComposeRobolectricTest": 2.0,
     "app/linkpoint/viewer/ui/BedtimeWindDownComposeRobolectricTest": 3.0,
-    "app/linkpoint/viewer/ui/BlockKeypadAccessibilityComposeRobolectricTest": 2.9,
     "app/linkpoint/viewer/ui/BlockKeypadCommerceComposeRobolectricTest": 2.0,
-    "app/linkpoint/viewer/ui/BlockKeypadHardwareModeComposeRobolectricTest": 2.3,
-    "app/linkpoint/viewer/ui/BlockKeypadLogicTest": 0.5,
     "app/linkpoint/viewer/ui/BlockedListComposeRobolectricTest": 2.3,
     "app/linkpoint/viewer/ui/BlockedListLogicTest": 0.16,
     "app/linkpoint/viewer/ui/BodyShapeEditorTest": 1.94,
