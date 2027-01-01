@@ -1,5 +1,0 @@
-login|layout_pack_foldable_book_600dp_login_cyberpunk|collapsed_node|tag='login_grid_health_refresh'
-login|layout_pack_foldable_book_600dp_login_m3_expressive|collapsed_node|tag='login_grid_health_refresh'
-login|layout_pack_foldable_book_600dp_login_pipboy|collapsed_node|tag='login_grid_health_refresh'
-login|layout_pack_font_scale_2.0x_win95|collapsed_node|tag='login_grid_health_refresh'
-login|layout_pack_phone_360dp_login_winamp|min_touch_target|tag='login_grid_health_refresh'
