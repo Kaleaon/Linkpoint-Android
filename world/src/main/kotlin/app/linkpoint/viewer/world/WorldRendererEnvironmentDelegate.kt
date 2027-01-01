@@ -187,6 +187,10 @@ internal class WorldRendererEnvironmentDelegate(
     }
 
     fun syncEnvironment(now: Long) {
+        syncEnvironment(now, host.viewportWidth, host.viewportHeight)
+    }
+
+    fun syncEnvironment(now: Long, activeWidth: Int, activeHeight: Int) {
         with(host) {
             val currentDynamicSkyIbl = effectiveDynamicSkyIbl
             if (shouldThrottleEnvironmentSync(
@@ -203,7 +207,7 @@ internal class WorldRendererEnvironmentDelegate(
             val sample = session.environment.value.sample(System.currentTimeMillis() / 1000.0)
             latestEnvSample = sample
             val water = session.region.value?.waterHeight ?: 20f
-            val pixelAngle = (Math.toRadians(60.0) / viewportHeight.coerceAtLeast(1)).toFloat()
+            val pixelAngle = resolveSkyPixelAngleRadians(activeHeight)
             environmentRenderer.update(
                 s = sample,
                 waterHeight = water,
@@ -340,7 +344,7 @@ internal class WorldRendererEnvironmentDelegate(
             )
             // Sun shadows (design §6, E-7): the CSM options for this sync, then
             // the direction/colour the entity needs in the same sync.
-            syncSunShadows()
+            syncSunShadows(activeWidth, activeHeight)
             // Glow / bloom (design §6, E-5): the Filament bloom options for
             // this sync — post-processing on iff glow, grading, TAA, or SSR is active.
             syncGlow()
@@ -381,6 +385,10 @@ internal class WorldRendererEnvironmentDelegate(
      * entity-vs-instance bug Joe's crash fix removed (design §6).
      */
     fun syncSunShadows() {
+        syncSunShadows(host.viewportWidth, host.viewportHeight)
+    }
+
+    fun syncSunShadows(activeWidth: Int, activeHeight: Int) {
         with(host) {
             sunShadowsDirty = false
             val budget = currentBudget
@@ -457,7 +465,7 @@ internal class WorldRendererEnvironmentDelegate(
                 cameraFar = CAMERA_FAR,
             )
             val options = resolveSunShadowOptions(
-                viewportWidth, viewportHeight, CAMERA_NEAR, shadowFar, CAMERA_FAR,
+                activeWidth, activeHeight, CAMERA_NEAR, shadowFar, CAMERA_FAR,
                 SHADOW_SPLIT_EXPONENT_DEFAULT,
                 Vec3(-lighting.lightDir[0], -lighting.lightDir[1], -lighting.lightDir[2]),
                 Vec3(u[0], u[1], u[2]), Vec3(l[0], l[1], l[2]),
