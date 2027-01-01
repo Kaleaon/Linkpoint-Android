@@ -295,7 +295,7 @@ internal fun CalendarScreen(
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
-                                Spacer(Modifier.width(6.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                 Text(stringResource(R.string.event_planner_new_event_action))
                             }
                         },
@@ -591,7 +591,7 @@ internal fun CalendarScreen(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(top = 4.dp),
+                        .padding(top = LocalLinkpointDensity.current.microSpacing),
                     verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     ThemedButton(
@@ -628,7 +628,7 @@ internal fun CalendarScreen(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(R.string.event_action_remind_me))
                         }
                         ThemedButton(
@@ -653,7 +653,7 @@ internal fun CalendarScreen(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(stringResource(R.string.calendar_share_ics_short))
                         }
                     }

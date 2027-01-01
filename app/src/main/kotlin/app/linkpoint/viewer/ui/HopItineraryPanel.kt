@@ -153,7 +153,7 @@ fun ColumnScope.HopItineraryPanel(
                 .testTag("hop_itinerary_create_button"),
         ) {
             Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
             Text(stringResource(R.string.hop_itinerary_new_tour))
         }
         ThemedButton(
@@ -164,7 +164,7 @@ fun ColumnScope.HopItineraryPanel(
                 .testTag("hop_itinerary_import_button"),
         ) {
             Icon(LinkpointIcons.Action.Download, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
             Text(stringResource(R.string.hop_itinerary_import_tour))
         }
     }
@@ -424,7 +424,7 @@ private fun HopItineraryCard(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(
                             text = stringResource(
                                 if (isActive) R.string.hop_itinerary_hud_exit else R.string.hop_itinerary_start_tour,
@@ -786,7 +786,7 @@ private fun HopItineraryImportDialog(
                     .testTag("hop_itinerary_import_scan_qr"),
             ) {
                 Icon(LinkpointIcons.Action.QrScan, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.hop_itinerary_import_scan_qr))
             }
             ThemedTextField(

@@ -861,7 +861,10 @@
     <string name="social_voice_route_speaker">Altoparlante</string>
     <string name="social_voice_route_usb_headset">Cuffie USB</string>
     <string name="social_voice_route_wired_headset">Cuffie con cavo</string>
+    <string name="social_voice_speaker_action_add_friend">Aggiungi amico</string>
+    <string name="social_voice_speaker_action_im">Messaggio diretto</string>
     <string name="social_voice_speaker_audio_level_cd">Livello audio di %1$s</string>
+    <string name="social_voice_speaker_more_actions_cd">Altre azioni per %1$s</string>
     <string name="social_voice_speaker_mute_cd">Silenzia %1$s</string>
     <string name="social_voice_speaker_unmute_cd">Riattiva %1$s</string>
     <string name="social_voice_speaker_volume_label">Volume di %1$s</string>

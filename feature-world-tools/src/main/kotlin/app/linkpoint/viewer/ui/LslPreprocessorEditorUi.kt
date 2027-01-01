@@ -196,7 +196,7 @@ fun LslPreprocessorSummaryStrip(
         modifier = Modifier
             .fillMaxWidth()
             .background(cs.surfaceContainerLow)
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing)
             .testTag("lsl_preprocessor_summary_strip"),
         horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
@@ -310,7 +310,7 @@ fun LslPreprocessorSummaryStrip(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .padding(horizontal = 6.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.compactSpacing)
                         .testTag("lsl_preproc_includes_badge"),
                 )
             }
@@ -411,7 +411,7 @@ fun LslPreprocessedPreviewPane(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(cs.surfaceContainerLow)
-                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp)
+                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing)
                 .testTag("lsl_preprocessed_status_bar"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,

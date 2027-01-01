@@ -1391,7 +1391,17 @@ fun resolveHeaderColors(
 
         look.head == HeadStyle.RULE -> {
             val bg = colorScheme.surfaceContainer
-            val fg = ColorContrast.ensureMinContrast(accentColor, bg, textFloor)
+            val fg = if (highContrast) {
+                ColorContrast.ensureMinContrast(accentColor, bg, textFloor)
+            } else {
+                val panelSurface = colorScheme.surfaceContainer.copy(alpha = 0.96f)
+                val headerEnvelope = listOf(
+                    bg,
+                    ColorContrast.compositeOver(panelSurface, ColorContrast.BLACK),
+                    ColorContrast.compositeOver(panelSurface, ColorContrast.WHITE),
+                )
+                ColorContrast.ensureMinContrastAgainstAll(accentColor, headerEnvelope, textFloor)
+            }
             fg to bg
         }
 
