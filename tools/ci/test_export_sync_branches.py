@@ -2211,9 +2211,6 @@ class ExportSyncBranchesTest(unittest.TestCase):
         (work / "tools/ci/source_scraping_test_allowlist.txt").write_text(
             "# allowlist\n", encoding="utf-8"
         )
-        (work / "tools/ci/ui_ratcheted_token_allowlists.json").write_text(
-            '{"schema_version": 1}\n', encoding="utf-8"
-        )
         (work / "tools/ci/ui_token_exemption_manifest.json").write_text(
             '{"schema_version": 1}\n', encoding="utf-8"
         )
@@ -2229,7 +2226,6 @@ class ExportSyncBranchesTest(unittest.TestCase):
             "tools/ci/report_junit.py",
             "tools/ci/strict_json.py",
             "tools/ci/source_scraping_test_allowlist.txt",
-            "tools/ci/ui_ratcheted_token_allowlists.json",
             "tools/ci/ui_token_exemption_manifest.json",
         )
         self._git(work, "commit", "-m", "add ci test suite and baselines")
@@ -2246,7 +2242,6 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertIn("tools/ci/report_junit.py", result.tests_only_files)
         self.assertIn("tools/ci/strict_json.py", result.tests_only_files)
         self.assertIn("tools/ci/source_scraping_test_allowlist.txt", result.tests_only_files)
-        self.assertIn("tools/ci/ui_ratcheted_token_allowlists.json", result.tests_only_files)
         self.assertIn("tools/ci/ui_token_exemption_manifest.json", result.tests_only_files)
         self.assertNotIn("tools/ci/helper.py", result.tests_only_files)
         self.assertNotIn("tools/ci/setup_filament_matc.sh", result.tests_only_files)
@@ -2263,7 +2258,6 @@ class ExportSyncBranchesTest(unittest.TestCase):
         self.assertNotIn("tools/ci/report_junit.py", result.import_build_files)
         self.assertNotIn("tools/ci/strict_json.py", result.import_build_files)
         self.assertNotIn("tools/ci/source_scraping_test_allowlist.txt", result.import_build_files)
-        self.assertNotIn("tools/ci/ui_ratcheted_token_allowlists.json", result.import_build_files)
         self.assertNotIn("tools/ci/ui_token_exemption_manifest.json", result.import_build_files)
 
         manifest = json.loads(result.manifest_path.read_text(encoding="utf-8"))
@@ -2273,9 +2267,9 @@ class ExportSyncBranchesTest(unittest.TestCase):
             manifest["included_exact_files"],
             sorted(export_sync_branches.TESTS_ONLY_EXACT_FILES),
         )
-        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 19)
+        self.assertEqual(len(export_sync_branches.TESTS_ONLY_EXACT_FILES), 18)
 
-        # Verify against the real repository: all 19 exact baseline/allowlist/runtime files and all
+        # Verify against the real repository: all 18 exact baseline/allowlist/runtime files and all
         # tracked design-token files export into tests-only, while orphaned
         # tools/ci/test_*.py suites and non-test CI scripts do not.
         repo_result = self._repo_export_result
@@ -2513,7 +2507,6 @@ class ExportSyncBranchesTest(unittest.TestCase):
             {
                 "tools/ci/app_test_shard_timings.json",
                 "tools/ci/canonical_workloads.json",
-                "tools/ci/ui_ratcheted_token_allowlists.json",
                 "tools/ci/ui_token_exemption_manifest.json",
             }.issubset(discovered),
             msg=f"expected scanner to discover known CI JSON manifest references, got: {sorted(discovered)}",
