@@ -263,12 +263,39 @@
     <string name="world_build_floorplan_clear">Очистить</string>
     <string name="world_build_floorplan_dimensions_summary">Габариты: %1$sm × %2$sm · Макс. размах: %3$sm (лимит %4$dm)</string>
     <string name="world_build_floorplan_editor_chip">План 2D</string>
+    <string name="world_build_floorplan_export_failed">Не удалось экспортировать .pfs</string>
     <string name="world_build_floorplan_export_pfs">Экспорт .pfs</string>
+    <plurals name="world_build_floorplan_export_success">
+        <item quantity="one">Экспортирован %1$d прим в .pfs</item>
+        <item quantity="few">Экспортировано %1$d прима в .pfs</item>
+        <item quantity="many">Экспортировано %1$d примов в .pfs</item>
+        <item quantity="other">Экспортировано %1$d примов в .pfs</item>
+    </plurals>
     <string name="world_build_floorplan_floor_slab">Включить плиту пола</string>
     <string name="world_build_floorplan_grid_badge">Сетка %1$sm</string>
     <string name="world_build_floorplan_insert_scene">Вставить в сцену</string>
     <string name="world_build_floorplan_new_chain">Новая цепочка</string>
+    <string name="world_build_floorplan_preflight_anchor_unavailable">Позиция привязки для создания недоступна.</string>
+    <string name="world_build_floorplan_preflight_empty">Коснитесь сетки, чтобы нарисовать стены, или выберите Комната 8×6m для начала.</string>
+    <plurals name="world_build_floorplan_preflight_linkset_limit_exceeded">
+        <item quantity="one">Превышен лимит в %1$d примов для одного линксета (%2$d прим). Включите авторазбиение на линксеты.</item>
+        <item quantity="few">Превышен лимит в %1$d примов для одного линксета (%2$d прима). Включите авторазбиение на линксеты.</item>
+        <item quantity="many">Превышен лимит в %1$d примов для одного линксета (%2$d примов). Включите авторазбиение на линксеты.</item>
+        <item quantity="other">Превышен лимит в %1$d примов для одного линксета (%2$d примов). Включите авторазбиение на линксеты.</item>
+    </plurals>
+    <string name="world_build_floorplan_preflight_linkset_span_exceeded">Превышен лимит размаха линксета %1$dm (%2$sm). Включите авторазбиение на линксеты.</string>
+    <string name="world_build_floorplan_preflight_not_connected">Нет подключения к симулятору. Экспортируйте .pfs, чтобы создать позже.</string>
+    <string name="world_build_floorplan_preflight_over_budget">Ориентировочная нагрузка на землю (~%1$d) превышает бюджет участка (%2$d).</string>
+    <plurals name="world_build_floorplan_preflight_parcel_capacity_exceeded">
+        <item quantity="one">Превышена вместимость участка: требуется %1$d прим, доступно только %2$d.</item>
+        <item quantity="few">Превышена вместимость участка: требуется %1$d прима, доступно только %2$d.</item>
+        <item quantity="many">Превышена вместимость участка: требуется %1$d примов, доступно только %2$d.</item>
+        <item quantity="other">Превышена вместимость участка: требуется %1$d примов, доступно только %2$d.</item>
+    </plurals>
+    <string name="world_build_floorplan_preflight_parcel_create_denied">Права участка не позволяют создавать объекты здесь.</string>
+    <string name="world_build_floorplan_preflight_parcel_unavailable">Данные участка недоступны для предварительной проверки.</string>
     <string name="world_build_floorplan_preflight_ready">Предпроверка пройдена — готово к экспорту, вставке или созданию.</string>
+    <string name="world_build_floorplan_preflight_rlva_rez_restricted">RLVa ограничивает создание объектов.</string>
     <string name="world_build_floorplan_preset_room">Комната 8×6m</string>
     <string name="world_build_floorplan_queue_outbox">В очередь синхронизации</string>
     <string name="world_build_floorplan_redo">Повторить</string>

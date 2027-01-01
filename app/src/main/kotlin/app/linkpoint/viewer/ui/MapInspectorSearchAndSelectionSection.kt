@@ -9,7 +9,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -41,12 +40,12 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.themedAudioClickable
-import app.linkpoint.viewer.ui.components.themedAudioSelectable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
@@ -463,63 +462,37 @@ internal fun MapSearchResultRow(
     showDivider: Boolean,
     onClick: () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = minHeight)
-            .background(
-                if (isSelected) cs.themedSubtleContainerTint(ContainerTone.PRIMARY, alpha = 0.16f) else Color.Transparent,
-            )
-            .themedAudioSelectable(
-                drawBorder = false,
-                selected = isSelected,
-                role = Role.RadioButton,
-                onClick = onClick,
-            )
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding)
-            .testTag("map_search_result_${block.x}_${block.y}"),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.SpaceBetween,
-    ) {
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                text = block.name,
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = if (isSelected) cs.primary else cs.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = "${localizedRegionRatingLabel(MapTiles.ratingKind(block.access))} · ${MapScreenAccessibility.formatResidentCount(block.agents).asString()}",
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(trailingSpacing),
-        ) {
-            val nowMs = System.currentTimeMillis()
-            RegionHealthBadge(
-                block = block,
-                fetchedAtMs = nowMs,
-                nowMs = nowMs,
-                testTag = "map_search_result_health_${block.x}_${block.y}",
-            )
-            if (isSelected) {
-                Icon(
-                    imageVector = LinkpointIcons.Status.CheckCircle,
-                    contentDescription = stringResource(R.string.world_map_selected_region_cd),
-                    tint = cs.primary,
-                    modifier = Modifier.size(20.dp),
+    ThemedRadioRow(
+        title = block.name,
+        summary = "${localizedRegionRatingLabel(MapTiles.ratingKind(block.access))} · ${MapScreenAccessibility.formatResidentCount(block.agents).asString()}",
+        selected = isSelected,
+        onClick = onClick,
+        trailingContent = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(trailingSpacing),
+            ) {
+                val nowMs = System.currentTimeMillis()
+                RegionHealthBadge(
+                    block = block,
+                    fetchedAtMs = nowMs,
+                    nowMs = nowMs,
+                    testTag = "map_search_result_health_${block.x}_${block.y}",
                 )
+                if (isSelected) {
+                    Icon(
+                        imageVector = LinkpointIcons.Status.CheckCircle,
+                        contentDescription = stringResource(R.string.world_map_selected_region_cd),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
             }
-        }
-    }
+        },
+        modifier = Modifier
+            .defaultMinSize(minHeight = minHeight)
+            .testTag("map_search_result_${block.x}_${block.y}"),
+    )
     if (showDivider) {
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
     }

@@ -1338,6 +1338,8 @@ internal class MaterialVariantWarmupCoordinator {
 
                 "prim_lit_low",
                 "prim_lit_mask_low",
+                -> SKINNED_SCENE_VARIANT_MASK
+
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK,
                 RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND,
@@ -1362,6 +1364,8 @@ internal class MaterialVariantWarmupCoordinator {
                 "terrain_low",
                 Materials.MATERIAL_PRIM_LIT_LOW_INSTANCED,
                 Materials.MATERIAL_PRIM_LIT_MASK_LOW_INSTANCED,
+                -> SCENE_VARIANT_MASK
+
                 MATERIAL_PRIM_LIT_EXT_FL2_INSTANCED,
                 MATERIAL_PRIM_LIT_EXT_FL2_MASK_INSTANCED,
                 -> SCENE_VARIANT_MASK or vsmBit
@@ -1436,10 +1440,11 @@ internal fun Materials.warmCoreVariantsImpl(
         hasPrimLitExtBlend2Pass = primLitExtBlend2Pass != null,
     )
     val effectiveSsrEnabled = ssrEnabled && !usesLowTierLitMaterials
+    val effectiveVsmEnabled = vsmEnabled && !usesLowTierLitMaterials
     activeWarmupSettings = Materials.WarmupSettings(
         handler = handler,
         ssrEnabled = effectiveSsrEnabled,
-        vsmEnabled = vsmEnabled,
+        vsmEnabled = effectiveVsmEnabled,
         allowShadows = allowShadows,
         allowSkinning = allowSkinning,
         onVariantWarmed = onVariantWarmed,
@@ -1452,7 +1457,7 @@ internal fun Materials.warmCoreVariantsImpl(
                 name = name,
                 material = material,
                 ssrEnabled = effectiveSsrEnabled,
-                vsmEnabled = vsmEnabled,
+                vsmEnabled = effectiveVsmEnabled,
                 allowShadows = allowShadows,
                 allowSkinning = allowSkinning,
                 priorityQueue = Material.CompilerPriorityQueue.HIGH,
@@ -1481,7 +1486,7 @@ internal fun Materials.warmCoreVariantsImpl(
             name = name,
             material = material,
             ssrEnabled = effectiveSsrEnabled,
-            vsmEnabled = vsmEnabled,
+            vsmEnabled = effectiveVsmEnabled,
             allowShadows = allowShadows,
             allowSkinning = allowSkinning,
             handler = handler,

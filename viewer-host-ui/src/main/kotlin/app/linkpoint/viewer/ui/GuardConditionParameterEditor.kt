@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import app.linkpoint.core.mcp.AutomationBatteryThreshold
 import app.linkpoint.core.mcp.AutomationConditionType
 import app.linkpoint.core.mcp.AutomationCrowdThreshold
 import app.linkpoint.core.tools.ContactSet
@@ -67,6 +68,30 @@ fun GuardConditionParameterEditor(
                 presets = CROWD_LOW_PRESETS,
                 onValueChange = { onMatchValueChange(it.toString()) },
                 tagPrefix = "guard_crowd",
+            )
+        }
+
+        AutomationConditionType.BATTERY_BELOW -> {
+            BatteryThresholdEditor(
+                label = stringResource(UiComponentsR.string.automation_battery_threshold_label),
+                value = AutomationBatteryThreshold.parseThreshold(
+                    matchValue,
+                    AutomationBatteryThreshold.DEFAULT_BELOW_PERCENT,
+                ),
+                onValueChange = { onMatchValueChange(it.toString()) },
+                tagPrefix = "guard_battery",
+            )
+        }
+
+        AutomationConditionType.BATTERY_AT_LEAST -> {
+            BatteryThresholdEditor(
+                label = stringResource(UiComponentsR.string.automation_battery_threshold_label),
+                value = AutomationBatteryThreshold.parseThreshold(
+                    matchValue,
+                    AutomationBatteryThreshold.DEFAULT_AT_LEAST_PERCENT,
+                ),
+                onValueChange = { onMatchValueChange(it.toString()) },
+                tagPrefix = "guard_battery",
             )
         }
 
