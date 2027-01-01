@@ -1281,6 +1281,32 @@ data class ResolvedLook(
         }.distinct()
 
     /**
+     * Resolves the treatment-aware list of opaque contrast backdrop stops for [baseSurface] under
+     * this look's [surfaceTreatment].
+     *
+     * Delegates to [ColorContrast.surfaceContrastBackdrops] so every [SurfaceTreatment] (including
+     * [SurfaceTreatment.AQUA_PORCELAIN]) is handled exhaustively without a wildcard `else` branch.
+     */
+    fun contrastBackdropsFor(
+        baseSurface: Color,
+        colorScheme: ColorScheme,
+        highContrast: Boolean = this.highContrast,
+        specularHighlight: Color = this.specularHighlight,
+        frostedBackdrops: List<Color> = frostedCardEnvelope,
+        extraGlossBackdrops: List<Color> = emptyList(),
+        extraAquaPorcelainBackdrops: List<Color> = emptyList(),
+    ): List<Color> = ColorContrast.surfaceContrastBackdrops(
+        baseSurface = baseSurface,
+        surfaceTreatment = surfaceTreatment,
+        colorScheme = colorScheme,
+        highContrast = highContrast,
+        specularHighlight = specularHighlight,
+        frostedBackdrops = frostedBackdrops,
+        extraGlossBackdrops = extraGlossBackdrops,
+        extraAquaPorcelainBackdrops = extraAquaPorcelainBackdrops,
+    )
+
+    /**
      * Alias for [cardShadowElevation] for shell/chrome callers that read drop-shadow elevation.
      */
     val cardElevation: Dp
