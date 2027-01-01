@@ -14,12 +14,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpRect
@@ -932,6 +934,116 @@ class WorldHudPaneAwareFramingComposeRobolectricTest {
             host.setDesktopCameraHudVisible(originalDesktopCameraHudVisible)
             host.closePlacesDrawer()
             host.auroraWeather.resetCinematicLook()
+        }
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h768dp-land")
+    fun sideToolbarReservesPersistDuring2dEditModeWithZeroHorizontalDriftOnExit() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalLayout = host.hudOverlayLayoutSettings.value
+
+        try {
+            host.resetHudToolbarLayoutSettings()
+            host.setHudToolbarDisplayMode(HudToolbarDockEdge.LEFT, HudToolbarDisplayMode.ICONS_AND_LABELS)
+            host.setHudToolbarDisplayMode(HudToolbarDockEdge.RIGHT, HudToolbarDisplayMode.ICONS_AND_LABELS)
+            host.addHudToolbarButton(HudToolbarDockEdge.LEFT, HudToolbarActionIds.SHORTCUT_INVENTORY)
+            host.addHudToolbarButton(HudToolbarDockEdge.LEFT, HudToolbarActionIds.SHORTCUT_WORLD_MAP)
+            host.addHudToolbarButton(HudToolbarDockEdge.RIGHT, HudToolbarActionIds.SHORTCUT_FRIENDS)
+            host.addHudToolbarButton(HudToolbarDockEdge.RIGHT, HudToolbarActionIds.SHORTCUT_MINI_MAP)
+            host.updateHudOverlayLayoutSettings { current ->
+                current.copy(sideToolbarScale = 1.40f)
+                    .withClusterPosition(
+                        Hud2dClusterId.TOP_ESSENTIALS,
+                        Hud2dClusterPosition(0f, 0f),
+                        Hud2dLayoutOrientation.LANDSCAPE,
+                    )
+                    .withClusterPosition(
+                        Hud2dClusterId.MOVEMENT_PAD,
+                        Hud2dClusterPosition(0f, 1f),
+                        Hud2dLayoutOrientation.LANDSCAPE,
+                    )
+            }
+
+            composeRule.setContent {
+                val selection = remember { FakeWorldRenderEngine() to RenderBackendStatus() }
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(width = 840.dp, height = 768.dp)) {
+                        WorldScreenHudTestHost(host = host, selection = selection)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            // Before entering edit mode: both interactive side rails are visible.
+            composeRule.onNodeWithTag("world_toolbar_rail_left").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_toolbar_rail_right").assertIsDisplayed()
+            val liveTopBefore = composeRule
+                .onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.TOP_ESSENTIALS.key}")
+                .getUnclippedBoundsInRoot()
+            val liveMoveBefore = composeRule
+                .onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MOVEMENT_PAD.key}")
+                .getUnclippedBoundsInRoot()
+
+            // Enter 2D HUD layout edit mode: interactive rails hide, snap grid overlay appears,
+            // and clusters stay at the exact same horizontal positions.
+            composeRule.runOnUiThread {
+                host.requestHud2dEditLayoutMode()
+            }
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("world_hud_2d_snap_grid_guide").assertIsDisplayed()
+            assertTrue(
+                "Interactive left side rail must stay hidden during 2D edit mode",
+                composeRule.onAllNodesWithTag("world_toolbar_rail_left").fetchSemanticsNodes().isEmpty(),
+            )
+            assertTrue(
+                "Interactive right side rail must stay hidden during 2D edit mode",
+                composeRule.onAllNodesWithTag("world_toolbar_rail_right").fetchSemanticsNodes().isEmpty(),
+            )
+
+            val editTop = composeRule
+                .onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.TOP_ESSENTIALS.key}")
+                .getUnclippedBoundsInRoot()
+            val editMove = composeRule
+                .onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MOVEMENT_PAD.key}")
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "TOP_ESSENTIALS left must not jump when entering edit mode (live=${liveTopBefore.left}, edit=${editTop.left})",
+                kotlin.math.abs((editTop.left - liveTopBefore.left).value) <= 1f,
+            )
+            assertTrue(
+                "MOVEMENT_PAD left must not jump when entering edit mode (live=${liveMoveBefore.left}, edit=${editMove.left})",
+                kotlin.math.abs((editMove.left - liveMoveBefore.left).value) <= 1f,
+            )
+
+            // Exit 2D HUD layout edit mode: interactive rails reappear and clusters stay put (0.0dp drift).
+            composeRule.onNodeWithTag("world_hud_2d_edit_done")
+                .assertIsDisplayed()
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+
+            composeRule.onNodeWithTag("world_hud_2d_snap_grid_guide").assertDoesNotExist()
+            composeRule.onNodeWithTag("world_toolbar_rail_left").assertIsDisplayed()
+            composeRule.onNodeWithTag("world_toolbar_rail_right").assertIsDisplayed()
+            val liveTopAfter = composeRule
+                .onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.TOP_ESSENTIALS.key}")
+                .getUnclippedBoundsInRoot()
+            val liveMoveAfter = composeRule
+                .onNodeWithTag("world_hud_2d_cluster_${Hud2dClusterId.MOVEMENT_PAD.key}")
+                .getUnclippedBoundsInRoot()
+            assertTrue(
+                "TOP_ESSENTIALS left must not drift on edit exit (edit=${editTop.left}, liveAfter=${liveTopAfter.left})",
+                kotlin.math.abs((liveTopAfter.left - editTop.left).value) <= 1f,
+            )
+            assertTrue(
+                "MOVEMENT_PAD left must not drift on edit exit (edit=${editMove.left}, liveAfter=${liveMoveAfter.left})",
+                kotlin.math.abs((liveMoveAfter.left - editMove.left).value) <= 1f,
+            )
+        } finally {
+            host.resetHudToolbarLayoutSettings()
+            host.updateHudOverlayLayoutSettings { originalLayout }
         }
     }
 }

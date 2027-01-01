@@ -1572,8 +1572,8 @@ class BuildManifestIntegrityTest {
         val gradleMb = toMegabytes(gradleXmxMatch!!)
         val kotlinMb = toMegabytes(kotlinXmxMatch!!)
         assertTrue(
-            "Kotlin daemon -Xmx ($kotlinMb MB) must be 4096 MB for Kotlin 2.5.0 FIR/IR compilation",
-            kotlinMb == 4096,
+            "Kotlin daemon -Xmx ($kotlinMb MB) must be 6144 MB for Kotlin 2.5.0 FIR/IR compilation",
+            kotlinMb == 6144,
         )
 
         val exportScriptFile = File(root, "tools/ci/export_sync_branches.py")

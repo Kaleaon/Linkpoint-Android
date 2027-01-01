@@ -915,4 +915,70 @@ class HudOverlayLayoutPreviewGeometryTest {
             oneHandedIndicators.map { it.kind }.toSet(),
         )
     }
+
+    @Test
+    fun previewBlocksSolveDirectlyWithSideToolbarClearancesWithoutLinearHorizontalSquashing() {
+        val singleLeftLayout = HudToolbarLayoutSettings.DEFAULT
+            .withButtons(HudToolbarDockEdge.LEFT, listOf(HudToolbarActionIds.SHORTCUT_INVENTORY, HudToolbarActionIds.SHORTCUT_WORLD_MAP))
+            .withDisplayMode(HudToolbarDockEdge.LEFT, HudToolbarDisplayMode.ICONS_AND_LABELS)
+        val dualRailLayout = singleLeftLayout
+            .withButtons(HudToolbarDockEdge.RIGHT, listOf(HudToolbarActionIds.SHORTCUT_FRIENDS, HudToolbarActionIds.SHORTCUT_MINI_MAP))
+            .withDisplayMode(HudToolbarDockEdge.RIGHT, HudToolbarDisplayMode.ICONS_AND_LABELS)
+
+        val customSettings = HudOverlayLayoutSettings.DEFAULT.withClusterPosition(
+            Hud2dClusterId.MINIMAP,
+            Hud2dClusterPosition(0f, 0.5f),
+            Hud2dLayoutOrientation.PORTRAIT,
+        )
+
+        for (scale in listOf(1.0f, 1.40f)) {
+            for (layout in listOf(singleLeftLayout, dualRailLayout)) {
+                val scaledSettings = customSettings.copy(sideToolbarScale = scale)
+                val blocks = computeHudOverlayPreviewBlocks(
+                    settings = scaledSettings,
+                    visibility = null,
+                    thumbstickPlacement = ThumbstickPlacement.LEFT,
+                    orientation = Hud2dLayoutOrientation.PORTRAIT,
+                    canvasWidthPx = canvasWidthPx,
+                    canvasHeightPx = canvasHeightPx,
+                    density = density,
+                    toolbarLayout = layout,
+                    viewportWidthDp = 412f,
+                    viewportHeightDp = 915f,
+                )
+                val leftRail = requireNotNull(blocks.firstOrNull { it.toolbarDockEdge == HudToolbarDockEdge.LEFT })
+                val rightRail = blocks.firstOrNull { it.toolbarDockEdge == HudToolbarDockEdge.RIGHT }
+                val minimap = blocks.first { it.clusterId == Hud2dClusterId.MINIMAP }
+                val topEssentials = blocks.first { it.clusterId == Hud2dClusterId.TOP_ESSENTIALS }
+
+                // Verify direct rail clearance without overlaps.
+                assertTrue(
+                    "MINIMAP must sit to the right of LEFT rail at scale=$scale",
+                    minimap.left >= leftRail.right - 1e-3f,
+                )
+                assertTrue(
+                    "TOP_ESSENTIALS must sit to the right of LEFT rail at scale=$scale",
+                    topEssentials.left >= leftRail.right - 1e-3f,
+                )
+                if (rightRail != null) {
+                    for (block in blocks.filter { it.clusterId != null }) {
+                        assertTrue(
+                            "${block.clusterId} must clear RIGHT rail at scale=$scale",
+                            block.right <= rightRail.left + 1e-3f,
+                        )
+                    }
+                }
+
+                // Without linear x-squashing, MINIMAP width matches its un-squashed clusterSizePx width
+                // (22dp * density * minimapScale = 44px at density=2, scale=1.0), not compressed by clusterInnerWidth/safeWidth.
+                val expectedMinimapWidthPx = 22f * density * scaledSettings.minimapScale
+                assertEquals(
+                    "MINIMAP preview width must not be linearly squashed by side toolbar rails (scale=$scale)",
+                    expectedMinimapWidthPx,
+                    minimap.width,
+                    0.5f,
+                )
+            }
+        }
+    }
 }
