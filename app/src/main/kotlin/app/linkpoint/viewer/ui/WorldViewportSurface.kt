@@ -274,6 +274,8 @@ internal fun WorldScreenState.WorldViewportSurface(
                                     sv.setViewportPointerSuppressed(
                                         !latestIsActive || latestIsInPip || currentAnyOverlayOpen || (hud2dEditLayoutMode && !zenMode),
                                     )
+                                    renderer.antiAliasingMode = host.antiAliasingMode.value
+                                    renderer.batterySaverEnabled = host.batterySaverEnabled.value
                                     renderer.attach(sv)
                                     if (isActive && !anyOverlayOpen && !desktopFloaterFocused) {
                                         sv.post {

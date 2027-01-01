@@ -201,6 +201,13 @@ data class OverlayMatrixConfig(
             displayCutoutTopDp > 0f ||
             displayCutoutStartDp > 0f ||
             displayCutoutEndDp > 0f
+
+    fun buildPostureState(density: Float): WindowPostureState = CatalogScreenRegistry.buildPostureState(
+        kind = postureKind,
+        viewportWidthPx = (viewportWidthDp * density).toInt(),
+        viewportHeightPx = (viewportHeightDp * density).toInt(),
+        hingeThicknessPx = (24f * density).toInt(),
+    )
 }
 
 private val ACTIVE_OVERLAY_KEYPAD_MODE = KeypadModeState(
@@ -225,12 +232,7 @@ fun OverlayMatrixHost(
         density = baseDensity.density,
         fontScale = config.fontScale,
     )
-    val postureState = CatalogScreenRegistry.buildPostureState(
-        kind = config.postureKind,
-        viewportWidthPx = (config.viewportWidthDp * baseDensity.density).toInt(),
-        viewportHeightPx = (config.viewportHeightDp * baseDensity.density).toInt(),
-        hingeThicknessPx = (24f * baseDensity.density).toInt(),
-    )
+    val postureState = config.buildPostureState(baseDensity.density)
     val windowLayoutClass = remember(config.viewportWidthDp, config.viewportHeightDp, postureState) {
         classifyWindowLayout(
             widthDp = config.viewportWidthDp,

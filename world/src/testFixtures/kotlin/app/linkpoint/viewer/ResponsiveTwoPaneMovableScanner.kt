@@ -32,22 +32,22 @@ object ResponsiveTwoPaneMovableScanner {
     private val LINE_COMMENT_RE = Regex("""//[^\n]*""")
 
     private const val SPLIT_CONDITION_EXPR =
-        """(?:canUseInternalTwoPaneSplit(?:InPane)?|[A-Za-z_]\w*\.twoColumn\b|shouldStackPersistentBothHorizontally|isCompactHeight|isBookPosture|isTabletopPosture|DevicePostureKind\.(?:BOOK|TABLETOP)|postureKind\s*==\s*DevicePostureKind\.(?:BOOK|TABLETOP))"""
+        """(?:canUseInternalTwoPaneSplit(?:InPane)?|[A-Za-z_]\w*\.twoColumn\b|shouldStackPersistentBothHorizontally|isCompactHeight|\bisTwoPane\b|\bisBook(?:Posture)?\b|\bisTabletop(?:Posture)?\b|DevicePostureKind\.(?:BOOK|TABLETOP)|postureKind\s*==\s*DevicePostureKind\.(?:BOOK|TABLETOP))"""
 
     private val WHEN_KEYWORD_RE = Regex("""\bwhen\b""")
 
     private val WHEN_VALUE_PREFIX_RE = Regex("""(?:=|\breturn|->|\(|,|:|\?)\s*$""")
 
     private val WHEN_POSTURE_SUBJECT_RE = Regex(
-        """\b(?:postureKind|windowPosture|splitMode|DevicePostureKind|SplitCockpitMode|isBookPosture|isTabletopPosture|foldingFeature)\b""",
+        """\b(?:postureKind|windowPosture|splitMode|DevicePostureKind|SplitCockpitMode|isTwoPane|isBook(?:Posture)?|isTabletop(?:Posture)?|foldingFeature)\b""",
     )
 
     private val WHEN_POSTURE_BRANCH_RE = Regex(
-        """\b(?:DevicePostureKind\.(?:BOOK|TABLETOP)|SplitCockpitMode\.(?:BOOK|TABLETOP)|isBookPosture|isTabletopPosture)\b""",
+        """\b(?:DevicePostureKind\.(?:BOOK|TABLETOP)|SplitCockpitMode\.(?:BOOK|TABLETOP)|isTwoPane|isBook(?:Posture)?|isTabletop(?:Posture)?)\b""",
     )
 
     private const val WIDTH_BRANCH_CONDITION_EXPR =
-        """(?:isCompactActionBarSpace|rememberShouldUseExpandedInlineRow|rememberShouldUseSingleColumnLayout|shouldUseExpandedInlineRow|shouldUseSingleColumnLayout|maxWidth\s*[<>]=?|isCompact\w*|[A-Za-z_]\w*\.twoColumn\b)"""
+        """(?:isCompactActionBarSpace|rememberShouldUseExpandedInlineRow|rememberShouldUseSingleColumnLayout|shouldUseExpandedInlineRow|shouldUseSingleColumnLayout|maxWidth\s*[<>]=?|isCompact\w*|\bisTwoPane\b|\bisBook(?:Posture)?\b|\bisTabletop(?:Posture)?\b|[A-Za-z_]\w*\.twoColumn\b)"""
 
     private val WIDTH_BRANCH_CONDITION_RE = Regex(WIDTH_BRANCH_CONDITION_EXPR)
 
@@ -57,9 +57,13 @@ object ResponsiveTwoPaneMovableScanner {
 
     private val IF_OPEN_PAREN_RE = Regex("""\bif\s*\(""")
 
-    private val THEMED_TEXT_FIELD_CALL_RE = Regex("""\b(?:ThemedTextField|TextField|OutlinedTextField)\s*\(""")
+    private val THEMED_TEXT_FIELD_CALL_RE = Regex(
+        """\b(?:ThemedTextField|ThemedSearchTextField|BasicTextField|TextField|OutlinedTextField)\s*\(""",
+    )
 
-    private val REMEMBER_SCROLL_STATE_CALL_RE = Regex("""\brememberScrollState\s*\(""")
+    private val REMEMBER_SCROLL_STATE_CALL_RE = Regex(
+        """\b(?:rememberScrollState|rememberLazyListState|rememberLazyGridState)\s*\(""",
+    )
 
     private val LOCAL_COMPOSABLE_LAMBDA_DECL_RE = Regex(
         """\bval\s+([A-Za-z_]\w*)\s*(?::\s*@Composable\b[^=]*=\s*\{|=\s*@Composable\s*\{)""",
@@ -91,7 +95,7 @@ object ResponsiveTwoPaneMovableScanner {
     )
 
     private val MOVABLE_CONTAINER_CALL_RE = Regex(
-        """\b(MovableTwoPaneContainer|MovableListDetailContainer)\s*\(""",
+        """\b(MovableTwoPaneContainer|MovableListDetailContainer|MovableTwoPaneLayout)\s*\(""",
     )
 
     private val NAMED_ARG_PREFIX_RE = Regex(
@@ -686,10 +690,17 @@ object ResponsiveTwoPaneMovableScanner {
             if (block.elseRange == null) continue
             val thenSlice = code.substring(block.thenRange)
             val elseSlice = code.substring(block.elseRange)
-            if (REMEMBER_SCROLL_STATE_CALL_RE.containsMatchIn(thenSlice) &&
-                REMEMBER_SCROLL_STATE_CALL_RE.containsMatchIn(elseSlice)
-            ) {
-                violations += "$fileName duplicates rememberScrollState() across conditional if/else " +
+            val thenMatch = REMEMBER_SCROLL_STATE_CALL_RE.find(thenSlice)
+            val elseMatch = REMEMBER_SCROLL_STATE_CALL_RE.find(elseSlice)
+            if (thenMatch != null && elseMatch != null) {
+                val thenCall = thenMatch.value.substringBefore('(').trim()
+                val elseCall = elseMatch.value.substringBefore('(').trim()
+                val label = if (thenCall == elseCall) {
+                    "$thenCall()"
+                } else {
+                    "$thenCall()/$elseCall()"
+                }
+                violations += "$fileName duplicates $label across conditional if/else " +
                     "branches instead of hoisting scroll state above the branch."
             }
         }

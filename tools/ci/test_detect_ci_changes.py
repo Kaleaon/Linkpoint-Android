@@ -1855,9 +1855,9 @@ class ClassifyChangedFilesTest(unittest.TestCase):
         self.assertIn("skipping slim import-build debug APK check", skipped_msg)
 
     def test_compose_stability_conf_triggers_app_wear_app_build_and_import_build(self) -> None:
-        flags = detector.classify_changed_files(["compose_stability.conf"])
+        core_flags = detector.classify_changed_files(["config/compose-stability/core.conf"])
         self.assertEqual(
-            flags,
+            core_flags,
             {
                 "code": True,
                 "ci_helpers": False,
@@ -1871,6 +1871,31 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                 "jvm_tests": False,
                 "app": True,
                 "wear": True,
+                "filament_matc": False,
+                "app_build": True,
+                "app_instrumentation": True,
+                "import_build": True,
+                "benchmarks": True,
+                "opensim": False,
+            },
+        )
+
+        world_flags = detector.classify_changed_files(["config/compose-stability/world.conf"])
+        self.assertEqual(
+            world_flags,
+            {
+                "code": True,
+                "ci_helpers": False,
+                "firestore_rules": False,
+                "spotless": False,
+                "spotless_full": False,
+                "android_spotless": False,
+                "core": False,
+                "mockgrid": False,
+                "jvm_gradle": False,
+                "jvm_tests": False,
+                "app": True,
+                "wear": False,
                 "filament_matc": False,
                 "app_build": True,
                 "app_instrumentation": True,
@@ -1910,6 +1935,17 @@ class ClassifyChangedFilesTest(unittest.TestCase):
                         "opensim": False,
                     },
                 )
+
+        for non_conf_under_dir in (
+            "config/compose-stability/nested/world.conf",
+            "config/compose-stability/world.conf.bak",
+        ):
+            with self.subTest(non_conf_under_dir=non_conf_under_dir):
+                dir_flags = detector.classify_changed_files([non_conf_under_dir])
+                self.assertFalse(dir_flags["app"])
+                self.assertFalse(dir_flags["wear"])
+                self.assertFalse(dir_flags["app_build"])
+                self.assertFalse(dir_flags["app_instrumentation"])
 
 
 class DetectFlagsGitIntegrationTest(unittest.TestCase):

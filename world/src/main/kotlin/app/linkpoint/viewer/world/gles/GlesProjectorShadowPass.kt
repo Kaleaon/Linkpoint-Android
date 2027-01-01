@@ -160,11 +160,72 @@ internal class GlesProjectorShadowSlotCache {
 }
 
 /**
+ * Lightweight GL state operations used by directional sun and spotlight projector shadow passes
+ * so pure-JVM unit tests can verify pass-level framebuffer and depth-only state lifecycles.
+ */
+internal interface GlesShadowPassGlOps {
+    fun glBindFramebuffer(target: Int, framebuffer: Int)
+
+    fun glColorMask(red: Boolean, green: Boolean, blue: Boolean, alpha: Boolean)
+
+    fun glEnable(cap: Int)
+
+    fun glDisable(cap: Int)
+
+    fun glDepthMask(flag: Boolean)
+
+    fun glDepthFunc(func: Int)
+
+    fun glPolygonOffset(factor: Float, units: Float)
+
+    fun glCullFace(mode: Int)
+
+    fun glViewport(x: Int, y: Int, width: Int, height: Int)
+
+    fun glScissor(x: Int, y: Int, width: Int, height: Int)
+
+    fun glClearBufferfv(buffer: Int, drawbuffer: Int, value: FloatArray, offset: Int)
+
+    fun glActiveTexture(texture: Int)
+
+    fun glBindTexture(target: Int, texture: Int)
+}
+
+internal object DefaultGlesShadowPassGlOps : GlesShadowPassGlOps {
+    override fun glBindFramebuffer(target: Int, framebuffer: Int) = GLES20.glBindFramebuffer(target, framebuffer)
+
+    override fun glColorMask(red: Boolean, green: Boolean, blue: Boolean, alpha: Boolean) = GLES20.glColorMask(red, green, blue, alpha)
+
+    override fun glEnable(cap: Int) = GLES20.glEnable(cap)
+
+    override fun glDisable(cap: Int) = GLES20.glDisable(cap)
+
+    override fun glDepthMask(flag: Boolean) = GLES20.glDepthMask(flag)
+
+    override fun glDepthFunc(func: Int) = GLES20.glDepthFunc(func)
+
+    override fun glPolygonOffset(factor: Float, units: Float) = GLES20.glPolygonOffset(factor, units)
+
+    override fun glCullFace(mode: Int) = GLES20.glCullFace(mode)
+
+    override fun glViewport(x: Int, y: Int, width: Int, height: Int) = GLES20.glViewport(x, y, width, height)
+
+    override fun glScissor(x: Int, y: Int, width: Int, height: Int) = GLES20.glScissor(x, y, width, height)
+
+    override fun glClearBufferfv(buffer: Int, drawbuffer: Int, value: FloatArray, offset: Int) = GLES30.glClearBufferfv(buffer, drawbuffer, value, offset)
+
+    override fun glActiveTexture(texture: Int) = GLES20.glActiveTexture(texture)
+
+    override fun glBindTexture(target: Int, texture: Int) = GLES20.glBindTexture(target, texture)
+}
+
+/**
  * Owns the dedicated tier-scaled (`2 * slotSize x slotSize`) OpenGL ES 3.0 depth-only shadow atlas
  * FBO/texture and dual-slot dirty-cache state for up to two active [SpotProjector]s.
  */
 internal class GlesProjectorShadowPass(
     private val isEs3: Boolean,
+    internal var glOps: GlesShadowPassGlOps = DefaultGlesShadowPassGlOps,
 ) {
     private var fbo = 0
     private var depthTex = 0
@@ -317,6 +378,15 @@ internal class GlesProjectorShadowPass(
 
         val slotSize = allocatedSlotSize
         try {
+            glOps.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo)
+            glOps.glColorMask(false, false, false, false)
+            glOps.glEnable(GLES20.GL_DEPTH_TEST)
+            glOps.glDepthMask(true)
+            glOps.glDepthFunc(GLES20.GL_LESS)
+            glOps.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
+            glOps.glPolygonOffset(2.0f, 4.0f)
+            glOps.glEnable(GLES20.GL_SCISSOR_TEST)
+
             for (slot in 0 until slotCount) {
                 val projector = if (slot == 0) primaryProjector else secondaryProjector ?: break
                 val _ = buildGlesProjectorShadowViewProj(projector, lightViewProjScratch)
@@ -330,28 +400,20 @@ internal class GlesProjectorShadowPass(
                 val safeFar = ProjectorShadowPass.safeFarFor(projector).toFloat()
                 val tileX = slot * slotSize
 
-                GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, fbo)
-                GLES20.glViewport(tileX, 0, slotSize, slotSize)
-                GLES20.glEnable(GLES20.GL_SCISSOR_TEST)
-                GLES20.glScissor(tileX, 0, slotSize, slotSize)
-                GLES20.glColorMask(false, false, false, false)
-                GLES20.glEnable(GLES20.GL_DEPTH_TEST)
-                GLES20.glDepthMask(true)
-                GLES20.glDepthFunc(GLES20.GL_LESS)
-                GLES30.glClearBufferfv(GLES30.GL_DEPTH, 0, shadowDepthClear, 0)
-                GLES20.glEnable(GLES20.GL_POLYGON_OFFSET_FILL)
-                GLES20.glPolygonOffset(2.0f, 4.0f)
+                glOps.glViewport(tileX, 0, slotSize, slotSize)
+                glOps.glScissor(tileX, 0, slotSize, slotSize)
+                glOps.glClearBufferfv(GLES30.GL_DEPTH, 0, shadowDepthClear, 0)
 
                 sunShadowDrawState.beginPass()
                 var activeProg: GlesProgram? = null
                 var cullEnabled = true
-                GLES20.glEnable(GLES20.GL_CULL_FACE)
-                GLES20.glCullFace(GLES20.GL_BACK)
+                glOps.glEnable(GLES20.GL_CULL_FACE)
+                glOps.glCullFace(GLES20.GL_BACK)
 
                 if (renderTerrain && isTerrainReady) {
                     depthProgram.use()
                     activeProg = depthProgram
-                    GLES20.glDisable(GLES20.GL_CULL_FACE)
+                    glOps.glDisable(GLES20.GL_CULL_FACE)
                     cullEnabled = false
                     GLES20.glUniformMatrix4fv(depthProgram.uniform("uLightViewProj"), 1, false, lightViewProjScratch, 0)
                     val terrainModelLoc = if (depthProgram.uModelLoc >= 0) depthProgram.uModelLoc else depthProgram.uniform("uModel")
@@ -410,10 +472,15 @@ internal class GlesProjectorShadowPass(
                     textureAnimFrameIndex = textureAnimFrameIndex,
                     textureAnimStepDivisor = textureAnimStepDivisor,
                     maxTextureAnimDistanceMeters = maxTextureAnimDistanceMeters,
+                    glOps = glOps,
                 )
             }
         } finally {
-            GLES20.glDisable(GLES20.GL_SCISSOR_TEST)
+            glOps.glDisable(GLES20.GL_SCISSOR_TEST)
+            glOps.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
+            glOps.glColorMask(true, true, true, true)
+            glOps.glEnable(GLES20.GL_CULL_FACE)
+            glOps.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
         }
         if (slotCount < GlesShaderCatalog.MAX_SPOT_PROJECTORS) {
             lightViewProj.fill(0f, fromIndex = slotCount * 16, toIndex = lightViewProj.size)
@@ -483,9 +550,10 @@ internal class GlesProjectorShadowPass(
 }
 
 /**
- * Shared depth-only caster draw loop for both the directional sun shadow pass and the primary
- * spotlight projector shadow pass. Restores `GL_TEXTURE0`, cull face, polygon offset, color mask,
- * and framebuffer `0` on exit.
+ * Shared depth-only caster draw loop for both the directional sun shadow pass and the spotlight
+ * projector shadow pass. Restores `GL_TEXTURE0` and `GL_CULL_FACE` on exit; callers own
+ * framebuffer binding and depth-only pass state teardown (`GL_SCISSOR_TEST`,
+ * `GL_POLYGON_OFFSET_FILL`, color mask, and framebuffer `0`).
  */
 internal fun renderGlesShadowDepthCasters(
     depthProgram: GlesProgram,
@@ -514,6 +582,7 @@ internal fun renderGlesShadowDepthCasters(
     textureAnimFrameIndex: Long = 0L,
     textureAnimStepDivisor: Int = SharedTextureAnimPolicy.FULL_STEP_DIVISOR,
     maxTextureAnimDistanceMeters: Float = Float.POSITIVE_INFINITY,
+    glOps: GlesShadowPassGlOps = DefaultGlesShadowPassGlOps,
 ) {
     val riggedAvailable = riggedDepthProgram != null
     val maskedStaticAvailable = maskedDepthProgram != null
@@ -558,7 +627,7 @@ internal fun renderGlesShadowDepthCasters(
         }
         val wantCull = !item.doubleSided
         if (wantCull != cullEnabled) {
-            if (wantCull) GLES20.glEnable(GLES20.GL_CULL_FACE) else GLES20.glDisable(GLES20.GL_CULL_FACE)
+            if (wantCull) glOps.glEnable(GLES20.GL_CULL_FACE) else glOps.glDisable(GLES20.GL_CULL_FACE)
             cullEnabled = wantCull
         }
         if (isRigged) {
@@ -649,7 +718,7 @@ internal fun renderGlesShadowDepthCasters(
                     }
                     val wantCull = !rep.doubleSided
                     if (wantCull != cullEnabled) {
-                        if (wantCull) GLES20.glEnable(GLES20.GL_CULL_FACE) else GLES20.glDisable(GLES20.GL_CULL_FACE)
+                        if (wantCull) glOps.glEnable(GLES20.GL_CULL_FACE) else glOps.glDisable(GLES20.GL_CULL_FACE)
                         cullEnabled = wantCull
                     }
                     if (isMasked) {
@@ -695,16 +764,13 @@ internal fun renderGlesShadowDepthCasters(
     }
 
     if (boundTex != -1) {
-        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
+        glOps.glActiveTexture(GLES20.GL_TEXTURE0)
+        glOps.glBindTexture(GLES20.GL_TEXTURE_2D, 0)
     }
-    GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+    glOps.glActiveTexture(GLES20.GL_TEXTURE0)
     if (!cullEnabled) {
-        GLES20.glEnable(GLES20.GL_CULL_FACE)
+        glOps.glEnable(GLES20.GL_CULL_FACE)
     }
-    GLES20.glDisable(GLES20.GL_POLYGON_OFFSET_FILL)
-    GLES20.glColorMask(true, true, true, true)
-    GLES20.glBindFramebuffer(GLES20.GL_FRAMEBUFFER, 0)
 }
 
 /**

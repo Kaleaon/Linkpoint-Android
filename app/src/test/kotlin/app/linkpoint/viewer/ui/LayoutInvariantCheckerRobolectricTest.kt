@@ -1832,4 +1832,77 @@ class LayoutInvariantCheckerRobolectricTest {
             },
         )
     }
+
+    @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun collectSurfaceViolationsAppliesViewportOffsetsForIsPopupRootIntersectingHinge() {
+        composeRule.setContent {
+            Box(modifier = Modifier.fillMaxSize()) {
+                Popup(alignment = Alignment.Center) {
+                    Box(
+                        modifier = Modifier
+                            .size(width = 200.dp, height = 160.dp)
+                            .testTag("centered_popup_card"),
+                    ) {
+                        Text("Centered popup")
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val popupRoot = composeRule.onNode(isPopup(), useUnmergedTree = true).fetchSemanticsNode()
+        val density = composeRule.density.density
+        val bookHingePx = CatalogScreenRegistry.buildPostureState(
+            kind = DevicePostureKind.BOOK,
+            viewportWidthPx = (600f * density).toInt(),
+            viewportHeightPx = (900f * density).toInt(),
+            hingeThicknessPx = (24f * density).toInt(),
+        ).hingeBoundsPx
+        val bookViolations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "popup_book_hinge_test",
+            surfaceDisplayName = "Popup BOOK Hinge Test",
+            configName = "overlay_matrix_foldable_book_600dp",
+            viewportWidthDp = 600f,
+            viewportHeightDp = 900f,
+            rootNode = popupRoot,
+            postureKind = DevicePostureKind.BOOK,
+            hingeBoundsPx = bookHingePx,
+        )
+        assertTrue(
+            "Expected HORIZONTAL_OVERFLOW for centered IsPopup root crossing BOOK vertical hinge [288..312]dp with viewport offset [200..400]dp, got: $bookViolations",
+            bookViolations.any {
+                it.rule == LayoutInvariantRule.HORIZONTAL_OVERFLOW &&
+                    it.detail.contains("BOOK overlay surface intersects vertical hinge") &&
+                    it.detail.contains("bounds=[200.0..400.0]dp")
+            },
+        )
+
+        val tabletopHingePx = CatalogScreenRegistry.buildPostureState(
+            kind = DevicePostureKind.TABLETOP,
+            viewportWidthPx = (600f * density).toInt(),
+            viewportHeightPx = (900f * density).toInt(),
+            hingeThicknessPx = (24f * density).toInt(),
+        ).hingeBoundsPx
+        val tabletopViolations = LayoutInvariantChecker.collectSurfaceViolations(
+            composeRule = composeRule,
+            surfaceId = "popup_tabletop_hinge_test",
+            surfaceDisplayName = "Popup TABLETOP Hinge Test",
+            configName = "overlay_matrix_foldable_tabletop_600dp",
+            viewportWidthDp = 600f,
+            viewportHeightDp = 900f,
+            rootNode = popupRoot,
+            postureKind = DevicePostureKind.TABLETOP,
+            hingeBoundsPx = tabletopHingePx,
+        )
+        assertTrue(
+            "Expected VERTICAL_CLIPPING for centered IsPopup root crossing TABLETOP horizontal hinge [438..462]dp with viewport offset [370..530]dp, got: $tabletopViolations",
+            tabletopViolations.any {
+                it.rule == LayoutInvariantRule.VERTICAL_CLIPPING &&
+                    it.detail.contains("TABLETOP overlay surface intersects horizontal hinge") &&
+                    it.detail.contains("bounds=[370.0..530.0]dp")
+            },
+        )
+    }
 }

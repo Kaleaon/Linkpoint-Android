@@ -478,6 +478,12 @@ fun ThemedToolPanel(
                     Box(modifier = Modifier.height(0.dp))
                 }
             } else {
+                val topStripBorderInset = if (embeddedInSheet || effectiveEmbeddedInFloater) {
+                    0.dp
+                } else {
+                    ((effectiveBorder?.width ?: 0.dp) - style.outerPadding).coerceAtLeast(0.dp)
+                }
+                val topStripSurfaceBackground = effectiveContainerColor.takeIf { it.alpha > 0f } ?: resolvedLook.panelSurface
                 PanelChromeHeader(
                     title = title,
                     style = style,
@@ -509,6 +515,8 @@ fun ThemedToolPanel(
                     headerActions = effectiveHeaderActions,
                     headerActionSlotCount = effectiveHeaderActionSlotCount,
                     topStripHeightOverride = if (embeddedInSheet) 0.dp else null,
+                    topStripOuterBorderThickness = topStripBorderInset,
+                    topStripSurfaceBackground = topStripSurfaceBackground,
                     topStripTestTag = "tool_panel_top_strip",
                     maxMeasure = maxMeasure,
                 )
@@ -905,6 +913,8 @@ fun PanelChromeHeader(
     headerActions: (@Composable () -> Unit)? = null,
     headerActionSlotCount: Int = if (headerActions != null) 1 else 0,
     topStripHeightOverride: Dp? = null,
+    topStripOuterBorderThickness: Dp? = null,
+    topStripSurfaceBackground: Color? = null,
     topStripTestTag: String? = null,
     leadingHeaderContent: (@Composable () -> Unit)? = null,
     maxMeasure: Dp? = null,
@@ -947,12 +957,22 @@ fun PanelChromeHeader(
     }
     val effectiveTopStripHeight = topStripHeightOverride ?: style.topStripHeight
     if (effectiveTopStripHeight > 0.dp) {
-        Box(
-            Modifier
-                .fillMaxWidth()
-                .height(effectiveTopStripHeight)
-                .background(accentColor)
-                .then(if (topStripTestTag != null) Modifier.testTag(topStripTestTag) else Modifier),
+        val hostMetrics = LocalChromeTopStripHostMetrics.current
+        val resolvedLook = LocalLinkpointLook.current
+        val resolvedBorderInset = topStripOuterBorderThickness
+            ?: hostMetrics?.outerBorderThickness
+            ?: 0.dp
+        val resolvedSurfaceBg = topStripSurfaceBackground
+            ?: hostMetrics?.surfaceBackground
+            ?: style.containerColor.takeIf { it.alpha > 0f }
+            ?: resolvedLook.panelSurface
+        ChromeTopAccentStrip(
+            height = effectiveTopStripHeight,
+            accentColor = accentColor,
+            surfaceBackground = resolvedSurfaceBg,
+            outerBorderThickness = resolvedBorderInset,
+            chromeFloor = resolvedLook.chromeFloor,
+            testTag = topStripTestTag,
         )
     }
     val headerBgModifier = when {
@@ -1224,6 +1244,72 @@ fun shouldUseCompactTwoRowPanelHeader(
     val availableTitleWidth =
         maxWidth - PANEL_HEADER_CHROME_HORIZONTAL_RESERVE - leadingReserve - trailingIconsReserve - budgetedActionsWidth
     return availableTitleWidth < requiredTitleWidth
+}
+
+/**
+ * Host surface metrics provided by bordered chrome containers ([ThemedToolPanel], [ThemedDialog])
+ * so [ChromeTopAccentStrip] offsets inward past Compose's inset outer border and clamps its
+ * accent color against the active surface background.
+ */
+data class ChromeTopStripHostMetrics(
+    val outerBorderThickness: Dp,
+    val surfaceBackground: Color,
+)
+
+val LocalChromeTopStripHostMetrics = compositionLocalOf<ChromeTopStripHostMetrics?> { null }
+
+/**
+ * Shared top accent strip for tool panels and dialogs.
+ *
+ * Offsets the painted strip inward by [outerBorderThickness] so Compose's inset surface border
+ * does not clip the strip (for example, Swiss Grid's 4.dp accent strip inside a 2.dp High Contrast
+ * border), and clamps [accentColor] through [resolveHudSurfaceTopStripColor] against
+ * [surfaceBackground] using [chromeFloor].
+ */
+@Composable
+fun ChromeTopAccentStrip(
+    height: Dp,
+    accentColor: Color,
+    surfaceBackground: Color,
+    modifier: Modifier = Modifier,
+    outerBorderThickness: Dp = 0.dp,
+    chromeFloor: Double = LocalLinkpointLook.current.chromeFloor,
+    testTag: String? = null,
+) {
+    if (height <= 0.dp) return
+    val clampedInset = outerBorderThickness.coerceAtLeast(0.dp)
+    val clampedColor = resolveHudSurfaceTopStripColor(
+        accentColor = accentColor,
+        surfaceBackground = surfaceBackground,
+        chromeFloor = chromeFloor,
+    )
+    if (clampedInset > 0.dp) {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .padding(
+                    start = clampedInset,
+                    top = clampedInset,
+                    end = clampedInset,
+                ),
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(height)
+                    .background(clampedColor)
+                    .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
+            )
+        }
+    } else {
+        Box(
+            modifier = modifier
+                .fillMaxWidth()
+                .height(height)
+                .background(clampedColor)
+                .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
+        )
+    }
 }
 
 @Composable
