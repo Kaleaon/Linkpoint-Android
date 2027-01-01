@@ -20,6 +20,7 @@ import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.viewer.ParcelVenueLocation
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
@@ -289,11 +290,79 @@ class ParcelVenueProfileUiComposeRobolectricTest {
         }
     }
 
+    @Test
+    fun venueProfileSheetSummarizesAvatarBudgetsGovernorPriorityAndFriendsOnlyAndPersistsFullSnapshot() {
+        val host = createHostWithActiveParcel()
+        try {
+            host.applyGraphicsPreset(GraphicsPreset.HIGH)
+            host.setShadowDetail(0) // Makes world preset Custom
+            host.setMaxAvatarComplexity(75_000)
+            host.setMaxNonImpostorAvatars(14)
+            host.setAvatarDrawDistanceMeters(56f)
+            host.setAvatarLodFactor(1.5f)
+            host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.OFF)
+            host.setMaxAttachmentsPerAvatar(16)
+            host.setGpuSkinningEnabled(false)
+            host.setGovernorDegradationPriority(GovernorDegradationPriority.PROTECT_AVATARS)
+            host.setRenderFriendsOnly(true)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.byKey("midnight")) {
+                    ParcelVenueProfileSheet(
+                        host = host,
+                        onClose = {},
+                    )
+                }
+            }
+
+            composeRule.onNodeWithTag("venue_profile_value_graphics")
+                .assertTextContains("Custom", substring = true)
+            composeRule.onNodeWithTag("venue_profile_value_avatar_budgets")
+                .assertTextContains("14 max", substring = true)
+                .assertTextContains("56 m", substring = true)
+                .assertTextContains("LOD 1.5x", substring = true)
+                .assertTextContains("PBR Off", substring = true)
+                .assertTextContains("16 att", substring = true)
+                .assertTextContains("CPU skin", substring = true)
+            composeRule.onNodeWithTag("venue_profile_value_governor_priority")
+                .assertTextContains("Protect avatars", substring = true)
+            composeRule.onNodeWithTag("venue_profile_value_friends_only")
+                .assertTextContains("On", substring = true)
+
+            composeRule.onNodeWithTag("venue_profile_save_button")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitForIdle()
+
+            val saved = host.parcelVenueProfileState.value.savedProfile
+            assertNotNull(saved)
+            assertNull(saved!!.snapshot.graphicsPresetKey)
+            assertNotNull(saved.snapshot.graphicsSnapshot)
+            assertEquals(0, saved.snapshot.graphicsSnapshot!!.shadowDetail)
+            assertEquals(14, saved.snapshot.graphicsSnapshot!!.maxNonImpostorAvatars)
+            assertEquals(GovernorDegradationPriority.PROTECT_AVATARS.key, saved.snapshot.governorDegradationPriorityKey)
+            assertEquals(true, saved.snapshot.renderFriendsOnly)
+        } finally {
+            host.close()
+        }
+    }
+
     @OptIn(ExperimentalRoborazziApi::class)
     @Test
     fun venueProfileSheetRendersSavedStateForVisualVerification() {
         val outputPath = System.getenv("LINKPOINT_CAPTURE_VENUE_SCREENSHOT") ?: return
         val host = createHostWithActiveParcel()
+        host.applyGraphicsPreset(GraphicsPreset.HIGH)
+        host.setShadowDetail(0)
+        host.setDrawDistanceMeters(96f)
+        host.setMaxAvatarComplexity(80_000)
+        host.setMaxNonImpostorAvatars(14)
+        host.setAvatarDrawDistanceMeters(56f)
+        host.setAvatarLodFactor(1.5f)
+        host.setAvatarPbrMaterialsMode(AvatarPbrMaterialsMode.OFF)
+        host.setMaxAttachmentsPerAvatar(16)
+        host.setGovernorDegradationPriority(GovernorDegradationPriority.PROTECT_AVATARS)
+        host.setRenderFriendsOnly(true)
         val _ = host.saveCurrentParcelVenueProfile(autoRevertOnExit = true)
 
         composeRule.setContent {

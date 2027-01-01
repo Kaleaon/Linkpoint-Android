@@ -943,6 +943,16 @@
     <string name="uri_group_inspector_title">Info del grupo</string>
     <string name="venue_profile_auto_revert_summary">Restaura tu configuración anterior al salir</string>
     <string name="venue_profile_auto_revert_title">Revertir automáticamente al salir de la parcela</string>
+    <string name="venue_profile_avatar_budgets_attachments_cap">%1$d adj.</string>
+    <string name="venue_profile_avatar_budgets_attachments_unlimited">Adj. ilimitados</string>
+    <string name="venue_profile_avatar_budgets_cpu_skinning">Skin CPU</string>
+    <string name="venue_profile_avatar_budgets_default">Auto · Igual al mundo</string>
+    <string name="venue_profile_avatar_budgets_draw">Alcance %1$d m</string>
+    <string name="venue_profile_avatar_budgets_lod">Detalle %1$sx</string>
+    <string name="venue_profile_avatar_budgets_non_impostor_cap">Máx. %1$d</string>
+    <string name="venue_profile_avatar_budgets_non_impostor_unlimited">Avatares ilimitados</string>
+    <string name="venue_profile_avatar_budgets_pbr">Material PBR %1$s</string>
+    <string name="venue_profile_avatar_budgets_physics">Física %1$d%%</string>
     <string name="venue_profile_close_cd">Cerrar perfil del lugar</string>
     <string name="venue_profile_complexity_k_arc">%1$d mil ARC</string>
     <string name="venue_profile_complexity_unlimited">Ilimitado</string>
@@ -963,7 +973,10 @@
     <string name="venue_profile_quick_prefs_unsaved">No guardado</string>
     <string name="venue_profile_reset_button">Restablecer a predeterminado</string>
     <string name="venue_profile_resume_button">Reanudar</string>
+    <string name="venue_profile_row_avatar_budgets">Límites de avatar</string>
     <string name="venue_profile_row_complexity">Complejidad del avatar</string>
+    <string name="venue_profile_row_friends_only">Solo amigos</string>
+    <string name="venue_profile_row_governor_priority">Prioridad del regulador</string>
     <string name="venue_profile_row_graphics">Gráficos</string>
     <string name="venue_profile_row_media">Medios de parcela</string>
     <string name="venue_profile_row_minimap">Minimapa</string>
