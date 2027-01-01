@@ -35,6 +35,7 @@ import app.linkpoint.viewer.mediaaudio.MediaAudioResourceProvider
 import app.linkpoint.viewer.mediaaudio.MediaAudioStringKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -79,6 +80,26 @@ class ViewerHostCommuteBriefingPolicyTest {
 
     private fun countNoisyReceivers(app: Application): Int = Shadows.shadowOf(app).registeredReceivers.count { wrapper ->
         wrapper.intentFilter?.hasAction(AudioManager.ACTION_AUDIO_BECOMING_NOISY) == true
+    }
+
+    private suspend fun awaitSpokenReadoutCondition(
+        host: ViewerHost,
+        what: String,
+        timeoutMs: Long = 3_000L,
+        predicate: (SpokenReadoutState) -> Boolean,
+    ) {
+        try {
+            withTimeout(timeoutMs) {
+                while (!predicate(host.spokenReadout.state.value)) {
+                    Thread.yield()
+                    yield()
+                }
+            }
+        } catch (_: TimeoutCancellationException) {
+            throw AssertionError(
+                "Timed out after ${timeoutMs}ms awaiting $what (last value=${host.spokenReadout.state.value})",
+            )
+        }
     }
 
     private suspend fun completeShadowTtsInit(host: ViewerHost, previousTts: TextToSpeech?): TextToSpeech {
@@ -431,9 +452,9 @@ class ViewerHostCommuteBriefingPolicyTest {
                     val activeTts = completeShadowTtsInit(host, previousTts)
                     // Await durable evidence of speech, not only the transient
                     // isSpeaking flag: StateFlow conflation can hide a
-                    // true->false flip before the collector resumes.
-                    val _ = host.spokenReadout.state.awaitState(
-                        timeoutMs = 3_000L,
+                    // true->false flip (S0 -> S1 -> S0) without re-emitting.
+                    awaitSpokenReadoutCondition(
+                        host = host,
                         what = "TTS engine reaches READY state for $label",
                     ) {
                         it.engineStatus == SpokenReadoutEngineStatus.READY &&
@@ -449,8 +470,8 @@ class ViewerHostCommuteBriefingPolicyTest {
                     seedReadyDigest(host, imKey, senderName = "GridASender", messageText = secretSnippet)
 
                     assertTrue("Briefing should start for $label", host.commuteBriefingController.startOrResume())
-                    val _ = host.spokenReadout.state.awaitState(
-                        timeoutMs = 3_000L,
+                    awaitSpokenReadoutCondition(
+                        host = host,
                         what = "briefing speaks previous-grid digest before $label",
                     ) {
                         it.isSpeaking ||
@@ -490,8 +511,8 @@ class ViewerHostCommuteBriefingPolicyTest {
                         val gridBKey = ChatIntelligenceController.localThreadKey()
                         seedReadyDigest(host, gridBKey, senderName = "GridBResident", messageText = "CurrentGridBMessage")
                         assertTrue(host.commuteBriefingController.startOrResume())
-                        val _ = host.spokenReadout.state.awaitState(
-                            timeoutMs = 3_000L,
+                        awaitSpokenReadoutCondition(
+                            host = host,
                             what = "briefing speaks current-grid digest after $label",
                         ) {
                             it.isSpeaking ||
@@ -502,8 +523,8 @@ class ViewerHostCommuteBriefingPolicyTest {
                         assertFalse("Previous-grid digest must not replay after grid switch", spoken.contains(secretSnippet))
                     } else {
                         assertTrue(host.commuteBriefingController.startOrResume())
-                        val _ = host.spokenReadout.state.awaitState(
-                            timeoutMs = 3_000L,
+                        awaitSpokenReadoutCondition(
+                            host = host,
                             what = "briefing speaks empty announcement after $label",
                         ) {
                             it.isSpeaking ||

@@ -154,6 +154,7 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                     entry = entry,
                 )
 
+                val hingeBoundsPx = config.buildPostureState(composeRule.density.density).hingeBoundsPx
                 allViolations += LayoutInvariantChecker.collectSurfaceViolations(
                     composeRule = composeRule,
                     surfaceId = entry.surfaceId,
@@ -167,6 +168,7 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                     layoutDirection = config.layoutDirection,
                     checkMidWordWrap = config.viewportWidthDp < 360f || config.fontScale >= 1.5f,
                     imeBottomDp = config.imeBottomDp,
+                    hingeBoundsPx = hingeBoundsPx,
                 )
             } catch (t: Throwable) {
                 throw AssertionError(
@@ -584,6 +586,21 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
     }
 
     @Test
+    @Config(qualifiers = "w600dp-h900dp-port")
+    fun allConcreteOverlaysPassLayoutInvariantsOnFoldableBook600dpRtl() {
+        RuntimeEnvironment.setQualifiers("ldrtl-w600dp-h900dp-port")
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FOLDABLE_BOOK_600DP_RTL,
+                viewportWidthDp = 600f,
+                viewportHeightDp = 900f,
+                postureKind = DevicePostureKind.BOOK,
+                layoutDirection = LayoutDirection.Rtl,
+            ),
+        )
+    }
+
+    @Test
     @Config(qualifiers = "w600dp-h800dp-port")
     fun allConcreteOverlaysPassLayoutInvariantsOnFoldableTabletop600dp() {
         assertAllConcreteOverlaysPassInvariants(
@@ -592,6 +609,21 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                 viewportWidthDp = 600f,
                 viewportHeightDp = 800f,
                 postureKind = DevicePostureKind.TABLETOP,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w600dp-h800dp-port")
+    fun allConcreteOverlaysPassLayoutInvariantsOnFoldableTabletop600dpRtl() {
+        RuntimeEnvironment.setQualifiers("ldrtl-w600dp-h800dp-port")
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FOLDABLE_TABLETOP_600DP_RTL,
+                viewportWidthDp = 600f,
+                viewportHeightDp = 800f,
+                postureKind = DevicePostureKind.TABLETOP,
+                layoutDirection = LayoutDirection.Rtl,
             ),
         )
     }
@@ -611,6 +643,48 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
 
     @Test
     @Config(qualifiers = "w840dp-h1200dp-port")
+    fun allConcreteOverlaysPassLayoutInvariantsOnFoldableBook840dpImeOpen() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FOLDABLE_BOOK_840DP_IME_OPEN,
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.BOOK,
+                imeBottomDp = 280f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun allConcreteOverlaysPassLayoutInvariantsOnFoldableBook840dpAtFontScale1_5x() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FOLDABLE_BOOK_840DP_FONT_SCALE_1_5X,
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.BOOK,
+                fontScale = 1.5f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun allConcreteOverlaysPassLayoutInvariantsOnFoldableBook840dpAtFontScale2_0x() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FOLDABLE_BOOK_840DP_FONT_SCALE_2_0X,
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.BOOK,
+                fontScale = 2.0f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
     fun allConcreteOverlaysPassLayoutInvariantsOnFoldableTabletop840dp() {
         assertAllConcreteOverlaysPassInvariants(
             OverlayMatrixConfig(
@@ -618,6 +692,48 @@ class OverlayFormFactorMatrixComposeRobolectricTest {
                 viewportWidthDp = 840f,
                 viewportHeightDp = 1200f,
                 postureKind = DevicePostureKind.TABLETOP,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun allConcreteOverlaysPassLayoutInvariantsOnFoldableTabletop840dpImeOpen() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FOLDABLE_TABLETOP_840DP_IME_OPEN,
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.TABLETOP,
+                imeBottomDp = 280f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun allConcreteOverlaysPassLayoutInvariantsOnFoldableTabletop840dpAtFontScale1_5x() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FOLDABLE_TABLETOP_840DP_FONT_SCALE_1_5X,
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.TABLETOP,
+                fontScale = 1.5f,
+            ),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w840dp-h1200dp-port")
+    fun allConcreteOverlaysPassLayoutInvariantsOnFoldableTabletop840dpAtFontScale2_0x() {
+        assertAllConcreteOverlaysPassInvariants(
+            OverlayMatrixConfig(
+                name = OverlayFormFactorMatrixSpec.CONFIG_FOLDABLE_TABLETOP_840DP_FONT_SCALE_2_0X,
+                viewportWidthDp = 840f,
+                viewportHeightDp = 1200f,
+                postureKind = DevicePostureKind.TABLETOP,
+                fontScale = 2.0f,
             ),
         )
     }

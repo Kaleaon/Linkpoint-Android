@@ -34,7 +34,6 @@ import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
-import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.wear.WearCompanionPrivacyPolicy
 import kotlinx.coroutines.CoroutineDispatcher
@@ -491,21 +490,12 @@ internal class ViewerHostNotificationsDomainImpl(
         awaitWearablesSynced = { timeoutMs -> with(host) { session.awaitWearablesSynced(timeoutMs) } },
         wearOutfitFolder = { folderId, replace ->
             with(host) {
-                val res = session.wearOutfitFolderResult(folderId, replace)
-                if (res.isSuccess) {
-                    recordOutfitWear(folderId, fallbackName = session.inventory.value.folders[folderId]?.name)
-                }
-                res
+                wearOutfitFolderWithHistory(folderId = folderId, replace = replace)
             }
         },
         formatOutcome = { result ->
             with(host) {
-                val localizedContext = LocalizedContextProvider.wrap(app)
-                InventoryActionLogic.formatOutfitActionOutcome(
-                    context = localizedContext,
-                    result = result,
-                    fallbackErrorMessage = localizedContext.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_FAILED)),
-                ) { ok -> ok.toUserMessage() }
+                formatOutfitActionOutcome(result = result, context = app)
             }
         },
         postErrorNotice = { message ->

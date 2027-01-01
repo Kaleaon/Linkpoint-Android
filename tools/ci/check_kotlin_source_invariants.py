@@ -521,8 +521,8 @@ _LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE = re.compile(r"\bLocalAdaptiveSheetSpec\s*\.\
 # of dual-context sheets. Strictly 2D or global screens must use CONTENT_READER or CREATIVE_STUDIO.
 WORLD_HUD_DRAWER_ALLOWED_FILES: frozenset[str] = frozenset(
     {
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt",
-        "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt",
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheetSpec.kt",
+        "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheetSpec.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/InspectAvatarAttachmentsSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt",

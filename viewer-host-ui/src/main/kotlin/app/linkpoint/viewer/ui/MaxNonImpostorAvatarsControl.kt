@@ -584,7 +584,14 @@ fun AvatarQualityBudgetControls(
                 ) {
                     for (mode in AvatarPbrMaterialsMode.entries) {
                         ThemedChip(
-                            label = if (ViewerResourceBridge.isInstalled) stringResource(mode.shortLabelRes) else mode.shortLabel,
+                            label = if (
+                                ViewerResourceBridge.isInstalled &&
+                                !ViewerResourceBridge.isSyntheticFallbackId(mode.shortLabelRes)
+                            ) {
+                                stringResource(mode.shortLabelRes)
+                            } else {
+                                mode.shortLabel
+                            },
                             selected = avatarPbrMaterialsMode == mode,
                             enabled = !pbrAutoDisabledForVulkan || mode == AvatarPbrMaterialsMode.OFF,
                             role = Role.RadioButton,
