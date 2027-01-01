@@ -948,9 +948,7 @@ fun resolveGraphicsControlCapabilities(
         else -> null
     }
 
-    val sunMoonDisabledByPolicy = effectiveBatterySaver ||
-        thermalProtectionActive ||
-        (backend.isGlesActive && isConstrainedTier)
+    val sunMoonDisabledByPolicy = effectiveBatterySaver || thermalProtectionActive
     val sunMoonShadowEnabled = backend.sunMoonEnabled && !sunMoonDisabledByPolicy
     val sunMoonShadowBadgeKey = when {
         !backend.sunMoonEnabled -> GraphicsCapabilityBadgeKey.ES_3_0_PLUS
