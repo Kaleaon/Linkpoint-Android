@@ -153,6 +153,7 @@ fun DesktopInlineChatInput(
                 ),
                 raised = !isSayPressed,
                 drawRim = false,
+                enabled = enabled,
             )
 
             else -> Modifier

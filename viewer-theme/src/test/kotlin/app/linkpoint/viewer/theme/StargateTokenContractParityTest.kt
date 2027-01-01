@@ -121,6 +121,7 @@ class StargateTokenContractParityTest {
             "SoundRadarReticleStyle" to SoundRadarReticleStyle.entries.map { it.name }.toSet(),
             "RadarCrosshairStyle" to RadarCrosshairStyle.entries.map { it.name }.toSet(),
             "RadarRingStyle" to RadarRingStyle.entries.map { it.name }.toSet(),
+            "ScreenHeaderDividerStyle" to ScreenHeaderDividerStyle.entries.map { it.name }.toSet(),
         )
 
         assertEquals(expectedByGroup.keys, parsed.keys)

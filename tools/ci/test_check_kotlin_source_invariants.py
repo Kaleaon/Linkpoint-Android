@@ -3718,9 +3718,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             legacy_literal_content_padding_allowlist={},
             legacy_literal_spacer_allowlist={},
             draw_round_rect_non_chamfer_allowlist={},
-            legacy_ad_hoc_max_width_breakpoint_allowlist={},
-            legacy_fixed_height_container_allowlist={},
-            legacy_ungated_multi_button_row_allowlist={},
             inline_spacing_override_allowlist={},
         )
         budget_two = UiRatchetedTokenAllowlists(
@@ -3729,9 +3726,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             legacy_literal_content_padding_allowlist={},
             legacy_literal_spacer_allowlist={},
             draw_round_rect_non_chamfer_allowlist={},
-            legacy_ad_hoc_max_width_breakpoint_allowlist={},
-            legacy_fixed_height_container_allowlist={},
-            legacy_ungated_multi_button_row_allowlist={},
             inline_spacing_override_allowlist={},
         )
         with tempfile.TemporaryDirectory() as tmp:
@@ -3806,9 +3800,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 legacy_literal_content_padding_allowlist={"ScreenA.kt": 1},
                 legacy_literal_spacer_allowlist={},
                 draw_round_rect_non_chamfer_allowlist={},
-                legacy_ad_hoc_max_width_breakpoint_allowlist={},
-                legacy_fixed_height_container_allowlist={},
-                legacy_ungated_multi_button_row_allowlist={},
                 inline_spacing_override_allowlist={},
             )
             self.assertEqual(
@@ -3851,9 +3842,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 legacy_literal_content_padding_allowlist={},
                 legacy_literal_spacer_allowlist={"ScreenA.kt": 1},
                 draw_round_rect_non_chamfer_allowlist={},
-                legacy_ad_hoc_max_width_breakpoint_allowlist={},
-                legacy_fixed_height_container_allowlist={},
-                legacy_ungated_multi_button_row_allowlist={},
                 inline_spacing_override_allowlist={},
             )
             self.assertEqual(
@@ -3901,9 +3889,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 legacy_literal_content_padding_allowlist={},
                 legacy_literal_spacer_allowlist={},
                 draw_round_rect_non_chamfer_allowlist={},
-                legacy_ad_hoc_max_width_breakpoint_allowlist={},
-                legacy_fixed_height_container_allowlist={},
-                legacy_ungated_multi_button_row_allowlist={},
                 inline_spacing_override_allowlist={"ScreenA.kt": 1},
             )
             self.assertEqual(
@@ -3953,9 +3938,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 legacy_literal_content_padding_allowlist={},
                 legacy_literal_spacer_allowlist={},
                 draw_round_rect_non_chamfer_allowlist={"ScreenA.kt": 1, "StaleScreen.kt": 1},
-                legacy_ad_hoc_max_width_breakpoint_allowlist={},
-                legacy_fixed_height_container_allowlist={},
-                legacy_ungated_multi_button_row_allowlist={},
                 inline_spacing_override_allowlist={},
             )
             non_spacing_violations = check_ui_semantic_token_invariants(
@@ -4024,6 +4006,64 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ([], []),
         )
 
+    def test_removed_drained_ui_allowlists_enforce_zero_tolerance(self) -> None:
+        from ui_semantic_token_invariants import (
+            UiRatchetedTokenAllowlists,
+            check_ui_semantic_token_invariants,
+            default_ui_ratcheted_token_allowlists,
+            default_ui_token_exemption_manifest,
+        )
+
+        self.assertFalse(hasattr(UiRatchetedTokenAllowlists, "legacy_ad_hoc_max_width_breakpoint_allowlist"))
+        self.assertFalse(hasattr(UiRatchetedTokenAllowlists, "legacy_fixed_height_container_allowlist"))
+        self.assertFalse(hasattr(UiRatchetedTokenAllowlists, "legacy_ungated_multi_button_row_allowlist"))
+
+        max_width_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun Panel() {\n"
+            "    val isWide = maxWidth >= 600.dp\n"
+            "}\n"
+        )
+        fixed_height_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun Card() {\n"
+            "    Box(Modifier.height(48.dp)) {}\n"
+            "}\n"
+        )
+        ungated_row_src = (
+            "package app.linkpoint.viewer.ui\n"
+            "@Composable fun Actions() {\n"
+            "    Row(modifier = Modifier.fillMaxWidth()) {\n"
+            '        ThemedButton(onClick = {}) { Text("A") }\n'
+            '        ThemedButton(onClick = {}) { Text("B") }\n'
+            "    }\n"
+            "}\n"
+        )
+        with tempfile.TemporaryDirectory() as tmp:
+            violations = check_ui_semantic_token_invariants(
+                Path(tmp),
+                {
+                    "MaxWidthScreen.kt": max_width_src,
+                    "FixedHeightScreen.kt": fixed_height_src,
+                    "UngatedRowScreen.kt": ungated_row_src,
+                },
+                default_ui_token_exemption_manifest(),
+                strict_manifest_checks=False,
+                ratcheted_allowlists=default_ui_ratcheted_token_allowlists(),
+            )
+            self.assertTrue(
+                any("MaxWidthScreen.kt" in v and "maxWidth" in v for v in violations),
+                f"Expected unconditional ad-hoc maxWidth breakpoint violation, got: {violations}",
+            )
+            self.assertTrue(
+                any("FixedHeightScreen.kt" in v and ".height(" in v for v in violations),
+                f"Expected unconditional fixed .height(>=40.dp) violation, got: {violations}",
+            )
+            self.assertTrue(
+                any("UngatedRowScreen.kt" in v and "multi-button Row" in v for v in violations),
+                f"Expected unconditional un-gated multi-button Row violation, got: {violations}",
+            )
+
     def test_inline_spacing_override_marker_budget_enforcement(self) -> None:
         from ui_semantic_token_invariants import find_inline_spacing_override_markers
 
@@ -4074,9 +4114,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 self.assertTrue(exists, f"Missing ratcheted density file: {key}")
         for mapping in (
             allowlists.draw_round_rect_non_chamfer_allowlist,
-            allowlists.legacy_ad_hoc_max_width_breakpoint_allowlist,
-            allowlists.legacy_fixed_height_container_allowlist,
-            allowlists.legacy_ungated_multi_button_row_allowlist,
         ):
             for key in mapping:
                 self.assertTrue(
@@ -4570,9 +4607,6 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 legacy_literal_content_padding_allowlist={},
                 legacy_literal_spacer_allowlist={},
                 draw_round_rect_non_chamfer_allowlist={},
-                legacy_ad_hoc_max_width_breakpoint_allowlist={},
-                legacy_fixed_height_container_allowlist={},
-                legacy_ungated_multi_button_row_allowlist={},
                 inline_spacing_override_allowlist={},
             )
             violations = check_ui_semantic_token_invariants(
@@ -7699,10 +7733,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             decorative_or_glass_gated_surface_fill_counts={},
             legacy_unthemed_audio_interactive_files=frozenset(),
         )
-        empty_ratcheted = replace(
-            default_ui_ratcheted_token_allowlists(),
-            legacy_ungated_multi_button_row_allowlist={},
-        )
+        empty_ratcheted = default_ui_ratcheted_token_allowlists()
 
         # 1. Verify WearSpacingTokens is accepted in density-adoption check only for wear/ files.
         spaced_src = (

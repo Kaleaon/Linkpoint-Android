@@ -46,7 +46,6 @@ import app.linkpoint.viewer.world.AvatarPbrMaterialsMode
 import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderSettingBounds
-import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import java.util.Locale
@@ -192,8 +191,8 @@ object QuickPrefsCatalog {
                 },
                 readPolicyState = { host, _, controlCap, budget, locale ->
                     val target by host.drawDistanceMeters.collectAsStateWithLifecycle()
-                    val effective = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
-                        userDrawDistanceMeters = target,
+                    val effective = controlCap.effectiveDrawDistanceMeters(
+                        rawDrawDistanceMeters = target,
                         drawDistanceScale = budget.drawDistanceScale,
                     )
                     val scaledDown = effective < target - 0.5f
@@ -722,8 +721,8 @@ object QuickPrefsCatalog {
                 },
                 readPolicyState = { host, _, controlCap, budget, locale ->
                     val target by host.lodFactor.collectAsStateWithLifecycle()
-                    val effective = WorldRenderOptimization.resolveEffectiveLodFactor(
-                        userLodFactor = target,
+                    val effective = controlCap.effectiveLodFactor(
+                        rawLodFactor = target,
                         lodScaleMultiplier = budget.lodScaleMultiplier,
                     )
                     val scaledDown = effective < target - 0.01f
@@ -761,8 +760,8 @@ object QuickPrefsCatalog {
                 },
                 readPolicyState = { host, _, controlCap, budget, locale ->
                     val target by host.maxDrawnObjects.collectAsStateWithLifecycle()
-                    val effective = WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
-                        userMaxDrawnObjects = target,
+                    val effective = controlCap.effectiveMaxDrawnObjects(
+                        rawMaxDrawnObjects = target,
                         drawnObjectsScale = budget.drawnObjectsScale,
                     )
                     val scaledDown = effective < target
