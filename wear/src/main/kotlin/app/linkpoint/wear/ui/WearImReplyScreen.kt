@@ -155,7 +155,7 @@ internal fun WearImReplyScreen(
             }
         }
 
-        item {
+        item(key = WearCompanionTestTags.BACK_CHIP) {
             WearAudioCompactButton(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),
@@ -357,7 +357,7 @@ internal fun WearImThreadScreen(
             }
         }
 
-        item {
+        item(key = WearCompanionTestTags.BACK_CHIP) {
             WearAudioCompactButton(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),
