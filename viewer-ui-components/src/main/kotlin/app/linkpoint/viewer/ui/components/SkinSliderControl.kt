@@ -278,6 +278,11 @@ fun SkinSlider(
 
                         SliderThumbStyle.WINAMP_FADER -> {
                             val retroBevel = resolveWinampNativeBevel(resolved)
+                            val thumbPolarity = resolveRetroBevelPolarity(pressed = enabled && (isPressed || isDragged))
+                            val gripColor = resolveWinampFaderGripColor(
+                                colorScheme = cs,
+                                chromeFloor = resolved.chromeFloor,
+                            )
                             // Beveled horizontal EQ fader knob with center grip line
                             Box(
                                 modifier = Modifier
@@ -285,16 +290,17 @@ fun SkinSlider(
                                     .linkpointFocusRing(interactionSource = interactionSource, shape = RectangleShape)
                                     .retroBevelChrome(
                                         tokens = retroBevel,
-                                        polarity = RetroBevelPolarity.RAISED,
+                                        polarity = thumbPolarity,
                                     )
-                                    .background(cs.surfaceContainerHighest),
+                                    .background(cs.surfaceContainerHighest)
+                                    .testTag("skin_slider_thumb_winamp"),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .width(2.dp)
                                         .height(10.dp)
-                                        .background(cs.primary),
+                                        .background(gripColor),
                                 )
                             }
                         }
@@ -741,13 +747,18 @@ fun SkinSlider(
                                 profile.sliderThumbStyle == SliderThumbStyle.WIN95_BEVEL
                             val activeWidth = resolveSliderActiveFillWidth(size.width, frac)
                             val activeStartX = resolveSliderActiveFillStartX(size.width, activeWidth, isRtl)
+                            val activeFillColor = resolveSharpSliderActiveFillColor(
+                                colorScheme = cs,
+                                trackFill = lp.trackFill,
+                                chromeFloor = resolved.chromeFloor,
+                            )
                             drawRect(
                                 color = lp.trackFill,
                                 topLeft = Offset(0f, centerY - h / 2f),
                                 size = Size(size.width, h),
                             )
                             drawRect(
-                                color = cs.primary,
+                                color = activeFillColor,
                                 topLeft = Offset(activeStartX, centerY - h / 2f + if (insetFill) 1f else 0f),
                                 size = Size(activeWidth, (h - if (insetFill) 2f else 0f).coerceAtLeast(1f)),
                             )

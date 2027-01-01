@@ -715,6 +715,34 @@ fun resolveWinampLedSwitchLabelColor(
     colorScheme.onSurfaceVariant
 }
 
+fun resolveWinampFaderGripColor(
+    colorScheme: ColorScheme,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
+): Color = ColorContrast.ensureMinContrast(
+    colorScheme.primary,
+    colorScheme.surfaceContainerHighest,
+    chromeFloor,
+)
+
+fun resolveSharpSliderActiveFillColor(
+    colorScheme: ColorScheme,
+    trackFill: Color,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
+): Color = ColorContrast.ensureMinContrast(
+    colorScheme.primary,
+    trackFill,
+    chromeFloor,
+)
+
+fun resolveWinampLedSwitchCheckedIndicatorColor(
+    colorScheme: ColorScheme,
+    chromeFloor: Double = ColorContrast.WCAG_AA_CHROME,
+): Color = ColorContrast.ensureMinContrast(
+    colorScheme.primary,
+    colorScheme.surfaceContainerHighest,
+    chromeFloor,
+)
+
 const val FROSTED_NATIVE_CONTROL_REFRACTION = 0.85f
 const val FROSTED_NATIVE_SWITCH_CHECKED_ALPHA = 0.42f
 const val FROSTED_NATIVE_SWITCH_UNCHECKED_ALPHA = 0.68f
