@@ -351,16 +351,22 @@ class ScreenSubViewRegistry(
                     code = "01",
                 ),
                 SubViewEntry(
+                    id = "titles",
+                    labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_GROUP_TAB_TITLES),
+                    shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_GROUP_TAB_TITLES),
+                    code = "02",
+                ),
+                SubViewEntry(
                     id = "roles",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_GROUP_TAB_ROLES),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_GROUP_TAB_ROLES),
-                    code = "02",
+                    code = "03",
                 ),
                 SubViewEntry(
                     id = "notices",
                     labelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_GROUP_TAB_NOTICES),
                     shortLabelRes = ViewerHostBridge.stringRes(ViewerHostStringKey.SOCIAL_GROUP_TAB_NOTICES),
-                    code = "03",
+                    code = "04",
                 ),
             ),
             SCREEN_NOTICES to listOf(

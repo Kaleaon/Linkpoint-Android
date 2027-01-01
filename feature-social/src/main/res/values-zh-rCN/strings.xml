@@ -72,6 +72,7 @@
     <string name="group_action_invite_member">邀请成员</string>
     <string name="group_action_new_role">新建角色</string>
     <string name="group_action_refresh_bans">刷新</string>
+    <string name="group_action_switch_title">切换头衔</string>
     <string name="group_action_unban">解除封禁</string>
     <string name="group_active_role_label">积极角色</string>
     <string name="group_assign_roles_empty">正在加载群组角色…</string>
@@ -334,6 +335,29 @@
     <string name="group_sort_alphabetical">按字母排序</string>
     <string name="group_sort_recent_activity">最近活动</string>
     <string name="group_sort_unread_first">未读优先</string>
+    <string name="group_titles_action_assign_region">分配给 %1$s</string>
+    <string name="group_titles_action_clear_default">清除默认</string>
+    <string name="group_titles_action_clear_region">清除区域</string>
+    <string name="group_titles_action_set_default">默认</string>
+    <string name="group_titles_auto_switch_by_region">按区域自动切换</string>
+    <string name="group_titles_badge_active">当前</string>
+    <string name="group_titles_badge_default">默认</string>
+    <string name="group_titles_empty_filter">未找到匹配的群组头衔。</string>
+    <string name="group_titles_empty_none">暂无可用的群组角色头衔。</string>
+    <string name="group_titles_filter_active">当前</string>
+    <string name="group_titles_filter_all">全部</string>
+    <string name="group_titles_filter_assigned">已分配</string>
+    <string name="group_titles_filter_assigned_count">已分配 (%1$d)</string>
+    <plurals name="group_titles_hydrating_hint">
+        <item quantity="other">正在加载其余 %1$d 个群组的角色头衔…</item>
+    </plurals>
+    <string name="group_titles_no_active_group_subtitle">清除佩戴的群组标签</string>
+    <string name="group_titles_no_active_group_title">无激活群组</string>
+    <string name="group_titles_region_label">区域：%1$s</string>
+    <string name="group_titles_region_unknown">—</string>
+    <string name="group_titles_reset_filters">重置筛选</string>
+    <string name="group_titles_search_clear_cd">清除头衔搜索</string>
+    <string name="group_titles_search_placeholder">搜索群组、角色头衔或区域…</string>
     <string name="inline_slt_time_chip_cd">%1$s 的本地时间：%2$s。点按即可导出到日历。</string>
     <string name="inline_slt_time_tomorrow">明天</string>
     <string name="inline_slt_time_yesterday">昨天</string>

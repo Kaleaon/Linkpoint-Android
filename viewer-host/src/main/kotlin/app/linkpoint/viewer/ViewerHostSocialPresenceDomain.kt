@@ -67,6 +67,8 @@ interface ViewerHostSocialPresenceDomain {
     val chatAiDigestUnreadThreshold: MutableStateFlow<Int>
     val commuteBriefingController: CommuteBriefingController
     val groupNoticeDigestCacheStore: app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
+    val groupTitleRegionRuleStore: app.linkpoint.viewer.data.GroupTitleRegionRuleStore
+    val groupTitleRegionCoordinator: GroupTitleRegionCoordinator
     val cachedGroupNoticeDigest: StateFlow<GroupNoticeDigestSnapshot?>
     val digestReadNoticeIds: StateFlow<Set<UUID>>
     val digestAttachmentStates: StateFlow<Map<UUID, NoticeAttachmentState>>
@@ -412,6 +414,21 @@ internal class ViewerHostSocialPresenceDomainImpl(
     override val groupNoticeDigestCacheStore = GroupNoticeDigestCacheStore(
         rootDir = File(app.filesDir, GroupNoticeDigestCacheStore.DIRECTORY_NAME),
     ).also { groupNoticeDigestCacheStoreRef = it }
+
+    override val groupTitleRegionRuleStore = GroupTitleRegionRuleStore(app).also {
+        runtime.groupTitleRegionRuleStoreRef = it
+    }
+
+    override val groupTitleRegionCoordinator = GroupTitleRegionCoordinator(
+        store = groupTitleRegionRuleStore,
+        canSetGroupProvider = { with(host) { !rlvaEnabled.value || session.rlva.canSetGroup() } },
+        activeGroupIdProvider = { session.activeGroupId.value },
+        groupTitlesProvider = { session.groupTitles.value },
+        activateGroupAction = { groupId -> session.activateGroup(groupId) },
+        updateGroupTitleAction = { groupId, roleId -> session.updateGroupTitle(groupId, roleId) },
+        scope = scope,
+        ioDispatcher = persistenceIoDispatcher,
+    )
 
     internal val groupNoticeDigestMemoryLock = Any()
     private var digestScopeGeneration = 0L
