@@ -18,18 +18,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import app.linkpoint.core.scene.BOUNCE_LIGHT_OFF
-import app.linkpoint.core.scene.BOUNCE_LIGHT_STRONG
-import app.linkpoint.core.scene.BOUNCE_LIGHT_TINT
-import app.linkpoint.core.scene.clampBounceLightLevel
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -40,7 +34,6 @@ import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
-import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -49,7 +42,6 @@ import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
-import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
@@ -61,7 +53,6 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
-import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.FilamentGraphicsApi
 import app.linkpoint.viewer.world.GraphicsPreset
 import app.linkpoint.viewer.world.GraphicsPresetApplyScope
@@ -69,10 +60,12 @@ import app.linkpoint.viewer.world.RenderEngineBackend
 import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SavedGraphicsPreset
 import app.linkpoint.viewer.world.SavedGraphicsPresetCodec
-import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.WorldRenderOptimization
-import kotlinx.coroutines.flow.distinctUntilChanged
+import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
+import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
+import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
 import kotlinx.coroutines.flow.map
+import kotlin.math.abs
 import kotlin.math.roundToInt
 import app.linkpoint.feature.settings.R as FeatureSettingsR
 
@@ -443,7 +436,318 @@ internal fun GraphicsGeneralTabSection(
 }
 
 @Composable
-private fun LocalAndAttachedLightsBlock(
+internal fun GraphicsMeshAvatarsTabSection(
+    host: ViewerHost,
+    lodFactor: Float,
+    deviceTier: DeviceTier,
+    runtimePolicy: GraphicsRuntimePolicyState,
+    onOpenAvatarRenderSettings: () -> Unit,
+) {
+    val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val ignoreFovZoomForLods by host.ignoreFovZoomForLods.collectAsStateWithLifecycle()
+    val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
+    val avatarLodFactor by host.avatarLodFactor.collectAsStateWithLifecycle()
+    val avatarPbrMaterialsMode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
+    val avatarDrawDistanceMeters by host.avatarDrawDistanceMeters.collectAsStateWithLifecycle()
+    val maxAttachmentsPerAvatar by host.maxAttachmentsPerAvatar.collectAsStateWithLifecycle()
+    val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
+    val renderFriendsOnly by host.renderFriendsOnly.collectAsStateWithLifecycle()
+    val alwaysShowFriends by host.alwaysShowFriends.collectAsStateWithLifecycle()
+    val avatarOverrides by host.avatarOverrides.collectAsStateWithLifecycle()
+    val gpuSkinning by host.gpuSkinningEnabled.collectAsStateWithLifecycle()
+    val auroraSettings by host.auroraSettings.collectAsStateWithLifecycle()
+
+    val controlCap = runtimePolicy.capabilities
+    val effectiveBatterySaver = controlCap.batterySaverEnabled
+    val thermalProtectionActive = controlCap.thermalProtectionActive
+    val activeGovernorBudget = runtimePolicy.governorBudget
+    val avatarQualityState = rememberAvatarQualityUiState(
+        host = host,
+        controlCap = controlCap,
+        budget = activeGovernorBudget,
+    )
+    val activeCrowdBudget = remember(
+        controlCap.tierPolicy,
+        activeGovernorBudget,
+        maxNonImpostorAvatars,
+    ) {
+        SharedCrowdBudgetPolicy.resolve(
+            tierPolicy = controlCap.tierPolicy,
+            budget = activeGovernorBudget,
+            userMaxNonImpostorAvatars = maxNonImpostorAvatars,
+        )
+    }
+
+    val effectiveLod = controlCap.effectiveLodFactor(
+        rawLodFactor = lodFactor,
+        lodScaleMultiplier = activeGovernorBudget.lodScaleMultiplier,
+    )
+    val lodScaledDown = effectiveLod < lodFactor - 0.01f
+    val lodBadgeLabel = controlCap.sliderGovernorBadgeKey(lodScaledDown)?.localizedLabel()
+    val lodEffectiveLabel = if (lodBadgeLabel != null) {
+        viewerStringResource(
+            "settings_graphics_slider_effective_value",
+            "%1\$s (active %2\$s)",
+            AccessibleControlsDefaults.formatSliderValue(lodFactor, SliderValueUnit.MULTIPLIER),
+            AccessibleControlsDefaults.formatSliderValue(effectiveLod, SliderValueUnit.MULTIPLIER),
+        )
+    } else {
+        null
+    }
+    ThemedLabeledSlider(
+        label = viewerStringResource("settings_graphics_lod_factor_label", "Object & Mesh Detail (LOD Factor)"),
+        summary = viewerStringResource("settings_graphics_lod_factor_summary", "Matches RenderVolumeLODFactor (0.5x–4.0x). Higher keeps distant mesh detail; lower boosts FPS"),
+        value = lodFactor,
+        onValueChange = { host.setLodFactor(it) },
+        valueRange = WorldRenderOptimization.MIN_LOD_FACTOR..WorldRenderOptimization.MAX_LOD_FACTOR,
+        unit = SliderValueUnit.MULTIPLIER,
+        valueFormatter = lodEffectiveLabel?.let { label -> { label } },
+        titleAccessory = lodBadgeLabel?.let { badgeLabel ->
+            {
+                BackendCapabilityBadge(
+                    label = badgeLabel,
+                    modifier = Modifier.testTag("settings_lod_factor_governor_badge"),
+                )
+            }
+        },
+        sliderModifier = Modifier.testTag("settings_lod_factor_slider"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(FeatureSettingsR.string.settings_graphics_ignore_fov_zoom_for_lods_title),
+        summary = stringResource(FeatureSettingsR.string.settings_graphics_ignore_fov_zoom_for_lods_summary),
+        checked = ignoreFovZoomForLods,
+        onCheckedChange = { host.setIgnoreFovZoomForLods(it) },
+        modifier = Modifier.testTag("settings_ignore_fov_zoom_for_lods_switch"),
+    )
+    val clampedMaxArc = RenderSettingBounds.clampMaxAvatarComplexity(maxArc)
+    val maxArcUnlimitedLabel = viewerStringResource(
+        "settings_graphics_max_non_impostor_avatars_unlimited",
+        "Unlimited",
+    )
+    val effectiveMaxArc = WorldRenderOptimization.resolveEffectiveMaxAvatarComplexity(
+        userMaxAvatarComplexity = clampedMaxArc,
+        avatarComplexityScale = activeGovernorBudget.avatarComplexityScale,
+        deviceTier = deviceTier,
+    )
+    val maxArcScaledDown = (clampedMaxArc > 0 && effectiveMaxArc in 1 until clampedMaxArc) ||
+        (clampedMaxArc <= 0 && effectiveMaxArc > 0)
+    val maxArcBadgeLabel = controlCap.sliderGovernorBadgeKey(maxArcScaledDown)?.localizedLabel()
+    val maxArcEffectiveLabel = if (maxArcBadgeLabel != null) {
+        viewerStringResource(
+            "settings_graphics_slider_effective_value",
+            "%1\$s (active %2\$s)",
+            formatMaxAvatarComplexityLabel(clampedMaxArc, maxArcUnlimitedLabel),
+            formatMaxAvatarComplexityLabel(effectiveMaxArc, maxArcUnlimitedLabel),
+        )
+    } else {
+        null
+    }
+    ThemedLabeledSlider(
+        label = viewerStringResource("settings_graphics_max_arc_label", "Max Avatar Complexity (ARC)"),
+        summary = viewerStringResource("settings_graphics_max_arc_summary", "Residents exceeding this score render as tinted JellyDoll silhouettes to protect framerate"),
+        value = maxAvatarComplexityToSliderValue(clampedMaxArc),
+        onValueChange = { host.setMaxAvatarComplexity(sliderValueToMaxAvatarComplexity(it)) },
+        valueRange = MAX_AVATAR_COMPLEXITY_SLIDER_MIN..MAX_AVATAR_COMPLEXITY_SLIDER_MAX,
+        unit = SliderValueUnit.INTEGER,
+        valueFormatter = { sliderValue ->
+            val mapped = sliderValueToMaxAvatarComplexity(sliderValue)
+            if (mapped == clampedMaxArc && maxArcEffectiveLabel != null) {
+                maxArcEffectiveLabel
+            } else {
+                formatMaxAvatarComplexityLabel(mapped, maxArcUnlimitedLabel)
+            }
+        },
+        titleAccessory = maxArcBadgeLabel?.let { badgeLabel ->
+            {
+                BackendCapabilityBadge(
+                    label = badgeLabel,
+                    modifier = Modifier.testTag("settings_arc_governor_badge"),
+                )
+            }
+        },
+        sliderModifier = Modifier.testTag("settings_arc_slider"),
+    )
+    val effectiveMaxNonImpostors = activeCrowdBudget.maxNonImpostorAvatars
+    val maxNonImpostorsCapped = effectiveMaxNonImpostors in 1 until RenderTierPolicy.UNRESTRICTED_MAX_NON_IMPOSTOR_AVATARS &&
+        (maxNonImpostorAvatars <= 0 || effectiveMaxNonImpostors < maxNonImpostorAvatars)
+    val maxNonImpostorsBadgeLabel = controlCap.sliderGovernorBadgeKey(maxNonImpostorsCapped)?.localizedLabel()
+    MaxNonImpostorAvatarsSliderCard(
+        maxNonImpostorAvatars = maxNonImpostorAvatars,
+        onMaxNonImpostorAvatarsChange = host::setMaxNonImpostorAvatars,
+        safetyCeilingActive = deviceTier == DeviceTier.CONSTRAINED ||
+            thermalProtectionActive ||
+            effectiveBatterySaver ||
+            maxNonImpostorsCapped,
+        sliderTestTag = "settings_max_non_impostor_avatars_slider",
+        effectiveMaxNonImpostorAvatars = effectiveMaxNonImpostors.takeIf { maxNonImpostorsCapped },
+        governorBadgeLabel = maxNonImpostorsBadgeLabel,
+        badgeTestTag = "settings_max_non_impostor_avatars_governor_badge",
+    )
+    val avatarQuality = avatarQualityState.resolution
+    val avatarQualitySafetyCeilingActive = deviceTier == DeviceTier.CONSTRAINED ||
+        thermalProtectionActive ||
+        effectiveBatterySaver ||
+        activeGovernorBudget.tier != AdaptiveFrameGovernor.BudgetTier.FULL ||
+        avatarQuality.lodClampedBySafetyCeiling ||
+        avatarQuality.secondaryMapsClampedBySafetyCeiling ||
+        avatarQuality.attachmentsClampedBySafetyCeiling
+    AvatarQualityBudgetControls(
+        avatarLodFactor = avatarLodFactor,
+        onAvatarLodFactorChange = host::setAvatarLodFactor,
+        avatarPbrMaterialsMode = avatarPbrMaterialsMode,
+        onAvatarPbrMaterialsModeChange = host::setAvatarPbrMaterialsMode,
+        avatarDrawDistanceMeters = avatarDrawDistanceMeters,
+        onAvatarDrawDistanceMetersChange = host::setAvatarDrawDistanceMeters,
+        maxAttachmentsPerAvatar = maxAttachmentsPerAvatar,
+        onMaxAttachmentsPerAvatarChange = host::setMaxAttachmentsPerAvatar,
+        safetyCeilingActive = avatarQualitySafetyCeilingActive,
+        testTagPrefix = "settings",
+        avatarQuality = avatarQuality,
+        requestedAvatarLodFactor = avatarQualityState.requestedAvatarLodFactor,
+        effectiveWorldDrawDistanceMeters = avatarQualityState.effectiveWorldDrawDistanceMeters,
+        worldDrawDistanceScaledDown = avatarQualityState.worldDrawDistanceScaledDown,
+        governorBadgeLabel = controlCap.governorBadgeKey?.localizedLabel(),
+        pbrAutoDisabledForVulkan = controlCap.pbrAutoDisabledForVulkan,
+        pbrMaterialsBadgeKey = controlCap.pbrMaterialsBadgeKey,
+    )
+    val clampedAvatarPhysicsDetail = RenderSettingBounds.clampAvatarPhysicsDetail(avatarPhysicsDetail)
+    val effectiveAvatarPhysicsDetail = SharedAvatarPoseCoordinator.resolveEffectiveAvatarPhysicsDetail(
+        baseDetail = clampedAvatarPhysicsDetail,
+        isSelf = true,
+        batterySaverEnabled = effectiveBatterySaver,
+        governorTier = activeGovernorBudget.tier,
+        camDistSq = 0f,
+        hasCamera = false,
+        deviceTier = deviceTier,
+        degradationPriority = activeGovernorBudget.degradationPriority,
+    )
+    val avatarPhysicsTargetPercent = (clampedAvatarPhysicsDetail * 100f).roundToInt()
+    val avatarPhysicsEffectivePercent = (effectiveAvatarPhysicsDetail * 100f).roundToInt()
+    val avatarPhysicsScaledDown = clampedAvatarPhysicsDetail > 0f &&
+        avatarPhysicsEffectivePercent < avatarPhysicsTargetPercent
+    val avatarPhysicsBadgeKey = if (deviceTier == DeviceTier.CONSTRAINED && clampedAvatarPhysicsDetail > 0f) {
+        GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+    } else {
+        controlCap.sliderGovernorBadgeKey(avatarPhysicsScaledDown)
+    }
+    val avatarPhysicsBadgeLabel = avatarPhysicsBadgeKey?.localizedLabel()
+    val avatarPhysicsEffectiveLabel = if (avatarPhysicsBadgeLabel != null) {
+        viewerStringResource(
+            "settings_graphics_slider_effective_value",
+            "%1\$s (active %2\$s)",
+            AccessibleControlsDefaults.formatSliderValue(clampedAvatarPhysicsDetail, SliderValueUnit.PERCENT),
+            AccessibleControlsDefaults.formatSliderValue(effectiveAvatarPhysicsDetail, SliderValueUnit.PERCENT),
+        )
+    } else {
+        null
+    }
+    ThemedLabeledSlider(
+        label = viewerStringResource("settings_graphics_avatar_physics_label", "Avatar Physics"),
+        summary = when {
+            clampedAvatarPhysicsDetail <= 0f ->
+                viewerStringResource("settings_graphics_avatar_physics_summary_off", "Disabled (0%) — static collision volumes.")
+
+            deviceTier == DeviceTier.CONSTRAINED ->
+                stringResource(FeatureSettingsR.string.settings_graphics_avatar_physics_summary_constrained)
+
+            avatarPhysicsScaledDown || thermalProtectionActive || effectiveBatterySaver ->
+                viewerStringResource("settings_graphics_avatar_physics_summary_scaled", "Active — automatically scaled down under battery saver or thermal limits.")
+
+            else -> viewerStringResource("settings_graphics_avatar_physics_summary", "Real-time bounce and sway simulation for avatar physics wearables (breast, belly, butt).")
+        },
+        value = clampedAvatarPhysicsDetail,
+        onValueChange = { host.setAvatarPhysicsDetail(it) },
+        valueRange = 0f..1f,
+        unit = SliderValueUnit.PERCENT,
+        valueFormatter = { sliderValue ->
+            val clampedSlider = RenderSettingBounds.clampAvatarPhysicsDetail(sliderValue)
+            if (abs(clampedSlider - clampedAvatarPhysicsDetail) < 1e-4f && avatarPhysicsEffectiveLabel != null) {
+                avatarPhysicsEffectiveLabel
+            } else {
+                AccessibleControlsDefaults.formatSliderValue(clampedSlider, SliderValueUnit.PERCENT)
+            }
+        },
+        titleAccessory = avatarPhysicsBadgeLabel?.let { badgeLabel ->
+            {
+                BackendCapabilityBadge(
+                    label = badgeLabel,
+                    modifier = Modifier.testTag("settings_avatar_physics_governor_badge"),
+                    mergeSemantics = true,
+                )
+            }
+        },
+        sliderModifier = Modifier.testTag("settings_avatar_physics_slider"),
+    )
+    ThemedSwitchRow(
+        title = viewerStringResource("avatar_render_settings_show_friends_only_title", "Show Friends Only"),
+        summary = viewerStringResource("avatar_render_settings_show_friends_only_summary", "Hide non-friend avatars and their attachments while keeping self, friends, and the world visible."),
+        checked = renderFriendsOnly,
+        onCheckedChange = host::setRenderFriendsOnly,
+        modifier = Modifier.testTag("settings_show_friends_only_toggle"),
+    )
+    val friendsSummary = if (maxArc > 0) {
+        val arcLabel = "${(maxArc / 1_000f).roundToInt()}k"
+        viewerStringResource(
+            "avatar_render_settings_always_show_friends_summary",
+            "Prioritize friends in full detail above the %1\$s ARC limit, within active device crowd and safety limits",
+            arcLabel,
+        )
+    } else {
+        viewerStringResource("avatar_render_settings_always_show_friends_summary_unlimited", "Prioritize friends in full detail when the global ARC limit is active, within active device crowd and safety limits")
+    }
+    ThemedSwitchRow(
+        title = viewerStringResource("avatar_render_settings_always_show_friends_title", "Always show Friends normally"),
+        summary = friendsSummary,
+        checked = alwaysShowFriends,
+        onCheckedChange = host::setAlwaysShowFriends,
+        modifier = Modifier.testTag("settings_always_show_friends_toggle"),
+    )
+    ThemedButton(
+        onClick = onOpenAvatarRenderSettings,
+        variant = ThemedButtonVariant.OUTLINED,
+        modifier = Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("settings_avatar_render_settings_button"),
+    ) {
+        Text(
+            if (avatarOverrides.isNotEmpty()) {
+                viewerStringResource(
+                    "avatar_render_settings_open_button_with_count",
+                    "Avatar Render Settings (%1\$d)",
+                    avatarOverrides.size,
+                )
+            } else {
+                viewerStringResource("avatar_render_settings_open_button", "Avatar Render Settings")
+            },
+        )
+    }
+    ThemedSwitchRow(
+        title = viewerStringResource("settings_graphics_hw_bone_skinning", "Hardware Bone Skinning (GPU)"),
+        summary = if (gpuSkinning) {
+            viewerStringResource("settings_graphics_hw_bone_skinning_summary_active", "Rigged avatars & Animesh skin on GPU via Filament's core prim materials")
+        } else {
+            viewerStringResource("settings_graphics_hw_bone_skinning_summary_off", "Off — CPU vertex skinning fallback for all rigged meshes")
+        },
+        checked = gpuSkinning,
+        onCheckedChange = { host.setGpuSkinningEnabled(it) },
+        modifier = Modifier.testTag("settings_gpu_skinning_toggle"),
+    )
+    ThemedSwitchRow(
+        title = viewerStringResource("settings_graphics_progressive_avatar_title", "Progressive Avatar Load-In"),
+        summary = viewerStringResource("settings_graphics_progressive_avatar_summary", "Streams your avatar, nearby residents, and worn attachments ahead of world scenery"),
+        checked = auroraSettings.progressiveAvatarStreaming,
+        onCheckedChange = host::setAuroraProgressiveAvatarStreaming,
+        modifier = Modifier.testTag("settings_progressive_avatar_toggle"),
+    )
+    AvatarLoadingSilhouetteSection(
+        selectedMode = auroraSettings.avatarLoadingSilhouetteMode,
+        onSelectMode = host::setAuroraAvatarLoadingSilhouetteMode,
+    )
+}
+
+@Composable
+internal fun LocalAndAttachedLightsBlock(
     renderAttachedLights: Boolean,
     maxLocalLights: Int,
     localLightsState: LocalLightsControlState,
@@ -589,294 +893,6 @@ private fun LocalAndAttachedLightsBlock(
             }
         }
     }
-}
-
-@Composable
-internal fun GraphicsLightingTabSection(
-    host: ViewerHost,
-    runtimePolicy: GraphicsRuntimePolicyState,
-) {
-    val cs = MaterialTheme.colorScheme
-    val skyIbl by host.dynamicSkyIbl.collectAsStateWithLifecycle()
-    val renderAttachedLights by host.renderAttachedLights.collectAsStateWithLifecycle()
-    val maxLocalLights by host.maxLocalLights.collectAsStateWithLifecycle()
-    val shadowDetail by host.shadowDetail.collectAsStateWithLifecycle()
-    val shadowScale by host.shadowResolutionScale.collectAsStateWithLifecycle()
-    val glowOn by host.glowOn.collectAsStateWithLifecycle()
-    val bounceLightLevel by host.bounceLightLevel.collectAsStateWithLifecycle()
-    val adaptiveExposure by host.adaptiveExposure.collectAsStateWithLifecycle()
-    val antiAliasingMode by host.antiAliasingMode.collectAsStateWithLifecycle()
-    val ssaoQuality by host.ssaoQuality.collectAsStateWithLifecycle()
-    val ssrEnabled by host.ssrEnabled.collectAsStateWithLifecycle()
-    val auroraSettings by host.auroraSettings.collectAsStateWithLifecycle()
-
-    val controlCap = runtimePolicy.capabilities
-    val backendCap = controlCap.backend
-    val effectiveShadowDetail = controlCap.effectiveShadowDetail(shadowDetail)
-    val windowSize = LocalWindowInfo.current.containerSize
-    val displayMetrics = LocalContext.current.resources.displayMetrics
-    val viewportWidthPx = if (windowSize.width > 0) windowSize.width else displayMetrics.widthPixels
-    val viewportHeightPx = if (windowSize.height > 0) windowSize.height else displayMetrics.heightPixels
-    val initialGpuOverloaded = remember(host) { host.latestWorldStats.value.gpuOverloaded == true }
-    val gpuOverloadedFlow = remember(host) {
-        host.latestWorldStats
-            .map { it.gpuOverloaded == true }
-            .distinctUntilChanged()
-    }
-    val gpuOverloaded by gpuOverloadedFlow.collectAsStateWithLifecycle(initialValue = initialGpuOverloaded)
-
-    backendCap.statusLine?.let { statusText ->
-        ThemedInlineStatusBanner(
-            message = statusText,
-            tone = StatusBadgeTone.PRIMARY,
-            icon = null,
-            textStyle = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Medium),
-            modifier = Modifier.testTag("settings_lighting_gles_status"),
-        )
-    }
-    ThemedSwitchRow(
-        title = viewerStringResource("settings_graphics_atmospheric_sky", "Atmospheric / Dynamic Sky Lighting"),
-        summary = when {
-            !backendCap.dynamicSkyIblEnabled -> backendCap.dynamicSkyIblUnsupportedSummary
-            skyIbl -> viewerStringResource("settings_graphics_atmospheric_sky_summary_active", "Sky, reflections and IBL lighting follow the region's EEP day cycle")
-            else -> viewerStringResource("settings_graphics_atmospheric_sky_summary_off", "Off — flat sky and legacy ambient lighting")
-        },
-        checked = if (backendCap.dynamicSkyIblEnabled) skyIbl else false,
-        enabled = backendCap.dynamicSkyIblEnabled,
-        onCheckedChange = { host.setDynamicSkyIbl(it) },
-        titleAccessory = backendCap.dynamicSkyIblBadge?.let { badgeLabel ->
-            { BackendCapabilityBadge(badgeLabel) }
-        },
-        modifier = Modifier.testTag("settings_sky_ibl_toggle"),
-    )
-    LocalAndAttachedLightsBlock(
-        renderAttachedLights = renderAttachedLights,
-        maxLocalLights = maxLocalLights,
-        localLightsState = runtimePolicy.localLights,
-        onRenderAttachedLightsChange = host::setRenderAttachedLights,
-        onMaxLocalLightsChange = host::setMaxLocalLights,
-    )
-    ShadowDetailSettingsBlock(
-        backendCap = backendCap,
-        controlCap = controlCap,
-        effectiveShadowDetail = effectiveShadowDetail,
-        shadowScale = shadowScale,
-        onSelectShadowDetail = { host.setShadowDetail(it) },
-        onShadowScaleChange = { host.setShadowResolutionScale(it) },
-        viewportWidthPx = viewportWidthPx,
-        viewportHeightPx = viewportHeightPx,
-        gpuOverloaded = gpuOverloaded,
-    )
-    GraphicsLightingPromotedControls(
-        host = host,
-        controlCap = controlCap,
-        effectiveShadowDetail = effectiveShadowDetail,
-    )
-    val glowBadgeLabel = controlCap.glowBloomBadgeKey?.localizedLabel()
-    ThemedSwitchRow(
-        title = viewerStringResource("settings_graphics_glow_bloom", "Glow / Bloom"),
-        summary = stringResource(glowBloomSummaryRes(controlCap.glowBloomSummaryKey(glowOn))),
-        checked = controlCap.effectiveGlowBloomChecked(glowOn),
-        enabled = controlCap.glowBloomEnabled,
-        onCheckedChange = { host.setGlowOn(it) },
-        titleAccessory = glowBadgeLabel?.let { badgeLabel ->
-            { BackendCapabilityBadge(badgeLabel) }
-        },
-        modifier = Modifier.testTag("settings_glow_toggle"),
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-        ThemedSectionTitle(viewerStringResource("settings_graphics_bounce_light_title", "Interior Bounce Tint"))
-        ThemedSegmentedSelector(
-            options = listOf(
-                ThemedSegmentedOption(
-                    value = BOUNCE_LIGHT_OFF,
-                    label = viewerStringResource("settings_graphics_bounce_light_off", "Off"),
-                    testTag = "settings_bounce_light_$BOUNCE_LIGHT_OFF",
-                ),
-                ThemedSegmentedOption(
-                    value = BOUNCE_LIGHT_TINT,
-                    label = viewerStringResource("settings_graphics_bounce_light_tint", "Subtle"),
-                    testTag = "settings_bounce_light_$BOUNCE_LIGHT_TINT",
-                ),
-                ThemedSegmentedOption(
-                    value = BOUNCE_LIGHT_STRONG,
-                    label = viewerStringResource("settings_graphics_bounce_light_strong", "Strong"),
-                    testTag = "settings_bounce_light_$BOUNCE_LIGHT_STRONG",
-                ),
-            ),
-            selectedValue = clampBounceLightLevel(bounceLightLevel),
-            onSelect = host::setBounceLightLevel,
-            role = Role.RadioButton,
-            compact = true,
-        )
-        Text(
-            text = viewerStringResource("settings_graphics_bounce_light_summary", "Adds a sky and sun ambient tint to soften dark shadows indoors"),
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-        )
-    }
-    val adaptiveExposureBadgeLabel = controlCap.adaptiveExposureBadgeKey?.localizedLabel()
-    ThemedSwitchRow(
-        title = viewerStringResource("settings_graphics_adaptive_exposure_title", "Adaptive Exposure"),
-        summary = stringResource(
-            adaptiveExposureSummaryRes(controlCap.adaptiveExposureSummaryKey(adaptiveExposure)),
-        ),
-        checked = controlCap.effectiveAdaptiveExposureChecked(adaptiveExposure),
-        enabled = controlCap.adaptiveExposureEnabled,
-        onCheckedChange = host::setAdaptiveExposure,
-        titleAccessory = adaptiveExposureBadgeLabel?.let { badgeLabel ->
-            { BackendCapabilityBadge(badgeLabel) }
-        },
-        modifier = Modifier.testTag("settings_adaptive_exposure_toggle"),
-    )
-    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedSectionTitle(viewerStringResource("settings_graphics_aa_title", "Anti-Aliasing"))
-            controlCap.antiAliasingBadgeKey?.let { badgeKey ->
-                BackendCapabilityBadge(badgeKey.localizedLabel())
-            }
-        }
-        val effectiveAaMode = controlCap.effectiveAntiAliasingMode(antiAliasingMode)
-        ThemedSegmentedSelector(
-            options = AntiAliasingMode.entries.map { mode ->
-                ThemedSegmentedOption(
-                    value = mode,
-                    label = stringResource(mode.shortLabelRes),
-                    enabled = controlCap.isAntiAliasingModeEnabled(mode),
-                    testTag = "settings_aa_${mode.key}",
-                )
-            },
-            selectedValue = effectiveAaMode,
-            onSelect = { host.setAntiAliasingMode(it) },
-            role = Role.RadioButton,
-            compact = true,
-        )
-        Text(
-            text = stringResource(antiAliasingSummaryRes(controlCap.antiAliasingSummaryKey)),
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-        )
-    }
-    Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedSectionTitle(viewerStringResource("settings_graphics_ssao_title", "Ambient Occlusion (SSAO)"))
-            controlCap.ssaoBadgeKey?.let { badgeKey ->
-                BackendCapabilityBadge(badgeKey.localizedLabel())
-            }
-        }
-        val effectiveSsao = controlCap.effectiveSsaoQuality(ssaoQuality)
-        ThemedSegmentedSelector(
-            options = SsaoQuality.entries.map { quality ->
-                ThemedSegmentedOption(
-                    value = quality,
-                    label = stringResource(quality.shortLabelRes),
-                    enabled = controlCap.ssaoEnabled,
-                    testTag = "settings_ssao_${quality.key}",
-                )
-            },
-            selectedValue = effectiveSsao,
-            onSelect = { host.setSsaoQuality(it) },
-            role = Role.RadioButton,
-            compact = true,
-        )
-        Text(
-            text = stringResource(ssaoSummaryRes(controlCap.ssaoSummaryKey)),
-            style = MaterialTheme.typography.labelSmall,
-            color = cs.onSurfaceVariant,
-        )
-    }
-    val ssrBadgeLabel = controlCap.ssrBadgeKey?.localizedLabel()
-    ThemedSwitchRow(
-        title = viewerStringResource("settings_graphics_ssr_title", "Screen-Space Reflections (SSR)"),
-        summary = stringResource(ssrSummaryRes(controlCap.ssrSummaryKey(ssrEnabled, skyIbl))),
-        checked = controlCap.effectiveSsrChecked(ssrEnabled, skyIbl),
-        enabled = controlCap.isSsrEnabled(skyIbl),
-        onCheckedChange = { host.setSsrEnabled(it) },
-        titleAccessory = ssrBadgeLabel?.let { badgeLabel ->
-            { BackendCapabilityBadge(badgeLabel) }
-        },
-        modifier = Modifier.testTag("settings_ssr_toggle"),
-    )
-    ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
-    ThemedSectionTitle(viewerStringResource("settings_graphics_section_aurora_shaders", "Aurora Atmosphere & Shaders"))
-    val godRaysChecked = controlCap.effectiveGodRaysChecked(auroraSettings.godRaysEnabled)
-    val godRaysBadgeLabel = controlCap.godRaysBadgeKey?.localizedLabel()
-    ThemedSwitchRow(
-        title = viewerStringResource("settings_graphics_god_rays", "Sun & Moon God Rays"),
-        summary = stringResource(godRaysSummaryRes(controlCap.godRaysSummaryKey)),
-        checked = godRaysChecked,
-        enabled = controlCap.godRaysEnabled,
-        onCheckedChange = host::setAuroraGodRaysEnabled,
-        titleAccessory = godRaysBadgeLabel?.let { badgeLabel ->
-            { BackendCapabilityBadge(badgeLabel) }
-        },
-        modifier = Modifier.testTag("settings_god_rays_toggle"),
-    )
-    if (godRaysChecked) {
-        ThemedLabeledSlider(
-            label = viewerStringResource("settings_graphics_god_rays_intensity_label", "God-Ray Intensity"),
-            value = auroraSettings.godRaysIntensity,
-            onValueChange = host::setAuroraGodRaysIntensity,
-            valueRange = 0f..1f,
-            unit = SliderValueUnit.PERCENT,
-            sliderModifier = Modifier.testTag("settings_god_rays_intensity"),
-        )
-    }
-    val skyAuroraChecked = controlCap.effectiveSkyAuroraChecked(auroraSettings.skyAuroraEnabled)
-    val skyAuroraBadgeLabel = controlCap.skyAuroraBadgeKey?.localizedLabel()
-    ThemedSwitchRow(
-        title = viewerStringResource("settings_graphics_sky_aurora", "Night & Twilight Sky Aurora"),
-        summary = stringResource(skyAuroraSummaryRes(controlCap.skyAuroraSummaryKey)),
-        checked = skyAuroraChecked,
-        enabled = controlCap.skyAuroraEnabled,
-        onCheckedChange = host.auroraWeather::setAuroraSkyEnabled,
-        titleAccessory = skyAuroraBadgeLabel?.let { badgeLabel ->
-            { BackendCapabilityBadge(badgeLabel) }
-        },
-        modifier = Modifier.testTag("settings_sky_aurora_toggle"),
-    )
-    if (skyAuroraChecked) {
-        ThemedLabeledSlider(
-            label = viewerStringResource("settings_graphics_sky_aurora_intensity_label", "Sky Aurora Intensity"),
-            value = auroraSettings.skyAuroraIntensity,
-            onValueChange = host.auroraWeather::setAuroraSkyIntensity,
-            valueRange = 0f..1f,
-            unit = SliderValueUnit.PERCENT,
-            sliderModifier = Modifier.testTag("settings_sky_aurora_intensity"),
-        )
-    }
-    ThemedLabeledSlider(
-        label = viewerStringResource("settings_graphics_fog_density_label", "Atmospheric Fog Density"),
-        summary = viewerStringResource("settings_graphics_fog_density_summary", "Scales height-aware atmospheric haze and directional sun inscatter"),
-        value = auroraSettings.fogDensityMultiplier,
-        onValueChange = host::setAuroraFogDensityMultiplier,
-        valueRange = 0f..2f,
-        unit = SliderValueUnit.MULTIPLIER,
-        sliderModifier = Modifier.testTag("settings_fog_density_slider"),
-    )
-    val bloomStrengthBadgeLabel = controlCap.bloomStrengthBadgeKey?.localizedLabel()
-    ThemedLabeledSlider(
-        label = viewerStringResource("settings_graphics_bloom_strength_label", "Bloom Glow Strength"),
-        summary = stringResource(bloomStrengthSummaryRes(controlCap.bloomStrengthSummaryKey(glowOn))),
-        value = auroraSettings.bloomStrength,
-        onValueChange = host::setAuroraBloomStrength,
-        valueRange = 0f..1.5f,
-        enabled = controlCap.isBloomStrengthEnabled(glowOn),
-        unit = SliderValueUnit.MULTIPLIER,
-        sliderModifier = Modifier.testTag("settings_bloom_strength_slider"),
-        titleAccessory = bloomStrengthBadgeLabel?.let { badgeLabel ->
-            { BackendCapabilityBadge(badgeLabel) }
-        },
-    )
 }
 
 @Composable

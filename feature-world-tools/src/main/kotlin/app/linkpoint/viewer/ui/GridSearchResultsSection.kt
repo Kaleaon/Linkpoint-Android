@@ -589,267 +589,337 @@ fun GridSearchScreenState.ResultsAndPaginationSection(
                 }
 
                 GridSearchTab.EVENTS -> {
-                    val eventsState = resolveGridSearchLoadState(searchState, GridSearchTab.EVENTS, searchState.events)
-                    if (eventsState is AsyncLoadState.Loaded) {
-                        val sortedEvents = sortEventsResults(eventsState.data, eventsSortOrder)
-                        gridSearchResultsSummaryItem(count = sortedEvents.size, searching = searchState.searching)
-                        items(sortedEvents, key = { it.eventId }) { ev ->
-                            val itemKey = "event:${ev.eventId}"
-                            val isInspecting = inspectingItemId == itemKey
-                            val openEventInspector: () -> Unit = {
-                                if (!isInspecting) {
-                                    scope.launch {
-                                        inspectingItemId = itemKey
-                                        statusMessage = null
-                                        statusIsError = true
-                                        try {
-                                            var info: EventDirectoryInfo? = null
-                                            val dispatched = runConnectedSessionAction(
-                                                session = host.session,
-                                                disconnectedMessage = disconnectedMsg,
-                                                onDisconnected = { statusMessage = it },
-                                            ) {
-                                                info = host.session.requestEventInfo(ev.eventId)
-                                            }
-                                            if (dispatched) {
-                                                val resolved = info
-                                                if (resolved != null) {
-                                                    selectedEvent = resolved to ev.ownerId
-                                                } else {
-                                                    statusMessage = ctx.getString(
-                                                        FeatureWorldToolsR.string.commerce_grid_search_event_details_unavailable,
-                                                        LocaleFormatters.isolateBidi(ev.name),
-                                                    )
-                                                }
-                                            }
-                                        } finally {
-                                            if (inspectingItemId == itemKey) inspectingItemId = null
-                                        }
-                                    }
-                                }
-                            }
-                            val hasHostOwner = ev.ownerId != Messages.NULL_UUID
-                            SearchResultCard(
-                                title = ev.name,
-                                subtitle = ev.date.ifBlank {
-                                    stringResource(
-                                        FeatureWorldToolsR.string.commerce_grid_search_scheduled_event_number,
-                                        LocaleFormatters.formatInteger(ev.eventId),
-                                    )
-                                },
-                                badges = { EventResultBadges(event = ev) },
-                                actionLabel = detailsLabel,
-                                onAction = openEventInspector,
-                                isLoading = isInspecting,
-                                secondaryActionLabel = hostProfileLabel.takeIf { hasHostOwner },
-                                onSecondaryAction = if (hasHostOwner) {
-                                    {
-                                        val hostName = host.session.knownName(ev.ownerId)
-                                            ?: ctx.getString(FeatureWorldToolsR.string.commerce_grid_search_fallback_host)
-                                        host.openProfile(ev.ownerId, hostName)
-                                    }
-                                } else {
-                                    null
-                                },
-                                secondaryActionTestTag = "grid_search_event_row_host_profile_${ev.eventId}",
-                            )
-                        }
-                    } else {
-                        item(key = "grid_search_events_state") {
-                            LinkpointAsyncStateContainer(
-                                state = eventsState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
-                                loadingLabel = searchingTabLabel,
-                                loadingLayout = LinkpointLoadingLayout.Block,
-                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
-                                idleContent = { EmptySearchHint(stringResource(FeatureWorldToolsR.string.commerce_grid_search_idle_events)) },
-                                emptyMessage = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_no_events", "No events matched your search.")),
-                                emptyAction = emptyClearAction,
-                                timeoutMessage = timedOutMsg,
-                                onRetry = { submitSearch(targetTab = GridSearchTab.EVENTS, targetQueryStart = searchState.queryStart) },
-                                testTagPrefix = "grid_search_events",
-                            ) {}
-                        }
-                    }
+                    gridSearchEventsResultsItems(
+                        state = this@ResultsAndPaginationSection,
+                        searchState = searchState,
+                        searchingTabLabel = searchingTabLabel,
+                        detailsLabel = detailsLabel,
+                        hostProfileLabel = hostProfileLabel,
+                        disconnectedMsg = disconnectedMsg,
+                        timedOutMsg = timedOutMsg,
+                        emptyClearAction = emptyClearAction,
+                    )
                 }
 
                 GridSearchTab.GROUPS -> {
-                    val groupsState = resolveGridSearchLoadState(searchState, GridSearchTab.GROUPS, searchState.groups)
-                    if (groupsState is AsyncLoadState.Loaded) {
-                        val sortedGroups = sortGroupsResults(groupsState.data, groupsSortOrder)
-                        gridSearchResultsSummaryItem(count = sortedGroups.size, searching = searchState.searching)
-                        items(sortedGroups, key = { it.groupId }) { g ->
-                            val isMember = myGroups.any { it.id == g.groupId }
-                            val itemKey = "group:${g.groupId}"
-                            val isInspecting = inspectingItemId == itemKey
-                            val openGroupInspector: () -> Unit = {
-                                if (!isInspecting) {
-                                    scope.launch {
-                                        inspectingItemId = itemKey
-                                        statusMessage = null
-                                        statusIsError = true
-                                        groupJoinController.cancelFeeConfirmation()
-                                        try {
-                                            var profile: GroupProfile? = null
-                                            val dispatched = runConnectedSessionAction(
-                                                session = host.session,
-                                                disconnectedMessage = disconnectedMsg,
-                                                onDisconnected = { statusMessage = it },
-                                            ) {
-                                                profile = host.session.requestGroupProfileAsync(g.groupId)
-                                            }
-                                            if (dispatched) {
-                                                if (profile != null) {
-                                                    selectedGroup = profile
-                                                } else {
-                                                    statusMessage = ctx.getString(
-                                                        FeatureWorldToolsR.string.commerce_grid_search_group_profile_unavailable,
-                                                        LocaleFormatters.isolateBidi(g.groupName),
-                                                    )
-                                                }
-                                            }
-                                        } finally {
-                                            if (inspectingItemId == itemKey) inspectingItemId = null
-                                        }
-                                    }
-                                }
-                            }
-                            val membersText = pluralStringResource(
-                                ViewerResourceBridge.pluralResByName("commerce_grid_search_members_count", "%1\$s member", "%1\$s members"),
-                                g.members,
-                                LocaleFormatters.formatInteger(g.members),
-                            )
-                            SearchResultCard(
-                                title = g.groupName,
-                                subtitle = membersText,
-                                badges = if (isMember) {
-                                    { GroupMemberBadge(groupId = g.groupId, memberBadgeLabel = memberBadgeLabel) }
-                                } else {
-                                    null
-                                },
-                                actionLabel = detailsLabel,
-                                onAction = openGroupInspector,
-                                isLoading = isInspecting,
-                                secondaryActionLabel = groupChatLabel.takeIf { isMember },
-                                onSecondaryAction = if (isMember) {
-                                    {
-                                        val _ = dispatchDirectGroupChat(
-                                            host = host,
-                                            context = ctx,
-                                            groupId = g.groupId,
-                                            groupName = g.groupName,
-                                            disconnectedMessage = disconnectedMsg,
-                                            onStatus = { msg, isErr ->
-                                                statusMessage = msg
-                                                statusIsError = isErr
-                                            },
-                                        )
-                                    }
-                                } else {
-                                    null
-                                },
-                                secondaryEnabled = isConnected,
-                                secondaryActionTestTag = "grid_search_group_row_chat_${g.groupId}",
-                            )
-                        }
-                    } else {
-                        item(key = "grid_search_groups_state") {
-                            LinkpointAsyncStateContainer(
-                                state = groupsState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
-                                loadingLabel = searchingTabLabel,
-                                loadingLayout = LinkpointLoadingLayout.Block,
-                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
-                                idleContent = { EmptySearchHint(stringResource(FeatureWorldToolsR.string.commerce_grid_search_idle_groups)) },
-                                emptyMessage = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_no_groups", "No groups matched your search.")),
-                                emptyAction = emptyClearAction,
-                                timeoutMessage = timedOutMsg,
-                                onRetry = { submitSearch(targetTab = GridSearchTab.GROUPS, targetQueryStart = searchState.queryStart) },
-                                testTagPrefix = "grid_search_groups",
-                            ) {}
-                        }
-                    }
+                    gridSearchGroupsResultsItems(
+                        state = this@ResultsAndPaginationSection,
+                        searchState = searchState,
+                        myGroups = myGroups,
+                        isConnected = isConnected,
+                        searchingTabLabel = searchingTabLabel,
+                        detailsLabel = detailsLabel,
+                        memberBadgeLabel = memberBadgeLabel,
+                        groupChatLabel = groupChatLabel,
+                        disconnectedMsg = disconnectedMsg,
+                        timedOutMsg = timedOutMsg,
+                        emptyClearAction = emptyClearAction,
+                    )
                 }
 
                 GridSearchTab.CLASSIFIEDS -> {
-                    val classifiedsState = resolveGridSearchLoadState(
-                        searchState,
-                        GridSearchTab.CLASSIFIEDS,
-                        searchState.classifieds,
+                    gridSearchClassifiedsResultsItems(
+                        state = this@ResultsAndPaginationSection,
+                        searchState = searchState,
+                        searchingTabLabel = searchingTabLabel,
+                        detailsLabel = detailsLabel,
+                        disconnectedMsg = disconnectedMsg,
+                        timedOutMsg = timedOutMsg,
+                        emptyClearAction = emptyClearAction,
                     )
-                    if (classifiedsState is AsyncLoadState.Loaded) {
-                        val sortedClassifieds = sortClassifiedsResults(classifiedsState.data, classifiedsSortOrder)
-                        gridSearchResultsSummaryItem(count = sortedClassifieds.size, searching = searchState.searching)
-                        items(sortedClassifieds, key = { it.classifiedId }) { c ->
-                            val itemKey = "classified:${c.classifiedId}"
-                            val isInspecting = inspectingItemId == itemKey
-                            val listingFeeText = stringResource(
-                                FeatureWorldToolsR.string.commerce_grid_search_listing_fee,
-                                LocaleFormatters.formatLinden(c.priceForListing, template = "L$%s"),
-                            )
-                            val classifiedSubtitle = formatClassifiedCardSubtitle(
-                                classified = c,
-                                listingFeeText = listingFeeText,
-                                createdTemplate = { ctx.getString(FeatureWorldToolsR.string.commerce_grid_search_classified_created, it) },
-                                expiresTemplate = { ctx.getString(FeatureWorldToolsR.string.commerce_grid_search_classified_expires, it) },
-                            )
-                            SearchResultCard(
-                                title = c.name,
-                                subtitle = classifiedSubtitle,
-                                badges = { ClassifiedResultBadges(classified = c) },
-                                actionLabel = detailsLabel,
-                                isLoading = isInspecting,
-                                onAction = {
-                                    if (!isInspecting) {
-                                        scope.launch {
-                                            inspectingItemId = itemKey
-                                            statusMessage = null
-                                            statusIsError = true
-                                            try {
-                                                var detail: AvatarClassifiedDetail? = null
-                                                val dispatched = runConnectedSessionAction(
-                                                    session = host.session,
-                                                    disconnectedMessage = disconnectedMsg,
-                                                    onDisconnected = { statusMessage = it },
-                                                ) {
-                                                    detail = host.session.requestClassifiedDetail(c.classifiedId)
-                                                }
-                                                if (dispatched) {
-                                                    if (detail != null) {
-                                                        selectedClassified = detail
-                                                    } else {
-                                                        statusMessage = ctx.getString(
-                                                            FeatureWorldToolsR.string.commerce_grid_search_classified_details_unavailable,
-                                                        )
-                                                    }
-                                                }
-                                            } finally {
-                                                if (inspectingItemId == itemKey) inspectingItemId = null
-                                            }
-                                        }
-                                    }
-                                },
-                            )
-                        }
-                    } else {
-                        item(key = "grid_search_classifieds_state") {
-                            LinkpointAsyncStateContainer(
-                                state = classifiedsState,
-                                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
-                                loadingLabel = searchingTabLabel,
-                                loadingLayout = LinkpointLoadingLayout.Block,
-                                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
-                                idleContent = { EmptySearchHint(stringResource(FeatureWorldToolsR.string.commerce_grid_search_idle_classifieds)) },
-                                emptyMessage = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_no_classifieds", "No classifieds matched your search.")),
-                                emptyAction = emptyClearAction,
-                                timeoutMessage = timedOutMsg,
-                                onRetry = { submitSearch(targetTab = GridSearchTab.CLASSIFIEDS, targetQueryStart = searchState.queryStart) },
-                                testTagPrefix = "grid_search_classifieds",
-                            ) {}
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.gridSearchEventsResultsItems(
+    state: GridSearchScreenState,
+    searchState: GridSearchState,
+    searchingTabLabel: String,
+    detailsLabel: String,
+    hostProfileLabel: String,
+    disconnectedMsg: String,
+    timedOutMsg: String,
+    emptyClearAction: (@Composable () -> Unit)?,
+) = with(state) {
+    val eventsState = resolveGridSearchLoadState(searchState, GridSearchTab.EVENTS, searchState.events)
+    if (eventsState is AsyncLoadState.Loaded) {
+        val sortedEvents = sortEventsResults(eventsState.data, eventsSortOrder)
+        gridSearchResultsSummaryItem(count = sortedEvents.size, searching = searchState.searching)
+        items(sortedEvents, key = { it.eventId }) { ev ->
+            val itemKey = "event:${ev.eventId}"
+            val isInspecting = inspectingItemId == itemKey
+            val openEventInspector: () -> Unit = {
+                if (!isInspecting) {
+                    scope.launch {
+                        inspectingItemId = itemKey
+                        statusMessage = null
+                        statusIsError = true
+                        try {
+                            var info: EventDirectoryInfo? = null
+                            val dispatched = runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { statusMessage = it },
+                            ) {
+                                info = host.session.requestEventInfo(ev.eventId)
+                            }
+                            if (dispatched) {
+                                val resolved = info
+                                if (resolved != null) {
+                                    selectedEvent = resolved to ev.ownerId
+                                } else {
+                                    statusMessage = ctx.getString(
+                                        FeatureWorldToolsR.string.commerce_grid_search_event_details_unavailable,
+                                        LocaleFormatters.isolateBidi(ev.name),
+                                    )
+                                }
+                            }
+                        } finally {
+                            if (inspectingItemId == itemKey) inspectingItemId = null
                         }
                     }
                 }
             }
+            val hasHostOwner = ev.ownerId != Messages.NULL_UUID
+            SearchResultCard(
+                title = ev.name,
+                subtitle = ev.date.ifBlank {
+                    stringResource(
+                        FeatureWorldToolsR.string.commerce_grid_search_scheduled_event_number,
+                        LocaleFormatters.formatInteger(ev.eventId),
+                    )
+                },
+                badges = { EventResultBadges(event = ev) },
+                actionLabel = detailsLabel,
+                onAction = openEventInspector,
+                isLoading = isInspecting,
+                secondaryActionLabel = hostProfileLabel.takeIf { hasHostOwner },
+                onSecondaryAction = if (hasHostOwner) {
+                    {
+                        val hostName = host.session.knownName(ev.ownerId)
+                            ?: ctx.getString(FeatureWorldToolsR.string.commerce_grid_search_fallback_host)
+                        host.openProfile(ev.ownerId, hostName)
+                    }
+                } else {
+                    null
+                },
+                secondaryActionTestTag = "grid_search_event_row_host_profile_${ev.eventId}",
+            )
+        }
+    } else {
+        item(key = "grid_search_events_state") {
+            LinkpointAsyncStateContainer(
+                state = eventsState,
+                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
+                loadingLabel = searchingTabLabel,
+                loadingLayout = LinkpointLoadingLayout.Block,
+                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
+                idleContent = { EmptySearchHint(stringResource(FeatureWorldToolsR.string.commerce_grid_search_idle_events)) },
+                emptyMessage = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_no_events", "No events matched your search.")),
+                emptyAction = emptyClearAction,
+                timeoutMessage = timedOutMsg,
+                onRetry = { submitSearch(targetTab = GridSearchTab.EVENTS, targetQueryStart = searchState.queryStart) },
+                testTagPrefix = "grid_search_events",
+            ) {}
+        }
+    }
+}
+
+private fun LazyListScope.gridSearchGroupsResultsItems(
+    state: GridSearchScreenState,
+    searchState: GridSearchState,
+    myGroups: List<GroupInfo>,
+    isConnected: Boolean,
+    searchingTabLabel: String,
+    detailsLabel: String,
+    memberBadgeLabel: String,
+    groupChatLabel: String,
+    disconnectedMsg: String,
+    timedOutMsg: String,
+    emptyClearAction: (@Composable () -> Unit)?,
+) = with(state) {
+    val groupsState = resolveGridSearchLoadState(searchState, GridSearchTab.GROUPS, searchState.groups)
+    if (groupsState is AsyncLoadState.Loaded) {
+        val sortedGroups = sortGroupsResults(groupsState.data, groupsSortOrder)
+        gridSearchResultsSummaryItem(count = sortedGroups.size, searching = searchState.searching)
+        items(sortedGroups, key = { it.groupId }) { g ->
+            val isMember = myGroups.any { it.id == g.groupId }
+            val itemKey = "group:${g.groupId}"
+            val isInspecting = inspectingItemId == itemKey
+            val openGroupInspector: () -> Unit = {
+                if (!isInspecting) {
+                    scope.launch {
+                        inspectingItemId = itemKey
+                        statusMessage = null
+                        statusIsError = true
+                        groupJoinController.cancelFeeConfirmation()
+                        try {
+                            var profile: GroupProfile? = null
+                            val dispatched = runConnectedSessionAction(
+                                session = host.session,
+                                disconnectedMessage = disconnectedMsg,
+                                onDisconnected = { statusMessage = it },
+                            ) {
+                                profile = host.session.requestGroupProfileAsync(g.groupId)
+                            }
+                            if (dispatched) {
+                                if (profile != null) {
+                                    selectedGroup = profile
+                                } else {
+                                    statusMessage = ctx.getString(
+                                        FeatureWorldToolsR.string.commerce_grid_search_group_profile_unavailable,
+                                        LocaleFormatters.isolateBidi(g.groupName),
+                                    )
+                                }
+                            }
+                        } finally {
+                            if (inspectingItemId == itemKey) inspectingItemId = null
+                        }
+                    }
+                }
+            }
+            val membersText = pluralStringResource(
+                ViewerResourceBridge.pluralResByName("commerce_grid_search_members_count", "%1\$s member", "%1\$s members"),
+                g.members,
+                LocaleFormatters.formatInteger(g.members),
+            )
+            SearchResultCard(
+                title = g.groupName,
+                subtitle = membersText,
+                badges = if (isMember) {
+                    { GroupMemberBadge(groupId = g.groupId, memberBadgeLabel = memberBadgeLabel) }
+                } else {
+                    null
+                },
+                actionLabel = detailsLabel,
+                onAction = openGroupInspector,
+                isLoading = isInspecting,
+                secondaryActionLabel = groupChatLabel.takeIf { isMember },
+                onSecondaryAction = if (isMember) {
+                    {
+                        val _ = dispatchDirectGroupChat(
+                            host = host,
+                            context = ctx,
+                            groupId = g.groupId,
+                            groupName = g.groupName,
+                            disconnectedMessage = disconnectedMsg,
+                            onStatus = { msg, isErr ->
+                                statusMessage = msg
+                                statusIsError = isErr
+                            },
+                        )
+                    }
+                } else {
+                    null
+                },
+                secondaryEnabled = isConnected,
+                secondaryActionTestTag = "grid_search_group_row_chat_${g.groupId}",
+            )
+        }
+    } else {
+        item(key = "grid_search_groups_state") {
+            LinkpointAsyncStateContainer(
+                state = groupsState,
+                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
+                loadingLabel = searchingTabLabel,
+                loadingLayout = LinkpointLoadingLayout.Block,
+                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
+                idleContent = { EmptySearchHint(stringResource(FeatureWorldToolsR.string.commerce_grid_search_idle_groups)) },
+                emptyMessage = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_no_groups", "No groups matched your search.")),
+                emptyAction = emptyClearAction,
+                timeoutMessage = timedOutMsg,
+                onRetry = { submitSearch(targetTab = GridSearchTab.GROUPS, targetQueryStart = searchState.queryStart) },
+                testTagPrefix = "grid_search_groups",
+            ) {}
+        }
+    }
+}
+
+private fun LazyListScope.gridSearchClassifiedsResultsItems(
+    state: GridSearchScreenState,
+    searchState: GridSearchState,
+    searchingTabLabel: String,
+    detailsLabel: String,
+    disconnectedMsg: String,
+    timedOutMsg: String,
+    emptyClearAction: (@Composable () -> Unit)?,
+) = with(state) {
+    val classifiedsState = resolveGridSearchLoadState(
+        searchState,
+        GridSearchTab.CLASSIFIEDS,
+        searchState.classifieds,
+    )
+    if (classifiedsState is AsyncLoadState.Loaded) {
+        val sortedClassifieds = sortClassifiedsResults(classifiedsState.data, classifiedsSortOrder)
+        gridSearchResultsSummaryItem(count = sortedClassifieds.size, searching = searchState.searching)
+        items(sortedClassifieds, key = { it.classifiedId }) { c ->
+            val itemKey = "classified:${c.classifiedId}"
+            val isInspecting = inspectingItemId == itemKey
+            val listingFeeText = stringResource(
+                FeatureWorldToolsR.string.commerce_grid_search_listing_fee,
+                LocaleFormatters.formatLinden(c.priceForListing, template = "L$%s"),
+            )
+            val classifiedSubtitle = formatClassifiedCardSubtitle(
+                classified = c,
+                listingFeeText = listingFeeText,
+                createdTemplate = { ctx.getString(FeatureWorldToolsR.string.commerce_grid_search_classified_created, it) },
+                expiresTemplate = { ctx.getString(FeatureWorldToolsR.string.commerce_grid_search_classified_expires, it) },
+            )
+            SearchResultCard(
+                title = c.name,
+                subtitle = classifiedSubtitle,
+                badges = { ClassifiedResultBadges(classified = c) },
+                actionLabel = detailsLabel,
+                isLoading = isInspecting,
+                onAction = {
+                    if (!isInspecting) {
+                        scope.launch {
+                            inspectingItemId = itemKey
+                            statusMessage = null
+                            statusIsError = true
+                            try {
+                                var detail: AvatarClassifiedDetail? = null
+                                val dispatched = runConnectedSessionAction(
+                                    session = host.session,
+                                    disconnectedMessage = disconnectedMsg,
+                                    onDisconnected = { statusMessage = it },
+                                ) {
+                                    detail = host.session.requestClassifiedDetail(c.classifiedId)
+                                }
+                                if (dispatched) {
+                                    if (detail != null) {
+                                        selectedClassified = detail
+                                    } else {
+                                        statusMessage = ctx.getString(
+                                            FeatureWorldToolsR.string.commerce_grid_search_classified_details_unavailable,
+                                        )
+                                    }
+                                }
+                            } finally {
+                                if (inspectingItemId == itemKey) inspectingItemId = null
+                            }
+                        }
+                    }
+                },
+            )
+        }
+    } else {
+        item(key = "grid_search_classifieds_state") {
+            LinkpointAsyncStateContainer(
+                state = classifiedsState,
+                modifier = Modifier.fillMaxWidth().padding(vertical = LocalLinkpointDensity.current.sectionSpacing),
+                loadingLabel = searchingTabLabel,
+                loadingLayout = LinkpointLoadingLayout.Block,
+                loadingContent = { label -> SkeletonCardList(contentDescription = label) },
+                idleContent = { EmptySearchHint(stringResource(FeatureWorldToolsR.string.commerce_grid_search_idle_classifieds)) },
+                emptyMessage = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_no_classifieds", "No classifieds matched your search.")),
+                emptyAction = emptyClearAction,
+                timeoutMessage = timedOutMsg,
+                onRetry = { submitSearch(targetTab = GridSearchTab.CLASSIFIEDS, targetQueryStart = searchState.queryStart) },
+                testTagPrefix = "grid_search_classifieds",
+            ) {}
         }
     }
 }

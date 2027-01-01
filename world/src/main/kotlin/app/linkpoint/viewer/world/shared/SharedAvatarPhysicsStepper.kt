@@ -6,6 +6,7 @@ import app.linkpoint.core.scene.AvatarPhysicsSolver
 import app.linkpoint.core.scene.AvatarPose
 import app.linkpoint.core.scene.AvatarPoseWorkspace
 import app.linkpoint.core.scene.AvatarRig
+import app.linkpoint.core.scene.GovernorDegradationPriority
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.world.RenderSettingBounds
@@ -13,7 +14,7 @@ import kotlin.math.sqrt
 
 /**
  * Resolve effective avatar physics detail (`0..1`) accounting for device tier ceiling, user setting,
- * battery saver / thermal governor tier, and remote avatar distance LOD.
+ * battery saver / thermal governor tier, load degradation priority, and remote avatar distance LOD.
  */
 internal fun resolveEffectiveAvatarPhysicsDetailImpl(
     baseDetail: Float,
@@ -23,6 +24,7 @@ internal fun resolveEffectiveAvatarPhysicsDetailImpl(
     camDistSq: Float,
     hasCamera: Boolean,
     deviceTier: DeviceTier = DeviceTier.STANDARD,
+    degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
 ): Float {
     if (deviceTier == DeviceTier.CONSTRAINED) return 0f
 
@@ -30,12 +32,18 @@ internal fun resolveEffectiveAvatarPhysicsDetailImpl(
     if (clampedBase <= 0f) return 0f
 
     val thermalScale = when {
-        batterySaverEnabled || governorTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> {
-            if (isSelf) 0.5f else 0f
+        batterySaverEnabled -> if (isSelf) 0.5f else 0f
+
+        governorTier == AdaptiveFrameGovernor.BudgetTier.CONSERVE -> when (degradationPriority) {
+            GovernorDegradationPriority.PROTECT_AVATARS -> if (isSelf) 0.70f else 0f
+            GovernorDegradationPriority.BALANCED -> if (isSelf) 0.50f else 0f
+            GovernorDegradationPriority.PROTECT_WORLD -> if (isSelf) 0.35f else 0f
         }
 
-        governorTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> {
-            if (isSelf) 0.85f else 0.75f
+        governorTier == AdaptiveFrameGovernor.BudgetTier.BALANCED -> when (degradationPriority) {
+            GovernorDegradationPriority.PROTECT_AVATARS -> 1.0f
+            GovernorDegradationPriority.BALANCED -> if (isSelf) 0.85f else 0.75f
+            GovernorDegradationPriority.PROTECT_WORLD -> if (isSelf) 0.65f else 0.50f
         }
 
         else -> 1f
