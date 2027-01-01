@@ -49,6 +49,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.viewer.BackgroundNotificationChannel
 import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.activeDeliveryChannelAccountScope
+import app.linkpoint.viewer.activeDeliveryChannelId
+import app.linkpoint.viewer.activeDeliveryChannelRevision
 import app.linkpoint.viewer.audio.UiSoundEffect
 import app.linkpoint.viewer.audio.UiSoundRowEffectiveState
 import app.linkpoint.viewer.data.NotificationToneUriValidator
@@ -76,6 +79,7 @@ import app.linkpoint.viewer.data.notifyRadarAlerts
 import app.linkpoint.viewer.data.notifyVipFriendIm
 import app.linkpoint.viewer.data.notifyWorldAlerts
 import app.linkpoint.viewer.host.ViewerResourceBridge
+import app.linkpoint.viewer.resolveSavedAccountByScopeToken
 import app.linkpoint.viewer.setLindenSalesMinThreshold
 import app.linkpoint.viewer.setNotifyLindenSales
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -648,6 +652,7 @@ fun NotificationAlertsAndTonesPanel(
         notificationToneUris = toneUris,
     )
     val revisions by host.notificationChannelRevisions.collectAsStateWithLifecycle()
+    val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
     val incomingVoiceCallRingtoneUri by host.incomingVoiceCallRingtoneUri.collectAsStateWithLifecycle()
     val incomingVoiceCallChannelRevision by host.incomingVoiceCallChannelRevision.collectAsStateWithLifecycle()
     val missedVoiceCallToneUri by host.missedVoiceCallToneUri.collectAsStateWithLifecycle()
@@ -663,8 +668,9 @@ fun NotificationAlertsAndTonesPanel(
         ioDispatcher = ioDispatcher,
     )
 
-    val vipRevision = (revisions[BackgroundNotificationChannel.VIP_FRIEND_IM] ?: 1).coerceAtLeast(1)
-    val vipChannelId = BackgroundNotificationChannel.VIP_FRIEND_IM.versionedChannelId(vipRevision)
+    val vipChannelId = remember(revisions, savedAccounts, dndRefreshTick) {
+        host.activeDeliveryChannelId(BackgroundNotificationChannel.VIP_FRIEND_IM)
+    }
     val vipCanBypassDnd by produceState<Boolean?>(
         initialValue = null,
         keys = arrayOf(appContext, vipChannelId, dndRefreshTick, ioDispatcher),
@@ -742,17 +748,22 @@ fun NotificationAlertsAndTonesPanel(
         val _ = host.previewAppUpdatesTone()
     }
 
-    fun openChannelSettings(channel: BackgroundNotificationChannel) {
-        val activeRevision = (revisions[channel] ?: 1).coerceAtLeast(1)
+    fun openChannelSettings(
+        channel: BackgroundNotificationChannel,
+        accountScopeOverride: String? = null,
+    ) {
         launchChannelSettingsAsync(
             scope = scope,
             context = ctx,
             ensureChannelOnIo = { host.backgroundNotifications.ensureChannelsRegistered() },
             buildIntent = {
+                val resolvedScope = accountScopeOverride ?: host.activeDeliveryChannelAccountScope(channel)
+                val resolvedRevision = host.activeDeliveryChannelRevision(channel, resolvedScope)
                 BackgroundNotificationManager.buildChannelSettingsIntent(
                     packageName = ctx.packageName,
                     channel = channel,
-                    revision = (host.notificationChannelRevisions.value[channel] ?: activeRevision).coerceAtLeast(1),
+                    revision = resolvedRevision,
+                    accountScope = resolvedScope,
                 )
             },
             ioDispatcher = ioDispatcher,
@@ -1055,28 +1066,50 @@ fun NotificationAlertsAndTonesPanel(
                 bottomAction = {
                     ThemedFlowActionRow {
                         for (channelKey in dndOverrideLostChannels) {
-                            val label = channelTitleByKey[channelKey] ?: channelKey
+                            val parsedAccountKey = BackgroundNotificationChannel.parseAccountScopedLogicalKey(channelKey)
+                            val resolvedAccount = parsedAccountKey?.let { parsed ->
+                                host.resolveSavedAccountByScopeToken(parsed.sanitizedScopeToken)
+                            }
+                            val label = if (parsedAccountKey != null) {
+                                val baseTitle = channelTitleByKey[parsedAccountKey.channel.channelId]
+                                    ?: parsedAccountKey.channel.displayName
+                                val accountLabel = resolvedAccount?.first?.let { profile ->
+                                    val badge = profile.sanitizedRoleBadge()
+                                    if (badge != null) "${profile.residentName} ($badge)" else profile.residentName
+                                } ?: parsedAccountKey.sanitizedScopeToken
+                                "$baseTitle ($accountLabel)"
+                            } else {
+                                channelTitleByKey[channelKey] ?: channelKey
+                            }
                             ThemedButton(
                                 onClick = {
-                                    when (channelKey) {
-                                        Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> openIncomingVoiceCallChannelSettings()
-
-                                        Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> openIncomingVoiceCallChannelSettings(
-                                            isVipCaller = true,
+                                    if (parsedAccountKey != null) {
+                                        val targetScope = resolvedAccount?.second ?: parsedAccountKey.sanitizedScopeToken
+                                        openChannelSettings(
+                                            channel = parsedAccountKey.channel,
+                                            accountScopeOverride = targetScope,
                                         )
+                                    } else {
+                                        when (channelKey) {
+                                            Prefs.INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> openIncomingVoiceCallChannelSettings()
 
-                                        Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> openMissedVoiceCallChannelSettings()
+                                            Prefs.VIP_INCOMING_VOICE_CALL_TONE_CHANNEL_ID -> openIncomingVoiceCallChannelSettings(
+                                                isVipCaller = true,
+                                            )
 
-                                        Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID -> openMissedVoiceCallChannelSettings(
-                                            isVipCaller = true,
-                                        )
+                                            Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID -> openMissedVoiceCallChannelSettings()
 
-                                        Prefs.APP_UPDATES_TONE_CHANNEL_ID -> openAppUpdatesChannelSettings()
+                                            Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID -> openMissedVoiceCallChannelSettings(
+                                                isVipCaller = true,
+                                            )
 
-                                        else ->
-                                            BackgroundNotificationChannel.entries
-                                                .firstOrNull { it.channelId == channelKey }
-                                                ?.let(::openChannelSettings)
+                                            Prefs.APP_UPDATES_TONE_CHANNEL_ID -> openAppUpdatesChannelSettings()
+
+                                            else ->
+                                                BackgroundNotificationChannel.entries
+                                                    .firstOrNull { it.channelId == channelKey }
+                                                    ?.let { openChannelSettings(it) }
+                                        }
                                     }
                                 },
                                 variant = ThemedButtonVariant.OUTLINED,

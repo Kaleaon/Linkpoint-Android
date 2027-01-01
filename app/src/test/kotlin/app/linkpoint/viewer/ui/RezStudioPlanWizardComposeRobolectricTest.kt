@@ -68,6 +68,7 @@ import app.linkpoint.core.scene.PrimParams
 import app.linkpoint.core.scene.ReflectionProbeParams
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.StudioBuildConflictResolution
 import app.linkpoint.core.scene.StudioBuildSyncManifest
 import app.linkpoint.core.scene.StudioBuildSyncPrimRecord
 import app.linkpoint.core.scene.StudioPlan
@@ -3010,7 +3011,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
                     onDismiss = { dismissed = true },
                     onStatus = { msg, isErr -> statuses += msg to isErr },
                     initialProject = project,
-                    onQueueOfflineBuild = { _, _, _, _ ->
+                    onQueueOfflineBuild = { _, _, _, _, _, _, _ ->
                         throw OfflineOutboxBuildStagingException(
                             reason = OfflineOutboxBuildStagingFailureReason.QUOTA_EXCEEDED,
                             message = "quota exceeded",
@@ -3083,7 +3084,7 @@ class RezStudioPlanWizardComposeRobolectricTest {
                     onDismiss = { dismissed = true },
                     onStatus = { msg, isErr -> statuses += msg to isErr },
                     initialProject = activeProject,
-                    onQueueOfflineBuild = { _, _, _, _ ->
+                    onQueueOfflineBuild = { _, _, _, _, _, _, _ ->
                         OfflineOutboxResult.Error(OfflineOutboxError.QUEUE_FULL, "Queue is full")
                     },
                 )
@@ -3110,6 +3111,83 @@ class RezStudioPlanWizardComposeRobolectricTest {
             "Inline queue error should clear when effectiveProject changes",
             composeRule.onAllNodesWithTag("rez_studio_plan_queue_error").fetchSemanticsNodes().isEmpty(),
         )
+    }
+
+    @Test
+    fun offlineQueueForwardsManifestProvenanceTokenAndInPlaceApproval() {
+        val session = FakeUiRezSession(initialParcel = null)
+        session.state.value = ConnectionState.DISCONNECTED
+        val manifestStore = InMemoryStudioBuildSyncManifestStore()
+        val accountScope = "agni_offline_prov"
+        val regionIdentity = canonicalRegionIdentity(session.region.value)
+        manifestStore.save(
+            StudioBuildSyncManifest(
+                accountScope = accountScope,
+                projectId = "proj-offline-prov",
+                projectName = "Provenance Pier",
+                regionId = regionIdentity,
+                provenanceToken = "tok-wizard-999",
+                prims = mapOf(
+                    1L to StudioBuildSyncPrimRecord(
+                        localPrimId = 1L,
+                        gridFullId = UUID.randomUUID().toString(),
+                        lastGridLocalId = 7001L,
+                        lastSyncedPropertyHash = "hash-1",
+                        isLinksetRoot = true,
+                    ),
+                ),
+            ),
+        )
+        val project = PrimforgeProject(
+            manifest = PfsManifest(projectId = "proj-offline-prov", projectName = "Provenance Pier"),
+            prims = listOf(
+                LocalScenePrim(
+                    localId = 1L,
+                    name = "Root",
+                    x = 0f,
+                    y = 0f,
+                    z = 0f,
+                    sx = 1f,
+                    sy = 1f,
+                    sz = 1f,
+                ),
+            ),
+            regionName = "Sandbox",
+        )
+        var capturedToken: String? = null
+        var capturedAllowInPlace: Boolean? = null
+        var capturedResolution: StudioBuildConflictResolution? = null
+        var queueInvoked = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RezStudioPlanWizardDialog(
+                    rezSession = session,
+                    rlvaAllowsRez = true,
+                    onDismiss = {},
+                    initialProject = project,
+                    manifestStore = manifestStore,
+                    accountScope = accountScope,
+                    onQueueOfflineBuild = { _, _, _, resolution, token, allowInPlace, _ ->
+                        capturedResolution = resolution
+                        capturedToken = token
+                        capturedAllowInPlace = allowInPlace
+                        queueInvoked = true
+                        OfflineOutboxResult.Ok(Unit)
+                    },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("rez_studio_plan_queue_offline_button")
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+
+        composeRule.waitUntil(timeoutMillis = 10_000L) { queueInvoked }
+        assertEquals("tok-wizard-999", capturedToken)
+        assertEquals(false, capturedAllowInPlace)
+        assertEquals(StudioBuildConflictResolution.STOP_AND_ASK, capturedResolution)
     }
 
     companion object {

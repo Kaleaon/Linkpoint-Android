@@ -230,4 +230,32 @@ class FilamentLifecycleAndFovTest {
             setProjAt in 0 until updateLastFovAt,
         )
     }
+
+    @Test
+    fun `destroyWorldRenderer tears down projectorGoboAtlasPass before materials destroy`() {
+        val src = loadPackage("world", "app.linkpoint.viewer.world", "destroyWorldRenderer")
+        val start = src.indexOf("internal fun WorldRenderer.destroyWorldRenderer()")
+        val end = src.indexOf("internal fun WorldRenderer.abandonStalledEngineOnDestroy()")
+        assertTrue("destroyWorldRenderer located", start in 0 until end)
+        val body = src.substring(start, end)
+
+        val materialsDestroyAt = body.indexOf("materials.destroy()")
+        val goboUnbindReleaseAt = body.indexOf("unbindAndReleaseProjectorGoboAtlas()")
+        val directPassDestroyAt = body.indexOf("projectorGoboAtlasPass.destroy()")
+        val flushTexturesAt = body.indexOf("textureDestroyer.flushAll()")
+
+        assertTrue("materials.destroy() located in destroyWorldRenderer", materialsDestroyAt >= 0)
+        assertTrue(
+            "destroyWorldRenderer must unbind and release projectorGoboAtlasPass before materials.destroy()",
+            goboUnbindReleaseAt in 0 until materialsDestroyAt,
+        )
+        assertTrue(
+            "destroyWorldRenderer must not call projectorGoboAtlasPass.destroy() after materials.destroy()",
+            directPassDestroyAt < 0 || directPassDestroyAt < materialsDestroyAt,
+        )
+        assertTrue(
+            "textureDestroyer.flushAll() must run after materials.destroy()",
+            flushTexturesAt > materialsDestroyAt,
+        )
+    }
 }

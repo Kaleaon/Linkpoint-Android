@@ -622,45 +622,12 @@ fun ObjectBackupExportDialog(
         },
         confirmButton = if (!isExporting && outcome == null && colladaOutcome == null) {
             {
-                if (selectedTab == ObjectExportTab.BACKUP_OXP) {
-                    ThemedButton(
-                        onClick = launchExport,
-                        variant = ThemedButtonVariant.PRIMARY,
-                        enabled = !isAuditing && auditReport?.canExportAnything == true,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("oxp_backup_export_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Inventory.Archive,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = stringResource(BuildStudioR.string.world_oxp_backup_export_button),
-                            modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
-                        )
-                    }
-                } else {
-                    ThemedButton(
-                        onClick = launchColladaExport,
-                        variant = ThemedButtonVariant.PRIMARY,
-                        enabled = !isAuditing && auditReport?.canExportAnything == true,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("collada_export_button"),
-                    ) {
-                        Icon(
-                            imageVector = LinkpointIcons.Action.Download,
-                            contentDescription = null,
-                            modifier = Modifier.size(18.dp),
-                        )
-                        Text(
-                            text = stringResource(BuildStudioR.string.world_collada_export_button),
-                            modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
-                        )
-                    }
-                }
+                ObjectBackupExportConfirmButton(
+                    selectedTab = selectedTab,
+                    exportEnabled = !isAuditing && auditReport?.canExportAnything == true,
+                    onLaunchExport = launchExport,
+                    onLaunchColladaExport = launchColladaExport,
+                )
             }
         } else {
             null
@@ -693,6 +660,54 @@ fun ObjectBackupExportDialog(
             colladaIncludeTextures = colladaIncludeTextures,
             onColladaIncludeTexturesChange = { colladaIncludeTextures = it },
         )
+    }
+}
+
+@Composable
+private fun ObjectBackupExportConfirmButton(
+    selectedTab: ObjectExportTab,
+    exportEnabled: Boolean,
+    onLaunchExport: () -> Unit,
+    onLaunchColladaExport: () -> Unit,
+) {
+    if (selectedTab == ObjectExportTab.BACKUP_OXP) {
+        ThemedButton(
+            onClick = onLaunchExport,
+            variant = ThemedButtonVariant.PRIMARY,
+            enabled = exportEnabled,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("oxp_backup_export_button"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Inventory.Archive,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(BuildStudioR.string.world_oxp_backup_export_button),
+                modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
+            )
+        }
+    } else {
+        ThemedButton(
+            onClick = onLaunchColladaExport,
+            variant = ThemedButtonVariant.PRIMARY,
+            enabled = exportEnabled,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("collada_export_button"),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Action.Download,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
+            )
+            Text(
+                text = stringResource(BuildStudioR.string.world_collada_export_button),
+                modifier = Modifier.padding(start = LocalLinkpointDensity.current.compactSpacing),
+            )
+        }
     }
 }
 

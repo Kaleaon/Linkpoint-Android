@@ -176,6 +176,11 @@ class OfflineBuildStudioController(
     private var retainedManifest: PfsManifest? = null
 
     @Volatile
+    private var importedFromExternalPfs: Boolean = false
+
+    fun isExternallyImportedProject(): Boolean = importedFromExternalPfs
+
+    @Volatile
     private var retainedPbrMaterials: Map<UUID, GltfMaterial> = emptyMap()
 
     @Volatile
@@ -513,6 +518,7 @@ class OfflineBuildStudioController(
                 withContext(ioDispatcher) {
                     val limits = tierDefaultsProvider().pfsReadLimits
                     val imported = StudioPlanCodec.readProjectResult(input = input, limits = limits)
+                    importedFromExternalPfs = true
                     retainProjectMetadata(imported.project)
                     val _ = restoreProjectIntoState(imported.project, guardUserEdits = false)
                     dirty.set(true)
