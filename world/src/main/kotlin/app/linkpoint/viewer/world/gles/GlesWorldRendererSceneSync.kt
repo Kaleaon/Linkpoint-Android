@@ -628,6 +628,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             maxAvatarDistanceMeters = frameAvatarQuality.effectiveAvatarDrawDistanceMeters,
             isolatedLocalId = frameIsolatedLocalId,
             avatarVisibilityFilter = frameAvatarVisibilityFilter,
+            worldDrawDistanceMeters = effectiveDrawDistanceMeters(),
         )
         frameAvatarSkinPhaseNs += (System.nanoTime() - avatarPoseStartNs).coerceAtLeast(0L)
     }

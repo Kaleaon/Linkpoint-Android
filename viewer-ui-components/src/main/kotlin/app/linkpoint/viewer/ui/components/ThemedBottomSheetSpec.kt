@@ -106,12 +106,17 @@ fun resolveHorizontalSplitWorldPaneBounds(
     containerHeightPx: Float,
     worldWeight: Float,
     layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+    leadingPaneWidthPx: Float? = null,
 ): SplitCockpitWorldPaneBounds {
     if (!isHorizontalSplitActive || containerWidthPx <= 0f || containerHeightPx <= 0f) {
         return SplitCockpitWorldPaneBounds(isHorizontalSplitActive = isHorizontalSplitActive)
     }
-    val clampedWeight = worldWeight.coerceIn(0f, 1f)
-    val paneWidthPx = containerWidthPx * clampedWeight
+    val paneWidthPx = if (leadingPaneWidthPx != null && leadingPaneWidthPx.isFinite()) {
+        leadingPaneWidthPx.coerceIn(0f, containerWidthPx)
+    } else {
+        val clampedWeight = if (worldWeight.isFinite()) worldWeight.coerceIn(0f, 1f) else 0f
+        containerWidthPx * clampedWeight
+    }
     val paneLeftPx = if (layoutDirection == LayoutDirection.Rtl) {
         containerOriginInWindow.x + (containerWidthPx - paneWidthPx)
     } else {

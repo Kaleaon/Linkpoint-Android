@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui.components
 
 import android.webkit.WebSettings
 import android.webkit.WebView
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -30,6 +31,7 @@ import androidx.compose.material3.Typography
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -46,6 +48,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -1109,6 +1112,91 @@ fun resolveThemedDialogMaxWidth(
 }
 
 /**
+ * Pure, JVM-testable resolver computing the effective maximum height for [ThemedDialog].
+ *
+ * Computes `availableHeightDp * heightFraction` (using [safePaneHeightDp] when constrained on a
+ * separating foldable or [windowHeightDp] otherwise) and caps it at [dialogMaxHeight] when
+ * specified. Applying `Modifier.heightIn(max = resolvedMaxHeight)` preserves vertical scrim
+ * margin on landscape tablets, split-screen windows, and foldable panes while letting tall
+ * viewports use the full [dialogMaxHeight] budget.
+ */
+fun resolveThemedDialogMaxHeight(
+    windowHeightDp: Dp,
+    dialogMaxHeight: Dp,
+    heightFraction: Float = 0.85f,
+    safePaneHeightDp: Dp = Dp.Unspecified,
+): Dp {
+    val availableHeightDp = if (safePaneHeightDp != Dp.Unspecified && safePaneHeightDp > 0.dp) {
+        safePaneHeightDp
+    } else {
+        windowHeightDp
+    }
+    val clampedFraction = heightFraction.coerceIn(0f, 1f)
+    val fractionalHeight = if (availableHeightDp != Dp.Unspecified && availableHeightDp > 0.dp) {
+        availableHeightDp * clampedFraction
+    } else {
+        Dp.Unspecified
+    }
+    return when {
+        fractionalHeight == Dp.Unspecified -> dialogMaxHeight
+        dialogMaxHeight == Dp.Unspecified -> fractionalHeight
+        else -> fractionalHeight.coerceAtMost(dialogMaxHeight)
+    }
+}
+
+private fun resolveThemedDialogViewportBounds(
+    adaptiveDialogSpec: AdaptiveDialogSpec,
+    windowWidthDp: Dp,
+    windowHeightDp: Dp,
+    maxWidth: Dp?,
+    maxHeight: Dp?,
+    widthFraction: Float,
+    heightFraction: Float,
+    applyReadingMeasure: Boolean?,
+    lookMeasure: Dp?,
+    safePane: HingeSafeModalPaneMetrics,
+): Pair<Dp, Dp> {
+    val effectiveMaxHeight = maxHeight ?: adaptiveDialogSpec.maxHeight
+    val baseMaxWidth = resolveThemedDialogBaseMaxWidth(
+        adaptiveDialogSpec = adaptiveDialogSpec,
+        maxWidth = maxWidth,
+        applyReadingMeasure = applyReadingMeasure,
+        lookMeasure = lookMeasure,
+    )
+    val dialogMaxWidth = if (safePane.isConstrained && safePane.paneWidthDp > 0.dp) {
+        if (baseMaxWidth != Dp.Unspecified) {
+            baseMaxWidth.coerceAtMost(safePane.paneWidthDp)
+        } else {
+            safePane.paneWidthDp
+        }
+    } else {
+        baseMaxWidth
+    }
+    val dialogMaxHeight = if (safePane.isConstrained && safePane.paneHeightDp > 0.dp) {
+        if (effectiveMaxHeight != Dp.Unspecified) {
+            effectiveMaxHeight.coerceAtMost(safePane.paneHeightDp)
+        } else {
+            safePane.paneHeightDp
+        }
+    } else {
+        effectiveMaxHeight
+    }
+    val resolvedMaxWidth = resolveThemedDialogMaxWidth(
+        windowWidthDp = windowWidthDp,
+        dialogMaxWidth = dialogMaxWidth,
+        widthFraction = widthFraction,
+        safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
+    )
+    val resolvedMaxHeight = resolveThemedDialogMaxHeight(
+        windowHeightDp = windowHeightDp,
+        dialogMaxHeight = dialogMaxHeight,
+        heightFraction = heightFraction,
+        safePaneHeightDp = if (safePane.isConstrained) safePane.paneHeightDp else Dp.Unspecified,
+    )
+    return resolvedMaxWidth to resolvedMaxHeight
+}
+
+/**
  * Shared layout-pack-native modal dialog replacing raw Material 3 `AlertDialog` across Linkpoint.
  *
  * Applies [LocalLinkpointLook] and [panelChromeStyle] (shape, contrast-verified border, pack
@@ -1141,6 +1229,7 @@ fun ThemedDialog(
     maxWidth: Dp? = null,
     maxHeight: Dp? = null,
     widthFraction: Float = 0.92f,
+    heightFraction: Float = 0.85f,
     applyReadingMeasure: Boolean? = null,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
@@ -1211,6 +1300,7 @@ fun ThemedDialog(
         maxWidth = maxWidth,
         maxHeight = maxHeight,
         widthFraction = widthFraction,
+        heightFraction = heightFraction,
         applyReadingMeasure = applyReadingMeasure,
         bodyHorizontalPadding = bodyHorizontalPadding,
         fillMaxHeight = fillMaxHeight,
@@ -1269,6 +1359,7 @@ fun ThemedDialog(
     maxWidth: Dp? = null,
     maxHeight: Dp? = null,
     widthFraction: Float = 0.92f,
+    heightFraction: Float = 0.85f,
     applyReadingMeasure: Boolean? = null,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
@@ -1394,36 +1485,19 @@ fun ThemedDialog(
                         windowHeightDp = windowHeightDp,
                         safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
                     )
-                    val effectiveMaxHeight = maxHeight ?: adaptiveDialogSpec.maxHeight
-                    val baseMaxWidth = resolveThemedDialogBaseMaxWidth(
+                    // Clamp both width and height against the active viewport or foldable safe pane
+                    // so tall modals preserve scrim margin unless fillMaxHeight = true.
+                    val (resolvedMaxWidth, resolvedMaxHeight) = resolveThemedDialogViewportBounds(
                         adaptiveDialogSpec = adaptiveDialogSpec,
+                        windowWidthDp = windowWidthDp,
+                        windowHeightDp = windowHeightDp,
                         maxWidth = maxWidth,
+                        maxHeight = maxHeight,
+                        widthFraction = widthFraction,
+                        heightFraction = heightFraction,
                         applyReadingMeasure = applyReadingMeasure,
                         lookMeasure = resolvedLook.measure,
-                    )
-                    val dialogMaxWidth = if (safePane.isConstrained && safePane.paneWidthDp > 0.dp) {
-                        if (baseMaxWidth != Dp.Unspecified) {
-                            baseMaxWidth.coerceAtMost(safePane.paneWidthDp)
-                        } else {
-                            safePane.paneWidthDp
-                        }
-                    } else {
-                        baseMaxWidth
-                    }
-                    val dialogMaxHeight = if (safePane.isConstrained && safePane.paneHeightDp > 0.dp) {
-                        if (effectiveMaxHeight != Dp.Unspecified) {
-                            effectiveMaxHeight.coerceAtMost(safePane.paneHeightDp)
-                        } else {
-                            safePane.paneHeightDp
-                        }
-                    } else {
-                        effectiveMaxHeight
-                    }
-                    val resolvedMaxWidth = resolveThemedDialogMaxWidth(
-                        windowWidthDp = windowWidthDp,
-                        dialogMaxWidth = dialogMaxWidth,
-                        widthFraction = widthFraction,
-                        safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
+                        safePane = safePane,
                     )
                     val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
                     val dialogView = LocalView.current
@@ -1436,7 +1510,7 @@ fun ThemedDialog(
                         .then(
                             when {
                                 fillMaxHeight -> Modifier.fillMaxHeight()
-                                dialogMaxHeight != Dp.Unspecified -> Modifier.heightIn(max = dialogMaxHeight)
+                                resolvedMaxHeight != Dp.Unspecified -> Modifier.heightIn(max = resolvedMaxHeight)
                                 else -> Modifier
                             },
                         )
@@ -1788,7 +1862,7 @@ fun ThemedDialog(
                         fallback = LocalTonalContainerTier.current,
                     )
                     Surface(
-                        modifier = decoratedModifier,
+                        modifier = decoratedModifier.applyDialogOverlayEntryMotion(rememberThemedDialogOverlayEntryMotion()),
                         shape = resolvedShape,
                         color = if (porcelainOwnsFill) Color.Transparent else resolvedSurfaceColor,
                         contentColor = resolvedContentColor,
@@ -1828,6 +1902,46 @@ fun ThemedDialog(
             }
         }
     }
+}
+
+private data class DialogOverlayEntryMotion(
+    val alpha: Float,
+    val scale: Float,
+)
+
+private fun Modifier.applyDialogOverlayEntryMotion(motion: DialogOverlayEntryMotion): Modifier = graphicsLayer {
+    alpha = motion.alpha
+    scaleX = motion.scale
+    scaleY = motion.scale
+}
+
+@Composable
+private fun rememberThemedDialogOverlayEntryMotion(): DialogOverlayEntryMotion {
+    val motion = rememberEffectiveLinkpointMotion()
+    val overlayEntryProgress = remember {
+        Animatable(if (motion.isMotionCollapsed) 1f else 0f)
+    }
+    LaunchedEffect(motion.isMotionCollapsed) {
+        if (motion.isMotionCollapsed) {
+            overlayEntryProgress.snapTo(1f)
+        } else {
+            val _ = overlayEntryProgress.animateTo(
+                targetValue = 1f,
+                animationSpec = motion.overlaySpec(),
+            )
+        }
+    }
+    val effectiveEntryProgress = if (motion.isMotionCollapsed) 1f else overlayEntryProgress.value
+    val entryStartScale = if (motion.isExpressiveActive) 0.94f else 0.97f
+    val entryScale = if (motion.isMotionCollapsed) {
+        1f
+    } else {
+        entryStartScale + (1f - entryStartScale) * effectiveEntryProgress
+    }
+    return DialogOverlayEntryMotion(
+        alpha = effectiveEntryProgress.coerceIn(0f, 1f),
+        scale = entryScale,
+    )
 }
 
 /**
