@@ -770,7 +770,7 @@
     <plurals name="inventory_clipboard_copied_many">
         <item quantity="zero">تم نسخ %1$d عنصرًا — افتح مجلدًا واختر لصق.</item>
         <item quantity="one">تم نسخ %1$d عنصر — افتح مجلدًا واختر لصق.</item>
-        <item quantity="two">تم نسخ %1$d عنصرانان — افتح مجلدًا واختر لصق.</item>
+        <item quantity="two">تم نسخ عنصرين (%1$d) — افتح مجلدًا واختر لصق.</item>
         <item quantity="few">تم نسخ %1$d عناصر — افتح مجلدًا واختر لصق.</item>
         <item quantity="many">تم نسخ %1$d عنصرًا — افتح مجلدًا واختر لصق.</item>
         <item quantity="other">تم نسخ %1$d عنصرًا — افتح مجلدًا واختر لصق.</item>
@@ -778,7 +778,7 @@
     <plurals name="inventory_clipboard_count">
         <item quantity="zero">%1$d عنصرًا</item>
         <item quantity="one">%1$d عنصر</item>
-        <item quantity="two">%1$d عنصرانان</item>
+        <item quantity="two">عنصران (%1$d)</item>
         <item quantity="few">%1$d عناصر</item>
         <item quantity="many">%1$d عنصرًا</item>
         <item quantity="other">%1$d عنصرًا</item>
@@ -789,7 +789,7 @@
     <plurals name="inventory_clipboard_pasted_link_many">
         <item quantity="zero">تم لصق روابط إلى %1$d عنصرًا في %2$s.</item>
         <item quantity="one">تم لصق روابط إلى %1$d عنصر في %2$s.</item>
-        <item quantity="two">تم لصق روابط إلى %1$d عنصرانان في %2$s.</item>
+        <item quantity="two">تم لصق روابط إلى عنصرين (%1$d) في %2$s.</item>
         <item quantity="few">تم لصق روابط إلى %1$d عناصر في %2$s.</item>
         <item quantity="many">تم لصق روابط إلى %1$d عنصرًا في %2$s.</item>
         <item quantity="other">تم لصق روابط إلى %1$d عنصرًا في %2$s.</item>
@@ -805,7 +805,7 @@
     <plurals name="inventory_clipboard_pasted_many">
         <item quantity="zero">تم لصق %1$d عنصرًا في %2$s.</item>
         <item quantity="one">تم لصق %1$d عنصر في %2$s.</item>
-        <item quantity="two">تم لصق %1$d عنصرانان في %2$s.</item>
+        <item quantity="two">تم لصق عنصرين (%1$d) في %2$s.</item>
         <item quantity="few">تم لصق %1$d عناصر في %2$s.</item>
         <item quantity="many">تم لصق %1$d عنصرًا في %2$s.</item>
         <item quantity="other">تم لصق %1$d عنصرًا في %2$s.</item>
@@ -1007,7 +1007,7 @@
     <plurals name="link_manager_picker_cap_notice">
         <item quantity="zero">يتم عرض أول %1$d من أصل %2$d عنصر مطابق. حسّن البحث لتضييق النتائج.</item>
         <item quantity="one">يتم عرض أول %1$d من أصل %2$d عنصر مطابق. حسّن البحث لتضييق النتائج.</item>
-        <item quantity="two">يتم عرض أول %1$d من أصل %2$d عنصرانان مطابقان. حسّن البحث لتضييق النتائج.</item>
+        <item quantity="two">يتم عرض أول %1$d من أصل عنصرين مطابقين (%2$d). حسّن البحث لتضييق النتائج.</item>
         <item quantity="few">يتم عرض أول %1$d من أصل %2$d عناصر مطابقة. حسّن البحث لتضييق النتائج.</item>
         <item quantity="many">يتم عرض أول %1$d من أصل %2$d عنصرًا مطابقًا. حسّن البحث لتضييق النتائج.</item>
         <item quantity="other">يتم عرض أول %1$d من أصل %2$d عنصر مطابق. حسّن البحث لتضييق النتائج.</item>

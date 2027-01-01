@@ -255,10 +255,11 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "components/SkinRadioControl.kt",
                 "components/SkinSliderControl.kt",
                 "components/SkinSwitchControl.kt",
-                "components/ThemedBottomSheet.kt",
+                "components/ThemedCardsAndClickableSurfaces.kt",
                 "components/ThemedControlStateTokens.kt",
                 "components/ThemedControls.kt",
                 "components/ThemedDialog.kt",
+                "components/ThemedDockedSheetSurface.kt",
                 "components/ThemedSurfacesAndCards.kt",
                 "components/ThemedTextFields.kt",
                 "components/UndoSnackbar.kt",
@@ -319,6 +320,9 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             "ShellNavigationRails.kt",
             "ShellTabLabelsAndBadges.kt",
             "components/DesktopChromeControls.kt",
+            "components/DesktopInlineChatInput.kt",
+            "components/DesktopMenuBarControls.kt",
+            "components/DesktopTaskbarControls.kt",
         ),
         viewport_overlay_guarded_files=(
             "LookCompareOverlay.kt",
@@ -333,6 +337,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "PeopleScreens.kt",
                 "PipBoyConsoleShell.kt",
                 "components/ThemedHudChrome.kt",
+                "components/ThemedHudChromeDecoration.kt",
                 "components/ThemedSegmentedSubViewBar.kt",
             }
         ),
@@ -404,11 +409,11 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             "guardrail-allow-pipboy-low-alpha-stroke": frozenset(),
             "guardrail-allow-modifier-alpha": frozenset(),
             "guardrail-allow-disabled-border": frozenset(),
-            "guardrail-allow-contrast-clamped-border": frozenset({"components/DesktopChromeControls.kt"}),
+            "guardrail-allow-contrast-clamped-border": frozenset({"components/DesktopTaskbarControls.kt"}),
             "guardrail-allow-raw-bevel3d": frozenset(
                 {
                     "ClassicWinampShell.kt",
-                    "components/DesktopChromeControls.kt",
+                    "components/DesktopInlineChatInput.kt",
                     "components/ParcelAudioBar.kt",
                     "components/ThemedToolChrome.kt",
                 }
@@ -427,6 +432,9 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "DesktopMenuTelemetryStrip.kt",
                 "DesktopTaskbar.kt",
                 "components/DesktopChromeControls.kt",
+                "components/DesktopInlineChatInput.kt",
+                "components/DesktopMenuBarControls.kt",
+                "components/DesktopTaskbarControls.kt",
                 "components/ParcelAudioBar.kt",
                 "components/SkinCheckboxControl.kt",
                 "components/SkinSliderControl.kt",
@@ -2402,7 +2410,11 @@ def find_non_zero_literal_elevation_assignment_violations(
     *,
     rel_ui: str = "",
 ) -> list[str]:
-    if rel_ui in ("components/ThemedControls.kt", "components/ThemedSurfacesAndCards.kt"):
+    if rel_ui in (
+        "components/ThemedControls.kt",
+        "components/ThemedSurfacesAndCards.kt",
+        "components/ThemedCardsAndClickableSurfaces.kt",
+    ):
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
     if "Elevation" not in masked:
@@ -6026,7 +6038,9 @@ _HARDCODED_AA_CONTRAST_EXEMPT_FILENAMES = frozenset(
     {
         "ColorContrast.kt",
         "CustomTheme.kt",
+        "LinkpointThemeDynamicColorBuilders.kt",
         "LinkpointThemeModel.kt",
+        "LinkpointThemePaletteBuilders.kt",
     }
 )
 

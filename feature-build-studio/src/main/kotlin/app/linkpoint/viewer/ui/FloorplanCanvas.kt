@@ -28,6 +28,10 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
@@ -48,6 +52,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -123,6 +128,68 @@ fun FloorplanCanvas(
             Canvas(
                 modifier = Modifier
                     .fillMaxSize()
+                    .linkpointDpadCapture(
+                        shape = MaterialTheme.shapes.small,
+                        onCapturedKeyEvent = { event ->
+                            when (classifyKeypadZoomKey(event.key, event.type)) {
+                                KeypadZoomAction.ZOOM_IN -> {
+                                    pixelsPerMeter = (pixelsPerMeter * 1.25f)
+                                        .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
+                                    return@linkpointDpadCapture true
+                                }
+
+                                KeypadZoomAction.ZOOM_OUT -> {
+                                    pixelsPerMeter = (pixelsPerMeter / 1.25f)
+                                        .coerceIn(MIN_PIXELS_PER_METER, MAX_PIXELS_PER_METER)
+                                    return@linkpointDpadCapture true
+                                }
+
+                                null -> Unit
+                            }
+                            if (event.type != KeyEventType.KeyDown) return@linkpointDpadCapture false
+                            val panStepPx = pixelsPerMeter * gridStepMeters
+                            when (event.key) {
+                                Key.DirectionUp -> {
+                                    panOffsetPx += Offset(0f, panStepPx)
+                                    true
+                                }
+
+                                Key.DirectionDown -> {
+                                    panOffsetPx += Offset(0f, -panStepPx)
+                                    true
+                                }
+
+                                Key.DirectionLeft -> {
+                                    panOffsetPx += Offset(panStepPx, 0f)
+                                    true
+                                }
+
+                                Key.DirectionRight -> {
+                                    panOffsetPx += Offset(-panStepPx, 0f)
+                                    true
+                                }
+
+                                Key.Zero, Key.R -> {
+                                    pixelsPerMeter = DEFAULT_PIXELS_PER_METER
+                                    panOffsetPx = Offset.Zero
+                                    true
+                                }
+
+                                Key.Spacebar -> {
+                                    if (latestTool != FloorplanEditorTool.PAN) {
+                                        val metersX = -panOffsetPx.x / pixelsPerMeter
+                                        val metersY = panOffsetPx.y / pixelsPerMeter
+                                        latestOnTap(FloorplanPoint(metersX, metersY))
+                                        true
+                                    } else {
+                                        false
+                                    }
+                                }
+
+                                else -> false
+                            }
+                        },
+                    )
                     .pointerInput(Unit) {
                         detectTransformGestures { _, pan, zoom, _ ->
                             val isZooming = zoom != 1f

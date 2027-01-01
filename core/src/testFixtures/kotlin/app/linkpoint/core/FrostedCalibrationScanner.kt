@@ -8,7 +8,7 @@ import java.io.File
  *
  * Enforces two invariants:
  * 1. Production composables calling `themedLiquidGlass(` outside the self-calibrating / canvas-only
- *    allowlist (`GamepadActionWheelOverlay.kt`, `ThemedSurfacesAndCards.kt`, `ThemedTextFields.kt`,
+ *    allowlist (`GamepadActionWheelOverlay.kt`, `ThemedFrostedGlassHost.kt`, `ThemedTextFields.kt`,
  *    `WorldRadialPieMenu.kt`) must pair it with `ThemedFrostedGlassHost(` or `FrostedBackdropScope(`.
  * 2. Frosted host composables (`ThemedSurface`, `ThemedCard`, `ThemedClickableSurface`,
  *    `ThemedDialog`, `ThemedAlertDialog`, `ThemedBottomSheet`, `ThemedDropdownMenu`,
@@ -44,7 +44,7 @@ object FrostedCalibrationScanner {
 
     val LIQUID_GLASS_ALLOWLIST: Set<String> = setOf(
         "GamepadActionWheelOverlay.kt",
-        "ThemedSurfacesAndCards.kt",
+        "ThemedFrostedGlassHost.kt",
         "ThemedTextFields.kt",
         "WorldRadialPieMenu.kt",
     )

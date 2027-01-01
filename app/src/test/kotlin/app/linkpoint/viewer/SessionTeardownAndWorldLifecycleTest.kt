@@ -47,7 +47,7 @@ class SessionTeardownAndWorldLifecycleTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
-    private fun loadPackage(moduleDir: String, packageName: String): String = KotlinPackageSourceLookup.readPackageSource(moduleDir, packageName)
+    private fun loadPackage(packageName: String): String = KotlinPackageSourceLookup.readPackageSourceAcrossModules(packageName)
 
     @Test
     fun defaultWorldHudOverlayStateClearsAllTransientOverlays() {
@@ -64,7 +64,7 @@ class SessionTeardownAndWorldLifecycleTest {
 
     @Test
     fun switchToSavedAccountHasFullTeardownParityWithLogout() {
-        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val hostSrc = loadPackage("app.linkpoint.viewer")
 
         val helperStart = hostSrc.indexOf("internal fun ViewerHost.clearSessionTransientStateImpl(")
         assertTrue("ViewerHost must define clearSessionTransientStateImpl", helperStart >= 0)
@@ -146,7 +146,7 @@ class SessionTeardownAndWorldLifecycleTest {
 
     @Test
     fun unexpectedDisconnectDismissesIncomingVoiceCallWhilePreservingDisconnectNotice() {
-        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val hostSrc = loadPackage("app.linkpoint.viewer")
 
         val disconnectedBody = sliceBetween(
             hostSrc,
@@ -179,7 +179,7 @@ class SessionTeardownAndWorldLifecycleTest {
 
     @Test
     fun loginSessionChangedInvokesClearSessionTransientState() {
-        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val hostSrc = loadPackage("app.linkpoint.viewer")
         val sessionChangedBody = sliceBetween(
             hostSrc,
             "if (sessionChanged) {",
@@ -193,7 +193,7 @@ class SessionTeardownAndWorldLifecycleTest {
 
     @Test
     fun worldScreenClearsRegionOverlaysOnRegionChangeAndAllTransientOverlaysOnDisconnect() {
-        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val worldSrc = loadPackage("app.linkpoint.viewer.ui")
 
         assertTrue(
             "WorldScreen must collect host.session.region",
@@ -261,7 +261,7 @@ class SessionTeardownAndWorldLifecycleTest {
 
     @Test
     fun worldScreenCaptureStatusAutoDismissesAfterFourSecondsAndSupportsManualDismiss() {
-        val worldSrc = loadPackage("app", "app.linkpoint.viewer.ui")
+        val worldSrc = loadPackage("app.linkpoint.viewer.ui")
 
         val captureEffectStart = worldSrc.indexOf("AccessibleAutoDismissEffect(\n        key = captureStatus,")
         val rlvaEffectStart = worldSrc.indexOf(
@@ -279,9 +279,9 @@ class SessionTeardownAndWorldLifecycleTest {
             captureEffectBody.contains("baseTimeoutMs = 4_000L") && captureEffectBody.contains("captureStatus = null"),
         )
 
-        val bannerSrc = loadPackage("app", "app.linkpoint.viewer.ui")
-        val bannerStart = bannerSrc.indexOf("internal fun WorldCaptureStatusBanner(")
-        val bannerEnd = bannerSrc.indexOf("internal fun WorldQuickTouchBanner(", bannerStart)
+        val bannerSrc = loadPackage("app.linkpoint.viewer.ui")
+        val bannerStart = bannerSrc.indexOf("fun WorldCaptureStatusBanner(")
+        val bannerEnd = bannerSrc.indexOf("fun WorldQuickTouchBanner(", bannerStart)
         val bannerBody = bannerSrc.substring(bannerStart, bannerEnd)
 
         assertTrue(
@@ -304,7 +304,7 @@ class SessionTeardownAndWorldLifecycleTest {
 
     @Test
     fun deleteCustomGridSwitchesActiveCacheToAgniBeforeClearingDirectory() {
-        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val hostSrc = loadPackage("app.linkpoint.viewer")
 
         assertTrue(
             "ViewerHost must declare gridCacheMutex = Mutex() to serialize cache transitions",
@@ -340,7 +340,7 @@ class SessionTeardownAndWorldLifecycleTest {
 
     @Test
     fun switchActiveGridCacheSerializesThroughMutexAndResetsGridCaches() {
-        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val hostSrc = loadPackage("app.linkpoint.viewer")
 
         // The mutex stays on the public switchActiveGridCache wrapper; the
         // synchronization body moved to the switchActiveGridCacheLocked
@@ -394,7 +394,7 @@ class SessionTeardownAndWorldLifecycleTest {
 
     @Test
     fun assetCacheClearsInvokeLandmarkAssetCacheClear() {
-        val hostSrc = loadPackage("viewer-host", "app.linkpoint.viewer")
+        val hostSrc = loadPackage("app.linkpoint.viewer")
         val blocks = listOf(
             "clearInMemoryAssetCaches" to sliceBetween(
                 hostSrc,
