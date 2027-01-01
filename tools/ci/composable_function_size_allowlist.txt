@@ -79,7 +79,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/poser/PoseCaptureDialog.kt::PoseCapt
 app/src/main/kotlin/app/linkpoint/viewer/ui/qr/QrPairingSheet.kt::QrPairingSheet 511
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioArrayUi.kt::BuildStudioArrayTab 503
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioBulkContentPermissionsSheet.kt::BuildStudioBulkContentPermissionsSheet 506
-feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioFeaturesTab.kt::BuildStudioFeaturesTab 967
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioFeaturesTab.kt::BuildStudioFeaturesTab 971
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt::BuildStudioObjectTab 605
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioParticlesTab.kt::BuildStudioParticlesTab 804
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt::BuildStudioPbrSection 802

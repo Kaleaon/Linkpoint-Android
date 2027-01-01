@@ -1208,7 +1208,11 @@ fun BuildStudioFeaturesTab(
         // ---- 6. Physics Shape Type & ExtraPhysics ----
         BuildStudioFeaturesPhysicsSection(
             sectionState = sectionState,
-            fetchedPhysics = fetchedPhysics,
+            fetchedPhysicsShapeType = fetchedPhysics?.physicsShapeType,
+            hasCustomPhysics = BuildStudioSectionBadges.hasNonDefaultPhysicsSettings(
+                physicsData = fetchedPhysics,
+                physicalMaterial = committedPhysicalMaterial,
+            ),
             committedPhysicalMaterial = committedPhysicalMaterial,
             hasPhysicsCap = hasPhysicsCap,
             physicsShapeType = physicsShapeType,
@@ -1266,7 +1270,8 @@ fun BuildStudioFeaturesTab(
 @Composable
 private fun BuildStudioFeaturesPhysicsSection(
     sectionState: BuildStudioSectionState,
-    fetchedPhysics: ObjectPhysicsData?,
+    fetchedPhysicsShapeType: Int?,
+    hasCustomPhysics: Boolean,
     committedPhysicalMaterial: Int,
     hasPhysicsCap: Boolean,
     physicsShapeType: Int,
@@ -1288,10 +1293,6 @@ private fun BuildStudioFeaturesPhysicsSection(
 ) {
     val density = LocalLinkpointLook.current.densityTokens
     val physicsExpanded = sectionState.isExpanded(BuildStudioSectionIds.FEATURES_PHYSICS)
-    val hasCustomPhysics = BuildStudioSectionBadges.hasNonDefaultPhysicsSettings(
-        physicsData = fetchedPhysics,
-        physicalMaterial = committedPhysicalMaterial,
-    )
     ThemedAccordionSection(
         title = stringResource(BuildStudioR.string.world_build_studio_features_section_physics),
         expanded = physicsExpanded,
@@ -1317,7 +1318,7 @@ private fun BuildStudioFeaturesPhysicsSection(
             val primLabel = stringResource(BuildStudioR.string.world_build_studio_features_physics_shape_prim)
             val convexLabel = stringResource(BuildStudioR.string.world_build_studio_features_physics_shape_convex)
             val noneLabel = stringResource(BuildStudioR.string.world_build_studio_features_physics_shape_none)
-            val currentShapeLabel = when (fetchedPhysics?.physicsShapeType) {
+            val currentShapeLabel = when (fetchedPhysicsShapeType) {
                 ObjectPhysicsData.PHYSICS_SHAPE_PRIM -> primLabel
                 ObjectPhysicsData.PHYSICS_SHAPE_CONVEX_HULL -> convexLabel
                 ObjectPhysicsData.PHYSICS_SHAPE_NONE -> noneLabel
