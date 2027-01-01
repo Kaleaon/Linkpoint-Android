@@ -64,9 +64,6 @@ import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.SharedAvatarPoseCoordinator
 import app.linkpoint.viewer.world.shared.SharedCrowdBudgetPolicy
-import kotlinx.coroutines.flow.distinctUntilChanged
-import app.linkpoint.viewer.xr.OpenXrSessionManager
-import app.linkpoint.viewer.xr.XrRuntimeKind
 import kotlinx.coroutines.flow.map
 import kotlin.math.abs
 import kotlin.math.roundToInt
