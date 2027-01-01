@@ -193,6 +193,7 @@ fun EepEditorDialog(
     collapsedOverride: Boolean? = null,
     onToggleCollapsedOverride: (() -> Unit)? = null,
     scopedApplyTarget: EepAdminScope? = null,
+    onDismissGuardStateChange: ((canDismiss: Boolean, isWorking: Boolean) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
@@ -604,6 +605,9 @@ fun EepEditorDialog(
         }
     }
     RegisterDockedToolDismissGuard(canDismissNow)
+    LaunchedEffect(working, isDirty, onDismissGuardStateChange) {
+        onDismissGuardStateChange?.invoke(!working && !isDirty, working)
+    }
 
     val subtitle = parcel?.name?.takeIf { it.isNotBlank() }?.let {
         stringResource(FeatureWorldToolsR.string.world_eep_subtitle_parcel, it)
@@ -984,11 +988,7 @@ fun EepEditorDialog(
     }
 
     if (showDiscardConfirm) {
-        ConfirmDestructiveDialog(
-            title = stringResource(ViewerResourceBridge.stringResByName("world_studio_discard_edits_title", "Discard unsaved edits?")),
-            message = stringResource(FeatureWorldToolsR.string.world_eep_editor_discard_body),
-            confirmLabel = stringResource(ViewerResourceBridge.stringResByName("world_lsl_script_editor_discard_confirm", "Discard")),
-            dismissLabel = stringResource(ViewerResourceBridge.stringResByName("world_lsl_script_editor_discard_keep", "Keep editing")),
+        EepDiscardConfirmDialog(
             onConfirm = {
                 showDiscardConfirm = false
                 isTimelinePlaying = false
@@ -997,10 +997,25 @@ fun EepEditorDialog(
                 onDismiss()
             },
             onDismiss = { showDiscardConfirm = false },
-            confirmTestTag = "eep_discard_confirm",
-            dismissTestTag = "eep_discard_cancel",
         )
     }
+}
+
+@Composable
+private fun EepDiscardConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ConfirmDestructiveDialog(
+        title = stringResource(ViewerResourceBridge.stringResByName("world_studio_discard_edits_title", "Discard unsaved edits?")),
+        message = stringResource(FeatureWorldToolsR.string.world_eep_editor_discard_body),
+        confirmLabel = stringResource(ViewerResourceBridge.stringResByName("world_lsl_script_editor_discard_confirm", "Discard")),
+        dismissLabel = stringResource(ViewerResourceBridge.stringResByName("world_lsl_script_editor_discard_keep", "Keep editing")),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        confirmTestTag = "eep_discard_confirm",
+        dismissTestTag = "eep_discard_cancel",
+    )
 }
 
 @Composable

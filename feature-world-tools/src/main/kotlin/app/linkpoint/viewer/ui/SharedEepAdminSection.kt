@@ -15,6 +15,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -52,6 +53,7 @@ import app.linkpoint.viewer.ui.components.ThemedModalDialog
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -487,18 +489,12 @@ fun SharedEepAdminSection(
     }
 
     if (showEepEditor) {
-        ThemedModalDialog(
-            onDismissRequest = { showEepEditor = false },
-            paneTitle = stringResource(FeatureWorldToolsR.string.world_eep_editor_eep_environment_studio),
-            paneTestTag = "${testPrefix}_eep_editor_modal",
-        ) {
-            EepEditorDialog(
-                host = host,
-                onDismiss = { showEepEditor = false },
-                scopedApplyTarget = scope,
-                modifier = Modifier.fillMaxSize(),
-            )
-        }
+        SharedEepEditorModal(
+            host = host,
+            scope = scope,
+            testPrefix = testPrefix,
+            onDismiss = { showEepEditor = false },
+        )
     }
 
     if (showResetConfirm) {
@@ -561,6 +557,69 @@ fun SharedEepAdminSection(
             },
             onDismiss = { showResetConfirm = false },
         )
+    }
+}
+
+@Composable
+private fun SharedEepEditorModal(
+    host: ViewerHost,
+    scope: EepAdminScope,
+    testPrefix: String,
+    onDismiss: () -> Unit,
+) {
+    var eepDismissGuard by remember { mutableStateOf<(() -> Boolean)?>(null) }
+    var eepCanDismiss by remember { mutableStateOf(true) }
+    var eepWorking by remember { mutableStateOf(false) }
+    val registerEepDismissGuard: (() -> Boolean) -> () -> Unit = remember {
+        { guard ->
+            eepDismissGuard = guard
+            {
+                if (eepDismissGuard === guard) {
+                    eepDismissGuard = null
+                }
+            }
+        }
+    }
+    val closeSoftKeyLabel = viewerStringResource("shell_soft_key_close", "Close")
+    ThemedModalDialog(
+        onDismissRequest = {
+            if (eepDismissGuard?.invoke() != false) {
+                onDismiss()
+            }
+        },
+        paneTitle = stringResource(FeatureWorldToolsR.string.world_eep_editor_eep_environment_studio),
+        paneTestTag = "${testPrefix}_eep_editor_modal",
+        canDismiss = eepCanDismiss,
+        onDismissBlocked = {
+            val _ = eepDismissGuard?.invoke()
+        },
+        softKeyRight = if (!eepWorking && !eepCanDismiss) {
+            SoftKeyAction(
+                label = closeSoftKeyLabel,
+                sound = null,
+                allowDuringTextInput = true,
+                onInvoke = {
+                    val _ = eepDismissGuard?.invoke()
+                },
+            )
+        } else {
+            null
+        },
+        applySafeAreaInsets = true,
+        applyImePadding = true,
+    ) {
+        CompositionLocalProvider(LocalDockedToolDismissGuardRegistrar provides registerEepDismissGuard) {
+            EepEditorDialog(
+                host = host,
+                onDismiss = onDismiss,
+                scopedApplyTarget = scope,
+                onDismissGuardStateChange = { canDismiss, isWorking ->
+                    eepCanDismiss = canDismiss
+                    eepWorking = isWorking
+                },
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
     }
 }
 
