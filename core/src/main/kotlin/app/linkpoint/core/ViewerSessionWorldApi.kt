@@ -837,6 +837,7 @@ interface ViewerSessionWorldApi {
     fun clearPointAtTarget(force: Boolean = false): Boolean
     fun updateDrawDistance(meters: Float)
     fun setFlying(enabled: Boolean)
+    fun setAlwaysFlyAfterTeleport(enabled: Boolean)
     fun setMouselook(active: Boolean)
     fun haltMovement()
     fun setMovement(
