@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -1054,16 +1055,7 @@ fun WorldMinimapOverlay(
                     onToggleRotate = onToggleRotate,
                 )
 
-                if (showHintLine) {
-                    Text(
-                        text = stringResource(ViewerResourceBridge.stringResByName("world_world_minimap_tap_walk_hold_tp")),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = cs.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.align(Alignment.CenterHorizontally),
-                    )
-                }
+                WorldMinimapHintLine(showHintLine = showHintLine)
             }
 
             val activeSelectedPipId = selectedPipId
@@ -1098,6 +1090,19 @@ fun WorldMinimapOverlay(
             }
         }
     }
+}
+
+@Composable
+private fun ColumnScope.WorldMinimapHintLine(showHintLine: Boolean) {
+    if (!showHintLine) return
+    Text(
+        text = stringResource(ViewerResourceBridge.stringResByName("world_world_minimap_tap_walk_hold_tp")),
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.align(Alignment.CenterHorizontally),
+    )
 }
 
 @Composable
