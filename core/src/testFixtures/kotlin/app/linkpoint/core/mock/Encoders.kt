@@ -414,6 +414,8 @@ class ObjectSpec(
     val particles: ByteArray? = null,
     val sound: app.linkpoint.core.scene.ObjectSound? = null,
     val textureAnim: ByteArray? = null,
+    /** Foliage species byte encoded in ObjectUpdate Data for TREE/NEW_TREE/GRASS. */
+    val treeSpecies: Int? = null,
 )
 
 object ObjectPackets {
@@ -484,7 +486,8 @@ object ObjectPackets {
         w.u8(o.params.pathCurve).u8(o.params.profileCurve).u16(q[0]).u16(q[1]).u8(q[2]).u8(q[3])
         for (i in 4..12) w.u8(q[i] and 0xFF) // shear x/y, twist, twist begin, radius offset, taper x/y, revolutions, skew
         w.u16(q[13]).u16(q[14]).u16(q[15])
-        w.bin2(o.textureEntry ?: ByteArray(0)).bin1(o.textureAnim ?: ByteArray(0)).bin2(ByteArray(0)).bin2(ByteArray(0))
+        val dataBytes = o.treeSpecies?.let { byteArrayOf((it and 0xFF).toByte()) } ?: ByteArray(0)
+        w.bin2(o.textureEntry ?: ByteArray(0)).bin1(o.textureAnim ?: ByteArray(0)).bin2(ByteArray(0)).bin2(dataBytes)
         val textRgba = byteArrayOf(
             ((o.textColorArgb ushr 16) and 0xFF).toByte(),
             ((o.textColorArgb ushr 8) and 0xFF).toByte(),

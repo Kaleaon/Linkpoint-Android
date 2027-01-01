@@ -530,6 +530,7 @@
     <string name="social_chat_auto_replace_banner_summary">Espanso «%1$s» → «%2$s»</string>
     <string name="social_chat_auto_replace_undo">Annulla</string>
     <string name="social_chat_block_resident">Blocca residente</string>
+    <string name="social_chat_clip_evidence">Salva nell\'archivio prove</string>
     <string name="social_chat_copy_message">Copia messaggio</string>
     <string name="social_chat_emoji_category_animals">Animali</string>
     <string name="social_chat_emoji_category_gestures">Gesti</string>

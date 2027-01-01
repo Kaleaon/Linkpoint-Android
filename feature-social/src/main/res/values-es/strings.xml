@@ -530,6 +530,7 @@
     <string name="social_chat_auto_replace_banner_summary">Expandido «%1$s» → «%2$s»</string>
     <string name="social_chat_auto_replace_undo">Deshacer</string>
     <string name="social_chat_block_resident">Residente del bloque</string>
+    <string name="social_chat_clip_evidence">Guardar en archivo de pruebas</string>
     <string name="social_chat_copy_message">Mensaje</string>
     <string name="social_chat_emoji_category_animals">Animales</string>
     <string name="social_chat_emoji_category_gestures">Gestos</string>

@@ -2017,6 +2017,8 @@
     <string name="world_phototools_passthrough_unavailable_backend">相机透视需要支持半透明合成的硬件 Filament 渲染。</string>
     <string name="world_phototools_passthrough_unavailable_no_camera">此设备没有可用于相机透视的摄像头。</string>
     <string name="world_phototools_passthrough_unavailable_permission">使用相机透视需要相机权限。</string>
+    <string name="world_phototools_pause_clouds_summary">构图拍摄时冻结云层飘动</string>
+    <string name="world_phototools_pause_clouds_title">暂停云层</string>
     <string name="world_phototools_precipitation_intensity">降水强度</string>
     <string name="world_phototools_quality_aa_label">反联络</string>
     <string name="world_phototools_quality_battery_saver_note">省电模式开启时，SSAO、TAA 和 SSR 将暂停。</string>
@@ -2041,6 +2043,7 @@
     <string name="world_phototools_section_camera_lens">相机镜头与机位</string>
     <string name="world_phototools_section_capture_export">拍摄与导出</string>
     <string name="world_phototools_section_eep_sky">EEP 天空与光照</string>
+    <string name="world_phototools_section_water_preset">水面预设</string>
     <string name="world_phototools_shadows">阴影</string>
     <string name="world_phototools_sky_aurora">天空奥罗拉</string>
     <string name="world_phototools_sky_env_locked_rlva">Sky &amp; 环境编辑由 RLVa 锁定 (@ setenv=n)</string>
@@ -2089,6 +2092,13 @@
     <string name="world_phototools_vignette_roundness">圆度</string>
     <string name="world_phototools_vignette_summary">零额外渲染通道的摄影边缘压暗</string>
     <string name="world_phototools_vignette_title">镜头暗角</string>
+    <string name="world_phototools_water_next_cd">下一个水面预设</string>
+    <string name="world_phototools_water_preset_clear_tropical">清澈热带</string>
+    <string name="world_phototools_water_preset_deep_ocean">深海</string>
+    <string name="world_phototools_water_preset_default">默认</string>
+    <string name="world_phototools_water_preset_glass_calm">镜面平静</string>
+    <string name="world_phototools_water_preset_murky">浑浊</string>
+    <string name="world_phototools_water_prev_cd">上一个水面预设</string>
     <string name="world_phototools_white_balance">白平衡</string>
     <string name="world_phototools_wind_strength">风力</string>
     <string name="world_physics_range_label">物理范围</string>

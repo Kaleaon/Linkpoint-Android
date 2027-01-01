@@ -29,6 +29,7 @@ import app.linkpoint.viewer.security.LoginCredentialPolicy
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
 
@@ -95,6 +96,7 @@ fun LoginScreen(host: ViewerHost) {
     val passwordFocusRequester = remember { FocusRequester() }
     val mfaFocusRequester = remember { FocusRequester() }
     val customStartFocusRequester = remember { FocusRequester() }
+    val createAccountFocusRequester = remember { FocusRequester() }
     var hasSavedPasswordForAccount by remember { mutableStateOf(prefs.hasSavedPassword(gridKey, name)) }
     var password by remember {
         if (initialDraft != null) {
@@ -171,6 +173,7 @@ fun LoginScreen(host: ViewerHost) {
     var startMenu by remember { mutableStateOf(false) }
     var showAppearance by rememberSaveable { mutableStateOf(false) }
     var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
+    var showJoinAccountSheet by rememberSaveable { mutableStateOf(false) }
     var startupOverlay by rememberSaveable { mutableStateOf(StartupOverlay.NONE) }
     var openedDiagnosticsDirectly by rememberSaveable { mutableStateOf(false) }
     var openedFromDeveloperSettings by rememberSaveable { mutableStateOf(false) }
@@ -186,6 +189,7 @@ fun LoginScreen(host: ViewerHost) {
             pendingRemoveAccount = null
             pendingDeleteGrid = null
             editingCustomGrid = null
+            showJoinAccountSheet = false
         }
     }
     val requestSavedCredentialManagerLogin: (Boolean) -> Unit = { isAutoPrompt ->
@@ -441,6 +445,7 @@ fun LoginScreen(host: ViewerHost) {
         passwordFocusRequester = passwordFocusRequester,
         mfaFocusRequester = mfaFocusRequester,
         customStartFocusRequester = customStartFocusRequester,
+        createAccountFocusRequester = createAccountFocusRequester,
         hasOfflineData = hasOfflineData,
         gridHealthByKey = gridHealthByKey,
         gridHealthRefreshing = gridHealthRefreshing,
@@ -616,6 +621,11 @@ fun LoginScreen(host: ViewerHost) {
                 val _ = host.probeAllSavedOnlineGrids(forceRefresh = true)
             }
         },
+        onRequestCreateAccount = {
+            if (!working && LoginRecoveryUiLogic.shouldShowCreateAccount(grid)) {
+                showJoinAccountSheet = true
+            }
+        },
     )
     val loginFormCard: @Composable (Modifier) -> Unit = { containerMod ->
         Column(containerMod) {
@@ -784,6 +794,24 @@ fun LoginScreen(host: ViewerHost) {
             }
         },
         onDismissDeleteCustomGrid = { pendingDeleteGrid = null },
+        showJoinAccountSheet = showJoinAccountSheet,
+        joinAccountGrid = grid,
+        joinAccountRegisterUrl = remember(grid) { LoginRecoveryUiLogic.registerUrl(grid) },
+        onDismissJoinAccountSheet = {
+            showJoinAccountSheet = false
+            val _ = createAccountFocusRequester.requestFocusSafely()
+        },
+        onJoinAccountComplete = { joinedUsername, joinedPassword ->
+            name = joinedUsername
+            password = joinedPassword
+            passwordEditedManually = true
+            credentialManagerFilledAccountKey = null
+            unlockedAccountKey = null
+            saveProfileFeedbackMessage = null
+            resetBiometricFeedback(BiometricUnlockResetEvent.MANUAL_PASSWORD_EDIT)
+            host.clearLoginPrompt()
+            showJoinAccountSheet = false
+        },
     )
 }
 

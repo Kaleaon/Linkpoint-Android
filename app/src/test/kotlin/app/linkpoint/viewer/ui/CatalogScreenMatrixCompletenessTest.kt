@@ -219,7 +219,7 @@ class CatalogScreenMatrixCompletenessTest {
 
     private fun resolveRepoRoot(): File = UiSourceRootManifest.resolveRepoRoot()
 
-    private fun resolveUiSourceDirectories(repoRoot: File = resolveRepoRoot()): List<File> = UiSourceRootManifest.resolveUiDirs(repoRoot)
+    private fun resolveUiSourceDirectories(repoRoot: File = resolveRepoRoot()): List<File> = UiSourceRootManifest.resolveViewerUiDirs(repoRoot)
 
     private fun collectUiScreenFileNames(uiDirs: List<File>): Set<String> = uiDirs.flatMap { uiDir ->
         uiDir.walkTopDown()
@@ -741,10 +741,12 @@ class CatalogScreenMatrixCompletenessTest {
             "PlanetScreenAccessibility.kt",
             "SettingsScreenPanels.kt",
             "SettingsScreenState.kt",
+            "TimelapseDimScreenOverlay.kt",
             "WorldScreenActiveContent.kt",
             "WorldScreenHudClusterLayout.kt",
             "WorldScreenSnapshot.kt",
             "WorldScreenStateHost.kt",
+            "WorldScreenStateSavers.kt",
             "WorldScreenStateSyncEffects.kt",
             "components/ThemedScreenHeader.kt",
         )

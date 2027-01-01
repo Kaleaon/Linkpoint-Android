@@ -218,7 +218,7 @@ fun ThemedDockedSheetSurface(
             )
             CompositionLocalProvider(
                 LocalTonalContainerTier provides sheetTonalTier,
-                LocalAeroGlossHost provides isAeroGlossHost,
+                LocalAeroGlossHost provides (isAeroGlossHost && glassEnabled),
             ) {
                 FrostedBackdropScope(
                     active = isFrostedHost,

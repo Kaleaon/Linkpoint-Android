@@ -488,6 +488,7 @@
     <string name="social_chat_auto_replace_banner_summary">已将“%1$s”展开为“%2$s”</string>
     <string name="social_chat_auto_replace_undo">撤销</string>
     <string name="social_chat_block_resident">区块居民</string>
+    <string name="social_chat_clip_evidence">剪辑到证据保险箱</string>
     <string name="social_chat_copy_message">复制信件</string>
     <string name="social_chat_emoji_category_animals">动物</string>
     <string name="social_chat_emoji_category_gestures">手势</string>
