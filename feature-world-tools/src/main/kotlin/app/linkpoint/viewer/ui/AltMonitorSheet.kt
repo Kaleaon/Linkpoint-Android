@@ -297,6 +297,7 @@ fun AltMonitorSheetContent(
                     } else {
                         ThemedSurface(
                             onClick = { onSelectAlt(alt.accountScope) },
+                            selected = isSelected,
                             containerColor = if (isSelected) {
                                 cs.themedSubtleContainerTint(ContainerTone.PRIMARY)
                             } else {

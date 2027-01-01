@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,10 +7,8 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -61,6 +57,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedPopup
@@ -72,7 +69,6 @@ import app.linkpoint.viewer.ui.components.accessibleOverlayPane
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFloaterGeometryPopoverBorder
-import app.linkpoint.viewer.ui.components.themedAudioSelectable
 
 internal val SPLIT_COCKPIT_EXPAND_CHIP_MIN_SIZE: Dp = 48.dp
 internal val SPLIT_COCKPIT_EXPAND_HUD_GAP: Dp = 4.dp
@@ -451,7 +447,6 @@ fun AdaptiveSplitCockpitPane(
                                 .accessibleOverlayPane(toolsCd)
                                 .testTag("split_cockpit_tools_menu"),
                         ) {
-                            val menuCs = MaterialTheme.colorScheme
                             Column(
                                 modifier = Modifier
                                     .width(IntrinsicSize.Max)
@@ -466,69 +461,44 @@ fun AdaptiveSplitCockpitPane(
                                     } else {
                                         rawPaneLabel
                                     }
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .height(IntrinsicSize.Min)
-                                            .background(
-                                                if (isSelected) {
-                                                    menuCs.themedSurfaceTint(menuCs.primary, alpha = 0.12f)
-                                                } else {
-                                                    Color.Transparent
-                                                },
-                                            )
-                                            .themedAudioSelectable(
-                                                drawBorder = false,
-                                                selected = isSelected,
-                                                role = Role.Tab,
-                                                sound = UiInteractionSound.TAB_SWITCH,
-                                                onClick = {
-                                                    toolsMenuExpanded = false
-                                                    onSelect(pane)
-                                                },
-                                            )
-                                            .testTag("split_pane_tab_${pane.name.lowercase()}"),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .width(3.dp)
-                                                .fillMaxHeight()
-                                                .background(if (isSelected) menuCs.primary else Color.Transparent),
-                                        )
-                                        Row(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                        ) {
-                                            Icon(
-                                                imageVector = pane.icon,
-                                                contentDescription = null,
-                                                tint = if (isSelected) menuCs.primary else menuCs.onSurfaceVariant,
-                                                modifier = Modifier.size(20.dp),
-                                            )
+                                    ThemedDropdownMenuItem(
+                                        text = {
                                             Text(
                                                 text = displayPaneLabel,
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                                color = if (isSelected) menuCs.primary else menuCs.onSurface,
-                                                modifier = Modifier.weight(1f),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
-                                            if (isSelected) {
+                                        },
+                                        onClick = {
+                                            toolsMenuExpanded = false
+                                            onSelect(pane)
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = pane.icon,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        },
+                                        trailingIcon = if (isSelected) {
+                                            {
                                                 Icon(
                                                     imageVector = LinkpointIcons.Status.Confirm,
                                                     contentDescription = null,
-                                                    tint = menuCs.primary,
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             }
-                                        }
-                                    }
+                                        } else {
+                                            null
+                                        },
+                                        selected = isSelected,
+                                        sound = UiInteractionSound.TAB_SWITCH,
+                                        modifier = Modifier
+                                            .semantics { role = Role.Tab }
+                                            .testTag("split_pane_tab_${pane.name.lowercase()}"),
+                                    )
                                 }
                             }
                         }

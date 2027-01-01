@@ -196,6 +196,8 @@ fun ThemedChip(
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
     leadingContent: (@Composable () -> Unit)? = null,
     onClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
     // Critical-action chips in narrow panes opt into 2 so the label
     // wraps instead of ellipsizing at large font scales.
     labelMaxLines: Int = 1,
@@ -264,5 +266,7 @@ fun ThemedChip(
         trailingContent = trailingContent,
         active = active,
         onClickLabel = onClickLabel,
+        onLongClick = onLongClick,
+        onLongClickLabel = onLongClickLabel,
     )
 }

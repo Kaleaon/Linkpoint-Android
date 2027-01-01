@@ -471,6 +471,7 @@ fun ThemedClickableSurface(
     allowNeutralCardFillNormalization: Boolean = true,
     allowTacticalFrame: Boolean = true,
     showTacticalChevronNotches: Boolean = false,
+    selected: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
@@ -679,7 +680,7 @@ fun ThemedClickableSurface(
                         drawRim = resolvedSurfaceColors.border == null,
                         cornerRadii = cornerGeometry.asymmetricCornerRadii,
                         doubleBevel = look.retroControlBevel.doubleBevel,
-                        bevelRaised = !isPressed,
+                        bevelRaised = !selected && !isPressed,
                         enabled = enabled,
                         minChromeContrast = look.chromeFloor,
                     )
