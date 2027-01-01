@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
@@ -10,6 +12,8 @@ import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -17,6 +21,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CheckboxControlStyle
@@ -556,23 +561,12 @@ private fun SkinCheckboxIndicatorContent(
             }
         }
 
-        CheckboxControlStyle.M3_EXPRESSIVE_BOX -> {
-            val boxShape = resolved.checkboxShape
-            Box(
-                modifier = modifier
-                    .alpha(disabledAlpha)
-                    .size(22.dp)
-                    .clip(boxShape)
-                    .background(if (checked) resolved.controlTrackOn else Color.Transparent)
-                    .border(resolveSkinControlBorderWidth(resolved, 2.dp), if (checked) resolved.controlTrackOn else resolved.controlBorder, boxShape)
-                    .testTag("skin_checkbox_m3_expressive"),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (checked) {
-                    Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(15.dp))
-                }
-            }
-        }
+        CheckboxControlStyle.M3_EXPRESSIVE_BOX -> M3ExpressiveCheckboxIndicator(
+            checked = checked,
+            disabledAlpha = disabledAlpha,
+            resolved = resolved,
+            modifier = modifier,
+        )
 
         CheckboxControlStyle.DOCK_ROUNDED -> {
             val boxShape = resolved.checkboxShape
@@ -590,6 +584,67 @@ private fun SkinCheckboxIndicatorContent(
                     Icon(LinkpointIcons.Status.Confirm, contentDescription = null, tint = resolved.controlThumbOn, modifier = Modifier.size(14.dp))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun M3ExpressiveCheckboxIndicator(
+    checked: Boolean,
+    disabledAlpha: Float,
+    resolved: ResolvedLook,
+    modifier: Modifier,
+) {
+    val boxShape = resolved.checkboxShape
+    val motion = rememberEffectiveLinkpointMotion()
+    val toggleColorSpec = remember(motion) { motion.toggleSlideSpec<Color>() }
+    val pressFloatSpec = remember(motion) { motion.pressSpec<Float>() }
+    val targetFill = if (checked) resolved.controlTrackOn else Color.Transparent
+    val animatedFill by animateColorAsState(
+        targetValue = targetFill,
+        animationSpec = toggleColorSpec,
+        label = "skin_checkbox_m3_expressive_fill",
+    )
+    val fill = if (motion.isMotionCollapsed) targetFill else animatedFill
+    val targetBorder = if (checked) resolved.controlTrackOn else resolved.controlBorder
+    val animatedBorder by animateColorAsState(
+        targetValue = targetBorder,
+        animationSpec = toggleColorSpec,
+        label = "skin_checkbox_m3_expressive_border",
+    )
+    val border = if (motion.isMotionCollapsed) targetBorder else animatedBorder
+    val targetCheckScale = if (checked) 1f else 0f
+    val animatedCheckScale by animateFloatAsState(
+        targetValue = targetCheckScale,
+        animationSpec = pressFloatSpec,
+        label = "skin_checkbox_m3_expressive_check_scale",
+    )
+    val checkScale = if (motion.isMotionCollapsed) targetCheckScale else animatedCheckScale
+    Box(
+        modifier = modifier
+            .alpha(disabledAlpha)
+            .size(22.dp)
+            .clip(boxShape)
+            .background(fill)
+            .border(resolveSkinControlBorderWidth(resolved, 2.dp), border, boxShape)
+            .testTag("skin_checkbox_m3_expressive"),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (checkScale > 0.01f) {
+            Icon(
+                LinkpointIcons.Status.Confirm,
+                contentDescription = null,
+                tint = resolved.controlThumbOn,
+                modifier = Modifier
+                    .size(15.dp)
+                    .graphicsLayer {
+                        val clampedScale = checkScale.coerceAtLeast(0f)
+                        scaleX = clampedScale
+                        scaleY = clampedScale
+                        alpha = checkScale.coerceIn(0f, 1f)
+                    }
+                    .testTag("skin_checkbox_m3_expressive_check"),
+            )
         }
     }
 }

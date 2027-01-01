@@ -121,6 +121,7 @@ class StargateTokenContractParityTest {
             "SoundRadarReticleStyle" to SoundRadarReticleStyle.entries.map { it.name }.toSet(),
             "RadarCrosshairStyle" to RadarCrosshairStyle.entries.map { it.name }.toSet(),
             "RadarRingStyle" to RadarRingStyle.entries.map { it.name }.toSet(),
+            "ScreenHeaderDividerStyle" to ScreenHeaderDividerStyle.entries.map { it.name }.toSet(),
         )
 
         assertEquals(expectedByGroup.keys, parsed.keys)
@@ -144,12 +145,24 @@ class StargateTokenContractParityTest {
             Palettes.byKey("stargate_sg1"),
             Palettes.byKey("stargate_destiny"),
         )
+        data class ExpectedPaletteChrome(
+            val headerStyle: DesktopHeaderStyle,
+            val cornerStyle: DesktopCornerStyle,
+            val panelRadius: Int,
+            val controlRadius: Int,
+        )
+        val expectedByKey = mapOf(
+            "stargate_atlantis" to ExpectedPaletteChrome(DesktopHeaderStyle.GLASS, DesktopCornerStyle.ROUNDED, 16, 14),
+            "stargate_sg1" to ExpectedPaletteChrome(DesktopHeaderStyle.GEOMETRIC_STEPPED, DesktopCornerStyle.SHARP, 6, 4),
+            "stargate_destiny" to ExpectedPaletteChrome(DesktopHeaderStyle.GEOMETRIC_STEPPED, DesktopCornerStyle.SHARP, 6, 4),
+        )
         for (palette in stargatePalettes) {
+            val expected = expectedByKey.getValue(palette.key)
             val paletteWindowChrome = requireNotNull(palette.desktopAdaptation).windowChrome
-            assertEquals("${palette.key} windowChrome.headerStyle", DesktopHeaderStyle.STANDARD, paletteWindowChrome.headerStyle)
-            assertEquals("${palette.key} windowChrome.cornerStyle", DesktopCornerStyle.SHARP, paletteWindowChrome.cornerStyle)
-            assertEquals("${palette.key} windowChrome.panelRadius", 6.dp, paletteWindowChrome.panelRadius)
-            assertEquals("${palette.key} windowChrome.controlRadius", 4.dp, paletteWindowChrome.controlRadius)
+            assertEquals("${palette.key} windowChrome.headerStyle", expected.headerStyle, paletteWindowChrome.headerStyle)
+            assertEquals("${palette.key} windowChrome.cornerStyle", expected.cornerStyle, paletteWindowChrome.cornerStyle)
+            assertEquals("${palette.key} windowChrome.panelRadius", expected.panelRadius.dp, paletteWindowChrome.panelRadius)
+            assertEquals("${palette.key} windowChrome.controlRadius", expected.controlRadius.dp, paletteWindowChrome.controlRadius)
 
             val scheme = buildLinkpointColorScheme(palette, LayoutPacks.STARGATE)
             val glassDesktopAdaptation = LayoutPacks.STARGATE.desktopAdaptation.copy(
