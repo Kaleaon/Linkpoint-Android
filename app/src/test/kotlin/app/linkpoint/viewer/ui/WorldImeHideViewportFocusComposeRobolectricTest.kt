@@ -558,4 +558,190 @@ class WorldImeHideViewportFocusComposeRobolectricTest {
             ),
         )
     }
+
+    @Test
+    fun floatingKeyboardWindowInsetsDrivesLifecycleEffectsAndHonorsGuardedSurfaceFocus() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val renderer = FakeWorldRenderEngine()
+        val testInputModeManager = TestInputModeManager(InputMode.Touch)
+        lateinit var worldState: WorldScreenState
+        lateinit var recordingFocusManager: RecordingFocusManager
+        var hostView: View? = null
+
+        composeRule.setContent {
+            val baseFocusManager = LocalFocusManager.current
+            recordingFocusManager = remember(baseFocusManager) { RecordingFocusManager(baseFocusManager) }
+            val density = LocalDensity.current
+            hostView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("obsidian"),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                worldState = rememberTestWorldScreenState(
+                    app = app,
+                    renderer = renderer,
+                    focusManager = recordingFocusManager,
+                    inputModeManager = testInputModeManager,
+                )
+                val imeBottomPx = WindowInsets.ime.getBottom(density)
+                worldState.imeVisible = rememberImeVisible()
+                worldState.imeBottomInsetDp = with(density) { imeBottomPx.toDp() }
+                worldState.WorldEngineLifecycleEffects()
+                var text by remember { mutableStateOf("") }
+                Column {
+                    ThemedTextField(
+                        value = text,
+                        onValueChange = { text = it },
+                        singleLine = true,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("floating_guarded_surface_input"),
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = checkNotNull(hostView) { "Expected host view to be attached" }
+        composeRule.runOnIdle {
+            worldState.currentSplitCockpitDocked = true
+            worldState.surfaceHasViewFocus = false
+            recordingFocusManager.clearFocusCalls.clear()
+        }
+        composeRule.waitForIdle()
+
+        val input = composeRule.onNodeWithTag("floating_guarded_surface_input")
+        val _ = input.requestFocus()
+        composeRule.waitForIdle()
+        val _ = input.assertIsFocused()
+
+        // Floating keyboard opens: Insets.NONE with visible = true
+        composeRule.runOnUiThread {
+            val floatingImeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, floatingImeInsets)
+        }
+        composeRule.waitForIdle()
+
+        assertTrue("Floating keyboard must drive worldState.imeVisible == true", worldState.imeVisible)
+        assertTrue("WorldEngineLifecycleEffects must update wasImeVisible == true", worldState.wasImeVisible)
+        assertEquals(0.dp, worldState.imeBottomInsetDp)
+        val _ = input.assertIsFocused()
+
+        // Floating keyboard hides: Insets.NONE with visible = false
+        composeRule.runOnUiThread {
+            val hiddenImeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .setVisible(WindowInsetsCompat.Type.ime(), false)
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, hiddenImeInsets)
+        }
+        composeRule.waitForIdle()
+
+        assertFalse(worldState.imeVisible)
+        assertFalse("wasImeVisible must update to false after guarded floating IME hide", worldState.wasImeVisible)
+        assertEquals(0.dp, worldState.imeBottomInsetDp)
+        assertTrue(
+            "focusManager.clearFocus must not run when guarded surface hides floating IME",
+            recordingFocusManager.clearFocusCalls.isEmpty(),
+        )
+        assertFalse(
+            "surfaceHasViewFocus must remain false when guarded surface hides floating IME",
+            worldState.surfaceHasViewFocus,
+        )
+        val _ = input.assertIsFocused()
+    }
+
+    @Test
+    fun floatingKeyboardWindowInsetsDrivesLifecycleEffectsAndRestoresViewportFocusForWorldChatBar() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val renderer = FakeWorldRenderEngine()
+        val testInputModeManager = TestInputModeManager(InputMode.Touch)
+        lateinit var worldState: WorldScreenState
+        lateinit var recordingFocusManager: RecordingFocusManager
+        var hostView: View? = null
+
+        composeRule.setContent {
+            val baseFocusManager = LocalFocusManager.current
+            recordingFocusManager = remember(baseFocusManager) { RecordingFocusManager(baseFocusManager) }
+            val density = LocalDensity.current
+            val chatFocusRequester = remember { FocusRequester() }
+            hostView = LocalView.current
+            LinkpointTheme(
+                palette = Palettes.byKey("obsidian"),
+                layout = LayoutPacks.DEFAULT,
+            ) {
+                worldState = rememberTestWorldScreenState(
+                    app = app,
+                    renderer = renderer,
+                    focusManager = recordingFocusManager,
+                    inputModeManager = testInputModeManager,
+                )
+                val imeBottomPx = WindowInsets.ime.getBottom(density)
+                worldState.imeVisible = rememberImeVisible()
+                worldState.imeBottomInsetDp = with(density) { imeBottomPx.toDp() }
+                worldState.WorldEngineLifecycleEffects()
+                WorldChatBar(
+                    host = app.host,
+                    focusRequester = chatFocusRequester,
+                    onOpenFullChat = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val view = checkNotNull(hostView) { "Expected host view to be attached" }
+        composeRule.runOnIdle {
+            worldState.surfaceHasViewFocus = false
+            recordingFocusManager.clearFocusCalls.clear()
+        }
+        composeRule.waitForIdle()
+
+        val chatInput = composeRule.onNodeWithTag("world_chat_input")
+        val _ = chatInput.performSemanticsAction(SemanticsActions.RequestFocus)
+        composeRule.waitForIdle()
+        val _ = chatInput.assertIsFocused()
+
+        // Floating keyboard opens: Insets.NONE with visible = true
+        composeRule.runOnUiThread {
+            val floatingImeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .setVisible(WindowInsetsCompat.Type.ime(), true)
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, floatingImeInsets)
+        }
+        composeRule.waitForIdle()
+
+        assertTrue(worldState.imeVisible)
+        assertTrue(worldState.wasImeVisible)
+        assertEquals(0.dp, worldState.imeBottomInsetDp)
+        assertFalse(worldState.viewportHoldsFocus)
+        val _ = chatInput.assertIsFocused()
+
+        // Floating keyboard hides in unguarded touch mode: Insets.NONE with visible = false
+        composeRule.runOnUiThread {
+            val hiddenImeInsets = WindowInsetsCompat.Builder()
+                .setInsets(WindowInsetsCompat.Type.ime(), Insets.NONE)
+                .setVisible(WindowInsetsCompat.Type.ime(), false)
+                .build()
+            val _ = ViewCompat.dispatchApplyWindowInsets(view, hiddenImeInsets)
+        }
+        composeRule.waitForIdle()
+
+        assertFalse(worldState.imeVisible)
+        assertFalse(worldState.wasImeVisible)
+        assertEquals(0.dp, worldState.imeBottomInsetDp)
+        assertEquals(
+            "focusManager.clearFocus(force = true) must run when touch-mode WorldChatBar floating IME hides",
+            listOf(true),
+            recordingFocusManager.clearFocusCalls,
+        )
+        assertTrue(
+            "surfaceHasViewFocus must be restored to true when touch-mode WorldChatBar floating IME hides",
+            worldState.surfaceHasViewFocus,
+        )
+        val _ = chatInput.assertIsNotFocused()
+    }
 }

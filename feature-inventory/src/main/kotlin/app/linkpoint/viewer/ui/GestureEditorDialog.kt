@@ -442,7 +442,7 @@ fun GestureEditorDialog(
         )
     }
 
-    ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
+    ScopedSoundPreviewEffect(previewController = host.inventorySoundPreviewContract)
 
     GestureEditorDialogContent(
         mode = mode,
@@ -470,8 +470,8 @@ fun GestureEditorDialog(
                     loaded = true,
                 ),
                 localOnly = true,
-                onLocalSound = { soundId -> val _ = host.inventorySoundPreview.play(soundId) },
-                onStopLocalPreview = { host.inventorySoundPreview.stop() },
+                onLocalSound = { soundId -> val _ = host.inventorySoundPreviewContract.play(soundId) },
+                onStopLocalPreview = { host.inventorySoundPreviewContract.stop() },
             )
         },
         onPreviewGesture = { draftAsset, displayName, localOnly, onLocalChat ->
@@ -490,11 +490,11 @@ fun GestureEditorDialog(
                 ),
                 localOnly = localOnly,
                 onLocalChat = onLocalChat,
-                onLocalSound = { soundId -> val _ = host.inventorySoundPreview.play(soundId) },
-                onStopLocalPreview = { host.inventorySoundPreview.stop() },
+                onLocalSound = { soundId -> val _ = host.inventorySoundPreviewContract.play(soundId) },
+                onStopLocalPreview = { host.inventorySoundPreviewContract.stop() },
             )
         },
-        onStopPreview = { host.inventorySoundPreview.stop() },
+        onStopPreview = { host.inventorySoundPreviewContract.stop() },
         onSave = { name, description, asset, active ->
             when (mode) {
                 is GestureEditMode.Create -> {

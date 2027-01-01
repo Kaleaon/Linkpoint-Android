@@ -371,7 +371,7 @@ fun OutfitCameraColorMatcherHost(
     onColorSelected: (Int) -> Unit,
     onDismiss: () -> Unit,
     hasCameraHardwareOverride: Boolean? = null,
-    cameraSessionBinder: CameraColorSessionBinder? = null,
+    cameraSessionBinder: Any? = null,
 ) {
     val ctx = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
@@ -442,16 +442,14 @@ fun OutfitCameraColorMatcherHost(
         return
     }
 
-    CameraColorEyedropperDialog(
+    FeatureInventoryHostBridge.modals.CameraColorEyedropperDialog(
         hasCameraHardware = hasCamera,
         cameraPermissionGranted = cameraPermissionGranted,
         cameraPermissionDenied = cameraPermissionDenied,
         onRequestCameraPermission = {
             cameraPermissionRequester.request()
         },
-        onColorSelected = { sampled ->
-            onColorSelected(sampled.toArgbInt())
-        },
+        onColorSelected = onColorSelected,
         onDismiss = onDismiss,
         onFallbackToManualPicker = {
             showManualPicker = true
