@@ -167,6 +167,7 @@ private fun WorldRendererSceneSyncDelegate.syncObjectsBody(
                     selfLocalId = ownLocalId,
                     ownAvatarId = me,
                 ),
+                worldDrawDistanceMeters = drawDist,
             )
         }
         val keep = HashSet<Long>()

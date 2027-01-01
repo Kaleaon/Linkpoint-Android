@@ -4,8 +4,5 @@
   "legacy_literal_content_padding_allowlist": {},
   "legacy_literal_spacer_allowlist": {},
   "draw_round_rect_non_chamfer_allowlist": {},
-  "legacy_ad_hoc_max_width_breakpoint_allowlist": {},
-  "legacy_fixed_height_container_allowlist": {},
-  "legacy_ungated_multi_button_row_allowlist": {},
   "inline_spacing_override_allowlist": {}
 }

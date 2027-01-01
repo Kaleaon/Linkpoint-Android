@@ -101,7 +101,7 @@ fun TimelapseDimScreenOverlay(
             paneTestTag = "timelapse_dim_screen_hinge_pane",
             modifier = Modifier
                 .fillMaxSize()
-                .padding(shellOverlayInsets),
+                .worldHudOverlayInsetPadding(shellOverlayInsets),
         ) {
             ThemedSurface(
                 role = ThemedSurfaceRole.CARD,
