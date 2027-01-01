@@ -73,7 +73,9 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import org.junit.After
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -98,6 +100,19 @@ class TabletStudioSheetReadingMeasureComposeRobolectricTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private var previousAnimatorDurationScale: Float? = null
+
+    @Before
+    fun enableOsReducedMotionForIdle() {
+        previousAnimatorDurationScale = ReducedMotionTestHarness.enableOsReducedMotion()
+    }
+
+    @After
+    fun restoreAnimatorDurationScale() {
+        ReducedMotionTestHarness.restoreOsReducedMotion(previousAnimatorDurationScale)
+        previousAnimatorDurationScale = null
+    }
 
     private val pressPack by lazy { LayoutPacks.byKey("press") }
 
