@@ -65,7 +65,6 @@ class RenderBackendCapabilitiesTest {
         assertTrue(cap.projectorsEnabled)
         assertTrue(cap.dynamicResolutionEnabled)
         assertTrue(cap.dynamicSkyIblEnabled)
-        assertTrue(cap.auroraWeatherEnabled)
         assertTrue(cap.cinematicLookEnabled)
 
         assertNull(cap.sunMoonBadge)
@@ -74,7 +73,6 @@ class RenderBackendCapabilitiesTest {
         assertNull(cap.dynamicResolutionUnsupportedSummary)
         assertNull(cap.dynamicSkyIblBadge)
         assertNull(cap.dynamicSkyIblUnsupportedSummary)
-        assertNull(cap.auroraWeatherBadge)
         assertNull(cap.cinematicLookBadge)
         assertNull(cap.phototoolsGlesNotice)
         assertNull(cap.statusLine)
@@ -98,14 +96,12 @@ class RenderBackendCapabilitiesTest {
         assertTrue(cap.projectorsEnabled)
         assertTrue(cap.dynamicResolutionEnabled)
         assertTrue(cap.dynamicSkyIblEnabled)
-        assertTrue(cap.auroraWeatherEnabled)
         assertTrue(cap.cinematicLookEnabled)
 
         assertNull(cap.sunMoonBadge)
         assertNull(cap.projectorsBadge)
         assertNull(cap.dynamicResolutionBadge)
         assertNull(cap.dynamicSkyIblBadge)
-        assertNull(cap.auroraWeatherBadge)
         assertNull(cap.cinematicLookBadge)
         assertNull(cap.dynamicResolutionUnsupportedSummary)
         assertNull(cap.dynamicSkyIblUnsupportedSummary)
@@ -133,7 +129,6 @@ class RenderBackendCapabilitiesTest {
         assertFalse(cap.projectorsEnabled)
         assertFalse(cap.dynamicResolutionEnabled)
         assertFalse(cap.dynamicSkyIblEnabled)
-        assertTrue(cap.auroraWeatherEnabled)
         assertFalse(cap.cinematicLookEnabled)
         assertEquals("ES 3.0+", cap.sunMoonBadge)
         assertEquals("ES 3.0+", cap.projectorsBadge)
@@ -141,7 +136,6 @@ class RenderBackendCapabilitiesTest {
         assertNotNull(cap.dynamicResolutionUnsupportedSummary)
         assertEquals("ES 3.0+", cap.dynamicSkyIblBadge)
         assertNotNull(cap.dynamicSkyIblUnsupportedSummary)
-        assertNull(cap.auroraWeatherBadge)
         assertEquals("ES 3.0+", cap.cinematicLookBadge)
         assertEquals(
             "OpenGL ES 2.0 active · Dynamic resolution, spot projectors, Sky IBL, FXAA, and post-FX require ES 3.0+; TAA requires Filament PBR",
