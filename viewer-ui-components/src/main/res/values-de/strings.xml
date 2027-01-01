@@ -2553,6 +2553,10 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Geräteklasse, Wärmeschutz oder Energiesparmodus deaktivieren derzeit sekundäre PBR-Maps auf Avataren.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Dynamische Auflösungsskalierung erfordert OpenGL ES 3.0+ (auf OpenGL ES 2.0 nicht verfügbar)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamische bildbasierte Himmelsbeleuchtung (IBL) erfordert OpenGL ES 3.0+ (auf OpenGL ES 2.0 nicht verfügbar)</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_filament">Geriggte Avatare &amp; Animesh werden per GPU über Filaments Prim-Kernmaterialien berechnet</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_gles">Geriggte Avatare &amp; Animesh werden per GPU über OpenGL-ES-3.0+-Vertex-Shader berechnet</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">Auf diesem Grafiktreiber oder Software-Renderer nicht verfügbar — CPU-Vertex-Skinning-Fallback aktiv</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">Hardware-GPU-Skinning erfordert OpenGL ES 3.0+ (CPU-Skinning unter OpenGL ES 2.0 aktiv)</string>
     <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 aktiv · Dynamische Auflösung, Spot-Projektoren, Sky IBL, FXAA und Post-FX erfordern ES 3.0+; 4x MSAA bleibt verfügbar</string>
     <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES aktiv · FXAA und 4x MSAA verfügbar; TAA erfordert Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">Gerichtetes CSM + Kontaktschatten + Spot-Projektoren</string>
@@ -2564,6 +2568,7 @@
     <string name="settings_graphics_backend_sun_moon_summary_filament">Gerichtete Sun/Moon-Schattenkarten mit 4-Kaskaden-PCF</string>
     <string name="settings_graphics_backend_sun_moon_summary_gles">Gerichtete Sun/Moon-Schatten mit Einzelkarten-PCF auf OpenGL ES 3.0</string>
     <string name="settings_graphics_badge_constrained_tier">Eingeschränkt</string>
+    <string name="settings_graphics_badge_cpu_fallback">CPU-Fallback</string>
     <string name="settings_graphics_badge_filament_only">Nur Filament</string>
     <string name="settings_graphics_badge_governor_balanced">Regler: Ausgewogen</string>
     <string name="settings_graphics_badge_governor_conserve">Regler: Sparen</string>
