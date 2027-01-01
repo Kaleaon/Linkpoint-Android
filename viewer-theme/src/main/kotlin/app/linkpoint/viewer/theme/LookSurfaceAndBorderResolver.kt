@@ -395,6 +395,15 @@ fun resolveSurfaceAndBorderTokens(
     } else {
         cardContrastSurface
     }
+    val glossCardEnvelope = if (isGloss) {
+        ColorContrast.aeroGlossCompositeEnvelope(
+            base = cardContrastSurface,
+            highlight = glossHighlight,
+            alpha = 1f,
+        )
+    } else {
+        emptyList()
+    }
     val frostedCardEnvelope = if (isFrosted) {
         ColorContrast.frostedControlCompositeEnvelope(
             baseSurface = cardContrastSurface,
@@ -505,10 +514,9 @@ fun resolveSurfaceAndBorderTokens(
             chromeFloor,
         )
 
-        isGloss -> ColorContrast.ensureMinContrastAgainstBoth(
+        isGloss -> ColorContrast.ensureMinContrastAgainstAll(
             rawBorderColor,
-            cardContrastSurface,
-            glossCardSurface,
+            glossCardEnvelope,
             chromeFloor,
         )
 
@@ -541,6 +549,19 @@ fun resolveSurfaceAndBorderTokens(
         CardStyle.BOX, CardStyle.CRT, CardStyle.CHAMFER, CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED ->
             if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
     }
+    val glossPanelBorderColor = if (isGloss && borderWidth > 0.dp) {
+        ColorContrast.ensureMinContrastAgainstAll(
+            fg = rawBorderColor,
+            backgrounds = ColorContrast.aeroGlossCompositeEnvelope(
+                base = panelSurface,
+                highlight = glossHighlight,
+                alpha = panelSurface.alpha,
+            ),
+            minRatio = chromeFloor,
+        )
+    } else {
+        safeBorderColor
+    }
     val panelBorder = when (look.card) {
         CardStyle.FLAT -> null
 
@@ -559,6 +580,12 @@ fun resolveSurfaceAndBorderTokens(
         CardStyle.TONAL -> cardBorder
 
         CardStyle.RULE, CardStyle.QUIET -> if (borderWidth > 0.dp) BorderStroke(borderWidth, safeBorderColor) else null
+
+        CardStyle.GLOSS -> if (borderWidth > 0.dp) {
+            BorderStroke(borderWidth, if (isGloss) glossPanelBorderColor else safeBorderColor)
+        } else {
+            null
+        }
 
         else -> cardBorder
     }
