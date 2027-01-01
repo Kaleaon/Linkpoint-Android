@@ -424,6 +424,18 @@ object LocalizedCommandPalette {
     }
 
     /**
+     * Resolves the localized description for an MCP tool, falling back to [fallbackDescription].
+     */
+    fun localizedToolDescription(
+        context: Context,
+        toolName: String,
+        fallbackDescription: String,
+    ): String {
+        val res = toolDescriptionResOrNull(toolName)
+        return if (res != null) context.getString(res) else fallbackDescription
+    }
+
+    /**
      * Builds (or retrieves from the per-locale cache) the localized Command Palette catalog
      * and slot-extraction alias table for [context] and [routines].
      */
