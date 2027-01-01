@@ -1465,7 +1465,10 @@
     <string name="snapshot_preview_name_label">Schnappschuss-Name</string>
     <string name="snapshot_preview_outfit_credits_empty">Keine getragene Kleidung oder Anhänge für diesen Schnappschuss erkannt.</string>
     <string name="snapshot_preview_outfit_credits_hide_huds">HUDs ausblenden (%1$d)</string>
-    <string name="snapshot_preview_outfit_credits_selected_count">%1$d von %2$d Einträgen ausgewählt</string>
+    <plurals name="snapshot_preview_outfit_credits_selected_count">
+        <item quantity="one">%1$d von %2$d Einträgen ausgewählt</item>
+        <item quantity="other">%1$d von %2$d Einträgen ausgewählt</item>
+    </plurals>
     <string name="snapshot_preview_outfit_credits_show_huds">HUDs anzeigen (%1$d)</string>
     <string name="snapshot_preview_outfit_credits_slot_creator">%1$s · %2$s</string>
     <string name="snapshot_preview_outfit_credits_unknown_creator">Unbekannter Ersteller</string>

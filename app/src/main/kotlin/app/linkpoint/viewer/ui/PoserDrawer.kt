@@ -42,7 +42,6 @@ import app.linkpoint.core.scene.AvatarComplexityReport
 import app.linkpoint.core.scene.AvatarPoseState
 import app.linkpoint.core.scene.AvatarPoseTimelineState
 import app.linkpoint.core.scene.AvatarPoser
-import app.linkpoint.core.scene.AvatarSpatialOffset
 import app.linkpoint.core.scene.BodyLandmark3D
 import app.linkpoint.core.scene.BodyLandmarkType
 import app.linkpoint.core.scene.BonePositionOffset
@@ -59,7 +58,6 @@ import app.linkpoint.core.scene.PoseRetargetOptions
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
-import app.linkpoint.viewer.RlvaPrivacyPolicy
 import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
