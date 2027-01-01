@@ -152,10 +152,11 @@ fun Modifier.themedClickableSurfaceInteractiveModifier(
     val drawInteractiveBorder = !look.retroControlBevel.enabled &&
         !look.usesRetroBevelChrome() &&
         !look.usesSkeuomorphTactileBevel()
+    val minTouchTarget = look.densityTokens.minTouchTarget.coerceAtLeast(48.dp)
     return this
         .defaultMinSize(
-            minWidth = look.densityTokens.minTouchTarget,
-            minHeight = look.densityTokens.minTouchTarget,
+            minWidth = minTouchTarget,
+            minHeight = minTouchTarget,
         )
         .minimumInteractiveComponentSize()
         .themedInteractiveState(

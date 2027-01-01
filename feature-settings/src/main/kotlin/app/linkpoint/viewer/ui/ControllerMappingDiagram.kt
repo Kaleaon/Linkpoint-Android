@@ -42,6 +42,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -70,6 +71,7 @@ import app.linkpoint.viewer.input.WorldAction
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableFocusController
@@ -1178,8 +1180,25 @@ private fun AnalogStickCard(
                     add(stringResource(FeatureSettingsR.string.settings_controller_stick_deflection_down, quantizedY))
                 }
             }.takeIf { it.isNotEmpty() }?.joinToString(", ")
+            val look = LocalLinkpointLook.current
+            val localDensity = LocalDensity.current
             val socketBg = contentCs.surfaceContainerHighest
-            val ringStroke = if (stickActive) contentCs.primary else contentCs.outline
+            val ringStrokeColor = if (stickActive) {
+                contentCs.primary
+            } else {
+                look.resolveInteractiveBorderColor(
+                    color = look.wireframeInactiveBorderColor(contentCs),
+                    containerColor = socketBg,
+                    clampOpaque = true,
+                )
+            }
+            val ringStrokeWidth = resolveThemedCanvasStrokeWidth(
+                look = look,
+                baseWidth = 1.5.dp,
+            )
+            val ringStroke = remember(localDensity, ringStrokeWidth) {
+                with(localDensity) { Stroke(width = ringStrokeWidth.toPx()) }
+            }
             val puckColor = if (stickActive || clickPressed) contentCs.primary else contentCs.secondary
             Canvas(
                 modifier = Modifier
@@ -1198,7 +1217,12 @@ private fun AnalogStickCard(
                 val r = size.minDimension / 2f
                 val center = Offset(size.width / 2f, size.height / 2f)
                 drawCircle(color = socketBg, radius = r, center = center)
-                drawCircle(color = ringStroke, radius = r - 1.dp.toPx(), center = center, style = Stroke(1.5.dp.toPx()))
+                drawCircle(
+                    color = ringStrokeColor,
+                    radius = (r - ringStroke.width / 2f).coerceAtLeast(0f),
+                    center = center,
+                    style = ringStroke,
+                )
                 val maxTravel = r * 0.48f
                 val puckCenter = Offset(center.x + animX * maxTravel, center.y + animY * maxTravel)
                 drawCircle(color = puckColor, radius = r * 0.42f, center = puckCenter)

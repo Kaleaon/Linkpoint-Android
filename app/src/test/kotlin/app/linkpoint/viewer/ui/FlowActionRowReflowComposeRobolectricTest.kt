@@ -139,18 +139,18 @@ class FlowActionRowReflowComposeRobolectricTest {
         val listNode = composeRule.onNodeWithTag("shape_studio_list")
 
         val _ = listNode.performScrollToNode(hasTestTag("shape_history_bar"))
-        for (tag in listOf("shape_undo", "shape_redo", "shape_compare")) {
+        for (tag in listOf("shape_undo", "shape_redo", "shape_compare", "shape_sync_grid", "shape_revert")) {
             val node = composeRule.onNodeWithTag(tag)
             val _ = node.assertIsDisplayed()
             assertButtonFitsAndNotClipped(tag, node, viewportBounds)
         }
-
-        for (tag in listOf("shape_revert", "shape_reset_defaults", "shape_sync_grid", "shape_save_as_new")) {
-            val _ = listNode.performScrollToNode(hasTestTag(tag))
-            val node = composeRule.onNodeWithTag(tag)
-            val _ = node.assertIsDisplayed()
-            assertButtonFitsAndNotClipped(tag, node, viewportBounds)
-        }
+        val overflowNode = composeRule.onNodeWithTag("shape_header_overflow_button")
+        val _ = overflowNode.assertIsDisplayed()
+        val overflowBounds = overflowNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "shape_header_overflow_button must fit within viewport width",
+            overflowBounds.right <= viewportBounds.right + 1.dp,
+        )
     }
 
     @Test

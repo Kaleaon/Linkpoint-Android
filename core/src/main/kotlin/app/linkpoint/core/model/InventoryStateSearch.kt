@@ -1,5 +1,6 @@
 package app.linkpoint.core.model
 
+import app.linkpoint.core.util.LocaleCollation
 import java.util.UUID
 
 private val ZERO_UUID = UUID(0L, 0L)
@@ -13,17 +14,17 @@ enum class InventorySearchScope {
     UUID,
 }
 
-private val CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR: Comparator<InventoryFolder> =
-    Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) }
+private fun folderNameComparator(): Comparator<InventoryFolder> = compareBy(LocaleCollation.stringComparator()) { it.name }
 
-private val CASE_INSENSITIVE_ITEM_NAME_COMPARATOR: Comparator<InventoryItem> =
-    Comparator { a, b -> String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name) }
+private fun itemNameComparator(): Comparator<InventoryItem> = compareBy(LocaleCollation.stringComparator()) { it.name }
 
-private val NEWEST_FIRST_ITEM_COMPARATOR: Comparator<InventoryItem> =
-    Comparator { a, b ->
+private fun newestFirstItemComparator(): Comparator<InventoryItem> {
+    val nameComparator = LocaleCollation.stringComparator()
+    return Comparator { a, b ->
         val byDate = b.creationDate.compareTo(a.creationDate)
-        if (byDate != 0) byDate else String.CASE_INSENSITIVE_ORDER.compare(a.name, b.name)
+        if (byDate != 0) byDate else nameComparator.compare(a.name, b.name)
     }
+}
 
 /** Ordered ancestor folders from [rootId] (or [libraryRootId]) down to [folderId] for clickable breadcrumb navigation. */
 internal fun InventoryState.folderBreadcrumbFoldersHelper(folderId: UUID): List<InventoryFolder> {
@@ -82,7 +83,7 @@ internal fun InventoryState.searchFoldersHelper(
                 !isLibraryFolder(folder.id) &&
                 folder.id !in excludedTrash &&
                 matchesFolderQuery(folder, preparedQuery, scope)
-        }.sortedWith(CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR)
+        }.sortedWith(folderNameComparator())
 }
 
 /** Searches across known Library folders (excluding [libraryRootId] itself) matching [query] case-insensitively under [scope]. */
@@ -101,7 +102,7 @@ internal fun InventoryState.searchLibraryFoldersHelper(
             folder.id != libRoot &&
                 isLibraryFolder(folder.id) &&
                 matchesFolderQuery(folder, preparedQuery, scope)
-        }.sortedWith(CASE_INSENSITIVE_FOLDER_NAME_COMPARATOR)
+        }.sortedWith(folderNameComparator())
 }
 
 private fun matchesFolderQuery(
@@ -294,8 +295,8 @@ internal fun InventoryState.searchItemsHelper(
 }
 
 private fun InventoryState.comparatorForSortOrder(sortOrder: InventorySortOrder): Comparator<InventoryItem> = when (sortOrder) {
-    InventorySortOrder.NAME_ASC -> CASE_INSENSITIVE_ITEM_NAME_COMPARATOR
-    InventorySortOrder.NEWEST_FIRST -> NEWEST_FIRST_ITEM_COMPARATOR
+    InventorySortOrder.NAME_ASC -> itemNameComparator()
+    InventorySortOrder.NEWEST_FIRST -> newestFirstItemComparator()
 }
 
 private fun InventoryState.sortItems(
@@ -318,5 +319,5 @@ internal fun InventoryState.eligibleMoveTargetsHelper(movingFolderId: UUID? = nu
         )
     }.sortedWith(
         compareBy<InventoryFolder> { if (it.id == rootId) 0 else 1 }
-            .thenBy { folderBreadcrumb(it.id).lowercase() },
+            .thenBy(LocaleCollation.stringComparator()) { folderBreadcrumb(it.id) },
     )

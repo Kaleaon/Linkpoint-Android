@@ -1,21 +1,12 @@
 package app.linkpoint.viewer.ui
 
 import android.content.Context
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.AttachConflictPreview
 import app.linkpoint.core.model.AttachmentOccupancySnapshot
@@ -24,11 +15,9 @@ import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.core.previewAttachConflict
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import java.util.UUID
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
@@ -37,42 +26,23 @@ fun WornGroupPanel(
     title: String,
     count: Int,
     testTag: String,
+    expanded: Boolean = true,
+    onToggle: () -> Unit = {},
     headerTrailing: (@Composable () -> Unit)? = null,
     content: @Composable () -> Unit,
 ) {
-    val cs = MaterialTheme.colorScheme
-    val densityTokens = LocalLinkpointLook.current.densityTokens
-    ThemedSurface(
-        role = ThemedSurfaceRole.PANEL,
-        shape = LocalLinkpointLook.current.cardShape,
-        containerColor = cs.surfaceContainerLowest,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag(testTag),
+    ThemedAccordionSection(
+        title = title,
+        expanded = expanded,
+        onToggle = onToggle,
+        count = count,
+        containerModifier = Modifier.testTag(testTag),
+        modifier = Modifier.testTag("${testTag}_header"),
+        headerAccessory = headerTrailing?.let { trailing ->
+            { trailing() }
+        },
     ) {
-        val contentCs = MaterialTheme.colorScheme
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(densityTokens.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(
-                    text = "$title ($count)",
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = contentCs.onSurface,
-                    modifier = Modifier.weight(1f).testTag("${testTag}_header"),
-                )
-                headerTrailing?.invoke()
-            }
-            content()
-        }
+        content()
     }
 }
 

@@ -68,7 +68,7 @@ class BlockKeypadHardwareModeComposeRobolectricTest {
                         unitPosition = BlockKeypadUnitPosition.PREFIX,
                         minValue = 1,
                         maxValue = null,
-                        presets = TransactionsLogic.LINDEX_BUY_PRESETS,
+                        presets = listOf(500, 1000, 2500, 5000),
                         confirmLabel = "Open LindeX",
                         presetPrefix = "+",
                         onConfirm = { confirmedAmount = it },

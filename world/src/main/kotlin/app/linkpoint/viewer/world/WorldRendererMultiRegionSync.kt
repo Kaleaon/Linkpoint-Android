@@ -205,6 +205,7 @@ internal fun WorldRendererSceneSyncDelegate.syncNeighborObjects(
         val wireframeForSync = filter.showWireframe
         val effectiveLod = effectiveWorldLodFactor(lodFactor, currentBudget.lodScaleMultiplier, deviceTier)
         val lodFovDegrees = effectiveLodFovDegrees()
+        val maxFovZoomMultiplier = resolveFovZoomPolicy().maxZoomMultiplier
 
         for (candidate in candidates) {
             val key = candidate.key
@@ -213,7 +214,14 @@ internal fun WorldRendererSceneSyncDelegate.syncNeighborObjects(
             val rad = maxOf(abs(o.scale.x), abs(o.scale.y), abs(o.scale.z), 0.5f)
             val existing = neighborDrawn[key]
             val meshLod = if (!o.isAvatar && (o.pcode == PCode.PRIM || PCode.isFoliage(o.pcode))) {
-                MeshLod.selectLodName(dist, rad, effectiveLod, currentLod = existing?.meshLod, fovDegrees = lodFovDegrees)
+                MeshLod.selectLodName(
+                    dist,
+                    rad,
+                    effectiveLod,
+                    currentLod = existing?.meshLod,
+                    fovDegrees = lodFovDegrees,
+                    maxFovZoomMultiplier = maxFovZoomMultiplier,
+                )
             } else {
                 null
             }

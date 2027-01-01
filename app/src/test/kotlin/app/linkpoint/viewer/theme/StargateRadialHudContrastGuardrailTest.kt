@@ -28,7 +28,14 @@ class StargateRadialHudContrastGuardrailTest {
     @Test
     fun stargateRetainsStandardCircularGeometryAndCircleFocusShapes() {
         assertEquals(7, STARGATE_CHEVRON_COUNT)
-        assertEquals(RadialHudStyle.STANDARD, resolveRadialHudStyle(NavChrome.STARGATE_COMMAND))
+        val expectedProfile = RadialHudChromeProfile(
+            perimeterStyle = RadialHudPerimeterStyle.STARGATE_CHEVRONS,
+            sliceFocusRingPolicy = RadialHudSliceFocusRingPolicy.CIRCLE,
+            centerReticleStyle = RadialHudCenterReticleStyle.STARGATE_TACTICAL,
+            tightSliceLabelTracking = true,
+            useOctagonGeometry = false,
+        )
+        assertEquals(expectedProfile, resolveRadialHudChromeProfile(NavChrome.STARGATE_COMMAND))
 
         val palette = Palettes.byKey("stargate_atlantis")
         for (highContrast in listOf(false, true)) {
@@ -36,7 +43,8 @@ class StargateRadialHudContrastGuardrailTest {
             val extra = buildLinkpointExtraColors(palette, LayoutPacks.STARGATE, cs, highContrast = highContrast)
             val look = LookResolver.resolve(LayoutPacks.STARGATE, cs, extra, highContrast = highContrast)
 
-            assertEquals(RadialHudStyle.STANDARD, look.radialHudStyle)
+            assertEquals(expectedProfile, look.radialHudChrome)
+            assertEquals(false, look.radialHudChrome.useOctagonGeometry)
             assertEquals(CircleShape, resolveJoystickCaptureShape(look))
             assertEquals(CircleShape, resolveRadialPieSliceFocusRingShape(look))
         }

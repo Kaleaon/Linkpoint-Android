@@ -73,6 +73,8 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun localizedHostString(resId: Int, vararg args: Any): String
     val autoBackupSettingsEnabled: MutableStateFlow<Boolean>
     fun setAutoBackupSettingsEnabled(enabled: Boolean)
+    val autoBackupResidentStoresEnabled: MutableStateFlow<Boolean>
+    fun setAutoBackupResidentStoresEnabled(enabled: Boolean)
     var activeColladaStagedExportPath: String?
     val showFavoritesBar: MutableStateFlow<Boolean>
     fun setShowFavoritesBar(enabled: Boolean)
@@ -280,6 +282,7 @@ interface ViewerHostSettingsDiagnosticsDomain {
     fun setBeaconWidthMeters(widthMeters: Float)
     fun clearDiagnosticOverlays()
     fun setReduceMotionEnabled(enabled: Boolean)
+    fun setTelemetryPausedOverride(paused: Boolean?)
     fun setDeveloperModeEnabled(enabled: Boolean)
     fun setKeypadModeOverride(override: KeypadModeOverride)
     fun setPerformanceMonitorEnabled(enabled: Boolean)
@@ -390,6 +393,15 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         with(host) {
             prefs.autoBackupSettingsEnabled = enabled
             autoBackupSettingsEnabled.value = enabled
+        }
+    }
+
+    override val autoBackupResidentStoresEnabled = MutableStateFlow(prefs.autoBackupResidentStoresEnabled)
+
+    override fun setAutoBackupResidentStoresEnabled(enabled: Boolean) {
+        with(host) {
+            prefs.autoBackupResidentStoresEnabled = enabled
+            autoBackupResidentStoresEnabled.value = enabled
         }
     }
 
@@ -1363,6 +1375,13 @@ internal class ViewerHostSettingsDiagnosticsDomainImpl(
         with(host) {
             prefs.reduceMotionEnabled = enabled
             reduceMotionEnabled.value = enabled
+        }
+    }
+
+    override fun setTelemetryPausedOverride(paused: Boolean?) {
+        with(host) {
+            prefs.telemetryPausedOverride = paused
+            telemetryPausedOverride.value = paused
         }
     }
 

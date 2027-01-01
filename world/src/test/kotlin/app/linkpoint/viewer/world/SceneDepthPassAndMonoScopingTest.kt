@@ -355,6 +355,54 @@ class SceneDepthPassAndMonoScopingTest {
                 sceneDepthPassHasViewportSize = true,
                 sceneDepthPassReady = true,
             ),
+            // GPU overload active.
+            resolveParticleSceneDepthPlan(
+                hasActiveParticles = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                conserveBudget = false,
+                refractionActiveAndValid = false,
+                hasRefractionDepthTexture = true,
+                sceneDepthPassHasViewportSize = true,
+                sceneDepthPassReady = true,
+                gpuOverloaded = true,
+            ),
+            // Thermal throttling (including PRE_THROTTLE) active.
+            resolveParticleSceneDepthPlan(
+                hasActiveParticles = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                conserveBudget = false,
+                refractionActiveAndValid = false,
+                hasRefractionDepthTexture = true,
+                sceneDepthPassHasViewportSize = true,
+                sceneDepthPassReady = true,
+                thermalThrottling = true,
+            ),
+            // Optional post-FX disallowed by policy.
+            resolveParticleSceneDepthPlan(
+                hasActiveParticles = true,
+                deviceTier = DeviceTier.STANDARD,
+                batterySaverEnabled = false,
+                conserveBudget = false,
+                refractionActiveAndValid = false,
+                hasRefractionDepthTexture = true,
+                sceneDepthPassHasViewportSize = true,
+                sceneDepthPassReady = true,
+                allowOptionalPostFx = false,
+            ),
+            // BALANCED budget sheds water refraction and disallows dedicated SceneDepthPass.
+            resolveParticleSceneDepthPlan(
+                hasActiveParticles = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                conserveBudget = false,
+                refractionActiveAndValid = false,
+                hasRefractionDepthTexture = false,
+                sceneDepthPassHasViewportSize = true,
+                sceneDepthPassReady = true,
+                allowDedicatedSceneDepthPass = false,
+            ),
         )
 
         for (decision in disabledCases) {
@@ -364,20 +412,58 @@ class SceneDepthPassAndMonoScopingTest {
             assertNull(selectParticleSceneDepthTexture(decision, refractionDepth, sceneDepth))
         }
 
-        // When no target is allocated yet, shouldReleaseSceneDepthTarget is false.
-        val unallocatedIdle = resolveParticleSceneDepthPlan(
-            hasActiveParticles = false,
-            deviceTier = DeviceTier.HIGH_END,
-            batterySaverEnabled = false,
-            conserveBudget = false,
-            refractionActiveAndValid = false,
-            hasRefractionDepthTexture = false,
-            sceneDepthPassHasViewportSize = true,
-            sceneDepthPassReady = false,
+        // Once released (sceneDepthPassReady = false), subsequent frames under BALANCED/thermal/GPU
+        // overload must not request another release or allocate SceneDepthPass.
+        val unallocatedBlockedCases = listOf(
+            resolveParticleSceneDepthPlan(
+                hasActiveParticles = false,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                conserveBudget = false,
+                refractionActiveAndValid = false,
+                hasRefractionDepthTexture = false,
+                sceneDepthPassHasViewportSize = true,
+                sceneDepthPassReady = false,
+            ),
+            resolveParticleSceneDepthPlan(
+                hasActiveParticles = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                conserveBudget = false,
+                refractionActiveAndValid = false,
+                hasRefractionDepthTexture = false,
+                sceneDepthPassHasViewportSize = true,
+                sceneDepthPassReady = false,
+                gpuOverloaded = true,
+            ),
+            resolveParticleSceneDepthPlan(
+                hasActiveParticles = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                conserveBudget = false,
+                refractionActiveAndValid = false,
+                hasRefractionDepthTexture = false,
+                sceneDepthPassHasViewportSize = true,
+                sceneDepthPassReady = false,
+                thermalThrottling = true,
+            ),
+            resolveParticleSceneDepthPlan(
+                hasActiveParticles = true,
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                conserveBudget = false,
+                refractionActiveAndValid = false,
+                hasRefractionDepthTexture = false,
+                sceneDepthPassHasViewportSize = true,
+                sceneDepthPassReady = false,
+                allowDedicatedSceneDepthPass = false,
+            ),
         )
-        assertEquals(ParticleSceneDepthSource.NONE, unallocatedIdle.source)
-        assertFalse(unallocatedIdle.shouldRunSceneDepthPass)
-        assertFalse(unallocatedIdle.shouldReleaseSceneDepthTarget)
+        for (decision in unallocatedBlockedCases) {
+            assertEquals(ParticleSceneDepthSource.NONE, decision.source)
+            assertFalse(decision.shouldRunSceneDepthPass)
+            assertFalse(decision.shouldReleaseSceneDepthTarget)
+        }
     }
 
     @Test

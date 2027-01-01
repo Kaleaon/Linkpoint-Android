@@ -12,7 +12,7 @@ material {
     instanced : true,
     doubleSided : false,
     postLightingBlending : transparent,
-    variantFilter : [ stereo, fog, skinning ],
+    variantFilter : [ stereo, fog, skinning, vsm, motionVectors ],
     parameters : [
 //!include pbr_water_fog_params.glsl
 //!include pbr_aerial_fog_params.glsl

@@ -56,24 +56,25 @@ internal fun extractImReplyText(resultData: Intent?): String? {
 
 @Composable
 internal fun WearImReplyScreen(
+    isConnected: Boolean,
     unreadIms: WearImUnreadSnapshot,
     listState: TransformingLazyColumnState,
     isSending: Boolean,
     feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)?,
     onSelectThread: (String) -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val threads = unreadIms.normalized().threads
     val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
+    val contentPadding = WearSpacingTokens.rememberScreenContentPadding()
 
     TransformingLazyColumn(
         modifier = modifier
             .fillMaxSize()
             .testTag(WearCompanionTestTags.IM_LIST),
         state = listState,
-        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
@@ -95,6 +96,18 @@ internal fun WearImReplyScreen(
                 feedbackBanner(
                     Modifier.transformedHeight(this, transformationSpec),
                     SurfaceTransformation(transformationSpec),
+                )
+            }
+        }
+
+        if (!isConnected) {
+            item {
+                WearOfflineBanner(
+                    transformation = SurfaceTransformation(transformationSpec),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .transformedHeight(this, transformationSpec)
+                        .testTag(WearCompanionTestTags.IM_OFFLINE_BANNER),
                 )
             }
         }
@@ -125,7 +138,7 @@ internal fun WearImReplyScreen(
                     audioCue = null,
                     title = {
                         Text(
-                            text = thread.peerName,
+                            text = isolateWearDynamicName(thread.peerName),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -154,43 +167,25 @@ internal fun WearImReplyScreen(
                 }
             }
         }
-
-        item(key = WearCompanionTestTags.BACK_CHIP) {
-            WearAudioCompactButton(
-                onClick = onBack,
-                colors = ButtonDefaults.filledTonalButtonColors(),
-                transformation = SurfaceTransformation(transformationSpec),
-                audioCue = null,
-                label = {
-                    Text(
-                        text = stringResource(R.string.wear_action_back),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .transformedHeight(this, transformationSpec)
-                    .testTag(WearCompanionTestTags.BACK_CHIP),
-            )
-        }
     }
 }
 
 @Composable
 internal fun WearImThreadScreen(
+    isConnected: Boolean,
     peerId: String,
     unreadIms: WearImUnreadSnapshot,
     listState: TransformingLazyColumnState,
     isSending: Boolean,
     feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)?,
     onSendReply: (WearCommand.SendImReply) -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val canMutate = isConnected && !isSending
     var dictateUnavailable by remember { mutableStateOf(false) }
     val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
+    val contentPadding = WearSpacingTokens.rememberScreenContentPadding()
 
     val selectedThread: WearImPreview? = unreadIms.normalized().threads
         .firstOrNull { it.peerId == peerId }
@@ -221,7 +216,7 @@ internal fun WearImThreadScreen(
             .fillMaxSize()
             .testTag(WearCompanionTestTags.IM_LIST),
         state = listState,
-        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
@@ -230,7 +225,8 @@ internal fun WearImThreadScreen(
                 transformation = SurfaceTransformation(transformationSpec),
             ) {
                 Text(
-                    text = selectedThread?.peerName ?: stringResource(R.string.wear_im_title),
+                    text = selectedThread?.peerName?.let { isolateWearDynamicName(it) }
+                        ?: stringResource(R.string.wear_im_title),
                     color = palette.textPrimary,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -247,6 +243,17 @@ internal fun WearImThreadScreen(
             }
         }
 
+        if (!isConnected) {
+            item {
+                WearOfflineBanner(
+                    transformation = SurfaceTransformation(transformationSpec),
+                    modifier = Modifier
+                        .transformedHeight(this, transformationSpec)
+                        .testTag(WearCompanionTestTags.IM_THREAD_OFFLINE_BANNER),
+                )
+            }
+        }
+
         if (selectedThread != null) {
             item {
                 WearInfoCard(
@@ -256,7 +263,7 @@ internal fun WearImThreadScreen(
                     transformation = SurfaceTransformation(transformationSpec),
                     title = {
                         Text(
-                            text = selectedThread.peerName,
+                            text = isolateWearDynamicName(selectedThread.peerName),
                             maxLines = 2,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -275,7 +282,10 @@ internal fun WearImThreadScreen(
             }
 
             item {
-                val prompt = stringResource(R.string.wear_im_reply_prompt, selectedThread.peerName)
+                val prompt = stringResource(
+                    R.string.wear_im_reply_prompt,
+                    isolateWearDynamicName(selectedThread.peerName),
+                )
                 WearAudioButton(
                     onClick = {
                         dictateUnavailable = false
@@ -286,7 +296,7 @@ internal fun WearImThreadScreen(
                             dictateUnavailable = true
                         }
                     },
-                    enabled = !isSending,
+                    enabled = canMutate,
                     colors = ButtonDefaults.buttonColors(),
                     transformation = SurfaceTransformation(transformationSpec),
                     label = {
@@ -328,7 +338,7 @@ internal fun WearImThreadScreen(
                             ),
                         )
                     },
-                    enabled = !isSending,
+                    enabled = canMutate,
                     colors = ButtonDefaults.filledTonalButtonColors(),
                     transformation = SurfaceTransformation(transformationSpec),
                     label = {
@@ -355,26 +365,6 @@ internal fun WearImThreadScreen(
                         .testTag(WearCompanionTestTags.IM_EMPTY_TEXT),
                 )
             }
-        }
-
-        item(key = WearCompanionTestTags.BACK_CHIP) {
-            WearAudioCompactButton(
-                onClick = onBack,
-                colors = ButtonDefaults.filledTonalButtonColors(),
-                transformation = SurfaceTransformation(transformationSpec),
-                audioCue = null,
-                label = {
-                    Text(
-                        text = stringResource(R.string.wear_action_back),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .transformedHeight(this, transformationSpec)
-                    .testTag(WearCompanionTestTags.BACK_CHIP),
-            )
         }
     }
 }

@@ -3925,7 +3925,9 @@ class BodyShapeStudioTest {
             }
             composeRule.waitForIdle()
 
-            // Unhydrated and disconnected -> Save as New Shape exists with >= 48dp target and is disabled.
+            // Unhydrated and disconnected -> Save as New Shape exists inside overflow menu with >= 48dp target and is disabled.
+            val _ = composeRule.onNodeWithTag("shape_header_overflow_button").performClick()
+            composeRule.waitForIdle()
             val saveAsNode = composeRule.onNodeWithTag("shape_save_as_new")
             val _ = saveAsNode.assertExists()
             val _ = saveAsNode.assertHeightIsAtLeast(48.dp)
@@ -4822,6 +4824,8 @@ class BodyShapeStudioTest {
             }
             composeRule.waitForIdle()
 
+            val _ = composeRule.onNodeWithTag("shape_header_overflow_button").performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("shape_save_as_new").assertIsEnabled().performClick()
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("save_shape_confirm").assertIsEnabled().performClick()
@@ -5499,6 +5503,8 @@ class BodyShapeStudioTest {
             composeRule.waitForIdle()
 
             // Open Save as New dialog, enter custom name, and confirm.
+            val _ = composeRule.onNodeWithTag("shape_header_overflow_button").performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("shape_save_as_new").assertIsEnabled().performClick()
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("save_shape_name_input").performTextReplacement(customShapeName)
