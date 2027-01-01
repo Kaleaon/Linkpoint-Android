@@ -1,0 +1,238 @@
+package app.linkpoint.viewer.ui
+
+import android.Manifest
+import android.app.Application
+import android.os.Looper
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.test.core.app.ApplicationProvider
+import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.audio.SoundChunkSplicer
+import app.linkpoint.core.audio.WavPcmParser
+import app.linkpoint.core.liveIoTestDispatcher
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicReference
+import kotlin.math.PI
+import kotlin.math.roundToInt
+import kotlin.math.sin
+
+@RunWith(RobolectricTestRunner::class)
+class SoundStudioComposeRobolectricTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private lateinit var app: Application
+
+    @Before
+    fun setUp() {
+        app = ApplicationProvider.getApplicationContext()
+        shadowOf(app).grantPermissions(Manifest.permission.RECORD_AUDIO)
+    }
+
+    private fun makeSinePcm(durationSec: Int, amplitude: Int = 8_000): ShortArray {
+        val sampleCount = WavPcmParser.SL_SAMPLE_RATE_HZ * durationSec
+        return ShortArray(sampleCount) { i ->
+            (amplitude * sin(2.0 * PI * 440.0 * i / WavPcmParser.SL_SAMPLE_RATE_HZ)).roundToInt().toShort()
+        }
+    }
+
+    @Test
+    fun singleClip_showsWaveformDspChipsAndExportsProcessedWav() {
+        val pcm = makeSinePcm(durationSec = 4, amplitude = 4_000)
+        val recordedLatch = CountDownLatch(1)
+        val recordedWav = AtomicReference<ByteArray?>(null)
+        val recordedName = AtomicReference<String?>(null)
+        val multiChunkExport = AtomicReference<SoundStudioMultiChunkExport?>(null)
+
+        composeRule.setContent {
+            MicSoundRecorderDialog(
+                onRecorded = { wav, name ->
+                    recordedWav.set(wav)
+                    recordedName.set(name)
+                    recordedLatch.countDown()
+                },
+                onMultiChunkExport = { export ->
+                    multiChunkExport.set(export)
+                },
+                onDismiss = {},
+                initialRecordedPcm = pcm,
+                initialClipName = "door_chime",
+                ioDispatcher = liveIoTestDispatcher(),
+            )
+        }
+
+        composeRule.onNodeWithTag("mic_studio_waveform").assertIsDisplayed()
+        composeRule.onNodeWithTag("mic_studio_trim_start_handle").assertIsDisplayed()
+        composeRule.onNodeWithTag("mic_studio_trim_end_handle").assertIsDisplayed()
+        composeRule.onNodeWithTag("mic_studio_fade_in_chip").assertIsDisplayed()
+        composeRule.onNodeWithTag("mic_studio_fade_out_chip").assertIsDisplayed()
+        composeRule.onNodeWithTag("mic_studio_normalize_chip").assertIsDisplayed()
+        composeRule.onNodeWithTag("mic_studio_loop_btn").assertIsDisplayed()
+        composeRule.onNodeWithTag("mic_studio_autosplit_card").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("mic_studio_fade_in_chip").performClick()
+        composeRule.onNodeWithTag("mic_studio_fade_out_chip").performClick()
+        composeRule.onNodeWithTag("mic_studio_normalize_chip").performClick()
+        composeRule.onNodeWithTag("mic_record_use_btn").performClick()
+
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
+        while (!recordedLatch.await(25, TimeUnit.MILLISECONDS) && System.nanoTime() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            composeRule.waitForIdle()
+        }
+
+        val wavBytes = recordedWav.get()
+        assertNotNull("Expected single-clip WAV export", wavBytes)
+        assertNull("Single clip <= 30s must not trigger multi-chunk export", multiChunkExport.get())
+        assertEquals("door_chime.wav", recordedName.get())
+
+        val parsed = WavPcmParser.parseAndNormalizeForSecondLife(requireNotNull(wavBytes))
+        assertEquals(4.0f, parsed.durationSec, 0.05f)
+        // Fade-in starts at silence and -14 dBFS RMS normalization raises body peak well above original 4,000 (~9,200+ for sine).
+        assertEquals(0, parsed.pcm16Mono44100.first().toInt())
+        val maxPeak = parsed.pcm16Mono44100.maxOf { kotlin.math.abs(it.toInt()) }
+        assertTrue("Expected normalized peak > 8000, was $maxPeak", maxPeak > 8_000)
+    }
+
+    @Test
+    fun longClipOver30s_showsAutoSplitCardLslPreviewAndExportsMultiChunk() {
+        val pcm = makeSinePcm(durationSec = 75, amplitude = 10_000)
+        val exportLatch = CountDownLatch(1)
+        val exportRef = AtomicReference<SoundStudioMultiChunkExport?>(null)
+        val singleRecorded = AtomicReference<ByteArray?>(null)
+
+        composeRule.setContent {
+            MicSoundRecorderDialog(
+                onRecorded = { wav, _ -> singleRecorded.set(wav) },
+                onMultiChunkExport = { export ->
+                    exportRef.set(export)
+                    exportLatch.countDown()
+                },
+                onDismiss = {},
+                initialRecordedPcm = pcm,
+                initialClipName = "forest_ambience",
+                ioDispatcher = liveIoTestDispatcher(),
+            )
+        }
+
+        composeRule.onNodeWithTag("mic_studio_autosplit_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("mic_studio_lsl_toggle").assertIsDisplayed()
+        composeRule.onNodeWithTag("mic_studio_preview_lsl_btn").performClick()
+
+        composeRule.onNodeWithTag("mic_studio_lsl_preview_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("mic_studio_lsl_preview_code").assertIsDisplayed()
+        composeRule.onNodeWithTag("mic_studio_lsl_done_btn").performClick()
+        composeRule.onNodeWithTag("mic_studio_lsl_preview_dialog").assertDoesNotExist()
+
+        composeRule.onNodeWithTag("mic_record_use_btn").performClick()
+
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
+        while (!exportLatch.await(25, TimeUnit.MILLISECONDS) && System.nanoTime() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            composeRule.waitForIdle()
+        }
+
+        val exported = exportRef.get()
+        assertNotNull("Expected multi-chunk export for 75s clip", exported)
+        assertNull("Multi-chunk clip should not invoke single-clip onRecorded", singleRecorded.get())
+        val result = requireNotNull(exported)
+        assertEquals("forest_ambience", result.baseName)
+        assertEquals(3, result.chunks.size)
+        assertTrue(result.includeLslScript)
+        assertTrue(result.lslScriptSource.isNotBlank())
+
+        val lsl = result.lslScriptSource
+        assertTrue(lsl.contains("llSetSoundQueueing(TRUE);"))
+        assertTrue(lsl.contains("llPreloadSound("))
+        assertTrue(lsl.contains("llPlaySound("))
+        assertTrue(lsl.contains("llSetTimerEvent("))
+
+        result.chunks.forEach { chunk ->
+            assertTrue(
+                "Chunk ${chunk.plan.suggestedName} exceeded 29.9s: ${chunk.plan.durationSec}",
+                chunk.plan.durationSec <= SoundChunkSplicer.MAX_CHUNK_DURATION_SEC + 0.01f,
+            )
+            val parsed = WavPcmParser.parseAndNormalizeForSecondLife(chunk.wavBytes)
+            assertEquals(chunk.pcm16Mono.size, parsed.pcm16Mono44100.size)
+        }
+    }
+
+    @Test
+    fun longClipWithLslToggleDisabled_exportsChunksWithoutLslScript() {
+        val pcm = makeSinePcm(durationSec = 65, amplitude = 9_000)
+        val exportLatch = CountDownLatch(1)
+        val exportRef = AtomicReference<SoundStudioMultiChunkExport?>(null)
+
+        composeRule.setContent {
+            MicSoundRecorderDialog(
+                onRecorded = { _, _ -> },
+                onMultiChunkExport = { export ->
+                    exportRef.set(export)
+                    exportLatch.countDown()
+                },
+                onDismiss = {},
+                initialRecordedPcm = pcm,
+                initialClipName = "rain_loop",
+                ioDispatcher = liveIoTestDispatcher(),
+            )
+        }
+
+        composeRule.onNodeWithTag("mic_studio_autosplit_card").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("mic_studio_lsl_toggle").performClick()
+        composeRule.onNodeWithTag("mic_record_use_btn").performClick()
+
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15)
+        while (!exportLatch.await(25, TimeUnit.MILLISECONDS) && System.nanoTime() < deadline) {
+            shadowOf(Looper.getMainLooper()).idle()
+            composeRule.waitForIdle()
+        }
+
+        val exported = requireNotNull(exportRef.get())
+        assertEquals(3, exported.chunks.size)
+        assertFalse(exported.includeLslScript)
+        assertTrue(exported.lslScriptSource.isEmpty())
+    }
+
+    @Test
+    fun companionSoundLslState_substitutesUploadedChunkUuids() {
+        val uuid1 = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val uuid2 = UUID.fromString("22222222-2222-2222-2222-222222222222")
+        val initial = CompanionSoundLslState(
+            baseName = "ambient_rain",
+            scriptName = "ambient_rain_player",
+            chunkNames = listOf("ambient_rain_01", "ambient_rain_02"),
+            chunkDurationsSec = listOf(25.0f, 25.0f),
+            loopPlayback = true,
+        )
+        assertEquals(0, initial.linkedUuidCount)
+        assertTrue(initial.resolvedScriptSource().contains("\"ambient_rain_01\""))
+
+        val updated = initial.copy(
+            uploadedUuidByChunkName = mapOf("ambient_rain_01" to uuid1, "ambient_rain_02" to uuid2),
+        )
+        assertEquals(2, updated.linkedUuidCount)
+        val resolved = updated.resolvedScriptSource()
+        assertTrue(resolved.contains("\"$uuid1\""))
+        assertTrue(resolved.contains("\"$uuid2\""))
+        assertTrue(resolved.contains("integer gLoop = TRUE;"))
+    }
+}
