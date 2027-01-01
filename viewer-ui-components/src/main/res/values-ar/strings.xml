@@ -2953,6 +2953,12 @@
     <string name="settings_graphics_dynamic_res_summary_off">متوقف — يصيّر دائماً بدقة العرض الأصلية</string>
     <string name="settings_graphics_dynamic_res_summary_on">يضبط مقياس تصيير وحدة الرسوميات تلقائياً في المشاهد الثقيلة للحفاظ على سلاسة الإطارات</string>
     <string name="settings_graphics_dynamic_res_summary_thermal">تديره الحماية الحرارية — تم تقليل مقياس التصيير ثلاثي الأبعاد للحفاظ على حرارة آمنة للجهاز</string>
+    <string name="settings_graphics_effects_budget_summary_battery_saver">محدود عند %1$s (%2$d أضواء محلية) أثناء تفعيل موفر البطارية. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_effects_budget_summary_constrained">محدود عند %1$s (%2$d أضواء محلية) على الأجهزة محدودة الموارد. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_effects_budget_summary_gles">يحد OpenGL ES تأثيرات %1$s إلى %2$d أضواء محلية. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_effects_budget_summary_governor_balanced">محدود عند %1$s (%2$d أضواء محلية) أثناء عمل منظم الإطارات في الوضع المتوازن. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_effects_budget_summary_governor_conserve">محدود عند %1$s (%2$d أضواء محلية) أثناء عمل منظم الإطارات في وضع التوفير. يتم حفظ التفضيل المحفوظ.</string>
+    <string name="settings_graphics_effects_budget_summary_thermal">محدود عند %1$s (%2$d أضواء محلية) أثناء تفعيل الحماية الحرارية. يتم حفظ التفضيل المحفوظ.</string>
     <string name="settings_graphics_glow_summary_battery_saver">متوقف مؤقتاً أثناء تفعيل موفر البطارية للحفاظ على عمر البطارية</string>
     <string name="settings_graphics_glow_summary_constrained">معطّل على الأجهزة المحدودة لإبقاء حمل وحدة الرسوميات ضمن الميزانية</string>
     <string name="settings_graphics_glow_summary_off">متوقف — يعطّل مرحلة معالجة التوهج اللاحقة</string>

@@ -55,6 +55,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalAeroGlossHost
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -341,7 +342,9 @@ internal fun MoreProfileCard(
 
             else -> 0.dp
         }
+    val inFrostedBackdropHost = LocalFrostedBackdropHost.current
     val isFrostedProfile = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+    val useFrostedProfileHost = isFrostedProfile && !inFrostedBackdropHost
     val isAeroGlossHost = look.previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS &&
         hubChrome.useAeroProfileGloss &&
         look.surfaceTreatment == SurfaceTreatment.GLOSS
@@ -364,7 +367,7 @@ internal fun MoreProfileCard(
     val profileCardBorder = hubChrome.profileAndTileBorder
     val clipBackdropInsideSurface = previewCardAppliesBackdropInsideSurfaceClip(look.previewCardChrome)
     ThemedFrostedGlassHost(
-        active = isFrostedProfile,
+        active = useFrostedProfileHost,
         cornerRadius = layout.cornerMedium,
         glassAlpha = profileFrostedAlpha,
         refractionStrength = profileFrostedRefraction,

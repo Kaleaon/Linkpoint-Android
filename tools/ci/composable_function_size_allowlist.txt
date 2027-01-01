@@ -35,7 +35,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt::MapScreen 1001
 app/src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadImageIngestion.kt::AssetUploadScreen 510
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineChatLogsTab.kt::OfflineChatLogsTab 559
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineGridScreen.kt::OfflineGridScreen 545
-app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt::ParcelAdminScreen 616
+app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelAdminScreen.kt::ParcelAdminScreen 585
 app/src/main/kotlin/app/linkpoint/viewer/ui/ParcelBoundsSelector.kt::ParcelBoundsSelectorSection 728
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleFriendsTab.kt::FriendsScreen 576
 app/src/main/kotlin/app/linkpoint/viewer/ui/PeopleRadarListSections.kt::RadarAvatarCard 716
@@ -53,7 +53,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/PoserDrawer.kt::PoserDrawer 841
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileExtrasDialog.kt::ProfileExtrasDialog 535
 app/src/main/kotlin/app/linkpoint/viewer/ui/ProfileScreen.kt::ProfileScreen 711
 app/src/main/kotlin/app/linkpoint/viewer/ui/QuickPrefsDrawer.kt::QuickPrefsDrawer 783
-app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt::Main 804
+app/src/main/kotlin/app/linkpoint/viewer/ui/Root.kt::Main 801
 app/src/main/kotlin/app/linkpoint/viewer/ui/RootHeaderActions.kt::HeaderActionIcons 884
 app/src/main/kotlin/app/linkpoint/viewer/ui/RootOrbitalShell.kt::OrbitalHudShell 696
 app/src/main/kotlin/app/linkpoint/viewer/ui/SharedMediaSheet.kt::SharedMediaSheet 879
@@ -71,7 +71,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt::WorldMapC
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt::WorldRadialPieMenuContent 1023
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRendererPickEffects.kt::WorldRendererPickEffects 596
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldToolAndSessionEffects.kt::WorldToolAndSessionEffects 684
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTouchCockpitTrackpad.kt::CameraTrackpadPane 516
+app/src/main/kotlin/app/linkpoint/viewer/ui/WorldTouchCockpitTrackpad.kt::CameraTrackpadPane 515
 app/src/main/kotlin/app/linkpoint/viewer/ui/crystal/TeleportModalSheet.kt::TeleportModalSheetContent 560
 app/src/main/kotlin/app/linkpoint/viewer/ui/lens/VisualLensCropOverlay.kt::VisualLensCropOverlay 597
 app/src/main/kotlin/app/linkpoint/viewer/ui/lens/VisualLensHost.kt::VisualLensHost 525
@@ -81,7 +81,7 @@ feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioArrayUi.
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioBulkContentPermissionsSheet.kt::BuildStudioBulkContentPermissionsSheet 506
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioFeaturesTab.kt::BuildStudioFeaturesTab 992
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt::BuildStudioObjectTab 621
-feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioParticlesTab.kt::BuildStudioParticlesTab 804
+feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioParticlesTab.kt::BuildStudioParticlesTab 803
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt::BuildStudioPbrSection 882
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioShapeTab.kt::BuildStudioShapeTab 810
 feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioSheetState.kt::rememberBuildStudioSheetState 665
@@ -165,13 +165,13 @@ viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/WornHudPanel.kt::WornHudP
 viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/components/ParcelAudioBar.kt::ParcelAudioBarContent 519
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/FoldableTwoPaneScaffold.kt::FoldableTwoPaneScaffold 718
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/LinkifiedMessageText.kt::LinkifiedMessageText 546
-viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinCheckboxControl.kt::SkinCheckboxIndicatorContent 526
-viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinRadioControl.kt::SkinRadioIndicatorContent 555
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinCheckboxControl.kt::SkinCheckboxIndicatorContent 515
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinRadioControl.kt::SkinRadioIndicatorContent 536
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSliderControl.kt::SkinSlider 815
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSwitchControl.kt::SkinSwitchIndicatorContent 849
-viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt::ThemedBottomSheetImpl 799
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt::ThemedBottomSheetImpl 797
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedDialog.kt::ThemedDialog 566
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedHudChip.kt::ThemedHudChip 615
-viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSegmentedSubViewBar.kt::ThemedSegmentedSelector 936
+viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSegmentedSubViewBar.kt::ThemedSegmentedSelector 933
 viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedToolChrome.kt::ThemedToolPanel 641
 wear/src/main/kotlin/app/linkpoint/wear/ui/WearOverviewScreen.kt::WearOverviewScreen 798

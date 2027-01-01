@@ -1228,7 +1228,7 @@ class WorldInlineSubViewOverlayTest {
     @Test
     fun gfxBatteryTileLocksUnderSystemPowerSaveAndGameModeWithoutMutatingPreference() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
-        val powerManager = app.getSystemService(Context.POWER_SERVICE) as PowerManager
+        val powerManager = app.getSystemService(PowerManager::class.java)!!
         val host = createTestHost("inline_gfx_battery_policy_test")
         try {
             host.setBatterySaverEnabled(false)
