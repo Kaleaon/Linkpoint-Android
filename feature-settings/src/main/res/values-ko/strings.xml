@@ -939,7 +939,15 @@
     <string name="settings_graphics_shadow_projectors_summary_battery_saver">배터리 절약 모드 중 스포트 프로젝터 그림자가 일시 중지됨</string>
     <string name="settings_graphics_shadow_projectors_summary_constrained">프레임률 보호를 위해 저사양 기기에서 스포트 프로젝터 그림자가 비활성화됨</string>
     <string name="settings_graphics_shadow_projectors_summary_thermal">발열 보호가 활성화된 동안 스포트 프로젝터 그림자가 일시 중지됨</string>
+    <string name="settings_graphics_shadow_scale_cap_badge">%1$dpx 상한</string>
     <string name="settings_graphics_shadow_scale_label">그림자 맵 해상도 배율</string>
+    <string name="settings_graphics_shadow_scale_summary_active">활성 그림자 맵 %1$dpx (최대 %2$dpx 상한)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_battery_saver">활성 그림자 맵 %1$dpx (배터리 절약 모드로 %2$dpx 제한)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_constrained">활성 그림자 맵 %1$dpx (저사양 기기에서 %2$dpx 제한)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_detail">활성 그림자 맵 %1$dpx (현재 그림자 세부 수준에서 %2$dpx 제한)</string>
+    <string name="settings_graphics_shadow_scale_summary_capped_thermal">활성 그림자 맵 %1$dpx (발열 또는 GPU 제한으로 %2$dpx 제한)</string>
+    <string name="settings_graphics_shadow_scale_summary_ceiling">그림자 맵 상한: %1$dpx</string>
+    <string name="settings_graphics_shadow_scale_value_max">%1$s (최대 %2$dpx)</string>
     <string name="settings_graphics_shadow_sun_moon_summary_battery_saver">배터리 절약 모드가 활성화된 동안 태양/달 그림자가 일시 중지됩니다</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained">프레임률 보호를 위해 저사양 기기에서 OpenGL ES 태양/달 그림자가 비활성화됨</string>
     <string name="settings_graphics_shadow_sun_moon_summary_constrained_filament">프레임 속도 보호를 위해 제한된 기기에서는 태양/달 그림자가 1개 캐스케이드로 제한됩니다</string>
@@ -1649,6 +1657,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Quick Switching에 대한 계정을 추가하려면 여기를 클릭하십시오.</string>
     <string name="social_presence_and_logs_switch">기타 제품</string>
     <string name="social_presence_status_section">접속 상태</string>
+    <string name="social_voice_status_connected">연결됨</string>
+    <string name="social_voice_status_idle">대기 중</string>
     <string name="sound_notif_channel_app_updates_desc">설치 준비가 완료된 앱 업데이트 알림</string>
     <string name="sound_notif_channel_group_chat_desc">그룹 채팅 및 공지</string>
     <string name="sound_notif_channel_inventory_offers_desc">항목 및 랜드마크 제안</string>

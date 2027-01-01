@@ -1697,7 +1697,6 @@
     <string name="thumbnail_upload_confirm_btn_free">Hochladen (Kostenlos)</string>
     <string name="thumbnail_upload_confirm_insufficient">Unzureichendes L$-Guthaben (es fehlen L$%1$d).</string>
     <string name="transactions_buy_linden">L$ kaufen</string>
-    <string name="transactions_buy_lindex_error">Die LindeX-Abrechnungsseite konnte nicht geöffnet werden.</string>
     <string name="transactions_no_matches">Keine Überweisungen entsprechen dem aktuellen Filter.</string>
     <string name="transactions_receipt_amount">Betrag: %1$s</string>
     <string name="transactions_receipt_balance_after">Guthaben danach: %1$s</string>

@@ -1442,6 +1442,8 @@
     <string name="core_syschat_requested_parcel_object_return">Запрошен возврат объектов на участке</string>
     <string name="core_syschat_requested_sim_wide_return">Запрошен возврат объектов по всему региону для %1$s</string>
     <string name="core_syschat_requested_terrain_undo">Запрошена отмена последнего изменения рельефа</string>
+    <string name="core_syschat_reset_eep_parcel">Окружение EEP участка сброшено на значения региона</string>
+    <string name="core_syschat_reset_eep_region">Окружение EEP региона сброшено на значения симулятора</string>
     <string name="core_syschat_reset_script">Скрипт сброшен</string>
     <string name="core_syschat_restored_item_last_pos">Объект %1$s возвращён на прежнюю позицию</string>
     <string name="core_syschat_restoring_item_last_pos">Возврат %1$s на прежнюю позицию…</string>
@@ -2389,7 +2391,14 @@
     <string name="notecard_copying_item">Копирование…</string>
     <string name="notecard_embedded_slurls_header">Встроенные ссылки SLurl</string>
     <string name="notecard_empty_body">Эта заметка пуста.</string>
+    <string name="notecard_find_match_case_cd">Учитывать регистр</string>
+    <string name="notecard_find_open_cd">Найти в заметке</string>
+    <string name="notecard_find_placeholder">Найти</string>
+    <string name="notecard_find_replace_open_cd">Найти и заменить</string>
     <string name="notecard_loading">Загрузка заметки…</string>
+    <string name="notecard_replace_action">Заменить</string>
+    <string name="notecard_replace_all_action">Заменить все</string>
+    <string name="notecard_replace_placeholder">Заменить на</string>
     <string name="outfits_action_add_count">Добавить (%1$d)</string>
     <string name="outfits_action_more">Ещё</string>
     <string name="outfits_action_wear_count">Надеть (%1$d)</string>

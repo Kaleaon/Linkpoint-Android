@@ -17,13 +17,12 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,7 +55,10 @@ internal fun TransactionsHeroCard(
     filteredCount: Int,
     onRefresh: () -> Unit,
     onSendLinden: () -> Unit,
-    onBuyLinden: () -> Unit,
+    onBuyLinden: (() -> Unit)?,
+    onWebHistory: (() -> Unit)?,
+    portalDisclosure: String,
+    hasWebPortal: Boolean,
     onExportCsv: () -> Unit,
     exportEnabled: Boolean,
 ) {
@@ -76,7 +78,7 @@ internal fun TransactionsHeroCard(
             .testTag("transactions_hero_card"),
         contentPadding = PaddingValues(
             horizontal = LocalLinkpointDensity.current.cardPadding,
-            vertical = LocalLinkpointDensity.current.listSpacing,
+            vertical = LocalLinkpointDensity.current.compactSpacing,
         ),
     ) {
         val contentCs = MaterialTheme.colorScheme
@@ -109,6 +111,29 @@ internal fun TransactionsHeroCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.testTag("transactions_balance_amount"),
                     )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .semantics(mergeDescendants = true) {}
+                            .testTag("transactions_portal_disclosure"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
+                    ) {
+                        Icon(
+                            imageVector = LinkpointIcons.Status.Info,
+                            contentDescription = null,
+                            tint = if (hasWebPortal) contentCs.primary else contentCs.onSurfaceVariant,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = portalDisclosure,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentCs.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f),
+                        )
+                    }
                 }
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 ThemedButton(
@@ -135,37 +160,61 @@ internal fun TransactionsHeroCard(
             }
 
             // Single-row adaptive actions: at compact widths or large font scales,
-            // keep Send L$ inline and collapse Buy L$ / Export CSV into an overflow
-            // menu so the hero stays one 48.dp row high and keeps the Insights toggle
-            // above the fold on a 360x600 viewport.
+            // keep Send L$ inline and collapse secondary actions (Buy L$, Web History,
+            // Export CSV) into an overflow menu so the hero stays one 48.dp row high
+            // and keeps the Insights toggle above the fold on a 360x600 viewport.
+            val sendLabel = stringResource(R.string.transactions_send_linden)
+            val buyLabel = stringResource(R.string.transactions_buy_linden)
+            val webHistoryLabel = stringResource(R.string.transactions_web_history)
+            val exportCsvLabel = stringResource(R.string.transactions_export_csv)
             AdaptiveCardActionBar(
-                actions = listOf(
-                    AdaptiveCardButtonAction(
-                        label = stringResource(R.string.transactions_send_linden),
-                        icon = LinkpointIcons.Comms.Send,
-                        onClick = onSendLinden,
-                        contentPadding = compactButtonPadding,
-                        variant = ThemedButtonVariant.PRIMARY,
-                        testTag = "transactions_send_linden_button",
-                    ),
-                    AdaptiveCardButtonAction(
-                        label = stringResource(R.string.transactions_buy_linden),
-                        icon = LinkpointIcons.Inventory.ShoppingCart,
-                        onClick = onBuyLinden,
-                        contentPadding = compactButtonPadding,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        testTag = "transactions_buy_linden_button",
-                    ),
-                    AdaptiveCardButtonAction(
-                        label = stringResource(R.string.transactions_export_csv),
-                        icon = LinkpointIcons.Action.Download,
-                        onClick = onExportCsv,
-                        enabled = exportEnabled,
-                        contentPadding = compactButtonPadding,
-                        variant = ThemedButtonVariant.OUTLINED,
-                        testTag = "transactions_export_csv_button",
-                    ),
-                ),
+                actions = buildList {
+                    add(
+                        AdaptiveCardButtonAction(
+                            label = sendLabel,
+                            icon = LinkpointIcons.Comms.Send,
+                            onClick = onSendLinden,
+                            contentPadding = compactButtonPadding,
+                            variant = ThemedButtonVariant.PRIMARY,
+                            testTag = "transactions_send_linden_button",
+                        ),
+                    )
+                    if (onBuyLinden != null) {
+                        add(
+                            AdaptiveCardButtonAction(
+                                label = buyLabel,
+                                icon = LinkpointIcons.Action.OpenExternal,
+                                onClick = onBuyLinden,
+                                contentPadding = compactButtonPadding,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                testTag = "transactions_buy_linden_button",
+                            ),
+                        )
+                    }
+                    if (onWebHistory != null) {
+                        add(
+                            AdaptiveCardButtonAction(
+                                label = webHistoryLabel,
+                                icon = LinkpointIcons.World.PublicGlobe,
+                                onClick = onWebHistory,
+                                contentPadding = compactButtonPadding,
+                                variant = ThemedButtonVariant.OUTLINED,
+                                testTag = "transactions_web_history_button",
+                            ),
+                        )
+                    }
+                    add(
+                        AdaptiveCardButtonAction(
+                            label = exportCsvLabel,
+                            icon = LinkpointIcons.Action.Download,
+                            onClick = onExportCsv,
+                            enabled = exportEnabled,
+                            contentPadding = compactButtonPadding,
+                            variant = ThemedButtonVariant.OUTLINED,
+                            testTag = "transactions_export_csv_button",
+                        ),
+                    )
+                },
                 strategy = AdaptiveCardActionStrategy.OVERFLOW_SECONDARY,
                 horizontalSpacing = 6.dp,
                 overflowButtonTestTag = "transactions_actions_more_button",

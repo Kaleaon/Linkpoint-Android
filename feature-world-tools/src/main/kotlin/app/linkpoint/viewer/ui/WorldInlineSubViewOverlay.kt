@@ -44,6 +44,7 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
@@ -1102,13 +1103,14 @@ fun resolveWorldInlineGfxPolicyIndicatorTint(
 }
 
 fun resolveWorldInlineGfxReadoutTileColors(
+    look: ResolvedLook,
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens,
     enabled: Boolean,
     highlighted: Boolean,
 ): WorldInlineGfxReadoutTileColors = if (enabled) {
     WorldInlineGfxReadoutTileColors(
-        accentColor = if (highlighted) colorScheme.primary else colorScheme.outlineVariant,
+        accentColor = if (highlighted) colorScheme.primary else look.wireframeInactiveBorderColor(colorScheme),
         containerColorOverride = null,
         borderColorOverride = null,
         labelColor = colorScheme.onSurfaceVariant,
@@ -1167,6 +1169,7 @@ private fun WorldInlineGfxReadoutTile(
     val valueStyle = scaleTokens.scaleTextStyle(MaterialTheme.typography.titleSmall)
     val microGap = look.densityTokens.microSpacing * scaleTokens.clampedScale
     val tileColors = resolveWorldInlineGfxReadoutTileColors(
+        look = look,
         colorScheme = cs,
         stateTokens = stateTokens,
         enabled = enabled,

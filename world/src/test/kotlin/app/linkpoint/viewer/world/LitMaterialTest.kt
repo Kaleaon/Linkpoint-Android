@@ -2367,4 +2367,81 @@ class LitMaterialTest {
             )
         }
     }
+
+    @Test
+    fun postLightingDiffuseTermsAttenuateByTransmissionAcrossLitVariants() {
+        val coreAndRefractive = listOf(
+            "prim_lit.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_refract.mat",
+            "prim_lit_refract_fl2.mat",
+            "prim_lit_refract_thin.mat",
+            "prim_lit_refract_thin_fl2.mat",
+            "terrain.mat",
+            "terrain_low.mat",
+            "avatar_skin_sss.mat",
+            "avatar_skin_sss_mask.mat",
+        )
+        for (fileName in coreAndRefractive) {
+            val expanded = mat(fileName)
+            assertTrue(
+                "$fileName must compute postDiffuseTransmissionScale with terrain/subsurface and refractive guards",
+                expanded.contains("float postDiffuseTransmissionScale = 1.0;") &&
+                    expanded.contains("#if !defined(TERRAIN_SKIP_LOCAL_BOX_PROBE) && !defined(PBR_LIT_SUBSURFACE)\n        postDiffuseTransmissionScale *= (1.0 - material.diffuseTransmission);\n#endif") &&
+                    expanded.contains("#ifdef PBR_LIT_REFRACTIVE\n        postDiffuseTransmissionScale *= (1.0 - material.transmission);\n#endif"),
+            )
+            assertEquals(
+                "$fileName must scale baseColor.rgb by postDiffuseTransmissionScale in both evalProjectorSlot calls",
+                2,
+                Regex("""material\.baseColor\.rgb \* postDiffuseTransmissionScale,""").findAll(expanded).count(),
+            )
+            assertTrue(
+                "$fileName must scale amblitTerm by postDiffuseTransmissionScale",
+                expanded.contains("* (material.baseColor.rgb / 3.14159265) * postDiffuseTransmissionScale"),
+            )
+        }
+
+        val extendedVariants = listOf(
+            "prim_lit_ext.mat",
+            "prim_lit_ext_blend.mat",
+            "prim_lit_ext_probe.mat",
+            "prim_lit_ext_probe_blend.mat",
+            "prim_lit_ext_proj.mat",
+            "prim_lit_ext_fl2.mat",
+            "prim_lit_ext_fl3.mat",
+        )
+        for (fileName in extendedVariants) {
+            val expanded = mat(fileName)
+            assertTrue(
+                "$fileName must compute postDiffuseTransmissionScale from material.diffuseTransmission",
+                expanded.contains("float postDiffuseTransmissionScale = 1.0 - material.diffuseTransmission;"),
+            )
+            assertEquals(
+                "$fileName must scale baseColor.rgb by postDiffuseTransmissionScale in both evalProjectorSlot calls",
+                2,
+                Regex("""material\.baseColor\.rgb \* postDiffuseTransmissionScale,""").findAll(expanded).count(),
+            )
+            assertTrue(
+                "$fileName must scale amblitTerm by postDiffuseTransmissionScale",
+                expanded.contains("* (material.baseColor.rgb / 3.14159265) * postDiffuseTransmissionScale"),
+            )
+        }
+
+        for (fileName in listOf(
+            "prim_lit.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_refract_fl2.mat",
+            "prim_lit_ext_probe.mat",
+            "prim_lit_ext_probe_blend.mat",
+            "avatar_skin_sss.mat",
+        )) {
+            val expanded = mat(fileName)
+            assertTrue(
+                "$fileName must scale probeDiffuseColor by postDiffuseTransmissionScale before probeDiffuseSh",
+                expanded.contains("vec3 probeDiffuseColor = c.rgb * (1.0 - material.metallic) * postDiffuseTransmissionScale;") &&
+                    expanded.contains("vec3 probeDiffuseColor = material.baseColor.rgb * (1.0 - material.metallic) * postDiffuseTransmissionScale;") &&
+                    expanded.contains("vec3 probeDiffuseSh = (probeDiffuseColor / 3.14159265) * evalShDiffuse(worldNormal) * pbrGtaoMultiBounce(surfaceAo, probeDiffuseColor) * probeBlend;"),
+            )
+        }
+    }
 }

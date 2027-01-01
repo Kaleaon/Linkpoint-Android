@@ -1641,7 +1641,6 @@
     <string name="thumbnail_upload_confirm_btn_free">上传（免费）</string>
     <string name="thumbnail_upload_confirm_insufficient">L$ 余额不足（还差 L$%1$d）。</string>
     <string name="transactions_buy_linden">购买 L$</string>
-    <string name="transactions_buy_lindex_error">无法打开 LindeX 计费页面。</string>
     <string name="transactions_no_matches">没有符合当前筛选条件的交易。</string>
     <string name="transactions_receipt_amount">金额：%1$s</string>
     <string name="transactions_receipt_balance_after">交易后余额：%1$s</string>

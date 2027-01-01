@@ -12,6 +12,7 @@ import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -297,5 +298,108 @@ class HudOverlayBadgeColorsTest {
                 failures.take(40).joinToString("\n"),
             failures.isEmpty(),
         )
+    }
+
+    @Test
+    fun terminalBadgesUpgradeDefaultAndNeutralBordersToPrimaryWhilePreservingSemanticsAndContrast() {
+        assertEquals(64, Palettes.ALL.size)
+        val epsilon = 0.01
+        val failures = mutableListOf<String>()
+
+        for (palette in Palettes.ALL) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.TERMINAL, cs, extra, highContrast = highContrast)
+                val floor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else ColorContrast.WCAG_AA_CHROME
+                val tag = "${palette.key}/hc=$highContrast"
+
+                val primaryBadge = resolveHudOverlayBadgeColors(
+                    look = look,
+                    colorScheme = cs,
+                    extra = extra,
+                    preferredBorderColor = cs.primary,
+                )
+                val defaultBadge = resolveHudOverlayBadgeColors(
+                    look = look,
+                    colorScheme = cs,
+                    extra = extra,
+                )
+                val outlineVariantBadge = resolveHudOverlayBadgeColors(
+                    look = look,
+                    colorScheme = cs,
+                    extra = extra,
+                    preferredBorderColor = cs.outlineVariant,
+                )
+                val outlineBadge = resolveHudOverlayBadgeColors(
+                    look = look,
+                    colorScheme = cs,
+                    extra = extra,
+                    preferredBorderColor = cs.outline,
+                )
+
+                if (defaultBadge.borderColor != primaryBadge.borderColor) {
+                    failures += "$tag default badge border must resolve to primary"
+                }
+                if (outlineVariantBadge.borderColor != primaryBadge.borderColor) {
+                    failures += "$tag explicit outlineVariant badge border must resolve to primary"
+                }
+                if (outlineBadge.borderColor != primaryBadge.borderColor) {
+                    failures += "$tag explicit outline badge border must resolve to primary"
+                }
+
+                val overBlack = ColorContrast.compositeOver(defaultBadge.containerColor, Color.Black)
+                val overWhite = ColorContrast.compositeOver(defaultBadge.containerColor, Color.White)
+                val blackRatio = ColorContrast.compositedContrastRatio(defaultBadge.borderColor, overBlack)
+                val whiteRatio = ColorContrast.compositedContrastRatio(defaultBadge.borderColor, overWhite)
+                if (blackRatio < floor - epsilon) {
+                    failures += "$tag Terminal badge border vs black ${"%.2f".format(blackRatio)}:1 < $floor"
+                }
+                if (whiteRatio < floor - epsilon) {
+                    failures += "$tag Terminal badge border vs white ${"%.2f".format(whiteRatio)}:1 < $floor"
+                }
+            }
+        }
+
+        assertTrue(
+            "Terminal HudOverlayBadgeColors failures (${failures.size}):\n${failures.take(40).joinToString("\n")}",
+            failures.isEmpty(),
+        )
+
+        val ink = Palettes.byKey("ink")
+        val termCs = buildLinkpointColorScheme(ink, LayoutPacks.TERMINAL, highContrast = false)
+        val termExtra = buildLinkpointExtraColors(ink, LayoutPacks.TERMINAL, termCs, highContrast = false)
+        val termLook = LookResolver.resolve(LayoutPacks.TERMINAL, termCs, termExtra, highContrast = false)
+        val primaryBadge = resolveHudOverlayBadgeColors(look = termLook, colorScheme = termCs, extra = termExtra)
+        val warnBadge = resolveHudOverlayBadgeColors(
+            look = termLook,
+            colorScheme = termCs,
+            extra = termExtra,
+            preferredContentColor = termExtra.warn,
+            preferredBorderColor = termExtra.warn,
+        )
+        assertNotEquals(
+            "Terminal badge with explicit warn border must preserve semantic hue",
+            primaryBadge.borderColor,
+            warnBadge.borderColor,
+        )
+
+        for (pack in listOf(LayoutPacks.DEFAULT, LayoutPacks.BRUTALIST)) {
+            val cs = buildLinkpointColorScheme(ink, pack, highContrast = false)
+            val extra = buildLinkpointExtraColors(ink, pack, cs, highContrast = false)
+            val look = LookResolver.resolve(pack, cs, extra, highContrast = false)
+            val defaultBadge = resolveHudOverlayBadgeColors(look = look, colorScheme = cs, extra = extra)
+            val primaryExplicit = resolveHudOverlayBadgeColors(
+                look = look,
+                colorScheme = cs,
+                extra = extra,
+                preferredBorderColor = cs.primary,
+            )
+            assertNotEquals(
+                "${pack.key} default badge border must stay neutral instead of upgrading to primary",
+                primaryExplicit.borderColor,
+                defaultBadge.borderColor,
+            )
+        }
     }
 }
