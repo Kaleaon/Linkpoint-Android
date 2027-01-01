@@ -8,6 +8,7 @@ import android.content.pm.SigningInfo
 import android.os.Build
 import android.os.CancellationSignal
 import android.os.OutcomeReceiver
+import android.util.Log
 import androidx.annotation.RequiresApi
 import app.linkpoint.viewer.LocalizedContextProvider
 import kotlinx.coroutines.CancellationException
@@ -93,10 +94,13 @@ class LinkpointAppFunctionService : AppFunctionService() {
                     ),
                 )
             } catch (t: Throwable) {
+                val _ = runCatching {
+                    Log.w("LinkpointAppFunction", "AppFunction execution failed (${t::class.java.simpleName}): ${t.message}", t)
+                }
                 callback.onError(
                     AppFunctionException(
                         AppFunctionException.ERROR_APP_UNKNOWN_ERROR,
-                        AppFunctionErrorReason.Unexpected(t.message).formatLocalized(localizedContext),
+                        AppFunctionErrorReason.Unexpected(detail = null).formatLocalized(localizedContext),
                     ),
                 )
             }

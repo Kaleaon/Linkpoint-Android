@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.os.storage.StorageManager
 import android.provider.OpenableColumns
+import android.util.Log
 import androidx.core.content.IntentCompat
 import androidx.core.content.pm.ShortcutManagerCompat
 import app.linkpoint.core.DeviceTierDefaults
@@ -522,7 +523,10 @@ object InboundShareStager {
             throw failure
         }
         val outcome = copyResult.getOrElse { err ->
-            StagedShareImageResult.Error(err.message ?: "Could not read shared image.")
+            val _ = runCatching {
+                Log.w("InboundShareParser", "Could not read shared image (${err::class.java.simpleName}): ${err.message}", err)
+            }
+            StagedShareImageResult.Error("Could not read shared image.")
         }
         if (outcome !is StagedShareImageResult.Ready) {
             val _ = targetFile.delete()

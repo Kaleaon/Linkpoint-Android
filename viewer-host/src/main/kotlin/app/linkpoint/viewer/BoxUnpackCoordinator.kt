@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import android.util.Log
 import app.linkpoint.core.ViewerSession.TaskInventoryTransferFence
 import app.linkpoint.core.model.InventoryDeliveryEvent
 import app.linkpoint.core.model.InventoryItem
@@ -410,10 +411,12 @@ class BoxUnpackCoordinator(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    val _ = runCatching {
+                        Log.w("BoxUnpackCoordinator", "Box unpack failed for $itemName (${e::class.java.simpleName}): ${e.message}", e)
+                    }
                     _unpackProgress.value = UnpackProgressState.Error(
                         itemName,
-                        e.message?.takeIf { it.isNotBlank() }?.let { UiText.DynamicString(it) }
-                            ?: UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_ACTION_ERROR_REQUEST_FAILED)),
+                        UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_ACTION_ERROR_REQUEST_FAILED)),
                     )
                 } finally {
                     synchronized(activeJobLock) {
