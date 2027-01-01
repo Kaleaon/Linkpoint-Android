@@ -310,6 +310,7 @@ fun WearCompanionScreen(
     offWristSensorAvailable: Boolean = true,
     onToggleOffWristAway: (Boolean) -> Unit = {},
     initialDestination: WearDestination = WearDestination.OVERVIEW,
+    externalRouteRequestSeq: Int = 0,
     nowMs: Long = System.currentTimeMillis(),
 ) {
     val norm = snapshot.normalized()
@@ -357,6 +358,25 @@ fun WearCompanionScreen(
             appliedInitialDestination = true
             navController.navigate(initialDestination.toRoute()) {
                 launchSingleTop = true
+            }
+        }
+    }
+
+    LaunchedEffect(externalRouteRequestSeq) {
+        if (externalRouteRequestSeq > 0) {
+            appliedInitialDestination = true
+            if (initialDestination == WearDestination.OVERVIEW) {
+                val _ = navController.popBackStack(
+                    route = WearDestination.OVERVIEW.toRoute(),
+                    inclusive = false,
+                )
+            } else {
+                navController.navigate(initialDestination.toRoute()) {
+                    popUpTo(WearDestination.OVERVIEW.toRoute()) {
+                        inclusive = false
+                    }
+                    launchSingleTop = true
+                }
             }
         }
     }

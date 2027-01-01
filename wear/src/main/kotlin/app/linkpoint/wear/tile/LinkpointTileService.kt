@@ -46,7 +46,11 @@ import java.util.concurrent.Executor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
-internal const val TILE_RESOURCES_VERSION = "1"
+internal const val TILE_RESOURCES_VERSION = "2"
+internal const val TILE_ICON_VOICE_ID = "ic_wear_tile_action_voice"
+internal const val TILE_ICON_AWAY_ID = "ic_wear_tile_action_away"
+internal const val TILE_ICON_CAMERA_ID = "ic_wear_tile_action_camera"
+internal const val TILE_ICON_SYNC_ID = "ic_wear_tile_action_sync"
 internal const val ACTION_TOGGLE_VOICE_MUTE = "linkpoint_tile_toggle_voice_mute"
 internal const val ACTION_TOGGLE_AWAY = "linkpoint_tile_toggle_away"
 internal const val ACTION_REQUEST_SYNC = "linkpoint_tile_request_sync"
@@ -343,6 +347,12 @@ internal fun buildLinkpointTileLayout(
                     .build()
                 compactButton(
                     onClick = voiceClickable,
+                    iconContent = {
+                        tileActionIcon(
+                            resourceId = TILE_ICON_VOICE_ID,
+                            tintColorArgb = voiceFg,
+                        )
+                    },
                     labelContent = {
                         text(
                             text = LayoutString(context.getString(model.voiceActionLabelRes)),
@@ -351,6 +361,7 @@ internal fun buildLinkpointTileLayout(
                     },
                     colors = ButtonColors(
                         containerColor = LayoutColor(voiceBg),
+                        iconColor = LayoutColor(voiceFg),
                         labelColor = LayoutColor(voiceFg),
                     ),
                 )
@@ -382,12 +393,28 @@ internal fun buildLinkpointTileLayout(
                             .build(),
                     )
                     .addContent(
-                        text(
-                            text = LayoutString(context.getString(model.voiceActionLabelRes)),
-                            typography = Typography.LABEL_SMALL,
-                            color = LayoutColor(palette.textSecondaryArgb),
-                            maxLines = 1,
-                        ),
+                        LayoutElementBuilders.Row.Builder()
+                            .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+                            .addContent(
+                                tileActionIcon(
+                                    resourceId = TILE_ICON_VOICE_ID,
+                                    tintColorArgb = palette.textSecondaryArgb,
+                                ),
+                            )
+                            .addContent(
+                                LayoutElementBuilders.Spacer.Builder()
+                                    .setWidth(WearSpacingTokens.TileActionIconGap)
+                                    .build(),
+                            )
+                            .addContent(
+                                text(
+                                    text = LayoutString(context.getString(model.voiceActionLabelRes)),
+                                    typography = Typography.LABEL_SMALL,
+                                    color = LayoutColor(palette.textSecondaryArgb),
+                                    maxLines = 1,
+                                ),
+                            )
+                            .build(),
                     )
                     .build()
             }
@@ -419,6 +446,12 @@ internal fun buildLinkpointTileLayout(
                 .addContent(
                     compactButton(
                         onClick = awayClickable,
+                        iconContent = {
+                            tileActionIcon(
+                                resourceId = TILE_ICON_AWAY_ID,
+                                tintColorArgb = awayFg,
+                            )
+                        },
                         labelContent = {
                             text(
                                 text = LayoutString(context.getString(model.awayActionLabelRes)),
@@ -427,6 +460,7 @@ internal fun buildLinkpointTileLayout(
                         },
                         colors = ButtonColors(
                             containerColor = LayoutColor(awayBg),
+                            iconColor = LayoutColor(awayFg),
                             labelColor = LayoutColor(awayFg),
                         ),
                     ),
@@ -445,34 +479,59 @@ internal fun buildLinkpointTileLayout(
         primaryLayout(
             mainSlot = { bodyColumn.build() },
             bottomSlot = {
-                val (bottomClickable, bottomLabelRes) = when {
-                    model.connected -> {
+                val (bottomClickable, bottomLabelRes, bottomIconId) = when {
+                    model.connected -> Triple(
                         ModifiersBuilders.Clickable.Builder()
                             .setId(ACTION_CAPTURE_SNAPSHOT)
                             .setOnClick(ActionBuilders.LoadAction.Builder().build())
-                            .build() to R.string.wear_action_shutter
-                    }
+                            .build(),
+                        R.string.wear_action_shutter,
+                        TILE_ICON_CAMERA_ID,
+                    )
 
-                    isEmptyState -> openCompanionClickable to R.string.wear_tile_action_open_companion
+                    isEmptyState -> Triple(
+                        openCompanionClickable,
+                        R.string.wear_tile_action_open_companion,
+                        TILE_ICON_SYNC_ID,
+                    )
 
-                    else -> {
+                    else -> Triple(
                         ModifiersBuilders.Clickable.Builder()
                             .setId(ACTION_REQUEST_SYNC)
                             .setOnClick(ActionBuilders.LoadAction.Builder().build())
-                            .build() to R.string.wear_action_sync
-                    }
+                            .build(),
+                        R.string.wear_action_sync,
+                        TILE_ICON_SYNC_ID,
+                    )
                 }
                 textEdgeButton(
                     onClick = bottomClickable,
                     colors = ButtonColors(
                         containerColor = LayoutColor(palette.chipSurfaceArgb),
+                        iconColor = LayoutColor(palette.textPrimaryArgb),
                         labelColor = LayoutColor(palette.textPrimaryArgb),
                     ),
                 ) {
-                    text(
-                        text = LayoutString(context.getString(bottomLabelRes)),
-                        maxLines = 1,
-                    )
+                    LayoutElementBuilders.Row.Builder()
+                        .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+                        .addContent(
+                            tileActionIcon(
+                                resourceId = bottomIconId,
+                                tintColorArgb = palette.textPrimaryArgb,
+                            ),
+                        )
+                        .addContent(
+                            LayoutElementBuilders.Spacer.Builder()
+                                .setWidth(WearSpacingTokens.TileActionIconGap)
+                                .build(),
+                        )
+                        .addContent(
+                            text(
+                                text = LayoutString(context.getString(bottomLabelRes)),
+                                maxLines = 1,
+                            ),
+                        )
+                        .build()
                 }
             },
         )
@@ -523,6 +582,65 @@ private fun buildLinkpointTile(
         .build()
 }
 
+@Suppress("DEPRECATION")
+private fun tileActionIcon(
+    resourceId: String,
+    @ColorInt tintColorArgb: Int,
+): LayoutElementBuilders.Image = LayoutElementBuilders.Image.Builder()
+    .setResourceId(resourceId)
+    .setWidth(WearSpacingTokens.TileActionIconSize)
+    .setHeight(WearSpacingTokens.TileActionIconSize)
+    .setColorFilter(
+        LayoutElementBuilders.ColorFilter.Builder()
+            .setTint(ColorBuilders.argb(tintColorArgb))
+            .build(),
+    )
+    .build()
+
+internal fun buildLinkpointTileResources(): ResourceBuilders.Resources = ResourceBuilders.Resources.Builder()
+    .setVersion(TILE_RESOURCES_VERSION)
+    .addIdToImageMapping(
+        TILE_ICON_VOICE_ID,
+        ResourceBuilders.ImageResource.Builder()
+            .setAndroidResourceByResId(
+                ResourceBuilders.AndroidImageResourceByResId.Builder()
+                    .setResourceId(R.drawable.ic_wear_tile_action_voice)
+                    .build(),
+            )
+            .build(),
+    )
+    .addIdToImageMapping(
+        TILE_ICON_AWAY_ID,
+        ResourceBuilders.ImageResource.Builder()
+            .setAndroidResourceByResId(
+                ResourceBuilders.AndroidImageResourceByResId.Builder()
+                    .setResourceId(R.drawable.ic_wear_tile_action_away)
+                    .build(),
+            )
+            .build(),
+    )
+    .addIdToImageMapping(
+        TILE_ICON_CAMERA_ID,
+        ResourceBuilders.ImageResource.Builder()
+            .setAndroidResourceByResId(
+                ResourceBuilders.AndroidImageResourceByResId.Builder()
+                    .setResourceId(R.drawable.ic_wear_tile_action_camera)
+                    .build(),
+            )
+            .build(),
+    )
+    .addIdToImageMapping(
+        TILE_ICON_SYNC_ID,
+        ResourceBuilders.ImageResource.Builder()
+            .setAndroidResourceByResId(
+                ResourceBuilders.AndroidImageResourceByResId.Builder()
+                    .setResourceId(R.drawable.ic_wear_tile_action_sync)
+                    .build(),
+            )
+            .build(),
+    )
+    .build()
+
 /**
  * Wear OS Tile showing Second Life connection status, current region, online friends count,
  * unread IM count, and one-tap buttons for Voice Mute and Away toggle.
@@ -539,9 +657,7 @@ class LinkpointTileService : TileService() {
     override fun onTileResourcesRequest(
         requestParams: RequestBuilders.ResourcesRequest,
     ): ListenableFuture<ResourceBuilders.Resources> = ImmediateListenableFuture(
-        ResourceBuilders.Resources.Builder()
-            .setVersion(TILE_RESOURCES_VERSION)
-            .build(),
+        buildLinkpointTileResources(),
     )
 }
 
