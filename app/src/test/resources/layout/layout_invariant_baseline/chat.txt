@@ -1,1 +1,0 @@
-chat|layout_pack_tablet_portrait_800dp_chat_lcars|text_visual_overflow|text='3D WORLD'
