@@ -2227,7 +2227,14 @@
     <string name="notecard_copying_item">Kopiere…</string>
     <string name="notecard_embedded_slurls_header">Eingebettete SLurl-Ziele</string>
     <string name="notecard_empty_body">Diese Notizkarte ist leer.</string>
+    <string name="notecard_find_match_case_cd">Groß-/Kleinschreibung beachten</string>
+    <string name="notecard_find_open_cd">In Notizkarte suchen</string>
+    <string name="notecard_find_placeholder">Suchen</string>
+    <string name="notecard_find_replace_open_cd">Suchen und ersetzen</string>
     <string name="notecard_loading">Notizkarte wird geladen…</string>
+    <string name="notecard_replace_action">Ersetzen</string>
+    <string name="notecard_replace_all_action">Alle ersetzen</string>
+    <string name="notecard_replace_placeholder">Ersetzen durch</string>
     <string name="outfits_action_add_count">Hinzufügen (%1$d)</string>
     <string name="outfits_action_more">Mehr</string>
     <string name="outfits_action_wear_count">Tragen (%1$d)</string>
