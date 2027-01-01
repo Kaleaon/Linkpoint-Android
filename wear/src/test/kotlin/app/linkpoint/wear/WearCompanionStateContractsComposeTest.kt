@@ -18,6 +18,7 @@ import androidx.core.text.BidiFormatter
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
+import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearImPreview
 import app.linkpoint.core.wear.WearImUnreadSnapshot
 import app.linkpoint.core.wear.WearNearbyAvatar
@@ -35,6 +36,7 @@ import app.linkpoint.wear.data.WearCommandResult
 import app.linkpoint.wear.ui.WearCompanionScreen
 import app.linkpoint.wear.ui.WearCompanionTestTags
 import app.linkpoint.wear.ui.WearDestination
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -423,5 +425,257 @@ class WearCompanionStateContractsComposeTest {
         } finally {
             Locale.setDefault(previous)
         }
+    }
+
+    @Test
+    fun `radar avatar sheet offers teleport and opens IM thread for resident without unread IMs`() {
+        val dispatched = mutableListOf<WearCommand>()
+        val peerId = "11111111-1111-1111-1111-111111111111"
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                nearbyRadar = WearRadarSnapshot(
+                    connected = true,
+                    avatars = listOf(
+                        WearNearbyAvatar(
+                            id = peerId,
+                            displayName = "Alice Resident",
+                            distanceMeters = 14.0,
+                        ),
+                    ),
+                    totalCount = 1,
+                ),
+                unreadIms = WearImUnreadSnapshot(connected = true, threads = emptyList()),
+                initialDestination = WearDestination.RADAR,
+                onCommand = { command ->
+                    dispatched += command
+                    WearCommandResult.Sent
+                },
+            )
+        }
+
+        val avatarTag = "${WearCompanionTestTags.RADAR_ITEM_PREFIX}$peerId"
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(avatarTag))
+        composeRule.onNodeWithTag(avatarTag).assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(WearCompanionTestTags.RADAR_ACTION_SHEET).assertIsDisplayed()
+        composeRule.onNodeWithTag(WearCompanionTestTags.RADAR_OFFER_TELEPORT_CHIP)
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            listOf(WearCommand.OfferTeleport(peerId = peerId, peerName = "Alice Resident")),
+            dispatched,
+        )
+
+        // Re-open the avatar action sheet and jump straight into the IM thread.
+        composeRule.onNodeWithTag(avatarTag).performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(WearCompanionTestTags.RADAR_SEND_IM_CHIP)
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(WearCompanionTestTags.IM_THREAD_PREVIEW_CARD)
+            .assertIsDisplayed()
+            .assert(hasText("Alice Resident", substring = true))
+        val cannedTag = "${WearCompanionTestTags.IM_CANNED_CHIP_PREFIX}On my way"
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(cannedTag))
+        composeRule.onNodeWithTag(cannedTag).assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(
+            WearCommand.SendImReply(
+                peerId = peerId,
+                message = "On my way",
+                peerName = "Alice Resident",
+            ),
+            dispatched.last(),
+        )
+    }
+
+    @Test
+    fun `offline radar allows opening avatar action sheet while disabling mutating actions`() {
+        val dispatched = mutableListOf<WearCommand>()
+        val peerId = "11111111-1111-1111-1111-111111111111"
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = false, regionName = "Ahern"),
+                nearbyRadar = WearRadarSnapshot(
+                    connected = true,
+                    avatars = listOf(
+                        WearNearbyAvatar(
+                            id = peerId,
+                            displayName = "Alice Resident",
+                            distanceMeters = 14.0,
+                        ),
+                    ),
+                    totalCount = 1,
+                ),
+                initialDestination = WearDestination.RADAR,
+                onCommand = { command ->
+                    dispatched += command
+                    WearCommandResult.Sent
+                },
+            )
+        }
+
+        val avatarTag = "${WearCompanionTestTags.RADAR_ITEM_PREFIX}$peerId"
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(avatarTag))
+        composeRule.onNodeWithTag(avatarTag).assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag(WearCompanionTestTags.RADAR_ACTION_SHEET).assertIsDisplayed()
+        composeRule.onNodeWithTag(WearCompanionTestTags.RADAR_OFFER_TELEPORT_CHIP).assertIsNotEnabled()
+        composeRule.onNodeWithTag(WearCompanionTestTags.RADAR_SEND_IM_CHIP).assertIsNotEnabled()
+        composeRule.onNodeWithTag(WearCompanionTestTags.RADAR_ACTION_CANCEL_CHIP)
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+        assertEquals(emptyList<WearCommand>(), dispatched)
+    }
+
+    @Test
+    fun `camera screen shows active preset and gates cycle preset chip on connectivity`() {
+        val dispatched = mutableListOf<WearCommand>()
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                cameraStatus = WearCameraStatusSnapshot(
+                    state = WearCameraCaptureState.IDLE,
+                    activePreset = "behind",
+                ),
+                initialDestination = WearDestination.CAMERA,
+                onCommand = { command ->
+                    dispatched += command
+                    WearCommandResult.Sent
+                },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.CAMERA_STATUS_CARD))
+        composeRule.onNodeWithTag(WearCompanionTestTags.CAMERA_STATUS_CARD)
+            .assertIsDisplayed()
+            .assert(hasText("Preset: Behind", substring = true))
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.CAMERA_CYCLE_PRESET_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.CAMERA_CYCLE_PRESET_CHIP)
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(WearCommand.CycleCameraPreset), dispatched)
+    }
+
+    @Test
+    fun `offline camera screen disables cycle preset chip`() {
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = false, regionName = "Ahern"),
+                cameraStatus = WearCameraStatusSnapshot(
+                    state = WearCameraCaptureState.IDLE,
+                    activePreset = "shoulder",
+                ),
+                initialDestination = WearDestination.CAMERA,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.CAMERA_CYCLE_PRESET_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.CAMERA_CYCLE_PRESET_CHIP)
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun `im thread mark as read chip dispatches command when connected and disables offline`() {
+        val dispatched = mutableListOf<WearCommand>()
+        val peerId = "peer-1"
+        val unreadIms = WearImUnreadSnapshot(
+            connected = true,
+            threads = listOf(
+                WearImPreview(
+                    peerId = peerId,
+                    peerName = "Alice Resident",
+                    lastMessagePreview = "Meet at the sandbox?",
+                    unreadCount = 2,
+                    timestampMs = 5_000L,
+                ),
+            ),
+            updatedAtMs = 5_000L,
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
+                unreadIms = unreadIms,
+                initialDestination = WearDestination.IM,
+                onCommand = { command ->
+                    dispatched += command
+                    WearCommandResult.Sent
+                },
+            )
+        }
+
+        val threadTag = "${WearCompanionTestTags.IM_THREAD_PREFIX}$peerId"
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(threadTag))
+        composeRule.onNodeWithTag(threadTag).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.IM_MARK_READ_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.IM_MARK_READ_CHIP)
+            .assertIsDisplayed()
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(listOf(WearCommand.MarkThreadRead(peerId = peerId)), dispatched)
+    }
+
+    @Test
+    fun `offline im thread disables mark as read chip`() {
+        val peerId = "peer-1"
+        val unreadIms = WearImUnreadSnapshot(
+            connected = true,
+            threads = listOf(
+                WearImPreview(
+                    peerId = peerId,
+                    peerName = "Alice Resident",
+                    lastMessagePreview = "Meet at the sandbox?",
+                    unreadCount = 2,
+                    timestampMs = 5_000L,
+                ),
+            ),
+            updatedAtMs = 5_000L,
+        )
+
+        composeRule.setContent {
+            WearCompanionScreen(
+                snapshot = WearPresenceSnapshot(connected = false, regionName = "Ahern"),
+                unreadIms = unreadIms,
+                initialDestination = WearDestination.IM,
+                onCommand = { WearCommandResult.Sent },
+            )
+        }
+
+        val threadTag = "${WearCompanionTestTags.IM_THREAD_PREFIX}$peerId"
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(threadTag))
+        composeRule.onNodeWithTag(threadTag).performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNode(hasScrollAction())
+            .performScrollToNode(hasTestTag(WearCompanionTestTags.IM_MARK_READ_CHIP))
+        composeRule.onNodeWithTag(WearCompanionTestTags.IM_MARK_READ_CHIP)
+            .assertIsNotEnabled()
     }
 }

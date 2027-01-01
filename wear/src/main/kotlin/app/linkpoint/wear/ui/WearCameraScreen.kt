@@ -29,6 +29,21 @@ import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.wear.R
 import kotlinx.coroutines.delay
+import java.util.Locale
+
+@Composable
+private fun localizedCameraPresetLabel(presetKey: String?): String? {
+    val normalized = presetKey?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    return when (normalized.lowercase(Locale.ROOT)) {
+        "behind" -> stringResource(R.string.wear_camera_preset_behind)
+        "shoulder" -> stringResource(R.string.wear_camera_preset_shoulder)
+        "front" -> stringResource(R.string.wear_camera_preset_front)
+        "left" -> stringResource(R.string.wear_camera_preset_left)
+        "right" -> stringResource(R.string.wear_camera_preset_right)
+        "overhead" -> stringResource(R.string.wear_camera_preset_overhead)
+        else -> normalized
+    }
+}
 
 @Composable
 internal fun WearCameraScreen(
@@ -39,6 +54,7 @@ internal fun WearCameraScreen(
     feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)?,
     onCapture: (WearCommand.CaptureSnapshot) -> Unit,
     modifier: Modifier = Modifier,
+    onCyclePreset: () -> Unit = {},
 ) {
     val norm = cameraStatus.normalized()
     var localCountdown by remember { mutableIntStateOf(0) }
@@ -71,6 +87,7 @@ internal fun WearCameraScreen(
     }
 
     val isCapturing = norm.state == WearCameraCaptureState.CAPTURING || localCountdown > 0
+    val activePresetLabel = localizedCameraPresetLabel(norm.activePreset)
 
     TransformingLazyColumn(
         modifier = modifier
@@ -173,6 +190,15 @@ internal fun WearCameraScreen(
                     maxLines = 3,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (activePresetLabel != null) {
+                    Text(
+                        text = stringResource(R.string.wear_camera_active_preset, activePresetLabel),
+                        color = palette.textSecondary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag(WearCompanionTestTags.CAMERA_ACTIVE_PRESET_TEXT),
+                    )
+                }
             }
         }
 
@@ -196,6 +222,31 @@ internal fun WearCameraScreen(
                     .fillMaxWidth()
                     .transformedHeight(this, transformationSpec)
                     .testTag(WearCompanionTestTags.CAMERA_SHUTTER_CHIP),
+            )
+        }
+
+        item {
+            val cycleLabel = if (activePresetLabel != null) {
+                stringResource(R.string.wear_camera_cycle_preset_with_value, activePresetLabel)
+            } else {
+                stringResource(R.string.wear_camera_cycle_preset)
+            }
+            WearAudioButton(
+                onClick = onCyclePreset,
+                enabled = isConnected && !isSending && !isCapturing,
+                colors = ButtonDefaults.filledTonalButtonColors(),
+                transformation = SurfaceTransformation(transformationSpec),
+                label = {
+                    Text(
+                        text = cycleLabel,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .transformedHeight(this, transformationSpec)
+                    .testTag(WearCompanionTestTags.CAMERA_CYCLE_PRESET_CHIP),
             )
         }
 
