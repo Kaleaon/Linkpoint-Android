@@ -38,10 +38,12 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
@@ -6761,10 +6763,11 @@ class OxpExportImportCoordinatorTest {
         val script2 = UUID.fromString("a2a2a2a2-a2a2-4a2a-8a2a-a2a2a2a2a2a2")
         val soundId = UUID.fromString("b1b1b1b1-b1b1-4b1b-8b1b-b1b1b1b1b1b1")
 
+        val scope = CoroutineScope(StandardTestDispatcher(testScheduler) + SupervisorJob())
         try {
             val session = createTestViewerSession(
                 UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL),
-                backgroundScope,
+                scope,
                 assetDiskCache = cache,
             )
             cache.put(session.textureAssetCacheKey(tex1), byteArrayOf(11, 22, 33))
@@ -6776,7 +6779,7 @@ class OxpExportImportCoordinatorTest {
             cache.put("sound_id_$soundId", "OggS-live".toByteArray())
             session._state.value = ConnectionState.CONNECTED
             session.agentIdBacking = creatorId
-            val notices = session.notices.recordIn(backgroundScope)
+            val notices = session.notices.recordIn(scope)
 
             session.scene.process(
                 Received(
@@ -6868,6 +6871,7 @@ class OxpExportImportCoordinatorTest {
             val unlockedArchive = OxpArchiveCodec.read(ByteArrayInputStream(unlockedOut.toByteArray()))
             assertEquals(setOf(tex1, tex2, note1, note2, script1, script2, soundId), unlockedArchive.assets.keys)
         } finally {
+            scope.cancel()
             val _ = cacheDir.deleteRecursively()
         }
     }

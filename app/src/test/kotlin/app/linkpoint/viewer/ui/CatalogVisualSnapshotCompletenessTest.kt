@@ -559,9 +559,9 @@ class CatalogVisualSnapshotCompletenessTest {
     fun all22CanonicalOverlaysAndCommerceShellHaveCommittedGoldenPngs() {
         val snapshotsDir = resolveSnapshotsDirectory()
         assertEquals(
-            "Expected 22 canonical overlays in OverlayRegistry.CATALOG_ENTRIES",
+            "Expected 22 primary canonical overlays in OverlayRegistry.PRIMARY_CATALOG_ENTRIES",
             22,
-            OverlayRegistry.CATALOG_ENTRIES.size,
+            OverlayRegistry.PRIMARY_CATALOG_ENTRIES.size,
         )
         assertEquals(
             "Expected 23 overlay snapshot entries (22 catalog overlays + ThemedCommerceConfirmationDialog shell)",

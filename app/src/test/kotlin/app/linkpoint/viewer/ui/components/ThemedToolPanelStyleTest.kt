@@ -18,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
@@ -183,7 +184,11 @@ class ThemedToolPanelStyleTest {
                         )
                     }
 
-                    (layout.look.card == CardStyle.RULE || layout.look.card == CardStyle.CHAMFER) &&
+                    (
+                        layout.look.card == CardStyle.RULE ||
+                            layout.look.card == CardStyle.CHAMFER ||
+                            LookResolver.chromeProfileFor(layout) == ChromeProfile.TERMINAL_CRT
+                        ) &&
                         style.containerColor.alpha < 1f &&
                         style.headerBackground.alpha < 1f -> {
                         val effectivePanelSurface = ColorContrast.compositeOver(

@@ -20,8 +20,10 @@ import app.linkpoint.core.net.Incoming
 import app.linkpoint.core.net.Messages
 import app.linkpoint.core.net.Msg
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -252,15 +254,19 @@ class EnvironmentResetAndOverrideTest {
             assertTrue(deleteUrls.isEmpty())
 
             // 2. RLVa @setenv=n blocks reset cleanly and emits RlvaEnvironmentRestricted notice.
-            val notices = session.notices.recordIn(scope)
+            val rlvaNotice = async(start = CoroutineStart.UNDISPATCHED) {
+                session.notices.awaitFirst(
+                    timeoutMs = 2_000L,
+                    what = "RlvaEnvironmentRestricted notice",
+                ) { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaEnvironmentRestricted }
+            }
             session.rlva.enabled = true
             val _ = session.rlva.processCommand(UUID.randomUUID(), "Relay", "@setenv=n")
             val blocked = session.resetEnvironmentOnGrid(parcelLocalId = null)
             assertFalse(blocked)
             assertTrue(deleteUrls.isEmpty())
-            val _ = notices.awaitState(timeoutMs = 2_000L, what = "RlvaEnvironmentRestricted notice") { list ->
-                list.any { (it as? ViewerNotice.Error)?.typedReason == SessionNoticeReason.RlvaEnvironmentRestricted }
-            }
+            val emitted = rlvaNotice.await()
+            assertEquals(SessionNoticeReason.RlvaEnvironmentRestricted, (emitted as ViewerNotice.Error).typedReason)
 
             session.logout()
         } finally {
