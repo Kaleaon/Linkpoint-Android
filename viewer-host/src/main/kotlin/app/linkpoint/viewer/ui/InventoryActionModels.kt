@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.annotation.StringRes
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventorySearchScope
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.OutfitActionResult
 import app.linkpoint.viewer.data.InventoryColorLabel
@@ -188,6 +189,7 @@ data class InventoryFilterState(
     val emptyFolderVisibility: EmptyFolderVisibility = EmptyFolderVisibility.DEFAULT,
     val tagFilter: String? = null,
     val colorLabelFilter: InventoryColorLabel? = null,
+    val searchScope: InventorySearchScope = InventorySearchScope.ALL,
 ) {
     val effectiveLinkFilter: InventoryLinkFilter
         get() = linkFilter ?: InventoryLinkFilter.defaultFor(tab)

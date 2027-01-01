@@ -855,7 +855,14 @@
     <string name="inventory_quick_recents_collapse_cd">Свернуть недавние объекты</string>
     <string name="inventory_quick_recents_expand_cd">Развернуть недавние объекты</string>
     <string name="inventory_redo_target_missing">Невозможно повторить: объект или папка больше не существуют.</string>
+    <string name="inventory_search_match_creator">Создатель: %1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">Поиск по всему инвентарю…</string>
+    <string name="inventory_search_scope_all">Все</string>
+    <string name="inventory_search_scope_creator">Создатель</string>
+    <string name="inventory_search_scope_description">Описание</string>
+    <string name="inventory_search_scope_name">Имя</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">Другая панель</string>
     <string name="inventory_section_library">Библиотека</string>
     <string name="inventory_section_marketplace">Объявления Marketplace</string>

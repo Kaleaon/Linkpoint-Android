@@ -732,7 +732,14 @@
     <string name="inventory_quick_recents_collapse_cd">折叠最近项目</string>
     <string name="inventory_quick_recents_expand_cd">展开最近项目</string>
     <string name="inventory_redo_target_missing">无法重做：项目或文件夹已不存在。</string>
+    <string name="inventory_search_match_creator">创建者：%1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">搜索全部目录…</string>
+    <string name="inventory_search_scope_all">全部</string>
+    <string name="inventory_search_scope_creator">创建者</string>
+    <string name="inventory_search_scope_description">描述</string>
+    <string name="inventory_search_scope_name">名称</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">另一栏</string>
     <string name="inventory_section_library">库</string>
     <string name="inventory_section_marketplace">Marketplace 商品</string>

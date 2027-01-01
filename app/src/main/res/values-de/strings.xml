@@ -773,7 +773,14 @@
     <string name="inventory_quick_recents_collapse_cd">Kürzliche Objekte einklappen</string>
     <string name="inventory_quick_recents_expand_cd">Kürzliche Objekte ausklappen</string>
     <string name="inventory_redo_target_missing">Wiederholen nicht möglich: Objekt oder Ordner existiert nicht mehr.</string>
+    <string name="inventory_search_match_creator">Ersteller: %1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">Suchen Sie alle Inventar …</string>
+    <string name="inventory_search_scope_all">Alle</string>
+    <string name="inventory_search_scope_creator">Ersteller</string>
+    <string name="inventory_search_scope_description">Beschreibung</string>
+    <string name="inventory_search_scope_name">Name</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">Anderer Bereich</string>
     <string name="inventory_section_library">Bibliothek</string>
     <string name="inventory_section_marketplace">Marketplace-Einträge</string>

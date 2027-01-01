@@ -732,7 +732,14 @@
     <string name="inventory_quick_recents_collapse_cd">최근 항목 접기</string>
     <string name="inventory_quick_recents_expand_cd">최근 항목 펼치기</string>
     <string name="inventory_redo_target_missing">다시 실행할 수 없음: 항목 또는 폴더가 더 이상 존재하지 않습니다.</string>
+    <string name="inventory_search_match_creator">제작자: %1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">모든 인벤토리 검색…</string>
+    <string name="inventory_search_scope_all">전체</string>
+    <string name="inventory_search_scope_creator">제작자</string>
+    <string name="inventory_search_scope_description">설명</string>
+    <string name="inventory_search_scope_name">이름</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">다른 창</string>
     <string name="inventory_section_library">라이브러리</string>
     <string name="inventory_section_marketplace">Marketplace 등록 항목</string>

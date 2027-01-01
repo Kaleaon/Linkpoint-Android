@@ -775,7 +775,14 @@
     <string name="inventory_quick_recents_collapse_cd">Collapse recent items</string>
     <string name="inventory_quick_recents_expand_cd">Expand recent items</string>
     <string name="inventory_redo_target_missing">Cannot redo: item or folder no longer exists.</string>
+    <string name="inventory_search_match_creator">Creator: %1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">Search all inventory…</string>
+    <string name="inventory_search_scope_all">All</string>
+    <string name="inventory_search_scope_creator">Creator</string>
+    <string name="inventory_search_scope_description">Description</string>
+    <string name="inventory_search_scope_name">Name</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">Other Pane</string>
     <string name="inventory_section_library">Library</string>
     <string name="inventory_section_marketplace">Marketplace Listings</string>

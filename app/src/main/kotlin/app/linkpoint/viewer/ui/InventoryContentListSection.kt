@@ -118,6 +118,7 @@ internal fun ColumnScope.InventoryContentListSection(
     val gridCapabilityProfile by host.session.gridCapabilityProfile.collectAsStateWithLifecycle()
     val friends by host.session.friends.collectAsStateWithLifecycle()
     val friendOnlineById = remember(friends) { friends.associate { it.id to it.online } }
+    val knownNames = if (filterQuery.isNotBlank()) uiState.resolvedSearchKnownNames else emptyMap()
     val isOpenSimGrid = gridCapabilityProfile.platform == GridPlatform.OPENSIM ||
         gridCapabilityProfile.platform == GridPlatform.LOCAL
     with(uiState) {
@@ -368,6 +369,8 @@ internal fun ColumnScope.InventoryContentListSection(
                         folder = f,
                         inv = inv,
                         showLocation = visible.isGlobalSearch,
+                        searchQuery = filterQuery,
+                        searchScope = filterState.searchScope,
                         isOpenSimGrid = isOpenSimGrid,
                         isMultiSelectMode = selectionState.isMultiSelectMode,
                         isSelected = f.id in selectionState.selectedIds,
@@ -416,6 +419,9 @@ internal fun ColumnScope.InventoryContentListSection(
                         item = i,
                         inv = inv,
                         showLocation = visible.isGlobalSearch || visible.isRecentView,
+                        searchQuery = filterQuery,
+                        searchScope = filterState.searchScope,
+                        knownNames = knownNames,
                         relativeAge = if (visible.isRecentView) {
                             InventoryActionLogic.formatRelativeAge(i.creationDate, nowEpochSec, ctx)
                         } else {

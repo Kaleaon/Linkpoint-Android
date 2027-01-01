@@ -814,7 +814,14 @@
     <string name="inventory_quick_recents_collapse_cd">Recolher itens recentes</string>
     <string name="inventory_quick_recents_expand_cd">Expandir itens recentes</string>
     <string name="inventory_redo_target_missing">Não é possível refazer: o item ou a pasta não existe mais.</string>
+    <string name="inventory_search_match_creator">Criador: %1$s</string>
+    <string name="inventory_search_match_uuid">UUID: %1$s</string>
     <string name="inventory_search_placeholder">Pesquise todo o inventário…</string>
+    <string name="inventory_search_scope_all">Tudo</string>
+    <string name="inventory_search_scope_creator">Criador</string>
+    <string name="inventory_search_scope_description">Descrição</string>
+    <string name="inventory_search_scope_name">Nome</string>
+    <string name="inventory_search_scope_uuid">UUID</string>
     <string name="inventory_secondary_pane_label">Outro painel</string>
     <string name="inventory_section_library">Biblioteca</string>
     <string name="inventory_section_marketplace">Anúncios do Marketplace</string>
