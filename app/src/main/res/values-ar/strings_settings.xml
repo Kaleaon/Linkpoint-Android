@@ -188,6 +188,7 @@
     <string name="enum_palette_family_daylight">ضوء النهار</string>
     <string name="enum_palette_family_dynamic">ديناميكي</string>
     <string name="enum_palette_family_metal_jewel">معدن وجوهرة</string>
+    <string name="enum_palette_family_modern_dark">عصري وداكن</string>
     <string name="enum_palette_family_terminal_neon">طرفية ونيون</string>
     <string name="enum_parcel_admin_tab_access">الوصول والإرجاع</string>
     <string name="enum_parcel_admin_tab_environment">البيئة</string>
@@ -770,6 +771,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">فئة الجهاز المحدودة نشطة — تم تعطيل عناصر تحكم أشعة الشمس وشفق السماء والتوهج لحماية معدل الإطارات.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">الحماية الحرارية نشطة — عناصر تحكم أشعة الشمس وشفق السماء والتوهج متوقفة مؤقتاً حتى يبرد الجهاز.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">فئة الجهاز المحدودة نشطة — تم تعطيل TAA و4x MSAA وSSAO وSSR؛ ويظل خيار بلا وFXAA متاحين على Filament.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">موفر البطارية نشط — تم إيقاف عناصر تحكم الهطول والرياح والبرق والمأوى مؤقتاً حتى إيقاف موفر البطارية.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">فئة الجهاز المحدودة نشطة — تبقى عناصر تحكم الطقس متاحة مع تقييد الهطول إلى %1$d قطرة لحماية معدل الإطارات.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">وضع اللعب (البطارية) نشط — تم إيقاف عناصر تحكم الهطول والرياح والبرق والمأوى مؤقتاً حتى الخروج من وضع البطارية.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">موفر طاقة النظام نشط — تم إيقاف عناصر تحكم الهطول والرياح والبرق والمأوى مؤقتاً حتى إيقاف موفر طاقة النظام.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">الحماية الحرارية نشطة — عناصر تحكم الهطول والرياح والبرق والمأوى متوقفة مؤقتاً حتى يبرد الجهاز.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="zero">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
         <item quantity="one">" · تم تحميل %1$d معاينة مسبقاً وترقية %2$d"</item>
@@ -1496,6 +1502,7 @@
         <item quantity="other">%1$d إعدادًا مسبقًا</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">سمات فاتحة عالية الوضوح: ورقية، Aero، مدنية وجليدية</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">سمات داكنة عصرية بأسلوب الزجاج وMetro والتصميم التعبيري</string>
     <string name="settings_settings_theme_style_v">%1$s ; v%2$s</string>
     <string name="settings_sound_3d_ambient">أصوات الكائنات ثلاثية الأبعاد والمحيط</string>
     <string name="settings_sound_parcel_media">صوت وفيديو وسائط القطعة</string>

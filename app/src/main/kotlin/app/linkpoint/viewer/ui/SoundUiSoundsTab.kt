@@ -2,7 +2,6 @@ package app.linkpoint.viewer.ui
 
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Context
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -541,7 +540,7 @@ internal fun SoundUiSoundsTabContent(
                         }
                     },
                     onCopyUuid = { uuidText ->
-                        val clipboard = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                        val clipboard = ctx.getSystemService(ClipboardManager::class.java)
                         clipboard?.setPrimaryClip(ClipData.newPlainText(ctx.getString(effect.labelRes()), uuidText))
                     },
                 )

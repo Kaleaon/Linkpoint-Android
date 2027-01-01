@@ -261,6 +261,7 @@ internal class AvatarRenderer(
         frustumCuller: FrustumCuller? = null,
         batterySaverEnabled: Boolean = false,
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
         maxSkinDistanceMeters: Float = 96f,
         nameLookup: ((SimObject) -> String?)? = null,
         effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
@@ -278,6 +279,7 @@ internal class AvatarRenderer(
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
         avatarVisibilityFilter: AvatarVisibilityFilter? = null,
+        worldDrawDistanceMeters: Float? = null,
     ) = coordinator.updatePoses(
         scene = scene,
         dt = dt,
@@ -295,6 +297,7 @@ internal class AvatarRenderer(
         frustumCuller = frustumCuller,
         batterySaverEnabled = batterySaverEnabled,
         governorTier = governorTier,
+        degradationPriority = degradationPriority,
         maxSkinDistanceMeters = maxSkinDistanceMeters,
         nameLookup = nameLookup,
         effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
@@ -312,6 +315,7 @@ internal class AvatarRenderer(
         maxAvatarDistanceMeters = maxAvatarDistanceMeters,
         isolatedLocalId = isolatedLocalId,
         avatarVisibilityFilter = avatarVisibilityFilter,
+        worldDrawDistanceMeters = worldDrawDistanceMeters,
     )
 
     fun updatePoses(
@@ -332,6 +336,7 @@ internal class AvatarRenderer(
         frustumCuller: FrustumCuller? = null,
         batterySaverEnabled: Boolean = false,
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
         maxSkinDistanceMeters: Float = 96f,
         nameLookup: ((SimObject) -> String?)? = null,
         effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
@@ -349,6 +354,7 @@ internal class AvatarRenderer(
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
         avatarVisibilityFilter: AvatarVisibilityFilter? = null,
+        worldDrawDistanceMeters: Float? = null,
     ) = coordinator.updatePoses(
         all = all,
         scene = scene,
@@ -367,6 +373,7 @@ internal class AvatarRenderer(
         frustumCuller = frustumCuller,
         batterySaverEnabled = batterySaverEnabled,
         governorTier = governorTier,
+        degradationPriority = degradationPriority,
         maxSkinDistanceMeters = maxSkinDistanceMeters,
         nameLookup = nameLookup,
         effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
@@ -384,6 +391,7 @@ internal class AvatarRenderer(
         maxAvatarDistanceMeters = maxAvatarDistanceMeters,
         isolatedLocalId = isolatedLocalId,
         avatarVisibilityFilter = avatarVisibilityFilter,
+        worldDrawDistanceMeters = worldDrawDistanceMeters,
     )
 
     fun resetRemoteVertexMorphToNeutral(avatarLocalId: Long): Boolean = coordinator.resetRemoteVertexMorphToNeutral(avatarLocalId)

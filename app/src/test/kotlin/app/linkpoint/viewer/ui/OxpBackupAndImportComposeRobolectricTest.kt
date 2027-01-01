@@ -272,6 +272,7 @@ class OxpBackupAndImportComposeRobolectricTest {
             .assertTextContains(app.getString(R.string.world_oxp_backup_badge_blocked))
         val _ = composeRule.onNodeWithTag("oxp_backup_blocked_banner").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("oxp_backup_restricted_item_0")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.world_oxp_backup_deny_not_creator))
         val _ = composeRule.onNodeWithTag("oxp_backup_export_button").assertIsNotEnabled()

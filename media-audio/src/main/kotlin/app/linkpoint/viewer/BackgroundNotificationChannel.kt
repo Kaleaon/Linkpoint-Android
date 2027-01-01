@@ -130,4 +130,60 @@ enum class BackgroundNotificationChannel(
 
     /** Versioned Android NotificationChannel ID (e.g. `private_im_v1`) supporting API 26+ sound rotation. */
     fun versionedChannelId(revision: Int): String = "${channelId}_v${revision.coerceAtLeast(1)}"
+
+    /** Whether this channel is registered inside per-account Android NotificationChannelGroups. */
+    val isAccountScopedHighSignal: Boolean
+        get() = when (this) {
+            PRIVATE_IM,
+            VIP_FRIEND_IM,
+            GROUP_CHAT,
+            LOCAL_CHAT,
+            INVENTORY_OFFERS,
+            LINDEN_SALES,
+            WORLD_ALERTS,
+            KEYWORD_ALERTS,
+            -> true
+
+            RADAR_ALERTS,
+            MCP_APPROVALS,
+            EVENT_REMINDERS,
+            SCHEDULED_GROUP_NOTICES,
+            -> false
+        }
+
+    /**
+     * Versioned per-account Android NotificationChannel ID (e.g. `acct_agni_maya_linden_private_im_v1`)
+     * grouped under [accountGroupId] so each avatar has independent sound and mute controls.
+     */
+    fun accountScopedChannelId(accountScope: String, revision: Int): String = "acct_${sanitizeAccountScopeToken(accountScope)}_${versionedChannelId(revision)}"
+
+    /** Logical per-account channel key used for DND override tracking and revision lookup. */
+    fun accountScopedLogicalKey(accountScope: String): String = "acct_${sanitizeAccountScopeToken(accountScope)}_$channelId"
+
+    companion object {
+        val ACCOUNT_SCOPED_CHANNELS: List<BackgroundNotificationChannel> = entries.filter { it.isAccountScopedHighSignal }
+
+        fun sanitizeAccountScopeToken(accountScope: String): String {
+            val trimmed = accountScope.trim().lowercase(java.util.Locale.US)
+            if (trimmed.isEmpty()) return "default"
+            val sb = StringBuilder(trimmed.length.coerceAtMost(48))
+            var prevUnderscore = false
+            for (ch in trimmed) {
+                if (sb.length >= 48) break
+                val isSafe = (ch in 'a'..'z') || (ch in '0'..'9')
+                if (isSafe) {
+                    sb.append(ch)
+                    prevUnderscore = false
+                } else if (!prevUnderscore && sb.isNotEmpty()) {
+                    sb.append('_')
+                    prevUnderscore = true
+                }
+            }
+            val cleaned = sb.toString().trimEnd('_')
+            return cleaned.ifEmpty { "default" }
+        }
+
+        /** Deterministic Android NotificationChannelGroup ID for [accountScope]. */
+        fun accountGroupId(accountScope: String): String = "acct_group_${sanitizeAccountScopeToken(accountScope)}"
+    }
 }

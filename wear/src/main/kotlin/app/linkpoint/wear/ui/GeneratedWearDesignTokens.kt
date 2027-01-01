@@ -542,7 +542,7 @@ object GeneratedWearDesignTokens {
             onPrimaryArgb = 0xFF03212A.toInt(),
             primaryContainerArgb = 0xFF2A6F85.toInt(),
             onPrimaryContainerArgb = 0xFFEEFCFF.toInt(),
-            secondaryArgb = 0xFF8376FF.toInt(),
+            secondaryArgb = 0xFFFF96AE.toInt(),
             onSecondaryArgb = 0xFF1A133C.toInt(),
             outlineArgb = 0xFF8598C1.toInt(),
             okArgb = 0xFF8C7CFF.toInt(),
@@ -724,7 +724,7 @@ object GeneratedWearDesignTokens {
         "slateg" to WearCanonicalPalette(
             key = "slateg",
             surfaceArgb = 0xFF293434.toInt(),
-            surfaceVariantArgb = 0xFF354444.toInt(),
+            surfaceVariantArgb = 0xFF414F4E.toInt(),
             inkArgb = 0xFFEBF4F4.toInt(),
             inkSecondaryArgb = 0xFFC1D4D2.toInt(),
             primaryArgb = 0xFFBFCFD0.toInt(),

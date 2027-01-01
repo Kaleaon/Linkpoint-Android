@@ -611,6 +611,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             frustumCuller = frustumCuller,
             batterySaverEnabled = effectiveBatterySaver,
             governorTier = currentBudget.tier,
+            degradationPriority = currentBudget.degradationPriority,
             maxSkinDistanceMeters = frameSkinDistances.activeDistanceMeters(
                 gpuSkinningEnabled && useEs3Pipeline && glContext.supportsHardwareSkinning,
             ),
@@ -628,6 +629,7 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             maxAvatarDistanceMeters = frameAvatarQuality.effectiveAvatarDrawDistanceMeters,
             isolatedLocalId = frameIsolatedLocalId,
             avatarVisibilityFilter = frameAvatarVisibilityFilter,
+            worldDrawDistanceMeters = effectiveDrawDistanceMeters(),
         )
         frameAvatarSkinPhaseNs += (System.nanoTime() - avatarPoseStartNs).coerceAtLeast(0L)
     }

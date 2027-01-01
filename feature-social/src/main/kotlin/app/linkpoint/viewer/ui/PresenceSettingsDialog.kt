@@ -250,6 +250,7 @@ fun PresenceSettingsDialog(
                 shape = LocalLinkpointLook.current.tileShape,
                 containerColor = contentCs.surfaceContainerLow,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
