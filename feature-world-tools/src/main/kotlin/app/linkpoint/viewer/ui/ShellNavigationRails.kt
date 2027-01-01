@@ -491,6 +491,7 @@ fun ScrollableShellRail(
     labelLineHeight: Dp = currentRailLabelLineHeight(),
     overflowFadeColor: Color = MaterialTheme.colorScheme.surfaceContainer,
     surfaceTreatment: SurfaceTreatment = LocalLinkpointLook.current.surfaceTreatment,
+    fillMaxHeight: Boolean = true,
     content: @Composable AdaptiveShellRailScope.() -> Unit,
 ) {
     val resolvedBaseWidth = packGeometry?.let(::resolvePackRailBaseWidth) ?: baseWidth
@@ -625,7 +626,7 @@ fun ScrollableShellRail(
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight()
+                .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
                 .semantics { shellRailFitMetrics = fitMetrics },
         ) {
             if (showTopOverflow) {
@@ -640,13 +641,13 @@ fun ScrollableShellRail(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .weight(1f)
+                    .weight(1f, fill = fillMaxHeight)
                     .onGloballyPositioned { scrollViewportCoordinates = it },
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .fillMaxHeight()
+                        .then(if (fillMaxHeight) Modifier.fillMaxHeight() else Modifier)
                         .focusGroup()
                         .then(frostedFadeMaskModifier)
                         .verticalScroll(scrollState)

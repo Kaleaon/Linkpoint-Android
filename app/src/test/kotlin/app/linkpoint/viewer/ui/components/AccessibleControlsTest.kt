@@ -69,6 +69,7 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
+import java.nio.file.Files
 import java.util.UUID
 
 class AccessibleControlsTest {
@@ -3332,20 +3333,26 @@ class AccessibleControlsTest {
         )
     }
 
-    @Test
-    fun modalDialogsDoNotHideSoftKeyBarWithoutReplacement() {
-        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
+    private fun findModalDialogsHidingSoftKeyBarWithoutReplacement(
+        files: List<Pair<String, File>>,
+    ): List<String> {
         val hideSoftKeyBarRegex = Regex("""showSoftKeyBar\s*=\s*false""")
         val replacementSoftKeyBarRegex = Regex("""(?:Modal)?SoftKeyBar\s*\(""")
         val violations = mutableListOf<String>()
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .forEach { file ->
-                val src = file.readText()
-                if (hideSoftKeyBarRegex.find(src) != null && replacementSoftKeyBarRegex.find(src) == null) {
-                    violations += "${file.name} sets showSoftKeyBar = false without rendering a replacement SoftKeyBar"
-                }
+        for ((relPath, file) in files) {
+            val src = file.readText()
+            if (hideSoftKeyBarRegex.find(src) != null && replacementSoftKeyBarRegex.find(src) == null) {
+                violations += "$relPath sets showSoftKeyBar = false without rendering a replacement SoftKeyBar"
             }
+        }
+        return violations
+    }
+
+    @Test
+    fun modalDialogsDoNotHideSoftKeyBarWithoutReplacement() {
+        val uiFiles = UiSourceRootManifest.listRepoRelativeUiKotlinFiles()
+        assertTrue("Expected at least one UI Kotlin file across manifest roots", uiFiles.isNotEmpty())
+        val violations = findModalDialogsHidingSoftKeyBarWithoutReplacement(uiFiles)
         assertTrue(
             "Modal dialogs must not hide ModalSoftKeyBar without rendering a replacement:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
@@ -3673,31 +3680,31 @@ class AccessibleControlsTest {
         }
     }
 
-    @Test
-    fun uiDirectoryHasZeroBareFocusableCallsAndWiresSharedFocusIndicators() {
-        val uiDir = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
-        assertTrue("Expected viewer/ui directory to exist", uiDir.isDirectory)
-
+    private fun findBareFocusableCalls(files: List<Pair<String, File>>): List<String> {
         val bareFocusablePattern = Regex("""\.focusable\(\s*\)""")
         val violations = mutableListOf<String>()
-
-        uiDir.walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.path }
-            .forEach { file ->
-                val rel = uiDir.toPath().relativize(file.toPath()).toString().replace('\\', '/')
-                file.readLines().forEachIndexed { idx, line ->
-                    val trimmed = line.trim()
-                    if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
-                    val codeOnly = line.substringBefore("//")
-                    if (bareFocusablePattern.containsMatchIn(codeOnly)) {
-                        violations += "$rel:${idx + 1}: $trimmed"
-                    }
+        for ((relPath, file) in files) {
+            file.readLines().forEachIndexed { idx, line ->
+                val trimmed = line.trim()
+                if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
+                val codeOnly = line.substringBefore("//")
+                if (bareFocusablePattern.containsMatchIn(codeOnly)) {
+                    violations += "$relPath:${idx + 1}: $trimmed"
                 }
             }
+        }
+        return violations
+    }
+
+    @Test
+    fun uiDirectoryHasZeroBareFocusableCallsAndWiresSharedFocusIndicators() {
+        val uiFiles = UiSourceRootManifest.listRepoRelativeUiKotlinFiles()
+        assertTrue("Expected at least one UI Kotlin file across manifest roots", uiFiles.isNotEmpty())
+
+        val violations = findBareFocusableCalls(uiFiles)
 
         assertTrue(
-            "Found bare .focusable() calls under viewer/ui/ " +
+            "Found bare .focusable() calls across UI source roots " +
                 "(use Modifier.linkpointFocusable or Modifier.linkpointFocusableHeader instead):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
@@ -4144,22 +4151,11 @@ class AccessibleControlsTest {
         )
     }
 
-    @Test
-    fun allUiIndicationNullUsagesHaveFocusRingGuard() {
-        val uiRoot = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
-        assertTrue("UI root must exist: ${uiRoot.absolutePath}", uiRoot.isDirectory)
-
+    private fun findUnguardedIndicationNullUsages(files: List<Pair<String, File>>): List<String> {
         val indicationNullRegex = Regex("""\bindication\s*=\s*null\b""")
         val violations = mutableListOf<String>()
 
-        val ktFiles = uiRoot
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.relativeTo(uiRoot).path }
-            .toList()
-
-        for (file in ktFiles) {
-            val relPath = file.relativeTo(uiRoot).path.replace('\\', '/')
+        for ((relPath, file) in files) {
             val lines = file.readLines()
             var inBlockComment = false
             for (idx in lines.indices) {
@@ -4188,9 +4184,18 @@ class AccessibleControlsTest {
                 }
             }
         }
+        return violations
+    }
+
+    @Test
+    fun allUiIndicationNullUsagesHaveFocusRingGuard() {
+        val uiFiles = UiSourceRootManifest.listRepoRelativeUiKotlinFiles()
+        assertTrue("Expected at least one UI Kotlin file across manifest roots", uiFiles.isNotEmpty())
+
+        val violations = findUnguardedIndicationNullUsages(uiFiles)
 
         assertEquals(
-            "Expected 0 unguarded indication = null usages under viewer/ui, found:\n${violations.joinToString("\n")}",
+            "Expected 0 unguarded indication = null usages across UI source roots, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
         )
@@ -4374,19 +4379,14 @@ class AccessibleControlsTest {
         return violations
     }
 
-    private fun readUiKotlinFiles(): List<Pair<String, List<String>>> {
-        val uiRoot = resolveAppFile("src/main/kotlin/app/linkpoint/viewer/ui")
-        assertTrue("UI root must exist: ${uiRoot.absolutePath}", uiRoot.isDirectory)
-
-        return uiRoot
-            .walkTopDown()
-            .filter { it.isFile && it.extension == "kt" }
-            .sortedBy { it.relativeTo(uiRoot).path }
-            .map { file ->
-                val relPath = file.relativeTo(uiRoot).path.replace('\\', '/')
-                relPath to file.useLines { it.toList() }
-            }
-            .toList()
+    private fun readUiKotlinFiles(
+        repoRoot: File = UiSourceRootManifest.resolveRepoRoot(),
+    ): List<Pair<String, List<String>>> {
+        val uiFiles = UiSourceRootManifest.listRepoRelativeUiKotlinFiles(repoRoot)
+        assertTrue("Expected at least one UI Kotlin file under ${repoRoot.absolutePath}", uiFiles.isNotEmpty())
+        return uiFiles.map { (relPath, file) ->
+            relPath to file.useLines { it.toList() }
+        }
     }
 
     private fun findRawMaterial3InteractiveControls(relPath: String, lines: List<String>): List<String> {
@@ -4434,9 +4434,9 @@ class AccessibleControlsTest {
     @Test
     fun allUiControlsUseThemedFocusRingWrappers() {
         val allowedFocusRingWrapperFiles = setOf(
-            "components/ThemedControls.kt",
-            "components/ThemedDialogsAndMenus.kt",
-            "components/ThemedCardsAndClickableSurfaces.kt",
+            "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedControls.kt",
+            "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedDialogsAndMenus.kt",
+            "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedCardsAndClickableSurfaces.kt",
         )
         val violations = mutableListOf<String>()
         for ((relPath, lines) in readUiKotlinFiles()) {
@@ -4478,7 +4478,10 @@ class AccessibleControlsTest {
 
     @Test
     fun allUiBasicTextFieldsAttachFocusRing() {
-        val approvedWrapperFiles = setOf("components/AccessibleFocusAndTextField.kt")
+        val approvedWrapperFiles = setOf(
+            "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/AccessibleFocusAndTextField.kt",
+            "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedTextFields.kt",
+        )
         val violations = mutableListOf<String>()
         for ((relPath, lines) in readUiKotlinFiles()) {
             if (relPath in approvedWrapperFiles) continue
@@ -4487,7 +4490,7 @@ class AccessibleControlsTest {
 
         assertEquals(
             "Expected 0 raw BasicTextField calls without linkpointFocusRing/interactionSource wiring " +
-                "outside components/AccessibleFocusAndTextField.kt, found:\n${violations.joinToString("\n")}",
+                "outside $approvedWrapperFiles, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
         )
@@ -4519,7 +4522,9 @@ class AccessibleControlsTest {
 
     @Test
     fun allUiFilesAvoidRawMaterial3InteractiveControls() {
-        val excludedWrapperFiles = setOf("components/SkinSliderControl.kt")
+        val excludedWrapperFiles = setOf(
+            "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/SkinSliderControl.kt",
+        )
         val violations = mutableListOf<String>()
         for ((relPath, lines) in readUiKotlinFiles()) {
             if (relPath in excludedWrapperFiles) continue
@@ -4528,10 +4533,69 @@ class AccessibleControlsTest {
 
         assertEquals(
             "Expected 0 raw Material 3 Switch/Checkbox/RadioButton/Slider imports or calls " +
-                "outside components/SkinSliderControl.kt, found:\n${violations.joinToString("\n")}",
+                "outside $excludedWrapperFiles, found:\n${violations.joinToString("\n")}",
             emptyList<String>(),
             violations,
         )
+    }
+
+    @Test
+    fun migratedStaticAuditsDetectViolationsInExtractedModuleRoots() {
+        val tempRepo = Files.createTempDirectory("accessible-controls-multi-root").toFile()
+        try {
+            File(tempRepo, "tools/ci").mkdirs()
+            File(tempRepo, UiSourceRootManifest.MANIFEST_REL_PATH).writeText(
+                """
+                {
+                  "ui_kotlin_source_roots": [
+                    "app/src/main/kotlin/app/linkpoint/viewer/ui",
+                    "feature-extracted/src/main/kotlin/app/linkpoint/viewer/ui"
+                  ]
+                }
+                """.trimIndent(),
+            )
+            val appUiDir = File(tempRepo, "app/src/main/kotlin/app/linkpoint/viewer/ui").apply { mkdirs() }
+            val extractedUiDir = File(tempRepo, "feature-extracted/src/main/kotlin/app/linkpoint/viewer/ui").apply { mkdirs() }
+            File(appUiDir, "CleanAppScreen.kt").writeText("package app.linkpoint.viewer.ui\nfun CleanAppScreen() = Unit\n")
+            val badRelPath = "feature-extracted/src/main/kotlin/app/linkpoint/viewer/ui/BadExtractedScreen.kt"
+            File(extractedUiDir, "BadExtractedScreen.kt").writeText(
+                """
+                package app.linkpoint.viewer.ui
+                import androidx.compose.material3.Switch
+                fun BadExtractedScreen() {
+                    AccessibleModal(showSoftKeyBar = false) {}
+                    Modifier.focusable()
+                    Modifier.clickable(indication = null) {}
+                    IconButton(onClick = {}) {}
+                    BasicTextField(value = "", onValueChange = {})
+                    Switch(checked = true, onCheckedChange = {})
+                }
+                """.trimIndent(),
+            )
+
+            val uiFiles = UiSourceRootManifest.listRepoRelativeUiKotlinFiles(tempRepo)
+            assertTrue(findModalDialogsHidingSoftKeyBarWithoutReplacement(uiFiles).any { badRelPath in it })
+            assertTrue(findBareFocusableCalls(uiFiles).any { badRelPath in it })
+            assertTrue(findUnguardedIndicationNullUsages(uiFiles).any { badRelPath in it })
+
+            val linesByPath = readUiKotlinFiles(tempRepo)
+            val focusBypassViolations = linesByPath.flatMap { (relPath, lines) ->
+                findRawMaterial3FocusBypassControls(relPath, lines)
+            }
+            assertTrue(focusBypassViolations.any { badRelPath in it })
+
+            val basicTextFieldViolations = linesByPath.flatMap { (relPath, lines) ->
+                findRawBasicTextFieldWithoutFocusRing(relPath, lines)
+            }
+            assertTrue(basicTextFieldViolations.any { badRelPath in it })
+
+            val rawInteractiveViolations = linesByPath.flatMap { (relPath, lines) ->
+                findRawMaterial3InteractiveControls(relPath, lines)
+            }
+            assertTrue(rawInteractiveViolations.any { badRelPath in it })
+        } finally {
+            tempRepo.deleteRecursively()
+        }
     }
 
     @Test
