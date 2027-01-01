@@ -1006,6 +1006,7 @@ class OverlayMatrixCompletenessTest {
             "InventoryContextualActionSheetHost.kt",
             "InventoryHygieneSheetHost.kt",
             "InventoryModalsHost.kt",
+            "LandmarkDialogs.kt",
             "SystemDialogSheetHost.kt",
             "WorldActionSheetDialogs.kt",
             "WorldOverlaySheetHost.kt",

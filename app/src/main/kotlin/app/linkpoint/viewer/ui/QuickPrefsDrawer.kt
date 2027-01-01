@@ -74,6 +74,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -238,6 +239,7 @@ fun QuickPrefsDrawer(
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
         playCloseSound = false,
+        stargateChevronIndex = if (isEditMode) 1 else 0,
         modifier = modifier.testTag("world_quick_prefs_drawer"),
     ) {
         if (isEditMode) {
@@ -1204,8 +1206,7 @@ private fun QuickPrefsBeaconsSection(
         }
     }
     if (renderDebugFilter.hasActiveDiagnosticOverlays) {
-        ThemedChip(
-            selected = false,
+        ThemedActionChip(
             onClick = { host.clearDiagnosticOverlays() },
             label = { Text(stringResource(R.string.world_clear_overlays_chip)) },
             modifier = Modifier

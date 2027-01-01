@@ -310,6 +310,7 @@ fun PoserDrawer(
         },
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
+        stargateChevronIndex = selectedGroup.ordinal,
         modifier = modifier.testTag("poser_drawer_panel"),
     ) {
         Column(
@@ -1205,93 +1206,6 @@ private fun PoserSpatialStepperRow(
                 contentDescription = stringResource(R.string.world_poser_spatial_inc_cd, label),
                 modifier = Modifier.size(18.dp),
             )
-        }
-    }
-}
-
-@Composable
-private fun PoserGroupPresetsSection(
-    host: ViewerHost,
-    customGroupPresets: List<GroupPosePreset>,
-    groupSaveName: String,
-    onGroupSaveNameChange: (String) -> Unit,
-    canSaveGroupPreset: Boolean,
-    onApplyGroupPreset: (GroupPosePreset) -> Unit,
-    onSaveGroupPreset: () -> Unit,
-    onRequestDeleteGroupPreset: (GroupPosePreset) -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    Column(
-        modifier = Modifier.fillMaxWidth().testTag("poser_group_presets_section"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-    ) {
-        Text(
-            text = stringResource(R.string.world_poser_group_preset_apply_summary),
-            style = MaterialTheme.typography.bodySmall,
-            color = cs.onSurfaceVariant,
-        )
-        ThemedFlowActionRow(
-            horizontalSpacing = 6.dp,
-            verticalSpacing = 6.dp,
-        ) {
-            for (preset in AvatarPoser.BUILT_IN_GROUP_PRESETS) {
-                ThemedChip(
-                    label = preset.name,
-                    icon = LinkpointIcons.Avatar.NearbyGroup,
-                    onClick = { onApplyGroupPreset(preset) },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_group_preset_${preset.id}"),
-                )
-            }
-            for (preset in customGroupPresets) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    ThemedChip(
-                        label = preset.name,
-                        icon = LinkpointIcons.Avatar.NearbyGroup,
-                        onClick = { onApplyGroupPreset(preset) },
-                        modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("poser_group_preset_${preset.id}"),
-                    )
-                    ThemedIconButton(
-                        onClick = { onRequestDeleteGroupPreset(preset) },
-                        modifier = Modifier.size(48.dp).testTag("poser_delete_group_preset_${preset.id}"),
-                    ) {
-                        Icon(
-                            LinkpointIcons.Action.Trash,
-                            contentDescription = stringResource(R.string.world_poser_delete_group_preset_cd, preset.name),
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
-            }
-        }
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedTextField(
-                value = groupSaveName,
-                onValueChange = onGroupSaveNameChange,
-                label = { Text(stringResource(R.string.world_poser_save_group_preset_name)) },
-                singleLine = true,
-                modifier =
-                Modifier
-                    .weight(1f)
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("poser_save_group_name_input"),
-            )
-            ThemedButton(
-                onClick = onSaveGroupPreset,
-                enabled = canSaveGroupPreset,
-                modifier =
-                Modifier
-                    .defaultMinSize(minHeight = 48.dp)
-                    .testTag("poser_save_group_preset_button"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(4.dp))
-                Text(stringResource(R.string.world_poser_save))
-            }
         }
     }
 }

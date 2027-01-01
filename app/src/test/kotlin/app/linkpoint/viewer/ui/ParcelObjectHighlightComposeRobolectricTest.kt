@@ -1,12 +1,21 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -15,6 +24,9 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ParcelInfo
@@ -27,6 +39,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -360,6 +373,337 @@ class ParcelObjectHighlightComposeRobolectricTest {
             .performClick()
 
         assertTrue(cleared)
+    }
+
+    @Test
+    fun perOwnerShowButtonAccessibleNameMatchesVisibleLabelInBothStates() {
+        val ownerA = ParcelObjectOwner(
+            ownerId = UUID.fromString("55555555-5555-5555-5555-555555555555"),
+            name = "Aria Resident",
+            count = 14,
+            isGroupOwned = false,
+            onlineStatus = true,
+        )
+        var activeHighlight by mutableStateOf<ParcelObjectHighlightState?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ParcelObjectsSection(
+                        parcel = testParcel(),
+                        host = host,
+                        canManage = true,
+                        saving = false,
+                        savingAutoReturn = false,
+                        autoReturnText = "0",
+                        autoReturnError = null,
+                        onAutoReturnTextChange = {},
+                        onApplyAutoReturn = {},
+                        objectOwners = listOf(ownerA),
+                        knownNames = emptyMap(),
+                        selectedOwnerIds = emptySet(),
+                        onToggleOwner = { _, _ -> },
+                        onRefreshOwners = {},
+                        onRequestReturnSelected = {},
+                        onRequestReturnOthers = {},
+                        onRequestReturnGroup = {},
+                        showScriptInfo = false,
+                        onToggleScriptInfo = {},
+                        landResourcesState = ResourceLoadState.Idle,
+                        onRefreshScriptInfo = {},
+                        activeHighlight = activeHighlight,
+                        onToggleHighlightOwner = { owner ->
+                            activeHighlight = ParcelObjectHighlightState(
+                                parcelLocalId = 1,
+                                returnType = ParcelReturnType.LIST,
+                                ownerIds = setOf(owner.ownerId),
+                                label = owner.name,
+                                primCount = owner.count,
+                            )
+                        },
+                        onClearHighlight = { activeHighlight = null },
+                    )
+                }
+            }
+        }
+
+        val tag = "parcel_owner_show_${ownerA.ownerId}"
+        val buttonNode = composeRule.onNodeWithTag(tag)
+        buttonNode.performScrollTo().assertIsDisplayed()
+
+        // Inactive state: contentDescription starts with visible "Show" label.
+        assertLabelInName(tag, buttonNode, expectedVisibleLabel = "Show", expectedOwnerName = "Aria Resident")
+
+        // Activate highlight and verify contentDescription still starts with visible "Show" label.
+        buttonNode.performClick()
+        composeRule.waitForIdle()
+        assertLabelInName(tag, buttonNode, expectedVisibleLabel = "Show", expectedOwnerName = "Aria Resident")
+    }
+
+    @Test
+    fun highlightToggleButtonsExposeToggleableStateAndStateDescription() {
+        val ownerA = ParcelObjectOwner(
+            ownerId = UUID.fromString("66666666-6666-6666-6666-666666666666"),
+            name = "Aria Resident",
+            count = 14,
+            isGroupOwned = false,
+            onlineStatus = true,
+        )
+        var activeHighlight by mutableStateOf<ParcelObjectHighlightState?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    ParcelObjectsSection(
+                        parcel = testParcel(),
+                        host = host,
+                        canManage = true,
+                        saving = false,
+                        savingAutoReturn = false,
+                        autoReturnText = "0",
+                        autoReturnError = null,
+                        onAutoReturnTextChange = {},
+                        onApplyAutoReturn = {},
+                        objectOwners = listOf(ownerA),
+                        knownNames = emptyMap(),
+                        selectedOwnerIds = emptySet(),
+                        onToggleOwner = { _, _ -> },
+                        onRefreshOwners = {},
+                        onRequestReturnSelected = {},
+                        onRequestReturnOthers = {},
+                        onRequestReturnGroup = {},
+                        showScriptInfo = false,
+                        onToggleScriptInfo = {},
+                        landResourcesState = ResourceLoadState.Idle,
+                        onRefreshScriptInfo = {},
+                        activeHighlight = activeHighlight,
+                        onToggleHighlightOwner = { owner ->
+                            activeHighlight = ParcelObjectHighlightState(
+                                parcelLocalId = 1,
+                                returnType = ParcelReturnType.LIST,
+                                ownerIds = setOf(owner.ownerId),
+                                label = owner.name,
+                                primCount = owner.count,
+                            )
+                        },
+                        onShowOwner = {
+                            activeHighlight = ParcelObjectHighlightState(
+                                parcelLocalId = 1,
+                                returnType = ParcelReturnType.OWNER,
+                                label = "Owner",
+                            )
+                        },
+                        onShowGroup = {
+                            activeHighlight = ParcelObjectHighlightState(
+                                parcelLocalId = 1,
+                                returnType = ParcelReturnType.GROUP,
+                                label = "Group",
+                            )
+                        },
+                        onShowOthers = {
+                            activeHighlight = ParcelObjectHighlightState(
+                                parcelLocalId = 1,
+                                returnType = ParcelReturnType.OTHER,
+                                label = "Others",
+                            )
+                        },
+                        onClearHighlight = { activeHighlight = null },
+                    )
+                }
+            }
+        }
+
+        val ownerShowTag = "parcel_owner_show_${ownerA.ownerId}"
+        val toggleTags = listOf(
+            ownerShowTag,
+            "parcel_show_owner",
+            "parcel_show_group",
+            "parcel_show_others",
+        )
+
+        // Initially all 4 highlight toggles are Off / "Not highlighted".
+        for (tag in toggleTags) {
+            assertToggleHighlightSemantics(tag, expectedChecked = false)
+        }
+
+        // Toggle each of the 4 controls On -> verify active semantics on it and inactive on siblings -> toggle Off.
+        for (activeTag in toggleTags) {
+            composeRule.onNodeWithTag(activeTag).performScrollTo().performClick()
+            composeRule.waitForIdle()
+            for (tag in toggleTags) {
+                assertToggleHighlightSemantics(tag, expectedChecked = tag == activeTag)
+            }
+            composeRule.onNodeWithTag(activeTag).performScrollTo().performClick()
+            composeRule.waitForIdle()
+            assertToggleHighlightSemantics(activeTag, expectedChecked = false)
+        }
+    }
+
+    @Test
+    fun allNineActionButtonsWrapWithoutTruncationAt320DpAnd200PercentFontScale() {
+        val ownerA = ParcelObjectOwner(
+            ownerId = UUID.fromString("77777777-7777-7777-7777-777777777777"),
+            name = "Aria Resident",
+            count = 14,
+            isGroupOwned = false,
+            onlineStatus = true,
+        )
+        val activeHighlight = ParcelObjectHighlightState(
+            parcelLocalId = 1,
+            returnType = ParcelReturnType.OWNER,
+            label = "Owner",
+            primCount = 24,
+            objectCount = 6,
+        )
+
+        val selectedIds = (0 until 100).map { index ->
+            if (index == 0) ownerA.ownerId else UUID.nameUUIDFromBytes("owner-$index".toByteArray())
+        }.toSet()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                val baseDensity = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+                ) {
+                    Box(modifier = Modifier.width(320.dp)) {
+                        Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                            ParcelObjectsSection(
+                                parcel = testParcel(),
+                                host = host,
+                                canManage = true,
+                                saving = false,
+                                savingAutoReturn = false,
+                                autoReturnText = "0",
+                                autoReturnError = null,
+                                onAutoReturnTextChange = {},
+                                onApplyAutoReturn = {},
+                                objectOwners = listOf(ownerA),
+                                knownNames = emptyMap(),
+                                selectedOwnerIds = selectedIds,
+                                onToggleOwner = { _, _ -> },
+                                onRefreshOwners = {},
+                                onRequestReturnSelected = {},
+                                onRequestReturnOthers = {},
+                                onRequestReturnGroup = {},
+                                showScriptInfo = false,
+                                onToggleScriptInfo = {},
+                                landResourcesState = ResourceLoadState.Idle,
+                                onRefreshScriptInfo = {},
+                                activeHighlight = activeHighlight,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        val allNineButtonTags = listOf(
+            "parcel_objects_highlight_clear",
+            "parcel_owner_show_${ownerA.ownerId}",
+            "parcel_highlight_selected",
+            "parcel_return_selected",
+            "parcel_show_owner",
+            "parcel_show_group",
+            "parcel_show_others",
+            "parcel_return_others",
+            "parcel_return_group",
+        )
+
+        val failures = mutableListOf<String>()
+        for (tag in allNineButtonTags) {
+            val node = composeRule.onNodeWithTag(tag)
+            node.performScrollTo().assertIsDisplayed()
+            val error = checkButtonTextNotTruncated(tag, node)
+            if (error != null) {
+                failures += error
+            }
+        }
+        assertTrue(
+            "Truncated/overflowing button labels at 320dp / 2.0x fontScale:\n${failures.joinToString("\n")}",
+            failures.isEmpty(),
+        )
+    }
+
+    private fun assertLabelInName(
+        tag: String,
+        node: SemanticsNodeInteraction,
+        expectedVisibleLabel: String,
+        expectedOwnerName: String,
+    ) {
+        val config = node.fetchSemanticsNode().config
+        val visibleText = config.getOrNull(SemanticsProperties.Text)?.joinToString(" ") { it.text }.orEmpty()
+        val contentDescriptions = config.getOrNull(SemanticsProperties.ContentDescription).orEmpty()
+        assertTrue(
+            "Expected $tag visible text to contain '$expectedVisibleLabel', was '$visibleText'",
+            visibleText.contains(expectedVisibleLabel),
+        )
+        assertTrue(
+            "Expected $tag to expose a ContentDescription",
+            contentDescriptions.isNotEmpty(),
+        )
+        val cd = contentDescriptions.first()
+        assertTrue(
+            "Expected $tag ContentDescription '$cd' to start with visible label '$expectedVisibleLabel' (WCAG 2.5.3)",
+            cd.startsWith(expectedVisibleLabel, ignoreCase = true),
+        )
+        assertTrue(
+            "Expected $tag ContentDescription '$cd' to identify owner '$expectedOwnerName'",
+            cd.contains(expectedOwnerName),
+        )
+    }
+
+    private fun assertToggleHighlightSemantics(
+        tag: String,
+        expectedChecked: Boolean,
+    ) {
+        val node = composeRule.onNodeWithTag(tag)
+        node.performScrollTo().assertIsDisplayed()
+        val config = node.fetchSemanticsNode().config
+        assertEquals(
+            "Unexpected ToggleableState on $tag",
+            ToggleableState(expectedChecked),
+            config.getOrNull(SemanticsProperties.ToggleableState),
+        )
+        assertEquals(
+            "Unexpected stateDescription on $tag",
+            if (expectedChecked) "Highlighted" else "Not highlighted",
+            config.getOrNull(SemanticsProperties.StateDescription),
+        )
+    }
+
+    private fun checkButtonTextNotTruncated(
+        tag: String,
+        node: SemanticsNodeInteraction,
+    ): String? {
+        val results = mutableListOf<TextLayoutResult>()
+        val action = node.fetchSemanticsNode().config.getOrNull(SemanticsActions.GetTextLayoutResult)?.action
+        val invoked = action?.invoke(results) == true
+        if (!invoked || results.isEmpty()) {
+            return "$tag: missing GetTextLayoutResult"
+        }
+        val layout = results.first()
+        val lastLine = layout.lineCount - 1
+        val fullText = layout.layoutInput.text.text
+        val visibleEnd = layout.getLineEnd(lastLine, visibleEnd = true)
+        val maxLineRight = (0 until layout.lineCount).maxOf { layout.getLineRight(it) }
+        val exceedsBoxWidth = maxLineRight > layout.size.width + 1f
+        val singleLineCapped = layout.layoutInput.maxLines == 1
+        if (
+            singleLineCapped ||
+            layout.didOverflowHeight ||
+            layout.isLineEllipsized(lastLine) ||
+            visibleEnd < fullText.length ||
+            exceedsBoxWidth
+        ) {
+            return "$tag ('$fullText'): " +
+                "maxLines=${layout.layoutInput.maxLines}, lines=${layout.lineCount}, " +
+                "didOverflowHeight=${layout.didOverflowHeight}, " +
+                "ellipsized=${layout.isLineEllipsized(lastLine)}, " +
+                "visibleEnd=$visibleEnd/${fullText.length}, " +
+                "maxLineRight=$maxLineRight, size=${layout.size}"
+        }
+        return null
     }
 
     private fun testParcel(): ParcelInfo = ParcelInfo(

@@ -571,22 +571,14 @@ fun InventoryTexturePreviewDialog(
                         }
 
                         error != null -> {
-                            Column(
-                                modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Status.ErrorOutline,
-                                    contentDescription = null,
-                                    tint = contentCs.error,
-                                )
-                                Text(
-                                    text = error!!,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = contentCs.error,
-                                )
-                            }
+                            ThemedInlineStatusBanner(
+                                message = error!!,
+                                tone = StatusBadgeTone.ERROR,
+                                textStyle = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier
+                                    .padding(LocalLinkpointDensity.current.sectionSpacing)
+                                    .testTag("texture_preview_decode_error"),
+                            )
                         }
 
                         previewBitmap != null -> {

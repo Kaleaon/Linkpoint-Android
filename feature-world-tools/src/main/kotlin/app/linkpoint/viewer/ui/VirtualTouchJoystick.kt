@@ -78,12 +78,15 @@ import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.drawFrutigerAeroOrbGloss
 import app.linkpoint.viewer.ui.components.drawMacAquaGelOrb
 import app.linkpoint.viewer.ui.components.drawPipBoyJoystickReticle
+import app.linkpoint.viewer.ui.components.drawStargateJoystickReticle
 import app.linkpoint.viewer.ui.components.linkpointDpadCapture
 import app.linkpoint.viewer.ui.components.liquidGlassSurface
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveMacAquaGelStyle
+import app.linkpoint.viewer.ui.components.resolveStargateJoystickKnobColors
+import app.linkpoint.viewer.ui.components.resolveStargateRadialChevronColors
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -615,6 +618,7 @@ fun VirtualTouchJoystick(
             )
         }
         val isPipBoy = layout.navChrome == NavChrome.PIP_BOY
+        val isStargate = layout.navChrome == NavChrome.STARGATE_COMMAND
         val strokePx = with(density) { resolveVirtualJoystickBaseStrokeWidth(look).toPx() }
         val outerStrokeWidth = if (isRunDetent) strokePx * 2.2f else strokePx * 1.6f
         val pipBoyRunDashEffect = remember { PathEffect.dashPathEffect(floatArrayOf(8f, 5f), 0f) }
@@ -632,6 +636,36 @@ fun VirtualTouchJoystick(
         }
         val pipBoyKnobHaloStroke = remember(strokePx) { Stroke(width = strokePx * 3.4f) }
         val pipBoyKnobRingStroke = remember(strokePx) { Stroke(width = strokePx * 1.8f) }
+        val stargateRunHaloStroke = remember(strokePx) { Stroke(width = strokePx * 2.4f) }
+        val stargateRunStroke = remember(strokePx) { Stroke(width = strokePx * 1.25f) }
+        val stargateChevronColors = remember(isStargate, cs, lp, isRunDetent, highContrast) {
+            if (isStargate) {
+                resolveStargateRadialChevronColors(
+                    primary = cs.primary,
+                    secondary = cs.secondary,
+                    tertiary = cs.tertiary,
+                    reticleHalo = lp.reticleHalo,
+                    isRunDetent = isRunDetent,
+                    highContrast = highContrast,
+                )
+            } else {
+                null
+            }
+        }
+        val stargateKnobColors = remember(isStargate, cs, lp, look, isPressed, isRunDetent, highContrast) {
+            if (isStargate) {
+                resolveStargateJoystickKnobColors(
+                    colorScheme = cs,
+                    extra = lp,
+                    look = look,
+                    isPressed = isPressed,
+                    isRunDetent = isRunDetent,
+                    highContrast = highContrast,
+                )
+            } else {
+                null
+            }
+        }
         val cyberpunkOctagonPath = remember { Path() }
         val pipBoyKnobAccentColor = when {
             isRunDetent -> cs.tertiary
@@ -684,6 +718,29 @@ fun VirtualTouchJoystick(
                     knobHaloStroke = pipBoyKnobHaloStroke,
                     knobRingStroke = pipBoyKnobRingStroke,
                     knobHaloColor = pipBoyKnobHaloColor,
+                )
+                return@Canvas
+            }
+
+            if (isStargate && stargateChevronColors != null && stargateKnobColors != null) {
+                drawStargateJoystickReticle(
+                    center = center,
+                    outerRadius = outerRadius,
+                    runRingRadius = runRingRadius,
+                    knobCenter = knobCenter,
+                    knobRadius = knobRadius,
+                    strokePx = strokePx,
+                    isPressed = isPressed,
+                    isRunDetent = isRunDetent,
+                    colors = colors,
+                    chevronColors = stargateChevronColors,
+                    knobColors = stargateKnobColors,
+                    outerHaloStroke = pipBoyOuterHaloStroke,
+                    outerBorderStroke = pipBoyOuterBorderStroke,
+                    runDetentHaloStroke = stargateRunHaloStroke,
+                    runDetentStroke = stargateRunStroke,
+                    knobHaloStroke = pipBoyKnobHaloStroke,
+                    knobRingStroke = pipBoyKnobRingStroke,
                 )
                 return@Canvas
             }

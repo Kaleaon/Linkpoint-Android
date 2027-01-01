@@ -69,8 +69,11 @@ object UiSoundUuidValidator {
  * sound trigger packets).
  */
 interface UiSoundAssetPlayer {
-    /** Preloads valid non-sentinel sound UUIDs into disk/memory cache without blocking the caller. */
-    fun preload(soundIds: Collection<UUID>)
+    /**
+     * Preloads valid non-sentinel sound UUIDs into disk/memory cache without blocking the caller.
+     * Returns the UUIDs actually requested (a fetch entry exists or was created for each).
+     */
+    fun preload(soundIds: Collection<UUID>): List<UUID>
 
     /** Returns true when [soundId] is already decoded/cached in memory or staged on disk. */
     fun isAssetReady(soundId: UUID): Boolean
@@ -128,12 +131,10 @@ internal class AndroidUiSoundAssetPlayer(
     private val tokenSeq = AtomicLong(0L)
     private var activeToken: Long? = null
 
-    override fun preload(soundIds: Collection<UUID>) {
-        val fetcher = sounds ?: return
-        for (id in soundIds) {
-            if (UiSoundUuidValidator.isValidSoundUuid(id)) {
-                fetcher.request(id)
-            }
+    override fun preload(soundIds: Collection<UUID>): List<UUID> {
+        val fetcher = sounds ?: return emptyList()
+        return soundIds.filter { id ->
+            UiSoundUuidValidator.isValidSoundUuid(id) && fetcher.request(id)
         }
     }
 

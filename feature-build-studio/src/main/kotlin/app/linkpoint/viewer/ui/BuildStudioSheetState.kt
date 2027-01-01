@@ -115,6 +115,8 @@ internal class BuildStudioSheetState(
     val showDeedConfirmState: MutableState<Boolean>,
     private val showDeleteConfirmState: MutableState<Boolean>,
     private val showRezStudioPlanWizardState: MutableState<Boolean>,
+    private val showFloorplanEditorState: MutableState<Boolean>,
+    private val pendingRezStudioPlanProjectState: MutableState<app.linkpoint.core.sim.PrimforgeProject?>,
     private val showOxpImportWizardState: MutableState<Boolean>,
     private val showBackupObjectDialogState: MutableState<Boolean>,
     private val showBulkContentPermissionsState: MutableState<Boolean>,
@@ -149,6 +151,8 @@ internal class BuildStudioSheetState(
 ) {
     var showDeleteConfirm by showDeleteConfirmState
     var showRezStudioPlanWizard by showRezStudioPlanWizardState
+    var showFloorplanEditor by showFloorplanEditorState
+    var pendingRezStudioPlanProject by pendingRezStudioPlanProjectState
     var showOxpImportWizard by showOxpImportWizardState
     var showBackupObjectDialog by showBackupObjectDialogState
     var showBulkContentPermissions by showBulkContentPermissionsState
@@ -547,6 +551,8 @@ internal fun rememberBuildStudioSheetState(
     val readOnlyObjectMsg = viewerStringResource("world_build_studio_features_read_only", "You do not have modify permission for this object.")
     val showDeleteConfirmState = remember(selectedObjectId) { mutableStateOf(false) }
     val showRezStudioPlanWizardState = rememberSaveable { mutableStateOf(false) }
+    val showFloorplanEditorState = remember { mutableStateOf(false) }
+    val pendingRezStudioPlanProjectState = remember { mutableStateOf<app.linkpoint.core.sim.PrimforgeProject?>(null) }
     val showOxpImportWizardState = rememberSaveable { mutableStateOf(false) }
     val showBackupObjectDialogState = rememberSaveable(selectedObjectId) { mutableStateOf(false) }
     val showGroupPickerState = remember(selectedObjectId) { mutableStateOf(false) }
@@ -951,6 +957,8 @@ internal fun rememberBuildStudioSheetState(
         showDeedConfirmState,
         showDeleteConfirmState,
         showRezStudioPlanWizardState,
+        showFloorplanEditorState,
+        pendingRezStudioPlanProjectState,
         showOxpImportWizardState,
         showBackupObjectDialogState,
         showBulkContentPermissionsState,
@@ -1043,6 +1051,8 @@ internal fun rememberBuildStudioSheetState(
             showDeedConfirmState = showDeedConfirmState,
             showDeleteConfirmState = showDeleteConfirmState,
             showRezStudioPlanWizardState = showRezStudioPlanWizardState,
+            showFloorplanEditorState = showFloorplanEditorState,
+            pendingRezStudioPlanProjectState = pendingRezStudioPlanProjectState,
             showOxpImportWizardState = showOxpImportWizardState,
             showBackupObjectDialogState = showBackupObjectDialogState,
             showBulkContentPermissionsState = showBulkContentPermissionsState,

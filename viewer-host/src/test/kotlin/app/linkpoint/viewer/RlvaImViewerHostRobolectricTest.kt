@@ -6,9 +6,11 @@ import app.linkpoint.core.OutboundChatTarget
 import app.linkpoint.core.QueuedChatStatus
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.awaitState
 import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.model.ConnectionState
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -81,14 +83,21 @@ class RlvaImViewerHostRobolectricTest {
             assertNotNull(host.enqueuePrivateIm(exemptPeer, "allowed enqueue", peerName = "Exempt Resident"))
 
             setSessionFlow(host.session, "_state", ConnectionState.CONNECTED)
-            val report = host.flushOutboundChatQueueOnConnect()
-            assertTrue(
-                "Restricted queued IM must be marked FAILED during flush",
-                queued!!.clientId in report.failedIds,
-            )
-            val failedEntry = host.outboundChatQueue.pendingMessages.value.firstOrNull { it.clientId == queued.clientId }
-            assertEquals(QueuedChatStatus.FAILED, failedEntry?.status)
-            assertTrue(failedEntry?.target is OutboundChatTarget.PrivateIm)
+            // The host-scope CONNECTED collector also flushes asynchronously;
+            // whichever flush runs first owns report.failedIds, so await the
+            // queue entry itself instead of asserting report ownership.
+            val _ = host.flushOutboundChatQueueOnConnect()
+            val failedEntry = runBlocking {
+                host.outboundChatQueue.pendingMessages.awaitState(
+                    timeoutMs = 3_000L,
+                    what = "restricted queued IM marked FAILED during flush",
+                ) { msgs ->
+                    msgs.firstOrNull { it.clientId == queued!!.clientId }?.status == QueuedChatStatus.FAILED
+                }
+            }.first { it.clientId == queued!!.clientId }
+            assertEquals(QueuedChatStatus.FAILED, failedEntry.status)
+            assertTrue(failedEntry.failureReason.orEmpty().contains("restricted by RLVa"))
+            assertTrue(failedEntry.target is OutboundChatTarget.PrivateIm)
         } finally {
             host.close()
         }
