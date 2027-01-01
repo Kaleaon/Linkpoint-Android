@@ -38,6 +38,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
@@ -50,8 +51,7 @@ import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.ui.components.BlockKeypadDialog
-import app.linkpoint.viewer.ui.components.BlockKeypadUnitPosition
+import app.linkpoint.viewer.ui.components.BuyLindenSheet
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocalEmbeddedInFloater
@@ -180,16 +180,7 @@ internal fun rememberReceiptLabels(): ReceiptLabels = ReceiptLabels(
 
 internal object TransactionsLogic {
     const val LINDEX_BUY_URL = "https://secondlife.com/my/lindex/buy.php"
-    val LINDEX_PACKAGE_AMOUNTS: List<Int> = listOf(1000, 2500)
     val LINDEX_BUY_PRESETS: List<Int> = listOf(500, 1000, 2500, 5000)
-
-    /**
-     * Local LindeX benchmark rate (`~248.5 L$/USD`) used solely for clearly labeled approximate
-     * USD readouts without making network exchange-rate calls.
-     */
-    const val LINDEX_BENCHMARK_LINDEN_PER_USD = 248.5
-
-    fun approximateUsd(lindenAmount: Int): Double = lindenAmount.toDouble() / LINDEX_BENCHMARK_LINDEN_PER_USD
 
     private val csvFileDateFmt: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT)
@@ -546,6 +537,10 @@ fun TransactionsScreen(
     val sessionState by session.state.collectAsStateWithLifecycle()
     val isConnected = sessionState == ConnectionState.CONNECTED
     val balance by session.balance.collectAsStateWithLifecycle()
+    val customGrids by host.customGrids.collectAsStateWithLifecycle()
+    val activeGrid = remember(host.prefs.gridKey, customGrids) {
+        Grid.byKey(host.prefs.gridKey, customGrids)
+    }
     val notices by rememberHydratedLindenLedgerEntries(host.lindenLedger)
     val sessionNoticeIds by host.lindenLedger.currentSessionNoticeIds.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
@@ -558,7 +553,6 @@ fun TransactionsScreen(
     var showGuardrailsDialog by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
     var showBuyLindenSheet by rememberSaveable { mutableStateOf(false) }
-    var showBuyLindenKeypad by rememberSaveable { mutableStateOf(false) }
     var selectedReceipt by remember { mutableStateOf<PaymentNotice?>(null) }
     var statusBanner by remember { mutableStateOf<TransactionsStatusBanner?>(null) }
     val splitSelection = LocalNonWorldSplitSelection.current
@@ -612,7 +606,6 @@ fun TransactionsScreen(
     )
     val summaryCopiedText = stringResource(R.string.transactions_summary_copied)
 
-    val lindexErrorText = stringResource(R.string.transactions_buy_lindex_error)
     val receiptCopiedText = stringResource(R.string.transactions_receipt_copied)
     val clearDoneText = stringResource(R.string.transactions_clear_history_done)
     val guardrailsSavedText = stringResource(R.string.transactions_guardrails_saved)
@@ -864,52 +857,25 @@ fun TransactionsScreen(
         }
     }
 
-    fun launchLindexCheckout(amountLinden: Int) {
-        val formattedAmount = LocaleFormatters.formatLinden(amountLinden)
-        val opened = launchValidatedHttpsUrl(ctx, TransactionsLogic.LINDEX_BUY_URL)
-        statusBanner = if (opened) {
-            TransactionsStatusBanner(
-                message = ctx.getString(R.string.transactions_buy_lindex_launched, formattedAmount),
-                isError = false,
-            )
-        } else {
-            TransactionsStatusBanner(
-                message = lindexErrorText,
-                isError = true,
-            )
-        }
-    }
-
     if (showBuyLindenSheet) {
-        LindeXBuyPackageDialog(
-            onSelectPackage = { amount ->
-                showBuyLindenSheet = false
-                launchLindexCheckout(amount)
-            },
-            onSelectCustomAmount = {
-                showBuyLindenSheet = false
-                showBuyLindenKeypad = true
-            },
+        BuyLindenSheet(
+            activeGrid = activeGrid,
+            currentBalance = balance,
+            session = session,
             onDismiss = { showBuyLindenSheet = false },
-        )
-    }
-
-    if (showBuyLindenKeypad) {
-        BlockKeypadDialog(
-            title = stringResource(R.string.transactions_buy_linden_title),
-            subtitle = stringResource(R.string.transactions_buy_linden_keypad_subtitle),
-            unit = "L$",
-            unitPosition = BlockKeypadUnitPosition.PREFIX,
-            minValue = 1,
-            maxValue = null,
-            presets = TransactionsLogic.LINDEX_BUY_PRESETS,
-            confirmLabel = stringResource(R.string.transactions_buy_linden_open_lindex),
-            presetPrefix = "+",
-            onConfirm = { amount ->
-                showBuyLindenKeypad = false
-                launchLindexCheckout(amount)
+            onPurchaseSuccess = { purchasedLinden ->
+                showBuyLindenSheet = false
+                statusBanner = TransactionsStatusBanner(
+                    message = ctx.getString(
+                        app.linkpoint.viewer.uicomponents.R.string.buy_linden_purchase_success,
+                        LocaleFormatters.formatLinden(purchasedLinden),
+                    ),
+                    isError = false,
+                )
+                val _ = runConnectedSessionAction(session) {
+                    session.refreshBalance()
+                }
             },
-            onDismiss = { showBuyLindenKeypad = false },
         )
     }
 

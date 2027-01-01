@@ -30,6 +30,7 @@ data class ProbedGridInfo(
     val registerUrl: String = "",
     val passwordUrl: String = "",
     val helpUrl: String = "",
+    val helperUri: String = "",
 )
 
 /**
@@ -55,6 +56,8 @@ data class Grid(
     val termsUrl: String = "",
     /** HTTPS web portal URL for purchasing grid currency (L$), or empty when unsupported. */
     val buyCurrencyUrl: String = "",
+    /** HTTPS (or per-grid cleartext opt-in) XML-RPC currency/land helper URI base, or empty when unsupported. */
+    val helperUri: String = "",
     /** HTTPS web portal URL for viewing account L$ transaction history, or empty when unsupported. */
     val transactionHistoryUrl: String = "",
     /** HTTPS or loopback URL for creating a new account on this grid, or empty when unpublished. */
@@ -112,6 +115,7 @@ data class Grid(
             statusApiUrl = "https://status.secondlifegrid.net/api/v2/summary.json",
             termsUrl = "https://lindenlab.com/legal/second-life-terms-and-conditions",
             buyCurrencyUrl = "https://secondlife.com/my/lindex/buy.php",
+            helperUri = "https://secondlife.com/helpers/",
             transactionHistoryUrl = "https://secondlife.com/my/account/transactions.php",
             registerUrl = "https://join.secondlife.com/",
             passwordUrl = "https://secondlife.com/my/account/request.php",
@@ -126,6 +130,7 @@ data class Grid(
             statusApiUrl = "https://status.secondlifegrid.net/api/v2/summary.json",
             termsUrl = "https://lindenlab.com/legal/second-life-terms-and-conditions",
             buyCurrencyUrl = "https://secondlife.com/my/lindex/buy.php",
+            helperUri = "https://secondlife.aditi.lindenlab.com/helpers/",
             transactionHistoryUrl = "https://secondlife.com/my/account/transactions.php",
             registerUrl = "https://join.secondlife.com/",
             passwordUrl = "https://secondlife.com/my/account/request.php",
@@ -222,6 +227,7 @@ data class Grid(
                     statusApiUrl = LoginClient.sanitizeOptionalHttpUrl(g.statusApiUrl),
                     termsUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.termsUrl, allowCleartext = g.allowCleartextCaps),
                     buyCurrencyUrl = LoginClient.sanitizeOptionalHttpsUrl(g.buyCurrencyUrl),
+                    helperUri = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.helperUri, allowCleartext = g.allowCleartextCaps),
                     transactionHistoryUrl = LoginClient.sanitizeOptionalHttpsUrl(g.transactionHistoryUrl),
                     registerUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.registerUrl, allowCleartext = g.allowCleartextCaps),
                     passwordUrl = LoginClient.sanitizeOptionalHttpsOrLoopbackUrl(g.passwordUrl, allowCleartext = g.allowCleartextCaps),
@@ -1158,6 +1164,10 @@ object LoginClient {
         val register = sanitizeOptionalHttpsOrLoopbackUrl(fields["register"].orEmpty(), allowCleartext)
         val password = sanitizeOptionalHttpsOrLoopbackUrl(fields["password"].orEmpty(), allowCleartext)
         val help = sanitizeOptionalHttpsOrLoopbackUrl(fields["help"].orEmpty(), allowCleartext)
+        val helperUri = sanitizeOptionalHttpsOrLoopbackUrl(
+            fields["economy"]?.takeIf { it.isNotBlank() } ?: fields["helperuri"].orEmpty(),
+            allowCleartext,
+        )
         return ProbedGridInfo(
             gridNick = fields["gridnick"].orEmpty(),
             gridName = fields["gridname"].orEmpty(),
@@ -1167,6 +1177,7 @@ object LoginClient {
             registerUrl = register,
             passwordUrl = password,
             helpUrl = help,
+            helperUri = helperUri,
         )
     }
 
@@ -1220,6 +1231,7 @@ object LoginClient {
             splashUrl = probed?.splashUrl.orEmpty(),
             destinationsUrl = probed?.destinationsUrl.orEmpty(),
             gridInfoUrl = if (probed != null) probeUrl else "",
+            helperUri = probed?.helperUri.orEmpty(),
             registerUrl = probed?.registerUrl.orEmpty(),
             passwordUrl = probed?.passwordUrl.orEmpty(),
             helpUrl = probed?.helpUrl.orEmpty(),

@@ -629,21 +629,6 @@ internal fun TransactionLedgerCard(
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.testTag("transactions_notice_amount_${notice.id}"),
                         )
-                        if (notice.amount > 0) {
-                            val approxUsd = LocaleFormatters.formatDecimal(
-                                TransactionsLogic.approximateUsd(notice.amount),
-                                decimals = 2,
-                                locale = currentLocale,
-                            )
-                            Text(
-                                text = stringResource(R.string.transactions_approx_usd_format, approxUsd),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = contentCs.onSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("transactions_notice_usd_${notice.id}"),
-                            )
-                        }
                     }
                 }
 

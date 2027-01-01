@@ -51,6 +51,8 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.BuyLindenSheet
+import app.linkpoint.viewer.ui.components.BuyLindenSheetLogic
 import app.linkpoint.viewer.ui.components.CommerceConfirmationDialogDefaults
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
@@ -414,6 +416,7 @@ fun BuyLandModal(
     var covenantAccepted by remember { mutableStateOf(false) }
     var covenantRetryNonce by remember { mutableIntStateOf(0) }
     var submissionError by remember { mutableStateOf<String?>(null) }
+    var showBuyLindenSheet by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         try {
@@ -556,24 +559,16 @@ fun BuyLandModal(
                 projectedBalanceValue = formattedProjectedBalance,
                 projectedBalanceTestTag = "buy_land_projected_balance",
                 projectedBalanceIsError = projectedBalance != null && projectedBalance < 0,
-                currentBalanceTrailingAction = if (buyCurrencyUrl != null) {
+                currentBalanceTrailingAction = if (activeGrid.helperUri.isNotBlank() || buyCurrencyUrl != null) {
                     {
                         ThemedButton(
-                            onClick = {
-                                val _ = launchValidatedHttpsUrl(context, buyCurrencyUrl)
-                            },
+                            onClick = { showBuyLindenSheet = true },
                             variant = ThemedButtonVariant.OUTLINED,
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("buy_land_buy_l_btn"),
                         ) {
                             Text(stringResource(ViewerResourceBridge.stringResByName("commerce_linden_payment_modal_buy_l", "Buy L\$")))
-                            Spacer(Modifier.width(4.dp))
-                            Icon(
-                                imageVector = LinkpointIcons.Action.OpenExternal,
-                                contentDescription = null,
-                                modifier = Modifier.size(16.dp),
-                            )
                         }
                     }
                 } else {
@@ -775,5 +770,20 @@ fun BuyLandModal(
                 }
             }
         }
+    }
+
+    if (showBuyLindenSheet) {
+        BuyLindenSheet(
+            activeGrid = activeGrid,
+            currentBalance = balance,
+            shortfallAmountLinden = BuyLindenSheetLogic.computeShortfall(parcel.salePrice, balance),
+            purchaseContextLabel = parcel.name.ifBlank { null },
+            session = session,
+            onDismiss = { showBuyLindenSheet = false },
+            onPurchaseSuccess = {
+                showBuyLindenSheet = false
+                submissionError = null
+            },
+        )
     }
 }
