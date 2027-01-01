@@ -533,7 +533,7 @@ interface ViewerSessionWorldApi {
     suspend fun applySettingsAssetToGrid(
         assetId: UUID,
         parcelLocalId: Int? = null,
-    ): ParsedEnvironmentSettings
+    ): ParsedEnvironmentSettings?
     suspend fun resolveParcelIdForLandResources(parcel: ParcelInfo? = this.parcel.value): UUID?
     suspend fun requestLandResources(parcelId: UUID): CapabilityResourceResult<LandResourcesReport>
     suspend fun requestCurrentParcelLandResources(): CapabilityResourceResult<LandResourcesReport>
