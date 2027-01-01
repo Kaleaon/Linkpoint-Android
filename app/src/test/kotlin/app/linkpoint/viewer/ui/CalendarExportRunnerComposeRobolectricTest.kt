@@ -357,6 +357,8 @@ class CalendarExportRunnerComposeRobolectricTest {
             }
         }
 
+        val _ = composeRule.onNodeWithTag("grid_search_event_more_actions").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("grid_search_event_save_calendar").performClick()
         composeRule.waitForIdle()
 

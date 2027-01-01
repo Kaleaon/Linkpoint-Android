@@ -697,9 +697,11 @@ fun ThemedToolPanel(
         val currentMeasuredFooterSlot by rememberUpdatedState(measuredFooterSlot)
         val movableHeaderSlot = remember { movableContentOf { currentMeasuredHeaderSlot() } }
         val movableBodySlot = remember {
-            movableContentOf<Boolean> { enableScroll ->
-                Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-                    currentBodyInnerContent(enableScroll)
+            movableContentOf<Boolean, Boolean> { enableScroll, bodyUnifiedScroll ->
+                CompositionLocalProvider(LocalCompactChromeUnifiedScroll provides bodyUnifiedScroll) {
+                    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+                        currentBodyInnerContent(enableScroll)
+                    }
                 }
             }
         }
@@ -724,7 +726,7 @@ fun ThemedToolPanel(
                             enter = effectiveMotion.expandEnterTransition(),
                             exit = effectiveMotion.shrinkExitTransition(),
                         ) {
-                            movableBodySlot(enableBoundedScroll)
+                            movableBodySlot(enableBoundedScroll, unifiedScroll)
                         }
                     } else if (effectiveShowBody) {
                         Box(
@@ -733,7 +735,7 @@ fun ThemedToolPanel(
                                 .then(if (!unifiedScroll) Modifier.weight(1f) else Modifier),
                             contentAlignment = Alignment.TopCenter,
                         ) {
-                            movableBodySlot(enableBoundedScroll)
+                            movableBodySlot(enableBoundedScroll, unifiedScroll)
                         }
                     }
                     if (hasFooter && measuredFooterSlot != null) {
@@ -750,7 +752,7 @@ fun ThemedToolPanel(
                         .then(if (unifiedScroll) Modifier.verticalScroll(unifiedScrollState) else Modifier),
                     content = {
                         movableHeaderSlot()
-                        if (effectiveShowBody) movableBodySlot(enableBoundedScroll)
+                        if (effectiveShowBody) movableBodySlot(enableBoundedScroll, unifiedScroll)
                         if (hasFooter && measuredFooterSlot != null) movableFooterSlot()
                     },
                 ) { measurables, constraints ->
@@ -861,18 +863,14 @@ fun ThemedToolPanel(
             content = panelColumn,
         )
     } else {
-        val effectiveContentColor = if (nestedInFrostedHost && nestedInsetContainerColor != null) {
-            calibrateNestedFrostedForeground(
-                rawForeground = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: cs.onSurface,
-                look = resolvedLook,
-                colorScheme = cs,
-                isLight = lp.isLight,
-                insetColor = nestedInsetContainerColor,
-                minRatio = resolvedLook.textFloor,
-            )
-        } else {
-            style.bodyContentColor.takeIf { it != Color.Unspecified }
-        }
+        val effectiveContentColor = resolveThemedToolPanelContentColor(
+            style = style,
+            nestedInFrostedHost = nestedInFrostedHost,
+            nestedInsetContainerColor = nestedInsetContainerColor,
+            resolvedLook = resolvedLook,
+            colorScheme = cs,
+            isLight = lp.isLight,
+        )
         HingeSafeModalFrame(
             modifier = baseSurfaceModifier,
             paneContentAlignment = Alignment.TopCenter,
@@ -907,6 +905,26 @@ fun ThemedToolPanel(
             }
         }
     }
+}
+
+private fun resolveThemedToolPanelContentColor(
+    style: PanelChromeStyle,
+    nestedInFrostedHost: Boolean,
+    nestedInsetContainerColor: Color?,
+    resolvedLook: ResolvedLook,
+    colorScheme: androidx.compose.material3.ColorScheme,
+    isLight: Boolean,
+): Color? = if (nestedInFrostedHost && nestedInsetContainerColor != null) {
+    calibrateNestedFrostedForeground(
+        rawForeground = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: colorScheme.onSurface,
+        look = resolvedLook,
+        colorScheme = colorScheme,
+        isLight = isLight,
+        insetColor = nestedInsetContainerColor,
+        minRatio = resolvedLook.textFloor,
+    )
+} else {
+    style.bodyContentColor.takeIf { it != Color.Unspecified }
 }
 
 @Composable

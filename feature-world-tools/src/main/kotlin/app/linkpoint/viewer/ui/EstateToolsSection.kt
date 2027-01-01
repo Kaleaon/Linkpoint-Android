@@ -565,7 +565,7 @@ fun EstateToolsSection(
     }
 
     confirmAction?.let { act ->
-        EstateConfirmActionDialog(
+        EstateToolsConfirmActionDialog(
             act = act,
             host = host,
             parcel = parcel,
@@ -574,7 +574,7 @@ fun EstateToolsSection(
             isConnected = isConnected,
             disconnectedMsg = disconnectedMsg,
             selectedDeedGroup = selectedDeedGroup,
-            landPurchaseRlvaBlockMessage = landPurchaseRlvaBlockReason?.formatLocalized(context),
+            landPurchaseRlvaBlockReason = landPurchaseRlvaBlockReason,
             onStatus = onStatus,
             onFeedback = onFeedback,
             onDismiss = { confirmAction = null },
@@ -583,16 +583,16 @@ fun EstateToolsSection(
 }
 
 @Composable
-private fun EstateConfirmActionDialog(
+private fun EstateToolsConfirmActionDialog(
     act: String,
     host: ViewerHost,
-    parcel: ParcelInfo,
+    parcel: app.linkpoint.core.model.ParcelInfo,
     parcelFallback: String,
     balance: Int?,
     isConnected: Boolean,
     disconnectedMsg: String,
-    selectedDeedGroup: UUID?,
-    landPurchaseRlvaBlockMessage: String?,
+    selectedDeedGroup: java.util.UUID?,
+    landPurchaseRlvaBlockReason: app.linkpoint.core.model.SessionNoticeReason?,
     onStatus: (String) -> Unit,
     onFeedback: (AsyncActionFeedback) -> Unit,
     onDismiss: () -> Unit,
@@ -626,7 +626,7 @@ private fun EstateConfirmActionDialog(
             stringResource(FeatureWorldToolsR.string.settings_estate_tools_restart_body)
     }
     val confirmEnabled = isConnected && (act != "BUY_PASS" || passValidation is ParcelPurchaseValidationResult.Valid)
-    val buyPassRlvaBlocked = act == "BUY_PASS" && landPurchaseRlvaBlockMessage != null
+    val buyPassRlvaBlocked = act == "BUY_PASS" && landPurchaseRlvaBlockReason != null
     ThemedDialog(
         title = title,
         onDismissRequest = onDismiss,
@@ -709,9 +709,9 @@ private fun EstateConfirmActionDialog(
         },
     ) {
         Text(body)
-        if (act == "BUY_PASS" && landPurchaseRlvaBlockMessage != null) {
+        if (buyPassRlvaBlocked) {
             ThemedInlineStatusBanner(
-                message = landPurchaseRlvaBlockMessage,
+                message = landPurchaseRlvaBlockReason.formatLocalized(context),
                 tone = StatusBadgeTone.WARNING,
                 modifier = Modifier.testTag("estate_buy_pass_rlva_warning_banner"),
             )

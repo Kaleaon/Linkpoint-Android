@@ -918,6 +918,7 @@ private fun ObjectBuyTaskItemRow(
             role = ThemedSurfaceRole.TILE,
             containerColor = cs.surfaceContainerHigh,
             useDefaultBorder = false,
+            allowBorderlessInBrutalist = false,
             modifier = Modifier.size(32.dp),
         ) {
             val contentCs = MaterialTheme.colorScheme

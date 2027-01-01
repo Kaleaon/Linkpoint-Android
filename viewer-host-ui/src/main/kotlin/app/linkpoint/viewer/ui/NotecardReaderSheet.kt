@@ -710,7 +710,7 @@ fun NotecardReaderBottomSheet(
                             }
 
                             if (embeddedItems.isNotEmpty()) {
-                                NotecardEmbeddedItemsSection(
+                                NotecardReaderEmbeddedItemsSection(
                                     embeddedItems = embeddedItems,
                                     itemCopyStates = itemCopyStates,
                                     copyingAll = copyingAll,
@@ -749,7 +749,7 @@ fun NotecardReaderBottomSheet(
 }
 
 @Composable
-private fun NotecardEmbeddedItemsSection(
+private fun NotecardReaderEmbeddedItemsSection(
     embeddedItems: List<NotecardEmbeddedItem>,
     itemCopyStates: Map<UUID, NotecardAttachmentCopyState>,
     copyingAll: Boolean,
@@ -851,44 +851,46 @@ private fun NotecardEmbeddedItemsSection(
                     .fillMaxWidth()
                     .testTag("notecard_attachment_row_$index"),
             ) {
+                val cardCs = MaterialTheme.colorScheme
                 Column(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                 ) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ThemedSurface(
                             shape = look.cardShape,
-                            containerColor = contentCs.surfaceContainerHigh,
+                            containerColor = cardCs.surfaceContainerHigh,
                             modifier = Modifier.size(40.dp),
                         ) {
+                            val iconCs = MaterialTheme.colorScheme
                             Box(contentAlignment = Alignment.Center) {
                                 Icon(
                                     imageVector = NotecardReaderLogic.iconForAssetType(item.assetType),
                                     contentDescription = null,
-                                    tint = contentCs.onSurfaceVariant,
+                                    tint = iconCs.onSurfaceVariant,
                                 )
                             }
                         }
                         Column(
                             modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+                            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
                         ) {
                             Text(
                                 text = item.name,
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
-                                color = contentCs.onSurface,
+                                color = cardCs.onSurface,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
                                 text = stringResource(NotecardReaderLogic.typeLabelResForAssetType(item.assetType)),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = contentCs.onSurfaceVariant,
+                                color = cardCs.onSurfaceVariant,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )

@@ -1271,6 +1271,7 @@
         <item quantity="other">%1$d presets</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">High-legibility paper, aero, civic &amp; glacial light themes</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">Modern dark glass, metro &amp; expressive themes</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">3D object &amp; ambient sounds</string>
     <string name="settings_sound_parcel_media">Parcel media audio &amp; video</string>

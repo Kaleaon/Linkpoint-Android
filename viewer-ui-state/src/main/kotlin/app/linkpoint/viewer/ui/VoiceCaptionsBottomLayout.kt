@@ -215,9 +215,11 @@ fun computeDefaultVoiceCaptionsClusterBounds(
     clusterWidthDp: Float,
     clusterHeightDp: Float,
     voiceCaptionsBottomLayout: VoiceCaptionsBottomLayout?,
+    isRtl: Boolean = false,
 ): HudRect {
     val vcStartPad = voiceCaptionsBottomLayout?.startPaddingDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: (8f + padH)
     val vcEndPad = voiceCaptionsBottomLayout?.endPaddingDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f) ?: (8f + padH)
+    val leftPad = if (isRtl) vcEndPad else vcStartPad
     val vcBottomPad = voiceCaptionsBottomLayout?.bottomPaddingDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f)
         ?: (WORLD_CHAT_BAR_SLOT_BOTTOM_PADDING.value + padBottom)
     val vcMaxW = voiceCaptionsBottomLayout?.maxWidthDp?.value?.takeIf { it.isFinite() }?.coerceAtLeast(0f)
@@ -226,7 +228,7 @@ fun computeDefaultVoiceCaptionsClusterBounds(
     val effectiveMaxW = if (vcMaxW != null) minOf(availW, vcMaxW) else availW
     val effectiveW = clusterWidthDp.takeIf { it.isFinite() }?.coerceIn(0f, effectiveMaxW) ?: 0f
     val effectiveH = clusterHeightDp.takeIf { it.isFinite() }?.coerceIn(0f, availH) ?: 0f
-    val left = vcStartPad + ((availW - effectiveW) * 0.5f)
+    val left = leftPad + ((availW - effectiveW) * 0.5f)
     val top = ((safeH - vcBottomPad).coerceAtLeast(safeMinimapTop) - effectiveH).coerceAtLeast(safeMinimapTop)
     return HudRect(
         left = left,

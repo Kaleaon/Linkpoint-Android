@@ -30,6 +30,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -590,6 +592,9 @@ internal fun InventoryGiftBundleComposerContent(
     }
     val density = LocalLinkpointDensity.current
     val look = LocalLinkpointLook.current
+    val sectionShape = look.cardShape
+    val sectionBorderColor = MaterialTheme.colorScheme.outlineVariant
+    val sectionContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
 
     Column(modifier = Modifier.fillMaxWidth()) {
         // 1. Header Bar
@@ -748,14 +753,21 @@ internal fun InventoryGiftBundleComposerContent(
             // 2. Section 1: Items & Permissions
             GiftBundleItemsSection(
                 visibleEntries = visibleEntries,
-                visibleBlockedCount = visibleBlockedEntries.size,
+                visibleBlockedEntries = visibleBlockedEntries,
                 includedIds = includedIds,
                 isDelivering = isDelivering,
+                sectionShape = sectionShape,
+                sectionContainerColor = sectionContainerColor,
+                sectionBorderColor = sectionBorderColor,
                 onExcludeBlocked = {
                     excludedBlockedIds = excludedBlockedIds + visibleBlockedEntries.map { it.target.id }
                 },
-                onToggleEntry = { id, isIncluded ->
-                    includedIds = if (isIncluded) includedIds - id else includedIds + id
+                onToggleItem = { entryId, isIncluded ->
+                    includedIds = if (isIncluded) {
+                        includedIds - entryId
+                    } else {
+                        includedIds + entryId
+                    }
                 },
             )
 
@@ -773,6 +785,9 @@ internal fun InventoryGiftBundleComposerContent(
                 onKeepLocalCopyChange = { keepLocalCopy = it },
                 isDelivering = isDelivering,
                 textInputModifier = textInputModifier,
+                sectionShape = sectionShape,
+                sectionContainerColor = sectionContainerColor,
+                sectionBorderColor = sectionBorderColor,
             )
 
             // 4. Section 3: Recipients
@@ -789,9 +804,12 @@ internal fun InventoryGiftBundleComposerContent(
                 fallbackUuidOption = fallbackUuidOption,
                 activeList = activeList,
                 isDelivering = isDelivering,
-                canMutate = mutationGate.canMutate,
+                mutationGate = mutationGate,
                 canSelectRecipient = canSelectRecipient,
                 recipientBlockedLabel = recipientBlockedLabel,
+                sectionShape = sectionShape,
+                sectionContainerColor = sectionContainerColor,
+                sectionBorderColor = sectionBorderColor,
                 onToggleRecipient = ::toggleRecipient,
             )
         }
@@ -850,17 +868,16 @@ internal fun InventoryGiftBundleComposerContent(
 @Composable
 private fun GiftBundleItemsSection(
     visibleEntries: List<GiftBundlePreflightEntry>,
-    visibleBlockedCount: Int,
+    visibleBlockedEntries: List<GiftBundlePreflightEntry>,
     includedIds: Set<UUID>,
     isDelivering: Boolean,
+    sectionShape: Shape,
+    sectionContainerColor: Color,
+    sectionBorderColor: Color,
     onExcludeBlocked: () -> Unit,
-    onToggleEntry: (UUID, Boolean) -> Unit,
+    onToggleItem: (entryId: UUID, isIncluded: Boolean) -> Unit,
 ) {
     val density = LocalLinkpointDensity.current
-    val sectionShape = LocalLinkpointLook.current.cardShape
-    val sectionBorderColor = MaterialTheme.colorScheme.outlineVariant
-    val sectionContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = sectionShape,
@@ -883,7 +900,7 @@ private fun GiftBundleItemsSection(
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
-                if (visibleBlockedCount > 0) {
+                if (visibleBlockedEntries.isNotEmpty()) {
                     ThemedButton(
                         onClick = onExcludeBlocked,
                         enabled = !isDelivering,
@@ -895,7 +912,7 @@ private fun GiftBundleItemsSection(
                         Text(
                             text = stringResource(
                                 R.string.inventory_gift_bundle_exclude_blocked,
-                                visibleBlockedCount,
+                                visibleBlockedEntries.size,
                             ),
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -915,7 +932,7 @@ private fun GiftBundleItemsSection(
                     .then(
                         if (entry.isShareable && !isDelivering) {
                             Modifier.clickable(role = Role.Checkbox) {
-                                onToggleEntry(entry.target.id, isIncluded)
+                                onToggleItem(entry.target.id, isIncluded)
                             }
                         } else {
                             Modifier
@@ -1003,12 +1020,11 @@ private fun GiftBundlePackageSection(
     onKeepLocalCopyChange: (Boolean) -> Unit,
     isDelivering: Boolean,
     textInputModifier: Modifier,
+    sectionShape: Shape,
+    sectionContainerColor: Color,
+    sectionBorderColor: Color,
 ) {
     val density = LocalLinkpointDensity.current
-    val sectionShape = LocalLinkpointLook.current.cardShape
-    val sectionBorderColor = MaterialTheme.colorScheme.outlineVariant
-    val sectionContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = sectionShape,
@@ -1093,17 +1109,16 @@ private fun GiftBundleRecipientsSection(
     fallbackUuidOption: GiftBundleRecipientOption?,
     activeList: List<GiftBundleRecipientOption>,
     isDelivering: Boolean,
-    canMutate: Boolean,
+    mutationGate: InventoryMutationGateState,
     canSelectRecipient: ((UUID) -> Boolean)?,
     recipientBlockedLabel: String?,
+    sectionShape: Shape,
+    sectionContainerColor: Color,
+    sectionBorderColor: Color,
     onToggleRecipient: (GiftBundleRecipientOption) -> Unit,
 ) {
     val density = LocalLinkpointDensity.current
     val look = LocalLinkpointLook.current
-    val sectionShape = look.cardShape
-    val sectionBorderColor = MaterialTheme.colorScheme.outlineVariant
-    val sectionContainerColor = MaterialTheme.colorScheme.surfaceContainerLow
-
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
         shape = sectionShape,
@@ -1287,7 +1302,7 @@ private fun GiftBundleRecipientsSection(
                         }
                         val isQueued = queuedRecipients.any { it.id == option.id }
                         val isAllowedByRlva = canSelectRecipient?.invoke(option.id) != false
-                        val isRowEnabled = !isDelivering && canMutate && isAllowedByRlva && (isQueued || !recipientLimitReached)
+                        val isRowEnabled = !isDelivering && mutationGate.canMutate && isAllowedByRlva && (isQueued || !recipientLimitReached)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()

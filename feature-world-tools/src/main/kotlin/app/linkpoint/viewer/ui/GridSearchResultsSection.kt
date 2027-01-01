@@ -588,82 +588,52 @@ fun GridSearchScreenState.ResultsAndPaginationSection(
                     }
                 }
 
-                GridSearchTab.EVENTS, GridSearchTab.GROUPS, GridSearchTab.CLASSIFIEDS -> gridSearchSecondaryTabItems(
-                    tab = selectedTab,
-                    state = this@ResultsAndPaginationSection,
-                    searchState = searchState,
-                    myGroups = myGroups,
-                    isConnected = isConnected,
-                    searchingTabLabel = searchingTabLabel,
-                    detailsLabel = detailsLabel,
-                    hostProfileLabel = hostProfileLabel,
-                    memberBadgeLabel = memberBadgeLabel,
-                    groupChatLabel = groupChatLabel,
-                    disconnectedMsg = disconnectedMsg,
-                    timedOutMsg = timedOutMsg,
-                    emptyClearAction = emptyClearAction,
-                )
+                GridSearchTab.EVENTS -> {
+                    gridSearchEventsResultsItems(
+                        state = this@ResultsAndPaginationSection,
+                        searchState = searchState,
+                        searchingTabLabel = searchingTabLabel,
+                        detailsLabel = detailsLabel,
+                        hostProfileLabel = hostProfileLabel,
+                        disconnectedMsg = disconnectedMsg,
+                        timedOutMsg = timedOutMsg,
+                        emptyClearAction = emptyClearAction,
+                    )
+                }
+
+                GridSearchTab.GROUPS -> {
+                    gridSearchGroupsResultsItems(
+                        state = this@ResultsAndPaginationSection,
+                        searchState = searchState,
+                        myGroups = myGroups,
+                        isConnected = isConnected,
+                        searchingTabLabel = searchingTabLabel,
+                        detailsLabel = detailsLabel,
+                        memberBadgeLabel = memberBadgeLabel,
+                        groupChatLabel = groupChatLabel,
+                        disconnectedMsg = disconnectedMsg,
+                        timedOutMsg = timedOutMsg,
+                        emptyClearAction = emptyClearAction,
+                    )
+                }
+
+                GridSearchTab.CLASSIFIEDS -> {
+                    gridSearchClassifiedsResultsItems(
+                        state = this@ResultsAndPaginationSection,
+                        searchState = searchState,
+                        searchingTabLabel = searchingTabLabel,
+                        detailsLabel = detailsLabel,
+                        disconnectedMsg = disconnectedMsg,
+                        timedOutMsg = timedOutMsg,
+                        emptyClearAction = emptyClearAction,
+                    )
+                }
             }
         }
     }
 }
 
-private fun LazyListScope.gridSearchSecondaryTabItems(
-    tab: GridSearchTab,
-    state: GridSearchScreenState,
-    searchState: GridSearchState,
-    myGroups: List<GroupInfo>,
-    isConnected: Boolean,
-    searchingTabLabel: String,
-    detailsLabel: String,
-    hostProfileLabel: String,
-    memberBadgeLabel: String,
-    groupChatLabel: String,
-    disconnectedMsg: String,
-    timedOutMsg: String,
-    emptyClearAction: Pair<String, () -> Unit>?,
-) {
-    when (tab) {
-        GridSearchTab.EVENTS -> gridSearchEventsTabItems(
-            state = state,
-            searchState = searchState,
-            searchingTabLabel = searchingTabLabel,
-            detailsLabel = detailsLabel,
-            hostProfileLabel = hostProfileLabel,
-            disconnectedMsg = disconnectedMsg,
-            timedOutMsg = timedOutMsg,
-            emptyClearAction = emptyClearAction,
-        )
-
-        GridSearchTab.GROUPS -> gridSearchGroupsTabItems(
-            state = state,
-            searchState = searchState,
-            myGroups = myGroups,
-            isConnected = isConnected,
-            searchingTabLabel = searchingTabLabel,
-            detailsLabel = detailsLabel,
-            memberBadgeLabel = memberBadgeLabel,
-            groupChatLabel = groupChatLabel,
-            disconnectedMsg = disconnectedMsg,
-            timedOutMsg = timedOutMsg,
-            emptyClearAction = emptyClearAction,
-        )
-
-        GridSearchTab.CLASSIFIEDS -> gridSearchClassifiedsTabItems(
-            state = state,
-            searchState = searchState,
-            searchingTabLabel = searchingTabLabel,
-            detailsLabel = detailsLabel,
-            disconnectedMsg = disconnectedMsg,
-            timedOutMsg = timedOutMsg,
-            emptyClearAction = emptyClearAction,
-        )
-
-        else -> Unit
-    }
-}
-
-private fun LazyListScope.gridSearchEventsTabItems(
+private fun LazyListScope.gridSearchEventsResultsItems(
     state: GridSearchScreenState,
     searchState: GridSearchState,
     searchingTabLabel: String,
@@ -672,42 +642,42 @@ private fun LazyListScope.gridSearchEventsTabItems(
     disconnectedMsg: String,
     timedOutMsg: String,
     emptyClearAction: (@Composable () -> Unit)?,
-) {
+) = with(state) {
     val eventsState = resolveGridSearchLoadState(searchState, GridSearchTab.EVENTS, searchState.events)
     if (eventsState is AsyncLoadState.Loaded) {
-        val sortedEvents = sortEventsResults(eventsState.data, state.eventsSortOrder)
+        val sortedEvents = sortEventsResults(eventsState.data, eventsSortOrder)
         gridSearchResultsSummaryItem(count = sortedEvents.size, searching = searchState.searching)
         items(sortedEvents, key = { it.eventId }) { ev ->
             val itemKey = "event:${ev.eventId}"
-            val isInspecting = state.inspectingItemId == itemKey
+            val isInspecting = inspectingItemId == itemKey
             val openEventInspector: () -> Unit = {
                 if (!isInspecting) {
-                    state.scope.launch {
-                        state.inspectingItemId = itemKey
-                        state.statusMessage = null
-                        state.statusIsError = true
+                    scope.launch {
+                        inspectingItemId = itemKey
+                        statusMessage = null
+                        statusIsError = true
                         try {
                             var info: EventDirectoryInfo? = null
                             val dispatched = runConnectedSessionAction(
-                                session = state.host.session,
+                                session = host.session,
                                 disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { state.statusMessage = it },
+                                onDisconnected = { statusMessage = it },
                             ) {
-                                info = state.host.session.requestEventInfo(ev.eventId)
+                                info = host.session.requestEventInfo(ev.eventId)
                             }
                             if (dispatched) {
                                 val resolved = info
                                 if (resolved != null) {
-                                    state.selectedEvent = resolved to ev.ownerId
+                                    selectedEvent = resolved to ev.ownerId
                                 } else {
-                                    state.statusMessage = state.ctx.getString(
+                                    statusMessage = ctx.getString(
                                         FeatureWorldToolsR.string.commerce_grid_search_event_details_unavailable,
                                         LocaleFormatters.isolateBidi(ev.name),
                                     )
                                 }
                             }
                         } finally {
-                            if (state.inspectingItemId == itemKey) state.inspectingItemId = null
+                            if (inspectingItemId == itemKey) inspectingItemId = null
                         }
                     }
                 }
@@ -728,9 +698,9 @@ private fun LazyListScope.gridSearchEventsTabItems(
                 secondaryActionLabel = hostProfileLabel.takeIf { hasHostOwner },
                 onSecondaryAction = if (hasHostOwner) {
                     {
-                        val hostName = state.host.session.knownName(ev.ownerId)
-                            ?: state.ctx.getString(FeatureWorldToolsR.string.commerce_grid_search_fallback_host)
-                        state.host.openProfile(ev.ownerId, hostName)
+                        val hostName = host.session.knownName(ev.ownerId)
+                            ?: ctx.getString(FeatureWorldToolsR.string.commerce_grid_search_fallback_host)
+                        host.openProfile(ev.ownerId, hostName)
                     }
                 } else {
                     null
@@ -750,14 +720,14 @@ private fun LazyListScope.gridSearchEventsTabItems(
                 emptyMessage = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_no_events", "No events matched your search.")),
                 emptyAction = emptyClearAction,
                 timeoutMessage = timedOutMsg,
-                onRetry = { state.submitSearch(targetTab = GridSearchTab.EVENTS, targetQueryStart = searchState.queryStart) },
+                onRetry = { submitSearch(targetTab = GridSearchTab.EVENTS, targetQueryStart = searchState.queryStart) },
                 testTagPrefix = "grid_search_events",
             ) {}
         }
     }
 }
 
-private fun LazyListScope.gridSearchGroupsTabItems(
+private fun LazyListScope.gridSearchGroupsResultsItems(
     state: GridSearchScreenState,
     searchState: GridSearchState,
     myGroups: List<GroupInfo>,
@@ -769,43 +739,43 @@ private fun LazyListScope.gridSearchGroupsTabItems(
     disconnectedMsg: String,
     timedOutMsg: String,
     emptyClearAction: (@Composable () -> Unit)?,
-) {
+) = with(state) {
     val groupsState = resolveGridSearchLoadState(searchState, GridSearchTab.GROUPS, searchState.groups)
     if (groupsState is AsyncLoadState.Loaded) {
-        val sortedGroups = sortGroupsResults(groupsState.data, state.groupsSortOrder)
+        val sortedGroups = sortGroupsResults(groupsState.data, groupsSortOrder)
         gridSearchResultsSummaryItem(count = sortedGroups.size, searching = searchState.searching)
         items(sortedGroups, key = { it.groupId }) { g ->
             val isMember = myGroups.any { it.id == g.groupId }
             val itemKey = "group:${g.groupId}"
-            val isInspecting = state.inspectingItemId == itemKey
+            val isInspecting = inspectingItemId == itemKey
             val openGroupInspector: () -> Unit = {
                 if (!isInspecting) {
-                    state.scope.launch {
-                        state.inspectingItemId = itemKey
-                        state.statusMessage = null
-                        state.statusIsError = true
-                        state.groupJoinController.cancelFeeConfirmation()
+                    scope.launch {
+                        inspectingItemId = itemKey
+                        statusMessage = null
+                        statusIsError = true
+                        groupJoinController.cancelFeeConfirmation()
                         try {
                             var profile: GroupProfile? = null
                             val dispatched = runConnectedSessionAction(
-                                session = state.host.session,
+                                session = host.session,
                                 disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { state.statusMessage = it },
+                                onDisconnected = { statusMessage = it },
                             ) {
-                                profile = state.host.session.requestGroupProfileAsync(g.groupId)
+                                profile = host.session.requestGroupProfileAsync(g.groupId)
                             }
                             if (dispatched) {
                                 if (profile != null) {
-                                    state.selectedGroup = profile
+                                    selectedGroup = profile
                                 } else {
-                                    state.statusMessage = state.ctx.getString(
+                                    statusMessage = ctx.getString(
                                         FeatureWorldToolsR.string.commerce_grid_search_group_profile_unavailable,
                                         LocaleFormatters.isolateBidi(g.groupName),
                                     )
                                 }
                             }
                         } finally {
-                            if (state.inspectingItemId == itemKey) state.inspectingItemId = null
+                            if (inspectingItemId == itemKey) inspectingItemId = null
                         }
                     }
                 }
@@ -830,14 +800,14 @@ private fun LazyListScope.gridSearchGroupsTabItems(
                 onSecondaryAction = if (isMember) {
                     {
                         val _ = dispatchDirectGroupChat(
-                            host = state.host,
-                            context = state.ctx,
+                            host = host,
+                            context = ctx,
                             groupId = g.groupId,
                             groupName = g.groupName,
                             disconnectedMessage = disconnectedMsg,
                             onStatus = { msg, isErr ->
-                                state.statusMessage = msg
-                                state.statusIsError = isErr
+                                statusMessage = msg
+                                statusIsError = isErr
                             },
                         )
                     }
@@ -860,14 +830,14 @@ private fun LazyListScope.gridSearchGroupsTabItems(
                 emptyMessage = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_no_groups", "No groups matched your search.")),
                 emptyAction = emptyClearAction,
                 timeoutMessage = timedOutMsg,
-                onRetry = { state.submitSearch(targetTab = GridSearchTab.GROUPS, targetQueryStart = searchState.queryStart) },
+                onRetry = { submitSearch(targetTab = GridSearchTab.GROUPS, targetQueryStart = searchState.queryStart) },
                 testTagPrefix = "grid_search_groups",
             ) {}
         }
     }
 }
 
-private fun LazyListScope.gridSearchClassifiedsTabItems(
+private fun LazyListScope.gridSearchClassifiedsResultsItems(
     state: GridSearchScreenState,
     searchState: GridSearchState,
     searchingTabLabel: String,
@@ -875,18 +845,18 @@ private fun LazyListScope.gridSearchClassifiedsTabItems(
     disconnectedMsg: String,
     timedOutMsg: String,
     emptyClearAction: (@Composable () -> Unit)?,
-) {
+) = with(state) {
     val classifiedsState = resolveGridSearchLoadState(
         searchState,
         GridSearchTab.CLASSIFIEDS,
         searchState.classifieds,
     )
     if (classifiedsState is AsyncLoadState.Loaded) {
-        val sortedClassifieds = sortClassifiedsResults(classifiedsState.data, state.classifiedsSortOrder)
+        val sortedClassifieds = sortClassifiedsResults(classifiedsState.data, classifiedsSortOrder)
         gridSearchResultsSummaryItem(count = sortedClassifieds.size, searching = searchState.searching)
         items(sortedClassifieds, key = { it.classifiedId }) { c ->
             val itemKey = "classified:${c.classifiedId}"
-            val isInspecting = state.inspectingItemId == itemKey
+            val isInspecting = inspectingItemId == itemKey
             val listingFeeText = stringResource(
                 FeatureWorldToolsR.string.commerce_grid_search_listing_fee,
                 LocaleFormatters.formatLinden(c.priceForListing, template = "L$%s"),
@@ -894,8 +864,8 @@ private fun LazyListScope.gridSearchClassifiedsTabItems(
             val classifiedSubtitle = formatClassifiedCardSubtitle(
                 classified = c,
                 listingFeeText = listingFeeText,
-                createdTemplate = { state.ctx.getString(FeatureWorldToolsR.string.commerce_grid_search_classified_created, it) },
-                expiresTemplate = { state.ctx.getString(FeatureWorldToolsR.string.commerce_grid_search_classified_expires, it) },
+                createdTemplate = { ctx.getString(FeatureWorldToolsR.string.commerce_grid_search_classified_created, it) },
+                expiresTemplate = { ctx.getString(FeatureWorldToolsR.string.commerce_grid_search_classified_expires, it) },
             )
             SearchResultCard(
                 title = c.name,
@@ -905,30 +875,30 @@ private fun LazyListScope.gridSearchClassifiedsTabItems(
                 isLoading = isInspecting,
                 onAction = {
                     if (!isInspecting) {
-                        state.scope.launch {
-                            state.inspectingItemId = itemKey
-                            state.statusMessage = null
-                            state.statusIsError = true
+                        scope.launch {
+                            inspectingItemId = itemKey
+                            statusMessage = null
+                            statusIsError = true
                             try {
                                 var detail: AvatarClassifiedDetail? = null
                                 val dispatched = runConnectedSessionAction(
-                                    session = state.host.session,
+                                    session = host.session,
                                     disconnectedMessage = disconnectedMsg,
-                                    onDisconnected = { state.statusMessage = it },
+                                    onDisconnected = { statusMessage = it },
                                 ) {
-                                    detail = state.host.session.requestClassifiedDetail(c.classifiedId)
+                                    detail = host.session.requestClassifiedDetail(c.classifiedId)
                                 }
                                 if (dispatched) {
                                     if (detail != null) {
-                                        state.selectedClassified = detail
+                                        selectedClassified = detail
                                     } else {
-                                        state.statusMessage = state.ctx.getString(
+                                        statusMessage = ctx.getString(
                                             FeatureWorldToolsR.string.commerce_grid_search_classified_details_unavailable,
                                         )
                                     }
                                 }
                             } finally {
-                                if (state.inspectingItemId == itemKey) state.inspectingItemId = null
+                                if (inspectingItemId == itemKey) inspectingItemId = null
                             }
                         }
                     }
@@ -947,7 +917,7 @@ private fun LazyListScope.gridSearchClassifiedsTabItems(
                 emptyMessage = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_no_classifieds", "No classifieds matched your search.")),
                 emptyAction = emptyClearAction,
                 timeoutMessage = timedOutMsg,
-                onRetry = { state.submitSearch(targetTab = GridSearchTab.CLASSIFIEDS, targetQueryStart = searchState.queryStart) },
+                onRetry = { submitSearch(targetTab = GridSearchTab.CLASSIFIEDS, targetQueryStart = searchState.queryStart) },
                 testTagPrefix = "grid_search_classifieds",
             ) {}
         }

@@ -931,25 +931,10 @@ fun ChangeThumbnailSheet(
             val hasThumbnail = normalizeThumbnailTextureId(target.currentThumbnailId) != null ||
                 previewBitmap?.takeIf { !it.isRecycled } != null
             val clearEnabled = !busy && !quotingUpload && hasThumbnail
-            Box(
-                modifier = Modifier.fillMaxWidth(),
-                contentAlignment = Alignment.Center,
-            ) {
-                ThemedButton(
-                    variant = ThemedButtonVariant.TEXT,
-                    enabled = clearEnabled,
-                    onClick = { showClearConfirmation = true },
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("change_thumbnail_clear"),
-                ) {
-                    Text(
-                        text = stringResource(FeatureInventoryR.string.thumbnail_sheet_clear_action),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = if (clearEnabled) contentCs.error else contentCs.onSurfaceVariant,
-                    )
-                }
-            }
+            ChangeThumbnailClearButton(
+                enabled = clearEnabled,
+                onClick = { showClearConfirmation = true },
+            )
         }
     }
 
@@ -1070,90 +1055,81 @@ fun ChangeThumbnailSheet(
 
     // 4. Destructive Clear Thumbnail Confirmation Dialog
     if (showClearConfirmation) {
-        ChangeThumbnailClearConfirmDialog(
-            target = target,
-            host = host,
-            aisSupported = aisSupported,
-            hasCustomUpdateHandler = onUpdateThumbnail != null,
-            persistSyncedThumbnail = { assetId -> persistSyncedThumbnail(assetId) },
-            onSetBusy = { busy = it },
-            onSetInlineStatus = { status, isErr ->
-                inlineStatus = status
-                inlineIsError = isErr
+        ConfirmDestructiveDialog(
+            title = stringResource(FeatureInventoryR.string.thumbnail_clear_confirm_title),
+            message = stringResource(FeatureInventoryR.string.thumbnail_clear_confirm_body, target.name),
+            confirmLabel = stringResource(FeatureInventoryR.string.thumbnail_clear_confirm_action),
+            confirmTestTag = "change_thumbnail_clear_confirm",
+            dismissTestTag = "change_thumbnail_clear_cancel",
+            onDismiss = { showClearConfirmation = false },
+            onConfirm = {
+                showClearConfirmation = false
+                busy = true
+                inlineStatus = null
+                scope.launch {
+                    try {
+                        val synced = if (aisSupported || onUpdateThumbnail != null) {
+                            persistSyncedThumbnail(null)
+                        } else {
+                            false
+                        }
+                        if (!synced && target.isOutfitFolder) {
+                            withContext(Dispatchers.IO) {
+                                val _ = host.deleteOutfitThumbnail(target.id)
+                            }
+                            onStatusMessage(
+                                ctx.getString(FeatureInventoryR.string.thumbnail_status_cleared_local_only, target.name),
+                                false,
+                            )
+                            onDismiss()
+                        } else if (synced) {
+                            onStatusMessage(
+                                ctx.getString(ViewerResourceBridge.stringResByName("thumbnail_status_cleared", "Cleared thumbnail for %1\$s."), target.name),
+                                false,
+                            )
+                            onDismiss()
+                        } else {
+                            inlineStatus = UiText.StringResource(FeatureInventoryR.string.thumbnail_status_ais_unavailable)
+                            inlineIsError = true
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        reportThumbnailError("clear", e)
+                    } finally {
+                        busy = false
+                    }
+                }
             },
-            onReportError = { action, err -> reportThumbnailError(action, err) },
-            onStatusMessage = onStatusMessage,
-            onDismissDialog = { showClearConfirmation = false },
-            onDismissSheet = onDismiss,
         )
     }
 }
 
 @Composable
-private fun ChangeThumbnailClearConfirmDialog(
-    target: ChangeThumbnailTarget,
-    host: ViewerHost,
-    aisSupported: Boolean,
-    hasCustomUpdateHandler: Boolean,
-    persistSyncedThumbnail: suspend (UUID?) -> Boolean,
-    onSetBusy: (Boolean) -> Unit,
-    onSetInlineStatus: (UiText?, Boolean) -> Unit,
-    onReportError: (String, Exception) -> Unit,
-    onStatusMessage: (String, Boolean) -> Unit,
-    onDismissDialog: () -> Unit,
-    onDismissSheet: () -> Unit,
+private fun ChangeThumbnailClearButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
 ) {
-    val ctx = LocalContext.current
-    val scope = rememberCoroutineScope()
-    ConfirmDestructiveDialog(
-        title = stringResource(FeatureInventoryR.string.thumbnail_clear_confirm_title),
-        message = stringResource(FeatureInventoryR.string.thumbnail_clear_confirm_body, target.name),
-        confirmLabel = stringResource(FeatureInventoryR.string.thumbnail_clear_confirm_action),
-        confirmTestTag = "change_thumbnail_clear_confirm",
-        dismissTestTag = "change_thumbnail_clear_cancel",
-        onDismiss = onDismissDialog,
-        onConfirm = {
-            onDismissDialog()
-            onSetBusy(true)
-            onSetInlineStatus(null, false)
-            scope.launch {
-                try {
-                    val synced = if (aisSupported || hasCustomUpdateHandler) {
-                        persistSyncedThumbnail(null)
-                    } else {
-                        false
-                    }
-                    if (!synced && target.isOutfitFolder) {
-                        withContext(Dispatchers.IO) {
-                            val _ = host.deleteOutfitThumbnail(target.id)
-                        }
-                        onStatusMessage(
-                            ctx.getString(FeatureInventoryR.string.thumbnail_status_cleared_local_only, target.name),
-                            false,
-                        )
-                        onDismissSheet()
-                    } else if (synced) {
-                        onStatusMessage(
-                            ctx.getString(ViewerResourceBridge.stringResByName("thumbnail_status_cleared", "Cleared thumbnail for %1\$s."), target.name),
-                            false,
-                        )
-                        onDismissSheet()
-                    } else {
-                        onSetInlineStatus(
-                            UiText.StringResource(FeatureInventoryR.string.thumbnail_status_ais_unavailable),
-                            true,
-                        )
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    onReportError("clear", e)
-                } finally {
-                    onSetBusy(false)
-                }
-            }
-        },
-    )
+    val contentCs = MaterialTheme.colorScheme
+    Box(
+        modifier = Modifier.fillMaxWidth(),
+        contentAlignment = Alignment.Center,
+    ) {
+        ThemedButton(
+            variant = ThemedButtonVariant.TEXT,
+            enabled = enabled,
+            onClick = onClick,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("change_thumbnail_clear"),
+        ) {
+            Text(
+                text = stringResource(FeatureInventoryR.string.thumbnail_sheet_clear_action),
+                style = MaterialTheme.typography.labelLarge,
+                color = if (enabled) contentCs.error else contentCs.onSurfaceVariant,
+            )
+        }
+    }
 }
 
 @Composable

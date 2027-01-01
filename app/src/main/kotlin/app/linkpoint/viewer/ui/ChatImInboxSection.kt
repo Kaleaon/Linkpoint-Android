@@ -422,7 +422,7 @@ internal fun ChatImInboxSection(
                 formatRedactedChatPreview(it.fromName, it.fromId, it.outgoing, it.text, me, hideSender, residentFallback)
             } ?: stringResource(R.string.chat_conference_tap_to_open)
             ConferenceThreadRowCard(
-                sessionId = conf.sessionId.toString(),
+                sessionId = conf.sessionId,
                 title = conf.title,
                 unreadCount = unreadCount,
                 timestampText = timestampText,
@@ -554,7 +554,7 @@ internal fun ChatImInboxSection(
 
 @Composable
 private fun ConferenceThreadRowCard(
-    sessionId: String,
+    sessionId: UUID,
     title: String,
     unreadCount: Int,
     timestampText: String?,

@@ -678,14 +678,14 @@ internal fun PhototoolsLookTabContent(
     }
     PhototoolsQualityOverridesAccordion(
         host = host,
-        controlCap = controlCap,
-        governorBudget = governorBudget,
         drawDistanceMeters = drawDistanceMeters,
         lodFactor = lodFactor,
         antiAliasingMode = antiAliasingMode,
         ssaoQuality = ssaoQuality,
         ssrEnabled = ssrEnabled,
         dynamicSkyIbl = dynamicSkyIbl,
+        controlCap = controlCap,
+        governorBudget = governorBudget,
         expanded = "look_quality" in expandedAccordions,
         onToggle = { onToggleAccordion("look_quality") },
     )
@@ -694,14 +694,14 @@ internal fun PhototoolsLookTabContent(
 @Composable
 private fun PhototoolsQualityOverridesAccordion(
     host: ViewerHost,
-    controlCap: GraphicsControlCapabilities,
-    governorBudget: AdaptiveFrameGovernor.BudgetSnapshot,
     drawDistanceMeters: Float,
     lodFactor: Float,
     antiAliasingMode: AntiAliasingMode,
     ssaoQuality: SsaoQuality,
     ssrEnabled: Boolean,
     dynamicSkyIbl: Boolean,
+    controlCap: GraphicsControlCapabilities,
+    governorBudget: AdaptiveFrameGovernor.BudgetSnapshot,
     expanded: Boolean,
     onToggle: () -> Unit,
 ) {
@@ -838,9 +838,7 @@ private fun PhototoolsQualityOverridesAccordion(
             )
         }
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .themedEnabledState(controlCap.postProcessingQualityEnabled),
+            modifier = Modifier.fillMaxWidth(),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Text(
@@ -863,6 +861,13 @@ private fun PhototoolsQualityOverridesAccordion(
                     )
                 }
             }
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .themedEnabledState(controlCap.postProcessingQualityEnabled),
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
             Text(
                 text = stringResource(R.string.world_phototools_quality_ssao_label),
                 style = MaterialTheme.typography.labelMedium,

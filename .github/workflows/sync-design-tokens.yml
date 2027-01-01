@@ -131,7 +131,6 @@ jobs:
             :app:testSkinContractsVerifier \
             -Plinkpoint.skipNativeBuild=true \
             -Plinkpoint.skipFilamentMaterials=true \
-            -Plinkpoint.enableSpotless=false \
             --dependency-verification=strict \
             --no-daemon
           ./gradlew \
@@ -144,6 +143,7 @@ jobs:
           ./gradlew \
             :viewer-theme:spotlessCheck \
             :wear:spotlessCheck \
+            :app:verifyDesignTokensParity \
             -Plinkpoint.skipNativeBuild=true \
             -Plinkpoint.skipFilamentMaterials=true \
             --dependency-verification=strict \
@@ -193,6 +193,7 @@ jobs:
           git add \
             app/src/main/design-tokens/ \
             app/src/test/resources/navigation/navigation-taxonomy.v1.json \
+            app/src/test/resources/navigation/declutter-contracts.v1.json \
             app/src/test/resources/screen-catalog.json \
             viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme/ \
             wear/src/main/kotlin/app/linkpoint/wear/ui/GeneratedWearDesignTokens.kt
@@ -204,7 +205,7 @@ jobs:
 
           git commit \
             -m "chore(design): sync linkpoint-design ${RELEASE_TAG}" \
-            -m "Synchronizes canonical tokens, skin contracts, icon registry, navigation taxonomy, and screen catalog from Kaleaon/linkpoint-design release ${RELEASE_TAG}." \
+            -m "Synchronizes canonical tokens, skin contracts (v1/v2), icon registry, navigation taxonomy, declutter contracts, and screen catalog from Kaleaon/linkpoint-design release ${RELEASE_TAG}." \
             -m "Design-Sync-Origin: linkpoint-design" \
             -m "Design-Sync-Direction: downstream" \
             -m "Design-Sync-Release: ${RELEASE_TAG}" \
@@ -239,7 +240,7 @@ jobs:
             "" \
             "- Verified SHA-256 checksums against \`manifest.json\`" \
             "- Updated \`app/src/main/design-tokens/\` and contract test resources" \
-            "- Regenerated Kotlin catalogs via \`:app:generateDesignTokens\`, formatted and verified with Spotless, and verified \`:app:testSkinContractsVerifier\`" \
+            "- Regenerated Kotlin catalogs via \`:app:generateDesignTokens\`, formatted and verified with Spotless, and verified \`:app:verifyDesignTokensParity\` and \`:app:testSkinContractsVerifier\`" \
             "- Tagged with \`Design-Sync-Origin: linkpoint-design\` trailer to prevent upstream echo loops")"
 
           EXISTING_PR="$(gh pr list --repo "${REPO}" --state open --head "${SYNC_BRANCH}" --base main --json number --jq '.[0].number // empty')"

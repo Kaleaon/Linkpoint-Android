@@ -540,7 +540,10 @@ internal fun BackgroundNotificationManager.onCompanionIncomingImImpl(
         senderName = visibleSender,
     ) ?: return
     postIncomingConversation(
-        snapshot = snapshot.copy(allowReply = false),
+        snapshot = snapshot.copy(
+            allowReply = false,
+            accountScope = companionNotificationScopeResolver(accountScope),
+        ),
         bypassCooldown = isKeywordMatch || isVipIm,
     )
     syncSummary()
@@ -640,7 +643,10 @@ internal fun BackgroundNotificationManager.onCompanionGroupNoticeImpl(
         entryKey = entryKey,
     ) ?: return
     postIncomingConversation(
-        snapshot = snapshot.copy(allowReply = false),
+        snapshot = snapshot.copy(
+            allowReply = false,
+            accountScope = companionNotificationScopeResolver(accountScope),
+        ),
         bypassCooldown = isCritical,
     )
     syncSummary()
@@ -689,7 +695,12 @@ internal fun BackgroundNotificationManager.onCompanionInventoryOfferImpl(
         ),
         entryKey = alertKey,
     ) ?: return
-    postIncomingConversation(snapshot = snapshot.copy(allowReply = false))
+    postIncomingConversation(
+        snapshot = snapshot.copy(
+            allowReply = false,
+            accountScope = companionNotificationScopeResolver(accountScope),
+        ),
+    )
     syncSummary()
 }
 
@@ -743,7 +754,12 @@ internal fun BackgroundNotificationManager.onCompanionPaymentNoticeImpl(
         ),
         entryKey = alertKey,
     ) ?: return
-    postIncomingConversation(snapshot = snapshot.copy(allowReply = false))
+    postIncomingConversation(
+        snapshot = snapshot.copy(
+            allowReply = false,
+            accountScope = companionNotificationScopeResolver(accountScope),
+        ),
+    )
     syncSummary()
 }
 
@@ -797,7 +813,13 @@ internal fun BackgroundNotificationManager.onCompanionDisconnectAlertImpl(
         ),
         entryKey = alertKey,
     ) ?: return
-    postIncomingConversation(snapshot = snapshot.copy(allowReply = false), bypassCooldown = true)
+    postIncomingConversation(
+        snapshot = snapshot.copy(
+            allowReply = false,
+            accountScope = companionNotificationScopeResolver(accountScope),
+        ),
+        bypassCooldown = true,
+    )
     syncSummary()
 }
 
@@ -866,18 +888,24 @@ internal fun BackgroundNotificationManager.postIncomingConversation(
     bypassCooldown: Boolean = false,
     suppressForOpenBubble: Boolean = false,
 ) {
+    val effectiveSnapshot = if (snapshot.accountScope == null) {
+        val activeScope = activeAccountScopeProvider()?.trim()?.takeIf { it.isNotEmpty() }
+        if (activeScope != null) snapshot.copy(accountScope = activeScope) else snapshot
+    } else {
+        snapshot
+    }
     val onlyAlertOnce = if (suppressForOpenBubble) {
         true
     } else {
         shouldSilenceBurst(
-            conversationKey = snapshot.conversationKey,
+            conversationKey = effectiveSnapshot.conversationKey,
             nowMs = clock(),
             bypassCooldown = bypassCooldown,
         )
     }
     notificationIpcQueue.enqueue {
         poster.postConversation(
-            snapshot,
+            effectiveSnapshot,
             onlyAlertOnce = onlyAlertOnce,
             silent = suppressForOpenBubble,
         )

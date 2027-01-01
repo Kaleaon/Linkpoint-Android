@@ -67,7 +67,6 @@ import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.CancellationException
-import java.util.UUID
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
 @Composable
@@ -754,10 +753,11 @@ fun OutfitsWornSubView(
     if (activeSheetAttachment != null) {
         WornAttachmentActionSheetHost(
             host = host,
+            ctx = ctx,
             entry = activeSheetAttachment,
             attachmentFallbackLabel = attachmentFallbackLabel,
             selfAttachmentRevision = selfAttachmentRevision,
-            ownerLocalId = meObj?.localId,
+            meObjLocalId = meObj?.localId,
             activeLocaleTags = activeLocaleTags,
             isConnected = isConnected,
             isOutfitMutationBusy = isOutfitMutationBusy,
@@ -780,17 +780,17 @@ fun OutfitsWornSubView(
                 actionSheetAttachmentKey = null
                 host.requestInventoryReveal(revealId, fallbackName = activeSheetAttachment.name)
             },
-            onDrop = { isHud, pointName ->
+            onDrop = { sheetIsHud, sheetPointName ->
                 actionSheetAttachmentKey = null
-                if (isHud) {
-                    pendingDropHudTarget = activeSheetAttachment to pointName
+                if (sheetIsHud) {
+                    pendingDropHudTarget = activeSheetAttachment to sheetPointName
                 } else {
-                    onDropWornAttachment(activeSheetAttachment, pointName)
+                    onDropWornAttachment(activeSheetAttachment, sheetPointName)
                 }
             },
-            onTakeOff = { pointName ->
+            onTakeOff = { sheetPointName ->
                 actionSheetAttachmentKey = null
-                onDetachWornAttachment(activeSheetAttachment, pointName)
+                onDetachWornAttachment(activeSheetAttachment, sheetPointName)
             },
         )
     }
@@ -839,10 +839,11 @@ fun OutfitsWornSubView(
 @Composable
 private fun WornAttachmentActionSheetHost(
     host: ViewerHost,
+    ctx: android.content.Context,
     entry: MergedWornAttachment,
     attachmentFallbackLabel: String,
     selfAttachmentRevision: Long,
-    ownerLocalId: Long?,
+    meObjLocalId: Long?,
     activeLocaleTags: String,
     isConnected: Boolean,
     isOutfitMutationBusy: Boolean,
@@ -851,27 +852,26 @@ private fun WornAttachmentActionSheetHost(
     onTouch: (Long) -> Unit,
     onEditInBuildStudio: (Long) -> Unit,
     onAttachTo: (InventoryItem) -> Unit,
-    onFindOriginal: (UUID) -> Unit,
-    onDrop: (Boolean, String) -> Unit,
-    onTakeOff: (String) -> Unit,
+    onFindOriginal: (java.util.UUID) -> Unit,
+    onDrop: (sheetIsHud: Boolean, sheetPointName: String) -> Unit,
+    onTakeOff: (sheetPointName: String) -> Unit,
 ) {
-    val ctx = LocalContext.current
-    val sheetSlotLabel = remember(entry, attachmentFallbackLabel, selfAttachmentRevision, ownerLocalId, activeLocaleTags) {
+    val sheetSlotLabel = remember(entry, attachmentFallbackLabel, selfAttachmentRevision, meObjLocalId, activeLocaleTags) {
         resolveMergedWornAttachmentLabel(
             entry = entry,
             scene = host.session.scene,
             fallback = attachmentFallbackLabel,
             resolveTrackedPointId = host.session::resolveAttachmentPointId,
-            ownerLocalId = ownerLocalId,
+            ownerLocalId = meObjLocalId,
             pointLabelResolver = { pt -> attachmentPointLabelUiText(pt).asString(ctx) },
         )
     }
-    val sheetPointId = remember(entry, selfAttachmentRevision, ownerLocalId) {
+    val sheetPointId = remember(entry, selfAttachmentRevision, meObjLocalId) {
         resolveWornAttachmentPointId(
             entry = entry,
             scene = host.session.scene,
             resolveTrackedPointId = host.session::resolveAttachmentPointId,
-            ownerLocalId = ownerLocalId,
+            ownerLocalId = meObjLocalId,
         )
     }
     val sheetPointName = remember(sheetPointId) {
@@ -881,21 +881,25 @@ private fun WornAttachmentActionSheetHost(
             ""
         }
     }
-    val liveLocalId = remember(entry, selfAttachmentRevision, ownerLocalId) {
+    val liveLocalId = remember(entry, selfAttachmentRevision, meObjLocalId) {
         resolveLiveWornAttachmentLocalId(
             entry = entry,
             scene = host.session.scene,
-            ownerLocalId = ownerLocalId,
+            ownerLocalId = meObjLocalId,
         )
     }
-    val sheetIsHud = remember(entry, selfAttachmentRevision, ownerLocalId) {
+    val sheetIsHud = remember(entry, selfAttachmentRevision, meObjLocalId) {
         isWornHudAttachment(
             entry = entry,
             scene = host.session.scene,
             resolveTrackedPointId = host.session::resolveAttachmentPointId,
-            ownerLocalId = ownerLocalId,
+            ownerLocalId = meObjLocalId,
         )
     }
+    // Attach-to entry is not detach-gated: same-point
+    // re-attach is allowed, and the picker below gates
+    // each destination point individually.
+    val attachToBlockReason: String? = null
     WornAttachmentActionSheet(
         entry = entry,
         slotLabel = sheetSlotLabel,
@@ -904,7 +908,7 @@ private fun WornAttachmentActionSheetHost(
         isConnected = isConnected,
         isOutfitMutationBusy = isOutfitMutationBusy,
         rlvaAllowsRez = rlvaAllowsRez,
-        attachToBlockReason = null,
+        attachToBlockReason = attachToBlockReason,
         onDismiss = onDismiss,
         onTouch = onTouch,
         onEditInBuildStudio = onEditInBuildStudio,
