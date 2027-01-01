@@ -10,16 +10,21 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
@@ -33,10 +38,14 @@ import app.linkpoint.core.net.MapItemInfo
 import app.linkpoint.core.net.MapItemType
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.core.scene.WorldBeacon
+import app.linkpoint.core.tools.ContiguousRoute
+import app.linkpoint.core.tools.ExplorationContinentProgress
 import app.linkpoint.core.tools.MapTiles
 import app.linkpoint.core.tools.RegionRatingKind
+import app.linkpoint.core.tools.RouteGuidance
 import app.linkpoint.core.tools.SlurlParser
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.data.VisitedRegionRecord
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -71,6 +80,9 @@ internal fun WorldMapLiveOverlay(
     overlayLayers: WorldMapOverlayLayers = WorldMapOverlayLayers.DEFAULT,
     photoMemoryPins: List<WorldMapPhotoMemoryPin> = emptyList(),
     onSelectPhotoMemoryPin: (WorldMapPhotoMemoryPin) -> Unit = {},
+    visitedRegions: Map<Pair<Int, Int>, VisitedRegionRecord> = emptyMap(),
+    activeRoute: ContiguousRoute? = null,
+    suppressExplorationOverlays: Boolean = false,
     onComposed: (() -> Unit)? = null,
     overlayContent: @Composable (
         agentPosState: State<Vec3?>,
@@ -88,6 +100,9 @@ internal fun WorldMapLiveOverlay(
             overlayLayers = overlayLayers,
             photoMemoryPins = photoMemoryPins,
             onSelectPhotoMemoryPin = onSelectPhotoMemoryPin,
+            visitedRegions = visitedRegions,
+            activeRoute = activeRoute,
+            suppressExplorationOverlays = suppressExplorationOverlays,
         )
     },
 ) {
@@ -110,6 +125,9 @@ internal fun WorldMapLiveOverlayContent(
     overlayLayers: WorldMapOverlayLayers = WorldMapOverlayLayers.DEFAULT,
     photoMemoryPins: List<WorldMapPhotoMemoryPin> = emptyList(),
     onSelectPhotoMemoryPin: (WorldMapPhotoMemoryPin) -> Unit = {},
+    visitedRegions: Map<Pair<Int, Int>, VisitedRegionRecord> = emptyMap(),
+    activeRoute: ContiguousRoute? = null,
+    suppressExplorationOverlays: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -129,6 +147,12 @@ internal fun WorldMapLiveOverlayContent(
     val reticleHalo = pinPalette.halo
     val reticleInk = cs.primary
     val friendBeaconInk = cs.tertiary
+    val waypointTextMeasurer = rememberTextMeasurer()
+    val waypointLabelStyle = MaterialTheme.typography.labelSmall.copy(
+        fontFamily = look.monoFontFamily,
+        fontWeight = FontWeight.Bold,
+        color = cs.onPrimary,
+    )
 
     Canvas(
         modifier = Modifier
@@ -137,6 +161,88 @@ internal fun WorldMapLiveOverlayContent(
     ) {
         val cw = size.width
         val ch = size.height
+
+        // Exploration Passport translucent visited-region shading scaled by visit frequency
+        if (!suppressExplorationOverlays && overlayLayers.showVisitedRegions && visitedRegions.isNotEmpty()) {
+            val bounds = viewport.visibleGridBounds(cw, ch, paddingTiles = 1)
+            for ((coord, record) in visitedRegions) {
+                val gx = coord.first
+                val gy = coord.second
+                if (gx < bounds.minX || gx > bounds.maxX || gy < bounds.minY || gy > bounds.maxY) continue
+                val topLeft = viewport.gridToScreen(gx.toFloat(), (gy + 1).toFloat(), cw, ch)
+                val bottomRight = viewport.gridToScreen((gx + 1).toFloat(), gy.toFloat(), cw, ch)
+                val tileW = (bottomRight.x - topLeft.x).coerceAtLeast(1f)
+                val tileH = (bottomRight.y - topLeft.y).coerceAtLeast(1f)
+                val fillAlpha = visitedRegionShadeAlpha(record.visitCount)
+                drawRect(
+                    color = pinPalette.visitedRegion.copy(alpha = fillAlpha),
+                    topLeft = topLeft,
+                    size = Size(tileW, tileH),
+                )
+                drawRect(
+                    color = pinPalette.visitedRegion.copy(alpha = (fillAlpha + 0.16f).coerceAtMost(0.75f)),
+                    topLeft = topLeft,
+                    size = Size(tileW, tileH),
+                    style = Stroke(width = 1.25f),
+                )
+            }
+        }
+
+        // Contiguous active route orthogonal polyline + numbered waypoint nodes
+        val routeWaypoints = activeRoute?.waypoints.orEmpty()
+        if (!suppressExplorationOverlays && overlayLayers.showActiveRoute && routeWaypoints.size >= 2) {
+            val screenPoints = routeWaypoints.map { wp ->
+                viewport.gridToScreen(wp.gridX + 0.5f, wp.gridY + 0.5f, cw, ch)
+            }
+            val routePath = Path().apply {
+                moveTo(screenPoints.first().x, screenPoints.first().y)
+                for (i in 1 until screenPoints.size) {
+                    lineTo(screenPoints[i].x, screenPoints[i].y)
+                }
+            }
+            drawPath(
+                path = routePath,
+                color = pinPalette.activeRoute.copy(alpha = 0.28f),
+                style = Stroke(width = 10f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+            drawPath(
+                path = routePath,
+                color = pinPalette.activeRoute,
+                style = Stroke(width = 3.5f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+            )
+            val showNumbers = displayTileSizePx >= 48f
+            val nodeRadius = if (showNumbers) 9.5f else 5.5f
+            for (i in 1 until screenPoints.size) {
+                val pt = screenPoints[i]
+                drawCircle(color = reticleHalo, radius = nodeRadius + 2f, center = pt)
+                drawCircle(
+                    color = if (i == screenPoints.lastIndex) pinPalette.activeRoute else cs.surface,
+                    radius = nodeRadius,
+                    center = pt,
+                )
+                drawCircle(
+                    color = pinPalette.activeRoute,
+                    radius = nodeRadius,
+                    center = pt,
+                    style = Stroke(width = 2.25f),
+                )
+                if (showNumbers) {
+                    val labelLayout = waypointTextMeasurer.measure(
+                        text = i.toString(),
+                        style = waypointLabelStyle.copy(
+                            color = if (i == screenPoints.lastIndex) cs.onPrimary else pinPalette.activeRoute,
+                        ),
+                    )
+                    drawText(
+                        textLayoutResult = labelLayout,
+                        topLeft = Offset(
+                            x = pt.x - labelLayout.size.width / 2f,
+                            y = pt.y - labelLayout.size.height / 2f,
+                        ),
+                    )
+                }
+            }
+        }
 
         drawPipBoyMapScopeOverlay(
             isPipBoy = isPipBoy,
@@ -429,6 +535,8 @@ internal fun WorldMapMiniStatusChip(
     nearbyFlow: StateFlow<List<NearbyAvatar>>,
     tileStatus: WorldMapTileStatus,
     modifier: Modifier = Modifier,
+    routeGuidance: RouteGuidance? = null,
+    suppressExplorationOverlays: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -485,6 +593,44 @@ internal fun WorldMapMiniStatusChip(
                         .linkpointPoliteStatus()
                         .testTag("map_mini_status_line"),
                 )
+            }
+            if (!suppressExplorationOverlays && routeGuidance != null) {
+                val bearingLabel = localizedCardinalBearing(routeGuidance.bearing)
+                val simsLeftLabel = pluralStringResource(
+                    R.plurals.world_map_route_sims_left,
+                    routeGuidance.remainingCrossings,
+                    routeGuidance.remainingCrossings,
+                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
+                    modifier = Modifier
+                        .semantics(mergeDescendants = true) {}
+                        .linkpointPoliteStatus()
+                        .testTag("map_mini_route_guidance"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.World.Compass,
+                        contentDescription = null,
+                        tint = innerCs.primary,
+                        modifier = Modifier.size(14.dp),
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.world_map_mini_route_guidance_line,
+                            bearingLabel,
+                            routeGuidance.nextRegionName,
+                            simsLeftLabel,
+                        ),
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontFamily = look.monoFontFamily,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
+                        color = innerCs.primary,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
             if (isUnavailable) {
                 Row(
@@ -602,6 +748,14 @@ internal fun WorldMapSimInfoSection(
     onCopySlurl: (WorldMapSimInfoSnapshot) -> Unit,
     onRefreshInfo: (WorldMapSimInfoSnapshot) -> Unit,
     onSelectMapItem: (WorldMapSimInfoSnapshot, MapItemInfo) -> Unit,
+    visitedRegions: Map<Pair<Int, Int>, VisitedRegionRecord> = emptyMap(),
+    continentProgressForRegion: (Int, Int) -> ExplorationContinentProgress? = { _, _ -> null },
+    activeRoute: ContiguousRoute? = null,
+    isPlanningRoute: Boolean = false,
+    suppressExplorationOverlays: Boolean = false,
+    onPlanRoute: ((WorldMapSimInfoSnapshot) -> Unit)? = null,
+    onClearRoute: (() -> Unit)? = null,
+    onOpenPassport: (() -> Unit)? = null,
 ) {
     val agentPosState = agentPositionFlow.collectAsStateWithLifecycle()
     val nearbyState = nearbyFlow.collectAsStateWithLifecycle()
@@ -644,6 +798,8 @@ internal fun WorldMapSimInfoSection(
     }
     val isBeaconHere = (activeBeacon != null && simInfoSnapshot.isCurrentRegion) ||
         (mapDestinationBeacon?.regionHandle == simInfoSnapshot.regionHandle)
+    val visitCount = visitedRegions[simInfoSnapshot.gridX to simInfoSnapshot.gridY]?.visitCount ?: 0
+    val continentProgress = continentProgressForRegion(simInfoSnapshot.gridX, simInfoSnapshot.gridY)
     WorldMapSimInfoCard(
         snapshot = simInfoSnapshot,
         isBeaconActive = isBeaconHere,
@@ -652,5 +808,13 @@ internal fun WorldMapSimInfoSection(
         onCopySlurl = { onCopySlurl(simInfoSnapshot) },
         onRefreshInfo = { onRefreshInfo(simInfoSnapshot) },
         onSelectMapItem = { item -> onSelectMapItem(simInfoSnapshot, item) },
+        visitCount = visitCount,
+        continentProgress = continentProgress,
+        activeRoute = activeRoute,
+        isPlanningRoute = isPlanningRoute,
+        suppressExplorationOverlays = suppressExplorationOverlays,
+        onPlanRoute = onPlanRoute?.let { handler -> { handler(simInfoSnapshot) } },
+        onClearRoute = onClearRoute,
+        onOpenPassport = onOpenPassport,
     )
 }

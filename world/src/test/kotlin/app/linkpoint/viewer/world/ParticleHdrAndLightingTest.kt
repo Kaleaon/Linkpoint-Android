@@ -359,6 +359,33 @@ class ParticleHdrAndLightingTest {
                 hasSceneDepthTexture = false,
             ),
         )
+        assertFalse(
+            shouldEnableParticleSoftDepthFade(
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                conserveBudget = false,
+                hasSceneDepthTexture = true,
+                gpuOverloaded = true,
+            ),
+        )
+        assertFalse(
+            shouldEnableParticleSoftDepthFade(
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                conserveBudget = false,
+                hasSceneDepthTexture = true,
+                thermalThrottling = true,
+            ),
+        )
+        assertFalse(
+            shouldEnableParticleSoftDepthFade(
+                deviceTier = DeviceTier.HIGH_END,
+                batterySaverEnabled = false,
+                conserveBudget = false,
+                hasSceneDepthTexture = true,
+                allowOptionalPostFx = false,
+            ),
+        )
     }
 
     @Test

@@ -80,6 +80,12 @@ interface PrefsMaturityAndPrivacy : PrefsGridScope {
 
     /** World Map overlay: show Photo Memories pins from the local snapshot journal (default on). */
     var worldMapShowPhotoMemories: Boolean
+
+    /** World Map overlay: show Exploration Passport visited-region heatmap shading (default on). */
+    var worldMapShowVisitedRegions: Boolean
+
+    /** World Map overlay: show active contiguous route polyline and waypoints (default on). */
+    var worldMapShowActiveRoute: Boolean
 }
 
 internal class PrefsMaturityAndPrivacyDelegate(
@@ -219,4 +225,12 @@ internal class PrefsMaturityAndPrivacyDelegate(
     override var worldMapShowPhotoMemories: Boolean
         get() = host.sp.getBoolean(Prefs.KEY_WORLD_MAP_SHOW_PHOTO_MEMORIES, true)
         set(v) = host.editPrefs { putBoolean(Prefs.KEY_WORLD_MAP_SHOW_PHOTO_MEMORIES, v) }
+
+    override var worldMapShowVisitedRegions: Boolean
+        get() = host.sp.getBoolean(Prefs.KEY_WORLD_MAP_SHOW_VISITED_REGIONS, true)
+        set(v) = host.editPrefs { putBoolean(Prefs.KEY_WORLD_MAP_SHOW_VISITED_REGIONS, v) }
+
+    override var worldMapShowActiveRoute: Boolean
+        get() = host.sp.getBoolean(Prefs.KEY_WORLD_MAP_SHOW_ACTIVE_ROUTE, true)
+        set(v) = host.editPrefs { putBoolean(Prefs.KEY_WORLD_MAP_SHOW_ACTIVE_ROUTE, v) }
 }
