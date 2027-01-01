@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -51,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -386,15 +388,15 @@ fun EstatePathfindingTabContent(
                         .fillMaxWidth()
                         .testTag("pathfinding_terrain_walkability_bar"),
                 ) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.CARD,
+                    ThemedAccordionBodyContainer(
                         containerColor = cs.surfaceContainer,
+                        boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                         modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    ) { contentPadding ->
                         val innerCs = MaterialTheme.colorScheme
                         AdaptiveCompactEntityHeader(
                             horizontalSpacing = density.itemSpacing,
-                            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                            modifier = Modifier.padding(contentPadding),
                             title = {
                                 Text(
                                     text = walkabilitySummary,

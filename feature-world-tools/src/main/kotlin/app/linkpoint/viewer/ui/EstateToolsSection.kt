@@ -22,6 +22,7 @@ import app.linkpoint.core.model.canSetParcelSale
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -177,7 +178,7 @@ fun EstateToolsSection(
                 modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("parcel_buy_btn"),
             ) {
                 Icon(LinkpointIcons.Inventory.ShoppingCart, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(FeatureWorldToolsR.string.settings_estate_tools_buy_land))
             }
             ThemedButton(
@@ -203,7 +204,7 @@ fun EstateToolsSection(
                 modifier = itemModifier.defaultMinSize(minHeight = 48.dp).testTag("parcel_sell_btn"),
             ) {
                 Icon(LinkpointIcons.World.ForSale, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(
                     stringResource(
                         if (isForSale) ViewerResourceBridge.stringResByName("settings_estate_tools_edit_sale", "Edit Sale") else ViewerResourceBridge.stringResByName("settings_estate_tools_sell_land", "Sell Land"),
@@ -239,7 +240,7 @@ fun EstateToolsSection(
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("parcel_buy_pass_btn"),
             ) {
                 Icon(LinkpointIcons.World.EstateTicket, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(FeatureWorldToolsR.string.settings_estate_tools_buy_pass, passPriceText, passDurationText))
             }
         }
@@ -271,7 +272,7 @@ fun EstateToolsSection(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.System.Moderation, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(FeatureWorldToolsR.string.settings_estate_tools_deed_parcel_to_group))
             }
         }
@@ -380,7 +381,7 @@ fun EstateToolsSection(
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("estate_broadcast_btn"),
             ) {
                 Icon(LinkpointIcons.Comms.GroupNotice, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(FeatureWorldToolsR.string.settings_estate_tools_broadcast))
             }
         } else {
@@ -390,7 +391,7 @@ fun EstateToolsSection(
                 modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("estate_broadcast_btn"),
             ) {
                 Icon(LinkpointIcons.Comms.GroupNotice, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(FeatureWorldToolsR.string.settings_estate_tools_broadcast))
             }
         }
@@ -422,7 +423,7 @@ fun EstateToolsSection(
                 variant = ThemedButtonVariant.OUTLINED,
             ) {
                 Icon(LinkpointIcons.Action.Restart, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(FeatureWorldToolsR.string.settings_estate_tools_restart_2m))
             }
             ThemedButton(

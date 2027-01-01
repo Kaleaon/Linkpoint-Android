@@ -240,7 +240,7 @@ class LocalGridServiceLifecycleTest {
         assertEquals(Service.START_NOT_STICKY, result)
         assertTrue(LocalGridRuntime.status.value is LocalGridStatus.Failed)
         assertEquals(
-            "Foreground start not allowed",
+            app.linkpoint.viewer.host.ViewerHostBridge.DEFAULT_USER_FACING_ERROR_FALLBACK,
             (LocalGridRuntime.status.value as LocalGridStatus.Failed).message,
         )
         assertEquals(false, service.lastEnabledPref)
@@ -1214,10 +1214,49 @@ class LocalGridServiceLifecycleTest {
             assertEquals(136f, livePrims.getValue(50L).x, 1e-4f)
             assertEquals("Journaled Arch", livePrims.getValue(51L).name)
 
+            // Startup recovery already persisted the replayed project and cleared the journal.
+            val postStartupStatus = LocalGridRuntime.inspectProjectRecovery(tempDir)
+            assertEquals(0, postStartupStatus.journalEntryCount)
+
+            // Appending new out-of-order journal entries and calling recoverProject directly
+            // must replay them in sequence order onto the active server and clear the journal.
+            val furtherMovedPrim = movedPrim.copy(name = "Final Block", x = 144f)
+            val secondAddedPrim = LocalScenePrim(
+                localId = 52L,
+                name = "Journaled Pillar",
+                x = 145f,
+                y = 146f,
+                z = 26f,
+                sx = 1f,
+                sy = 1f,
+                sz = 4f,
+            )
+            store.appendJournalEntry(
+                StudioJournalEntry(
+                    sequence = 4L,
+                    localId = 52L,
+                    editKind = StudioProjectStore.JOURNAL_EDIT_KIND_CREATE,
+                    beforeJson = "",
+                    afterJson = PrimforgeProjectCodec.encodePrimJson(secondAddedPrim),
+                ),
+            )
+            store.appendJournalEntry(
+                StudioJournalEntry(
+                    sequence = 3L,
+                    localId = 50L,
+                    editKind = StudioProjectStore.JOURNAL_EDIT_KIND_UPDATE,
+                    beforeJson = PrimforgeProjectCodec.encodePrimJson(movedPrim),
+                    afterJson = PrimforgeProjectCodec.encodePrimJson(furtherMovedPrim),
+                ),
+            )
+
             val recovered = LocalGridRuntime.recoverProject(tempDir)
             assertEquals(2, recovered.replayedJournalEntries.size)
-            assertEquals(listOf(1L, 2L), recovered.replayedJournalEntries.map { it.sequence })
-            assertEquals(2, recovered.project?.prims?.size)
+            assertEquals(listOf(3L, 4L), recovered.replayedJournalEntries.map { it.sequence })
+            assertEquals(3, recovered.project?.prims?.size)
+            val updatedLivePrims = service.server!!.sceneObjectsSnapshot().associateBy { it.localId }
+            assertEquals("Final Block", updatedLivePrims.getValue(50L).name)
+            assertEquals("Journaled Pillar", updatedLivePrims.getValue(52L).name)
         } finally {
             service.onDestroy()
             val _ = service.awaitPendingTeardownAutosave()

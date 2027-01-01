@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -46,6 +47,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveTwoColumnGrid
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -399,7 +401,7 @@ fun EstateAdminTabs(
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .padding(start = LocalLinkpointDensity.current.sectionSpacing, end = 4.dp),
+                                        .padding(start = LocalLinkpointDensity.current.sectionSpacing, end = LocalLinkpointDensity.current.microSpacing),
                                 ) {
                                     Text(
                                         text = label,
@@ -449,15 +451,15 @@ fun EstateAdminTabs(
                         .fillMaxWidth()
                         .testTag("estate_quick_region_actions_card"),
                 ) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.CARD,
+                    ThemedAccordionBodyContainer(
                         containerColor = cs.surfaceContainerLow,
+                        boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                         modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    ) { contentPadding ->
                         val frostedCs = MaterialTheme.colorScheme
                         Column(
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                            modifier = Modifier.padding(contentPadding),
                         ) {
                             ThemedButton(
                                 onClick = { residentPickerMode = EstateResidentPickerMode.TELEPORT_HOME },
@@ -520,14 +522,14 @@ fun EstateAdminTabs(
                     modifier = Modifier.testTag("estate_region_flags_accordion"),
                     containerModifier = Modifier.fillMaxWidth(),
                 ) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.CARD,
+                    ThemedAccordionBodyContainer(
                         containerColor = cs.surfaceContainerLow,
+                        boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                         modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    ) { contentPadding ->
                         Column(
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                            modifier = Modifier.padding(contentPadding),
                         ) {
                             EstateSwitchRow(
                                 label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_region_block_terraform),
@@ -601,7 +603,7 @@ fun EstateAdminTabs(
                                         .testTag(field.testTag),
                                 )
                             }
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                             ThemedButton(
                                 onClick = {
                                     val limit = agentLimitText.toIntOrNull()?.coerceIn(1, 200) ?: 40
@@ -732,14 +734,14 @@ fun EstateAdminTabs(
                     modifier = Modifier.testTag("estate_flags_accordion"),
                     containerModifier = Modifier.fillMaxWidth(),
                 ) {
-                    ThemedSurface(
-                        role = ThemedSurfaceRole.CARD,
+                    ThemedAccordionBodyContainer(
                         containerColor = cs.surfaceContainerLow,
+                        boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.menuItemHorizontalPadding),
                         modifier = Modifier.fillMaxWidth(),
-                    ) {
+                    ) { contentPadding ->
                         Column(
                             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                            modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                            modifier = Modifier.padding(contentPadding),
                         ) {
                             EstateSwitchRow(
                                 label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_estate_public_access),
@@ -797,7 +799,7 @@ fun EstateAdminTabs(
                                 testTag = "estate_setting_deny_bots",
                                 onCheckedChange = { denyBots = it },
                             )
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                             ThemedButton(
                                 onClick = {
                                     val nextFlags = buildEstateFlags(
@@ -1323,14 +1325,14 @@ private fun EstateDebugSwitchesCard(
         modifier = Modifier.testTag("estate_debug_switches_accordion"),
         containerModifier = Modifier.fillMaxWidth(),
     ) {
-        ThemedSurface(
-            role = ThemedSurfaceRole.CARD,
+        ThemedAccordionBodyContainer(
             containerColor = cs.surfaceContainerLow,
+            boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.menuItemHorizontalPadding),
             modifier = Modifier.fillMaxWidth(),
-        ) {
+        ) { contentPadding ->
             Column(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                modifier = Modifier.padding(contentPadding),
             ) {
                 EstateSwitchRow(
                     label = stringResource(FeatureWorldToolsR.string.settings_estate_admin_debug_disable_scripts),
@@ -1353,7 +1355,7 @@ private fun EstateDebugSwitchesCard(
                     testTag = "estate_debug_disable_physics",
                     onCheckedChange = onDisablePhysicsChange,
                 )
-                Spacer(Modifier.height(4.dp))
+                Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                 ThemedButton(
                     onClick = onApply,
                     enabled = canEdit,
@@ -1403,14 +1405,15 @@ private fun EstateObjectReturnCard(
             .fillMaxWidth()
             .testTag("estate_debug_object_return_card"),
     ) {
-        ThemedSurface(
+        ThemedAccordionBodyContainer(
             containerColor = cs.surfaceContainerLow,
+            boxedContentPadding = PaddingValues(LocalLinkpointDensity.current.menuItemHorizontalPadding),
             modifier = Modifier.fillMaxWidth(),
-        ) {
+        ) { contentPadding ->
             val contentCs = MaterialTheme.colorScheme
             Column(
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                modifier = Modifier.padding(LocalLinkpointDensity.current.menuItemHorizontalPadding),
+                modifier = Modifier.padding(contentPadding),
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,

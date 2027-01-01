@@ -15,6 +15,7 @@ import app.linkpoint.core.model.GroupSessionParticipant
 import app.linkpoint.core.model.InventoryOfferAutoDeclineReason
 import app.linkpoint.core.model.MuteFlags
 import app.linkpoint.core.model.MuteListCodec
+import app.linkpoint.core.model.NotificationResolutionReason
 import app.linkpoint.core.model.NotificationStatus
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.RentalDetectionSource
@@ -67,7 +68,20 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
                     maybeSendPresenceAutoReply(m, isMuted = false, addLocalEcho = true)
                 }
             } else if (m.sessionId in _activeGroupSessions.value && text.isNotBlank()) {
-                if (from != agentIdBacking && !RlvaImGate.canReceiveGroupOrConferenceIm(rlva, m.sessionId, from, m.fromName)) return
+                val groupName = RlvaImGate.resolveGroupName(this, m.sessionId)
+                if (
+                    from != agentIdBacking &&
+                    !RlvaImGate.canReceiveGroupOrConferenceIm(
+                        rlva = rlva,
+                        sessionId = m.sessionId,
+                        senderId = from,
+                        senderName = m.fromName,
+                        isGroup = true,
+                        groupName = groupName,
+                    )
+                ) {
+                    return
+                }
                 appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
             }
         }
@@ -96,13 +110,26 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
         ImDialog.SESSION_INVITE -> {
             if (m.sessionId == Messages.NULL_UUID) return
             if (isInstantMessageBlockedByAntiSpam(m, GriefGuardSpamChannel.IM, includeNewlineCheck = true)) return
-            if (from != agentIdBacking && !RlvaImGate.canReceiveGroupOrConferenceIm(rlva, m.sessionId, from, m.fromName)) return
             val isKnownConference = m.sessionId in _conferenceSessions.value
             val isFormalGroup = !isKnownConference && (
                 m.fromGroup ||
                     _groups.value.any { it.id == m.sessionId } ||
                     m.sessionId in _activeGroupSessions.value
                 )
+            val groupName = if (isFormalGroup) RlvaImGate.resolveGroupName(this, m.sessionId) else null
+            if (
+                from != agentIdBacking &&
+                !RlvaImGate.canReceiveGroupOrConferenceIm(
+                    rlva = rlva,
+                    sessionId = m.sessionId,
+                    senderId = from,
+                    senderName = m.fromName,
+                    isGroup = isFormalGroup,
+                    groupName = groupName,
+                )
+            ) {
+                return
+            }
             if (isFormalGroup) {
                 if (m.sessionId in _activeGroupSessions.value && text.isNotBlank()) {
                     appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
@@ -124,8 +151,25 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
         ImDialog.SESSION_SEND -> {
             if (m.sessionId != UUID(0, 0) && text.isNotBlank()) {
                 if (isInstantMessageBlockedByAntiSpam(m, GriefGuardSpamChannel.IM, includeNewlineCheck = true)) return
-                if (from != agentIdBacking && !RlvaImGate.canReceiveGroupOrConferenceIm(rlva, m.sessionId, from, m.fromName)) return
-                if (m.sessionId in _conferenceSessions.value) {
+                val isConferenceSession = m.sessionId in _conferenceSessions.value
+                val isPendingConference = !isConferenceSession &&
+                    _offers.value.any { it is PendingOffer.ConferenceInvitation && it.sessionId == m.sessionId }
+                val isFormalGroup = !isConferenceSession && !isPendingConference
+                val groupName = if (isFormalGroup) RlvaImGate.resolveGroupName(this, m.sessionId) else null
+                if (
+                    from != agentIdBacking &&
+                    !RlvaImGate.canReceiveGroupOrConferenceIm(
+                        rlva = rlva,
+                        sessionId = m.sessionId,
+                        senderId = from,
+                        senderName = m.fromName,
+                        isGroup = isFormalGroup,
+                        groupName = groupName,
+                    )
+                ) {
+                    return
+                }
+                if (isConferenceSession) {
                     if (!isMuted(m.sessionId, propertyFlag = MuteFlags.TEXT_CHAT)) {
                         appendConferenceChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
                         if (from != Messages.NULL_UUID) {
@@ -141,7 +185,7 @@ internal fun ViewerSession.onInstantMessage(m: Incoming.InstantMessage) {
                             }
                         }
                     }
-                } else if (_offers.value.any { it is PendingOffer.ConferenceInvitation && it.sessionId == m.sessionId }) {
+                } else if (isPendingConference) {
                     // Do not pollute formal group chat while an ad-hoc conference invitation is still pending.
                 } else {
                     appendGroupChatEntry(m.sessionId, from, m.fromName, text, outgoing = from == agentId)
@@ -849,7 +893,12 @@ internal fun ViewerSession.handleChatterBoxForceClose(body: Map<String, Any?>) {
     val hadPendingInvite = _offers.value.any { it is PendingOffer.ConferenceInvitation && it.sessionId == sid }
     if (hadPendingInvite) {
         _offers.update { list -> list.filterNot { it is PendingOffer.ConferenceInvitation && it.sessionId == sid } }
-        resolveNotificationsByReference(sid.toString(), NotificationStatus.EXPIRED, "Closed")
+        resolveNotificationsByReference(
+            referenceId = sid.toString(),
+            status = NotificationStatus.EXPIRED,
+            resolutionSummary = "Closed",
+            resolutionReason = NotificationResolutionReason.Closed,
+        )
     }
     synchronized(groupSessionOrder) {
         if (groupSessionOrder.remove(sid)) {

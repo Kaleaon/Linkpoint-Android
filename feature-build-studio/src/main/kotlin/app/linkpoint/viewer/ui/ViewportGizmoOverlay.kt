@@ -929,6 +929,7 @@ fun ViewportGizmoOverlay(
             val densityTokens = LocalLinkpointLook.current.densityTokens
             val screenPadding = LocalLinkpointDensity.current.screenPadding
             val topLeadingClearance = LocalShellTopLeadingClearance.current
+            val topCenterClearance = LocalShellTopCenterClearance.current
             val topSafeAreaInsetDp = with(density) { safeDrawingInsets.getTop(this).toDp() }
             val safeStartDp = with(density) {
                 (
@@ -968,14 +969,25 @@ fun ViewportGizmoOverlay(
                 } else {
                     320.dp
                 }
-                val effectiveModeBarTopClearance = topLeadingClearance.resolveCenteredOverlayTopClearanceDp(
-                    baseTopClearanceDp = topHudClearance,
-                    topSafeAreaInsetDp = topSafeAreaInsetDp,
-                    containerWidthDp = overlayMetrics.paneWidthDp,
-                    centeredWidthDp = effectiveModeBarWidthDp,
-                    startPaddingDp = safeStartDp + screenPadding,
-                    endPaddingDp = safeEndDp + screenPadding,
-                    clearanceGapDp = densityTokens.listSpacing,
+                val effectiveModeBarTopClearance = maxOf(
+                    topLeadingClearance.resolveCenteredOverlayTopClearanceDp(
+                        baseTopClearanceDp = topHudClearance,
+                        topSafeAreaInsetDp = topSafeAreaInsetDp,
+                        containerWidthDp = overlayMetrics.paneWidthDp,
+                        centeredWidthDp = effectiveModeBarWidthDp,
+                        startPaddingDp = safeStartDp + screenPadding,
+                        endPaddingDp = safeEndDp + screenPadding,
+                        clearanceGapDp = densityTokens.listSpacing,
+                    ),
+                    topCenterClearance.resolveCenteredOverlayTopClearanceDp(
+                        baseTopClearanceDp = topHudClearance,
+                        topSafeAreaInsetDp = topSafeAreaInsetDp,
+                        containerWidthDp = overlayMetrics.paneWidthDp,
+                        centeredWidthDp = effectiveModeBarWidthDp,
+                        startPaddingDp = safeStartDp + screenPadding,
+                        endPaddingDp = safeEndDp + screenPadding,
+                        clearanceGapDp = densityTokens.listSpacing,
+                    ),
                 )
                 ThemedFlowActionRow(
                     horizontalSpacing = densityTokens.listSpacing,

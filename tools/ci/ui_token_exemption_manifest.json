@@ -14,7 +14,8 @@
     "viewer-host/src/main/kotlin/app/linkpoint/viewer/ui",
     "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
-    "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui"
+    "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui",
+    "wear/src/main/kotlin/app/linkpoint/wear/ui"
   ],
   "non_ui_root_composable_allowlist": [
     "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureBuildStudioHostBridge.kt",
@@ -57,11 +58,11 @@
     "guardrail-allow-modifier-alpha": [],
     "guardrail-allow-disabled-border": [],
     "guardrail-allow-contrast-clamped-border": [
-      "components/DesktopChromeControls.kt"
+      "components/DesktopTaskbarControls.kt"
     ],
     "guardrail-allow-raw-bevel3d": [
       "ClassicWinampShell.kt",
-      "components/DesktopChromeControls.kt",
+      "components/DesktopInlineChatInput.kt",
       "components/ParcelAudioBar.kt",
       "components/ThemedToolChrome.kt"
     ],
@@ -78,6 +79,9 @@
     "DesktopMenuTelemetryStrip.kt",
     "DesktopTaskbar.kt",
     "components/DesktopChromeControls.kt",
+    "components/DesktopInlineChatInput.kt",
+    "components/DesktopMenuBarControls.kt",
+    "components/DesktopTaskbarControls.kt",
     "components/ParcelAudioBar.kt",
     "components/SkinCheckboxControl.kt",
     "components/SkinSliderControl.kt",
@@ -98,6 +102,7 @@
     "components/ThemedDialogsAndMenus.kt"
   ],
   "raw_material3_control_exempt_files": [
+    "WearUiAudio.kt",
     "components/SkinSliderControl.kt",
     "components/ThemedBottomSheet.kt",
     "components/ThemedControls.kt",
@@ -105,6 +110,9 @@
     "components/ThemedSelectionControls.kt",
     "components/ThemedTextFields.kt",
     "components/UndoSnackbar.kt"
+  ],
+  "unshaped_modal_exempt_files": [
+    "WearUiAudio.kt"
   ],
   "raw_snackbar_host_exempt_files": [
     "components/UndoSnackbar.kt"
@@ -114,10 +122,11 @@
     "components/SkinRadioControl.kt",
     "components/SkinSliderControl.kt",
     "components/SkinSwitchControl.kt",
-    "components/ThemedBottomSheet.kt",
+    "components/ThemedCardsAndClickableSurfaces.kt",
     "components/ThemedControlStateTokens.kt",
     "components/ThemedControls.kt",
     "components/ThemedDialog.kt",
+    "components/ThemedDockedSheetSurface.kt",
     "components/ThemedSurfacesAndCards.kt",
     "components/ThemedTextFields.kt",
     "components/UndoSnackbar.kt"
@@ -127,6 +136,7 @@
   ],
   "raw_font_scale_allowed_files": [
     "VoiceUi.kt",
+    "WearAccessibilityPrimitives.kt",
     "components/AccessibleToggleAndMenuControls.kt",
     "components/ConfirmDestructiveDialog.kt"
   ],
@@ -171,7 +181,10 @@
     "ShellMetroCompactChrome.kt",
     "ShellNavigationRails.kt",
     "ShellTabLabelsAndBadges.kt",
-    "components/DesktopChromeControls.kt"
+    "components/DesktopChromeControls.kt",
+    "components/DesktopInlineChatInput.kt",
+    "components/DesktopMenuBarControls.kt",
+    "components/DesktopTaskbarControls.kt"
   ],
   "viewport_overlay_guarded_files": [
     "LookCompareOverlay.kt",
@@ -185,6 +198,7 @@
     "PeopleScreens.kt",
     "PipBoyConsoleShell.kt",
     "components/ThemedHudChrome.kt",
+    "components/ThemedHudChromeDecoration.kt",
     "components/ThemedSegmentedSubViewBar.kt"
   ],
   "raw_disabled_modifier_alpha_exempt_files": [
@@ -210,6 +224,7 @@
     "components/ThemedDialog.kt"
   ],
   "circle_shape_exempt_files": [
+    "GamepadActionWheelOverlay.kt",
     "VirtualTouchJoystick.kt",
     "WorldChatBarSupport.kt",
     "WorldRadialPieMenu.kt",

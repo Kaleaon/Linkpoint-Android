@@ -993,4 +993,78 @@ class ParcelAudioBarLogicTest {
         assertTrue(forcedCompact.compact)
         assertTrue(forcedCompact.showInlineBadge)
     }
+
+    @Test
+    fun parcelAudioBarChromeShadowElevation_restoresArtDecoWhilePreservingFlatTonalFrostedAndHighContrastInvariants() {
+        val palette = Palettes.byKey("deco")
+
+        // Art Deco (RULE_RAIL): inline cards stay flat (0dp), while opaque chrome bar casts a non-zero drop shadow.
+        val ruleCs = buildLinkpointColorScheme(palette, LayoutPacks.RULE_RAIL)
+        val ruleExtra = buildLinkpointExtraColors(palette, LayoutPacks.RULE_RAIL, ruleCs)
+        val ruleLook = LookResolver.resolve(LayoutPacks.RULE_RAIL, ruleCs, ruleExtra)
+        assertEquals(0.dp, ruleLook.cardElevation)
+        assertTrue(ruleLook.chromeShadowElevation > 0.dp)
+        assertEquals(
+            ruleLook.chromeShadowElevation,
+            resolveShellChromeElevation(
+                shadowPolicy = ruleLook.shadowPolicy,
+                cardElevation = ruleLook.chromeShadowElevation,
+                surfaceTreatment = ruleLook.surfaceTreatment,
+                glassEnabled = true,
+            ),
+        )
+
+        // Flat overlay packs (TERMINAL, SWISS) remain at 0dp.
+        for (flatPack in listOf(LayoutPacks.TERMINAL, LayoutPacks.SWISS)) {
+            val cs = buildLinkpointColorScheme(palette, flatPack)
+            val extra = buildLinkpointExtraColors(palette, flatPack, cs)
+            val look = LookResolver.resolve(flatPack, cs, extra)
+            assertEquals(
+                "${flatPack.key} ParcelAudioBar chrome shadow must stay 0.dp",
+                0.dp,
+                resolveShellChromeElevation(
+                    shadowPolicy = look.shadowPolicy,
+                    cardElevation = look.chromeShadowElevation,
+                    surfaceTreatment = look.surfaceTreatment,
+                    glassEnabled = false,
+                ),
+            )
+        }
+
+        // M3_EXPRESSIVE keeps 0dp tonal elevation and positive drop shadow.
+        val m3Cs = buildLinkpointColorScheme(palette, LayoutPacks.M3_EXPRESSIVE)
+        val m3Extra = buildLinkpointExtraColors(palette, LayoutPacks.M3_EXPRESSIVE, m3Cs)
+        val m3Look = LookResolver.resolve(LayoutPacks.M3_EXPRESSIVE, m3Cs, m3Extra)
+        assertEquals(
+            0.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = m3Look.shadowPolicy,
+                cardElevation = m3Look.cardTonalElevation,
+                surfaceTreatment = m3Look.surfaceTreatment,
+                glassEnabled = true,
+            ),
+        )
+        assertTrue(
+            resolveShellChromeElevation(
+                shadowPolicy = m3Look.shadowPolicy,
+                cardElevation = m3Look.chromeShadowElevation,
+                surfaceTreatment = m3Look.surfaceTreatment,
+                glassEnabled = true,
+            ) > 0.dp,
+        )
+
+        // High-contrast SKEUOMORPH keeps 0dp elevation.
+        val skeuoCs = buildLinkpointColorScheme(palette, LayoutPacks.SKEUOMORPH)
+        val skeuoExtra = buildLinkpointExtraColors(palette, LayoutPacks.SKEUOMORPH, skeuoCs)
+        val skeuoHcLook = LookResolver.resolve(LayoutPacks.SKEUOMORPH, skeuoCs, skeuoExtra, highContrast = true)
+        assertEquals(
+            0.dp,
+            resolveShellChromeElevation(
+                shadowPolicy = skeuoHcLook.shadowPolicy,
+                cardElevation = skeuoHcLook.chromeShadowElevation,
+                surfaceTreatment = skeuoHcLook.surfaceTreatment,
+                glassEnabled = false,
+            ),
+        )
+    }
 }

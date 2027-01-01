@@ -18,7 +18,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Path
@@ -1347,11 +1346,10 @@ private fun HudOverlayLayoutPreview(
             for (indicator in previewIndicators) {
                 when (indicator.kind) {
                     HudOverlayPreviewIndicatorKind.SOUND_RADAR -> {
-                        drawRoundRect(
+                        drawOval(
                             color = contentCs.secondary.copy(alpha = 0.55f),
                             topLeft = Offset(indicator.left, indicator.top),
                             size = Size(indicator.width, indicator.height),
-                            cornerRadius = CornerRadius(indicator.width * 0.5f, indicator.height * 0.5f),
                             style = indicatorStroke,
                         )
                     }
@@ -1423,11 +1421,10 @@ private fun HudOverlayLayoutPreview(
                     }
                 }
                 if (block.isCircular) {
-                    drawRoundRect(
+                    drawOval(
                         color = blockColor,
                         topLeft = Offset(block.left, block.top),
                         size = Size(block.width, block.height),
-                        cornerRadius = CornerRadius(block.width * 0.5f, block.height * 0.5f),
                     )
                 } else {
                     drawHudOverlayFrame(

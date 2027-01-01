@@ -349,7 +349,7 @@ fun decodeOrientedDeviceThumbnail(
  * raw HTTP status codes, parser diagnostics, or UUIDs. Traverses the cause chain so wrapped
  * [UploadQuoteExpiredException] instances still map to the quote-expired message.
  */
-fun mapThumbnailErrorMessage(context: Context, error: Throwable): String {
+fun mapThumbnailErrorUiText(error: Throwable): UiText {
     val causeChain = generateSequence(error) { it.cause }
         .take(MAX_CAUSE_CHAIN_DEPTH)
         .toList()
@@ -360,8 +360,10 @@ fun mapThumbnailErrorMessage(context: Context, error: Throwable): String {
         causeChain.any { it is IllegalArgumentException } -> ViewerResourceBridge.stringResByName("thumbnail_error_invalid_target", "This item or folder cannot be updated right now.")
         else -> ViewerResourceBridge.stringResByName("thumbnail_error_unknown", "Something went wrong. Please try again.")
     }
-    return context.getString(resId)
+    return UiText.StringResource(resId)
 }
+
+fun mapThumbnailErrorMessage(context: Context, error: Throwable): String = mapThumbnailErrorUiText(error).asString(context)
 
 /**
  * Encodes an Android [Bitmap] into a JPEG2000 (`.j2c`) codestream sized for Second Life inventory
@@ -537,7 +539,7 @@ fun ChangeThumbnailSheet(
         (isConnected && !caps["NewFileAgentInventory"].isNullOrBlank())
 
     var busy by remember { mutableStateOf(false) }
-    var inlineStatus by rememberSaveable { mutableStateOf<String?>(null) }
+    var inlineStatus by rememberSaveable(stateSaver = NullableUiTextSaver) { mutableStateOf<UiText?>(null) }
     var inlineIsError by rememberSaveable { mutableStateOf(false) }
     var showTexturePicker by rememberSaveable { mutableStateOf(false) }
     var showSnapshotSourceChooser by rememberSaveable { mutableStateOf(false) }
@@ -547,8 +549,12 @@ fun ChangeThumbnailSheet(
 
     fun reportThumbnailError(action: String, error: Exception) {
         Log.w(THUMBNAIL_LOG_TAG, "Thumbnail $action failed for ${target.id}", error)
-        val reason = mapThumbnailErrorMessage(ctx, error)
-        inlineStatus = ctx.getString(ViewerResourceBridge.stringResByName("thumbnail_status_update_failed", "Could not update thumbnail for %1\$s: %2\$s"), target.name, reason)
+        val reason = mapThumbnailErrorUiText(error)
+        inlineStatus = UiText.StringResource(
+            ViewerResourceBridge.stringResByName("thumbnail_status_update_failed", "Could not update thumbnail for %1\$s: %2\$s"),
+            target.name,
+            reason,
+        )
         inlineIsError = true
     }
 
@@ -648,12 +654,14 @@ fun ChangeThumbnailSheet(
             if (!captured.isRecycled) {
                 captured.recycle()
             }
-            inlineStatus = ctx.getString(ViewerResourceBridge.stringResByName("thumbnail_status_upload_cap_unavailable", "Texture upload capability is unavailable on this region."))
+            inlineStatus = UiText.StringResource(
+                ViewerResourceBridge.stringResByName("thumbnail_status_upload_cap_unavailable", "Texture upload capability is unavailable on this region."),
+            )
             inlineIsError = true
             return
         }
         quotingUpload = true
-        inlineStatus = ctx.getString(FeatureInventoryR.string.thumbnail_upload_quoting)
+        inlineStatus = UiText.StringResource(FeatureInventoryR.string.thumbnail_upload_quoting)
         inlineIsError = false
         scope.launch {
             try {
@@ -723,7 +731,7 @@ fun ChangeThumbnailSheet(
                     decoded = null
                     startQuoteForBitmap(ready)
                 } else {
-                    inlineStatus = ctx.getString(FeatureInventoryR.string.world_outfit_lookbook_thumb_unavailable)
+                    inlineStatus = UiText.StringResource(FeatureInventoryR.string.world_outfit_lookbook_thumb_unavailable)
                     inlineIsError = true
                 }
             } catch (e: CancellationException) {
@@ -736,7 +744,7 @@ fun ChangeThumbnailSheet(
                     decoded.recycle()
                 }
                 Log.w(THUMBNAIL_LOG_TAG, "Failed to decode device photo thumbnail", e)
-                inlineStatus = ctx.getString(FeatureInventoryR.string.world_outfit_lookbook_thumb_unavailable)
+                inlineStatus = UiText.StringResource(FeatureInventoryR.string.world_outfit_lookbook_thumb_unavailable)
                 inlineIsError = true
             }
         }
@@ -805,7 +813,7 @@ fun ChangeThumbnailSheet(
             )
 
             // Inline status / progress banner
-            inlineStatus?.let { statusText ->
+            inlineStatus?.asString()?.let { statusText ->
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -899,11 +907,11 @@ fun ChangeThumbnailSheet(
                                         )
                                         onDismiss()
                                     } else {
-                                        inlineStatus = ctx.getString(FeatureInventoryR.string.world_outfit_lookbook_thumb_unavailable)
+                                        inlineStatus = UiText.StringResource(FeatureInventoryR.string.world_outfit_lookbook_thumb_unavailable)
                                         inlineIsError = true
                                     }
                                 } else {
-                                    inlineStatus = ctx.getString(FeatureInventoryR.string.world_outfit_lookbook_thumb_unavailable)
+                                    inlineStatus = UiText.StringResource(FeatureInventoryR.string.world_outfit_lookbook_thumb_unavailable)
                                     inlineIsError = true
                                 }
                             } finally {
@@ -964,7 +972,7 @@ fun ChangeThumbnailSheet(
                             )
                             onDismiss()
                         } else {
-                            inlineStatus = ctx.getString(FeatureInventoryR.string.thumbnail_status_ais_unavailable)
+                            inlineStatus = UiText.StringResource(FeatureInventoryR.string.thumbnail_status_ais_unavailable)
                             inlineIsError = true
                         }
                     } catch (e: CancellationException) {
@@ -993,7 +1001,7 @@ fun ChangeThumbnailSheet(
                     if (captured != null) {
                         startQuoteForBitmap(captured)
                     } else {
-                        inlineStatus = ctx.getString(FeatureInventoryR.string.world_outfit_lookbook_thumb_unavailable)
+                        inlineStatus = UiText.StringResource(FeatureInventoryR.string.world_outfit_lookbook_thumb_unavailable)
                         inlineIsError = true
                     }
                 }
@@ -1003,7 +1011,9 @@ fun ChangeThumbnailSheet(
                 val _ = deviceImagePicker.safeLaunch(
                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
                 ) {
-                    inlineStatus = ctx.getString(ViewerResourceBridge.stringResByName("picker_photo_unavailable", "No photo picker app is available on this device."))
+                    inlineStatus = UiText.StringResource(
+                        ViewerResourceBridge.stringResByName("picker_photo_unavailable", "No photo picker app is available on this device."),
+                    )
                     inlineIsError = true
                 }
             },
@@ -1022,7 +1032,7 @@ fun ChangeThumbnailSheet(
             },
             onConfirm = {
                 busy = true
-                inlineStatus = ctx.getString(FeatureInventoryR.string.thumbnail_upload_uploading)
+                inlineStatus = UiText.StringResource(FeatureInventoryR.string.thumbnail_upload_uploading)
                 inlineIsError = false
                 scope.launch {
                     try {
@@ -1040,7 +1050,7 @@ fun ChangeThumbnailSheet(
                             )
                             onDismiss()
                         } else {
-                            inlineStatus = ctx.getString(FeatureInventoryR.string.thumbnail_status_ais_unavailable)
+                            inlineStatus = UiText.StringResource(FeatureInventoryR.string.thumbnail_status_ais_unavailable)
                             inlineIsError = true
                         }
                     } catch (e: CancellationException) {
@@ -1092,7 +1102,7 @@ fun ChangeThumbnailSheet(
                             )
                             onDismiss()
                         } else {
-                            inlineStatus = ctx.getString(FeatureInventoryR.string.thumbnail_status_ais_unavailable)
+                            inlineStatus = UiText.StringResource(FeatureInventoryR.string.thumbnail_status_ais_unavailable)
                             inlineIsError = true
                         }
                     } catch (e: CancellationException) {

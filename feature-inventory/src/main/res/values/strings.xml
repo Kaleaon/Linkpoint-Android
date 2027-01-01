@@ -104,6 +104,13 @@
     <string name="commerce_inv_pan_up_cd">Pan up</string>
     <string name="commerce_inv_reset_view_cd">Reset view</string>
     <string name="commerce_inv_reset_zoom_pan_cd">Reset zoom and pan</string>
+    <string name="commerce_inv_texture_aspect_16_9" translatable="false">16:9</string>
+    <string name="commerce_inv_texture_aspect_1_1" translatable="false">1:1</string>
+    <string name="commerce_inv_texture_aspect_3_2" translatable="false">3:2</string>
+    <string name="commerce_inv_texture_aspect_3_4" translatable="false">3:4</string>
+    <string name="commerce_inv_texture_aspect_4_3" translatable="false">4:3</string>
+    <string name="commerce_inv_texture_aspect_9_16" translatable="false">9:16</string>
+    <string name="commerce_inv_texture_aspect_original">Original</string>
     <string name="commerce_inv_texture_buffer_empty">Texture image buffer was empty.</string>
     <string name="commerce_inv_texture_download_failed">Could not download or decode texture from region.</string>
     <string name="commerce_inv_texture_export_encode_failed">Failed to encode texture image.</string>
@@ -115,6 +122,7 @@
     <string name="commerce_inv_texture_load_failed">Failed to load texture preview.</string>
     <string name="commerce_inv_texture_no_asset_uuid">This texture item has no asset UUID.</string>
     <string name="commerce_inv_texture_preview_cd">Texture preview of %1$s</string>
+    <string name="commerce_inv_texture_refresh">Refresh</string>
     <string name="commerce_inv_texture_save_as_png">Save As PNG</string>
     <string name="commerce_inv_texture_save_as_tga">Save As TGA</string>
     <string name="commerce_inv_texture_save_requires_full_perms">Full permissions (Copy · Mod · Trans) required to save.</string>
@@ -195,6 +203,7 @@
     <string name="inventory_calling_card_status_offline">Offline</string>
     <string name="inventory_calling_card_status_online">Online</string>
     <string name="inventory_calling_card_view_profile">View Profile</string>
+    <string name="inventory_copy_to_marketplace">Copy to Marketplace Listings</string>
     <string name="inventory_copy_to_suitcase">Copy to My Suitcase</string>
     <string name="inventory_empty_marketplace">No Marketplace listings found.</string>
     <string name="inventory_favorite_wearable_add">Add to Favorite Wearables</string>
@@ -205,6 +214,10 @@
     <string name="inventory_landmark_unpin_from_favorites">Unpin from Favorites</string>
     <string name="inventory_marketplace_action_activate">Activate</string>
     <string name="inventory_marketplace_action_associate">Associate Listing ID</string>
+    <string name="inventory_marketplace_action_associate_id">Associate ID</string>
+    <string name="inventory_marketplace_action_check_listing">Check Listing</string>
+    <string name="inventory_marketplace_action_create_listing">Create Listing</string>
+    <string name="inventory_marketplace_action_disassociate">Disassociate</string>
     <string name="inventory_marketplace_action_sync_stock">Sync Stock</string>
     <string name="inventory_marketplace_action_unlist">Unlist</string>
     <string name="inventory_marketplace_activate_confirm_body">Activate \"%1$s\" (ID #%2$d) on the Second Life Marketplace? Customers will be able to purchase this listing immediately.</string>
@@ -216,6 +229,40 @@
     <string name="inventory_marketplace_associate_id_label">Marketplace Listing ID</string>
     <string name="inventory_marketplace_associate_invalid_id">Enter a valid numeric listing ID greater than 0.</string>
     <string name="inventory_marketplace_associated_notice">Associated \"%1$s\" with listing #%2$d.</string>
+    <string name="inventory_marketplace_check_empty_stock_detail">Add no-copy items to the Stock folder before activating.</string>
+    <string name="inventory_marketplace_check_empty_stock_title">Stock folder is empty</string>
+    <string name="inventory_marketplace_check_empty_version_detail">Add at least one deliverable item inside the version folder.</string>
+    <string name="inventory_marketplace_check_empty_version_title">Version folder is empty</string>
+    <string name="inventory_marketplace_check_fetch_failed_detail">Folders that failed to load: %1$d; retry Check Listing when connected.</string>
+    <string name="inventory_marketplace_check_fetch_failed_title">Some folders could not be loaded</string>
+    <string name="inventory_marketplace_check_folder_missing_detail">Refresh inventory to load this Marketplace listing folder.</string>
+    <string name="inventory_marketplace_check_folder_missing_title">Listing folder not found</string>
+    <string name="inventory_marketplace_check_forbidden_links_detail">Inventory links found: %1$d (%2$s); replace with actual items.</string>
+    <string name="inventory_marketplace_check_forbidden_links_title">Inventory links not allowed</string>
+    <string name="inventory_marketplace_check_invalid_stock_detail">Place a single Stock folder directly inside the version folder with no subfolders.</string>
+    <string name="inventory_marketplace_check_invalid_stock_title">Invalid Stock folder placement</string>
+    <string name="inventory_marketplace_check_loading">Checking listing folder…</string>
+    <string name="inventory_marketplace_check_max_depth_detail">Stopped scanning after %1$d folder levels; flatten deeply nested folders.</string>
+    <string name="inventory_marketplace_check_max_depth_title">Folder nesting depth limit reached</string>
+    <string name="inventory_marketplace_check_misplaced_nocopy_detail">No-copy items outside Stock folder: %1$d (%2$s); place inside Stock folder for finite inventory.</string>
+    <string name="inventory_marketplace_check_misplaced_nocopy_title">No-copy stock check</string>
+    <string name="inventory_marketplace_check_missing_version_detail">Add at least one version subfolder inside this listing folder.</string>
+    <string name="inventory_marketplace_check_missing_version_title">Missing version folder</string>
+    <string name="inventory_marketplace_check_multiple_versions_detail">Version folders found: %1$d; only the active version folder will be delivered.</string>
+    <string name="inventory_marketplace_check_multiple_versions_title">Multiple version folders</string>
+    <string name="inventory_marketplace_check_non_transfer_detail">Items lacking Transfer permission: %1$d (%2$s).</string>
+    <string name="inventory_marketplace_check_non_transfer_title">Non-transferable items found</string>
+    <string name="inventory_marketplace_check_sheet_title">Check Listing: %1$s</string>
+    <string name="inventory_marketplace_check_stock_ready_detail">Finite stock items ready for delivery: %1$d.</string>
+    <string name="inventory_marketplace_check_stock_ready_title">Stock folder ready</string>
+    <string name="inventory_marketplace_check_transfer_valid_detail">All items transferable for delivery</string>
+    <string name="inventory_marketplace_check_transfer_valid_title">Transfer permissions valid</string>
+    <string name="inventory_marketplace_check_version_ready_detail">Version folders: %1$d; items: %2$d</string>
+    <string name="inventory_marketplace_check_version_ready_title">Version folder ready</string>
+    <string name="inventory_marketplace_created_notice">Created Marketplace listing \"%1$s\" (ID #%2$d).</string>
+    <string name="inventory_marketplace_disassociate_confirm_body">Unlink \"%1$s\" (ID #%2$d) from Second Life Marketplace? Your local inventory folders and items will not be deleted.</string>
+    <string name="inventory_marketplace_disassociate_confirm_title">Disassociate listing?</string>
+    <string name="inventory_marketplace_disassociated_notice">Disassociated \"%1$s\" from Marketplace.</string>
     <string name="inventory_marketplace_id_stock_subtitle">ID #%1$d · %2$d in stock</string>
     <string name="inventory_marketplace_id_unlimited_subtitle">ID #%1$d · Unlimited</string>
     <string name="inventory_marketplace_loading">Loading Marketplace listings…</string>
@@ -232,6 +279,7 @@
     <string name="inventory_marketplace_unlist_confirm_body">Unlist \"%1$s\" (ID #%2$d) from the Second Life Marketplace? It will no longer appear for sale until reactivated.</string>
     <string name="inventory_marketplace_unlist_confirm_title">Unlist from Marketplace?</string>
     <string name="inventory_marketplace_unlisted_notice">Unlisted \"%1$s\" from Marketplace.</string>
+    <string name="inventory_move_to_marketplace">Move to Marketplace Listings</string>
     <string name="inventory_move_to_suitcase">Move to My Suitcase</string>
     <string name="inventory_pipboy_cmd_filter">FILTER</string>
     <string name="inventory_pipboy_cmd_filter_active">FILTER(%1$d)</string>

@@ -12,7 +12,6 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.intOrNull
 import java.io.File
-import java.util.Locale
 
 /**
  * Canonical built-in Host Cue Pad presets whose labels and chat messages resolve from localized
@@ -307,13 +306,20 @@ object PerformanceDeckCodec {
  * Writes use atomic sibling temp-file renames and loads fail closed to default [PerformanceDeckConfig].
  */
 class PerformanceDeckStore(
-    private val rootDir: File,
+    rootDir: File,
     maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
-    @Volatile
-    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+    private val delegate = FlatAccountJsonStore(
+        rootDir = rootDir,
+        fileName = CONFIG_FILE_NAME,
+        maxTotalBytes = maxTotalBytes,
+        defaultValue = ::PerformanceDeckConfig,
+        encode = PerformanceDeckCodec::encode,
+        decode = PerformanceDeckCodec::decode,
+        sanitizeScope = ::sanitizeScope,
+    )
 
-    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
+    val maxTotalBytes: Long get() = delegate.maxTotalBytes
 
     /**
      * Snapshot of clear-epoch counters and the account's latest reserved write revision.
@@ -328,60 +334,24 @@ class PerformanceDeckStore(
         val writeRevision: Long = 0L,
     )
 
-    private val lock = Any()
-    private var globalClearEpoch: Long = 0L
-    private val gridClearEpochs = HashMap<String, Long>()
-    private val accountClearEpochs = HashMap<String, Long>()
-    private var nextWriteRevision = 0L
-    private val latestWriteRevisions = HashMap<String, Long>()
+    fun accountDirectory(accountScope: String): File = delegate.accountDirectory(accountScope)
 
-    fun accountDirectory(accountScope: String): File = File(rootDir, sanitizeScope(accountScope))
-
-    fun configFile(accountScope: String): File = File(accountDirectory(accountScope), CONFIG_FILE_NAME)
+    fun configFile(accountScope: String): File = delegate.dataFile(accountScope)
 
     /** Capture the current epoch without reserving another asynchronous write. */
-    fun currentWriteEpoch(accountScope: String): WriteEpoch {
-        if (accountScope.isBlank()) return WriteEpoch(0L, 0L, 0L)
-        val scope = sanitizeScope(accountScope)
-        return synchronized(lock) { currentWriteEpochLocked(scope) }
-    }
+    fun currentWriteEpoch(accountScope: String): WriteEpoch = delegate.currentWriteEpoch(accountScope).toPublicEpoch()
 
     /**
      * Reserve a newer write for this account before dispatching it. Older queued writes are
      * rejected even if coroutine cancellation cannot stop them before entering [save].
      */
-    fun reserveWriteEpoch(accountScope: String): WriteEpoch {
-        if (accountScope.isBlank()) return WriteEpoch(0L, 0L, 0L)
-        val scope = sanitizeScope(accountScope)
-        return synchronized(lock) {
-            nextWriteRevision += 1L
-            latestWriteRevisions[scope] = nextWriteRevision
-            currentWriteEpochLocked(scope)
-        }
-    }
-
-    private fun currentWriteEpochLocked(scope: String): WriteEpoch = WriteEpoch(
-        globalEpoch = globalClearEpoch,
-        gridEpoch = effectiveGridEpochLocked(scope),
-        accountEpoch = accountClearEpochs[scope] ?: 0L,
-        writeRevision = latestWriteRevisions[scope] ?: 0L,
-    )
+    fun reserveWriteEpoch(accountScope: String): WriteEpoch = delegate.reserveWriteEpoch(accountScope).toPublicEpoch()
 
     /**
      * Loads the persisted [PerformanceDeckConfig] for [accountScope].
      * Never throws; returns defaults when [accountScope] is blank or the file is missing/corrupt.
      */
-    fun load(accountScope: String): PerformanceDeckConfig {
-        if (accountScope.isBlank()) return PerformanceDeckConfig()
-        val scope = sanitizeScope(accountScope)
-        return synchronized(lock) {
-            val file = File(File(rootDir, scope), CONFIG_FILE_NAME)
-            if (!file.isFile) return@synchronized PerformanceDeckConfig()
-            val raw = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
-                ?: return@synchronized PerformanceDeckConfig()
-            PerformanceDeckCodec.decode(raw) ?: PerformanceDeckConfig()
-        }
-    }
+    fun load(accountScope: String): PerformanceDeckConfig = delegate.load(accountScope)
 
     /**
      * Atomically persists [config] for [accountScope] via a sibling temp file.
@@ -392,89 +362,22 @@ class PerformanceDeckStore(
         accountScope: String,
         config: PerformanceDeckConfig,
         expectedEpoch: WriteEpoch? = null,
-    ): Boolean {
-        if (accountScope.isBlank()) return false
-        val scope = sanitizeScope(accountScope)
-        return synchronized(lock) {
-            if (!isWriteEpochCurrentLocked(scope, expectedEpoch)) return@synchronized false
-            val accDir = File(rootDir, scope)
-            val target = File(accDir, CONFIG_FILE_NAME)
-            val wrote = runCatching {
-                if (!accDir.isDirectory && !accDir.mkdirs()) return@runCatching false
-                val tmp = File(accDir, CONFIG_FILE_NAME + TMP_SUFFIX)
-                val encoded = PerformanceDeckCodec.encode(config)
-                tmp.writeText(encoded, Charsets.UTF_8)
-                if (!tmp.renameTo(target)) {
-                    val _ = target.delete()
-                    if (!tmp.renameTo(target)) {
-                        val _ = tmp.delete()
-                        return@runCatching false
-                    }
-                }
-                true
-            }.getOrDefault(false)
-            if (wrote) {
-                val _ = AccountGridStorageHelper.enforceGlobalByteCap(
-                    rootDir = rootDir,
-                    maxTotalBytes = effectiveMaxTotalBytes,
-                    protectedDir = accDir,
-                    allowProtectedEviction = false,
-                    onBeforeDeleteAccountDir = { victim ->
-                        accountClearEpochs[victim.dir.name] = (accountClearEpochs[victim.dir.name] ?: 0L) + 1L
-                    },
-                )
-            }
-            wrote
-        }
-    }
+    ): Boolean = delegate.save(accountScope, config, expectedEpoch?.toDelegateEpoch())
 
     /** Deletes persisted performance deck settings for [accountScope]. */
-    fun clearAccount(accountScope: String): Boolean {
-        if (accountScope.isBlank()) return false
-        val scope = sanitizeScope(accountScope)
-        return synchronized(lock) {
-            accountClearEpochs[scope] = (accountClearEpochs[scope] ?: 0L) + 1L
-            AccountGridStorageHelper.clearAccountDir(rootDir, File(rootDir, scope))
-        }
-    }
+    fun clearAccount(accountScope: String): Boolean = delegate.clearAccount(accountScope)
 
     /** Deletes all performance deck directories belonging to accounts on [gridKey]. */
-    fun clearGrid(gridKey: String): Int {
-        if (gridKey.isBlank()) return 0
-        val normalizedGrid = gridKey.trim().lowercase(Locale.US)
-        return synchronized(lock) {
-            gridClearEpochs[normalizedGrid] = (gridClearEpochs[normalizedGrid] ?: 0L) + 1L
-            AccountGridStorageHelper.clearFlatGridDirs(
-                rootDir = rootDir,
-                gridKey = gridKey,
-                rejectBlank = true,
-                sanitizeScope = ::sanitizeScope,
-            )
-        }
-    }
+    fun clearGrid(gridKey: String): Int = delegate.clearGrid(gridKey)
 
-    /** Deletes all performance deck directories across all grids under [rootDir]. */
-    fun clearAllGrids(): Int = synchronized(lock) {
-        globalClearEpoch += 1L
-        if (!rootDir.isDirectory) return@synchronized 0
-        var count = 0
-        rootDir.listFiles()?.forEach { child ->
-            if (child.deleteRecursively()) {
-                count++
-            }
-        }
-        count
-    }
+    /** Deletes all performance deck directories across all grids under `rootDir`. */
+    fun clearAllGrids(): Int = delegate.clearAllGrids()
 
     /** Per-grid bytes currently occupied by persisted performance deck configs grouped by canonical grid key. */
-    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
-        AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir, targetFileName = CONFIG_FILE_NAME)
-    }
+    fun perGridBytesOnDisk(): Map<String, Long> = delegate.perGridBytesOnDisk()
 
     /** Total bytes currently occupied by all persisted performance deck configs. */
-    fun totalBytesOnDisk(): Long = synchronized(lock) {
-        AccountGridStorageHelper.collectAccountDirs(rootDir).sumOf { it.bytes }
-    }
+    fun totalBytesOnDisk(): Long = delegate.totalBytesOnDisk()
 
     /**
      * Tier 4 emergency reclamation freeing at least [bytesToFree] bytes by evicting oldest
@@ -484,45 +387,26 @@ class PerformanceDeckStore(
     fun reclaimBytes(
         bytesToFree: Long,
         activeAccountScope: String? = null,
-    ): PurgeResult {
-        if (bytesToFree <= 0L) return PurgeResult()
-        return synchronized(lock) {
-            AccountGridStorageHelper.reclaimAccountDirsPrioritizingInactive(
-                rootDir = rootDir,
-                bytesToFree = bytesToFree,
-                protectedDir = activeAccountScope?.takeIf { it.isNotBlank() }?.let(::accountDirectory),
-                allowProtectedFallback = true,
-                onBeforeDeleteAccountDir = { victim ->
-                    accountClearEpochs[victim.dir.name] = (accountClearEpochs[victim.dir.name] ?: 0L) + 1L
-                },
-            )
-        }
-    }
+    ): PurgeResult = delegate.reclaimBytes(bytesToFree, activeAccountScope)
 
-    private fun effectiveGridEpochLocked(scope: String): Long {
-        var total = 0L
-        for ((clearedGridKey, count) in gridClearEpochs) {
-            if (AccountGridStorageHelper.matchesGridDirName(scope, clearedGridKey, ::sanitizeScope)) {
-                total += count
-            }
-        }
-        return total
-    }
+    private fun FlatAccountJsonStore.WriteEpoch.toPublicEpoch(): WriteEpoch = WriteEpoch(
+        globalEpoch = globalEpoch,
+        gridEpoch = gridEpoch,
+        accountEpoch = accountEpoch,
+        writeRevision = writeRevision,
+    )
 
-    private fun isWriteEpochCurrentLocked(scope: String, expectedEpoch: WriteEpoch?): Boolean {
-        if (expectedEpoch == null) return true
-        if (expectedEpoch.globalEpoch != globalClearEpoch) return false
-        if (expectedEpoch.gridEpoch != effectiveGridEpochLocked(scope)) return false
-        val currentAccountEpoch = accountClearEpochs[scope] ?: 0L
-        return expectedEpoch.accountEpoch == currentAccountEpoch &&
-            expectedEpoch.writeRevision == (latestWriteRevisions[scope] ?: 0L)
-    }
+    private fun WriteEpoch.toDelegateEpoch(): FlatAccountJsonStore.WriteEpoch = FlatAccountJsonStore.WriteEpoch(
+        globalEpoch = globalEpoch,
+        gridEpoch = gridEpoch,
+        accountEpoch = accountEpoch,
+        writeRevision = writeRevision,
+    )
 
     companion object {
         const val ROOT_DIR_NAME: String = "performance_deck"
         const val CONFIG_FILE_NAME: String = "performance_deck.json"
         const val DEFAULT_MAX_TOTAL_BYTES: Long = 1L * 1024L * 1024L
-        private const val TMP_SUFFIX = ".tmp"
 
         fun defaultRootDir(context: Context): File = File(context.applicationContext.filesDir, ROOT_DIR_NAME)
 

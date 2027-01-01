@@ -243,7 +243,9 @@ internal class WornWearablesStore {
     ): MutationOutcome<T> = synchronized(wearablesSyncLock) {
         val current = _wornWearables.value
         val decision = transform(current, wearablesSyncedFromServer)
-        val nextSnapshot = if (decision.commit) {
+        val shouldCommit = decision.commit &&
+            countWornWearables(decision.nextWearables) <= WearableType.MAX_WORN_WEARABLES
+        val nextSnapshot = if (shouldCommit) {
             val next = decision.nextWearables
             _wornWearables.value = next
             if (decision.transmit && wearablesSyncedFromServer) {
@@ -259,7 +261,7 @@ internal class WornWearablesStore {
             previousWearables = current,
             nextWearables = nextSnapshot,
             result = decision.result,
-            committed = decision.commit,
+            committed = shouldCommit,
         )
     }
 
@@ -315,10 +317,10 @@ internal class WornWearablesStore {
     fun updateAndTransmit(
         transmit: (snapshot: Map<WearableType, List<WornWearable>>) -> Boolean,
         transform: (current: Map<WearableType, List<WornWearable>>) -> Map<WearableType, List<WornWearable>>,
-    ): Map<WearableType, List<WornWearable>> = mutate(transmit = transmit) { current, _ ->
+    ): Map<WearableType, List<WornWearable>> = mutateWithOutcome(transmit = transmit) { current, _ ->
         val next = transform(current)
         MutationDecision(nextWearables = next, result = next, commit = true, transmit = true)
-    }
+    }.nextWearables
 
     /** Atomically clear all wearable state, sync flags, and serials on disconnect / session reset. */
     fun reset() {
@@ -353,6 +355,14 @@ internal class WornWearablesStore {
     }
 
     companion object {
+        internal fun countWornWearables(wearables: Map<WearableType, List<WornWearable>>): Int {
+            var total = 0
+            for (layers in wearables.values) {
+                total += layers.size
+            }
+            return total
+        }
+
         private fun hasAppearanceRelevantWearableChange(
             previous: Map<WearableType, List<WornWearable>>,
             next: Map<WearableType, List<WornWearable>>,

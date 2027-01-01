@@ -443,7 +443,7 @@ internal fun WorldMapPhotoMemorySheet(
                             onClick = { onCopySlurl(slurl) },
                             variant = ThemedButtonVariant.OUTLINED,
                             icon = LinkpointIcons.Action.Copy,
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                             testTag = "world_map_photo_memory_copy_slurl",
                         ),
                     )
@@ -454,7 +454,7 @@ internal fun WorldMapPhotoMemorySheet(
                         onClick = { onTeleport(activeEntry) },
                         variant = ThemedButtonVariant.PRIMARY,
                         icon = LinkpointIcons.World.TeleportZap,
-                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                         testTag = "world_map_photo_memory_teleport",
                     ),
                 )
@@ -468,13 +468,13 @@ internal fun WorldMapPhotoMemorySheet(
 
             ThemedHorizontalDivider(
                 style = ThemedDividerStyle.SUBTLE,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(top = LocalLinkpointDensity.current.microSpacing),
             )
 
             ThemedButton(
                 onClick = { pendingRemoveEntry = activeEntry },
                 variant = ThemedButtonVariant.OUTLINED,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
@@ -485,7 +485,7 @@ internal fun WorldMapPhotoMemorySheet(
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(R.string.world_map_photo_memory_remove))
             }
 
@@ -562,10 +562,10 @@ internal fun WorldMapPhotoMemoryPinTargets(
             if (pin.entries.size > 1) {
                 Box(
                     modifier = Modifier
-                        .padding(top = 4.dp, end = 4.dp)
+                        .padding(top = LocalLinkpointDensity.current.microSpacing, end = LocalLinkpointDensity.current.microSpacing)
                         .clip(LocalLinkpointLook.current.badgeShape)
                         .background(cs.secondaryContainer)
-                        .padding(horizontal = 4.dp, vertical = 1.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 1.dp)
                         .testTag("world_map_photo_pin_badge_${pin.gridX}_${pin.gridY}"),
                 ) {
                     Text(

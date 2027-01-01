@@ -477,7 +477,7 @@ fun ChatVoiceCallFeedbackBanner(
     ResponsiveReadingChromeContainer {
         LinkpointInlineStatusBanner(
             feedback = controller.feedback,
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
             onDismiss = controller.dismiss,
             onRetry = if (canRetry && !controller.isBusy) controller.retry else null,
             testTag = testTag,

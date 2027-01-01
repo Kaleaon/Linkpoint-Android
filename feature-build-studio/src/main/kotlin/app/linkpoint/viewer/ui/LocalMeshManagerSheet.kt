@@ -63,6 +63,7 @@ import app.linkpoint.viewer.data.SafReadGrantOwnership
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
@@ -898,9 +899,12 @@ fun LocalMeshManagerSheet(
                     )
 
                     // Action bar: + Add Mesh + Auto-Reload switch
-                    AdaptiveCompactActionRow(
-                        spacing = density.listSpacing,
-                        primaryAction = { actionModifier ->
+                    val stackActionRow = currentEffectiveFontScale() >= 1.5f
+                    if (stackActionRow) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                        ) {
                             ThemedButton(
                                 onClick = {
                                     if (onRequestAddMeshOverride != null) {
@@ -913,7 +917,7 @@ fun LocalMeshManagerSheet(
                                 },
                                 enabled = !isBusy,
                                 variant = ThemedButtonVariant.PRIMARY,
-                                modifier = actionModifier.testTag("local_mesh_add_button"),
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("local_mesh_add_button"),
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Action.Add,
@@ -927,16 +931,54 @@ fun LocalMeshManagerSheet(
                                     overflow = TextOverflow.Ellipsis,
                                 )
                             }
-                        },
-                        secondaryAction = { switchModifier ->
                             ThemedSwitchRow(
                                 title = stringResource(BuildStudioR.string.world_local_mesh_auto_reload_label),
                                 checked = autoReloadEnabled,
                                 onCheckedChange = { autoReloadEnabled = it },
-                                modifier = switchModifier.testTag("local_mesh_auto_reload_switch"),
+                                modifier = Modifier.fillMaxWidth().defaultMinSize(minHeight = 48.dp).testTag("local_mesh_auto_reload_switch"),
                             )
-                        },
-                    )
+                        }
+                    } else {
+                        AdaptiveCompactActionRow(
+                            spacing = density.listSpacing,
+                            primaryAction = { actionModifier ->
+                                ThemedButton(
+                                    onClick = {
+                                        if (onRequestAddMeshOverride != null) {
+                                            onRequestAddMeshOverride()
+                                        } else {
+                                            val _ = addMeshPicker.safeLaunch(arrayOf("*/*")) {
+                                                statusError = ctx.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
+                                            }
+                                        }
+                                    },
+                                    enabled = !isBusy,
+                                    variant = ThemedButtonVariant.PRIMARY,
+                                    modifier = actionModifier.testTag("local_mesh_add_button"),
+                                ) {
+                                    Icon(
+                                        imageVector = LinkpointIcons.Action.Add,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.compactSpacing))
+                                    Text(
+                                        text = stringResource(BuildStudioR.string.world_local_mesh_add_action),
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            },
+                            secondaryAction = { switchModifier ->
+                                ThemedSwitchRow(
+                                    title = stringResource(BuildStudioR.string.world_local_mesh_auto_reload_label),
+                                    checked = autoReloadEnabled,
+                                    onCheckedChange = { autoReloadEnabled = it },
+                                    modifier = switchModifier.testTag("local_mesh_auto_reload_switch"),
+                                )
+                            },
+                        )
+                    }
 
                     statusError?.let { err ->
                         ThemedInlineStatusBanner(

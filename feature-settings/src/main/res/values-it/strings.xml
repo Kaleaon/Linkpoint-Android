@@ -384,7 +384,7 @@
     <string name="settings_background_exact_alarm_title">Sveglie e promemoria</string>
     <string name="settings_background_exact_alarm_unavailable">Impossibile aprire automaticamente le impostazioni di Sveglie e promemoria. Apri Impostazioni di Android, vai su App, seleziona Linkpoint e consenti Sveglie e promemoria.</string>
     <string name="settings_background_keep_wifi_on_summary_off">Spento — consente ad Android di sospendere il Wi-Fi in inattività per risparmiare batteria</string>
-    <string name="settings_background_keep_wifi_on_summary_on">Attivo — mantiene un blocco Wi-Fi a bassa latenza mentre sei connesso per ridurre disconnessioni in background</string>
+    <string name="settings_background_keep_wifi_on_summary_on">Attivo — mantiene un blocco Wi-Fi a bassa latenza mentre sei attivo, in chiamata vocale o in riconnessione, e lo rilascia quando inattivo in background</string>
     <string name="settings_background_keep_wifi_on_title">Mantieni Wi-Fi attivo durante la connessione</string>
     <string name="settings_backup_auto_backup_summary">Includi le preferenze non segrete del viewer nel backup automatico crittografato di Android e nel trasferimento del dispositivo. Disattiva per mantenere le impostazioni locali conservando l\'esportazione manuale.</string>
     <string name="settings_backup_auto_backup_title">Backup automatico impostazioni Android</string>

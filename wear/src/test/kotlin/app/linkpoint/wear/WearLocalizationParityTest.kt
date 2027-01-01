@@ -71,6 +71,45 @@ class WearLocalizationParityTest {
     private val arabicCurrencyTokenRegex = Regex("""[+-]?L\$(?:\s*(?:%\d+\$[sdfoxegac]|\d+))?""")
     private val arabicSignedPlaceholderRegex = Regex("""(?<![A-Za-z0-9_$])[+-]%\d+\$[sdfoxegac]""")
     private val arabicSignedDigitTokenRegex = Regex("""(?<![A-Za-z0-9_$\d])[+-]\d+(?:\.\d+)?""")
+    private val arabicDoubledDualRegex = Regex("""[\u0600-\u06FF]+(?:تانان|انان)(?![\u0600-\u06FF])""")
+    private val europeanSingularPluralLocales: Set<String> = setOf(
+        "values-de",
+        "values-es",
+        "values-fr",
+        "values-it",
+        "values-pt-rBR",
+    )
+    private val invariantEuropeanPluralAllowlist: Map<String, Set<String>> = mapOf(
+        "values-de" to setOf(
+            "wear_nav_im_unread_summary",
+            "wear_nav_offers_count_summary",
+            "wear_nav_outfits_count_summary",
+            "wear_nav_radar_count_summary",
+            "wear_nav_routines_count_summary",
+        ),
+        "values-es" to setOf(
+            "wear_complication_im_cd",
+            "wear_complication_im_long",
+            "wear_complication_im_short",
+            "wear_nav_im_unread_summary",
+            "wear_nav_radar_count_summary",
+            "wear_unread_im_count",
+        ),
+        "values-fr" to setOf(
+            "wear_complication_im_short",
+            "wear_nav_offers_count_summary",
+            "wear_nav_radar_count_summary",
+            "wear_unread_im_count",
+        ),
+        "values-it" to setOf(
+            "wear_complication_im_short",
+            "wear_nav_offers_count_summary",
+            "wear_unread_im_count",
+        ),
+        "values-pt-rBR" to setOf(
+            "wear_nav_radar_count_summary",
+        ),
+    )
     private val targetScriptRegexByLocale: Map<String, Regex> = mapOf(
         "values-ar" to Regex("""[\u0600-\u06FF\u0750-\u077F\u08A0-\u08FF]"""),
         "values-ja" to Regex("""[\u3040-\u309F\u30A0-\u30FF\u4E00-\u9FFF]"""),
@@ -356,6 +395,123 @@ class WearLocalizationParityTest {
                 violations.any {
                     it.contains("values-ja/strings.xml:string:wear_action_away [english_passthrough]")
                 },
+            )
+        } finally {
+            tempResDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun validatorDetectsArabicDoubledDualCollapsedArabicDualAndEuropeanPluralCollapse() {
+        val tempResDir = Files.createTempDirectory("wear-l10n-plural-quality-test").toFile()
+        try {
+            val baseDir = File(tempResDir, "values").apply { mkdirs() }
+            File(baseDir, "strings.xml").writeText(
+                """
+                <?xml version="1.0" encoding="utf-8"?>
+                <resources>
+                    <plurals name="wear_nav_im_unread_summary">
+                        <item quantity="one">%1${'$'}d unread</item>
+                        <item quantity="other">%1${'$'}d unread</item>
+                    </plurals>
+                    <plurals name="wear_nav_radar_count_summary">
+                        <item quantity="one">%1${'$'}d nearby</item>
+                        <item quantity="other">%1${'$'}d nearby</item>
+                    </plurals>
+                    <plurals name="wear_nav_routines_count_summary">
+                        <item quantity="one">%1${'$'}d available</item>
+                        <item quantity="other">%1${'$'}d available</item>
+                    </plurals>
+                </resources>
+                """.trimIndent(),
+            )
+
+            val arDir = File(tempResDir, "values-ar").apply { mkdirs() }
+            File(arDir, "strings.xml").writeText(
+                """
+                <?xml version="1.0" encoding="utf-8"?>
+                <resources>
+                    <plurals name="wear_nav_im_unread_summary">
+                        <item quantity="zero">%1${'$'}d عنصر</item>
+                        <item quantity="one">عنصر واحد (%1${'$'}d)</item>
+                        <item quantity="two">%1${'$'}d عنصرانان</item>
+                        <item quantity="few">%1${'$'}d عناصر</item>
+                        <item quantity="many">%1${'$'}d عنصرًا</item>
+                        <item quantity="other">%1${'$'}d عنصر</item>
+                    </plurals>
+                    <plurals name="wear_nav_radar_count_summary">
+                        <item quantity="zero">%1${'$'}d قريب</item>
+                        <item quantity="one">واحد قريب (%1${'$'}d)</item>
+                        <item quantity="two">%1${'$'}d قريب</item>
+                        <item quantity="few">%1${'$'}d قريبون</item>
+                        <item quantity="many">%1${'$'}d قريبًا</item>
+                        <item quantity="other">%1${'$'}d قريب</item>
+                    </plurals>
+                    <plurals name="wear_nav_routines_count_summary">
+                        <item quantity="zero">%1${'$'}d روتين</item>
+                        <item quantity="one">روتين واحد (%1${'$'}d)</item>
+                        <item quantity="two">روتينان (%1${'$'}d)</item>
+                        <item quantity="few">%1${'$'}d روتينات</item>
+                        <item quantity="many">%1${'$'}d روتينًا</item>
+                        <item quantity="other">%1${'$'}d روتين</item>
+                    </plurals>
+                </resources>
+                """.trimIndent(),
+            )
+
+            val frDir = File(tempResDir, "values-fr").apply { mkdirs() }
+            File(frDir, "strings.xml").writeText(
+                """
+                <?xml version="1.0" encoding="utf-8"?>
+                <resources>
+                    <plurals name="wear_nav_im_unread_summary">
+                        <item quantity="one">%1${'$'}d non lus</item>
+                        <item quantity="many">%1${'$'}d non lus</item>
+                        <item quantity="other">%1${'$'}d non lus</item>
+                    </plurals>
+                    <plurals name="wear_nav_radar_count_summary">
+                        <item quantity="one">%1${'$'}d à proximité</item>
+                        <item quantity="many">%1${'$'}d à proximité</item>
+                        <item quantity="other">%1${'$'}d à proximité</item>
+                    </plurals>
+                    <plurals name="wear_nav_routines_count_summary">
+                        <item quantity="one">%1${'$'}d disponible</item>
+                        <item quantity="many">%1${'$'}d disponibles</item>
+                        <item quantity="other">%1${'$'}d disponibles</item>
+                    </plurals>
+                </resources>
+                """.trimIndent(),
+            )
+
+            val violations = validateTier1CatalogParity(
+                resDir = tempResDir,
+                expectedLocales = mapOf(
+                    "values-ar" to setOf("zero", "one", "two", "few", "many", "other"),
+                    "values-fr" to setOf("one", "many", "other"),
+                ),
+            )
+
+            assertTrue(
+                "Expected Arabic doubled-dual violation, got: $violations",
+                violations.any {
+                    it.contains("values-ar/strings.xml:plurals:wear_nav_im_unread_summary[two] [arabic_doubled_dual]")
+                },
+            )
+            assertTrue(
+                "Expected collapsed Arabic dual violation, got: $violations",
+                violations.any {
+                    it.contains("values-ar/strings.xml:plurals:wear_nav_radar_count_summary[two] [collapsed_arabic_dual]")
+                },
+            )
+            assertTrue(
+                "Expected collapsed European plural violation for French non lus, got: $violations",
+                violations.any {
+                    it.contains("values-fr/strings.xml:plurals:wear_nav_im_unread_summary[one] [collapsed_european_plural]")
+                },
+            )
+            assertFalse(
+                "Expected allowlisted invariant French à proximité to pass, got: $violations",
+                violations.any { it.contains("wear_nav_radar_count_summary") && it.contains("values-fr") },
             )
         } finally {
             tempResDir.deleteRecursively()
@@ -723,13 +879,41 @@ class WearLocalizationParityTest {
                             violations += "CLDR plural quantity mismatch in $localeDirName/strings.xml/$name: " +
                                 "expected=$expectedQuantities actual=${actualQuantities.keys}"
                         }
-                        if (localeDirName == "values-ar" &&
-                            "plurals:$name" !in allowed &&
-                            actualQuantities.size >= 2 &&
-                            actualQuantities.values.map { it.trim() }.toSet().size == 1
-                        ) {
-                            violations += "$localeDirName/strings.xml:plurals:$name [collapsed_arabic_plural] " +
-                                "(\"${actualQuantities.values.first()}\")"
+                        if (localeDirName == "values-ar" && "plurals:$name" !in allowed) {
+                            val trimmedItems = actualQuantities.mapValues { it.value.trim() }
+                            for ((q, trimmedText) in trimmedItems) {
+                                val doubledDualMatch = arabicDoubledDualRegex.find(trimmedText)
+                                if (doubledDualMatch != null) {
+                                    violations += "$localeDirName/strings.xml:plurals:$name[$q] [arabic_doubled_dual] " +
+                                        "(\"${doubledDualMatch.value}\" in \"$trimmedText\")"
+                                }
+                            }
+                            if (trimmedItems.size >= 2 && trimmedItems.values.toSet().size == 1) {
+                                violations += "$localeDirName/strings.xml:plurals:$name [collapsed_arabic_plural] " +
+                                    "(\"${trimmedItems.values.first()}\")"
+                            } else {
+                                val twoText = trimmedItems["two"]
+                                if (twoText != null) {
+                                    val matching = listOf("zero", "few", "many", "other")
+                                        .filter { trimmedItems[it] == twoText }
+                                    if (matching.isNotEmpty()) {
+                                        violations += "$localeDirName/strings.xml:plurals:$name[two] [collapsed_arabic_dual] " +
+                                            "(matches $matching: \"$twoText\")"
+                                    }
+                                }
+                            }
+                        } else if (localeDirName in europeanSingularPluralLocales) {
+                            val oneText = actualQuantities["one"]?.trim()
+                            val otherText = actualQuantities["other"]?.trim()
+                            if (
+                                oneText != null &&
+                                otherText != null &&
+                                oneText == otherText &&
+                                name !in invariantEuropeanPluralAllowlist[localeDirName].orEmpty()
+                            ) {
+                                violations += "$localeDirName/strings.xml:plurals:$name[one] [collapsed_european_plural] " +
+                                    "(\"$oneText\")"
+                            }
                         }
                     }
                 }

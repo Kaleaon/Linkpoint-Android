@@ -784,6 +784,7 @@ fun CameraTextureCaptureDialog(
                 val previewBmp = capturedBitmap?.takeUnless { it.isRecycled }
                 MovableTwoPaneContainer(
                     useTwoPane = twoColumn,
+                    layoutKey = Pair(twoColumn, isUnifiedScroll),
                     twoPaneModifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false),

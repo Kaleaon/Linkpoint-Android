@@ -433,6 +433,7 @@ class CatalogOverlayVisualSnapshotTest {
                 )
             }
 
+            val hingeBoundsPx = config.buildPostureState(composeRule.density.density).hingeBoundsPx
             allObservedViolations += LayoutInvariantChecker.collectSurfaceViolations(
                 composeRule = composeRule,
                 surfaceId = entry.surfaceId,
@@ -446,6 +447,7 @@ class CatalogOverlayVisualSnapshotTest {
                 layoutDirection = config.layoutDirection,
                 checkMidWordWrap = config.viewportWidthDp < 360f || config.fontScale >= 1.5f,
                 imeBottomDp = config.imeBottomDp,
+                hingeBoundsPx = hingeBoundsPx,
             )
         }
 

@@ -41,6 +41,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -78,6 +79,7 @@ import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.HeaderSoundState
 import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MasterAudioMuteButton
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
@@ -90,14 +92,12 @@ import kotlinx.coroutines.delay
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
 private val WORLD_TOOLS_MENU_ICON = LinkpointIcons.Nav.TilesGrid
 private val WORLD_RELEASE_KEYS_ICON = LinkpointIcons.System.Unlocked
-internal val WORLD_HUD_CLOCK_FORMATTER: DateTimeFormatter = DateTimeFormatter.ofPattern("HH:mm", Locale.US)
 
 /** Injectable clock for the World HUD live SLT clock chip so tests can drive deterministic time. */
 internal val LocalWorldHudClock = staticCompositionLocalOf<Clock> { Clock.systemDefaultZone() }
@@ -133,15 +133,24 @@ internal fun formatWorldHudClockChipLabel(
     instant: Instant,
     clockDisplayMode: ClockDisplayMode,
     localZone: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = LocaleFormatters.defaultLocale(),
 ): String {
-    val sltFormatted = instant.atZone(SecondLifeTime.ZONE).format(WORLD_HUD_CLOCK_FORMATTER)
+    val sltFormatted = LocaleFormatters.format24HourClock(
+        instant = instant,
+        zoneId = SecondLifeTime.ZONE,
+        locale = locale,
+    )
     return when (clockDisplayMode) {
         ClockDisplayMode.LOCAL,
         ClockDisplayMode.SLT,
         -> "$sltFormatted SLT"
 
         ClockDisplayMode.BOTH -> {
-            val localFormatted = instant.atZone(localZone).format(WORLD_HUD_CLOCK_FORMATTER)
+            val localFormatted = LocaleFormatters.format24HourClock(
+                instant = instant,
+                zoneId = localZone,
+                locale = locale,
+            )
             "$sltFormatted SLT / $localFormatted"
         }
     }
@@ -312,13 +321,23 @@ internal fun WorldScreenState.WorldHudTopEssentialsChips(
             }
         }
         val renderSltClockChip: @Composable () -> Unit = {
+            val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
             val clockNow = rememberLiveWorldHudClockInstant(hudClock)
-            val sltTimeText = clockNow.atZone(SecondLifeTime.ZONE).format(WORLD_HUD_CLOCK_FORMATTER)
-            val localTimeText = clockNow.atZone(hudClock.zone).format(WORLD_HUD_CLOCK_FORMATTER)
+            val sltTimeText = LocaleFormatters.format24HourClock(
+                instant = clockNow,
+                zoneId = SecondLifeTime.ZONE,
+                locale = activeLocale,
+            )
+            val localTimeText = LocaleFormatters.format24HourClock(
+                instant = clockNow,
+                zoneId = hudClock.zone,
+                locale = activeLocale,
+            )
             val clockLabel = formatWorldHudClockChipLabel(
                 instant = clockNow,
                 clockDisplayMode = clockDisplayMode,
                 localZone = hudClock.zone,
+                locale = activeLocale,
             )
             val clockCd = stringResource(R.string.world_hud_slt_clock_cd, sltTimeText, localTimeText)
             ThemedHudChip(
@@ -1601,11 +1620,26 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 startPaddingDp = topBannerStartPadding,
                 endPaddingDp = topBannerLayout.endPaddingDp,
             )
-            val bannerTopClearance = if (topCenterBannerIntersectsLeadingChrome) {
-                maxOf(baseBannerTopClearance, topLeadingChromeClearanceDp + HUD_SLOT_VERTICAL_GUTTER)
-            } else {
-                baseBannerTopClearance
-            }
+            val topCenterBannerIntersectsCenterChrome = doesCenteredOverlayIntersectCenterClearance(
+                containerWidthDp = maxWidth,
+                centeredWidthDp = topBannerLayout.maxWidthDp,
+                occupiedCenterWidthDp = topCenterChromeOccupiedWidthDp,
+                startPaddingDp = topBannerStartPadding,
+                endPaddingDp = topBannerLayout.endPaddingDp,
+            )
+            val bannerTopClearance = maxOf(
+                baseBannerTopClearance,
+                if (topCenterBannerIntersectsLeadingChrome) {
+                    topLeadingChromeClearanceDp + HUD_SLOT_VERTICAL_GUTTER
+                } else {
+                    0.dp
+                },
+                if (topCenterBannerIntersectsCenterChrome) {
+                    topCenterChromeClearanceDp + HUD_SLOT_VERTICAL_GUTTER
+                } else {
+                    0.dp
+                },
+            )
             val topBannerMaxHeight = (maxHeight - bannerTopClearance - bottomClusterClearance - 8.dp).coerceAtLeast(48.dp)
             // Floating 3D Mini-Map HUD (automatically hidden while any bottom sheet or chat mini-feed is expanded).
             // Composed before WorldTopCenterBannerSlot so priority top banners (including Hud2dLayoutEditBanner's
