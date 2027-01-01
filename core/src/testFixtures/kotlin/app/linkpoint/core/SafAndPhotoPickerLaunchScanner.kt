@@ -46,6 +46,8 @@ object SafAndPhotoPickerLaunchScanner {
         "ChangeThumbnailSheet",
         "LslScriptEditorDialog",
         "InventoryItemTagEditorDialog",
+        "FloorplanEditorDialog",
+        "EepEditorDialog",
     )
 
     private val MODAL_CALL_REGEX = Regex(

@@ -151,34 +151,38 @@ object DesignTokenCodegen {
             requireNotNull(shadow["enabled"] as? Boolean) {
                 "Missing boolean '$ownerLabel.$fieldName.enabled' in canonical-tokens.json"
             }
-        val offsetX =
-            formatDp(
-                requireNotNull(shadow["offsetXDp"] as? Number) {
-                    "Missing number '$ownerLabel.$fieldName.offsetXDp' in canonical-tokens.json"
-                },
-            )
-        val offsetY =
-            formatDp(
-                requireNotNull(shadow["offsetYDp"] as? Number) {
-                    "Missing number '$ownerLabel.$fieldName.offsetYDp' in canonical-tokens.json"
-                },
-            )
-        val blurRadius =
-            formatDp(
-                requireNotNull(shadow["blurRadiusDp"] as? Number) {
-                    "Missing number '$ownerLabel.$fieldName.blurRadiusDp' in canonical-tokens.json"
-                },
-            )
+        val offsetXNum =
+            requireNotNull(shadow["offsetXDp"] as? Number) {
+                "Missing number '$ownerLabel.$fieldName.offsetXDp' in canonical-tokens.json"
+            }
+        val offsetYNum =
+            requireNotNull(shadow["offsetYDp"] as? Number) {
+                "Missing number '$ownerLabel.$fieldName.offsetYDp' in canonical-tokens.json"
+            }
+        val blurRadiusNum =
+            requireNotNull(shadow["blurRadiusDp"] as? Number) {
+                "Missing number '$ownerLabel.$fieldName.blurRadiusDp' in canonical-tokens.json"
+            }
         val colorHex =
             requireNotNull(shadow["color"] as? String) {
                 "Missing string '$ownerLabel.$fieldName.color' in canonical-tokens.json"
             }
+        val colorLong = hexAlphaToKotlinLong(colorHex)
+        if (!enabled && offsetXNum.toDouble() == 0.0 && offsetYNum.toDouble() == 0.0 &&
+            blurRadiusNum.toDouble() == 0.0 && colorLong == "0x00000000"
+        ) {
+            appendLine("$indent$fieldName = DesktopShadowSpec.NONE,")
+            return
+        }
+        val offsetX = formatDp(offsetXNum)
+        val offsetY = formatDp(offsetYNum)
+        val blurRadius = formatDp(blurRadiusNum)
         appendLine("$indent$fieldName = DesktopShadowSpec(")
         appendLine("$indent    enabled = $enabled,")
         appendLine("$indent    offsetX = $offsetX,")
         appendLine("$indent    offsetY = $offsetY,")
         appendLine("$indent    blurRadius = $blurRadius,")
-        appendLine("$indent    color = Color(${hexAlphaToKotlinLong(colorHex)}),")
+        appendLine("$indent    color = Color($colorLong),")
         appendLine("$indent),")
     }
 
@@ -884,12 +888,11 @@ object DesignTokenCodegen {
             appendLine("        cornerSmall = $cornerSmall,")
             appendLine("        cornerMedium = $cornerMedium,")
             appendLine("        cornerLarge = $cornerLarge,")
-            appendLine("        navIndicatorRadius = NavIndicatorRadius(")
-            appendLine("            topStart = $navTopStart,")
-            appendLine("            topEnd = $navTopEnd,")
-            appendLine("            bottomEnd = $navBottomEnd,")
-            appendLine("            bottomStart = $navBottomStart,")
-            appendLine("        ),")
+            appendLine(
+                "        navIndicatorRadius = NavIndicatorRadius(" +
+                    "topStart = $navTopStart, topEnd = $navTopEnd, " +
+                    "bottomEnd = $navBottomEnd, bottomStart = $navBottomStart),",
+            )
             appendLine("        borderWidth = $borderWidth,")
             appendLine("        useVoidBackground = $useVoidBackground,")
             appendLine("        uppercaseHeaders = $uppercaseHeaders,")
@@ -911,14 +914,12 @@ object DesignTokenCodegen {
                 appendLine("            measure = $lookMeasure,")
             }
             appendLine("        ),")
-            val layoutDesktopAdaptation = layout["desktopAdaptation"] as? Map<String, Any?>
-            if (layoutDesktopAdaptation != null) {
-                appendLine("        desktopAdaptation = DesktopAdaptation(")
-                appendDesktopAdaptation("            ", layoutDesktopAdaptation, "layouts.$androidKey.desktopAdaptation")
-                appendLine("        ),")
-            } else {
-                appendLine("        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,")
+            val layoutDesktopAdaptation = requireNotNull(layout["desktopAdaptation"] as? Map<String, Any?>) {
+                "layouts.$androidKey.desktopAdaptation must be defined in canonical-tokens.json"
             }
+            appendLine("        desktopAdaptation = DesktopAdaptation(")
+            appendDesktopAdaptation("            ", layoutDesktopAdaptation, "layouts.$androidKey.desktopAdaptation")
+            appendLine("        ),")
             val layoutStargateTelemetry = layout["stargateTelemetry"] as? Map<String, Any?>
             if (layoutStargateTelemetry != null) {
                 appendLine("        stargateTelemetry = StargateTelemetryTokens(")

@@ -953,6 +953,9 @@ internal fun resolveCyberpunkShellChromeColors(
 private val CYBERPUNK_RAIL_TOP_ACCENT_HEIGHT = 3.dp
 private val CYBERPUNK_RAIL_TELEMETRY_BAR_HEIGHT = 2.dp
 private val CYBERPUNK_RAIL_TELEMETRY_STRIP_CHROME_HEIGHT = 20.dp
+private val CYBERPUNK_RAIL_TELEMETRY_PAUSE_BUTTON_HEIGHT = 48.dp
+private val CYBERPUNK_RAIL_TELEMETRY_PAUSED_BADGE_VERTICAL_PADDING = 6.dp
+private val CYBERPUNK_RAIL_TELEMETRY_OUTER_ITEM_GAP = 2.dp
 private const val CYBERPUNK_RAIL_TELEMETRY_ROW_COUNT = 3
 private const val CYBERPUNK_RAIL_TELEMETRY_WRAPPED_LINES_PER_ROW = 2
 private val CYBERPUNK_RAIL_BASE_ITEM_HEIGHT = 66.dp
@@ -961,14 +964,17 @@ private val CYBERPUNK_RAIL_BASE_ITEM_HEIGHT = 66.dp
  * Fixed vertical chrome budget passed from [CyberpunkShell] to [ScrollableShellRail] so
  * [computeFitRailMetrics] accounts for the 3dp top accent bar, typography-driven
  * [CyberpunkRailTelemetryStrip] height (3 `labelSmall` rows, wrapping up to 2 lines per row when
- * `fontScale > 1f`, plus non-text strip chrome), extra `Column` gaps, and conditional 48dp
- * [ShellCompactRailHeaderSection] + divider.
+ * `fontScale > 1f`, non-text strip chrome, the 48dp [CyberpunkTelemetryPauseToggleButton],
+ * conditional [TelemetryPausedBadge] when [isTelemetryPaused] is true, and [outerItemGap] spacing),
+ * extra `Column` gaps, and conditional 48dp [ShellCompactRailHeaderSection] + divider.
  *
  * Unit contract:
  * - [labelLineHeight] is the unscaled `Dp` equivalent of the active `labelSmall.lineHeight`
  *   (for example `22.dp` for `22.sp`), scaled once by [fontScale].
  * - [stripChromeHeight] is the unscaled non-text vertical chrome inside
  *   [CyberpunkRailTelemetryStrip] (vertical content padding, 2dp accent bar, and inter-row gaps).
+ * - [outerItemGap] is the vertical gap between sibling items inside [CyberpunkRailTelemetryStrip]
+ *   (telemetry card, optional paused badge, and pause toggle button).
  *
  * Negative, unspecified, or non-finite [Dp] inputs are clamped to `0.dp`, and non-finite or `< 1f`
  * [fontScale] values are clamped to `1f`.
@@ -987,17 +993,27 @@ internal fun resolveCyberpunkRailChromeBudget(
     fontScale: Float = 1f,
     labelLineHeight: Dp = SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT,
     stripChromeHeight: Dp = CYBERPUNK_RAIL_TELEMETRY_STRIP_CHROME_HEIGHT,
+    isTelemetryPaused: Boolean = false,
+    outerItemGap: Dp = CYBERPUNK_RAIL_TELEMETRY_OUTER_ITEM_GAP,
 ): CyberpunkRailChromeBudget {
     val safeGap = sanitizeShellRailBudgetDp(baseGap)
     val safeDivider = sanitizeShellRailBudgetDp(dividerThickness)
     val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
     val safeLabelLineHeight = sanitizeShellRailBudgetDp(labelLineHeight)
     val safeStripChromeHeight = sanitizeShellRailBudgetDp(stripChromeHeight)
+    val safeOuterItemGap = sanitizeShellRailBudgetDp(outerItemGap)
     val linesPerRow = if (safeFontScale > 1f) CYBERPUNK_RAIL_TELEMETRY_WRAPPED_LINES_PER_ROW else 1
     val telemetryTextHeight = ceil(
         (safeLabelLineHeight.value * CYBERPUNK_RAIL_TELEMETRY_ROW_COUNT * linesPerRow * safeFontScale).toDouble(),
     ).toFloat().dp
-    val telemetryStripHeight = safeStripChromeHeight + telemetryTextHeight
+    val pauseToggleHeight = CYBERPUNK_RAIL_TELEMETRY_PAUSE_BUTTON_HEIGHT + safeOuterItemGap
+    val pausedBadgeHeight = if (isTelemetryPaused) {
+        val badgeTextHeight = ceil((safeLabelLineHeight.value * safeFontScale).toDouble()).toFloat().dp
+        CYBERPUNK_RAIL_TELEMETRY_PAUSED_BADGE_VERTICAL_PADDING + badgeTextHeight + safeOuterItemGap
+    } else {
+        0.dp
+    }
+    val telemetryStripHeight = safeStripChromeHeight + telemetryTextHeight + pauseToggleHeight + pausedBadgeHeight
     val baseExtraFixed = CYBERPUNK_RAIL_TOP_ACCENT_HEIGHT +
         telemetryStripHeight +
         safeGap * 2
@@ -1036,12 +1052,17 @@ internal fun CyberpunkShell(
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeBorder = state.look.panelBorder
-    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val chromeRuleWidth = resolveHighContrastShellRuleWidth(
+        layoutBorderWidth = state.layout.borderWidth,
+        controlBorderWidth = state.look.controlBorderWidth,
+    )
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val effectiveFontScale = currentEffectiveFontScale().coerceAtLeast(1f)
     val railLabelLineHeight = resolveUnscaledRailLabelLineHeightDp(MaterialTheme.typography.labelSmall.lineHeight)
-    val telemetryStripChromeHeight = LocalLinkpointDensity.current.compactSpacing * 2 +
+    val density = LocalLinkpointDensity.current
+    val isTelemetryPaused = LocalTelemetryPauseController.current.isPaused
+    val telemetryStripChromeHeight = density.compactSpacing * 2 +
         CYBERPUNK_RAIL_TELEMETRY_BAR_HEIGHT +
         LocalLinkpointLook.current.densityTokens.microSpacing * CYBERPUNK_RAIL_TELEMETRY_ROW_COUNT
     val railBaseGap = panelGap.coerceIn(4.dp, 8.dp)
@@ -1052,6 +1073,8 @@ internal fun CyberpunkShell(
         fontScale = effectiveFontScale,
         labelLineHeight = railLabelLineHeight,
         stripChromeHeight = telemetryStripChromeHeight,
+        isTelemetryPaused = isTelemetryPaused,
+        outerItemGap = density.microSpacing,
     )
 
     Row(

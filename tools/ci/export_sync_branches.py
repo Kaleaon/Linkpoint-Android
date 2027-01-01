@@ -5,8 +5,9 @@
 
 `tests-only` contains isolated unit/instrumentation/benchmark/live tests, `:mockgrid`,
 `:macrobenchmark`, `app/src/benchmark/`, `app/src/main/design-tokens/`,
-`core/src/testFixtures/`, `world/src/testFixtures/`, `build-logic/src/test/`,
-`test-vectors/`,
+`core/src/testFixtures/`, `world/src/testFixtures/`, `viewer-data/src/testFixtures/`,
+`viewer-host/src/testFixtures/`, `viewer-ui-state/src/testFixtures/`,
+`build-logic/src/test/`, `test-vectors/`,
 `tools/opensim/`, and `tools/j2k/`, plus a deterministic `SYNC_MANIFEST.json` recording
 the exact source `main` commit SHA.
 """

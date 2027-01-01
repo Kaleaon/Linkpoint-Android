@@ -1068,7 +1068,6 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                         },
                     ) { overlayMetrics ->
                         if (perfLagActive) {
-                            var showTextureConsoleSheet by remember { mutableStateOf(false) }
                             val isBookConstrained = overlayMetrics.isConstrained &&
                                 overlayMetrics.postureKind == DevicePostureKind.BOOK
                             val isTabletopConstrained = overlayMetrics.isConstrained &&
@@ -1173,7 +1172,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     onToggleThermalCoordination = host::setCellularThermalCoordinationEnabled,
                                 )
                             }
-                            if (showTextureConsoleSheet) {
+                            if (showTextureConsoleSheet && viewportOverlayIsolationState.allows(ViewportOverlayTier.MODAL_SHEET)) {
                                 TextureConsoleHostSheet(
                                     host = host,
                                     onDismiss = { showTextureConsoleSheet = false },
@@ -1579,7 +1578,6 @@ internal fun WorldScreenState.WorldHudTopOverlay(
             }
 
             // Slot 3 banner slot & land watchdog lease prompt
-            val pendingLeasePrompt by host.landWatchdog.pendingLeasePrompt.collectAsStateWithLifecycle()
             val minimapTopClearance = minimapClearance.minimapTopClearance
             val minimapBudget = minimapClearance.minimapBudget
             val topBannerLayout = minimapClearance.topBannerLayout
@@ -1735,21 +1733,17 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 }
             }
             if (activeTopBanner != null) {
-                val topBannerBoundsDp = if (
-                    activeTopBanner == TopCenterBannerKind.HUD_2D_LAYOUT_EDIT &&
-                    !isOneHandedActive
-                ) {
-                    WorldHudSlotLayout.computeTopBannerBounds(
-                        viewportWidthDp = maxWidth.value,
-                        viewportHeightDp = maxHeight.value,
-                        hudTopClearanceDp = bannerTopClearance.value,
-                        topBannerLayout = topBannerLayout,
-                        measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
-                        edgeMarginDp = topBannerStartPadding.value,
-                    )
-                } else {
-                    null
-                }
+                val topBannerBoundsDp = resolveEditTopBannerBoundsDp(
+                    activeTopBanner = activeTopBanner,
+                    isOneHandedActive = isOneHandedActive,
+                    viewportWidthDp = maxWidth.value,
+                    viewportHeightDp = maxHeight.value,
+                    hudTopClearanceDp = bannerTopClearance.value,
+                    topBannerLayout = topBannerLayout,
+                    measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
+                    edgeMarginDp = topBannerStartPadding.value,
+                    isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl,
+                )
                 WorldTopCenterBannerSlot(
                     activeTopBanner = activeTopBanner,
                     zenMode = zenMode,
@@ -1819,7 +1813,9 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                     },
                 )
             }
-            LandWatchdogLeasePromptHost(host = host, signal = pendingLeasePrompt)
+            if (viewportOverlayIsolationState.allows(ViewportOverlayTier.MODAL_SHEET)) {
+                LandWatchdogLeasePromptHost(host = host, signal = pendingLeasePrompt)
+            }
         }
     }
 }
@@ -1951,4 +1947,28 @@ internal fun formatActiveBeaconChipDisplay(
         distanceMeters = resolvedDistance,
         isFallbackLabel = useFallback,
     )
+}
+
+private fun resolveEditTopBannerBoundsDp(
+    activeTopBanner: TopCenterBannerKind,
+    isOneHandedActive: Boolean,
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    hudTopClearanceDp: Float,
+    topBannerLayout: TopBannerSlotLayout,
+    measuredBannerHeightDp: Float,
+    edgeMarginDp: Float,
+    isRtl: Boolean,
+): HudRect? = if (activeTopBanner == TopCenterBannerKind.HUD_2D_LAYOUT_EDIT && !isOneHandedActive) {
+    WorldHudSlotLayout.computeTopBannerBounds(
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+        hudTopClearanceDp = hudTopClearanceDp,
+        topBannerLayout = topBannerLayout,
+        measuredBannerHeightDp = measuredBannerHeightDp,
+        edgeMarginDp = edgeMarginDp,
+        isRtl = isRtl,
+    )
+} else {
+    null
 }

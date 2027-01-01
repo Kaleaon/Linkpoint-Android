@@ -855,6 +855,7 @@
     <string name="settings_graphics_avatar_differs_from_tier">As configurações de avatar diferem do nível %1$s.</string>
     <string name="settings_graphics_avatar_physics_label">Física do avatar</string>
     <string name="settings_graphics_avatar_physics_summary">Simulação em tempo real de elasticidade e balanço para vestíveis físicos do avatar (seios, barriga, glúteos).</string>
+    <string name="settings_graphics_avatar_physics_summary_constrained">Desativado (0%) em dispositivos com recursos limitados para proteger a memória e a taxa de quadros.</string>
     <string name="settings_graphics_avatar_physics_summary_off">Desativado (0%) — volumes de colisão estáticos.</string>
     <string name="settings_graphics_avatar_physics_summary_scaled">Ativo — reduzido automaticamente sob economia de bateria ou limites térmicos.</string>
     <string name="settings_graphics_avatar_silhouette_fresnel_summary">Contorno 3D brilhante com revelação suave dos pés à cabeça após o carregamento</string>
