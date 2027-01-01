@@ -1,8 +1,8 @@
 {
   "schemaVersion": 1,
   "source": "app/build/test-results/testDebugUnitTest, app/build/test-results/testDebugJvmUnitTest",
-  "classCount": 1183,
-  "totalSeconds": 3617.242,
+  "classCount": 1184,
+  "totalSeconds": 3619.302,
   "classTimingsSeconds": {
     "app/linkpoint/viewer/ActivityConfigChangesRobolectricTest": 0.83,
     "app/linkpoint/viewer/Android10BaselineGuardrailTest": 0.055,
@@ -1084,6 +1084,7 @@
     "app/linkpoint/viewer/ui/WorldMapLegendSheetComposeRobolectricTest": 1.4,
     "app/linkpoint/viewer/ui/WorldMapSimInfoAndLandmarksUiTest": 0.175,
     "app/linkpoint/viewer/ui/WorldMinimapAutopilotHudTest": 6.8,
+    "app/linkpoint/viewer/ui/WorldMinimapParcelInspectionTest": 2.06,
     "app/linkpoint/viewer/ui/WorldMinimapPerformanceTest": 2.9,
     "app/linkpoint/viewer/ui/WorldMinimapRadarChromeTest": 3.2,
     "app/linkpoint/viewer/ui/WorldMinimapTrackingAndPinsContrastTest": 0.033,

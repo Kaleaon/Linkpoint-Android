@@ -2479,6 +2479,7 @@
     <string name="settings_graphics_badge_governor_conserve">거버너: 절전</string>
     <string name="settings_graphics_badge_hardware_limit">하드웨어 제한</string>
     <string name="settings_graphics_badge_high_end_tier">고성능 등급</string>
+    <string name="settings_graphics_badge_low_battery">배터리 부족</string>
     <string name="settings_graphics_badge_thermal_limit">발열 제한</string>
     <string name="settings_graphics_battery_saver_summary_game_mode">Android 게임 모드(배터리)에서 관리됨</string>
     <string name="settings_graphics_battery_saver_summary_os_saver">시스템 절전 모드에서 관리됨</string>

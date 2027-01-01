@@ -1190,6 +1190,7 @@ internal class WorldRendererDiagnosticsDelegate(
                 skipFrameDisplayStuffedCount = skipFrameStats.displayStuffedCount,
                 skipFrameReclaimMemoryCount = skipFrameStats.reclaimMemoryCount,
             )
+            refreshVisibleDrawLoadForTelemetrySnapshot()
             val pacingSnapshot = frameTelemetry.snapshot()
             return SharedSceneDiagnostics.buildSnapshot(
                 session = session,
