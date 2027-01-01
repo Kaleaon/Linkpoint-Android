@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui.components
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -20,6 +23,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -41,6 +45,7 @@ import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LcarsChromeTokens
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -59,6 +64,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
 import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 
 @RunWith(RobolectricTestRunner::class)
@@ -629,6 +636,148 @@ class SkinProgressStyleParityComposeRobolectricTest {
             ),
             0.001f,
         )
+    }
+
+    @Test
+    fun indeterminateProgressHelpersReturnStaticZeroWhenDecorativeMotionDisallowed() {
+        var disallowedPhase = -1f
+        var disallowedRotation = -1f
+        var allowedPhase = -1f
+        var allowedRotation = -1f
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalDecorativeMotionAllowed provides false) {
+                    disallowedPhase = rememberIndeterminateProgressPhase(
+                        active = true,
+                        durationMillis = 1200,
+                        label = "test_phase_disallowed",
+                    )
+                    disallowedRotation = rememberIndeterminateRotationDegrees(
+                        active = true,
+                        durationMillis = 1100,
+                        label = "test_rotation_disallowed",
+                    )
+                }
+                CompositionLocalProvider(LocalDecorativeMotionAllowed provides true) {
+                    allowedPhase = rememberIndeterminateProgressPhase(
+                        active = true,
+                        durationMillis = 1200,
+                        label = "test_phase_allowed",
+                    )
+                    allowedRotation = rememberIndeterminateRotationDegrees(
+                        active = true,
+                        durationMillis = 1100,
+                        label = "test_rotation_allowed",
+                    )
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals(0f, disallowedPhase, 0.0001f)
+        assertEquals(0f, disallowedRotation, 0.0001f)
+
+        composeRule.mainClock.advanceTimeBy(450L)
+        composeRule.mainClock.advanceTimeByFrame()
+        assertEquals("Phase must remain 0f when decorative motion is disallowed", 0f, disallowedPhase, 0.0001f)
+        assertEquals("Rotation must remain 0f when decorative motion is disallowed", 0f, disallowedRotation, 0.0001f)
+        assertTrue("Phase should advance when decorative motion is allowed (was $allowedPhase)", allowedPhase > 0f)
+        assertTrue("Rotation should advance when decorative motion is allowed (was $allowedRotation)", allowedRotation > 0f)
+    }
+
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun indeterminateSkinProgressIndicatorsStayStaticAndKeepSemanticsWhenDecorativeMotionDisallowed() {
+        val packsToVerify = listOf(
+            LayoutPacks.SKEUOMORPH,
+            LayoutPacks.WIN95,
+            LayoutPacks.MAC_AQUA,
+            LayoutPacks.LCARS,
+        )
+        val palette = Palettes.ALL.first()
+        var capturedView: View? = null
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            Column(modifier = Modifier.width(260.dp).padding(8.dp)) {
+                for (pack in packsToVerify) {
+                    LinkpointTheme(
+                        palette = palette,
+                        layout = pack,
+                    ) {
+                        CompositionLocalProvider(LocalDecorativeMotionAllowed provides false) {
+                            ThemedLinearProgressIndicator(
+                                modifier = Modifier.testTag("indet_linear_${pack.key}"),
+                            )
+                            ThemedCircularProgressIndicator(
+                                modifier = Modifier.testTag("indet_circular_${pack.key}"),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeByFrame()
+
+        val rootView = requireNotNull(capturedView)
+        val tags = packsToVerify.flatMap { pack ->
+            listOf("indet_linear_${pack.key}", "indet_circular_${pack.key}")
+        }
+        val initialBitmaps = tags.associateWith { tag ->
+            val node = composeRule.onNodeWithTag(tag)
+                .assertIsDisplayed()
+                .fetchSemanticsNode()
+            assertEquals(
+                "$tag must preserve ProgressBarRangeInfo.Indeterminate",
+                ProgressBarRangeInfo.Indeterminate,
+                node.config.getOrNull(SemanticsProperties.ProgressBarRangeInfo),
+            )
+            renderNodeBitmap(rootView, tag)
+        }
+        try {
+            composeRule.mainClock.advanceTimeBy(500L)
+            composeRule.mainClock.advanceTimeByFrame()
+            for ((tag, initialBitmap) in initialBitmaps) {
+                val laterBitmap = renderNodeBitmap(rootView, tag)
+                try {
+                    assertTrue(
+                        "$tag must remain static when LocalDecorativeMotionAllowed is false",
+                        initialBitmap.sameAs(laterBitmap),
+                    )
+                } finally {
+                    laterBitmap.recycle()
+                }
+            }
+        } finally {
+            initialBitmaps.values.forEach(Bitmap::recycle)
+        }
+    }
+
+    private fun renderNodeBitmap(
+        rootView: View,
+        tag: String,
+    ): Bitmap {
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = Bitmap.createBitmap(
+            rootView.width.coerceAtLeast(1),
+            rootView.height.coerceAtLeast(1),
+            Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnUiThread {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        val cropped = Bitmap.createBitmap(fullBitmap, left, top, width, height)
+        fullBitmap.recycle()
+        return cropped
     }
 
     @Test

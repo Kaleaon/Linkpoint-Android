@@ -606,6 +606,17 @@ class RoutinesAndRulesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("automation_rule_edit_${customTimingRule.id}").performClick()
         composeRule.waitForIdle()
 
+        // Debounce / Cooldown accordion is collapsed by default and surfaces active override badge.
+        composeRule.onNodeWithTag("rule_debounce_custom_chip").assertDoesNotExist()
+        val _ = composeRule
+            .onNodeWithTag("rule_debounce_cooldown_accordion_override_badge", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rule_debounce_cooldown_accordion_header")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         val debounceChip = composeRule.onNodeWithTag("rule_debounce_custom_chip")
         val _ = debounceChip.performScrollTo()
         val _ = debounceChip.assertIsSelected()
@@ -845,6 +856,15 @@ class RoutinesAndRulesComposeRobolectricTest {
         val _ = preset35.performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
+        // Guard conditions accordion is collapsed by default; expand it before configuring guards.
+        composeRule.onNodeWithTag("rule_guard_add_button").assertDoesNotExist()
+        composeRule.onNodeWithTag("rule_guard_conditions_accordion_override_badge", useUnmergedTree = true)
+            .assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("rule_guard_conditions_accordion_header")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         // Toggle guard match mode to Match any and add default Local schedule guard
         val matchModeToggle = composeRule.onNodeWithTag("rule_guard_match_mode_toggle")
         val _ = matchModeToggle.performScrollTo()
@@ -862,6 +882,10 @@ class RoutinesAndRulesComposeRobolectricTest {
         composeRule.waitForIdle()
 
         val _ = composeRule.onNodeWithTag("rule_guard_row_0").performScrollTo().assertIsDisplayed()
+        val _ = composeRule
+            .onNodeWithTag("rule_guard_conditions_accordion_override_badge", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
 
         // Save rule
         val saveBtn = composeRule.onNodeWithTag("rule_editor_save_button")
@@ -1001,7 +1025,12 @@ class RoutinesAndRulesComposeRobolectricTest {
         val _ = triggerFriChip.performScrollTo()
         val _ = triggerFriChip.assertIsSelected()
 
-        // Also open the guard composer (defaults to LOCAL_SCHEDULE), select Friday, type through "2000" -> "21:00".
+        // Also expand the guard conditions accordion and open the guard composer (defaults to LOCAL_SCHEDULE).
+        val _ = composeRule.onNodeWithTag("rule_guard_conditions_accordion_header")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         val addGuardBtn = composeRule.onNodeWithTag("rule_guard_add_button")
         val _ = addGuardBtn.performScrollTo()
         val _ = addGuardBtn.performSemanticsAction(SemanticsActions.OnClick)
@@ -1170,6 +1199,16 @@ class RoutinesAndRulesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("automation_rule_edit_${emptyMaturityRule.id}").performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("rule_guard_row_0").assertDoesNotExist()
+        val _ = composeRule
+            .onNodeWithTag("rule_guard_conditions_accordion_override_badge", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("rule_guard_conditions_accordion_header")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         val guardRow = composeRule.onNodeWithTag("rule_guard_row_0")
         val _ = guardRow.performScrollTo().assertIsDisplayed()
         val _ = composeRule
@@ -1274,7 +1313,12 @@ class RoutinesAndRulesComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("rule_battery_preset_15").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        // Add "Only on battery" guard condition.
+        // Expand guard conditions accordion and add "Only on battery" guard condition.
+        val _ = composeRule.onNodeWithTag("rule_guard_conditions_accordion_header")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         val _ = composeRule.onNodeWithTag("rule_guard_add_button").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("rule_guard_type_on_battery").performScrollTo().performClick()
@@ -1332,14 +1376,33 @@ class RoutinesAndRulesComposeRobolectricTest {
         nameInput.performTextInput("My Endurance")
         composeRule.waitForIdle()
 
+        // Icon picker accordion is collapsed by default with no active override for the default icon.
+        val _ = composeRule.onNodeWithTag("routine_icon_picker_accordion_header").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("routine_icon_picker_accordion_override_badge", useUnmergedTree = true)
+            .assertDoesNotExist()
+
         val _ = composeRule.onNodeWithTag("routine_step_kind_graphics").performScrollTo().performClick()
         composeRule.waitForIdle()
+
+        // Graphics advanced accordion (FPS cap, Data Saver, Pocket Mode) is collapsed by default.
+        composeRule.onNodeWithTag("routine_graphics_fps_30").assertDoesNotExist()
+        composeRule.onNodeWithTag("routine_graphics_advanced_accordion_override_badge", useUnmergedTree = true)
+            .assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("routine_graphics_advanced_accordion_header")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+
         val _ = composeRule.onNodeWithTag("routine_graphics_fps_30").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("routine_graphics_data_saver_strict").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("routine_graphics_pocket_pause").performScrollTo().performClick()
         composeRule.waitForIdle()
+        val _ = composeRule
+            .onNodeWithTag("routine_graphics_advanced_accordion_override_badge", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("routine_builder_add_step_button").performScrollTo().performClick()
         composeRule.waitForIdle()
 
