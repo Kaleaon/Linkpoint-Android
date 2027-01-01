@@ -26,7 +26,9 @@ import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
 import android.view.Menu
 import android.view.MotionEvent
+import android.view.View
 import android.view.Window
+import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -569,12 +571,17 @@ class MainActivity :
             },
         ) { event ->
             if (!::host.isInitialized) return@wrapKeyInterceptingWindowCallback false
+            val focusedView = currentFocus
+            val imeVisible = isImeVisible()
+            val editorOrImeActive = isTextEditorOrImeActive(
+                currentFocus = focusedView,
+                isImeVisible = imeVisible,
+            )
             val suppressHardwarePttForUi = host.activeModalAlert.value != null ||
                 host.pendingWebLinkModal.value != null ||
                 host.worldInput.textInputFocused ||
                 host.worldInput.captureListener != null ||
-                currentFocus?.onCheckIsTextEditor() == true ||
-                isImeVisible()
+                editorOrImeActive
             if (
                 dispatchHardwarePttKeyEvent(
                     event = event,
@@ -608,33 +615,26 @@ class MainActivity :
                     event = event,
                     softKeyHost = host.softKeyHost,
                     worldInput = host.worldInput,
-                    currentFocus = currentFocus,
-                    isImeVisible = isImeVisible(),
+                    currentFocus = focusedView,
+                    isImeVisible = imeVisible,
                 )
             ) {
                 return@wrapKeyInterceptingWindowCallback true
             }
-            // ui-audio-quiet: forwards Android window KeyEvent to WorldInputController for 3D movement
-            if (host.worldInput.onKeyEvent(event)) return@wrapKeyInterceptingWindowCallback true
-            if (
-                host.worldInput.tryConsumeGlobalAction(
-                    event = event,
-                    targetAction = app.linkpoint.viewer.input.WorldAction.TOGGLE_MASTER_MUTE,
-                    onTriggered = {
-                        toggleMasterMuteWithUiAudio(
-                            isMasterMuted = { host.audioSettings.value.masterMuted },
-                            toggleMasterMute = host::toggleMasterMute,
-                            performUiAudio = host::playUiInteractionSound,
-                        )
-                    },
-                )
-            ) {
-                return@wrapKeyInterceptingWindowCallback true
-            }
-            host.worldInput.tryConsumeGestureHotkey(
+            dispatchWorldWindowKeyEvent(
                 event = event,
-                activeGestures = host.session.activeGestures.value,
-                onTriggered = { gesture -> val _ = runCatching { host.session.playGesture(gesture) } },
+                worldInput = host.worldInput,
+                currentFocus = focusedView,
+                isImeVisible = imeVisible,
+                onToggleMasterMute = {
+                    toggleMasterMuteWithUiAudio(
+                        isMasterMuted = { host.audioSettings.value.masterMuted },
+                        toggleMasterMute = host::toggleMasterMute,
+                        performUiAudio = host::playUiInteractionSound,
+                    )
+                },
+                activeGestures = { host.session.activeGestures.value },
+                onPlayGesture = { gesture -> val _ = runCatching { host.session.playGesture(gesture) } },
             )
         }
     }
@@ -1198,6 +1198,49 @@ internal fun handleWindowFocusChanged(
         worldHaptics?.cancelAll()
         haltMovement()
     }
+}
+
+internal fun isTextEditorOrImeActive(
+    currentFocus: View?,
+    isImeVisible: Boolean,
+): Boolean = currentFocus?.onCheckIsTextEditor() == true ||
+    currentFocus is WebView ||
+    isImeVisible
+
+internal fun dispatchWorldWindowKeyEvent(
+    event: KeyEvent,
+    worldInput: app.linkpoint.viewer.input.WorldInputController,
+    currentFocus: View?,
+    isImeVisible: Boolean,
+    onToggleMasterMute: () -> Unit,
+    activeGestures: () -> List<app.linkpoint.core.tools.ActiveGesture>,
+    onPlayGesture: (app.linkpoint.core.tools.ActiveGesture) -> Unit,
+): Boolean {
+    val editorOrImeActive = isTextEditorOrImeActive(
+        currentFocus = currentFocus,
+        isImeVisible = isImeVisible,
+    )
+    if (worldInput.captureListener != null || !editorOrImeActive) {
+        // ui-audio-quiet: forwards Android window KeyEvent to WorldInputController for 3D movement
+        if (worldInput.onKeyEvent(event)) return true
+    }
+    if (!editorOrImeActive || event.isCtrlPressed || event.isAltPressed) {
+        if (
+            worldInput.tryConsumeGlobalAction(
+                event = event,
+                targetAction = app.linkpoint.viewer.input.WorldAction.TOGGLE_MASTER_MUTE,
+                onTriggered = onToggleMasterMute,
+            )
+        ) {
+            return true
+        }
+    }
+    if (editorOrImeActive) return false
+    return worldInput.tryConsumeGestureHotkey(
+        event = event,
+        activeGestures = activeGestures(),
+        onTriggered = onPlayGesture,
+    )
 }
 
 internal fun tryConsumeEscapePointerCaptureRelease(
