@@ -2,6 +2,7 @@ package app.linkpoint.buildlogic
 
 import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -176,9 +177,16 @@ class DesignTokenCodegenTest {
                     "val STARGATE_TELEMETRY: StargateTelemetryTokens = requireNotNull(STARGATE.stargateTelemetry)",
                 ),
         )
-        assertTrue(
-            "Non-Stargate layout packs must remain backward-compatible with DEFAULT_DESKTOP_ADAPTATION",
+        assertFalse(
+            "All 21 canonical layout packs must emit explicit DesktopAdaptation blocks without falling back to DEFAULT_DESKTOP_ADAPTATION",
             layoutPacksKt.contains("desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,"),
+        )
+        val inlineDesktopAdaptationCount =
+            Regex("""desktopAdaptation = DesktopAdaptation\(""").findAll(layoutPacksKt).count()
+        assertEquals(
+            "Expected all 21 canonical layout packs to emit inline DesktopAdaptation blocks",
+            21,
+            inlineDesktopAdaptationCount,
         )
     }
 
