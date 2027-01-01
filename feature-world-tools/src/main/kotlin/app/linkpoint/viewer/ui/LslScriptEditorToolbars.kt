@@ -389,6 +389,17 @@ private fun LslReplaceSection(
                     overflow = TextOverflow.Ellipsis,
                 )
             },
+            keyboardOptions = KeyboardOptions(
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    if (hasMatches) {
+                        onReplaceCurrent()
+                    }
+                },
+            ),
             modifier = inputModifier
                 .worldTextInputFocus(host.worldInput)
                 .testTag("lsl_replace_input"),
