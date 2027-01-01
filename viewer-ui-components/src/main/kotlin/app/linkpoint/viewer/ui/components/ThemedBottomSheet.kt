@@ -498,7 +498,6 @@ private fun ThemedBottomSheetImpl(
                 focusKey = currentFocusKey,
                 panelHasFocus = { panelHasFocus },
             )
-
             val dpadCaptureCoordinator = LocalDpadCaptureCoordinator.current
             val sheetView = LocalView.current
             val imeVisible = rememberEffectiveImeVisible()

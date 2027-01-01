@@ -129,10 +129,9 @@ fun ThemedHudChip(
     val chipInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val isStateful = selected != null || checked != null || role == Role.Tab || role == Role.RadioButton
     val isActive = checked ?: selected ?: active
-    val densityTokens = resolvedLook.densityTokens
     val chipScaleTokens = computeHudChipScaleTokens(
         scale = scale,
-        densityTokens = densityTokens,
+        densityTokens = resolvedLook.densityTokens,
         minMetadataDp = LocalLinkpointPackGeometry.current.minMetadataDp,
     )
     val displayLabel = when {
@@ -538,7 +537,6 @@ fun ThemedHudChip(
         !resolvedLook.retroControlBevel.enabled &&
         !resolvedLook.usesRetroBevelChrome() &&
         !resolvedLook.usesSkeuomorphTactileBevel()
-
     val outerInteractiveModifier = modifier
         .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
         .then(semanticsModifier)

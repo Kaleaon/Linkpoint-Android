@@ -1352,7 +1352,6 @@ fun ThemedDialog(
                     focusKey = focusKey,
                     panelHasFocus = { panelHasFocus },
                 )
-
                 HingeSafeModalFrame(
                     paneContentAlignment = Alignment.Center,
                     fillWindowWhenUnconstrained = false,

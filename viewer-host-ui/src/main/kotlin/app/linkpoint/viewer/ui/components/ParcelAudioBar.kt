@@ -676,6 +676,44 @@ fun ParcelAudioBar(
     }
 }
 
+private fun resolveParcelAudioBarFallbackGlossSheenModifier(
+    enabled: Boolean,
+    baseContainerColor: Color,
+    highlightColor: Color,
+    ruleWidth: Dp,
+): Modifier {
+    if (!enabled) return Modifier
+    val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(baseContainerColor))
+    val upperFloor = upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO
+    val edgeAlpha = (upperPeak * 1.8f).coerceAtMost(0.42f)
+    return Modifier.drawWithCache {
+        val sheenHeight = size.height * 0.48f
+        val sheenBrush = Brush.verticalGradient(
+            colorStops = arrayOf(
+                0.0f to highlightColor.copy(alpha = upperPeak),
+                0.85f to highlightColor.copy(alpha = upperFloor),
+                1.0f to Color.Transparent,
+            ),
+            startY = 0f,
+            endY = sheenHeight,
+        )
+        val edgePx = ruleWidth.toPx()
+        val edgeColor = highlightColor.copy(alpha = edgeAlpha)
+        onDrawBehind {
+            drawRect(
+                brush = sheenBrush,
+                topLeft = Offset.Zero,
+                size = Size(size.width, sheenHeight),
+            )
+            drawRect(
+                color = edgeColor,
+                topLeft = Offset.Zero,
+                size = Size(size.width, edgePx),
+            )
+        }
+    }
+}
+
 /**
  * Stateless presentation composable for [ParcelAudioBar], accepting explicit state and callbacks
  * for deterministic Robolectric Compose UI verification across all stream states and layouts.
@@ -906,39 +944,12 @@ fun ParcelAudioBarContent(
         !isRoundedBevel &&
         look.surfaceTreatment == SurfaceTreatment.GLOSS &&
         !glassEnabled
-    val fallbackGlossSheenModifier = if (useFallbackGlossSheen) {
-        val upperPeak = ColorContrast.aeroGlossUpperPeak(ColorContrast.relativeLuminance(baseContainerColor))
-        val upperFloor = upperPeak * ColorContrast.AERO_GLOSS_HORIZON_RATIO
-        val edgeAlpha = (upperPeak * 1.8f).coerceAtMost(0.42f)
-        Modifier.drawWithCache {
-            val sheenHeight = size.height * 0.48f
-            val sheenBrush = Brush.verticalGradient(
-                colorStops = arrayOf(
-                    0.0f to aeroGlossColors.highlight.copy(alpha = upperPeak),
-                    0.85f to aeroGlossColors.highlight.copy(alpha = upperFloor),
-                    1.0f to Color.Transparent,
-                ),
-                startY = 0f,
-                endY = sheenHeight,
-            )
-            val edgePx = ruleWidth.toPx()
-            val edgeColor = aeroGlossColors.highlight.copy(alpha = edgeAlpha)
-            onDrawBehind {
-                drawRect(
-                    brush = sheenBrush,
-                    topLeft = Offset.Zero,
-                    size = Size(size.width, sheenHeight),
-                )
-                drawRect(
-                    color = edgeColor,
-                    topLeft = Offset.Zero,
-                    size = Size(size.width, edgePx),
-                )
-            }
-        }
-    } else {
-        Modifier
-    }
+    val fallbackGlossSheenModifier = resolveParcelAudioBarFallbackGlossSheenModifier(
+        enabled = useFallbackGlossSheen,
+        baseContainerColor = baseContainerColor,
+        highlightColor = aeroGlossColors.highlight,
+        ruleWidth = ruleWidth,
+    )
 
     val surfaceBorder = resolveParcelAudioBarSurfaceBorder(
         look = look,

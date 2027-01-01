@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui.components
 
 import android.annotation.SuppressLint
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -29,6 +30,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
@@ -86,6 +88,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LocalTonalContainerTier
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -229,6 +232,33 @@ fun resolveRetroCloseBevelRaised(
     tokens: RetroControlBevelTokens,
 ): Boolean = if (isPressed) tokens.sunkenPolarity else tokens.raisedPolarity
 
+private fun resolveRawToolPanelBorder(
+    nestedInFrostedHost: Boolean,
+    nestedInAeroGlossHost: Boolean,
+    nestedInsetContainerColor: Color?,
+    resolvedLook: ResolvedLook,
+    colorScheme: ColorScheme,
+    isLight: Boolean,
+    defaultBorder: BorderStroke?,
+): BorderStroke? = when {
+    nestedInFrostedHost && nestedInsetContainerColor != null -> resolveNestedFrostedChromeInsetBorder(
+        look = resolvedLook,
+        colorScheme = colorScheme,
+        isLight = isLight,
+        insetColor = nestedInsetContainerColor,
+    )
+
+    nestedInAeroGlossHost && nestedInsetContainerColor != null -> resolveNestedAeroGlossChromeInsetBorder(
+        look = resolvedLook,
+        colorScheme = colorScheme,
+        isLight = isLight,
+        baseSurface = resolvedLook.panelSurface,
+        insetColor = nestedInsetContainerColor,
+    )
+
+    else -> defaultBorder
+}
+
 val LocalEmbeddedInFloater = compositionLocalOf { false }
 
 /**
@@ -284,17 +314,11 @@ fun ThemedToolPanel(
     val glassEnabled = LocalGlassEffectsEnabled.current
     val inFrostedHost = LocalFrostedBackdropHost.current
     val inAeroGlossHost = LocalAeroGlossHost.current
-    val nestedInFrostedHost = inFrostedHost &&
-        glassEnabled &&
-        resolvedLook.surfaceTreatment == SurfaceTreatment.FROSTED
-    val nestedInAeroGlossHost = inAeroGlossHost &&
-        resolvedLook.surfaceTreatment == SurfaceTreatment.GLOSS
+    val nestedInFrostedHost = inFrostedHost && glassEnabled && resolvedLook.surfaceTreatment == SurfaceTreatment.FROSTED
+    val nestedInAeroGlossHost = inAeroGlossHost && resolvedLook.surfaceTreatment == SurfaceTreatment.GLOSS
     val nestedInHost = nestedInFrostedHost || nestedInAeroGlossHost
-    val nestedInsetContainerColor = if (nestedInHost) {
-        resolveFrostedInsetContainerColor(colorScheme = cs, isLight = lp.isLight)
-    } else {
-        null
-    }
+    val nestedInsetContainerColor =
+        if (nestedInHost) resolveFrostedInsetContainerColor(colorScheme = cs, isLight = lp.isLight) else null
     val style = panelChromeStyle(
         pack = pack,
         accentColor = accentColor,
@@ -346,24 +370,15 @@ fun ThemedToolPanel(
         }
     }
 
-    val rawPanelBorder = when {
-        nestedInFrostedHost && nestedInsetContainerColor != null -> resolveNestedFrostedChromeInsetBorder(
-            look = resolvedLook,
-            colorScheme = cs,
-            isLight = lp.isLight,
-            insetColor = nestedInsetContainerColor,
-        )
-
-        nestedInAeroGlossHost && nestedInsetContainerColor != null -> resolveNestedAeroGlossChromeInsetBorder(
-            look = resolvedLook,
-            colorScheme = cs,
-            isLight = lp.isLight,
-            baseSurface = resolvedLook.panelSurface,
-            insetColor = nestedInsetContainerColor,
-        )
-
-        else -> style.border
-    }
+    val rawPanelBorder = resolveRawToolPanelBorder(
+        nestedInFrostedHost = nestedInFrostedHost,
+        nestedInAeroGlossHost = nestedInAeroGlossHost,
+        nestedInsetContainerColor = nestedInsetContainerColor,
+        resolvedLook = resolvedLook,
+        colorScheme = cs,
+        isLight = lp.isLight,
+        defaultBorder = style.border,
+    )
     val effectiveBorder = resolveChromeSurfaceBorder(
         pack = pack,
         border = rawPanelBorder,
