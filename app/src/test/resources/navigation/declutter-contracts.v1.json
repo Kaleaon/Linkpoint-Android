@@ -136,5 +136,231 @@
     "autoExpandCollapsedWithActiveFilter": true,
     "manualToggleOverridesAutoExpand": true,
     "showActiveCountBadge": true
+  },
+  "buildStudio": {
+    "maxDefaultExpandedSectionsPerTab": 1,
+    "showActiveBadgeWhenCollapsed": true,
+    "preserveExpandedStateAcrossTabSwitches": true,
+    "resetExpandedStateOnSheetClose": true,
+    "tabs": [
+      {
+        "id": "create",
+        "label": "Create",
+        "defaultExpandedSectionId": "create_rez_prim",
+        "sections": [
+          {
+            "id": "create_rez_prim",
+            "label": "Rez Primitives",
+            "defaultExpanded": true,
+            "activeBadgeRule": "none"
+          },
+          {
+            "id": "create_foliage",
+            "label": "Foliage Rezzer",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultFoliageSelection"
+          },
+          {
+            "id": "create_selection_linking",
+            "label": "Multi-Select & Linking",
+            "defaultExpanded": false,
+            "activeBadgeRule": "activeSelectionOrFilterCount"
+          },
+          {
+            "id": "create_selected_actions",
+            "label": "Selected Object Actions",
+            "defaultExpanded": false,
+            "activeBadgeRule": "activeCopyModeCount"
+          }
+        ]
+      },
+      {
+        "id": "object",
+        "label": "Object",
+        "defaultExpandedSectionId": "object_transform",
+        "sections": [
+          {
+            "id": "object_transform",
+            "label": "Position, Size & Rotation",
+            "defaultExpanded": true,
+            "activeBadgeRule": "none"
+          },
+          {
+            "id": "object_metadata",
+            "label": "Name, Description & Flags",
+            "defaultExpanded": false,
+            "activeBadgeRule": "hasNonDefaultFlags"
+          }
+        ]
+      },
+      {
+        "id": "permissions",
+        "label": "Permissions",
+        "defaultExpandedSectionId": "permissions_next_owner",
+        "sections": [
+          {
+            "id": "permissions_next_owner",
+            "label": "Next Owner Permissions",
+            "defaultExpanded": true,
+            "activeBadgeRule": "none"
+          },
+          {
+            "id": "permissions_sharing",
+            "label": "Group & Everyone Access",
+            "defaultExpanded": false,
+            "activeBadgeRule": "hasSharedPermissions"
+          }
+        ]
+      },
+      {
+        "id": "shape",
+        "label": "Shape",
+        "defaultExpandedSectionId": "shape_core",
+        "sections": [
+          {
+            "id": "shape_core",
+            "label": "Core Shape",
+            "defaultExpanded": true,
+            "activeBadgeRule": "nonDefaultHollowCount"
+          },
+          {
+            "id": "shape_circular_path",
+            "label": "Circular Path",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultCircularPathSliderCount"
+          },
+          {
+            "id": "shape_path_cut",
+            "label": "Path Cut",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultCutSliderCount"
+          },
+          {
+            "id": "shape_twist_taper",
+            "label": "Twist & Taper",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultTwistTaperSliderCount"
+          },
+          {
+            "id": "shape_shear",
+            "label": "Shear",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultShearSliderCount"
+          }
+        ]
+      },
+      {
+        "id": "texture",
+        "label": "Texture",
+        "defaultExpandedSectionId": "texture_base",
+        "sections": [
+          {
+            "id": "texture_base",
+            "label": "Base Texture",
+            "defaultExpanded": true,
+            "activeBadgeRule": "hasCustomTextureOrMaterial"
+          },
+          {
+            "id": "texture_uv_offsets",
+            "label": "UV Offsets & Mapping",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultUvTransformCount"
+          },
+          {
+            "id": "texture_glow_opacity",
+            "label": "Glow, Tint & Opacity",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultGlowOpacityCount"
+          },
+          {
+            "id": "texture_legacy_material",
+            "label": "Legacy Material",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultLegacyMaterialCount"
+          },
+          {
+            "id": "texture_pbr_parameters",
+            "label": "PBR Parameters",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultPbrParameterCount"
+          }
+        ]
+      },
+      {
+        "id": "contents",
+        "label": "Contents",
+        "defaultExpandedSectionId": "contents_inventory",
+        "sections": [
+          {
+            "id": "contents_inventory",
+            "label": "Object Contents",
+            "defaultExpanded": true,
+            "activeBadgeRule": "itemCount"
+          }
+        ]
+      },
+      {
+        "id": "features",
+        "label": "Features",
+        "defaultExpandedSectionId": null,
+        "sections": [
+          {
+            "id": "features_reflection_probe",
+            "label": "Reflection Probe",
+            "defaultExpanded": false,
+            "activeBadgeRule": "whenEnabled"
+          },
+          {
+            "id": "features_animesh",
+            "label": "Animated Mesh",
+            "defaultExpanded": false,
+            "activeBadgeRule": "whenEnabled"
+          },
+          {
+            "id": "features_point_light",
+            "label": "Point Light",
+            "defaultExpanded": false,
+            "activeBadgeRule": "whenEnabled"
+          },
+          {
+            "id": "features_light_projector",
+            "label": "Light Projector",
+            "defaultExpanded": false,
+            "activeBadgeRule": "whenTextureAssigned"
+          },
+          {
+            "id": "features_flexible_path",
+            "label": "Flexible Path",
+            "defaultExpanded": false,
+            "activeBadgeRule": "whenEnabled"
+          },
+          {
+            "id": "features_physics",
+            "label": "Physics",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultPhysicsSettings"
+          },
+          {
+            "id": "features_pathfinding",
+            "label": "Pathfinding",
+            "defaultExpanded": false,
+            "activeBadgeRule": "nonDefaultPathfindingType"
+          }
+        ]
+      },
+      {
+        "id": "align",
+        "label": "Align",
+        "defaultExpandedSectionId": "align_controls",
+        "sections": [
+          {
+            "id": "align_controls",
+            "label": "Alignment & Distribution",
+            "defaultExpanded": true,
+            "activeBadgeRule": "none"
+          }
+        ]
+      }
+    ]
   }
 }

@@ -54,6 +54,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
 import app.linkpoint.viewer.ui.components.LinkpointInlineStatusBanner
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -61,7 +62,6 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -309,6 +309,7 @@ fun BuildStudioFeaturesTab(
     onRecordFeatureEdit: (BuildFeaturesSnapshot, BuildFeaturesSnapshot) -> Unit = { _, _ -> },
     assetDisplayNames: Map<UUID, String> = emptyMap(),
     colorSampler: BuildStudioColorSamplerState? = null,
+    sectionState: BuildStudioSectionState = rememberBuildStudioSectionState(),
 ) {
     val isOfflineLocked = !backend.isLiveSession && backend.isObjectLocked(selectedObject.localId)
     val canModify = remember(inspectInfo, backend.isLiveSession, backend.selfId, backend.activeGroupId, isOfflineLocked, rlvaAllowsEdit) {
@@ -782,6 +783,7 @@ fun BuildStudioFeaturesTab(
         )
 
         // ---- 1. Reflection Probe ----
+        val probeExpanded = sectionState.isExpanded(BuildStudioSectionIds.FEATURES_REFLECTION_PROBE)
         BuildStudioReflectionProbeCard(
             probeEnabled = probeEnabled,
             probeIsBox = probeIsBox,
@@ -809,20 +811,29 @@ fun BuildStudioFeaturesTab(
                 probeClipError = false
             },
             onApplyNearClip = { commitReflectionProbe(enabled = true) },
+            expanded = probeExpanded,
+            onToggle = { sectionState.toggle(BuildStudioSectionIds.FEATURES_REFLECTION_PROBE) },
+            hasActiveOverride = probeEnabled,
         )
 
         // ---- 2. Animated Mesh ----
-        ThemedCard(
-            modifier = Modifier
+        val animeshExpanded = sectionState.isExpanded(BuildStudioSectionIds.FEATURES_ANIMESH)
+        ThemedAccordionSection(
+            title = stringResource(BuildStudioR.string.world_build_studio_features_section_animesh),
+            expanded = animeshExpanded,
+            onToggle = { sectionState.toggle(BuildStudioSectionIds.FEATURES_ANIMESH) },
+            hasActiveOverride = !animeshExpanded && animeshEnabled,
+            activeBadgeTestTag = BuildStudioSectionTestTags.badge(BuildStudioSectionIds.FEATURES_ANIMESH),
+            containerModifier = Modifier
                 .fillMaxWidth()
                 .testTag("features_animesh_card"),
+            modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.FEATURES_ANIMESH)),
         ) {
             val contentCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_features_section_animesh))
                 ThemedSwitchRow(
                     title = stringResource(BuildStudioR.string.world_build_studio_features_animesh_enable),
                     checked = animeshEnabled,
@@ -846,16 +857,22 @@ fun BuildStudioFeaturesTab(
         }
 
         // ---- 3. Point Light ----
-        ThemedCard(
-            modifier = Modifier
+        val lightExpanded = sectionState.isExpanded(BuildStudioSectionIds.FEATURES_POINT_LIGHT)
+        ThemedAccordionSection(
+            title = stringResource(BuildStudioR.string.world_build_studio_features_section_light),
+            expanded = lightExpanded,
+            onToggle = { sectionState.toggle(BuildStudioSectionIds.FEATURES_POINT_LIGHT) },
+            hasActiveOverride = !lightExpanded && lightEnabled,
+            activeBadgeTestTag = BuildStudioSectionTestTags.badge(BuildStudioSectionIds.FEATURES_POINT_LIGHT),
+            containerModifier = Modifier
                 .fillMaxWidth()
                 .testTag("features_light_card"),
+            modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.FEATURES_POINT_LIGHT)),
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_features_section_light))
                 ThemedSwitchRow(
                     title = stringResource(BuildStudioR.string.world_build_studio_features_light_enable),
                     checked = lightEnabled,
@@ -928,18 +945,25 @@ fun BuildStudioFeaturesTab(
             }
         }
 
-        // ---- 2. Light Projector ----
-        ThemedCard(
-            modifier = Modifier
+        // ---- 4. Light Projector ----
+        val projectorExpanded = sectionState.isExpanded(BuildStudioSectionIds.FEATURES_LIGHT_PROJECTOR)
+        val hasProjector = projectorUuid.isNotBlank() || committedProjector?.isSpotlight == true
+        ThemedAccordionSection(
+            title = stringResource(BuildStudioR.string.world_build_studio_features_section_projector),
+            expanded = projectorExpanded,
+            onToggle = { sectionState.toggle(BuildStudioSectionIds.FEATURES_LIGHT_PROJECTOR) },
+            hasActiveOverride = !projectorExpanded && hasProjector,
+            activeBadgeTestTag = BuildStudioSectionTestTags.badge(BuildStudioSectionIds.FEATURES_LIGHT_PROJECTOR),
+            containerModifier = Modifier
                 .fillMaxWidth()
                 .testTag("features_projector_card"),
+            modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.FEATURES_LIGHT_PROJECTOR)),
         ) {
             val frostedCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_features_section_projector))
                 val resolvedProjectorName = remember(assetDisplayNames, projectorUuid) {
                     BuildStudioTextureLogic.resolveAssetDisplayName(
                         assetDisplayNames,
@@ -1052,139 +1076,157 @@ fun BuildStudioFeaturesTab(
             }
         }
 
-        // ---- 3. Flexible Path ----
-        ThemedCard(
-            modifier = Modifier
+        // ---- 5. Flexible Path ----
+        val flexibleExpanded = sectionState.isExpanded(BuildStudioSectionIds.FEATURES_FLEXIBLE_PATH)
+        ThemedAccordionSection(
+            title = stringResource(BuildStudioR.string.world_build_studio_features_section_flexible),
+            expanded = flexibleExpanded,
+            onToggle = { sectionState.toggle(BuildStudioSectionIds.FEATURES_FLEXIBLE_PATH) },
+            hasActiveOverride = !flexibleExpanded && flexibleEnabled,
+            activeBadgeTestTag = BuildStudioSectionTestTags.badge(BuildStudioSectionIds.FEATURES_FLEXIBLE_PATH),
+            containerModifier = Modifier
                 .fillMaxWidth()
                 .testTag("features_flexible_card"),
+            modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.FEATURES_FLEXIBLE_PATH)),
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_features_section_flexible))
-                ThemedSwitchRow(
-                    title = stringResource(BuildStudioR.string.world_build_studio_features_flexible_enable),
-                    checked = flexibleEnabled,
-                    enabled = canEdit,
-                    onCheckedChange = { next -> commitFlexible(next) },
-                    modifier = Modifier.testTag("features_flexible_toggle"),
-                )
-                if (flexibleEnabled) {
-                    ThemedLabeledSlider(
-                        label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_softness),
-                        value = flexSoftness.toFloat(),
-                        onValueChange = { flexSoftness = it.roundToInt().coerceIn(0, 3) },
-                        valueRange = 0f..3f,
-                        steps = 2,
+            ThemedCard(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    ThemedSwitchRow(
+                        title = stringResource(BuildStudioR.string.world_build_studio_features_flexible_enable),
+                        checked = flexibleEnabled,
                         enabled = canEdit,
-                        valueFormatter = { LocaleFormatters.formatInteger(it.roundToInt()) },
-                        onValueChangeFinished = { commitFlexible(true) },
-                        modifier = Modifier.testTag("features_flexible_softness"),
+                        onCheckedChange = { next -> commitFlexible(next) },
+                        modifier = Modifier.testTag("features_flexible_toggle"),
                     )
-                    ThemedLabeledSlider(
-                        label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_gravity),
-                        value = flexGravity,
-                        onValueChange = { flexGravity = it },
-                        valueRange = BuildStudioFeaturesLogic.FLEX_MIN_GRAVITY..BuildStudioFeaturesLogic.FLEX_MAX_GRAVITY,
-                        enabled = canEdit,
-                        valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 1) },
-                        onValueChangeFinished = { commitFlexible(true) },
-                        modifier = Modifier.testTag("features_flexible_gravity"),
-                    )
-                    ThemedLabeledSlider(
-                        label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_drag),
-                        value = flexDrag,
-                        onValueChange = { flexDrag = it },
-                        valueRange = BuildStudioFeaturesLogic.FLEX_MIN_DRAG..BuildStudioFeaturesLogic.FLEX_MAX_DRAG,
-                        enabled = canEdit,
-                        valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 1) },
-                        onValueChangeFinished = { commitFlexible(true) },
-                        modifier = Modifier.testTag("features_flexible_drag"),
-                    )
-                    ThemedLabeledSlider(
-                        label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_wind),
-                        value = flexWind,
-                        onValueChange = { flexWind = it },
-                        valueRange = BuildStudioFeaturesLogic.FLEX_MIN_WIND..BuildStudioFeaturesLogic.FLEX_MAX_WIND,
-                        enabled = canEdit,
-                        valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 1) },
-                        onValueChangeFinished = { commitFlexible(true) },
-                        modifier = Modifier.testTag("features_flexible_wind"),
-                    )
-                    ThemedLabeledSlider(
-                        label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_tension),
-                        value = flexTension,
-                        onValueChange = { flexTension = it },
-                        valueRange = BuildStudioFeaturesLogic.FLEX_MIN_TENSION..BuildStudioFeaturesLogic.FLEX_MAX_TENSION,
-                        enabled = canEdit,
-                        valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 1) },
-                        onValueChangeFinished = { commitFlexible(true) },
-                        modifier = Modifier.testTag("features_flexible_tension"),
-                    )
-                    FeaturesNumericFieldsRow(
-                        fields = listOf(
-                            FeaturesNumericFieldSpec(
-                                value = flexForceX,
-                                onValueChange = {
-                                    flexForceX = it
-                                    flexForceError = false
-                                },
-                                label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_force_x),
-                                testTag = "features_flexible_force_x",
+                    if (flexibleEnabled) {
+                        ThemedLabeledSlider(
+                            label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_softness),
+                            value = flexSoftness.toFloat(),
+                            onValueChange = { flexSoftness = it.roundToInt().coerceIn(0, 3) },
+                            valueRange = 0f..3f,
+                            steps = 2,
+                            enabled = canEdit,
+                            valueFormatter = { LocaleFormatters.formatInteger(it.roundToInt()) },
+                            onValueChangeFinished = { commitFlexible(true) },
+                            modifier = Modifier.testTag("features_flexible_softness"),
+                        )
+                        ThemedLabeledSlider(
+                            label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_gravity),
+                            value = flexGravity,
+                            onValueChange = { flexGravity = it },
+                            valueRange = BuildStudioFeaturesLogic.FLEX_MIN_GRAVITY..BuildStudioFeaturesLogic.FLEX_MAX_GRAVITY,
+                            enabled = canEdit,
+                            valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 1) },
+                            onValueChangeFinished = { commitFlexible(true) },
+                            modifier = Modifier.testTag("features_flexible_gravity"),
+                        )
+                        ThemedLabeledSlider(
+                            label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_drag),
+                            value = flexDrag,
+                            onValueChange = { flexDrag = it },
+                            valueRange = BuildStudioFeaturesLogic.FLEX_MIN_DRAG..BuildStudioFeaturesLogic.FLEX_MAX_DRAG,
+                            enabled = canEdit,
+                            valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 1) },
+                            onValueChangeFinished = { commitFlexible(true) },
+                            modifier = Modifier.testTag("features_flexible_drag"),
+                        )
+                        ThemedLabeledSlider(
+                            label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_wind),
+                            value = flexWind,
+                            onValueChange = { flexWind = it },
+                            valueRange = BuildStudioFeaturesLogic.FLEX_MIN_WIND..BuildStudioFeaturesLogic.FLEX_MAX_WIND,
+                            enabled = canEdit,
+                            valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 1) },
+                            onValueChangeFinished = { commitFlexible(true) },
+                            modifier = Modifier.testTag("features_flexible_wind"),
+                        )
+                        ThemedLabeledSlider(
+                            label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_tension),
+                            value = flexTension,
+                            onValueChange = { flexTension = it },
+                            valueRange = BuildStudioFeaturesLogic.FLEX_MIN_TENSION..BuildStudioFeaturesLogic.FLEX_MAX_TENSION,
+                            enabled = canEdit,
+                            valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 1) },
+                            onValueChangeFinished = { commitFlexible(true) },
+                            modifier = Modifier.testTag("features_flexible_tension"),
+                        )
+                        FeaturesNumericFieldsRow(
+                            fields = listOf(
+                                FeaturesNumericFieldSpec(
+                                    value = flexForceX,
+                                    onValueChange = {
+                                        flexForceX = it
+                                        flexForceError = false
+                                    },
+                                    label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_force_x),
+                                    testTag = "features_flexible_force_x",
+                                ),
+                                FeaturesNumericFieldSpec(
+                                    value = flexForceY,
+                                    onValueChange = {
+                                        flexForceY = it
+                                        flexForceError = false
+                                    },
+                                    label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_force_y),
+                                    testTag = "features_flexible_force_y",
+                                ),
+                                FeaturesNumericFieldSpec(
+                                    value = flexForceZ,
+                                    onValueChange = {
+                                        flexForceZ = it
+                                        flexForceError = false
+                                    },
+                                    label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_force_z),
+                                    testTag = "features_flexible_force_z",
+                                ),
                             ),
-                            FeaturesNumericFieldSpec(
-                                value = flexForceY,
-                                onValueChange = {
-                                    flexForceY = it
-                                    flexForceError = false
-                                },
-                                label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_force_y),
-                                testTag = "features_flexible_force_y",
-                            ),
-                            FeaturesNumericFieldSpec(
-                                value = flexForceZ,
-                                onValueChange = {
-                                    flexForceZ = it
-                                    flexForceError = false
-                                },
-                                label = stringResource(BuildStudioR.string.world_build_studio_features_flexible_force_z),
-                                testTag = "features_flexible_force_z",
-                            ),
-                        ),
-                        wideBreakpoint = 360.dp,
-                        wideSpacing = 6.dp,
-                        enabled = canEdit,
-                        isError = flexForceError,
-                        errorMessage = if (flexForceError) invalidNumberMsg else null,
-                        host = host,
-                    )
-                    ThemedButton(
-                        enabled = canEdit,
-                        onClick = { commitFlexible(true) },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("features_flexible_apply"),
-                    ) {
-                        Text(stringResource(BuildStudioR.string.world_build_studio_features_flexible_apply))
+                            wideBreakpoint = 360.dp,
+                            wideSpacing = 6.dp,
+                            enabled = canEdit,
+                            isError = flexForceError,
+                            errorMessage = if (flexForceError) invalidNumberMsg else null,
+                            host = host,
+                        )
+                        ThemedButton(
+                            enabled = canEdit,
+                            onClick = { commitFlexible(true) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("features_flexible_apply"),
+                        ) {
+                            Text(stringResource(BuildStudioR.string.world_build_studio_features_flexible_apply))
+                        }
                     }
                 }
             }
         }
 
-        // ---- 4. Physics Shape Type & ExtraPhysics ----
-        ThemedCard(
-            modifier = Modifier
+        // ---- 6. Physics Shape Type & ExtraPhysics ----
+        val physicsExpanded = sectionState.isExpanded(BuildStudioSectionIds.FEATURES_PHYSICS)
+        val hasCustomPhysics = BuildStudioSectionBadges.hasNonDefaultPhysicsSettings(
+            physicsData = fetchedPhysics,
+            physicalMaterial = committedPhysicalMaterial,
+        )
+        ThemedAccordionSection(
+            title = stringResource(BuildStudioR.string.world_build_studio_features_section_physics),
+            expanded = physicsExpanded,
+            onToggle = { sectionState.toggle(BuildStudioSectionIds.FEATURES_PHYSICS) },
+            hasActiveOverride = !physicsExpanded && hasCustomPhysics,
+            activeBadgeTestTag = BuildStudioSectionTestTags.badge(BuildStudioSectionIds.FEATURES_PHYSICS),
+            containerModifier = Modifier
                 .fillMaxWidth()
                 .testTag("features_physics_card"),
+            modifier = Modifier.testTag(BuildStudioSectionTestTags.section(BuildStudioSectionIds.FEATURES_PHYSICS)),
         ) {
             val innerCs = MaterialTheme.colorScheme
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(density.listSpacing),
             ) {
-                ThemedSectionTitle(stringResource(BuildStudioR.string.world_build_studio_features_section_physics))
                 BuildStudioPhysicalMaterialSection(
                     selectedMaterial = committedPhysicalMaterial,
                     canEdit = canEdit,
@@ -1275,6 +1317,8 @@ fun BuildStudioFeaturesTab(
         }
 
         // ---- 7. Pathfinding Linkset ----
+        val pathfindingExpanded = sectionState.isExpanded(BuildStudioSectionIds.FEATURES_PATHFINDING)
+        val currentPathfindingType = fetchedPathfinding?.useType ?: PathfindingLinksetUseType.UNKNOWN
         BuildStudioPathfindingLinksetCard(
             hasPathfindingCaps = hasPathfindingCaps,
             isConnected = isConnected,
@@ -1282,8 +1326,11 @@ fun BuildStudioFeaturesTab(
             canModifyObject = canModify,
             canModifyNavMesh = pathfindingCanModifyNavMesh,
             canEdit = canEditPathfinding,
-            currentType = fetchedPathfinding?.useType ?: PathfindingLinksetUseType.UNKNOWN,
+            currentType = currentPathfindingType,
             onSelectType = { nextType -> commitPathfindingUseType(nextType) },
+            expanded = pathfindingExpanded,
+            onToggle = { sectionState.toggle(BuildStudioSectionIds.FEATURES_PATHFINDING) },
+            hasActiveOverride = BuildStudioSectionBadges.hasNonDefaultPathfindingType(currentPathfindingType),
         )
     }
 }
