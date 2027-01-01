@@ -154,7 +154,7 @@ fun RoutineNfcWriteDialog(
 
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(ViewerResourceBridge.stringResByName("automation_nfc_write_dialog_title", "Write NFC Routine Tag"))) },
+        title = stringResource(ViewerResourceBridge.stringResByName("automation_nfc_write_dialog_title", "Write NFC Routine Tag")),
         text = {
             val contentCs = MaterialTheme.colorScheme
             Column(verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing)) {

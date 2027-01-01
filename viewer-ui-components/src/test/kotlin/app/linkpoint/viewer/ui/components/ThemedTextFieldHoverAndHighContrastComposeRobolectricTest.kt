@@ -391,4 +391,87 @@ class ThemedTextFieldHoverAndHighContrastComposeRobolectricTest {
             useUnmergedTree = true,
         ).assertIsDisplayed()
     }
+
+    @Test
+    fun lookHighContrastApplies2dpFloorAndTokensEvenWhenLocalHighContrastEnabledIsFalse() {
+        var capturedHoveredColors: TextFieldColors? = null
+        var capturedHcTokens: ThemedControlStateTokens? = null
+        var capturedPolishedLook: ResolvedLook? = null
+
+        composeRule.setContent {
+            Column(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
+                // 1. Standard pack with look.highContrast = true, LocalHighContrastEnabled = false
+                LinkpointTheme(
+                    palette = Palettes.byKey("aero"),
+                    layout = LayoutPacks.POLISHED,
+                    highContrastOverride = true,
+                ) {
+                    CompositionLocalProvider(LocalHighContrastEnabled provides false) {
+                        val look = LocalLinkpointLook.current
+                        val cs = MaterialTheme.colorScheme
+                        capturedPolishedLook = look
+                        capturedHcTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = true)
+                        capturedHoveredColors = resolveThemedTextFieldColors(
+                            look = look,
+                            colorScheme = cs,
+                            isHovered = true,
+                        )
+                        ThemedTextField(
+                            value = "Look HC Standard",
+                            onValueChange = {},
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("look_hc_standard_field"),
+                        )
+                    }
+                }
+
+                // 2. Liquid Glass pack with look.highContrast = true, LocalHighContrastEnabled = false
+                LinkpointTheme(
+                    palette = Palettes.byKey("aero"),
+                    layout = LayoutPacks.LIQUID_GLASS,
+                    highContrastOverride = true,
+                ) {
+                    CompositionLocalProvider(
+                        LocalGlassEffectsEnabled provides true,
+                        LocalHighContrastEnabled provides false,
+                    ) {
+                        ThemedTextField(
+                            value = "Look HC Glass",
+                            onValueChange = {},
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth().testTag("look_hc_glass_field"),
+                        )
+                    }
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+
+        val look = requireNotNull(capturedPolishedLook)
+        assertTrue("Expected look.highContrast to be true", look.highContrast)
+
+        // Custom outline path must be active (enforcing 2dp resting / 2.5dp focused HC floor)
+        val _ = composeRule.onNode(
+            hasTestTag(THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG) and hasAnyAncestor(hasTestTag("look_hc_standard_field")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        // Liquid Glass under look.highContrast avoids frosted well and uses custom outline path
+        val _ = composeRule.onNode(
+            hasTestTag(THEMED_TEXT_FIELD_CUSTOM_OUTLINE_TAG) and hasAnyAncestor(hasTestTag("look_hc_glass_field")),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+        composeRule.onNode(
+            hasTestTag(FROSTED_TEXT_FIELD_WELL_TAG) and hasAnyAncestor(hasTestTag("look_hc_glass_field")),
+            useUnmergedTree = true,
+        ).assertDoesNotExist()
+
+        // Verify resolveThemedTextFieldColors used highContrast = true state tokens
+        val hoveredColors = requireNotNull(capturedHoveredColors)
+        val hcTokens = requireNotNull(capturedHcTokens)
+        assertEquals(hcTokens.hoveredBorderColor, hoveredColors.unfocusedIndicatorColor)
+        assertEquals(hcTokens.disabledContainerColor, hoveredColors.disabledContainerColor)
+        assertEquals(hcTokens.errorContainerColor, hoveredColors.errorContainerColor)
+    }
 }

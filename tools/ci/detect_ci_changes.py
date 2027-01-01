@@ -263,6 +263,7 @@ APP_INSTRUMENTATION_RE = re.compile(
     r"|tools/ci/thermal_stability_baseline\.json$"
     r"|tools/ci/thermal_stability_baseline_physical\.json$"
     r"|tools/ci/verify_thermal_stability_report\.py$"
+    r"|tools/ci/capture_gmd_logcat_diagnostics\.py$"
     r"|\.github/workflows/thermal-stability-baseline-refresh\.yml$"
     r"|\.github/workflows/macrobenchmark-baseline-refresh\.yml$"
     r"|\.github/workflows/baseline-profile-refresh\.yml$"

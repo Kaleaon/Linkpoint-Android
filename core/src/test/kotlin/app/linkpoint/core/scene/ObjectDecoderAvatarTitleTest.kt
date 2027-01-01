@@ -104,11 +104,79 @@ class ObjectDecoderAvatarTitleTest {
         assertEquals("Club DJ", store.get(701L)?.avatarGroupTitle)
     }
 
+    @Test
+    fun `ObjectUpdate populates ownerId from non-nil soundOwner and normalizes nil UUID`() {
+        val objId = UUID(6L, 60L)
+        val ownerId = UUID(7L, 70L)
+        val withOwner = buildObjectUpdate(
+            localId = 801L,
+            fullId = objId,
+            pcode = PCode.PRIM,
+            nameValue = "",
+            soundOwner = ownerId,
+        )
+        val withNilOwner = buildObjectUpdate(
+            localId = 802L,
+            fullId = UUID(6L, 61L),
+            pcode = PCode.PRIM,
+            nameValue = "",
+            soundOwner = UUID(0L, 0L),
+        )
+
+        val ownedObj = (ObjectDecoder.decode(Msg.ObjectUpdate, withOwner).single() as ObjectChange.Full).obj
+        val unownedObj = (ObjectDecoder.decode(Msg.ObjectUpdate, withNilOwner).single() as ObjectChange.Full).obj
+
+        assertEquals(ownerId, ownedObj.ownerId)
+        assertNull(unownedObj.ownerId)
+    }
+
+    @Test
+    fun `SceneStore preserves ownerId across ObjectChange Full without ownerId`() {
+        val store = SceneStore()
+        val objId = UUID(8L, 80L)
+        val owner1 = UUID(9L, 90L)
+        val owner2 = UUID(9L, 91L)
+
+        val initial = buildObjectUpdate(
+            localId = 901L,
+            fullId = objId,
+            pcode = PCode.PRIM,
+            nameValue = "",
+            soundOwner = owner1,
+        )
+        val _ = store.process(Received(Msg.ObjectUpdate, initial))
+        assertEquals(owner1, store.get(901L)?.ownerId)
+
+        // Subsequent full update for same fullId omits owner (nil UUID): owner1 must be preserved.
+        val replacementWithoutOwner = buildObjectUpdate(
+            localId = 901L,
+            fullId = objId,
+            pcode = PCode.PRIM,
+            nameValue = "",
+            soundOwner = UUID(0L, 0L),
+        )
+        val _ = store.process(Received(Msg.ObjectUpdate, replacementWithoutOwner))
+        assertEquals(owner1, store.get(901L)?.ownerId)
+
+        // Subsequent full update with a new explicit owner replaces the preserved owner.
+        val replacementWithNewOwner = buildObjectUpdate(
+            localId = 901L,
+            fullId = objId,
+            pcode = PCode.PRIM,
+            nameValue = "",
+            soundOwner = owner2,
+        )
+        val _ = store.process(Received(Msg.ObjectUpdate, replacementWithNewOwner))
+        assertEquals(owner2, store.get(901L)?.ownerId)
+    }
+
     private fun buildObjectUpdate(
         localId: Long,
         fullId: UUID,
         pcode: Int,
         nameValue: String,
+        soundId: UUID = UUID(0L, 0L),
+        soundOwner: UUID = UUID(0L, 0L),
     ): ByteArray {
         val w = WireWriter()
         w.u64(0L) // regionHandle
@@ -152,8 +220,8 @@ class ObjectDecoderAvatarTitleTest {
         w.str1("") // mediaUrl
         w.bin1(ByteArray(0)) // ps
         w.bin1(ByteArray(0)) // extra
-        w.uuid(UUID(0L, 0L)) // soundId
-        w.uuid(UUID(0L, 0L)) // soundOwner
+        w.uuid(soundId) // soundId
+        w.uuid(soundOwner) // soundOwner
         w.f32(0f) // soundGain
         w.u8(0) // soundFlags
         w.f32(0f) // soundRadius

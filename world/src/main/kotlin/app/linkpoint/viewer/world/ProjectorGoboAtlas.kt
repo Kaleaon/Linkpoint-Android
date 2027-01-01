@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import android.os.Handler
 import app.linkpoint.core.scene.RenderTierPolicy
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
@@ -918,18 +919,36 @@ internal fun Materials.bindProjectorGoboAtlas(
     decodeSrgb1: Boolean,
 ) = syncProjectorGoboAtlasImpl(atlasTexture, tex0, decodeSrgb0, tex1, decodeSrgb1)
 
-internal fun Materials.ensureLazyProjectorMaterial(assetName: String): Material? {
+internal fun Materials.ensureLazyProjectorMaterial(
+    assetName: String,
+    loader: (String) -> Material? = { name ->
+        MobileMaterialCompiler.loadOrCompile(
+            engine = engine,
+            context = context,
+            name = name,
+            targetApi = targetApi,
+        )
+    },
+    compileMaterial: ((Material, Material.CompilerPriorityQueue, Int, Handler?, Runnable) -> Unit)? = null,
+): Material? {
     if (destroyed) return null
     lazyProjectorMaterials[assetName]?.let { return it }
     if (assetName in failedLazyProjectorMaterials) return null
-    val loaded = MobileMaterialCompiler.loadOrCompile(
-        engine = engine,
-        context = context,
-        name = assetName,
-        targetApi = targetApi,
-    )
+    val loaded = loader(assetName)
     if (loaded != null) {
         lazyProjectorMaterials[assetName] = loaded
+        activeWarmupSettings?.let { settings ->
+            val _ = warmOptionalVariantImpl(
+                name = assetName,
+                handler = settings.handler,
+                ssrEnabled = settings.ssrEnabled,
+                vsmEnabled = settings.vsmEnabled,
+                allowShadows = settings.allowShadows,
+                allowSkinning = settings.allowSkinning,
+                onVariantWarmed = settings.onVariantWarmed,
+                compileMaterial = compileMaterial,
+            )
+        }
     } else {
         val _ = failedLazyProjectorMaterials.add(assetName)
     }

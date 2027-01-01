@@ -48,7 +48,9 @@ import app.linkpoint.viewer.theme.CustomThemeCodec
 import app.linkpoint.viewer.theme.EditableThemeToken
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.OledVoidTokens
 import app.linkpoint.viewer.theme.ThemeContrastWarning
 import app.linkpoint.viewer.theme.ThemeValidationError
@@ -799,6 +801,8 @@ fun TokenColorPickerDialog(
         onDismissRequest = handleCancel,
         title = {
             val contentCs = MaterialTheme.colorScheme
+            val rawLabel = stringResource(token.labelRes)
+            val formattedLabel = LookResolver.resolveHeadStyleTitleCasing(LocalLinkpointLayout.current).format(rawLabel)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
@@ -816,8 +820,13 @@ fun TokenColorPickerDialog(
                 )
                 Column {
                     Text(
-                        text = stringResource(token.labelRes),
+                        text = formattedLabel,
                         style = MaterialTheme.typography.titleMedium,
+                        modifier = if (formattedLabel != rawLabel) {
+                            Modifier.semantics { contentDescription = rawLabel }
+                        } else {
+                            Modifier
+                        },
                     )
                     Text(
                         text = token.key,
