@@ -1,9 +1,12 @@
 package app.linkpoint.viewer.ui
 
+import android.app.Activity
 import android.net.Uri
 import android.view.KeyEvent
+import android.view.WindowManager
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.OnBackPressedDispatcherOwner
+import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -903,5 +906,113 @@ class PhototoolsVideoUiComposeTest {
         val _ = stopNode.performKeyInput { pressKey(Key.DirectionCenter) }
         composeRule.waitForIdle()
         assertEquals(1, stopClicks)
+    }
+
+    @Test
+    fun timelapseDimScreenOverlayDimsAndRestoresDefaultAndCustomWindowBrightness() {
+        var hostActivity: Activity? = null
+        var showOverlay by mutableStateOf(false)
+        val recordingSnapshot = VideoRecordingSnapshot(
+            state = VideoRecordingState.RECORDING,
+            elapsedMs = 45_000L,
+            encodedFrames = 20,
+            captureMode = VideoCaptureMode.TIMELAPSE,
+            timelapseIntervalMs = 2_000L,
+            timelapseOutputFps = 30,
+        )
+
+        composeRule.setContent {
+            hostActivity = LocalActivity.current
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                if (showOverlay) {
+                    TimelapseDimScreenOverlay(
+                        videoRecordingState = recordingSnapshot,
+                        onWakeScreen = { showOverlay = false },
+                        onStopCapture = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val window = requireNotNull(hostActivity?.window)
+        assertEquals(
+            WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE,
+            window.attributes.screenBrightness,
+            0.0001f,
+        )
+
+        // Showing the overlay dims from default BRIGHTNESS_OVERRIDE_NONE to TIMELAPSE_DIM_SCREEN_BRIGHTNESS.
+        composeRule.runOnIdle { showOverlay = true }
+        composeRule.waitForIdle()
+        assertEquals(TIMELAPSE_DIM_SCREEN_BRIGHTNESS, window.attributes.screenBrightness, 0.0001f)
+
+        // Dismissing via Wake Screen restores BRIGHTNESS_OVERRIDE_NONE.
+        val _ = composeRule.onNodeWithTag("timelapse_dim_overlay_wake").performClick()
+        composeRule.waitForIdle()
+        assertEquals(
+            WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE,
+            window.attributes.screenBrightness,
+            0.0001f,
+        )
+
+        // Custom prior brightness (0.75f) is dimmed while active and restored verbatim on disposal.
+        composeRule.runOnUiThread {
+            window.attributes = WindowManager.LayoutParams().apply {
+                val _ = copyFrom(window.attributes)
+                screenBrightness = 0.75f
+            }
+        }
+        composeRule.runOnIdle { showOverlay = true }
+        composeRule.waitForIdle()
+        assertEquals(TIMELAPSE_DIM_SCREEN_BRIGHTNESS, window.attributes.screenBrightness, 0.0001f)
+
+        composeRule.runOnIdle { showOverlay = false }
+        composeRule.waitForIdle()
+        assertEquals(0.75f, window.attributes.screenBrightness, 0.0001f)
+
+        // Already-dimmer prior brightness (0.02f) is never brightened and is restored on disposal.
+        composeRule.runOnUiThread {
+            window.attributes = WindowManager.LayoutParams().apply {
+                val _ = copyFrom(window.attributes)
+                screenBrightness = 0.02f
+            }
+        }
+        composeRule.runOnIdle { showOverlay = true }
+        composeRule.waitForIdle()
+        assertEquals(0.02f, window.attributes.screenBrightness, 0.0001f)
+
+        composeRule.runOnIdle { showOverlay = false }
+        composeRule.waitForIdle()
+        assertEquals(0.02f, window.attributes.screenBrightness, 0.0001f)
+    }
+
+    @Test
+    fun timelapseDimScreenOverlayHandlesNullLocalActivitySafely() {
+        var showOverlay by mutableStateOf(true)
+        val recordingSnapshot = VideoRecordingSnapshot(
+            state = VideoRecordingState.RECORDING,
+            elapsedMs = 10_000L,
+            encodedFrames = 5,
+            captureMode = VideoCaptureMode.TIMELAPSE,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                CompositionLocalProvider(LocalActivity provides null) {
+                    if (showOverlay) {
+                        TimelapseDimScreenOverlay(
+                            videoRecordingState = recordingSnapshot,
+                            onWakeScreen = { showOverlay = false },
+                            onStopCapture = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("timelapse_dim_screen_overlay").assertIsDisplayed()
+
+        composeRule.runOnIdle { showOverlay = false }
+        composeRule.waitForIdle()
     }
 }
