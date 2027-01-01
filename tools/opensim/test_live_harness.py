@@ -581,19 +581,33 @@ class ReportJunitTest(unittest.TestCase):
             self.assertIn("new_supported_op", out.getvalue())
 
     def test_report_junit_forwards_100ms_noise_floor_and_fails_multi_hundred_ms_regressions(self):
-        # Default MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS is 0.0ms -> proportional minDeltaRelCap floor (29 * 0.15 = 4.35ms).
+        # Default MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS is 50.0ms -> bounded absolute noise floor.
         self.assertAlmostEqual(
             report_junit.resolve_latency_noise_floor(
                 29.0, default_min_delta=250.0, min_delta_rel_cap=0.15
             ),
-            4.35,
+            50.0,
         )
-        # Explicit min_abs_floor=100.0 is forwarded through the tools/opensim wrapper.
+        # Explicit bounded min_abs_floor=25.0 is forwarded through the tools/opensim wrapper,
+        # while oversized min_abs_floor=100.0 is clamped to MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS (50.0ms).
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                29.0, default_min_delta=250.0, min_delta_rel_cap=0.15, min_abs_floor=25.0
+            ),
+            25.0,
+        )
         self.assertAlmostEqual(
             report_junit.resolve_latency_noise_floor(
                 29.0, default_min_delta=250.0, min_delta_rel_cap=0.15, min_abs_floor=100.0
             ),
-            100.0,
+            50.0,
+        )
+        # Explicit min_abs_floor=0.0 preserves the proportional minDeltaRelCap floor (29 * 0.15 = 4.35ms).
+        self.assertAlmostEqual(
+            report_junit.resolve_latency_noise_floor(
+                29.0, default_min_delta=250.0, min_delta_rel_cap=0.15, min_abs_floor=0.0
+            ),
+            4.35,
         )
         with tempfile.TemporaryDirectory() as tmp:
             results = os.path.join(tmp, "results")
