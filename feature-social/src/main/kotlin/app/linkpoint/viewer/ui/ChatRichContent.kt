@@ -83,10 +83,13 @@ fun ChatMessageActionSheet(
     onToggleBlock: (UUID, String, Boolean, Boolean) -> Unit,
     modifier: Modifier = Modifier,
     onSendIm: ((UUID, String) -> Unit)? = null,
+    onFocusCamera: ((UUID, String) -> Unit)? = null,
     onTranslateMessage: ((ChatMessageActionTarget) -> Unit)? = null,
     onToggleOriginal: ((Long) -> Unit)? = null,
     onOpenLink: ((String) -> Unit)? = null,
     onCopyLink: ((String) -> Unit)? = null,
+    onClipToEvidenceLocker: ((ChatMessageActionTarget) -> Unit)? = null,
+    onToggleBookmark: ((ChatMessageActionTarget) -> Unit)? = null,
 ) {
     val residentFallback = stringResource(ViewerResourceBridge.stringResByName("notif_fallback_resident", "Resident"))
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -125,6 +128,41 @@ fun ChatMessageActionSheet(
                         text = stringResource(FeatureSocialR.string.social_chat_open_profile),
                         style = MaterialTheme.typography.bodyLarge,
                         color = contentCs.onSurface,
+                    )
+                }
+            }
+        }
+        if (onFocusCamera != null && target.canFocusCamera && target.senderId != null) {
+            ThemedButton(
+                onClick = {
+                    onFocusCamera(target.senderId, target.senderName.ifBlank { residentFallback })
+                    onDismiss()
+                },
+                variant = ThemedButtonVariant.TEXT,
+                colors = ButtonDefaults.textButtonColors(
+                    containerColor = contentCs.secondaryContainer,
+                    contentColor = contentCs.onSecondaryContainer,
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("chat_message_action_focus_camera"),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.World.FocusCamera,
+                        contentDescription = null,
+                        tint = contentCs.onSecondaryContainer,
+                    )
+                    Text(
+                        text = stringResource(FeatureSocialR.string.social_chat_focus_camera),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = contentCs.onSecondaryContainer,
                     )
                 }
             }
@@ -179,6 +217,47 @@ fun ChatMessageActionSheet(
                     style = MaterialTheme.typography.bodyLarge,
                     color = contentCs.onSurface,
                 )
+            }
+        }
+        if (onToggleBookmark != null) {
+            ThemedButton(
+                onClick = {
+                    onToggleBookmark(target)
+                    onDismiss()
+                },
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("chat_message_action_bookmark"),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Icon(
+                        imageVector = if (target.isBookmarked) {
+                            LinkpointIcons.World.Bookmark
+                        } else {
+                            LinkpointIcons.World.BookmarkAdd
+                        },
+                        contentDescription = null,
+                        tint = if (target.isBookmarked) contentCs.primary else contentCs.onSurfaceVariant,
+                    )
+                    Text(
+                        text = stringResource(
+                            if (target.isBookmarked) {
+                                FeatureSocialR.string.social_chat_remove_bookmark
+                            } else {
+                                FeatureSocialR.string.social_chat_save_bookmark
+                            },
+                        ),
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = contentCs.onSurface,
+                    )
+                }
             }
         }
         detectedLinks.forEachIndexed { idx, link ->
@@ -290,6 +369,33 @@ fun ChatMessageActionSheet(
                     Icon(LinkpointIcons.System.Locale, contentDescription = null, tint = contentCs.primary)
                     Text(
                         text = actionLabel,
+                        style = MaterialTheme.typography.bodyLarge,
+                        color = contentCs.onSurface,
+                    )
+                }
+            }
+        }
+        if (onClipToEvidenceLocker != null) {
+            ThemedButton(
+                onClick = {
+                    onClipToEvidenceLocker(target)
+                    onDismiss()
+                },
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("chat_message_action_clip_evidence"),
+                contentPadding = LocalLinkpointDensity.current.textButtonContentPadding,
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                ) {
+                    Icon(LinkpointIcons.Status.ReportAbuse, contentDescription = null, tint = contentCs.error)
+                    Text(
+                        text = stringResource(FeatureSocialR.string.social_chat_clip_evidence),
                         style = MaterialTheme.typography.bodyLarge,
                         color = contentCs.onSurface,
                     )

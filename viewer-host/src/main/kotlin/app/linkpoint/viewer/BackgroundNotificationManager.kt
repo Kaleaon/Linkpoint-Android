@@ -164,6 +164,16 @@ data class UnreadConversationSnapshot(
     val catchUpSummary: app.linkpoint.core.chat.NotificationCatchUpSummary? = null,
     val burstMessageCount: Int = messages.size,
     val allowReply: Boolean = true,
+    val accountScope: String? = null,
+)
+
+/** Specification for an account-scoped Android `NotificationChannelGroup` and its high-signal channels. */
+data class AccountNotificationGroupSpec(
+    val accountScope: String,
+    val displayName: String,
+    val toneUri: String? = null,
+    val useDistinctGroup: Boolean = true,
+    val channelRevisions: Map<BackgroundNotificationChannel, Int> = emptyMap(),
 )
 
 /** Immutable snapshot of the grouped summary card across all active background conversations. */
@@ -214,6 +224,16 @@ interface BackgroundNotificationPoster {
         newRevision: Int,
         toneUri: String?,
     ) = Unit
+    fun syncAccountNotificationGroups(specs: List<AccountNotificationGroupSpec>) = Unit
+    fun rotateAccountChannel(
+        accountScope: String,
+        channel: BackgroundNotificationChannel,
+        previousRevision: Int,
+        newRevision: Int,
+        toneUri: String?,
+        displayName: String,
+    ) = Unit
+    fun retireAccountChannels(accountScope: String) = Unit
     fun currentChannelSoundMatches(
         channel: BackgroundNotificationChannel,
         revision: Int,
@@ -304,6 +324,8 @@ class BackgroundNotificationManager constructor(
     internal val isGroupUntilRelogSnoozed: (UUID) -> Boolean = { false },
     internal val localTimeProvider: (Long) -> LocalWallClockTime = { LocalWallClockTime.fromEpochMs(it) },
     internal val selfNameProvider: () -> String? = { session.selfName },
+    internal val activeAccountScopeProvider: () -> String? = { null },
+    internal val companionNotificationScopeResolver: (String) -> String = { it },
 ) {
     constructor(
         context: Context,
@@ -363,6 +385,8 @@ class BackgroundNotificationManager constructor(
         isGroupUntilRelogSnoozed: (UUID) -> Boolean = { false },
         localTimeProvider: (Long) -> LocalWallClockTime = { LocalWallClockTime.fromEpochMs(it) },
         selfNameProvider: () -> String? = { session.selfName },
+        activeAccountScopeProvider: () -> String? = { null },
+        companionNotificationScopeResolver: (String) -> String = { it },
     ) : this(
         session = session,
         scope = scope,
@@ -406,6 +430,8 @@ class BackgroundNotificationManager constructor(
         isGroupUntilRelogSnoozed = isGroupUntilRelogSnoozed,
         localTimeProvider = localTimeProvider,
         selfNameProvider = selfNameProvider,
+        activeAccountScopeProvider = activeAccountScopeProvider,
+        companionNotificationScopeResolver = companionNotificationScopeResolver,
     )
 
     private data class TrackedQueuedDirectReply(
@@ -414,6 +440,35 @@ class BackgroundNotificationManager constructor(
         val senderName: String,
         val enqueuedAtMs: Long,
     )
+
+    internal data class PendingGroupDigestKey(
+        val accountScope: String?,
+        val groupId: UUID,
+    ) {
+        val isCompanion: Boolean
+            get() = accountScope != null
+
+        fun conversationKey(): String = if (accountScope != null) {
+            companionGroupNoticeKey(accountScope, groupId)
+        } else {
+            groupChatKey(groupId)
+        }
+
+        companion object {
+            fun primary(groupId: UUID): PendingGroupDigestKey = PendingGroupDigestKey(
+                accountScope = null,
+                groupId = groupId,
+            )
+
+            fun companion(
+                accountScope: String,
+                groupId: UUID,
+            ): PendingGroupDigestKey = PendingGroupDigestKey(
+                accountScope = accountScope,
+                groupId = groupId,
+            )
+        }
+    }
 
     internal data class PendingGroupDigestEntry(
         val groupId: UUID,
@@ -425,7 +480,11 @@ class BackgroundNotificationManager constructor(
         val entryKey: String? = null,
         val allowReply: Boolean = true,
         val isOpenInBubble: Boolean = false,
-    )
+        val accountScope: String? = null,
+    ) {
+        val digestKey: PendingGroupDigestKey
+            get() = PendingGroupDigestKey(accountScope = accountScope, groupId = groupId)
+    }
 
     internal data class PendingGroupDigestBucket(
         val firstQueuedAtMs: Long,
@@ -433,8 +492,8 @@ class BackgroundNotificationManager constructor(
     )
 
     internal val pendingGroupDigestsLock = Any()
-    internal val pendingGroupDigests = LinkedHashMap<UUID, PendingGroupDigestBucket>()
-    internal val pendingGroupDigestFlushJobs = HashMap<UUID, Job>()
+    internal val pendingGroupDigests = LinkedHashMap<PendingGroupDigestKey, PendingGroupDigestBucket>()
+    internal val pendingGroupDigestFlushJobs = HashMap<PendingGroupDigestKey, Job>()
 
     internal val seenWorldAlertKeys = LinkedHashSet<String>()
     internal val lastAlertTimeByConversation = HashMap<String, Long>()
@@ -495,6 +554,35 @@ class BackgroundNotificationManager constructor(
             newRevision = newRevision,
             toneUri = toneUri,
         )
+    }
+
+    /** Synchronizes per-account Android `NotificationChannelGroup`s and scoped high-signal channels. */
+    fun syncAccountNotificationGroups(specs: List<AccountNotificationGroupSpec>) {
+        poster.syncAccountNotificationGroups(specs)
+    }
+
+    /** Rotates a single account-scoped high-signal channel to [newRevision] with [toneUri]. */
+    fun rotateAccountChannelTone(
+        accountScope: String,
+        channel: BackgroundNotificationChannel,
+        previousRevision: Int,
+        newRevision: Int,
+        toneUri: String?,
+        displayName: String,
+    ) {
+        poster.rotateAccountChannel(
+            accountScope = accountScope,
+            channel = channel,
+            previousRevision = previousRevision,
+            newRevision = newRevision,
+            toneUri = toneUri,
+            displayName = displayName,
+        )
+    }
+
+    /** Retires the Android `NotificationChannelGroup` and scoped channels for a removed account. */
+    fun retireAccountNotificationGroup(accountScope: String) {
+        poster.retireAccountChannels(accountScope)
     }
 
     /**
@@ -609,7 +697,7 @@ class BackgroundNotificationManager constructor(
      */
     fun cancelPrimaryBackgroundNotifications(clearPendingReplies: Boolean = true) {
         foregroundCleanup.cancel()
-        clearAllPendingGroupDigests()
+        clearPrimaryPendingGroupDigests()
         val idsToCancel = store.clearConversationsExcludingPrefix(COMPANION_KEY_PREFIX)
             .filter {
                 it != NotificationIdAllocator.FOREGROUND_SERVICE_NOTIFICATION_ID &&
@@ -665,14 +753,44 @@ class BackgroundNotificationManager constructor(
     }
 
     fun clearGroupChat(groupId: UUID) {
-        clearPendingGroupDigest(groupId)
+        clearPendingGroupDigest(PendingGroupDigestKey.primary(groupId))
         clearConversation(groupChatKey(groupId))
     }
 
     internal fun clearPendingGroupDigest(groupId: UUID) {
+        clearPendingGroupDigest(PendingGroupDigestKey.primary(groupId))
+    }
+
+    internal fun clearPendingGroupDigest(key: PendingGroupDigestKey) {
         synchronized(pendingGroupDigestsLock) {
-            val _ = pendingGroupDigests.remove(groupId)
-            pendingGroupDigestFlushJobs.remove(groupId)?.cancel()
+            val _ = pendingGroupDigests.remove(key)
+            pendingGroupDigestFlushJobs.remove(key)?.cancel()
+        }
+    }
+
+    internal fun clearPrimaryPendingGroupDigests() {
+        synchronized(pendingGroupDigestsLock) {
+            val primaryKeys = pendingGroupDigests.keys.filter { !it.isCompanion }
+            for (key in primaryKeys) {
+                val _ = pendingGroupDigests.remove(key)
+            }
+            val primaryJobKeys = pendingGroupDigestFlushJobs.keys.filter { !it.isCompanion }
+            for (key in primaryJobKeys) {
+                pendingGroupDigestFlushJobs.remove(key)?.cancel()
+            }
+        }
+    }
+
+    internal fun clearPendingCompanionGroupDigests(accountScope: String) {
+        synchronized(pendingGroupDigestsLock) {
+            val companionKeys = pendingGroupDigests.keys.filter { it.accountScope == accountScope }
+            for (key in companionKeys) {
+                val _ = pendingGroupDigests.remove(key)
+            }
+            val companionJobKeys = pendingGroupDigestFlushJobs.keys.filter { it.accountScope == accountScope }
+            for (key in companionJobKeys) {
+                pendingGroupDigestFlushJobs.remove(key)?.cancel()
+            }
         }
     }
 
@@ -691,8 +809,9 @@ class BackgroundNotificationManager constructor(
         rule: GroupNotificationRule,
         nowMs: Long,
     ) {
+        val key = entry.digestKey
         val firstQueuedAtMs = synchronized(pendingGroupDigestsLock) {
-            val bucket = pendingGroupDigests.getOrPut(entry.groupId) {
+            val bucket = pendingGroupDigests.getOrPut(key) {
                 PendingGroupDigestBucket(firstQueuedAtMs = nowMs)
             }
             val _ = bucket.entries.add(entry)
@@ -705,19 +824,19 @@ class BackgroundNotificationManager constructor(
             localTime = localTimeProvider(nowMs),
         )
         if (delayMs <= 0L) {
-            flushPendingGroupDigest(entry.groupId, nowMs)
+            flushPendingGroupDigest(key, nowMs)
         } else {
-            scheduleGroupDigestFlush(entry.groupId, delayMs)
+            scheduleGroupDigestFlush(key, delayMs)
         }
     }
 
-    private fun scheduleGroupDigestFlush(groupId: UUID, delayMs: Long) {
+    private fun scheduleGroupDigestFlush(key: PendingGroupDigestKey, delayMs: Long) {
         synchronized(pendingGroupDigestsLock) {
-            val existing = pendingGroupDigestFlushJobs[groupId]
+            val existing = pendingGroupDigestFlushJobs[key]
             if (existing != null && existing.isActive) return
-            pendingGroupDigestFlushJobs[groupId] = scope.launch {
+            pendingGroupDigestFlushJobs[key] = scope.launch {
                 delay(delayMs)
-                flushPendingGroupDigest(groupId, clock())
+                flushPendingGroupDigest(key, clock())
             }
         }
     }
@@ -744,14 +863,14 @@ class BackgroundNotificationManager constructor(
     }
 
     private fun flushOverdueOpenBubbleGroupDigests(nowMs: Long) {
-        val groupIds = synchronized(pendingGroupDigestsLock) {
+        val keys = synchronized(pendingGroupDigestsLock) {
             if (pendingGroupDigests.isEmpty()) return
             pendingGroupDigests.keys.toList()
         }
-        for (groupId in groupIds) {
-            if (isConversationOpenInBubble(groupChatKey(groupId))) {
+        for (key in keys) {
+            if (isConversationOpenInBubble(key.conversationKey())) {
                 val _ = flushPendingGroupDigestInternal(
-                    groupId = groupId,
+                    key = key,
                     nowMs = nowMs,
                     allowForegroundOpenBubble = true,
                     rescheduleIfNotDue = false,
@@ -761,13 +880,13 @@ class BackgroundNotificationManager constructor(
     }
 
     private fun flushPendingGroupDigestsInternal(nowMs: Long): Boolean {
-        val groupIds = synchronized(pendingGroupDigestsLock) {
+        val keys = synchronized(pendingGroupDigestsLock) {
             if (pendingGroupDigests.isEmpty()) return false
             pendingGroupDigests.keys.toList()
         }
         var anyDrained = false
-        for (groupId in groupIds) {
-            if (flushPendingGroupDigestInternal(groupId, nowMs)) {
+        for (key in keys) {
+            if (flushPendingGroupDigestInternal(key, nowMs)) {
                 anyDrained = true
             }
         }
@@ -775,45 +894,73 @@ class BackgroundNotificationManager constructor(
     }
 
     internal fun flushPendingGroupDigest(groupId: UUID, nowMs: Long = clock()) {
-        val _ = flushPendingGroupDigestInternal(groupId, nowMs)
+        val _ = flushPendingGroupDigestInternal(PendingGroupDigestKey.primary(groupId), nowMs)
+    }
+
+    internal fun flushPendingGroupDigest(key: PendingGroupDigestKey, nowMs: Long = clock()) {
+        val _ = flushPendingGroupDigestInternal(key, nowMs)
     }
 
     private fun flushPendingGroupDigestInternal(
-        groupId: UUID,
+        key: PendingGroupDigestKey,
         nowMs: Long,
         allowForegroundOpenBubble: Boolean = false,
         rescheduleIfNotDue: Boolean = true,
     ): Boolean {
-        when (sessionStateFlow.value) {
-            ConnectionState.DISCONNECTED,
-            ConnectionState.LOGGING_OUT,
-            -> {
-                clearPendingGroupDigest(groupId)
-                return false
+        val accountScope = key.accountScope
+        val groupId = key.groupId
+        if (accountScope == null) {
+            when (sessionStateFlow.value) {
+                ConnectionState.DISCONNECTED,
+                ConnectionState.LOGGING_OUT,
+                -> {
+                    clearPendingGroupDigest(key)
+                    return false
+                }
+
+                ConnectionState.CONNECTING,
+                ConnectionState.RECONNECTING,
+                -> return false
+
+                ConnectionState.CONNECTED -> Unit
             }
-
-            ConnectionState.CONNECTING,
-            ConnectionState.RECONNECTING,
-            -> return false
-
-            ConnectionState.CONNECTED -> Unit
         }
-        val convoKey = groupChatKey(groupId)
+        val convoKey = key.conversationKey()
         val currentlyOpenInBubble = isConversationOpenInBubble(convoKey)
         val blockedByForeground = appInForeground.value && !(allowForegroundOpenBubble && currentlyOpenInBubble)
-        if (blockedByForeground || session.doNotDisturb.value || !notifyGroupChat.value) {
-            clearPendingGroupDigest(groupId)
+        val doNotDisturb = if (accountScope != null) {
+            companionFilterPolicy.isDoNotDisturb(accountScope)
+        } else {
+            session.doNotDisturb.value
+        }
+        if (blockedByForeground || doNotDisturb || !notifyGroupChat.value) {
+            clearPendingGroupDigest(key)
             return false
         }
-        val rule = groupNotificationRuleProvider(groupId)
-        if (isGroupMuted(groupId) || isGroupUntilRelogSnoozed(groupId) || rule.isSnoozedAt(nowMs) ||
-            rule.deliveryMode == GroupNotificationDeliveryMode.MUTED
-        ) {
-            clearPendingGroupDigest(groupId)
+        val rule = if (accountScope != null) {
+            companionFilterPolicy.groupNotificationRule(accountScope, groupId, nowMs)
+        } else {
+            groupNotificationRuleProvider(groupId)
+        }
+        val isMutedOrSnoozed = if (accountScope != null) {
+            companionFilterPolicy.isGroupMuted(accountScope, groupId, nowMs) ||
+                groupId in companionFilterPolicy.mutedIds(accountScope) ||
+                companionFilterPolicy.isGroupUntilRelogSnoozed(accountScope, groupId) ||
+                rule.isSnoozedAt(nowMs) ||
+                rule.deliveryMode == GroupNotificationDeliveryMode.MUTED
+        } else {
+            isGroupMuted(groupId) ||
+                groupId in mutedIdsProvider() ||
+                isGroupUntilRelogSnoozed(groupId) ||
+                rule.isSnoozedAt(nowMs) ||
+                rule.deliveryMode == GroupNotificationDeliveryMode.MUTED
+        }
+        if (isMutedOrSnoozed) {
+            clearPendingGroupDigest(key)
             return false
         }
         val drained: List<PendingGroupDigestEntry> = synchronized(pendingGroupDigestsLock) {
-            val bucket = pendingGroupDigests[groupId] ?: return false
+            val bucket = pendingGroupDigests[key] ?: return false
             val remainingDelay = GroupNotificationPolicyEvaluator.computeNextDigestFlushDelayMs(
                 rule = rule,
                 firstQueuedAtMs = bucket.firstQueuedAtMs,
@@ -822,16 +969,16 @@ class BackgroundNotificationManager constructor(
             )
             if (remainingDelay > 0L) {
                 if (rescheduleIfNotDue) {
-                    pendingGroupDigestFlushJobs.remove(groupId)?.cancel()
-                    pendingGroupDigestFlushJobs[groupId] = scope.launch {
+                    pendingGroupDigestFlushJobs.remove(key)?.cancel()
+                    pendingGroupDigestFlushJobs[key] = scope.launch {
                         delay(remainingDelay)
-                        flushPendingGroupDigest(groupId, clock())
+                        flushPendingGroupDigest(key, clock())
                     }
                 }
                 return false
             }
-            val _ = pendingGroupDigests.remove(groupId)
-            pendingGroupDigestFlushJobs.remove(groupId)?.cancel()
+            val _ = pendingGroupDigests.remove(key)
+            pendingGroupDigestFlushJobs.remove(key)?.cancel()
             bucket.entries.toList()
         }
         if (drained.isEmpty()) return false
@@ -859,7 +1006,8 @@ class BackgroundNotificationManager constructor(
         val lastItem = drained.last()
         val postSnapshot = finalSnapshot.copy(
             suppressBubbleNotification = anyOpenInBubble || finalSnapshot.suppressBubbleNotification,
-            allowReply = lastItem.allowReply,
+            allowReply = if (accountScope != null) false else lastItem.allowReply,
+            accountScope = accountScope?.let(companionNotificationScopeResolver),
         )
         postIncomingConversation(
             snapshot = postSnapshot,

@@ -19,6 +19,7 @@ import kotlin.math.roundToInt
 class FramePacingTelemetry(
     windowSize: Int = DEFAULT_WINDOW_SIZE,
     gpuDurationSource: String = FramePerformanceTelemetry.GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP,
+    drawTelemetryScope: String? = null,
 ) {
     /** Immutable snapshot of optional Compose/Activity HWUI window frame telemetry. */
     data class UiFrameSnapshot(
@@ -57,6 +58,11 @@ class FramePacingTelemetry(
         val swapPhaseMs: Float = 0f,
         val drawCalls: Int = 0,
         val triangleCount: Int = 0,
+        val mainPassDrawCalls: Int = drawCalls,
+        val mainPassTriangleCount: Int = triangleCount,
+        val offscreenDrawCalls: Int = 0,
+        val offscreenTriangleCount: Int = 0,
+        val drawTelemetryScope: String? = null,
         val textureMemoryBytes: Long = 0L,
         val geometryMemoryBytes: Long = 0L,
         val shadowBufferMemoryBytes: Long = 0L,
@@ -80,6 +86,7 @@ class FramePacingTelemetry(
     private val capacity: Int = windowSize.coerceIn(MIN_WINDOW_SIZE, MAX_WINDOW_SIZE)
     private var gpuDurationSourceLabel: String =
         gpuDurationSource.ifBlank { FramePerformanceTelemetry.GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP }
+    private var drawTelemetryScopeLabel: String? = drawTelemetryScope?.takeIf { it.isNotBlank() }
     private val lock = Any()
 
     // Separate Compose/Activity HWUI ring buffer populated by Android Window.OnFrameMetricsAvailableListener.
@@ -125,6 +132,10 @@ class FramePacingTelemetry(
     // Latest draw load (zero-allocation primitive fields).
     private var latestDrawCalls: Int = 0
     private var latestTriangleCount: Int = 0
+    private var latestMainPassDrawCalls: Int = 0
+    private var latestMainPassTriangleCount: Int = 0
+    private var latestOffscreenDrawCalls: Int = 0
+    private var latestOffscreenTriangleCount: Int = 0
 
     // Latest unified GPU memory accounting (bytes).
     private var latestTextureBytes: Long = 0L
@@ -145,6 +156,14 @@ class FramePacingTelemetry(
         val resolved = source.ifBlank { FramePerformanceTelemetry.GPU_SOURCE_SURFACE_VIEW_RENDER_LOOP }
         synchronized(lock) {
             gpuDurationSourceLabel = resolved
+        }
+    }
+
+    /** Updates the draw-load measurement scope label reported in snapshots and diagnostics exports. */
+    fun setDrawTelemetryScope(scope: String?) {
+        val resolved = scope?.takeIf { it.isNotBlank() }
+        synchronized(lock) {
+            drawTelemetryScopeLabel = resolved
         }
     }
 
@@ -229,6 +248,8 @@ class FramePacingTelemetry(
         gpuWaitNanos: Long = UNMEASURED_DURATION_NS,
         gpuSamplesNanos: LongArray? = null,
         gpuSampleCount: Int = 0,
+        offscreenDrawCalls: Int = 0,
+        offscreenTriangleCount: Int = 0,
     ) {
         val safeDuration = frameDurationNanos.coerceAtLeast(0L)
         val safeCpu = cpuWorkNanos.coerceAtLeast(0L)
@@ -267,8 +288,16 @@ class FramePacingTelemetry(
             if (phaseCount < capacity) {
                 phaseCount++
             }
-            latestDrawCalls = drawCalls.coerceAtLeast(0)
-            latestTriangleCount = triangleCount.coerceAtLeast(0)
+            val safeMainDrawCalls = drawCalls.coerceAtLeast(0)
+            val safeMainTriangles = triangleCount.coerceAtLeast(0)
+            val safeOffscreenDrawCalls = offscreenDrawCalls.coerceAtLeast(0)
+            val safeOffscreenTriangles = offscreenTriangleCount.coerceAtLeast(0)
+            latestMainPassDrawCalls = safeMainDrawCalls
+            latestMainPassTriangleCount = safeMainTriangles
+            latestOffscreenDrawCalls = safeOffscreenDrawCalls
+            latestOffscreenTriangleCount = safeOffscreenTriangles
+            latestDrawCalls = safeMainDrawCalls + safeOffscreenDrawCalls
+            latestTriangleCount = safeMainTriangles + safeOffscreenTriangles
             latestTextureBytes = textureBytes.coerceAtLeast(0L)
             latestGeometryBytes = geometryBytes.coerceAtLeast(0L)
             latestShadowBufferBytes = shadowBufferBytes.coerceAtLeast(0L)
@@ -371,6 +400,10 @@ class FramePacingTelemetry(
             phaseCount = 0
             latestDrawCalls = 0
             latestTriangleCount = 0
+            latestMainPassDrawCalls = 0
+            latestMainPassTriangleCount = 0
+            latestOffscreenDrawCalls = 0
+            latestOffscreenTriangleCount = 0
         }
     }
 
@@ -533,6 +566,11 @@ class FramePacingTelemetry(
             swapPhaseMs = meanMs(swapPhaseNs, phaseCount),
             drawCalls = latestDrawCalls,
             triangleCount = latestTriangleCount,
+            mainPassDrawCalls = latestMainPassDrawCalls,
+            mainPassTriangleCount = latestMainPassTriangleCount,
+            offscreenDrawCalls = latestOffscreenDrawCalls,
+            offscreenTriangleCount = latestOffscreenTriangleCount,
+            drawTelemetryScope = drawTelemetryScopeLabel,
             textureMemoryBytes = latestTextureBytes,
             geometryMemoryBytes = latestGeometryBytes,
             shadowBufferMemoryBytes = latestShadowBufferBytes,
@@ -583,6 +621,11 @@ class FramePacingTelemetry(
         drawCalls = snapshot.drawCalls,
         triangleCount = snapshot.triangleCount,
         kTris = snapshot.kTris,
+        mainPassDrawCalls = snapshot.mainPassDrawCalls,
+        mainPassTriangleCount = snapshot.mainPassTriangleCount,
+        offscreenDrawCalls = snapshot.offscreenDrawCalls,
+        offscreenTriangleCount = snapshot.offscreenTriangleCount,
+        drawTelemetryScope = snapshot.drawTelemetryScope,
         textureMemoryMb = snapshot.textureMemoryMb,
         geometryMemoryMb = snapshot.geometryMemoryMb,
         shadowBufferMemoryMb = snapshot.shadowBufferMemoryMb,

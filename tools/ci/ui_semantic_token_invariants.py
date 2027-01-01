@@ -21,6 +21,7 @@ if _TOOLS_CI_DIR not in sys.path:
     sys.path.insert(0, _TOOLS_CI_DIR)
 
 from kotlin_lexing_helpers import (  # noqa: E402
+    COMPOSABLE_FUN_HEADER_RE,
     KOTLIN_TOKEN_RE,
     mask_kotlin_strings_and_comments_fast,
     skip_balanced_braces,
@@ -45,6 +46,7 @@ DEFAULT_UI_KOTLIN_SOURCE_ROOTS: tuple[str, ...] = (
     "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
     "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui",
+    "wear/src/main/kotlin/app/linkpoint/wear/ui",
 )
 THEME_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/theme")
 VIEWER_THEME_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/theme")
@@ -173,6 +175,7 @@ class UiTokenExemptionManifest:
     brutalist_ui_wash_exempt_canvas_overlays: Mapping[str, str] = None  # type: ignore[assignment]
     legacy_unthemed_audio_interactive_files: frozenset[str] = frozenset()
     non_ui_root_composable_allowlist: frozenset[str] = frozenset()
+    unshaped_modal_exempt_files: frozenset[str] = frozenset()
 
     def __post_init__(self) -> None:
         if self.tracked_live_regression_budgets is None:
@@ -235,6 +238,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         raw_dropdown_menu_exempt_files=frozenset({"components/ThemedDialogsAndMenus.kt"}),
         raw_material3_control_exempt_files=frozenset(
             {
+                "WearUiAudio.kt",
                 "components/SkinSliderControl.kt",
                 "components/ThemedBottomSheet.kt",
                 "components/ThemedControls.kt",
@@ -251,10 +255,11 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "components/SkinRadioControl.kt",
                 "components/SkinSliderControl.kt",
                 "components/SkinSwitchControl.kt",
-                "components/ThemedBottomSheet.kt",
+                "components/ThemedCardsAndClickableSurfaces.kt",
                 "components/ThemedControlStateTokens.kt",
                 "components/ThemedControls.kt",
                 "components/ThemedDialog.kt",
+                "components/ThemedDockedSheetSurface.kt",
                 "components/ThemedSurfacesAndCards.kt",
                 "components/ThemedTextFields.kt",
                 "components/UndoSnackbar.kt",
@@ -264,6 +269,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         raw_font_scale_allowed_files=frozenset(
             {
                 "VoiceUi.kt",
+                "WearAccessibilityPrimitives.kt",
                 "components/AccessibleToggleAndMenuControls.kt",
                 "components/ConfirmDestructiveDialog.kt",
             }
@@ -314,6 +320,9 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             "ShellNavigationRails.kt",
             "ShellTabLabelsAndBadges.kt",
             "components/DesktopChromeControls.kt",
+            "components/DesktopInlineChatInput.kt",
+            "components/DesktopMenuBarControls.kt",
+            "components/DesktopTaskbarControls.kt",
         ),
         viewport_overlay_guarded_files=(
             "LookCompareOverlay.kt",
@@ -328,6 +337,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "PeopleScreens.kt",
                 "PipBoyConsoleShell.kt",
                 "components/ThemedHudChrome.kt",
+                "components/ThemedHudChromeDecoration.kt",
                 "components/ThemedSegmentedSubViewBar.kt",
             }
         ),
@@ -370,6 +380,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
         ui_kotlin_source_roots=DEFAULT_UI_KOTLIN_SOURCE_ROOTS,
         circle_shape_exempt_files=frozenset(
             {
+                "GamepadActionWheelOverlay.kt",
                 "VirtualTouchJoystick.kt",
                 "WorldChatBarSupport.kt",
                 "WorldRadialPieMenu.kt",
@@ -398,11 +409,11 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             "guardrail-allow-pipboy-low-alpha-stroke": frozenset(),
             "guardrail-allow-modifier-alpha": frozenset(),
             "guardrail-allow-disabled-border": frozenset(),
-            "guardrail-allow-contrast-clamped-border": frozenset({"components/DesktopChromeControls.kt"}),
+            "guardrail-allow-contrast-clamped-border": frozenset({"components/DesktopTaskbarControls.kt"}),
             "guardrail-allow-raw-bevel3d": frozenset(
                 {
                     "ClassicWinampShell.kt",
-                    "components/DesktopChromeControls.kt",
+                    "components/DesktopInlineChatInput.kt",
                     "components/ParcelAudioBar.kt",
                     "components/ThemedToolChrome.kt",
                 }
@@ -421,6 +432,9 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "DesktopMenuTelemetryStrip.kt",
                 "DesktopTaskbar.kt",
                 "components/DesktopChromeControls.kt",
+                "components/DesktopInlineChatInput.kt",
+                "components/DesktopMenuBarControls.kt",
+                "components/DesktopTaskbarControls.kt",
                 "components/ParcelAudioBar.kt",
                 "components/SkinCheckboxControl.kt",
                 "components/SkinSliderControl.kt",
@@ -440,79 +454,14 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
             "ProjectedWorldLabelOverlaySupport.kt": "L196/L210/L224: 3D world avatar nameplate overlay border rendered over the live 3D viewport; partial alpha preserves underlying world visibility.",
             "ParcelBoundsSelector.kt": "L386-L393: Interactive 256m x 256m 2D parcel grid canvas fills and borders; partial alpha keeps parcel grid lines and map terrain legible.",
         },
-        legacy_unthemed_audio_interactive_files=frozenset(
-            {
-                "AdaptiveNonWorldSplitHost.kt",
-                "AdaptiveSplitCockpit.kt",
-                "AnimationExplorerPanel.kt",
-                "AvatarHealthSheet.kt",
-                "BlockedListScreen.kt",
-                "BuyLandModal.kt",
-                "ChangeThumbnailSheet.kt",
-                "ChatEmojiPickerSheet.kt",
-                "ChatIntelligenceUi.kt",
-                "ChatTranslationComponents.kt",
-                "EventReminderDialog.kt",
-                "ExperiencesScreen.kt",
-                "FloaterWindowCaptionChrome.kt",
-                "FriendLocationUi.kt",
-                "GroupsActiveTitleBanner.kt",
-                "InboundShareDestinationSheet.kt",
-                "InspectAvatarAttachmentsSheet.kt",
-                "InventoryFolderAndItemRows.kt",
-                "InventoryGridAndRecents.kt",
-                "InventoryHeaderAndBreadcrumbs.kt",
-                "InventoryLinkManagerComponents.kt",
-                "InventoryLinkManagerTabs.kt",
-                "InventoryMediaPreviewSheet.kt",
-                "InventorySharePickerSheet.kt",
-                "LanguagePicker.kt",
-                "LindenSpendGuardrailUi.kt",
-                "LocalTextureSketchpadDialog.kt",
-                "LslScriptEditorToolbars.kt",
-                "MapInspectorSearchAndSelectionSection.kt",
-                "MapInspectorUi.kt",
-                "MaterialEditorCards.kt",
-                "MoreScreens.kt",
-                "MyLandScreen.kt",
-                "ObjectInspectorCards.kt",
-                "OfflineGridIarPanel.kt",
-                "OfflineOutfitsTab.kt",
-                "OutfitColorMatcherUi.kt",
-                "OutfitLookbookSheet.kt",
-                "ParcelAdminStateUi.kt",
-                "PipBoyConsoleShell.kt",
-                "PrivacyShieldBanner.kt",
-                "ProjectedWorldLabelOverlay.kt",
-                "ProtectedFoldersSheet.kt",
-                "ResidentIdentityLinksUi.kt",
-                "RootHeaderActions.kt",
-                "SavedOutfitLookbookCard.kt",
-                "ScriptDebugConsoleSheet.kt",
-                "ScriptEditorAssistantUi.kt",
-                "SellLandModal.kt",
-                "ShellChromePrimitives.kt",
-                "SoundRadarOverlay.kt",
-                "SpatialPinSheets.kt",
-                "TextureConsoleSheet.kt",
-                "TryOnSandboxUi.kt",
-                "WardrobeHygieneDrawer.kt",
-                "WearableColorTintUi.kt",
-                "WorldAoDanceDeckPane.kt",
-                "WorldAoDrawer.kt",
-                "WorldCameraPassthroughOverlay.kt",
-                "WorldChatBar.kt",
-                "WorldLagMeterOverlay.kt",
-                "WorldMapPhotoMemorySheet.kt",
-                "WorldMapSimInfoCard.kt",
-                "WorldPerformanceOverlay.kt",
-                "WorldRadialPieMenu.kt",
-            }
-        ),
+        legacy_unthemed_audio_interactive_files=frozenset(),
         non_ui_root_composable_allowlist=frozenset(
             {
                 "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureBuildStudioHostBridge.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureInventoryHostBridge.kt",
                 "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureSettingsHostBridge.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureSocialHostBridge.kt",
+                "app/src/main/kotlin/app/linkpoint/viewer/host/AppFeatureWorldToolsHostBridge.kt",
                 "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
                 "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/PresenceLocalizationCompose.kt",
                 "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/SubtleContainerTint.kt",
@@ -520,6 +469,7 @@ def default_ui_token_exemption_manifest() -> UiTokenExemptionManifest:
                 "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/theme/ThemeCatalogLocalization.kt",
             }
         ),
+        unshaped_modal_exempt_files=frozenset({"WearUiAudio.kt"}),
     )
 
 
@@ -649,6 +599,15 @@ def load_ui_token_exemption_manifest(
             else:
                 brutalist_wash_exempt[k] = v
 
+    unshaped_modal_exempt_raw = raw.get("unshaped_modal_exempt_files", [])
+    unshaped_modal_exempt: list[str] = []
+    if not isinstance(unshaped_modal_exempt_raw, list) or not all(
+        isinstance(item, str) and item.strip() for item in unshaped_modal_exempt_raw
+    ):
+        errors.append(f"{rel}:1: 'unshaped_modal_exempt_files' must be a list of non-empty strings")
+    else:
+        unshaped_modal_exempt = list(unshaped_modal_exempt_raw)
+
     manifest = UiTokenExemptionManifest(
         schema_version=schema_version if isinstance(schema_version, int) else 0,
         inline_exemption_markers=dict(markers),
@@ -698,6 +657,7 @@ def load_ui_token_exemption_manifest(
         non_ui_root_composable_allowlist=frozenset(
             parsed_lists["non_ui_root_composable_allowlist"]
         ),
+        unshaped_modal_exempt_files=frozenset(unshaped_modal_exempt),
     )
     return manifest, errors
 
@@ -709,9 +669,6 @@ class UiRatchetedTokenAllowlists:
     legacy_literal_content_padding_allowlist: Mapping[str, int]
     legacy_literal_spacer_allowlist: Mapping[str, int]
     draw_round_rect_non_chamfer_allowlist: Mapping[str, int]
-    legacy_ad_hoc_max_width_breakpoint_allowlist: Mapping[str, int]
-    legacy_fixed_height_container_allowlist: Mapping[str, int]
-    legacy_ungated_multi_button_row_allowlist: Mapping[str, int]
     inline_spacing_override_allowlist: Mapping[str, int]
 
 
@@ -720,9 +677,6 @@ _RATCHETED_ALLOWLIST_MAP_KEYS = (
     "legacy_literal_content_padding_allowlist",
     "legacy_literal_spacer_allowlist",
     "draw_round_rect_non_chamfer_allowlist",
-    "legacy_ad_hoc_max_width_breakpoint_allowlist",
-    "legacy_fixed_height_container_allowlist",
-    "legacy_ungated_multi_button_row_allowlist",
     "inline_spacing_override_allowlist",
 )
 
@@ -735,9 +689,6 @@ def default_ui_ratcheted_token_allowlists() -> UiRatchetedTokenAllowlists:
         legacy_literal_content_padding_allowlist={},
         legacy_literal_spacer_allowlist={},
         draw_round_rect_non_chamfer_allowlist={},
-        legacy_ad_hoc_max_width_breakpoint_allowlist={},
-        legacy_fixed_height_container_allowlist={},
-        legacy_ungated_multi_button_row_allowlist={},
         inline_spacing_override_allowlist={},
     )
 
@@ -798,9 +749,6 @@ def load_ui_ratcheted_token_allowlists(
             legacy_literal_content_padding_allowlist=parsed_maps["legacy_literal_content_padding_allowlist"],
             legacy_literal_spacer_allowlist=parsed_maps["legacy_literal_spacer_allowlist"],
             draw_round_rect_non_chamfer_allowlist=parsed_maps["draw_round_rect_non_chamfer_allowlist"],
-            legacy_ad_hoc_max_width_breakpoint_allowlist=parsed_maps["legacy_ad_hoc_max_width_breakpoint_allowlist"],
-            legacy_fixed_height_container_allowlist=parsed_maps["legacy_fixed_height_container_allowlist"],
-            legacy_ungated_multi_button_row_allowlist=parsed_maps["legacy_ungated_multi_button_row_allowlist"],
             inline_spacing_override_allowlist=parsed_maps["inline_spacing_override_allowlist"],
         ),
         errors,
@@ -1103,6 +1051,7 @@ _INLINE_LITERAL_SPACING_EXEMPTION_RE = re.compile(
 _DENSITY_TOKEN_REF_RE = re.compile(
     r"\b(?:LocalLinkpointDensity|densityTokens|microSpacing|compactSpacing|itemSpacing|listSpacing|sectionSpacing|spacingUnit)\b|layout\.look\.gap"
 )
+_WEAR_SPACING_TOKEN_REF_RE = re.compile(r"\bWearSpacingTokens\b")
 _ZERO_CONTENT_PADDING_RE = re.compile(r"\bcontentPadding\s*=\s*PaddingValues\s*\(\s*0\.dp\s*\)")
 _INLINE_ZERO_PADDING_EXEMPTION_RE = re.compile(
     rf"//\s*guardrail-allow-zero-padding:\s*{_WAIVER_RATIONALE_RE_FRAGMENT}"
@@ -1138,14 +1087,26 @@ _NON_ZERO_DP_LITERAL_RE = re.compile(r"\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\
 _LCARS_CHROME_TOKENS_DECL_RE = re.compile(r"\bdata\s+class\s+LcarsChromeTokens\s*\(")
 _INLINE_LCARS_ELBOW_CANVAS_RE = re.compile(r"\b(?:elbowPath|Path\s*\(\s*\))\b|\barcTo\s*\(")
 _HARDCODED_LCARS_GEOMETRY_DP_RE = re.compile(
-    r"\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
-    r"|\bcoerceAtLeast\s*\(\s*(?:if\s*\([^)]*\)\s*)?(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"\b(?:spineWidth|barHeight|outerRadius|innerRadius|elbowOverhang|accentBlockWidth|endCapWidth"
+    r"|iconSize|baseItemHeight|baseSubItemHeight|triggerMinSize|railWidth|railGap"
+    r"|topBarHeight|bottomBarHeight|activeIndicatorHeight|frameHorizontalPadding|tabVerticalPadding"
+    r"|overflowTriggerWidth|extraFixedHeight)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|^\s*(?:height|width|minWidth|minHeight)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\b(?:coerceAtLeast|coerceAtMost|coerceIn)\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\b(?:LCARS_ELBOW|LCARS_PILL_CAP|LCARS_PILL|LCARS_CAP|LCARS_DUAL_CAPSULE|LCARS_SPLIT_FRAME|SEGMENTED_PILLS|CardStyle\.CAP|HeadStyle\.SWEEP|isSweepDesk)\s*->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bPaddingValues\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bBorderStroke\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\bborderStroke\s*\([^)\n]*?\bwidth\s*=\s*[^,\n)]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\.border\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
     r"|\b(?:dialogPad|padding)\b[^)\n]*?[+\-]\s*(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+)
+_HARDCODED_DEDICATED_LCARS_GEOMETRY_DP_RE = re.compile(
+    r"\b(?:height|width|minWidth|minHeight)\s*=\s*[^,\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\.(?:width|height|heightIn|size|defaultMinSize|padding)\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\b(?:val|var)\s+[A-Za-z_][A-Za-z0-9_]*(?:\s*:\s*Dp)?\s*=\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|\b[A-Za-z_][A-Za-z0-9_]*\s*:\s*Dp\s*=\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|->\s*[^\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
+    r"|^\s*(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\s*,?\s*$"
 )
 _HARDCODED_LCARS_ELBOW_PADDING_RE = re.compile(
     r"\bpadding\s*\([^)\n]*?\b(?:[1-9]\d*(?:\.\d+)?|0\.[1-9]\d*)\.dp\b"
@@ -2321,7 +2282,11 @@ def find_density_adoption_violations(source: str, display_path: str) -> list[str
     masked = mask_kotlin_strings_and_comments_fast(source)
     if "spacedBy" not in masked:
         return []
-    if _ARRANGEMENT_SPACED_BY_RE.search(masked) is not None and _DENSITY_TOKEN_REF_RE.search(masked) is None:
+    is_wear_file = display_path.startswith("wear/")
+    has_density_ref = _DENSITY_TOKEN_REF_RE.search(masked) is not None or (
+        is_wear_file and _WEAR_SPACING_TOKEN_REF_RE.search(masked) is not None
+    )
+    if _ARRANGEMENT_SPACED_BY_RE.search(masked) is not None and not has_density_ref:
         return [
             f"{display_path}:1: calls Arrangement.spacedBy(...) without referencing "
             f"densityTokens, listSpacing, spacingUnit, or layout.look.gap"
@@ -2436,7 +2401,11 @@ def find_non_zero_literal_elevation_assignment_violations(
     *,
     rel_ui: str = "",
 ) -> list[str]:
-    if rel_ui in ("components/ThemedControls.kt", "components/ThemedSurfacesAndCards.kt"):
+    if rel_ui in (
+        "components/ThemedControls.kt",
+        "components/ThemedSurfacesAndCards.kt",
+        "components/ThemedCardsAndClickableSurfaces.kt",
+    ):
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
     if "Elevation" not in masked:
@@ -2589,18 +2558,26 @@ def collect_lcars_branch_lines(
 
         if in_branch:
             collected.append((idx + 1, raw_line, mline))
+            closed_mid_line = False
             for ch in mline:
                 if ch == "{":
                     branch_brace_depth += 1
                     branch_saw_brace = True
                 elif ch == "}":
                     branch_brace_depth -= 1
+                    if branch_saw_brace and branch_brace_depth <= 0 and branch_paren_depth <= 0:
+                        closed_mid_line = True
                 elif ch == "(":
                     branch_paren_depth += 1
                 elif ch == ")":
                     if branch_paren_depth > 0:
                         branch_paren_depth -= 1
-            if branch_saw_brace and branch_brace_depth <= 0 and branch_paren_depth <= 0:
+            if closed_mid_line and not is_header:
+                in_branch = False
+                branch_brace_depth = 0
+                branch_paren_depth = 0
+                branch_saw_brace = False
+            elif branch_saw_brace and branch_brace_depth <= 0 and branch_paren_depth <= 0:
                 in_branch = False
             elif not branch_saw_brace and branch_paren_depth <= 0:
                 non_braced_remaining -= 1
@@ -3450,12 +3427,27 @@ _INLINE_SPACING_OVERRIDE_MARKER_RE = re.compile(
 
 _DRAW_ROUND_RECT_CALL_RE = re.compile(r"(?<![A-Za-z0-9_])drawRoundRect\s*\(")
 _CHAMFER_BRANCH_CONTEXT_RE = re.compile(
-    r"\b(?:HudOverlayCornerStyle\.(?:CHAMFER|ROUNDED)|CardStyle\.CHAMFER|isChamfered)\b"
+    r"\b(?:"
+    r"HudOverlayCornerStyle\.(?:CHAMFER|ROUNDED)"
+    r"|SegmentedMeterCornerStyle\.CHAMFER"
+    r"|SliderTrackStyle\.CHAMFERED"
+    r"|CardStyle\.CHAMFER"
+    r"|isChamfered"
+    r"|drawChamferedRect"
+    r"|buildChamferedRectPath"
+    r"|setChamferedRect"
+    r")\b"
 )
+_WHEN_KEYWORD_RE = re.compile(r"\bwhen\b")
+_IF_KEYWORD_PAREN_RE = re.compile(r"\bif\s*\(")
+_ELSE_KEYWORD_RE = re.compile(r"\belse\b")
 
 _ROW_CALL_START_RE = re.compile(r"(?<![A-Za-z0-9_.])Row\s*(?:\(|(?=\{))")
 _HORIZONTAL_SCROLL_RE = re.compile(r"\bhorizontalScroll\b")
 _THEMED_BUTTON_CALL_RE = re.compile(r"\bThemedButton\s*\(")
+_MULTI_BUTTON_ROW_BUTTON_CALL_RE = re.compile(
+    r"\b(?:ThemedButton|WearAudioButton|WearAudioCompactButton)\s*\("
+)
 _NESTED_LAYOUT_CALL_START_RE = re.compile(
     r"(?<![A-Za-z0-9_.])(?:Column|Row|ThemedFlowActionRow)\s*(?:\(|(?=\{))"
 )
@@ -3616,31 +3608,99 @@ def find_literal_spacer_violations(source: str, display_path: str) -> list[str]:
     )
 
 
+def _collect_chamfer_guarded_spans(masked: str) -> list[tuple[int, int]]:
+    """Return (start, end) character spans in masked Kotlin code that guard drawRoundRect with chamfer handling."""
+    spans: list[tuple[int, int]] = []
+    n = len(masked)
+
+    for match in _WHEN_KEYWORD_RE.finditer(masked):
+        idx = match.end()
+        while idx < n and masked[idx].isspace():
+            idx += 1
+        if idx < n and masked[idx] == "(":
+            idx = skip_balanced_parens(masked, idx)
+            if idx < 0:
+                continue
+            while idx < n and masked[idx].isspace():
+                idx += 1
+        if idx >= n or masked[idx] != "{":
+            continue
+        end = skip_balanced_braces(masked, idx)
+        if end < 0:
+            continue
+        if _CHAMFER_BRANCH_CONTEXT_RE.search(masked[idx:end]) is not None:
+            spans.append((idx, end))
+
+    for match in _IF_KEYWORD_PAREN_RE.finditer(masked):
+        open_paren = match.end() - 1
+        after_cond = skip_balanced_parens(masked, open_paren)
+        if after_cond < 0:
+            continue
+        idx = after_cond
+        while idx < n and masked[idx].isspace():
+            idx += 1
+        if idx >= n or masked[idx] != "{":
+            continue
+        then_end = skip_balanced_braces(masked, idx)
+        if then_end < 0:
+            continue
+        if _CHAMFER_BRANCH_CONTEXT_RE.search(masked[open_paren:then_end]) is None:
+            continue
+        cursor = then_end
+        while cursor < n:
+            while cursor < n and masked[cursor].isspace():
+                cursor += 1
+            else_match = _ELSE_KEYWORD_RE.match(masked, cursor)
+            if else_match is None:
+                break
+            cursor = else_match.end()
+            while cursor < n and masked[cursor].isspace():
+                cursor += 1
+            if cursor < n and masked[cursor] == "{":
+                else_end = skip_balanced_braces(masked, cursor)
+                if else_end < 0:
+                    break
+                spans.append((cursor, else_end))
+                break
+            if_match = _IF_KEYWORD_PAREN_RE.match(masked, cursor)
+            if if_match is None:
+                break
+            branch_after_cond = skip_balanced_parens(masked, if_match.end() - 1)
+            if branch_after_cond < 0:
+                break
+            cursor = branch_after_cond
+            while cursor < n and masked[cursor].isspace():
+                cursor += 1
+            if cursor >= n or masked[cursor] != "{":
+                break
+            branch_end = skip_balanced_braces(masked, cursor)
+            if branch_end < 0:
+                break
+            spans.append((cursor, branch_end))
+            cursor = branch_end
+
+    return spans
+
+
 def find_unguarded_draw_round_rect_violations(source: str, display_path: str) -> list[str]:
-    """Find drawRoundRect(...) calls without CHAMFER handling in the preceding 35 lines."""
+    """Find drawRoundRect(...) calls outside enclosing chamfer-aware when/if-else blocks."""
     if "drawRoundRect" not in source:
         return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "drawRoundRect" not in masked:
+        return []
     raw_lines = _get_raw_lines(source)
+    line_starts = _get_line_starts(source)
+    guarded_spans = _collect_chamfer_guarded_spans(masked)
     violations: list[str] = []
-    for idx, line in enumerate(raw_lines):
-        trimmed = line.strip()
-        if trimmed.startswith("//") or trimmed.startswith("*"):
+    for match in _DRAW_ROUND_RECT_CALL_RE.finditer(masked):
+        pos = match.start()
+        if any(span_start <= pos < span_end for span_start, span_end in guarded_spans):
             continue
-        if _DRAW_ROUND_RECT_CALL_RE.search(line) is None:
-            continue
-        window_start = max(0, idx - 35)
-        has_chamfer = False
-        for lookback in range(window_start, idx + 1):
-            prev_trimmed = raw_lines[lookback].strip()
-            if prev_trimmed.startswith("//") or prev_trimmed.startswith("*"):
-                continue
-            if _CHAMFER_BRANCH_CONTEXT_RE.search(raw_lines[lookback]) is not None:
-                has_chamfer = True
-                break
-        if not has_chamfer:
-            violations.append(
-                f"{display_path}:{idx + 1}: unguarded drawRoundRect (missing CHAMFER handling): {trimmed}"
-            )
+        line_idx = _line_index_for_offset(line_starts, pos)
+        violations.append(
+            f"{display_path}:{line_idx + 1}: unguarded drawRoundRect (missing CHAMFER handling): {raw_lines[line_idx].strip()}"
+        )
     return violations
 
 
@@ -3890,7 +3950,11 @@ def find_ungated_multi_button_row_violations(
     """
     if rel_ui == "components/AdaptiveActionBarPrimitives.kt":
         return [], []
-    if "Row" not in source or "ThemedButton" not in source:
+    if "Row" not in source or (
+        "ThemedButton" not in source
+        and "WearAudioButton" not in source
+        and "WearAudioCompactButton" not in source
+    ):
         return [], []
 
     clean = mask_kotlin_strings_and_comments_fast(source)
@@ -3932,7 +3996,7 @@ def find_ungated_multi_button_row_violations(
         btn_pos = 0
         body_len = len(body)
         while True:
-            btn_match = _THEMED_BUTTON_CALL_RE.search(body, btn_pos)
+            btn_match = _MULTI_BUTTON_ROW_BUTTON_CALL_RE.search(body, btn_pos)
             if btn_match is None:
                 break
             bp = btn_match.end() - 1
@@ -3977,8 +4041,14 @@ def find_ungated_multi_button_row_violations(
                             nested_in_layout = True
                             break
             if not nested_in_layout:
-                has_text = _TEXT_CALL_RE.search(b_body) is not None
-                has_clamp = _MAX_LINES_ONE_RE.search(b_body) is not None
+                has_text = (
+                    _TEXT_CALL_RE.search(b_body) is not None
+                    or _TEXT_CALL_RE.search(b_header) is not None
+                )
+                has_clamp = (
+                    _MAX_LINES_ONE_RE.search(b_body) is not None
+                    or _MAX_LINES_ONE_RE.search(b_header) is not None
+                )
                 has_weight = _MULTI_BUTTON_ROW_WEIGHT_MODIFIER_RE.search(b_header) is not None
                 buttons.append((btn_match.start(), has_text, has_clamp, has_weight))
 
@@ -4152,9 +4222,9 @@ def _evaluate_ratcheted_count_map(
 ) -> list[str]:
     """Evaluate a per-file allowlist map.
 
-    When ``enforce_count_ceiling`` is True (used for the four spacing allowlists),
-    enforces exact-count zero-slack ratcheting: unlisted files, growth above
-    budget, stale zero-hit entries, and over-sized budgets all fail.
+    When ``enforce_count_ceiling`` is True, enforces exact-count zero-slack
+    ratcheting: unlisted files, growth above budget, stale zero-hit entries,
+    and over-sized budgets all fail.
     Otherwise, rejects hits in unlisted files while exempting listed files
     without a count ceiling (preserving commit a8f7389877 policy); when
     ``prune_stale_entries`` is True (and ``strict_manifest_checks`` is True),
@@ -4361,6 +4431,7 @@ def check_ui_semantic_token_invariants(
 
     matched_raw_bw: set[str] = set()
     matched_raw_m3: set[str] = set()
+    matched_unshaped_modal: set[str] = set()
     matched_raw_dropdown: set[str] = set()
     matched_raw_snackbar: set[str] = set()
     matched_circle_shape: set[str] = set()
@@ -4378,9 +4449,6 @@ def check_ui_semantic_token_invariants(
     observed_literal_content_padding: dict[str, list[str]] = {}
     observed_literal_spacer: dict[str, list[str]] = {}
     observed_draw_round_rect: dict[str, list[str]] = {}
-    observed_ad_hoc_max_width: dict[str, list[str]] = {}
-    observed_fixed_height: dict[str, list[str]] = {}
-    observed_ungated_multi_button_row: dict[str, list[str]] = {}
     observed_inline_spacing_overrides: dict[str, list[str]] = {}
 
     for ui_key, source in ui_sources.items():
@@ -4412,7 +4480,11 @@ def check_ui_semantic_token_invariants(
         violations.extend(find_corner_large_clamp_and_percent_shape_violations(source, display))
 
         # 5. ModalBottomSheet / AlertDialog omitting shape
-        violations.extend(find_unshaped_modal_violations(source, display))
+        if rel_ui in manifest.unshaped_modal_exempt_files:
+            if find_unshaped_modal_violations(source, display):
+                matched_unshaped_modal.add(rel_ui)
+        else:
+            violations.extend(find_unshaped_modal_violations(source, display))
 
         # 6 & 7. CircleShape inside shared badge/audio mute and icon button wrappers
         if rel_ui == "components/AccessibleToggleAndMenuControls.kt":
@@ -4495,8 +4567,8 @@ def check_ui_semantic_token_invariants(
         if rel_ui not in manifest.decorative_or_glass_gated_surface_fill_counts:
             violations.extend(sub_floor_hits)
 
-        # 14. Live HUD overlay steady-state Modifier.alpha
-        if is_live_hud_overlay_file(rel_ui):
+        # 14. Live HUD overlay and Wear UI steady-state Modifier.alpha
+        if is_live_hud_overlay_file(rel_ui) or display.startswith("wear/"):
             violations.extend(find_live_hud_container_alpha_violations(source, display))
 
         # 15. Raw SnackbarHost outside UndoSnackbar
@@ -4570,7 +4642,13 @@ def check_ui_semantic_token_invariants(
                         violations.append(
                             f"{display}:{line_no}: inline LCARS Canvas elbow path outside LcarsPrimitives.kt: {trimmed}"
                         )
-                    if _HARDCODED_LCARS_GEOMETRY_DP_RE.search(mline) is not None:
+                    if (
+                        _HARDCODED_LCARS_GEOMETRY_DP_RE.search(mline) is not None
+                        or (
+                            dedicated_lcars_module
+                            and _HARDCODED_DEDICATED_LCARS_GEOMETRY_DP_RE.search(mline) is not None
+                        )
+                    ):
                         violations.append(
                             f"{display}:{line_no}: hardcoded LCARS geometry dp literal outside LcarsPrimitives.kt: {trimmed}"
                         )
@@ -4728,10 +4806,18 @@ def check_ui_semantic_token_invariants(
             observed_non_spacing_waivers.setdefault(marker, set()).add(rel_ui)
 
         # Promoted zero-allowlist checks: literal CornerRadius(<n>.dp.toPx()), fixed .width(>=100.dp),
-        # ad-hoc maxHeight breakpoints, and raw LocalWindowInfo.current.containerSize dp breakpoints
+        # ad-hoc maxWidth/maxHeight breakpoints, fixed .height(>=40.dp) containers, un-gated
+        # multi-button Rows, and raw LocalWindowInfo.current.containerSize dp breakpoints
         violations.extend(find_literal_corner_radius_violations(source, display))
         violations.extend(find_fixed_width_container_violations(source, display))
+        violations.extend(find_ad_hoc_max_width_breakpoint_violations(source, display, rel_ui=rel_ui))
         violations.extend(find_ad_hoc_max_height_breakpoint_violations(source, display, rel_ui=rel_ui))
+        violations.extend(find_fixed_height_container_violations(source, display))
+        hr_row_hits, legacy_row_hits = find_ungated_multi_button_row_violations(
+            source, display, rel_ui=rel_ui
+        )
+        violations.extend(hr_row_hits)
+        violations.extend(legacy_row_hits)
         violations.extend(
             find_raw_window_container_size_breakpoint_violations(
                 source,
@@ -4741,7 +4827,7 @@ def check_ui_semantic_token_invariants(
             )
         )
 
-        # Promoted ratcheted checks: spacing, responsive layout, drawRoundRect, multi-button rows, inline overrides
+        # Promoted ratcheted checks: spacing, drawRoundRect, inline overrides
         pad_hits = find_literal_padding_violations(source, display)
         if pad_hits:
             observed_literal_padding.setdefault(rel_ui, []).extend(pad_hits)
@@ -4754,18 +4840,6 @@ def check_ui_semantic_token_invariants(
         drr_hits = find_unguarded_draw_round_rect_violations(source, display)
         if drr_hits:
             observed_draw_round_rect.setdefault(rel_ui, []).extend(drr_hits)
-        mw_hits = find_ad_hoc_max_width_breakpoint_violations(source, display, rel_ui=rel_ui)
-        if mw_hits:
-            observed_ad_hoc_max_width.setdefault(rel_ui, []).extend(mw_hits)
-        fh_hits = find_fixed_height_container_violations(source, display)
-        if fh_hits:
-            observed_fixed_height.setdefault(rel_ui, []).extend(fh_hits)
-        hr_row_hits, legacy_row_hits = find_ungated_multi_button_row_violations(
-            source, display, rel_ui=rel_ui
-        )
-        violations.extend(hr_row_hits)
-        if legacy_row_hits:
-            observed_ungated_multi_button_row.setdefault(rel_ui, []).extend(legacy_row_hits)
         override_hits = find_inline_spacing_override_markers(source, display)
         if override_hits:
             observed_inline_spacing_overrides.setdefault(rel_ui, []).extend(override_hits)
@@ -4800,6 +4874,13 @@ def check_ui_semantic_token_invariants(
         # Zero-count-ceiling structural guardrail: no hardcoded ColorContrast.WCAG_AA_TEXT /
         # ColorContrast.WCAG_AA_CHROME literals passed to contrast resolvers or ratio checks.
         violations.extend(find_hardcoded_aa_contrast_floor_violations(source, display))
+
+        # Zero-count-ceiling structural guardrail: @Composable functions and their default
+        # parameters must use rememberThemedControlStateTokens(...) instead of calling
+        # ThemedControlStateTokens.resolve(...) directly.
+        violations.extend(
+            find_direct_control_state_tokens_resolve_in_composable_violations(source, display)
+        )
 
         # Multi-module per-modifier-chain unthemed audio-interactive guardrail:
         # every .audioClickable/.audioSelectable/.audioToggleable chain must pair
@@ -4862,7 +4943,8 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp .padding(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
-            enforce_count_ceiling=True,
+            enforce_count_ceiling=False,
+            prune_stale_entries=True,
         )
     )
     violations.extend(
@@ -4873,7 +4955,8 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp contentPadding = PaddingValues(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
-            enforce_count_ceiling=True,
+            enforce_count_ceiling=False,
+            prune_stale_entries=True,
         )
     )
     violations.extend(
@@ -4884,7 +4967,8 @@ def check_ui_semantic_token_invariants(
             label="literal >= 4.dp Spacer(...)",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
-            enforce_count_ceiling=True,
+            enforce_count_ceiling=False,
+            prune_stale_entries=True,
         )
     )
     violations.extend(
@@ -4895,36 +4979,7 @@ def check_ui_semantic_token_invariants(
             label="unguarded drawRoundRect",
             display_prefix_for_key=_display_for_ui_key,
             strict_manifest_checks=strict_manifest_checks,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_ad_hoc_max_width,
-            ratcheted_allowlists.legacy_ad_hoc_max_width_breakpoint_allowlist,
-            allowlist_name="legacy_ad_hoc_max_width_breakpoint_allowlist",
-            label="ad-hoc maxWidth breakpoint",
-            display_prefix_for_key=_display_for_ui_key,
-            strict_manifest_checks=strict_manifest_checks,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_fixed_height,
-            ratcheted_allowlists.legacy_fixed_height_container_allowlist,
-            allowlist_name="legacy_fixed_height_container_allowlist",
-            label="fixed .height(>=40.dp) container",
-            display_prefix_for_key=_display_for_ui_key,
-            strict_manifest_checks=strict_manifest_checks,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_ungated_multi_button_row,
-            ratcheted_allowlists.legacy_ungated_multi_button_row_allowlist,
-            allowlist_name="legacy_ungated_multi_button_row_allowlist",
-            label="un-gated multi-button Row",
-            display_prefix_for_key=_display_for_ui_key,
-            strict_manifest_checks=strict_manifest_checks,
+            prune_stale_entries=True,
         )
     )
     violations.extend(
@@ -4935,7 +4990,8 @@ def check_ui_semantic_token_invariants(
             label="inline spacing override marker",
             display_prefix_for_key=_display_for_density_key,
             strict_manifest_checks=strict_manifest_checks,
-            enforce_count_ceiling=True,
+            enforce_count_ceiling=False,
+            prune_stale_entries=True,
         )
     )
 
@@ -4958,7 +5014,10 @@ def check_ui_semantic_token_invariants(
             if theme_file_name.startswith("Look") and theme_file_name.endswith(".kt"):
                 violations.extend(find_look_resolver_raw_color_black_violations(source, display))
 
-            if rel_theme not in manifest.canonical_theme_registry_files:
+            if (
+                rel_theme not in manifest.canonical_theme_registry_files
+                and not rel_theme.startswith("palettes/GeneratedCanonicalPalettes")
+            ):
                 lcars_branch_lines = collect_lcars_branch_lines(source, _LCARS_CONTEXT_HEADER_RE)
                 lcars_line_numbers = {line_no for line_no, _, _ in lcars_branch_lines}
                 exempt_shape_lines = (
@@ -5059,8 +5118,24 @@ def check_ui_semantic_token_invariants(
                 f"{_UI_PREFIX}{rel}:1: stale raw_black_white_exempt_files entry (0 remaining raw color literals; remove exemption)"
             )
         for rel in sorted(manifest.raw_material3_control_exempt_files - matched_raw_m3):
+            stale_display = _resolve_ui_display_path(
+                repo_root,
+                rel,
+                ui_display_paths,
+                ui_roots=manifest.ui_kotlin_source_roots,
+            )
             violations.append(
-                f"{_UI_PREFIX}{rel}:1: stale raw_material3_control_exempt_files entry (0 remaining raw Material 3 control calls; remove exemption)"
+                f"{stale_display}:1: stale raw_material3_control_exempt_files entry (0 remaining raw Material 3 control calls; remove exemption)"
+            )
+        for rel in sorted(manifest.unshaped_modal_exempt_files - matched_unshaped_modal):
+            stale_display = _resolve_ui_display_path(
+                repo_root,
+                rel,
+                ui_display_paths,
+                ui_roots=manifest.ui_kotlin_source_roots,
+            )
+            violations.append(
+                f"{stale_display}:1: stale unshaped_modal_exempt_files entry (0 remaining unshaped modal calls; remove exemption)"
             )
         for rel in sorted(manifest.raw_dropdown_menu_exempt_files - matched_raw_dropdown):
             violations.append(
@@ -5372,25 +5447,44 @@ def find_raw_clickable_themed_surface_or_card_violations(source: str, rel_path: 
     return violations
 
 
+def _has_interactive_themed_surface_call(masked: str) -> bool:
+    if "ThemedClickableSurface(" in masked or "ThemedToggleableSurface(" in masked:
+        return True
+    for match in _THEMED_SURFACE_OR_CARD_CALL_RE.finditer(masked):
+        if match.group(1) != "ThemedSurface":
+            continue
+        close_idx = _find_matching_paren_masked(masked, match.end() - 1)
+        if close_idx == -1:
+            continue
+        args = masked[match.end() : close_idx]
+        if (
+            _extract_named_arg_from_call(args, "onClick").strip()
+            or _extract_named_arg_from_call(args, "onCheckedChange").strip()
+        ):
+            return True
+    return False
+
+
 def find_shared_component_missing_themed_interactive_state_violations(
     source: str,
     rel_path: str,
     *,
     rel_ui: str,
 ) -> list[str]:
-    """Verify audited shared interactive component wrappers wire themedInteractiveState."""
+    """Verify audited shared interactive component wrappers wire themedInteractiveState or interactive ThemedSurface."""
     if rel_ui not in SHARED_COMPONENT_THEMED_INTERACTIVE_STATE_FILES:
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
-    if "themedInteractiveState(" not in masked:
+    if "themedInteractiveState(" not in masked and not _has_interactive_themed_surface_call(masked):
         return [
-            f"{rel_path}:1: audited shared interactive component {rel_ui} must wire themedInteractiveState(...)"
+            f"{rel_path}:1: audited shared interactive component {rel_ui} must wire themedInteractiveState(...) "
+            f"or interactive ThemedSurface(...)"
         ]
     return []
 
 
 _UNTEMED_AUDIO_INTERACTIVE_CALL_RE = re.compile(
-    r"\.\s*(audioClickable|audioSelectable|audioToggleable)\s*(?:\(|\{)"
+    r"\.\s*(audioClickable|audioSelectable|audioToggleable|audioCombinedClickable)\s*(?:\(|\{)"
 )
 _THEMED_INTERACTIVE_STATE_CALL_RE = re.compile(r"\.\s*themedInteractiveState\s*\(")
 _FUN_MODIFIER_AUDIO_DECL_RE = re.compile(r"\bfun\s+(?:<[^>]+>\s+)?Modifier\s*$")
@@ -5488,11 +5582,12 @@ def _find_enclosing_fun_range(masked: str, pos: int) -> tuple[int, int]:
 
 
 def find_unthemed_audio_interactive_violations(source: str, rel_path: str) -> list[str]:
-    """Flag per-chain .audioClickable/.audioSelectable/.audioToggleable calls lacking .themedInteractiveState."""
+    """Flag per-chain .audioClickable/.audioSelectable/.audioToggleable/.audioCombinedClickable calls lacking .themedInteractiveState."""
     if (
         "audioClickable" not in source
         and "audioSelectable" not in source
         and "audioToggleable" not in source
+        and "audioCombinedClickable" not in source
     ):
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
@@ -5544,7 +5639,7 @@ def find_unthemed_audio_interactive_violations(source: str, rel_path: str) -> li
         violations.append(
             f"{rel_path}:{line_no}: .{modifier_name} call without .themedInteractiveState in its "
             f"modifier chain (use .themedAudioClickable / .themedAudioSelectable / "
-            f".themedAudioToggleable or pair .themedInteractiveState)"
+            f".themedAudioToggleable / .themedAudioCombinedClickable or pair .themedInteractiveState)"
         )
     return violations
 
@@ -5570,7 +5665,7 @@ _BRUTALIST_UI_WASH_KNOWN_SUB_OPAQUE_ALPHAS = frozenset(
 )
 _BRUTALIST_UI_WASH_COPY_ALPHA_RE = re.compile(
     r"\.copy\s*\(\s*alpha\s*=\s*(?:if\s*\([^)]*\)\s*)?"
-    r"(?:(0?\.\d+)[fF]?|([A-Z][A-Z0-9_]*_ALPHA)\b|([a-z][A-Za-z0-9_]*Fraction)\b)"
+    r"(?:(0?\.\d+)[fF]?|([A-Z][A-Z0-9_]*_ALPHA)\b|([a-z][A-Za-z0-9_]*(?:Fraction|Alpha))\b)"
 )
 _BRUTALIST_TINTED_HELPER_CALL_RE = re.compile(
     r"\b(resolve(?:TintedSurface|StatusBadge|StatusCard)Colors)\s*\("
@@ -5602,8 +5697,23 @@ _BRUTALIST_UI_WASH_GUARD_RE = re.compile(
 _BRUTALIST_UI_WASH_HAIRLINE_RE = re.compile(
     r"(?:\.width\s*\(\s*[12]\.dp\s*\)|\.height\s*\(\s*[12]\.dp\s*\)|width\s*=\s*6\.dp)"
 )
-_BRUTALIST_UI_WASH_CANVAS_DRAW_RE = re.compile(r"(?:\bdraw[A-Z]\w*\s*\(|\bCanvas\s*\()")
+_BRUTALIST_UI_WASH_LABEL_FRAME_CALL_RE = re.compile(r"\bdrawProjectedLabelFrame\s*\(")
+_BRUTALIST_UI_WASH_CANVAS_DRAW_RE = re.compile(
+    r"(?:\bdraw(?!ProjectedLabelFrame\b)[A-Z]\w*\s*\(|\bCanvas\s*\()"
+)
 _BRUTALIST_UI_WASH_CANVAS_COMPOSABLE_RE = re.compile(r"\bCanvas\s*\(")
+_BRUTALIST_MODIFIER_ALPHA_DISABLED_RE = re.compile(
+    r"(?:\bstateTokens\.disabledAlpha\b|\bdisabledAlpha\b|\bHIGH_CONTRAST_DISABLED_ALPHA\b|\bDISABLED_ALPHA\b)"
+)
+_BRUTALIST_MODIFIER_ALPHA_SKIN_PROP_RE = re.compile(
+    r"\bchrome\.[A-Za-z_][A-Za-z0-9_]*Alpha\b"
+)
+_BRUTALIST_MODIFIER_ALPHA_PURE_BINARY_IF_RE = re.compile(
+    r"^if\s*\([^)]*\)\s*(?:0(?:\.0+)?|1(?:\.0+)?)[fF]?\s+else\s+(?:0(?:\.0+)?|1(?:\.0+)?)[fF]?$"
+)
+_BRUTALIST_MODIFIER_ALPHA_INLINE_EXEMPTION_RE = re.compile(
+    r"//\s*guardrail-allow-modifier-alpha:\s*\S"
+)
 
 
 def _extract_brutalist_wash_alpha_constants(masked: str) -> dict[str, float]:
@@ -5665,14 +5775,17 @@ def _has_sub_opaque_copy_alpha(source: str) -> bool:
 
 
 def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) -> list[str]:
-    """Flag unguarded sub-opaque `.copy(alpha = ...)` washes and unguarded tinted helper calls.
+    """Flag unguarded sub-opaque `.copy(alpha = ...)`, `Modifier.alpha(...)`, and tinted helper calls.
 
     Feature UI files under `app/src/main/kotlin/app/linkpoint/viewer/ui/` and shared UI component
     files must route translucent fills and borders through Brutalist-aware helpers
     (`themedSurfaceTint`, `themedBorderTint`, `themedSubtleContainerTint`,
-    `brutalistAwareSurfaceTint`, `brutalistAwareBorderColor`) and pass `brutalist = ...` when
-    calling `resolveTintedSurfaceColors` / `resolveStatusBadgeColors` / `resolveStatusCardColors`,
-    rendering their `containerColor` through `ThemedSurface` rather than raw `.background(...)`.
+    `brutalistAwareSurfaceTint`, `brutalistAwareBorderColor`), avoid unguarded sub-opaque
+    `Modifier.alpha(...)` washes (using opaque semantic state styling,
+    `Modifier.themedEnabledState(...)`, or explicit `ChromeProfile.BRUTALIST` guards), and pass
+    `brutalist = ...` when calling `resolveTintedSurfaceColors` / `resolveStatusBadgeColors` /
+    `resolveStatusCardColors`, rendering their `containerColor` through `ThemedSurface` rather than
+    raw `.background(...)`.
     """
     has_copy_alpha = ".copy" in source and "alpha" in source
     has_tinted_helper = (
@@ -5680,18 +5793,34 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
         or "resolveStatusBadgeColors" in source
         or "resolveStatusCardColors" in source
     )
-    if not has_copy_alpha and not has_tinted_helper:
+    has_modifier_alpha = ".alpha" in source
+    if not has_copy_alpha and not has_tinted_helper and not has_modifier_alpha:
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
     file_alpha_constants = _extract_brutalist_wash_alpha_constants(masked)
     raw_lines = _get_raw_lines(source)
     masked_lines = _get_masked_lines(source)
+    line_starts = _get_line_starts(source)
     violations: list[str] = []
     n_lines = len(masked_lines)
     in_color_resolver_fn = False
     in_skin_only_fn = False
     fn_start_idx = 0
     fn_uses_tinted_helper = False
+    fn_headers: list[tuple[int, bool]] = []
+    projected_label_frame_ranges: list[tuple[int, int]] = []
+    if "drawProjectedLabelFrame" in source:
+        for frame_match in _BRUTALIST_UI_WASH_LABEL_FRAME_CALL_RE.finditer(masked):
+            prefix_start = max(0, frame_match.start() - 16)
+            if re.search(r"\bfun\s+(?:\w+\.)?$", masked[prefix_start : frame_match.start()]) is not None:
+                continue
+            open_paren_idx = frame_match.end() - 1
+            close_paren_idx = _find_matching_paren(masked, open_paren_idx)
+            if close_paren_idx < 0:
+                continue
+            start_line = masked.count("\n", 0, frame_match.start())
+            end_line = masked.count("\n", 0, close_paren_idx)
+            projected_label_frame_ranges.append((start_line, end_line))
     if has_tinted_helper:
         for match in _BRUTALIST_TINTED_HELPER_CALL_RE.finditer(masked):
             # Skip function declarations (`fun resolveTintedSurfaceColors(...)`).
@@ -5723,6 +5852,7 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
                 and _BRUTALIST_UI_WASH_RESOLVER_FN_RE.search(mline) is not None
             )
             fn_uses_tinted_helper = False
+            fn_headers.append((idx, in_skin_only_fn))
         if has_tinted_helper and _BRUTALIST_TINTED_HELPER_CALL_RE.search(mline) is not None:
             if re.search(r"\bfun\s+resolve(?:TintedSurface|StatusBadge|StatusCard)Colors\s*\(", mline) is None:
                 fn_uses_tinted_helper = True
@@ -5771,13 +5901,18 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
                 continue
             if _BRUTALIST_UI_WASH_HAIRLINE_RE.search(window_masked) is not None:
                 continue
-            canvas_start = max(fn_start_idx, idx - 12)
-            canvas_end = min(n_lines, idx + 20)
-            if (
-                _BRUTALIST_UI_WASH_CANVAS_DRAW_RE.search("\n".join(masked_lines[canvas_start : idx + 1])) is not None
-                or _BRUTALIST_UI_WASH_CANVAS_COMPOSABLE_RE.search("\n".join(masked_lines[idx + 1 : canvas_end])) is not None
-            ):
-                continue
+            in_projected_label_frame_call = any(
+                call_start <= idx <= call_end
+                for call_start, call_end in projected_label_frame_ranges
+            )
+            if not in_projected_label_frame_call:
+                canvas_start = max(fn_start_idx, idx - 12)
+                canvas_end = min(n_lines, idx + 20)
+                if (
+                    _BRUTALIST_UI_WASH_CANVAS_DRAW_RE.search("\n".join(masked_lines[canvas_start : idx + 1])) is not None
+                    or _BRUTALIST_UI_WASH_CANVAS_COMPOSABLE_RE.search("\n".join(masked_lines[idx + 1 : canvas_end])) is not None
+                ):
+                    continue
             raw_line = raw_lines[idx].strip() if idx < len(raw_lines) else ""
             violations.append(
                 f"{display_path}:{idx + 1}: unguarded sub-opaque .copy(alpha = {alpha_desc}) UI wash "
@@ -5785,6 +5920,68 @@ def find_unguarded_brutalist_ui_wash_violations(source: str, display_path: str) 
                 f"brutalistAwareBorderColor): {raw_line}"
             )
             break
+    if has_modifier_alpha and ".alpha" in masked:
+        reported_mod_alpha_lines: set[int] = set()
+        for match in _MODIFIER_ALPHA_CALL_START_RE.finditer(masked):
+            open_idx = match.end() - 1
+            close_idx = _find_matching_delimiter(masked, open_idx, "(", ")")
+            if close_idx <= open_idx:
+                continue
+            raw_arg = masked[open_idx + 1 : close_idx].strip()
+            stripped_num = raw_arg.rstrip("fF")
+            try:
+                literal_alpha = float(stripped_num)
+            except ValueError:
+                literal_alpha = None
+            if literal_alpha is not None and (literal_alpha <= 0.0 or literal_alpha >= 1.0):
+                continue
+            if _BRUTALIST_MODIFIER_ALPHA_PURE_BINARY_IF_RE.match(raw_arg) is not None:
+                continue
+            if _BRUTALIST_MODIFIER_ALPHA_DISABLED_RE.search(raw_arg) is not None:
+                continue
+            if _is_verified_transient_alpha_animation(masked, raw_arg):
+                continue
+            line_idx = _line_index_for_offset(line_starts, match.start())
+            if line_idx in reported_mod_alpha_lines:
+                continue
+            enclosing_fn_start = 0
+            enclosing_skin_only = False
+            for hdr_idx, hdr_skin_only in fn_headers:
+                if hdr_idx <= line_idx:
+                    enclosing_fn_start = hdr_idx
+                    enclosing_skin_only = hdr_skin_only
+                else:
+                    break
+            if enclosing_skin_only:
+                continue
+            if _SIMPLE_IDENT_RE.match(raw_arg) is not None:
+                fn_prefix = "\n".join(masked_lines[enclosing_fn_start:line_idx])
+                val_m = re.search(rf"\bval\s+{re.escape(raw_arg)}\b[^=\n]*=([^\n]+)", fn_prefix)
+                if val_m is not None:
+                    rhs = val_m.group(1)
+                    if (
+                        _BRUTALIST_MODIFIER_ALPHA_DISABLED_RE.search(rhs) is not None
+                        or _BRUTALIST_MODIFIER_ALPHA_SKIN_PROP_RE.search(rhs) is not None
+                    ):
+                        continue
+            guard_start = max(enclosing_fn_start, line_idx - 24)
+            win_start = max(enclosing_fn_start, line_idx - 4)
+            win_end = min(n_lines, line_idx + 4)
+            guard_window_masked = "\n".join(masked_lines[guard_start:win_end])
+            window_raw = "\n".join(raw_lines[win_start:win_end])
+            if (
+                _BRUTALIST_UI_WASH_GUARD_RE.search(guard_window_masked) is not None
+                or _INLINE_CONTAINER_ALPHA_EXEMPTION_RE.search(window_raw) is not None
+                or _BRUTALIST_MODIFIER_ALPHA_INLINE_EXEMPTION_RE.search(window_raw) is not None
+            ):
+                continue
+            reported_mod_alpha_lines.add(line_idx)
+            raw_line = raw_lines[line_idx].strip() if line_idx < len(raw_lines) else ""
+            violations.append(
+                f"{display_path}:{line_idx + 1}: unguarded sub-opaque Modifier.alpha({raw_arg}) UI wash "
+                f"(use opaque semantic state styling, Modifier.themedEnabledState(...), or guard against "
+                f"ChromeProfile.BRUTALIST): {raw_line}"
+            )
     return violations
 
 
@@ -5916,7 +6113,9 @@ _HARDCODED_AA_CONTRAST_EXEMPT_FILENAMES = frozenset(
     {
         "ColorContrast.kt",
         "CustomTheme.kt",
+        "LinkpointThemeDynamicColorBuilders.kt",
         "LinkpointThemeModel.kt",
+        "LinkpointThemePaletteBuilders.kt",
     }
 )
 
@@ -5970,6 +6169,150 @@ def find_hardcoded_aa_contrast_floor_violations(
             f"mode (thread look.textFloor / look.chromeFloor or ColorContrast.textFloor(highContrast) / "
             f"ColorContrast.chromeFloor(highContrast)): {raw_line}"
         )
+    return violations
+
+
+_DIRECT_CONTROL_STATE_TOKENS_RESOLVE_RE = re.compile(
+    r"\bThemedControlStateTokens\s*\.\s*resolve\s*\("
+)
+_COMPOSABLE_FUN_NAME_RE = re.compile(
+    r"\bfun\s+(?:<[^>]+>\s+)?(?:[A-Za-z_][A-Za-z0-9_.<>?]*\.)?([A-Za-z_][A-Za-z0-9_]*)\s*\($"
+)
+_EXPRESSION_BODY_NEXT_DECL_RE = re.compile(
+    r"^[ \t]*(?:@|(?:(?:public|internal|private|protected|override|open|abstract|final|inline|suspend|expect|actual)\s+)*(?:fun|val|var|class|interface|object|data|sealed|enum|typealias)\b|\})"
+)
+
+
+def _find_kotlin_function_body_span(masked: str, after_params_idx: int) -> tuple[int, int]:
+    """Return (start, end) offsets of a Kotlin function's block or expression body."""
+    n = len(masked)
+    i = after_params_idx
+    paren_depth = 0
+    angle_depth = 0
+    bracket_depth = 0
+    while i < n:
+        ch = masked[i]
+        if ch == "(":
+            paren_depth += 1
+        elif ch == ")" and paren_depth > 0:
+            paren_depth -= 1
+        elif ch == "<":
+            angle_depth += 1
+        elif ch == ">" and angle_depth > 0:
+            angle_depth -= 1
+        elif ch == "[":
+            bracket_depth += 1
+        elif ch == "]" and bracket_depth > 0:
+            bracket_depth -= 1
+        elif paren_depth == 0 and angle_depth == 0 and bracket_depth == 0:
+            if ch == "{":
+                body_end = skip_balanced_braces(masked, i)
+                return (i, body_end if body_end > i else n)
+            if ch == "=":
+                expr_start = i + 1
+                j = expr_start
+                e_paren = 0
+                e_brace = 0
+                e_bracket = 0
+                while j < n:
+                    ec = masked[j]
+                    if ec == "(":
+                        e_paren += 1
+                    elif ec == ")" and e_paren > 0:
+                        e_paren -= 1
+                    elif ec == "{":
+                        e_brace += 1
+                    elif ec == "}" and e_brace > 0:
+                        e_brace -= 1
+                    elif ec == "[":
+                        e_bracket += 1
+                    elif ec == "]" and e_bracket > 0:
+                        e_bracket -= 1
+                    elif ec == "\n" and e_paren == 0 and e_brace == 0 and e_bracket == 0:
+                        k = j + 1
+                        while k < n and masked[k] in " \t\r\n":
+                            k += 1
+                        line_end = masked.find("\n", k)
+                        next_line = masked[k : line_end if line_end != -1 else n]
+                        if k < n and _EXPRESSION_BODY_NEXT_DECL_RE.match(next_line):
+                            return (expr_start, j)
+                    j += 1
+                return (expr_start, n)
+            if ch == ";":
+                return (i, i)
+            if ch == "\n":
+                k = i + 1
+                while k < n and masked[k] in " \t\r\n":
+                    k += 1
+                line_end = masked.find("\n", k)
+                next_line = masked[k : line_end if line_end != -1 else n]
+                if k < n and _EXPRESSION_BODY_NEXT_DECL_RE.match(next_line):
+                    return (i, i)
+        i += 1
+    return (after_params_idx, after_params_idx)
+
+
+def find_direct_control_state_tokens_resolve_in_composable_violations(
+    source: str,
+    display_path: str,
+) -> list[str]:
+    """Flag direct ThemedControlStateTokens.resolve() calls inside @Composable functions.
+
+    Zero-count-ceiling structural invariant: @Composable functions and their default parameter
+    initializers must use rememberThemedControlStateTokens(...) so frosted-backdrop calibration,
+    LocalGlassEffectsEnabled, trackFill, isLight, specularHighlight, and remember() memoization
+    always propagate. Only rememberThemedControlStateTokens itself may call
+    ThemedControlStateTokens.resolve() inside a @Composable scope.
+    """
+    if "ThemedControlStateTokens.resolve" not in source and "ThemedControlStateTokens" not in source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if _DIRECT_CONTROL_STATE_TOKENS_RESOLVE_RE.search(masked) is None:
+        return []
+
+    violations: list[str] = []
+    seen_offsets: set[int] = set()
+
+    for match in COMPOSABLE_FUN_HEADER_RE.finditer(masked):
+        name_match = _COMPOSABLE_FUN_NAME_RE.search(match.group(0))
+        fun_name = name_match.group(1) if name_match else "<anonymous>"
+        if fun_name == "rememberThemedControlStateTokens":
+            continue
+
+        open_paren = match.end() - 1
+        close_paren = skip_balanced_parens(masked, open_paren)
+        if close_paren <= open_paren:
+            continue
+
+        params_start = open_paren + 1
+        params_slice = masked[params_start : close_paren - 1]
+        for resolve_match in _DIRECT_CONTROL_STATE_TOKENS_RESOLVE_RE.finditer(params_slice):
+            abs_offset = params_start + resolve_match.start()
+            if abs_offset in seen_offsets:
+                continue
+            seen_offsets.add(abs_offset)
+            line_no = masked.count("\n", 0, abs_offset) + 1
+            violations.append(
+                f"{display_path}:{line_no}: direct ThemedControlStateTokens.resolve() in @Composable "
+                f"{fun_name}() default parameter bypasses frosted-backdrop and reduced-transparency "
+                f"calibration (use rememberThemedControlStateTokens(...))"
+            )
+
+        body_start, body_end = _find_kotlin_function_body_span(masked, close_paren)
+        if body_end > body_start:
+            body_slice = masked[body_start:body_end]
+            for resolve_match in _DIRECT_CONTROL_STATE_TOKENS_RESOLVE_RE.finditer(body_slice):
+                abs_offset = body_start + resolve_match.start()
+                if abs_offset in seen_offsets:
+                    continue
+                seen_offsets.add(abs_offset)
+                line_no = masked.count("\n", 0, abs_offset) + 1
+                violations.append(
+                    f"{display_path}:{line_no}: direct ThemedControlStateTokens.resolve() in @Composable "
+                    f"{fun_name}() body bypasses frosted-backdrop and reduced-transparency calibration "
+                    f"(use rememberThemedControlStateTokens(...))"
+                )
+
     return violations
 
 

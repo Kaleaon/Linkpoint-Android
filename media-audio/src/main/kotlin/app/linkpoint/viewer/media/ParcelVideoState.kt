@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import java.net.URI
+import java.nio.ByteBuffer
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -255,4 +256,112 @@ object ParcelVideoPolicy {
 
     private val AUDIO_ONLY_EXTENSIONS = listOf(".mp3", ".ogg", ".aac", ".m3u", ".pls", ".flac", ".wav")
     private val VIDEO_EXTENSIONS = listOf(".mp4", ".webm", ".m3u8", ".mov", ".mkv", ".mpd")
+}
+
+/**
+ * Pure RGBA8 plane unpacker for parcel video frames.
+ *
+ * Leases full-frame output buffers from [BoundedRgbaBufferPool] and reuses a single [rowScratch]
+ * array whenever `rowStride` differs from `width * 4` or `pixelStride > 4`, eliminating per-frame
+ * heap allocations once the pool has warmed up. Every returned [ObjectMediaPlayback.MediaFrame]
+ * carries an `onRelease` callback that returns its backing array to [pool].
+ */
+class ParcelVideoRgbaUnpacker(
+    private val pool: BoundedRgbaBufferPool = BoundedRgbaBufferPool(),
+) {
+    private val scratchLock = Any()
+    private var rowScratch: ByteArray? = null
+
+    val idleBufferCount: Int
+        get() = pool.idleCount
+
+    /**
+     * Unpacks a single RGBA8 [ByteBuffer] plane into a pooled [ObjectMediaPlayback.MediaFrame].
+     *
+     * Returns `null` when dimensions, strides, or buffer bounds are invalid, or when [pool] is
+     * closed or cannot allocate.
+     */
+    fun unpackPlane(
+        width: Int,
+        height: Int,
+        rowStride: Int,
+        pixelStride: Int,
+        buffer: ByteBuffer,
+    ): ObjectMediaPlayback.MediaFrame? {
+        if (width <= 0 || height <= 0 || pixelStride < 4 || rowStride <= 0) return null
+        val neededBytesLong = width.toLong() * height.toLong() * 4L
+        if (neededBytesLong <= 0L || neededBytesLong > Int.MAX_VALUE.toLong()) return null
+        val neededBytes = neededBytesLong.toInt()
+        val lease = pool.acquire(neededBytes) ?: return null
+        val rgba = lease.bytes
+        val rowBytes = width * 4
+        try {
+            val limit = buffer.limit()
+            if (pixelStride == 4 && rowStride == rowBytes) {
+                if (limit < neededBytes) {
+                    pool.release(rgba, lease.generation)
+                    return null
+                }
+                buffer.position(0)
+                val _ = buffer.get(rgba, 0, neededBytes)
+            } else {
+                synchronized(scratchLock) {
+                    val scratch = rowScratch?.takeIf { it.size >= rowStride } ?: ByteArray(rowStride).also {
+                        rowScratch = it
+                    }
+                    for (row in 0 until height) {
+                        val rowStart = row * rowStride
+                        if (rowStart >= limit) break
+                        val toRead = minOf(rowStride, limit - rowStart)
+                        buffer.position(rowStart)
+                        val _ = buffer.get(scratch, 0, toRead)
+                        val dstOffset = row * rowBytes
+                        if (pixelStride == 4) {
+                            System.arraycopy(scratch, 0, rgba, dstOffset, minOf(rowBytes, toRead))
+                        } else {
+                            for (col in 0 until width) {
+                                val srcIdx = col * pixelStride
+                                val dstIdx = dstOffset + col * 4
+                                if (srcIdx + 3 < toRead) {
+                                    rgba[dstIdx] = scratch[srcIdx]
+                                    rgba[dstIdx + 1] = scratch[srcIdx + 1]
+                                    rgba[dstIdx + 2] = scratch[srcIdx + 2]
+                                    rgba[dstIdx + 3] = scratch[srcIdx + 3]
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (err: Throwable) {
+            pool.release(rgba, lease.generation)
+            throw err
+        }
+        return ObjectMediaPlayback.MediaFrame(
+            textureWidth = width,
+            textureHeight = height,
+            dirtyX = 0,
+            dirtyY = 0,
+            dirtyWidth = width,
+            dirtyHeight = height,
+            rgba = rgba,
+            onRelease = { returned -> pool.release(returned, lease.generation) },
+        )
+    }
+
+    /** Clears all idle pooled buffers and releases the cached scratch row array. */
+    fun clearIdleBuffers() {
+        pool.clear()
+        synchronized(scratchLock) {
+            rowScratch = null
+        }
+    }
+
+    /** Permanently closes the backing buffer pool and drops the scratch row array. */
+    fun close() {
+        pool.close()
+        synchronized(scratchLock) {
+            rowScratch = null
+        }
+    }
 }

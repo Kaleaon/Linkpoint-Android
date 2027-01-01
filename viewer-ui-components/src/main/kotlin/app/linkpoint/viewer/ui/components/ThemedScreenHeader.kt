@@ -51,6 +51,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ScreenHeaderDividerStyle
 import app.linkpoint.viewer.theme.ScreenHeaderStyle
+import app.linkpoint.viewer.theme.ScreenHeaderSubtitlePresentation
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.safeTopBarPadding
 
@@ -60,11 +61,20 @@ const val SCREEN_HEADER_COMPACT_FONT_SCALE: Float = 1.3f
 /** Narrow viewport width below which [ThemedScreenHeader] collapses to single-line mode. */
 val SCREEN_HEADER_COMPACT_WIDTH_BREAKPOINT: Dp = 360.dp
 
-/** Minimum height of a collapsed single-line [ThemedScreenHeader] at 1.0x font scale. */
+/** Minimum height floor of a collapsed single-line [ThemedScreenHeader] when single-line text fits. */
 val SCREEN_HEADER_COMPACT_MIN_HEIGHT: Dp = 48.dp
 
-/** Maximum height of a collapsed single-line [ThemedScreenHeader] at 1.0x font scale. */
+/** Maximum height ceiling of a collapsed single-line [ThemedScreenHeader] when single-line text fits. */
 val SCREEN_HEADER_COMPACT_MAX_HEIGHT: Dp = 52.dp
+
+private val SCREEN_HEADER_LED_WELL_HORIZONTAL_PADDING: Dp = 6.dp
+private val SCREEN_HEADER_LED_WELL_VERTICAL_PADDING: Dp = 3.dp
+
+/** Resolved height bounds for a collapsed single-line [ThemedScreenHeader]. */
+data class ScreenHeaderCompactHeightBounds(
+    val minHeight: Dp,
+    val maxHeight: Dp,
+)
 
 /**
  * Pure policy helper deciding whether [ThemedScreenHeader] should collapse to a compact
@@ -80,6 +90,30 @@ fun shouldCollapseScreenHeader(
     if (!compactOnNarrowOrLargeFont) return false
     if (fontScale >= SCREEN_HEADER_COMPACT_FONT_SCALE) return true
     return availableWidthDp != Dp.Unspecified && availableWidthDp < SCREEN_HEADER_COMPACT_WIDTH_BREAKPOINT
+}
+
+/**
+ * Resolves compact single-line height bounds for [ThemedScreenHeader] without linearly scaling
+ * the touch-target floor/ceiling by font scale. Bounds remain anchored to
+ * [compactMinHeightFloor]..[compactMaxHeightCeiling] when single-line text plus vertical padding
+ * fits, and expand smoothly only when [scaledTitleLineHeightDp] + [verticalPaddingDp] exceeds them.
+ */
+fun resolveCompactScreenHeaderHeightBounds(
+    minHeight: Dp,
+    scaledTitleLineHeightDp: Dp,
+    verticalPaddingDp: Dp = 0.dp,
+    compactMinHeightFloor: Dp = SCREEN_HEADER_COMPACT_MIN_HEIGHT,
+    compactMaxHeightCeiling: Dp = SCREEN_HEADER_COMPACT_MAX_HEIGHT,
+): ScreenHeaderCompactHeightBounds {
+    val baseCompactMinHeight = minOf(compactMinHeightFloor, minHeight)
+    val requiredTextHeightDp = scaledTitleLineHeightDp.coerceAtLeast(0.dp) +
+        verticalPaddingDp.coerceAtLeast(0.dp)
+    val compactMinHeight = baseCompactMinHeight.coerceAtLeast(requiredTextHeightDp)
+    val compactMaxHeight = compactMaxHeightCeiling.coerceAtLeast(compactMinHeight)
+    return ScreenHeaderCompactHeightBounds(
+        minHeight = compactMinHeight,
+        maxHeight = compactMaxHeight,
+    )
 }
 
 /**
@@ -218,30 +252,32 @@ fun ThemedScreenHeader(
                 else -> 0.dp
             }
         }
-        val baseCompactMinHeight = minOf(SCREEN_HEADER_COMPACT_MIN_HEIGHT, minHeight)
-        val compactMinHeight = (baseCompactMinHeight * effectiveFontScale)
-            .coerceAtLeast(scaledTitleLineHeightDp)
-        val compactMaxHeight = (SCREEN_HEADER_COMPACT_MAX_HEIGHT * effectiveFontScale)
-            .coerceAtLeast(compactMinHeight)
-
         val resolvedPadding = contentPadding ?: if (applyDefaultContentPadding) {
             PaddingValues(horizontal = densityTokens.listSpacing)
         } else {
             null
         }
+        val verticalPaddingDp = if (resolvedPadding != null) {
+            resolvedPadding.calculateTopPadding() + resolvedPadding.calculateBottomPadding()
+        } else {
+            0.dp
+        }
+        val compactHeightBounds = resolveCompactScreenHeaderHeightBounds(
+            minHeight = minHeight,
+            scaledTitleLineHeightDp = scaledTitleLineHeightDp,
+            verticalPaddingDp = verticalPaddingDp,
+        )
 
         val renderRow: @Composable () -> Unit = {
             val rowModifier = if (isCompact) {
                 Modifier
                     .fillMaxWidth()
-                    .then(if (applySafeTopBarPadding) Modifier.safeTopBarPadding() else Modifier)
                     .then(contentModifier)
-                    .heightIn(min = compactMinHeight, max = compactMaxHeight)
+                    .heightIn(min = compactHeightBounds.minHeight, max = compactHeightBounds.maxHeight)
                     .then(if (resolvedPadding != null) Modifier.padding(resolvedPadding) else Modifier)
             } else {
                 Modifier
                     .fillMaxWidth()
-                    .then(if (applySafeTopBarPadding) Modifier.safeTopBarPadding() else Modifier)
                     .heightIn(min = minHeight)
                     .then(contentModifier)
                     .then(if (resolvedPadding != null) Modifier.padding(resolvedPadding) else Modifier)
@@ -298,9 +334,11 @@ fun ThemedScreenHeader(
                     Spacer(Modifier.width(densityTokens.microSpacing))
                 }
 
-                val showSubtitleInline = !isCompact &&
-                    !subtitle.isNullOrBlank() &&
-                    !(showHeadDecorators && resolvedStyle.headStyle == HeadStyle.TITLEBAR)
+                val usesDecoratedSubtitleSlot = showHeadDecorators && (
+                    resolvedStyle.headStyle == HeadStyle.RULE ||
+                        resolvedStyle.subtitlePresentation != ScreenHeaderSubtitlePresentation.INLINE
+                    )
+                val showSubtitleInline = !isCompact && !subtitle.isNullOrBlank() && !usesDecoratedSubtitleSlot
 
                 Column(
                     modifier = Modifier
@@ -372,12 +410,13 @@ fun ThemedScreenHeader(
         }
 
         val renderInnerColumn: @Composable () -> Unit = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                if (showHeadDecorators && resolvedStyle.showTopRule) {
-                    ThemedScreenHeaderTopRule(
-                        color = resolvedStyle.dividerColor,
-                        thickness = resolvedStyle.dividerThickness,
-                    )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .then(if (applySafeTopBarPadding) Modifier.safeTopBarPadding() else Modifier),
+            ) {
+                if (!isCompact && showHeadDecorators && resolvedStyle.showTopRule) {
+                    ThemedScreenHeaderTopRule(style = resolvedStyle)
                 }
 
                 if (effectiveTitleColor != Color.Unspecified) {
@@ -388,29 +427,129 @@ fun ThemedScreenHeader(
                     renderRow()
                 }
 
-                // Retro TITLEBAR renders subtitle as a recessed strip below the accent titlebar.
-                if (!isCompact && !subtitle.isNullOrBlank() && showHeadDecorators && resolvedStyle.headStyle == HeadStyle.TITLEBAR) {
-                    val stripBg = cs.surfaceContainerHigh
-                    val stripFg = ColorContrast.ensureMinContrast(
-                        cs.onSurfaceVariant,
-                        stripBg,
-                        ColorContrast.textFloor(look.highContrast),
-                    )
-                    Row(
+                // Art Deco RULE renders subtitle centered and uppercase below the header row.
+                if (!isCompact && !subtitle.isNullOrBlank() && showHeadDecorators && resolvedStyle.headStyle == HeadStyle.RULE) {
+                    val resolvedSubtitleMaxLines = subtitleMaxLines.coerceAtLeast(1)
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .background(stripBg)
-                            .padding(horizontal = densityTokens.listSpacing, vertical = densityTokens.microSpacing)
-                            .testTag("themed_screen_header_titlebar_subtitle_strip"),
+                            .padding(
+                                start = densityTokens.screenPadding,
+                                end = densityTokens.screenPadding,
+                                top = 2.dp,
+                                bottom = densityTokens.compactSpacing,
+                            )
+                            .testTag("themed_screen_header_rule_subtitle_row"),
+                        contentAlignment = Alignment.Center,
                     ) {
                         Text(
-                            text = subtitle,
+                            text = subtitle.uppercase(),
+                            modifier = Modifier
+                                .then(
+                                    if (subtitleMaxWidth != Dp.Unspecified) {
+                                        Modifier.widthIn(max = subtitleMaxWidth)
+                                    } else {
+                                        Modifier.fillMaxWidth()
+                                    },
+                                )
+                                .then(if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier),
                             style = effectiveSubtitleStyle,
-                            color = stripFg,
-                            maxLines = subtitleMaxLines.coerceAtLeast(1),
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier,
+                            color = effectiveSubtitleColor,
+                            fontWeight = subtitleFontWeightOverride,
+                            textAlign = TextAlign.Center,
+                            maxLines = resolvedSubtitleMaxLines,
+                            overflow = if (resolvedSubtitleMaxLines == 1) {
+                                TextOverflow.Ellipsis
+                            } else {
+                                TextOverflow.Clip
+                            },
                         )
+                    }
+                }
+
+                // Dispatch decorated below-row subtitle slots on ScreenHeaderSubtitlePresentation.
+                if (!isCompact && !subtitle.isNullOrBlank() && showHeadDecorators && resolvedStyle.headStyle != HeadStyle.RULE) {
+                    val resolvedSubtitleMaxLines = subtitleMaxLines.coerceAtLeast(1)
+                    when (resolvedStyle.subtitlePresentation) {
+                        ScreenHeaderSubtitlePresentation.INLINE -> Unit
+
+                        ScreenHeaderSubtitlePresentation.RECESSED_STRIP -> {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(resolvedStyle.subtitleContainerColor)
+                                    .padding(horizontal = densityTokens.listSpacing, vertical = densityTokens.microSpacing)
+                                    .testTag("themed_screen_header_titlebar_subtitle_strip"),
+                            ) {
+                                Text(
+                                    text = subtitle,
+                                    style = effectiveSubtitleStyle,
+                                    color = effectiveSubtitleColor,
+                                    fontWeight = subtitleFontWeightOverride,
+                                    maxLines = resolvedSubtitleMaxLines,
+                                    overflow = if (resolvedSubtitleMaxLines == 1) {
+                                        TextOverflow.Ellipsis
+                                    } else {
+                                        TextOverflow.Clip
+                                    },
+                                    modifier = Modifier
+                                        .then(
+                                            if (subtitleMaxWidth != Dp.Unspecified) {
+                                                Modifier.widthIn(max = subtitleMaxWidth)
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
+                                        .then(if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier),
+                                )
+                            }
+                        }
+
+                        ScreenHeaderSubtitlePresentation.SUNKEN_LED_WELL -> {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(
+                                        start = densityTokens.listSpacing,
+                                        end = densityTokens.listSpacing,
+                                        bottom = densityTokens.compactSpacing,
+                                    ),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(resolvedStyle.subtitleContainerColor)
+                                        .retroBevelChrome(look = look, polarity = RetroBevelPolarity.SUNKEN)
+                                        .padding(
+                                            horizontal = SCREEN_HEADER_LED_WELL_HORIZONTAL_PADDING,
+                                            vertical = SCREEN_HEADER_LED_WELL_VERTICAL_PADDING,
+                                        )
+                                        .testTag("themed_screen_header_led_subtitle_well"),
+                                ) {
+                                    Text(
+                                        text = subtitle,
+                                        style = effectiveSubtitleStyle,
+                                        color = effectiveSubtitleColor,
+                                        fontWeight = subtitleFontWeightOverride,
+                                        maxLines = resolvedSubtitleMaxLines,
+                                        overflow = if (resolvedSubtitleMaxLines == 1) {
+                                            TextOverflow.Ellipsis
+                                        } else {
+                                            TextOverflow.Clip
+                                        },
+                                        modifier = Modifier
+                                            .then(
+                                                if (subtitleMaxWidth != Dp.Unspecified) {
+                                                    Modifier.widthIn(max = subtitleMaxWidth)
+                                                } else {
+                                                    Modifier
+                                                },
+                                            )
+                                            .then(if (subtitleTestTag != null) Modifier.testTag(subtitleTestTag) else Modifier),
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
 
@@ -488,24 +627,47 @@ private fun ThemedScreenHeaderTitleText(
     )
 }
 
-@Composable
-private fun ThemedScreenHeaderTopRule(
-    color: Color,
-    thickness: Dp,
-) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("themed_screen_header_rule_top_bar"),
-    ) {
-        ThemedHorizontalDivider(thickness = thickness, color = color)
-        Spacer(Modifier.height(2.dp))
-        ThemedHorizontalDivider(thickness = (thickness * 0.5f).coerceAtLeast(1.dp), color = color)
+/**
+ * Marks a screen or subscreen header title as a programmatic TalkBack heading and preserves the
+ * original [rawTitle] in semantics whenever a casing transform (such as `ScreenHeaderCasing.UPPERCASE`)
+ * alters [formattedTitle], matching [ThemedScreenHeader].
+ */
+fun Modifier.linkpointHeaderTitleSemantics(
+    rawTitle: String,
+    formattedTitle: String,
+    isHeading: Boolean = true,
+): Modifier = if (formattedTitle != rawTitle) {
+    clearAndSetSemantics {
+        if (isHeading) {
+            heading()
+        }
+        this.text = AnnotatedString(rawTitle)
     }
+} else if (isHeading) {
+    semantics {
+        heading()
+    }
+} else {
+    this
 }
 
 @Composable
-private fun ThemedScreenHeaderDivider(
+internal fun ThemedScreenHeaderTopRule(
+    style: ScreenHeaderStyle,
+) {
+    ArtDecoRuleHeaderDivider(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("themed_screen_header_rule_top_bar"),
+        metallic = LocalLinkpoint.current.metallic,
+        fallbackAccent = MaterialTheme.colorScheme.primary,
+        showSteppedTicks = true,
+        surfaceBackground = style.opaqueReferenceBackground,
+    )
+}
+
+@Composable
+internal fun ThemedScreenHeaderDivider(
     style: ScreenHeaderStyle,
     dividerTestTag: String?,
     editorialDividerTestTag: String?,

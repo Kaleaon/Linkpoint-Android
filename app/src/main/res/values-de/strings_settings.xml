@@ -76,6 +76,10 @@
     <string name="enum_action_category_interaction">Interaktion</string>
     <string name="enum_action_category_interface">Oberfläche</string>
     <string name="enum_action_category_movement">Bewegung</string>
+    <string name="enum_action_wheel_mode_hold">Gedrückt halten</string>
+    <string name="enum_action_wheel_mode_hold_summary">Auslösetaste gedrückt halten, mit dem rechten Stick wählen und zum Bestätigen loslassen.</string>
+    <string name="enum_action_wheel_mode_toggle">Tippen zum Umschalten</string>
+    <string name="enum_action_wheel_mode_toggle_summary">Einmal drücken zum Öffnen, mit rechtem Stick oder Steuerkreuz wählen, A bestätigt, B bricht ab.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -156,8 +160,10 @@
     <string name="enum_palette_family_daylight">Tageslicht</string>
     <string name="enum_palette_family_dynamic">Dynamisch</string>
     <string name="enum_palette_family_metal_jewel">Metall &amp; Juwel</string>
+    <string name="enum_palette_family_modern_dark">Modern &amp; Dunkel</string>
     <string name="enum_palette_family_terminal_neon">Terminal &amp; Neon</string>
     <string name="enum_parcel_admin_tab_access">Zugriff &amp; Rückgabe</string>
+    <string name="enum_parcel_admin_tab_environment">Umgebung</string>
     <string name="enum_parcel_admin_tab_estate">Land &amp; Estate</string>
     <string name="enum_parcel_admin_tab_experiences">Erlebnisse</string>
     <string name="enum_parcel_admin_tab_general">Allgemein</string>
@@ -201,6 +207,7 @@
     <string name="enum_world_action_jump_fly_up">Springen / Aufwärts fliegen</string>
     <string name="enum_world_action_move_backward">Rückwärts bewegen</string>
     <string name="enum_world_action_move_forward">Vorwärts bewegen</string>
+    <string name="enum_world_action_open_action_wheel">Aktionsrad</string>
     <string name="enum_world_action_open_quick_menu">Schnellmenü öffnen</string>
     <string name="enum_world_action_orbit_down">Kamera nach unten kreisen</string>
     <string name="enum_world_action_orbit_left">Kamera nach links kreisen</string>
@@ -257,7 +264,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] FEHLER: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Betreten: %1$s —</string>
     <string name="region_debug_console_error_badge">FEHLER</string>
-    <string name="region_debug_console_error_capability_unavailable">Der Simulator stellt weder SimConsoleAsync noch SimConsole bereit.</string>
+    <string name="region_debug_console_error_capability_unavailable">Diese Region unterstützt die Debug-Konsole nicht.</string>
     <string name="region_debug_console_error_http">%1$s fehlgeschlagen (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">Nicht mit einem Simulator verbunden.</string>
     <string name="region_debug_console_error_permission_denied">Estate-Manager- oder Regionsbesitzer-Berechtigungen sind erforderlich.</string>
@@ -628,6 +635,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">Eingeschränkte Geräteklasse aktiv — Lichtstrahlen, Polarlicht und Bloom sind zum Schutz der Bildrate deaktiviert.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">Überhitzungsschutz aktiv — Lichtstrahlen, Polarlicht und Bloom sind pausiert, bis das Gerät abgekühlt ist.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Eingeschränkte Geräteklasse aktiv — TAA, 4x MSAA, SSAO und SSR sind deaktiviert; Aus und FXAA bleiben mit Filament verfügbar.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">Energiesparmodus aktiv — Niederschlag, Wind, Blitze und Unterstand-Optionen sind pausiert, bis der Energiesparmodus deaktiviert wird.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">Eingeschränkte Geräteklasse aktiv — Wettersteuerungen bleiben verfügbar, der Niederschlag ist zum Schutz der Bildrate auf %1$d Tropfen begrenzt.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Spielmodus (Akku) aktiv — Niederschlag, Wind, Blitze und Unterstand-Optionen sind pausiert, bis der Spielmodus den Akkumodus verlässt.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">System-Energiesparmodus aktiv — Niederschlag, Wind, Blitze und Unterstand-Optionen sind pausiert, bis der System-Energiesparmodus deaktiviert wird.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">Überhitzungsschutz aktiv — Niederschlag, Wind, Blitze und Unterstand-Optionen sind pausiert, bis das Gerät abgekühlt ist.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="one">" · %1$d Vorschau-Mip vorgeladen, %2$d aktualisiert"</item>
         <item quantity="other">" · %1$d Vorschau-Mips vorgeladen, %2$d aktualisiert"</item>
@@ -903,6 +915,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Untere Leiste &amp; Seitenleiste</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Nur untere Leiste</string>
     <string name="settings_nav_layout_status_compact_bar">Kompaktleiste &amp; Seitenleiste</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Nur Kompaktleiste</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Obere Pivot-, untere &amp; Seitenleiste</string>
     <string name="settings_nav_layout_status_dual_bars_only">Obere Pivot- &amp; untere Leiste</string>
     <string name="settings_nav_layout_status_more_hub">Mehr-Hub</string>
@@ -912,6 +925,7 @@
     <string name="settings_nav_layout_status_protected">Erforderlich · immer erreichbar</string>
     <string name="settings_nav_layout_status_rail_only">Breite Seitenleiste &amp; Überlauf</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Gespeichert · Kompakt &amp; Leiste</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Gespeichert · nur Kompaktleiste</string>
     <string name="settings_nav_layout_status_saved_more_hub">Gespeichert · Mehr-Hub</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Gespeichert · Breite Seitenleiste</string>
     <string name="settings_nav_layout_status_swap_source">Zum Tauschen ausgewählt · anderes Ziel wählen</string>
@@ -1252,6 +1266,7 @@
         <item quantity="other">%1$d Presets</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">Gut lesbare Papier-, Aero-, Civic- und Gletscher-Hellthemen</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">Moderne dunkle Glas-, Metro- und ausdrucksstarke Themen</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">3D-Objekt- &amp; Umgebungsgeräusche</string>
     <string name="settings_sound_parcel_media">Parzellen-Medien (Audio &amp; Video)</string>

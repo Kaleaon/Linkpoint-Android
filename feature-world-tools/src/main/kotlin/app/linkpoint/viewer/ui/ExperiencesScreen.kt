@@ -46,6 +46,7 @@ import app.linkpoint.core.model.ExperienceSummary
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -65,7 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import java.util.UUID
@@ -205,7 +206,7 @@ fun ExperiencesScreen(
     ResponsiveScreenContainer(
         modifier = modifier.fillMaxSize(),
         contentModifier = Modifier.testTag("experiences_screen"),
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: inner header and scrollable list own their insets
+        contentPadding = PaddingValues(),
     ) {
         Column(
             modifier = Modifier.fillMaxSize(),
@@ -517,7 +518,7 @@ private fun ExperienceRowCard(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(LocalLinkpointLook.current.cardShape)
-                    .audioClickable(role = Role.Button, onClick = onInspect)
+                    .themedAudioClickable(shape = LocalLinkpointLook.current.cardShape, drawBorder = false, role = Role.Button, onClick = onInspect)
                     .semantics { contentDescription = inspectCd }
                     .padding(vertical = 2.dp)
                     .testTag("experience_inspect_$idStr"),
@@ -674,7 +675,7 @@ fun ExperienceDetailSheetContent(
             modifier = Modifier.testTag("experience_detail_uuid"),
         )
 
-        Spacer(Modifier.size(4.dp))
+        Spacer(Modifier.size(LocalLinkpointDensity.current.microSpacing))
         FlowRow(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(density.listSpacing, Alignment.End),

@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.res.stringResource
+import app.linkpoint.core.mcp.AutomationBatteryThreshold
 import app.linkpoint.core.mcp.AutomationCondition
 import app.linkpoint.core.mcp.AutomationConditionType
 import app.linkpoint.core.mcp.AutomationCrowdThreshold
@@ -67,6 +68,26 @@ fun formatGuardConditionDescription(
         UiComponentsR.string.automation_guard_desc_parcel,
         condition.matchValue.ifBlank { "—" },
     )
+
+    AutomationConditionType.BATTERY_BELOW -> stringResource(
+        UiComponentsR.string.automation_guard_desc_battery_below,
+        AutomationBatteryThreshold.parseThreshold(
+            condition.matchValue,
+            AutomationBatteryThreshold.DEFAULT_BELOW_PERCENT,
+        ),
+    )
+
+    AutomationConditionType.BATTERY_AT_LEAST -> stringResource(
+        UiComponentsR.string.automation_guard_desc_battery_at_least,
+        AutomationBatteryThreshold.parseThreshold(
+            condition.matchValue,
+            AutomationBatteryThreshold.DEFAULT_AT_LEAST_PERCENT,
+        ),
+    )
+
+    AutomationConditionType.CHARGING -> stringResource(UiComponentsR.string.automation_guard_desc_charging)
+
+    AutomationConditionType.ON_BATTERY -> stringResource(UiComponentsR.string.automation_guard_desc_on_battery)
 
     AutomationConditionType.BATTERY_SAVER_ACTIVE -> stringResource(UiComponentsR.string.automation_guard_desc_battery_saver)
 

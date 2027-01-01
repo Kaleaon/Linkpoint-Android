@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
@@ -150,6 +151,8 @@ fun packOrmRgba(
     occlusionTransform: TextureTransform = mrTransform,
     maxDimension: Int = 1024,
     generateMipChain: Boolean = true,
+    targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
+    blockCompressor: TextureBlockCompressor? = null,
 ): OrmRepackResult? {
     val occStride = occlusionByteStride(occlusionData.pixelFormat) ?: return null
     val ow = occlusionData.width
@@ -311,15 +314,36 @@ fun packOrmRgba(
         }
     }
 
-    val levels = if (generateMipChain) {
-        buildLinearOrmRgba8MipChain(outRgba, outW, outH)
+    val compressedLevels = if (generateMipChain && blockCompressor != null && isSupportedSyntheticPbrCompressedFormat(targetPixelFormat)) {
+        val topDown = flipBottomUpRgbaToTopDown(outRgba, outW, outH)
+        compressSyntheticPbrMipChain(
+            rgbaTopDown = topDown,
+            width = outW,
+            height = outH,
+            targetFormat = targetPixelFormat,
+            usage = TextureUsage.LINEAR_DATA,
+            blockCompressor = blockCompressor,
+        )
     } else {
-        listOf(outRgba)
+        null
     }
-    var totalBytes = 0L
-    for (level in levels) {
-        totalBytes += level.size.toLong()
+    val levels: List<ByteArray>
+    val outputPixelFormat: TexturePixelFormat
+    val outputIsTopDown: Boolean
+    if (compressedLevels != null) {
+        levels = compressedLevels
+        outputPixelFormat = targetPixelFormat
+        outputIsTopDown = true
+    } else {
+        levels = if (generateMipChain) {
+            buildLinearOrmRgba8MipChain(outRgba, outW, outH)
+        } else {
+            listOf(outRgba)
+        }
+        outputPixelFormat = TexturePixelFormat.RGBA8
+        outputIsTopDown = false
     }
+    val totalBytes = computeMipChainBytes(levels)
     val packedData = TextureData(
         width = outW,
         height = outH,
@@ -328,9 +352,9 @@ fun packOrmRgba(
         isFullyTransparent = false,
         isPreviewMip = false,
         targetMaxDimension = max(outW, outH),
-        pixelFormat = TexturePixelFormat.RGBA8,
+        pixelFormat = outputPixelFormat,
         usage = TextureUsage.LINEAR_DATA,
-        isTopDown = false,
+        isTopDown = outputIsTopDown,
     )
     return OrmRepackResult(
         data = packedData,
@@ -440,7 +464,13 @@ class OrmRepackCache(
     ownsScope: Boolean = true,
     initialMaxConcurrentWorkers: Int = SharedTextureStreamer.workerCountForDeviceTier(DeviceTier.STANDARD),
     workerPermitLimiter: SplitPackWorkerPermitLimiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers),
+    targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RGBA8,
+    blockCompressor: TextureBlockCompressor? = null,
 ) {
+    private val compressionLock = Any()
+    private var activeTargetPixelFormat: TexturePixelFormat = targetPixelFormat
+    private var activeBlockCompressor: TextureBlockCompressor? = blockCompressor
+
     private val delegate = AsyncSplitPackCache<OrmRepackKey, OrmRepackResult>(
         maxEntries = maxEntries,
         maxBytes = maxBytes,
@@ -495,13 +525,47 @@ class OrmRepackCache(
             occData = fetchedOcc
             mrData = fetchedMr
         }
+        val (targetFormat, compressor) = synchronized(compressionLock) {
+            activeTargetPixelFormat to activeBlockCompressor
+        }
         packOrmRgba(
             mrData = mrData,
             occlusionData = occData,
             mrTransform = k.mrTransform,
             occlusionTransform = k.occlusionTransform,
             maxDimension = k.targetMaxDimension,
+            targetPixelFormat = targetFormat,
+            blockCompressor = compressor,
         )
+    }
+
+    /**
+     * Configures background block compression for newly repacked ORM textures. Clears cached
+     * entries and cancels stale in-flight jobs whenever the effective output pixel format changes
+     * (e.g. across Filament <-> OpenGL ES backend swaps).
+     */
+    fun configureCompression(
+        targetPixelFormat: TexturePixelFormat,
+        blockCompressor: TextureBlockCompressor?,
+    ) {
+        val shouldClear = synchronized(compressionLock) {
+            val previousEffective = resolveEffectiveSyntheticPbrTargetFormat(
+                targetFormat = activeTargetPixelFormat,
+                blockCompressor = activeBlockCompressor,
+                fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
+            )
+            val nextEffective = resolveEffectiveSyntheticPbrTargetFormat(
+                targetFormat = targetPixelFormat,
+                blockCompressor = blockCompressor,
+                fallbackUncompressedFormat = TexturePixelFormat.RGBA8,
+            )
+            activeTargetPixelFormat = targetPixelFormat
+            activeBlockCompressor = blockCompressor
+            previousEffective != nextEffective
+        }
+        if (shouldClear) {
+            clear()
+        }
     }
 
     /**

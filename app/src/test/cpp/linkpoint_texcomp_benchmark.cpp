@@ -41,6 +41,10 @@ int main(int argc, char** argv) {
     const std::vector<uint8_t> rgba = build_deterministic_rgba(kWidth, kHeight);
     std::vector<uint8_t> astc_out(
         linkpoint::texcomp::compressed_level_bytes(kWidth, kHeight, linkpoint::texcomp::Format::kAstc4x4));
+    std::vector<uint8_t> astc_6x6_out(
+        linkpoint::texcomp::compressed_level_bytes(kWidth, kHeight, linkpoint::texcomp::Format::kAstc6x6));
+    std::vector<uint8_t> astc_8x8_out(
+        linkpoint::texcomp::compressed_level_bytes(kWidth, kHeight, linkpoint::texcomp::Format::kAstc8x8));
     std::vector<uint8_t> etc2_out(
         linkpoint::texcomp::compressed_level_bytes(kWidth, kHeight, linkpoint::texcomp::Format::kEtc2EacRgba8));
     std::vector<uint8_t> mip_out(static_cast<size_t>(kWidth / 2) * static_cast<size_t>(kHeight / 2) * 4u);
@@ -55,6 +59,24 @@ int main(int argc, char** argv) {
             std::exit(1);
         }
         return static_cast<uint64_t>(astc_out[0]) + astc_out[astc_out.size() / 2] + astc_out.back();
+    };
+
+    auto run_astc_6x6 = [&]() -> uint64_t {
+        if (!linkpoint::texcomp::compress_level_rgba(
+                rgba.data(), kWidth, kHeight, linkpoint::texcomp::Format::kAstc6x6, astc_6x6_out.data(), astc_6x6_out.size())) {
+            std::cerr << "FAIL: ASTC6x6 compression failed\n";
+            std::exit(1);
+        }
+        return static_cast<uint64_t>(astc_6x6_out[0]) + astc_6x6_out[astc_6x6_out.size() / 2] + astc_6x6_out.back();
+    };
+
+    auto run_astc_8x8 = [&]() -> uint64_t {
+        if (!linkpoint::texcomp::compress_level_rgba(
+                rgba.data(), kWidth, kHeight, linkpoint::texcomp::Format::kAstc8x8, astc_8x8_out.data(), astc_8x8_out.size())) {
+            std::cerr << "FAIL: ASTC8x8 compression failed\n";
+            std::exit(1);
+        }
+        return static_cast<uint64_t>(astc_8x8_out[0]) + astc_8x8_out[astc_8x8_out.size() / 2] + astc_8x8_out.back();
     };
 
     auto run_etc2 = [&]() -> uint64_t {
@@ -79,12 +101,16 @@ int main(int argc, char** argv) {
     // Warmup
     for (int i = 0; i < 4; ++i) {
         bh.consume(run_astc());
+        bh.consume(run_astc_6x6());
+        bh.consume(run_astc_8x8());
         bh.consume(run_etc2());
         bh.consume(run_downsample_srgb());
     }
 
     constexpr int kSamples = 30;
     std::vector<int64_t> astc_ns(kSamples);
+    std::vector<int64_t> astc_6x6_ns(kSamples);
+    std::vector<int64_t> astc_8x8_ns(kSamples);
     std::vector<int64_t> etc2_ns(kSamples);
     std::vector<int64_t> downsample_ns(kSamples);
 
@@ -93,6 +119,16 @@ int main(int argc, char** argv) {
         bh.consume(run_astc());
         const auto t1 = std::chrono::steady_clock::now();
         astc_ns[s] = std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count();
+
+        const auto t_6x6_0 = std::chrono::steady_clock::now();
+        bh.consume(run_astc_6x6());
+        const auto t_6x6_1 = std::chrono::steady_clock::now();
+        astc_6x6_ns[s] = std::chrono::duration_cast<std::chrono::nanoseconds>(t_6x6_1 - t_6x6_0).count();
+
+        const auto t_8x8_0 = std::chrono::steady_clock::now();
+        bh.consume(run_astc_8x8());
+        const auto t_8x8_1 = std::chrono::steady_clock::now();
+        astc_8x8_ns[s] = std::chrono::duration_cast<std::chrono::nanoseconds>(t_8x8_1 - t_8x8_0).count();
 
         const auto t2 = std::chrono::steady_clock::now();
         bh.consume(run_etc2());
@@ -112,6 +148,8 @@ int main(int argc, char** argv) {
 
     const std::vector<linkpoint::bench::BenchmarkCaseResult> results = {
         linkpoint::bench::summarize_nanos(kSuiteName, "compress_256x256_astc_4x4", astc_ns),
+        linkpoint::bench::summarize_nanos(kSuiteName, "compress_256x256_astc_6x6", astc_6x6_ns),
+        linkpoint::bench::summarize_nanos(kSuiteName, "compress_256x256_astc_8x8", astc_8x8_ns),
         linkpoint::bench::summarize_nanos(kSuiteName, "compress_256x256_etc2_eac_rgba8", etc2_ns),
         linkpoint::bench::summarize_nanos(kSuiteName, "downsample_256x256_srgb_x16", downsample_ns),
     };

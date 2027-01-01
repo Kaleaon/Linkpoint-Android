@@ -3,6 +3,8 @@ package app.linkpoint.viewer.world.gles
 import android.opengl.GLES20
 import android.opengl.GLES30
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.scene.CameraPose
+import app.linkpoint.core.scene.FrustumCuller
 import app.linkpoint.core.scene.LocalProbeCaptureScheduler
 import app.linkpoint.core.scene.PlanarMirrorMath
 import app.linkpoint.core.scene.ReflectionProbeParams
@@ -278,8 +280,41 @@ internal class GlesLocalProbeCapturePass(
             depthBytesPerPixel = depthBytesPerPixel,
         )
 
+    /** Active 90-degree cubemap face [FrustumCuller] during a `renderFaceScene` callback, or `null` otherwise. */
+    var activeFaceFrustumCuller: FrustumCuller? = null
+        private set
+
     /** Ready cached cubemap GL handle for [probeLocalId], or `0` when uncached/capturing. */
     fun readyTextureFor(probeLocalId: Long): Int = scheduler.readyTextureFor(probeLocalId) ?: 0
+
+    /** True when [probeLocalId] already has a ready cached cubemap texture. */
+    fun hasReadyTextureFor(probeLocalId: Long?): Boolean = probeLocalId != null && readyTextureFor(probeLocalId) != 0
+
+    /**
+     * Read-only probe reporting what GPU work [stepAndRender] will execute on the current frame
+     * without mutating scheduler state or LRU cache access order.
+     */
+    fun peekPendingWork(
+        probeLocalId: Long?,
+        probeCenter: Vec3?,
+        probe: ReflectionProbeParams?,
+        structuralVersion: Long,
+        moderateLoad: Boolean,
+        allowCapture: Boolean,
+        allowDynamicRecapture: Boolean,
+    ): LocalProbeCaptureScheduler.PendingWork {
+        if (!isEs3 || broken || probeLocalId == null || probeCenter == null || probe == null || probe.isMirror) {
+            return LocalProbeCaptureScheduler.PendingWork.NONE
+        }
+        return scheduler.peekPendingWork(
+            probeLocalId = probeLocalId,
+            isDynamic = probe.isDynamic,
+            structuralVersion = structuralVersion,
+            moderateLoad = moderateLoad,
+            allowCapture = allowCapture,
+            allowDynamicRecapture = allowDynamicRecapture,
+        )
+    }
 
     /**
      * Read-only check indicating whether [texId] is currently a live cached probe cubemap (not
@@ -344,6 +379,46 @@ internal class GlesLocalProbeCapturePass(
     ): Int {
         if (!isEs3 || broken) return 0
         val effectiveId = if (probeCenter != null && probe != null && !probe.isMirror) probeLocalId else null
+        if (!allowCapture) {
+            val pendingWork = if (effectiveId != null && probe != null) {
+                scheduler.peekPendingWork(
+                    probeLocalId = effectiveId,
+                    isDynamic = probe.isDynamic,
+                    structuralVersion = structuralVersion,
+                    moderateLoad = moderateLoad,
+                    allowCapture = true,
+                    allowDynamicRecapture = allowDynamicRecapture,
+                )
+            } else {
+                LocalProbeCaptureScheduler.PendingWork.NONE
+            }
+            if (pendingWork != LocalProbeCaptureScheduler.PendingWork.NONE) {
+                // Deferred by OffscreenPassBudgetArbiter: preserve in-flight capture/prefilter
+                // staging and keep the currently cached ready cubemap bound without GPU work.
+                return if (effectiveId != null) scheduler.readyTextureFor(effectiveId) ?: 0 else 0
+            }
+            // No capture/prefilter work pending: step scheduler in Idle path so dynamic cadence
+            // counters still advance without issuing any GPU draw calls.
+            val idleAction = scheduler.step(
+                probeLocalId = effectiveId,
+                isDynamic = probe?.isDynamic == true,
+                structuralVersion = structuralVersion,
+                moderateLoad = moderateLoad,
+                allowCapture = true,
+                allowDynamicRecapture = allowDynamicRecapture,
+            )
+            return when (idleAction) {
+                is LocalProbeCaptureScheduler.StepAction.Idle -> {
+                    if (scheduler.stagingProbeLocalId == null) {
+                        destroyStagingCubemap()
+                        abortPrefilterStaging()
+                    }
+                    idleAction.readyTexture ?: 0
+                }
+
+                else -> if (effectiveId != null) scheduler.readyTextureFor(effectiveId) ?: 0 else 0
+            }
+        }
         val action = scheduler.step(
             probeLocalId = effectiveId,
             isDynamic = probe?.isDynamic == true,
@@ -424,7 +499,17 @@ internal class GlesLocalProbeCapturePass(
                 faceCamPos[1] = center.y
                 faceCamPos[2] = center.z
 
-                renderFaceScene(faceViewProjMat, faceSkyViewProjMat, faceCamPos)
+                activeFaceFrustumCuller = buildFaceFrustumCuller(
+                    center = center,
+                    faceIndex = action.faceIndex,
+                    near = near,
+                    far = far,
+                )
+                try {
+                    renderFaceScene(faceViewProjMat, faceSkyViewProjMat, faceCamPos)
+                } finally {
+                    activeFaceFrustumCuller = null
+                }
 
                 gl.glInvalidateFramebuffer(
                     GLES20.GL_FRAMEBUFFER,
@@ -1089,78 +1174,18 @@ internal class GlesLocalProbeCapturePass(
             }
 
             // OpenGL cubemap face look directions and up vectors (+X, -X, +Y, -Y, +Z, -Z).
-            val fx: Float
-            val fy: Float
-            val fz: Float
-            val upX: Float
-            val upY: Float
-            val upZ: Float
-            when (faceIndex) {
-                0 -> {
-                    fx = 1f
-                    fy = 0f
-                    fz = 0f
-                    upX = 0f
-                    upY = -1f
-                    upZ = 0f
-                }
-
-                1 -> {
-                    fx = -1f
-                    fy = 0f
-                    fz = 0f
-                    upX = 0f
-                    upY = -1f
-                    upZ = 0f
-                }
-
-                2 -> {
-                    fx = 0f
-                    fy = 1f
-                    fz = 0f
-                    upX = 0f
-                    upY = 0f
-                    upZ = 1f
-                }
-
-                3 -> {
-                    fx = 0f
-                    fy = -1f
-                    fz = 0f
-                    upX = 0f
-                    upY = 0f
-                    upZ = -1f
-                }
-
-                4 -> {
-                    fx = 0f
-                    fy = 0f
-                    fz = 1f
-                    upX = 0f
-                    upY = -1f
-                    upZ = 0f
-                }
-
-                else -> {
-                    fx = 0f
-                    fy = 0f
-                    fz = -1f
-                    upX = 0f
-                    upY = -1f
-                    upZ = 0f
-                }
-            }
+            val (fwd, up) = faceLookAndUp(faceIndex)
 
             buildLookAtMatrix(
                 eyeX = center.x,
                 eyeY = center.y,
                 eyeZ = center.z,
-                targetX = center.x + fx,
-                targetY = center.y + fy,
-                targetZ = center.z + fz,
-                upX = upX,
-                upY = upY,
-                upZ = upZ,
+                targetX = center.x + fwd.x,
+                targetY = center.y + fwd.y,
+                targetZ = center.z + fwd.z,
+                upX = up.x,
+                upY = up.y,
+                upZ = up.z,
                 out = outView,
             )
             GlesWaterPlanarReflectionPass.multiplyMat4(outProj, outView, outViewProj)
@@ -1172,6 +1197,48 @@ internal class GlesLocalProbeCapturePass(
             skyView[14] = 0f
             GlesWaterPlanarReflectionPass.multiplyMat4(outProj, skyView, outSkyViewProj)
         }
+
+        /**
+         * Construct a 90-degree perspective [FrustumCuller] matching [buildFaceMatrices] for
+         * OpenGL cubemap face [faceIndex] (`0..5`: `+X, -X, +Y, -Y, +Z, -Z`) centered at [center].
+         */
+        fun buildFaceFrustumCuller(
+            center: Vec3,
+            faceIndex: Int,
+            near: Float,
+            far: Float,
+        ): FrustumCuller {
+            val safeNear = near.coerceAtLeast(MIN_CAPTURE_NEAR)
+            val safeFar = max(far, safeNear + 1f)
+            val (fwd, up) = faceLookAndUp(faceIndex)
+            return FrustumCuller.fromCamera(
+                pose = CameraPose(
+                    eye = center,
+                    center = Vec3(center.x + fwd.x, center.y + fwd.y, center.z + fwd.z),
+                    up = up,
+                    fovYDegrees = 90f,
+                ),
+                aspect = 1f,
+                near = safeNear,
+                far = safeFar,
+            )
+        }
+
+        private fun faceLookAndUp(faceIndex: Int): Pair<Vec3, Vec3> = when (faceIndex) {
+            0 -> FACE_POS_X
+            1 -> FACE_NEG_X
+            2 -> FACE_POS_Y
+            3 -> FACE_NEG_Y
+            4 -> FACE_POS_Z
+            else -> FACE_NEG_Z
+        }
+
+        private val FACE_POS_X = Vec3(1f, 0f, 0f) to Vec3(0f, -1f, 0f)
+        private val FACE_NEG_X = Vec3(-1f, 0f, 0f) to Vec3(0f, -1f, 0f)
+        private val FACE_POS_Y = Vec3(0f, 1f, 0f) to Vec3(0f, 0f, 1f)
+        private val FACE_NEG_Y = Vec3(0f, -1f, 0f) to Vec3(0f, 0f, -1f)
+        private val FACE_POS_Z = Vec3(0f, 0f, 1f) to Vec3(0f, -1f, 0f)
+        private val FACE_NEG_Z = Vec3(0f, 0f, -1f) to Vec3(0f, -1f, 0f)
 
         /** Pure-Kotlin right-handed column-major OpenGL `lookAt` matrix builder. */
         internal fun buildLookAtMatrix(

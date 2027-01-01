@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -35,16 +36,12 @@ import app.linkpoint.viewer.ui.components.stargateTacticalColors
 import app.linkpoint.viewer.ui.components.themedBorder
 import java.util.Locale
 
-private val STARGATE_COMPACT_INLINE_MIN_WIDTH: Dp = 480.dp
-private val STARGATE_COMPACT_INLINE_WIDE_WIDTH: Dp = 600.dp
-private val STARGATE_COMPACT_INLINE_STRIP_WIDE_WIDTH: Dp = 112.dp
-private val STARGATE_COMPACT_INLINE_STRIP_COMPACT_WIDTH: Dp = 92.dp
-private val STARGATE_COMPACT_INLINE_STRIP_HEIGHT: Dp = 10.dp
-private val STARGATE_COMPACT_INLINE_READOUT_MAX_WIDTH: Dp = 56.dp
-internal val STARGATE_COMPACT_HAIRLINE_STRIP_MAX_WIDTH: Dp = 112.dp
-private val STARGATE_COMPACT_HAIRLINE_STRIP_HEIGHT: Dp = 6.dp
-internal val STARGATE_FULL_STRIP_MAX_WIDTH: Dp = 168.dp
-private val STARGATE_FULL_STRIP_HEIGHT: Dp = 10.dp
+private val STARGATE_COMPACT_INLINE_READOUT_MAX_WIDTH: Dp
+    get() = CanonicalLayoutPacks.STARGATE_TELEMETRY.headerCompactInlineReadoutMaxWidth
+internal val STARGATE_COMPACT_HAIRLINE_STRIP_MAX_WIDTH: Dp
+    get() = CanonicalLayoutPacks.STARGATE_TELEMETRY.headerCompactHairlineStripMaxWidth
+internal val STARGATE_FULL_STRIP_MAX_WIDTH: Dp
+    get() = CanonicalLayoutPacks.STARGATE_TELEMETRY.headerFullStripMaxWidth
 
 internal enum class StargateHeaderChevronMode {
     FULL_ROW,
@@ -58,6 +55,28 @@ internal data class StargateHeaderChevronLayout(
     val stripWidth: Dp,
     val stripHeight: Dp,
 )
+
+/**
+ * Computes the horizontal width available to [StargateCommandShell]'s header column after
+ * subtracting the active start rail (scaled via [computeAdaptiveRailWidth]) and its vertical
+ * divider whenever [useStartRail] is enabled.
+ */
+internal fun resolveStargateHeaderAvailableWidth(
+    viewportWidth: Dp,
+    useStartRail: Boolean,
+    railBaseWidth: Dp,
+    dividerThickness: Dp,
+    fontScale: Float = 1f,
+): Dp {
+    val safeViewportWidth = viewportWidth.coerceAtLeast(0.dp)
+    if (!useStartRail) return safeViewportWidth
+    val railWidth = computeAdaptiveRailWidth(
+        baseWidth = railBaseWidth,
+        fontScale = fontScale,
+        windowWidthDp = safeViewportWidth,
+    )
+    return (safeViewportWidth - railWidth - dividerThickness.coerceAtLeast(0.dp)).coerceAtLeast(0.dp)
+}
 
 /**
  * Resolves how [StargateCommandShell] renders its 7-chevron telemetry strip across normal-height
@@ -78,31 +97,32 @@ internal fun resolveStargateHeaderChevronLayout(
     viewportWidth: Dp,
     fontScale: Float = 1f,
 ): StargateHeaderChevronLayout {
+    val telemetry = CanonicalLayoutPacks.STARGATE_TELEMETRY
     if (!collapseHeaderToSingleLine) {
         return StargateHeaderChevronLayout(
             mode = StargateHeaderChevronMode.FULL_ROW,
-            stripWidth = STARGATE_FULL_STRIP_MAX_WIDTH,
-            stripHeight = STARGATE_FULL_STRIP_HEIGHT,
+            stripWidth = telemetry.headerFullStripMaxWidth,
+            stripHeight = telemetry.headerFullStripHeight,
         )
     }
     val effectiveWidth = (viewportWidth.coerceAtLeast(0.dp).value / fontScale.coerceAtLeast(1f)).dp
     return when {
-        effectiveWidth >= STARGATE_COMPACT_INLINE_WIDE_WIDTH -> StargateHeaderChevronLayout(
+        effectiveWidth >= telemetry.headerCompactInlineWideWidth -> StargateHeaderChevronLayout(
             mode = StargateHeaderChevronMode.COMPACT_INLINE,
-            stripWidth = STARGATE_COMPACT_INLINE_STRIP_WIDE_WIDTH,
-            stripHeight = STARGATE_COMPACT_INLINE_STRIP_HEIGHT,
+            stripWidth = telemetry.headerCompactInlineStripWideWidth,
+            stripHeight = telemetry.headerCompactInlineStripHeight,
         )
 
-        effectiveWidth >= STARGATE_COMPACT_INLINE_MIN_WIDTH -> StargateHeaderChevronLayout(
+        effectiveWidth >= telemetry.headerCompactInlineMinWidth -> StargateHeaderChevronLayout(
             mode = StargateHeaderChevronMode.COMPACT_INLINE,
-            stripWidth = STARGATE_COMPACT_INLINE_STRIP_COMPACT_WIDTH,
-            stripHeight = STARGATE_COMPACT_INLINE_STRIP_HEIGHT,
+            stripWidth = telemetry.headerCompactInlineStripCompactWidth,
+            stripHeight = telemetry.headerCompactInlineStripHeight,
         )
 
         else -> StargateHeaderChevronLayout(
             mode = StargateHeaderChevronMode.COMPACT_HAIRLINE,
-            stripWidth = STARGATE_COMPACT_HAIRLINE_STRIP_MAX_WIDTH,
-            stripHeight = STARGATE_COMPACT_HAIRLINE_STRIP_HEIGHT,
+            stripWidth = telemetry.headerCompactHairlineStripMaxWidth,
+            stripHeight = telemetry.headerCompactHairlineStripHeight,
         )
     }
 }
@@ -142,9 +162,17 @@ internal fun StargateCommandShell(
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val viewportWidth = state.viewportWidthDp ?: rememberWindowWidthDp()
     val effectiveFontScale = currentEffectiveFontScale()
+    val railBaseWidth = resolvePackRailBaseWidth(packGeometry)
+    val headerAvailableWidth = resolveStargateHeaderAvailableWidth(
+        viewportWidth = viewportWidth,
+        useStartRail = compactPolicy.useStartRail,
+        railBaseWidth = railBaseWidth,
+        dividerThickness = chromeRuleWidth,
+        fontScale = effectiveFontScale,
+    )
     val chevronLayout = resolveStargateHeaderChevronLayout(
         collapseHeaderToSingleLine = compactPolicy.collapseHeaderToSingleLine,
-        viewportWidth = viewportWidth,
+        viewportWidth = headerAvailableWidth,
         fontScale = effectiveFontScale,
     )
     val railBaseGap = (panelGap * 0.75f).coerceIn(4.dp, 8.dp)
@@ -164,7 +192,7 @@ internal fun StargateCommandShell(
         if (compactPolicy.useStartRail) {
             val railLabelLineHeight = currentRailLabelLineHeight()
             ScrollableShellRail(
-                baseWidth = resolvePackRailBaseWidth(packGeometry),
+                baseWidth = railBaseWidth,
                 modifier = Modifier
                     .fillMaxHeight()
                     .background(cs.surfaceContainerLow)
@@ -391,14 +419,15 @@ internal fun StargateCommandShell(
                         } else {
                             ""
                         }
+                    val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
                     val soundButtonVerticalInset =
-                        if (compactPolicy.collapseHeaderToSingleLine) {
+                        if (collapseHeader) {
                             LocalLinkpointDensity.current.compactSpacing.coerceAtMost(5.dp)
                         } else {
                             0.dp
                         }
                     ShellHeaderWithBottomRule(
-                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        overlayRule = collapseHeader,
                         rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = stargateColors.divider) },
                     ) {
                         ShellHeaderRow(
@@ -408,6 +437,7 @@ internal fun StargateCommandShell(
                             titleColor = stargateColors.labelColor,
                             titleFontWeight = FontWeight.Bold,
                             titleLetterSpacing = 1.4.sp,
+                            collapseToSingleLine = collapseHeader,
                             trailingActions = {
                                 if (chevronLayout.mode == StargateHeaderChevronMode.COMPACT_INLINE) {
                                     val readoutGap = LocalLinkpointDensity.current.compactSpacing
@@ -460,8 +490,8 @@ internal fun StargateCommandShell(
                                 .padding(
                                     start = LocalLinkpointDensity.current.screenPadding,
                                     end = LocalLinkpointDensity.current.microSpacing,
-                                    top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else 2.dp,
-                                    bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.compactSpacing,
+                                    top = if (collapseHeader) 0.dp else 2.dp,
+                                    bottom = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                                 ),
                         )
                     }

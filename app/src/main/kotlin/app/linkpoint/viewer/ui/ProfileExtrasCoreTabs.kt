@@ -90,6 +90,15 @@ internal fun ProfileExtrasDialogState.AboutTabContent(
             )
 
             if (!editingBio) {
+                val onBioLinkClick: (String) -> Unit = { uri ->
+                    val _ = host.handleViewerUri(uri, sourceLabel = resolvedTitle)
+                }
+                val resolveBioAgentName: (UUID) -> String? = { agentId ->
+                    knownNames[agentId] ?: host.session.knownName(agentId)
+                }
+                val resolveBioGroupName: (UUID) -> String? = { gid ->
+                    host.session.groups.value.firstOrNull { it.id == gid }?.name
+                }
                 ThemedSectionTitle(stringResource(R.string.social_profile_portrait_second_life))
                 val noBioLabel = stringResource(R.string.social_profile_no_biography)
                 val aboutText = p?.about.orEmpty()
@@ -103,6 +112,9 @@ internal fun ProfileExtrasDialogState.AboutTabContent(
                         textModifier = Modifier
                             .semantics { liveRegion = LiveRegionMode.Polite }
                             .testTag("profile_extras_about_text"),
+                        onLinkClick = onBioLinkClick,
+                        resolveAgentName = resolveBioAgentName,
+                        resolveGroupName = resolveBioGroupName,
                     )
                 } else {
                     Text(
@@ -141,6 +153,9 @@ internal fun ProfileExtrasDialogState.AboutTabContent(
                                 textColor = cs.onSurface,
                                 textModifier = Modifier.testTag("profile_extras_fl_about_text"),
                                 modifier = Modifier.weight(1f),
+                                onLinkClick = onBioLinkClick,
+                                resolveAgentName = resolveBioAgentName,
+                                resolveGroupName = resolveBioGroupName,
                             )
                         } else {
                             Text(

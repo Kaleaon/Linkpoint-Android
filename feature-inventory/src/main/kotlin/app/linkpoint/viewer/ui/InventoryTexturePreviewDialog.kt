@@ -3,8 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import android.graphics.Bitmap
 import android.net.Uri
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -13,6 +12,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.*
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -42,6 +42,8 @@ import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.SafPendingActionStore
+import app.linkpoint.viewer.evictSingleTexture
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -68,6 +70,7 @@ import app.linkpoint.viewer.ui.components.viewportBoundedHeightIn
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.isActive
@@ -80,6 +83,37 @@ private const val TEXTURE_PREVIEW_COMPACT_HEIGHT_FRACTION: Float = 0.34f
 private val TEXTURE_PREVIEW_COMPACT_MIN_HEIGHT = 112.dp
 private val TEXTURE_PREVIEW_PORTRAIT_MIN_HEIGHT = 200.dp
 private val TEXTURE_PREVIEW_PORTRAIT_MAX_HEIGHT = 240.dp
+
+/** Selectable aspect-ratio presets for inspecting non-square textures in [InventoryTexturePreviewDialog]. */
+enum class TexturePreviewAspectRatio(
+    val id: String,
+    val ratio: Float?,
+    @param:StringRes val labelRes: Int,
+) {
+    ORIGINAL("original", null, FeatureInventoryR.string.commerce_inv_texture_aspect_original),
+    SQUARE("1_1", 1f, FeatureInventoryR.string.commerce_inv_texture_aspect_1_1),
+    FOUR_THREE("4_3", 4f / 3f, FeatureInventoryR.string.commerce_inv_texture_aspect_4_3),
+    THREE_TWO("3_2", 3f / 2f, FeatureInventoryR.string.commerce_inv_texture_aspect_3_2),
+    SIXTEEN_NINE("16_9", 16f / 9f, FeatureInventoryR.string.commerce_inv_texture_aspect_16_9),
+    THREE_FOUR("3_4", 3f / 4f, FeatureInventoryR.string.commerce_inv_texture_aspect_3_4),
+    NINE_SIXTEEN("9_16", 9f / 16f, FeatureInventoryR.string.commerce_inv_texture_aspect_9_16),
+}
+
+/** Encodes compact Bundle-safe metadata for SAF texture export across Activity recreation. */
+fun encodeTextureExportMetadata(
+    assetId: UUID,
+    format: TextureExportFormat,
+): String = "$assetId:${format.name}"
+
+/** Decodes compact SAF texture export metadata, returning `null` if missing or malformed. */
+fun decodeTextureExportMetadata(metadata: String?): Pair<UUID, TextureExportFormat>? {
+    val raw = metadata?.takeIf { it.isNotBlank() } ?: return null
+    val separator = raw.lastIndexOf(':')
+    if (separator <= 0 || separator >= raw.lastIndex) return null
+    val assetId = runCatching { UUID.fromString(raw.substring(0, separator)) }.getOrNull() ?: return null
+    val format = runCatching { TextureExportFormat.valueOf(raw.substring(separator + 1)) }.getOrNull() ?: return null
+    return assetId to format
+}
 
 /**
  * Inline zoomable J2K Texture Preview modal for Inventory texture items (`assetType == 0`).
@@ -97,6 +131,7 @@ fun InventoryTexturePreviewDialog(
     decodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     loadPreviewTexture: (suspend (UUID, Int) -> TextureData?)? = null,
     onPreviewBitmapAllocated: ((Bitmap) -> Unit)? = null,
+    onEvictTexture: ((UUID) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
@@ -117,7 +152,7 @@ fun InventoryTexturePreviewDialog(
     var zoom by remember { mutableFloatStateOf(1f) }
     var pan by remember { mutableStateOf(Offset.Zero) }
     var copiedNotice by remember { mutableStateOf(false) }
-    var selectedFormat by remember { mutableStateOf(TextureExportFormat.PNG) }
+    var selectedFormat by rememberSaveable { mutableStateOf(TextureExportFormat.PNG) }
     var isExporting by remember { mutableStateOf(false) }
     var exportStatus by remember { mutableStateOf<String?>(null) }
     var exportStatusIsError by remember { mutableStateOf(false) }
@@ -155,38 +190,51 @@ fun InventoryTexturePreviewDialog(
                 AvatarTextureSlots.isBomSentinel(it)
         }
     val canSaveAs = InventoryTextureExportLogic.canSaveAs(inv, item)
+    var selectedAspectRatio by remember(assetId) { mutableStateOf(TexturePreviewAspectRatio.ORIGINAL) }
+
+    fun evictAndReload(targetAssetId: UUID) {
+        if (onEvictTexture != null) {
+            onEvictTexture(targetAssetId)
+        } else {
+            val _ = host.evictSingleTexture(targetAssetId)
+        }
+        reloadNonce++
+    }
 
     fun performTextureExport(
-        uri: Uri?,
+        uri: Uri,
         format: TextureExportFormat,
+        metadata: String?,
     ) {
-        if (uri == null) return
-        if (host.rlvaEnabled.value && !host.session.rlva.canViewTexture()) {
-            exportStatus = context.getString(ViewerResourceBridge.stringResByName("world_rlva_texture_view_locked_message", "Texture previews are currently restricted by an active RLVa session."))
-            exportStatusIsError = true
+        val decodedMeta = decodeTextureExportMetadata(metadata)
+        val exportAssetId = decodedMeta?.takeIf { it.second == format }?.first
+        if (exportAssetId == null) {
+            val _ = scope.launch {
+                withContext(NonCancellable + Dispatchers.IO) {
+                    val _ = SafPendingActionStore.deleteOrphanDocument(context, uri)
+                }
+                exportStatus = context.getString(FeatureInventoryR.string.commerce_inv_texture_no_asset_uuid)
+                exportStatusIsError = true
+            }
             return
         }
-        val exportAssetId = assetId ?: run {
-            exportStatus = context.getString(FeatureInventoryR.string.commerce_inv_texture_no_asset_uuid)
-            exportStatusIsError = true
-            return
-        }
-        scope.launch {
-            if (host.rlvaEnabled.value && !host.session.rlva.canViewTexture()) {
-                exportStatus = context.getString(ViewerResourceBridge.stringResByName("world_rlva_texture_view_locked_message", "Texture previews are currently restricted by an active RLVa session."))
-                exportStatusIsError = true
-                return@launch
-            }
-            val liveInv = host.session.inventory.value
-            if (!InventoryTextureExportLogic.canSaveAs(liveInv, item)) {
-                exportStatus = context.getString(FeatureInventoryR.string.commerce_inv_texture_export_not_permitted)
-                exportStatusIsError = true
-                return@launch
-            }
-            isExporting = true
-            exportStatus = null
-            exportStatusIsError = false
+        val _ = scope.launch {
+            var completed = false
             try {
+                if (host.rlvaEnabled.value && !host.session.rlva.canViewTexture()) {
+                    exportStatus = context.getString(ViewerResourceBridge.stringResByName("world_rlva_texture_view_locked_message", "Texture previews are currently restricted by an active RLVa session."))
+                    exportStatusIsError = true
+                    return@launch
+                }
+                val liveInv = host.session.inventory.value
+                if (!InventoryTextureExportLogic.canSaveAs(liveInv, item)) {
+                    exportStatus = context.getString(FeatureInventoryR.string.commerce_inv_texture_export_not_permitted)
+                    exportStatusIsError = true
+                    return@launch
+                }
+                isExporting = true
+                exportStatus = null
+                exportStatusIsError = false
                 val encodeFailedMsg = context.getString(FeatureInventoryR.string.commerce_inv_texture_export_encode_failed)
                 val result = exportFullResolutionTexture(
                     format = format,
@@ -212,6 +260,7 @@ fun InventoryTexturePreviewDialog(
                 )
                 result.fold(
                     onSuccess = {
+                        completed = true
                         exportStatus = context.getString(FeatureInventoryR.string.commerce_inv_texture_export_saved, format.displayLabel)
                         exportStatusIsError = false
                     },
@@ -226,20 +275,25 @@ fun InventoryTexturePreviewDialog(
             } catch (e: CancellationException) {
                 throw e
             } finally {
+                if (!completed) {
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        val _ = SafPendingActionStore.deleteOrphanDocument(context, uri)
+                    }
+                }
                 isExporting = false
             }
         }
     }
 
-    val savePngLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(TextureExportFormat.PNG.mimeType),
-    ) { uri ->
-        performTextureExport(uri, TextureExportFormat.PNG)
+    val savePngLauncher = rememberSafPendingCreateDocumentLauncher(
+        mimeType = TextureExportFormat.PNG.mimeType,
+    ) { uri, _, metadata ->
+        performTextureExport(uri, TextureExportFormat.PNG, metadata)
     }
-    val saveTgaLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument(TextureExportFormat.TGA.mimeType),
-    ) { uri ->
-        performTextureExport(uri, TextureExportFormat.TGA)
+    val saveTgaLauncher = rememberSafPendingCreateDocumentLauncher(
+        mimeType = TextureExportFormat.TGA.mimeType,
+    ) { uri, _, metadata ->
+        performTextureExport(uri, TextureExportFormat.TGA, metadata)
     }
 
     DisposableEffect(Unit) {
@@ -345,16 +399,30 @@ fun InventoryTexturePreviewDialog(
                 ) {
                     Text(stringResource(ViewerResourceBridge.stringResByName("commerce_inventory_shopping_too_close", "Close")))
                 }
+                if (assetId != null && error == null) {
+                    ThemedButton(
+                        onClick = { evictAndReload(assetId) },
+                        enabled = !loading && !isExporting,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("texture_preview_refresh"),
+                    ) {
+                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                        Text(stringResource(FeatureInventoryR.string.commerce_inv_texture_refresh))
+                    }
+                }
                 when {
                     error != null && !loading && assetId != null -> {
                         ThemedButton(
-                            onClick = { reloadNonce++ },
+                            onClick = { evictAndReload(assetId) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("texture_preview_retry"),
                         ) {
                             Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(stringResource(FeatureInventoryR.string.commerce_inventory_shopping_too_retry))
                         }
                     }
@@ -367,6 +435,11 @@ fun InventoryTexturePreviewDialog(
                                     exportStatusIsError = true
                                     return@ThemedButton
                                 }
+                                val currentAssetId = assetId ?: run {
+                                    exportStatus = context.getString(FeatureInventoryR.string.commerce_inv_texture_no_asset_uuid)
+                                    exportStatusIsError = true
+                                    return@ThemedButton
+                                }
                                 val suggestedName = InventoryTextureExportLogic.suggestedFileName(
                                     itemName = resolved.name,
                                     format = selectedFormat,
@@ -375,7 +448,10 @@ fun InventoryTexturePreviewDialog(
                                     TextureExportFormat.PNG -> savePngLauncher
                                     TextureExportFormat.TGA -> saveTgaLauncher
                                 }
-                                val _ = launcher.safeLaunch(suggestedName) {
+                                val _ = launcher.launchWithMetadataOnly(
+                                    suggestedFileName = suggestedName,
+                                    metadata = encodeTextureExportMetadata(currentAssetId, selectedFormat),
+                                ) {
                                     exportStatus = context.getString(ViewerResourceBridge.stringResByName("picker_file_unavailable", "No file picker app is available on this device."))
                                     exportStatusIsError = true
                                 }
@@ -390,7 +466,7 @@ fun InventoryTexturePreviewDialog(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(
                                 if (selectedFormat == TextureExportFormat.PNG) {
                                     stringResource(FeatureInventoryR.string.commerce_inv_texture_save_as_png)
@@ -537,31 +613,29 @@ fun InventoryTexturePreviewDialog(
                         }
 
                         error != null -> {
-                            Column(
-                                modifier = Modifier.padding(LocalLinkpointDensity.current.sectionSpacing),
-                                horizontalAlignment = Alignment.CenterHorizontally,
-                                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                            ) {
-                                Icon(
-                                    imageVector = LinkpointIcons.Status.ErrorOutline,
-                                    contentDescription = null,
-                                    tint = contentCs.error,
-                                )
-                                Text(
-                                    text = error!!,
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = contentCs.error,
-                                )
-                            }
+                            ThemedInlineStatusBanner(
+                                message = error!!,
+                                tone = StatusBadgeTone.ERROR,
+                                textStyle = MaterialTheme.typography.bodySmall,
+                                modifier = Modifier
+                                    .padding(LocalLinkpointDensity.current.sectionSpacing)
+                                    .testTag("texture_preview_decode_error"),
+                            )
                         }
 
                         previewBitmap != null -> {
+                            val targetRatio = selectedAspectRatio.ratio
+                            val imageBaseModifier = if (targetRatio != null) {
+                                Modifier.aspectRatio(targetRatio)
+                            } else {
+                                Modifier.fillMaxSize()
+                            }
                             Image(
                                 bitmap = previewBitmap!!,
                                 contentDescription = stringResource(ViewerResourceBridge.stringResByName("shell_bug_report_preview_of_cd", "Preview of %1\$s"), item.name),
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxSize()
+                                contentScale = if (targetRatio != null) ContentScale.FillBounds else ContentScale.Fit,
+                                modifier = imageBaseModifier
+                                    .testTag("texture_preview_image")
                                     .graphicsLayer {
                                         scaleX = zoom
                                         scaleY = zoom
@@ -605,6 +679,24 @@ fun InventoryTexturePreviewDialog(
                         onClick = { showCheckerboard = !showCheckerboard },
                         modifier = Modifier.testTag("texture_preview_checkerboard_toggle"),
                     )
+                }
+                ThemedFlowActionRow(
+                    modifier = Modifier
+                        .selectableGroup()
+                        .testTag("texture_preview_aspect_ratio_row"),
+                    horizontalSpacing = 6.dp,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for (preset in TexturePreviewAspectRatio.entries) {
+                        ThemedChip(
+                            label = stringResource(preset.labelRes),
+                            selected = selectedAspectRatio == preset,
+                            role = Role.RadioButton,
+                            onClick = { selectedAspectRatio = preset },
+                            modifier = Modifier.testTag("texture_preview_aspect_${preset.id}"),
+                        )
+                    }
                 }
                 if (zoom > 1.01f) {
                     ThemedFlowActionRow(
@@ -702,7 +794,7 @@ fun InventoryTexturePreviewDialog(
                         variant = ThemedButtonVariant.TEXT,
                     ) {
                         Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(
                             if (copiedNotice) {
                                 stringResource(FeatureInventoryR.string.commerce_upload_copied)

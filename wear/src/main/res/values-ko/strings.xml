@@ -2,7 +2,6 @@
 <resources>
     <string name="wear_action_accept">수락</string>
     <string name="wear_action_away">자리 비움</string>
-    <string name="wear_action_back">뒤로</string>
     <string name="wear_action_busy">다른 용무 중</string>
     <string name="wear_action_cancel">취소</string>
     <string name="wear_action_confirm_tp">텔레포트</string>
@@ -53,6 +52,19 @@
     <string name="wear_complication_offline_cd">Linkpoint 오프라인</string>
     <string name="wear_complication_offline_long">Linkpoint 오프라인</string>
     <string name="wear_complication_offline_short">오프</string>
+    <string name="wear_emote_clap">박수</string>
+    <string name="wear_emote_dance">춤추기</string>
+    <string name="wear_emote_laugh">웃기</string>
+    <string name="wear_emote_wave">손 흔들기</string>
+    <string name="wear_emotes_kind_gesture">제스처</string>
+    <string name="wear_emotes_no_gestures">로드된 제스처 없음</string>
+    <string name="wear_emotes_title">이모트</string>
+    <string name="wear_freshness_age_days">%1$d일</string>
+    <string name="wear_freshness_age_hours">%1$d시간</string>
+    <string name="wear_freshness_age_minutes">%1$d분</string>
+    <string name="wear_freshness_aging">%1$s 전 업데이트됨</string>
+    <string name="wear_freshness_fresh">방금 업데이트됨</string>
+    <string name="wear_freshness_stale">오래된 정보 · %1$s 전 업데이트됨</string>
     <plurals name="wear_friends_count">
         <item quantity="other">친구 %1$d명</item>
     </plurals>
@@ -65,10 +77,28 @@
     <string name="wear_im_reply_dictate">음성으로 답장</string>
     <string name="wear_im_reply_prompt">%1$s에게 답장</string>
     <string name="wear_im_title">읽지 않은 IM</string>
+    <string name="wear_local_chat_dictate">음성 입력</string>
+    <string name="wear_local_chat_dictate_prompt_say">로컬 채팅으로 말하기</string>
+    <string name="wear_local_chat_dictate_prompt_whisper">로컬 채팅으로 귓속말</string>
+    <string name="wear_local_chat_empty">최근 로컬 채팅 없음</string>
+    <string name="wear_local_chat_mode_say">모드: 말하기</string>
+    <string name="wear_local_chat_mode_whisper">모드: 귓속말</string>
+    <string name="wear_local_chat_quick_great_set">멋진 무대예요!</string>
+    <string name="wear_local_chat_quick_hi">모두 안녕하세요!</string>
+    <string name="wear_local_chat_title">로컬 채팅</string>
+    <string name="wear_local_chat_whisper_badge">귓속말</string>
     <string name="wear_nav_camera">카메라</string>
+    <string name="wear_nav_emotes">이모트</string>
+    <plurals name="wear_nav_emotes_count_summary">
+        <item quantity="other">제스처 %1$d개</item>
+    </plurals>
     <string name="wear_nav_im_reply">IM</string>
     <plurals name="wear_nav_im_unread_summary">
         <item quantity="other">미읽음 %1$d</item>
+    </plurals>
+    <string name="wear_nav_local_chat">로컬 채팅</string>
+    <plurals name="wear_nav_local_chat_count_summary">
+        <item quantity="other">메시지 %1$d개</item>
     </plurals>
     <string name="wear_nav_offers">요청</string>
     <plurals name="wear_nav_offers_count_summary">
@@ -86,6 +116,12 @@
     <plurals name="wear_nav_routines_count_summary">
         <item quantity="other">%1$d개 사용 가능</item>
     </plurals>
+    <string name="wear_off_wrist_away_no_sensor_hint">착용 감지 센서 없음</string>
+    <string name="wear_off_wrist_away_off">자동 자리 비움 · 꺼짐</string>
+    <string name="wear_off_wrist_away_on">자동 자리 비움 · 벗을 때 켜짐</string>
+    <string name="wear_off_wrist_away_tap_to_disable">탭하여 끄기</string>
+    <string name="wear_off_wrist_away_tap_to_enable">워치를 벗으면 자동 자리 비움</string>
+    <string name="wear_off_wrist_away_unavailable">자동 자리 비움 사용 불가</string>
     <string name="wear_offer_accept_cd">%2$s의 %1$s 수락</string>
     <string name="wear_offer_confirm_group_fee_body">L$%2$d로 %1$s에 가입하시겠습니까?</string>
     <string name="wear_offer_confirm_group_fee_title">유료 그룹에 가입할까요?</string>
@@ -105,6 +141,8 @@
     <string name="wear_outfits_empty">저장된 의상이 없습니다</string>
     <string name="wear_outfits_title">저장된 의상</string>
     <string name="wear_outfits_wearing_hint">현재 착용 중인 의상</string>
+    <string name="wear_overview_empty_body">휴대전화를 연결하여 리전, 상태 및 빠른 작업을 동기화하세요.</string>
+    <string name="wear_overview_empty_headline">아직 월드 스냅샷이 없습니다</string>
     <string name="wear_presence_away">자리 비움</string>
     <string name="wear_presence_busy">다른 용무 중</string>
     <string name="wear_presence_offline">오프라인</string>
@@ -118,10 +156,16 @@
     <string name="wear_routines_failed">루틴 실패</string>
     <string name="wear_routines_running">실행 중 %1$d/%2$d</string>
     <string name="wear_routines_title">빠른 루틴</string>
-    <string name="wear_status_disconnected_hint">세션을 제어하려면 휴대전화에서 연결하세요</string>
+<string name="wear_section_companion">컴패니언</string>
+<string name="wear_section_presence_voice">상태 및 음성</string>
+<string name="wear_section_safety_watch">안전 및 워치</string>
+    <string name="wear_status_disconnected_hint">휴대전화 연결 끊김 — 다시 연결될 때까지 제어 일시 중지됨</string>
     <string name="wear_teleport_confirm_body">현재 지역을 떠나 홈으로 텔레포트할까요?</string>
     <string name="wear_teleport_confirm_title">홈으로 텔레포트할까요?</string>
+    <string name="wear_tile_action_open_companion">컴패니언 열기</string>
     <string name="wear_tile_description">Second Life 상태를 확인하고 음성 음소거 또는 자리 비움을 전환합니다.</string>
+    <string name="wear_tile_empty_body">휴대전화에서 Linkpoint 열기</string>
+    <string name="wear_tile_empty_headline">동기화 대기 중</string>
     <string name="wear_tile_label">Linkpoint 현재 상태</string>
     <plurals name="wear_tile_offers_count">
         <item quantity="other">요청 %1$d건</item>

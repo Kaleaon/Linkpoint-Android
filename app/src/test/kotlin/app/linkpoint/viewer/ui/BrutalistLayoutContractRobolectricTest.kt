@@ -3173,7 +3173,7 @@ class BrutalistLayoutContractRobolectricTest {
             lgFooterBackgrounds.any { kotlin.math.abs(it.alpha - 0.22f) < 0.02f },
         )
 
-        // Non-Brutalist Press preserves its editorial divider tag and 0.22f surfaceDim footer tint.
+        // Non-Brutalist Press renders its double editorial divider over a transparent unboxed footer row.
         activePack = LayoutPacks.PRESS
         composeRule.waitForIdle()
         val pressDividerBounds = composeRule
@@ -3181,8 +3181,8 @@ class BrutalistLayoutContractRobolectricTest {
             .assertIsDisplayed()
             .getUnclippedBoundsInRoot()
         assertTrue(
-            "Press ThemedAlertDialog must preserve editorial footer divider, got ${pressDividerBounds.height}",
-            pressDividerBounds.height >= 0.5.dp,
+            "Press ThemedAlertDialog must render double editorial footer divider (>= 3.5.dp), got ${pressDividerBounds.height}",
+            pressDividerBounds.height >= 3.5.dp,
         )
         composeRule.onNodeWithTag(THEMED_DIALOG_BRUTALIST_FOOTER_DIVIDER_TAG).assertDoesNotExist()
         val pressFooterNode = composeRule
@@ -3191,8 +3191,8 @@ class BrutalistLayoutContractRobolectricTest {
             .fetchSemanticsNode()
         val pressFooterBackgrounds = extractNodeBackgroundColors(pressFooterNode.layoutInfo)
         assertTrue(
-            "Press footer must preserve 0.22f surfaceDim tint, got $pressFooterBackgrounds",
-            pressFooterBackgrounds.any { kotlin.math.abs(it.alpha - 0.22f) < 0.02f },
+            "Press footer must omit translucent surfaceDim fill, got $pressFooterBackgrounds",
+            pressFooterBackgrounds.none { it != Color.Transparent && it.alpha > 0f },
         )
     }
 

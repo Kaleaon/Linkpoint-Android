@@ -159,6 +159,31 @@ class LiveDeviceTierPropagationTest {
         assertEquals(512, prefs.vramBudgetMb)
         assertEquals(512, host.vramBudgetMb.value)
         assertEquals(DeviceTier.CONSTRAINED, host.memoryBudgetProfile.deviceTier)
+        assertEquals(DeviceTier.CONSTRAINED, host.memoryBudgetProfileState.value.deviceTier)
+        assertEquals(host.memoryBudgetProfile.effectiveVramBudgetMb, host.effectiveVramBudgetMb.value)
+        assertEquals(host.memoryBudgetProfile.maxAllowedVramBudgetMb, host.maxAllowedVramBudgetMb.value)
+        assertTrue(
+            "Constrained effective VRAM budget (${host.effectiveVramBudgetMb.value}) must be <= 256 MiB",
+            host.effectiveVramBudgetMb.value <= 256,
+        )
+        assertTrue(
+            "Constrained max allowed VRAM budget (${host.maxAllowedVramBudgetMb.value}) must be <= 256 MiB",
+            host.maxAllowedVramBudgetMb.value <= 256,
+        )
+
+        host.setVramBudgetMb(1024)
+        assertEquals(1024, prefs.vramBudgetMb)
+        assertEquals(1024, host.vramBudgetMb.value)
+        assertEquals(host.memoryBudgetProfile.effectiveVramBudgetMb, host.effectiveVramBudgetMb.value)
+        assertTrue(
+            "Constrained effective VRAM budget must stay capped at <= 256 MiB after setVramBudgetMb(1024)",
+            host.effectiveVramBudgetMb.value <= 256,
+        )
+
+        host.setVramBudgetMb(128)
+        assertEquals(128, prefs.vramBudgetMb)
+        assertEquals(128, host.vramBudgetMb.value)
+        assertEquals(128, host.effectiveVramBudgetMb.value)
         assertTrue(
             "Reclassified budget must shrink GPU geometry cache below 76 MiB",
             host.memoryBudgetProfile.totalGpuGeometryCacheBytes < 76L * 1024L * 1024L,

@@ -31,18 +31,62 @@ internal fun ViewerHost.activeDirectReplySessionScopeImpl(): ChatSessionScope? {
     return ChatSessionScope.ofOrNull(gridKey = activeChatSessionGridKey(), accountId = activeChatSessionAccountId())
 }
 
-internal fun ViewerHost.canSendImToImpl(targetId: UUID?, targetName: String? = null): Boolean {
+internal fun ViewerHost.canSendImToImpl(
+    targetId: UUID?,
+    targetName: String? = null,
+    isGroup: Boolean = false,
+    groupName: String? = null,
+): Boolean {
     if (!rlvaEnabled.value) return true
-    val resolvedName = targetName?.takeIf { it.isNotBlank() }
-        ?: targetId?.let { session.knownName(it) }
-    return RlvaImGate.canSendIm(session.rlva, targetId = targetId, targetName = resolvedName)
+    val resolvedName = if (isGroup) {
+        null
+    } else {
+        targetName?.takeIf { it.isNotBlank() }
+            ?: targetId?.let { session.knownName(it) }
+    }
+    val resolvedGroupName = if (isGroup) {
+        groupName?.takeIf { it.isNotBlank() }
+            ?: targetName?.takeIf { it.isNotBlank() }
+            ?: targetId?.let { id -> session.groups.value.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() } }
+    } else {
+        null
+    }
+    return RlvaImGate.canSendIm(
+        rlva = session.rlva,
+        targetId = targetId,
+        targetName = resolvedName,
+        isGroup = isGroup,
+        groupName = resolvedGroupName,
+    )
 }
 
-internal fun ViewerHost.canStartImToImpl(targetId: UUID?, targetName: String? = null): Boolean {
+internal fun ViewerHost.canStartImToImpl(
+    targetId: UUID?,
+    targetName: String? = null,
+    isGroup: Boolean = false,
+    groupName: String? = null,
+): Boolean {
     if (!rlvaEnabled.value) return true
-    val resolvedName = targetName?.takeIf { it.isNotBlank() }
-        ?: targetId?.let { session.knownName(it) }
-    return RlvaImGate.canStartIm(session.rlva, targetId = targetId, targetName = resolvedName)
+    val resolvedName = if (isGroup) {
+        null
+    } else {
+        targetName?.takeIf { it.isNotBlank() }
+            ?: targetId?.let { session.knownName(it) }
+    }
+    val resolvedGroupName = if (isGroup) {
+        groupName?.takeIf { it.isNotBlank() }
+            ?: targetName?.takeIf { it.isNotBlank() }
+            ?: targetId?.let { id -> session.groups.value.firstOrNull { it.id == id }?.name?.takeIf { it.isNotBlank() } }
+    } else {
+        null
+    }
+    return RlvaImGate.canStartIm(
+        rlva = session.rlva,
+        targetId = targetId,
+        targetName = resolvedName,
+        isGroup = isGroup,
+        groupName = resolvedGroupName,
+    )
 }
 
 internal fun ViewerHost.enqueuePrivateImImpl(
@@ -71,7 +115,7 @@ internal fun ViewerHost.enqueueGroupChatImpl(
     text: String,
     groupName: String? = null,
 ): QueuedChatMessage? {
-    if (!canSendImTo(groupId)) return null
+    if (!canSendImTo(groupId, isGroup = true, groupName = groupName)) return null
     val gridKey = activeChatSessionGridKey() ?: return null
     val accountId = activeChatSessionAccountId() ?: return null
     return outboundChatQueue.enqueue(
@@ -198,7 +242,7 @@ internal fun ViewerHost.flushOutboundChatQueueOnConnectImpl(): OutboundChatFlush
             }
 
             is OutboundChatTarget.GroupChat -> {
-                if (!canSendImTo(target.groupId)) {
+                if (!canSendImTo(target.groupId, isGroup = true, groupName = target.groupName)) {
                     throw UnsupportedOperationException("Instant messages are restricted by RLVa")
                 }
                 session.sendGroupChat(

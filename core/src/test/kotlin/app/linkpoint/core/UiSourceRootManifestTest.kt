@@ -54,6 +54,34 @@ class UiSourceRootManifestTest {
     }
 
     @Test
+    fun viewerUiRootsExcludeWearWhileFullUiRootsRetainWear() {
+        val repoRoot = UiSourceRootManifest.resolveRepoRoot()
+        val allRelPaths = UiSourceRootManifest.loadUiKotlinSourceRootRelPaths(repoRoot)
+        val viewerRelPaths = UiSourceRootManifest.loadViewerUiKotlinSourceRootRelPaths(repoRoot)
+
+        assertTrue(
+            "Expected full ui_kotlin_source_roots to retain Wear UI root for token guardrails, got: $allRelPaths",
+            UiSourceRootManifest.WEAR_UI_SOURCE_ROOT_REL_PATH in allRelPaths,
+        )
+        assertTrue(
+            "Expected viewer UI source roots to exclude Wear UI root, got: $viewerRelPaths",
+            UiSourceRootManifest.WEAR_UI_SOURCE_ROOT_REL_PATH !in viewerRelPaths,
+        )
+        assertTrue(
+            "Expected viewer UI source roots to include app UI root, got: $viewerRelPaths",
+            "app/src/main/kotlin/app/linkpoint/viewer/ui" in viewerRelPaths,
+        )
+
+        val wearDirCanonical = File(repoRoot, UiSourceRootManifest.WEAR_UI_SOURCE_ROOT_REL_PATH).canonicalPath
+        val viewerDirs = UiSourceRootManifest.resolveViewerUiDirs(repoRoot)
+        assertEquals(viewerRelPaths.size, viewerDirs.size)
+        assertTrue(
+            "Expected resolveViewerUiDirs() to exclude Wear UI directory",
+            viewerDirs.none { it.canonicalPath == wearDirCanonical },
+        )
+    }
+
+    @Test
     fun failsLoudlyWhenManifestReferencesMissingDirectory() {
         val tempRepo = File.createTempFile("ui_manifest_test_", "")
         assertTrue(tempRepo.delete())

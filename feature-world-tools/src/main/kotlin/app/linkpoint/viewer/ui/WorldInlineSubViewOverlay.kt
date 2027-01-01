@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -45,12 +44,16 @@ import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointPackGeometry
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.effectiveFontScale
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedHudActionChip
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.ThemedHudSurface
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberThemedControlStateTokens
@@ -459,16 +462,19 @@ fun nextInlineDrawDistanceMeters(currentMeters: Float): Float = WORLD_INLINE_DRA
 fun displayInlineGraphicsPreset(
     snapshot: GraphicsQualitySnapshot,
     excludeAntiAliasing: Boolean = false,
+    maxAllowedTextureDimension: Int? = null,
 ): GraphicsPreset = WorldRenderOptimization.matchingPreset(
     snapshot,
     scope = GraphicsPresetApplyScope.WORLD_ONLY,
     excludeAntiAliasing = excludeAntiAliasing,
+    maxAllowedTextureDimension = maxAllowedTextureDimension,
 )
     ?: GraphicsPreset.byLevel(
         WorldRenderOptimization.nearestPresetLevel(
             snapshot,
             scope = GraphicsPresetApplyScope.WORLD_ONLY,
             excludeAntiAliasing = excludeAntiAliasing,
+            maxAllowedTextureDimension = maxAllowedTextureDimension,
         ),
     )
 
@@ -476,8 +482,13 @@ fun displayInlineGraphicsPreset(
 fun nextInlineGraphicsPreset(
     snapshot: GraphicsQualitySnapshot,
     excludeAntiAliasing: Boolean = false,
+    maxAllowedTextureDimension: Int? = null,
 ): GraphicsPreset {
-    val current = displayInlineGraphicsPreset(snapshot, excludeAntiAliasing = excludeAntiAliasing)
+    val current = displayInlineGraphicsPreset(
+        snapshot,
+        excludeAntiAliasing = excludeAntiAliasing,
+        maxAllowedTextureDimension = maxAllowedTextureDimension,
+    )
     val entries = GraphicsPreset.entries
     return entries[(current.ordinal + 1) % entries.size]
 }
@@ -556,15 +567,21 @@ fun WorldInlineSubViewOverlayHost(
 
     val excludeAntiAliasing = renderBackendStatus.activeBackend == app.linkpoint.viewer.world.RenderEngineBackend.OPENGL_ES
 
-    val displayPreset = remember(graphicsSnapshot, excludeAntiAliasing) {
-        displayInlineGraphicsPreset(graphicsSnapshot, excludeAntiAliasing = excludeAntiAliasing)
+    val maxAllowedTextureDimension = controlCap.maxAllowedTextureDimension
+    val displayPreset = remember(graphicsSnapshot, excludeAntiAliasing, maxAllowedTextureDimension) {
+        displayInlineGraphicsPreset(
+            graphicsSnapshot,
+            excludeAntiAliasing = excludeAntiAliasing,
+            maxAllowedTextureDimension = maxAllowedTextureDimension,
+        )
     }
     val effectiveDrawDistanceMeters = remember(
+        controlCap,
         graphicsSnapshot.drawDistanceMeters,
         runtimePolicy.governorBudget.drawDistanceScale,
     ) {
-        WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
-            userDrawDistanceMeters = graphicsSnapshot.drawDistanceMeters,
+        controlCap.effectiveDrawDistanceMeters(
+            rawDrawDistanceMeters = graphicsSnapshot.drawDistanceMeters,
             drawDistanceScale = runtimePolicy.governorBudget.drawDistanceScale,
         )
     }
@@ -606,7 +623,11 @@ fun WorldInlineSubViewOverlayHost(
         },
         onCycleQuality = {
             host.applyGraphicsPreset(
-                nextInlineGraphicsPreset(graphicsSnapshot, excludeAntiAliasing = excludeAntiAliasing),
+                nextInlineGraphicsPreset(
+                    graphicsSnapshot,
+                    excludeAntiAliasing = excludeAntiAliasing,
+                    maxAllowedTextureDimension = maxAllowedTextureDimension,
+                ),
                 scope = GraphicsPresetApplyScope.WORLD_ONLY,
             )
         },
@@ -689,7 +710,6 @@ fun WorldInlineSubViewOverlay(
     val touchTargetMinSize = scaleTokens.touchTargetMinSize
     val scaledMaxWidth = resolveWorldInlineStripMaxWidthDp(hudScale = clampedScale)
     val outerSpacing = densityTokens.listSpacing * clampedScale
-    val pillChipSpacing = densityTokens.microSpacing * clampedScale
     val showGfxTab = gfxStripMode != WorldInlineGfxStripMode.HIDDEN
     val isGfxActive = showGfxTab && worldSubView == "gfx"
 
@@ -701,44 +721,37 @@ fun WorldInlineSubViewOverlay(
         verticalArrangement = Arrangement.spacedBy(outerSpacing),
     ) {
         // Inline CAM / GFX segmented toggle pill
-        ThemedHudSurface(
-            modifier = Modifier.testTag("world_inline_subview_pill"),
-        ) {
-            ThemedFlowActionRow(
-                modifier = Modifier
-                    .padding(LocalLinkpointDensity.current.microSpacing)
-                    .selectableGroup(),
-                horizontalSpacing = pillChipSpacing,
-                verticalSpacing = pillChipSpacing,
-                itemVerticalAlignment = Alignment.CenterVertically,
-                fillMaxWidth = false,
-            ) {
-                ThemedHudChip(
+        val subViewOptions = buildList {
+            add(
+                ThemedSegmentedOption(
+                    value = "cam",
                     label = stringResource(ViewerResourceBridge.stringResByName("shell_subview_world_camera_short")),
-                    selected = !isGfxActive,
-                    accent = cs.primary,
-                    role = Role.Tab,
                     contentDescription = stringResource(FeatureWorldToolsR.string.world_inline_subview_cam_cd),
-                    onClick = { onSelectSubView("cam") },
-                    modifier = Modifier
-                        .defaultMinSize(minWidth = touchTargetMinSize, minHeight = touchTargetMinSize)
-                        .testTag("world_inline_subview_cam"),
-                )
-                if (showGfxTab) {
-                    ThemedHudChip(
+                    testTag = "world_inline_subview_cam",
+                ),
+            )
+            if (showGfxTab) {
+                add(
+                    ThemedSegmentedOption(
+                        value = "gfx",
                         label = stringResource(ViewerResourceBridge.stringResByName("shell_subview_world_graphics_short")),
-                        selected = isGfxActive,
-                        accent = cs.primary,
-                        role = Role.Tab,
                         contentDescription = stringResource(FeatureWorldToolsR.string.world_inline_subview_gfx_cd),
-                        onClick = { onSelectSubView("gfx") },
-                        modifier = Modifier
-                            .defaultMinSize(minWidth = touchTargetMinSize, minHeight = touchTargetMinSize)
-                            .testTag("world_inline_subview_gfx"),
-                    )
-                }
+                        testTag = "world_inline_subview_gfx",
+                    ),
+                )
             }
         }
+        ThemedSegmentedSelector(
+            options = subViewOptions,
+            selectedValue = if (isGfxActive) "gfx" else "cam",
+            onSelect = onSelectSubView,
+            fillMaxWidth = false,
+            scrollable = false,
+            compact = true,
+            useHudScrim = true,
+            minTouchTargetHeight = touchTargetMinSize,
+            containerTestTag = "world_inline_subview_pill",
+        )
 
         if (isGfxActive) {
             WorldInlineGfxReadoutStrip(
@@ -796,9 +809,8 @@ private fun WorldInlineCamPresetRow(
         verticalSpacing = chipSpacing,
         modifier = Modifier.testTag("world_inline_cam_row"),
     ) {
-        ThemedHudChip(
+        ThemedHudActionChip(
             label = stringResource(ViewerResourceBridge.stringResByName("world_inline_cam_front")),
-            selected = false,
             accent = cs.primary,
             contentDescription = stringResource(FeatureWorldToolsR.string.world_inline_cam_front_cd),
             onClick = onSnapFront,
@@ -1092,13 +1104,14 @@ fun resolveWorldInlineGfxPolicyIndicatorTint(
 }
 
 fun resolveWorldInlineGfxReadoutTileColors(
+    look: ResolvedLook,
     colorScheme: ColorScheme,
     stateTokens: ThemedControlStateTokens,
     enabled: Boolean,
     highlighted: Boolean,
 ): WorldInlineGfxReadoutTileColors = if (enabled) {
     WorldInlineGfxReadoutTileColors(
-        accentColor = if (highlighted) colorScheme.primary else colorScheme.outlineVariant,
+        accentColor = if (highlighted) colorScheme.primary else look.wireframeInactiveBorderColor(colorScheme),
         containerColorOverride = null,
         borderColorOverride = null,
         labelColor = colorScheme.onSurfaceVariant,
@@ -1157,6 +1170,7 @@ private fun WorldInlineGfxReadoutTile(
     val valueStyle = scaleTokens.scaleTextStyle(MaterialTheme.typography.titleSmall)
     val microGap = look.densityTokens.microSpacing * scaleTokens.clampedScale
     val tileColors = resolveWorldInlineGfxReadoutTileColors(
+        look = look,
         colorScheme = cs,
         stateTokens = stateTokens,
         enabled = enabled,

@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.Text
 import androidx.compose.runtime.getValue
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ChatEntry
@@ -44,11 +46,14 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.KeywordAlertStyleResolver
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.theme.resolveViewportDualToneStrokeColors
 import app.linkpoint.viewer.ui.components.PipBoyTerminalLogRow
 import app.linkpoint.viewer.ui.components.ThemedHudChip
 import app.linkpoint.viewer.ui.components.TranscriptSearchField
@@ -752,6 +757,77 @@ class TerminalChatAndChipChromeComposeRobolectricTest {
                 searchAndKeywordColor,
             )
             assertEquals(2.dp, requireNotNull(searchOnly.surfaceStyle.border).width)
+        }
+    }
+
+    @Test
+    fun terminalWorldCenterReticleRendersInStandardAndHighContrastModesWithDualToneContrast() {
+        var highContrast by mutableStateOf(false)
+        var observedLook: ResolvedLook? = null
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+                highContrastOverride = highContrast,
+            ) {
+                observedLook = LocalLinkpointLook.current
+                Box(modifier = Modifier.size(160.dp)) {
+                    WorldCenterReticleVisual()
+                }
+            }
+        }
+
+        val normalLook = requireNotNull(observedLook)
+        assertEquals(NavChrome.BOTTOM_TERMINAL, normalLook.navChrome)
+        assertEquals(1.dp, normalLook.controlBorderWidth)
+
+        val normalBounds = composeRule.onNodeWithTag("world_mouselook_reticle")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(20.dp.value, normalBounds.width.value, 1f)
+        assertEquals(20.dp.value, normalBounds.height.value, 1f)
+
+        composeRule.runOnUiThread { highContrast = true }
+        composeRule.waitForIdle()
+
+        val hcLook = requireNotNull(observedLook)
+        assertEquals(NavChrome.BOTTOM_TERMINAL, hcLook.navChrome)
+        assertEquals(2.dp, hcLook.controlBorderWidth)
+
+        val hcBounds = composeRule.onNodeWithTag("world_mouselook_reticle")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(20.dp.value, hcBounds.width.value, 1f)
+        assertEquals(20.dp.value, hcBounds.height.value, 1f)
+
+        for (palette in Palettes.ALL) {
+            for (hc in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.TERMINAL, highContrast = hc)
+                val lp = buildLinkpointExtraColors(palette, LayoutPacks.TERMINAL, cs, highContrast = hc)
+                val dual = resolveViewportDualToneStrokeColors(
+                    strokeColor = cs.primary,
+                    preferredHalo = lp.reticleHalo,
+                    alternateHalo = cs.onSurface,
+                    highContrast = hc,
+                )
+                val minRatio = ColorContrast.chromeFloor(hc)
+                for (backdrop in listOf(ColorContrast.BLACK, ColorContrast.WHITE)) {
+                    val haloOverBg = ColorContrast.compositeOver(dual.halo, backdrop)
+                    val strokeOverHalo = ColorContrast.compositeOver(dual.stroke, haloOverBg)
+                    assertTrue(
+                        "${palette.key}(hc=$hc) terminal reticle stroke vs halo contrast < $minRatio",
+                        ColorContrast.contrastRatio(strokeOverHalo, haloOverBg) >= minRatio,
+                    )
+                    val bestOverBackdrop = maxOf(
+                        ColorContrast.contrastRatio(strokeOverHalo, backdrop),
+                        ColorContrast.contrastRatio(haloOverBg, backdrop),
+                    )
+                    assertTrue(
+                        "${palette.key}(hc=$hc) terminal reticle contrast over backdrop < $minRatio",
+                        bestOverBackdrop >= minRatio,
+                    )
+                }
+            }
         }
     }
 }

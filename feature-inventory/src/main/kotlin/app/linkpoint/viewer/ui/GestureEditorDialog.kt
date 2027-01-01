@@ -442,7 +442,7 @@ fun GestureEditorDialog(
         )
     }
 
-    ScopedSoundPreviewEffect(previewController = host.inventorySoundPreview)
+    ScopedSoundPreviewEffect(previewController = host.inventorySoundPreviewContract)
 
     GestureEditorDialogContent(
         mode = mode,
@@ -470,8 +470,8 @@ fun GestureEditorDialog(
                     loaded = true,
                 ),
                 localOnly = true,
-                onLocalSound = { soundId -> val _ = host.inventorySoundPreview.play(soundId) },
-                onStopLocalPreview = { host.inventorySoundPreview.stop() },
+                onLocalSound = { soundId -> val _ = host.inventorySoundPreviewContract.play(soundId) },
+                onStopLocalPreview = { host.inventorySoundPreviewContract.stop() },
             )
         },
         onPreviewGesture = { draftAsset, displayName, localOnly, onLocalChat ->
@@ -490,11 +490,11 @@ fun GestureEditorDialog(
                 ),
                 localOnly = localOnly,
                 onLocalChat = onLocalChat,
-                onLocalSound = { soundId -> val _ = host.inventorySoundPreview.play(soundId) },
-                onStopLocalPreview = { host.inventorySoundPreview.stop() },
+                onLocalSound = { soundId -> val _ = host.inventorySoundPreviewContract.play(soundId) },
+                onStopLocalPreview = { host.inventorySoundPreviewContract.stop() },
             )
         },
-        onStopPreview = { host.inventorySoundPreview.stop() },
+        onStopPreview = { host.inventorySoundPreviewContract.stop() },
         onSave = { name, description, asset, active ->
             when (mode) {
                 is GestureEditMode.Create -> {
@@ -784,11 +784,11 @@ fun GestureEditorDialogContent(
                         size = 16.dp,
                         label = stringResource(FeatureInventoryR.string.world_gesture_editor_saving),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(FeatureInventoryR.string.commerce_inventory_shopping_too_saving))
                 } else {
                     Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(
                         if (isCreate) {
                             stringResource(FeatureInventoryR.string.world_gesture_editor_action_create)
@@ -868,7 +868,7 @@ fun GestureEditorDialogContent(
                         contentDescription = null,
                         modifier = Modifier.size(16.dp),
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(
                         if (previewing) {
                             stringResource(FeatureInventoryR.string.world_gesture_editor_action_stop)
@@ -928,6 +928,7 @@ fun GestureEditorDialogContent(
             val singleColumnScrollState = rememberScrollState()
             MovableTwoPaneContainer(
                 useTwoPane = twoColumn,
+                layoutKey = Pair(twoColumn, isUnifiedScroll),
                 twoPaneModifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false),
@@ -1014,10 +1015,9 @@ fun GestureEditorDialogContent(
                             ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                         }
 
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
+                        ThemedFlowActionRow(
                             horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
+                            itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
                             ThemedSectionTitle(
                                 title = stringResource(
@@ -1057,7 +1057,7 @@ fun GestureEditorDialogContent(
                                         .testTag("gesture_editor_add_animation"),
                                 ) {
                                     Icon(LinkpointIcons.Avatar.Animation, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                     Text(stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_add_animation", "Animation")))
                                 }
                                 ThemedButton(
@@ -1069,7 +1069,7 @@ fun GestureEditorDialogContent(
                                         .testTag("gesture_editor_add_sound"),
                                 ) {
                                     Icon(LinkpointIcons.Media.VolumeOn, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                     Text(stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_step_sound", "Sound")))
                                 }
                                 ThemedButton(
@@ -1081,7 +1081,7 @@ fun GestureEditorDialogContent(
                                         .testTag("gesture_editor_add_chat"),
                                 ) {
                                     Icon(LinkpointIcons.Comms.ChatThread, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                     Text(stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_step_chat", "Chat")))
                                 }
                                 ThemedButton(
@@ -1093,7 +1093,7 @@ fun GestureEditorDialogContent(
                                         .testTag("gesture_editor_add_wait"),
                                 ) {
                                     Icon(LinkpointIcons.Status.HourglassBottom, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                     Text(stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_step_wait", "Wait")))
                                 }
                             }
@@ -1217,6 +1217,7 @@ private fun GestureEditorPreviewControls(
             role = ThemedSurfaceRole.CARD,
             shape = LocalLinkpointLook.current.tileShape,
             containerColor = cs.surfaceContainerHigh,
+            enabled = enabled,
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("gesture_editor_local_preview_output"),
@@ -1272,12 +1273,13 @@ private fun GestureStepRow(
     )
     ThemedSurface(
         shape = LocalLinkpointLook.current.tileShape,
+        enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("gesture_editor_step_$index"),
     ) {
         val contentCs = MaterialTheme.colorScheme
-        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)) {
+        Column(modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,

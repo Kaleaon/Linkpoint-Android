@@ -4,6 +4,7 @@ import androidx.annotation.DrawableRes
 import androidx.annotation.PluralsRes
 import androidx.annotation.StringRes
 import app.linkpoint.viewer.R
+import app.linkpoint.feature.buildstudio.R as FeatureBuildStudioR
 
 /**
  * Chunked compile-time `R.*` lookup table for extracted Compose UI library modules
@@ -14,6 +15,7 @@ import app.linkpoint.viewer.R
 internal object AppViewerUiNamedResources {
     @StringRes
     fun resolveStringRes(name: String): Int {
+        if (name == "social_voice_title") return R.string.social_voice_title
         val c0 = resolveStringResChunk0(name)
         if (c0 != 0) return c0
         val c7 = resolveStringResChunk7(name)
@@ -48,6 +50,10 @@ internal object AppViewerUiNamedResources {
         if (c39 != 0) return c39
         val c40 = resolveStringResChunk40(name)
         if (c40 != 0) return c40
+        val c41 = resolveStringResChunk41(name)
+        if (c41 != 0) return c41
+        val c42 = resolveStringResChunk42(name)
+        if (c42 != 0) return c42
         return 0
     }
 
@@ -293,6 +299,9 @@ internal object AppViewerUiNamedResources {
         "world_world_ao_slot_count" -> R.plurals.world_world_ao_slot_count
         "outfits_tags_overflow_cd" -> R.plurals.outfits_tags_overflow_cd
         "world_parcel_highlight_banner_label_prims" -> R.plurals.world_parcel_highlight_banner_label_prims
+        "world_build_floorplan_export_success" -> FeatureBuildStudioR.plurals.world_build_floorplan_export_success
+        "world_build_floorplan_preflight_linkset_limit_exceeded" -> FeatureBuildStudioR.plurals.world_build_floorplan_preflight_linkset_limit_exceeded
+        "world_build_floorplan_preflight_parcel_capacity_exceeded" -> FeatureBuildStudioR.plurals.world_build_floorplan_preflight_parcel_capacity_exceeded
         else -> 0
     }
 

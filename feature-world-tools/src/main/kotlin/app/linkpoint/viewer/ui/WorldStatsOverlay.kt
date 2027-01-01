@@ -275,6 +275,13 @@ fun allocateStackedTelemetryHeights(
     }
 }
 
+/**
+ * Stacked HUD telemetry host combining the Lag Meter, Performance Monitor, and Render Stats panels.
+ *
+ * @param circuitPacketLossRatioProvider Supplies the recent sliding-window UDP circuit packet loss
+ * ratio in `[0f, 1f]`, or `null` when unavailable or when no recent UDP packets were sent so
+ * [app.linkpoint.core.diagnostics.LagMeterEvaluator] falls back to simulator telemetry.
+ */
 @Composable
 fun WorldStatsAndPerformanceOverlay(
     perfMonitorEnabled: Boolean,
@@ -666,6 +673,14 @@ private fun WorldScopedPerformanceMonitorOverlay(
     )
 }
 
+/**
+ * Scoped wrapper that collects world and simulator telemetry flows before rendering
+ * [WorldLagMeterOverlay].
+ *
+ * @param circuitPacketLossRatioProvider Supplies the recent sliding-window UDP circuit packet loss
+ * ratio in `[0f, 1f]`, or `null` when unavailable or when no recent UDP packets were sent so
+ * [app.linkpoint.core.diagnostics.LagMeterEvaluator] falls back to simulator telemetry.
+ */
 @Composable
 private fun WorldScopedLagMeterOverlay(
     latestWorldStatsFlow: StateFlow<WorldStats>,

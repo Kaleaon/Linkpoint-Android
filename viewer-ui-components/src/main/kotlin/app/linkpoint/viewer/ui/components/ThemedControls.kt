@@ -236,7 +236,7 @@ fun ThemedButton(
     val isRetroBevel = look.retroControlBevel.enabled
     val applyRetroBevel = isRetroBevel && variant != ThemedButtonVariant.TEXT
     val isBevelButton = look.surfaceTreatment == SurfaceTreatment.BEVEL && variant != ThemedButtonVariant.TEXT
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
+    val stateTokens = rememberThemedControlStateTokens(look = look, colorScheme = cs)
     val containerContrastColor = LocalThemedContainerContrastColor.current
     val containerBackgroundColor = LocalThemedContainerBackgroundColor.current
     val adaptedPrimaryColors = if (
@@ -813,10 +813,9 @@ fun themedContainerOutlinedButtonColors(
     contentColor: Color,
     look: ResolvedLook = LocalLinkpointLook.current,
     colorScheme: ColorScheme = MaterialTheme.colorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(
         look = look,
         colorScheme = colorScheme,
-        highContrast = LocalHighContrastEnabled.current,
     ),
     containerBackgroundColor: Color? = LocalThemedContainerBackgroundColor.current,
 ): ButtonColors {
@@ -869,10 +868,9 @@ fun themedContainerOutlinedButtonBorder(
     enabled: Boolean = true,
     look: ResolvedLook = LocalLinkpointLook.current,
     colorScheme: ColorScheme = MaterialTheme.colorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(
         look = look,
         colorScheme = colorScheme,
-        highContrast = LocalHighContrastEnabled.current,
     ),
     containerBackgroundColor: Color? = LocalThemedContainerBackgroundColor.current,
 ): BorderStroke? = resolveThemedContainerOutlinedButtonBorder(
@@ -883,6 +881,398 @@ fun themedContainerOutlinedButtonBorder(
     stateTokens = stateTokens,
     containerBackgroundColor = containerBackgroundColor,
 )
+
+enum class ThemedIconButtonSurfaceKind {
+    NONE,
+    RETRO_BEVEL,
+    FROSTED_STANDALONE_GLASS,
+    FROSTED_NESTED_INSET,
+    FROSTED_OPAQUE_FALLBACK,
+    AQUA_PORCELAIN,
+    GLOSS,
+    SKEUOMORPH_BEVEL,
+    STANDARD,
+}
+
+data class ThemedIconButtonSurfaceSpec(
+    val kind: ThemedIconButtonSurfaceKind,
+    val baseContainer: Color,
+    val effectiveColors: IconButtonColors,
+    val frostedButtonSurface: FrostedControlSurfaceSpec?,
+    val nestedInsetFill: Color,
+    val aquaGelStyle: MacAquaButtonGelStyle?,
+    val applySkeuomorphBevel: Boolean,
+)
+
+/**
+ * Pure, JVM-testable resolver for active and tonal icon button surface treatments (`FROSTED`
+ * standalone glass, nested frosted inset, and opaque fallback; `GLOSS`; `AQUA_PORCELAIN`;
+ * `RETRO_BEVEL`; `SKEUOMORPH_BEVEL`; and `STANDARD`) and calibrated foreground colors.
+ */
+fun resolveThemedIconButtonSurfaceSpec(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    colors: IconButtonColors,
+    shape: Shape,
+    cornerSmall: Dp,
+    enabled: Boolean,
+    isPressed: Boolean,
+    glassEnabled: Boolean,
+    frostedMode: FrostedControlSurfaceMode,
+    specularHighlight: Color,
+    isLight: Boolean,
+    frostedBorderColor: Color = Color.Unspecified,
+): ThemedIconButtonSurfaceSpec {
+    val isRetroBevel = look.usesRetroBevelChrome()
+    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
+    val baseContainer = if (enabled) colors.containerColor else colors.disabledContainerColor
+    val hasContainer = baseContainer != Color.Transparent
+    val useFrostedGlass = frostedMode == FrostedControlSurfaceMode.STANDALONE_GLASS && hasContainer
+    val useNestedFrostedInset = frostedMode == FrostedControlSurfaceMode.NESTED_INSET && hasContainer
+    val applyAquaGel = !isRetroBevel &&
+        enabled &&
+        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN &&
+        hasContainer &&
+        baseContainer.alpha > 0f
+    val applyAeroGloss = !isRetroBevel &&
+        enabled &&
+        look.surfaceTreatment == SurfaceTreatment.GLOSS &&
+        hasContainer &&
+        baseContainer.alpha > 0f
+    val aquaGelStyle = if (applyAquaGel) {
+        resolveMacAquaButtonGelStyle(
+            containerColor = baseContainer,
+            primary = colorScheme.primary,
+            scrim = colorScheme.scrim,
+            specularHighlight = specularHighlight,
+            policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled),
+            foreground = colors.contentColor,
+            alternateForeground = colorScheme.onSurface,
+            pressed = isPressed,
+            cornerRadius = resolveMacAquaControlCornerRadius(
+                shape = shape,
+                defaultShape = look.buttonShape,
+                fallbackCornerRadius = cornerSmall,
+            ),
+        )
+    } else {
+        null
+    }
+    val frostedButtonSurface = if (!isRetroBevel && useFrostedGlass) {
+        resolveFrostedControlSurface(
+            baseContainer = baseContainer,
+            alpha = 0.80f,
+            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+            rawBorderColor = resolveFrostedIconButtonBorderColor(
+                frostedBorderColor = frostedBorderColor,
+                colorScheme = colorScheme,
+            ),
+            look = look,
+            highlight = specularHighlight,
+            isLight = isLight,
+        )
+    } else {
+        null
+    }
+    val nestedFrostedIconButton = !isRetroBevel && useNestedFrostedInset
+    val nestedInsetFill = if (nestedFrostedIconButton) {
+        resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = isLight)
+    } else {
+        Color.Unspecified
+    }
+    val isFrostedOpaqueFallback = !isRetroBevel &&
+        hasContainer &&
+        look.surfaceTreatment == SurfaceTreatment.FROSTED &&
+        !glassEnabled &&
+        !useNestedFrostedInset
+    val kind = when {
+        !hasContainer -> ThemedIconButtonSurfaceKind.NONE
+        isRetroBevel -> ThemedIconButtonSurfaceKind.RETRO_BEVEL
+        frostedButtonSurface != null -> ThemedIconButtonSurfaceKind.FROSTED_STANDALONE_GLASS
+        nestedFrostedIconButton -> ThemedIconButtonSurfaceKind.FROSTED_NESTED_INSET
+        applyAeroGloss -> ThemedIconButtonSurfaceKind.GLOSS
+        aquaGelStyle != null -> ThemedIconButtonSurfaceKind.AQUA_PORCELAIN
+        isFrostedOpaqueFallback -> ThemedIconButtonSurfaceKind.FROSTED_OPAQUE_FALLBACK
+        isSkeuomorphBevel -> ThemedIconButtonSurfaceKind.SKEUOMORPH_BEVEL
+        else -> ThemedIconButtonSurfaceKind.STANDARD
+    }
+    val effectiveColors = when (kind) {
+        ThemedIconButtonSurfaceKind.NONE -> colors
+
+        ThemedIconButtonSurfaceKind.RETRO_BEVEL -> colors.copy(
+            containerColor = Color.Transparent,
+            disabledContainerColor = Color.Transparent,
+        )
+
+        ThemedIconButtonSurfaceKind.FROSTED_STANDALONE_GLASS -> colors.copy(
+            containerColor = Color.Transparent,
+            contentColor = frostedButtonSurface!!.calibrateForeground(
+                rawForeground = colors.contentColor,
+                minRatio = look.textFloor,
+            ),
+            disabledContainerColor = Color.Transparent,
+        )
+
+        ThemedIconButtonSurfaceKind.FROSTED_NESTED_INSET -> colors.copy(
+            containerColor = nestedInsetFill,
+            contentColor = calibrateNestedFrostedForeground(
+                rawForeground = colors.contentColor,
+                look = look,
+                colorScheme = colorScheme,
+                isLight = isLight,
+                insetColor = nestedInsetFill,
+                minRatio = look.textFloor,
+            ),
+            disabledContainerColor = nestedInsetFill.copy(alpha = nestedInsetFill.alpha * 0.6f),
+        )
+
+        ThemedIconButtonSurfaceKind.GLOSS -> colors.copy(
+            containerColor = Color.Transparent,
+            contentColor = ColorContrast.bestOnGlossedColor(
+                base = baseContainer,
+                highlight = specularHighlight,
+                preferred = colors.contentColor,
+                alternate = colorScheme.onSurface,
+                minRatio = look.textFloor,
+            ),
+        )
+
+        ThemedIconButtonSurfaceKind.AQUA_PORCELAIN -> colors.copy(
+            containerColor = Color.Transparent,
+            contentColor = aquaGelStyle!!.contentColor ?: colors.contentColor,
+        )
+
+        ThemedIconButtonSurfaceKind.FROSTED_OPAQUE_FALLBACK -> colors.copy(
+            containerColor = if (colors.containerColor != Color.Transparent && colors.containerColor.alpha > 0f) {
+                colors.containerColor.copy(alpha = 1f)
+            } else {
+                colors.containerColor
+            },
+            disabledContainerColor = if (colors.disabledContainerColor != Color.Transparent && colors.disabledContainerColor.alpha > 0f) {
+                colors.disabledContainerColor.copy(alpha = 1f)
+            } else {
+                colors.disabledContainerColor
+            },
+        )
+
+        ThemedIconButtonSurfaceKind.SKEUOMORPH_BEVEL,
+        ThemedIconButtonSurfaceKind.STANDARD,
+        -> colors
+    }
+    return ThemedIconButtonSurfaceSpec(
+        kind = kind,
+        baseContainer = baseContainer,
+        effectiveColors = effectiveColors,
+        frostedButtonSurface = frostedButtonSurface,
+        nestedInsetFill = nestedInsetFill,
+        aquaGelStyle = aquaGelStyle,
+        applySkeuomorphBevel = isSkeuomorphBevel && hasContainer,
+    )
+}
+
+private data class ResolvedThemedIconButtonSurface(
+    val modifier: Modifier,
+    val effectiveColors: IconButtonColors,
+)
+
+@Composable
+private fun rememberThemedIconButtonSurface(
+    look: ResolvedLook,
+    colorScheme: ColorScheme,
+    colors: IconButtonColors,
+    shape: Shape,
+    enabled: Boolean,
+    active: Boolean,
+    interactionSource: MutableInteractionSource,
+    borderColor: Color?,
+    borderWidth: Dp,
+    frostedBorderColor: Color,
+    drawBevelRim: Boolean,
+    drawStandardBackgroundInModifier: Boolean,
+): ResolvedThemedIconButtonSurface {
+    val layout = LocalLinkpointLayout.current
+    val lp = LocalLinkpoint.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val highContrast = LocalHighContrastEnabled.current || look.highContrast
+    val isRetroBevel = look.usesRetroBevelChrome()
+    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
+    val frostedMode = rememberFrostedControlSurfaceMode(look = look, glassEnabled = glassEnabled)
+    val bevelPolarity = rememberRetroBevelPolarity(
+        look = look,
+        interactionSource = interactionSource,
+        selectedOrChecked = active,
+    )
+    val needsPressedState = isSkeuomorphBevel ||
+        (!isRetroBevel && enabled && look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN)
+    val isPressed = if (needsPressedState) {
+        interactionSource.collectIsPressedAsState().value
+    } else {
+        false
+    }
+    val spec = resolveThemedIconButtonSurfaceSpec(
+        look = look,
+        colorScheme = colorScheme,
+        colors = colors,
+        shape = shape,
+        cornerSmall = layout.cornerSmall,
+        enabled = enabled,
+        isPressed = isPressed,
+        glassEnabled = glassEnabled,
+        frostedMode = frostedMode,
+        specularHighlight = lp.specularHighlight,
+        isLight = lp.isLight,
+        frostedBorderColor = frostedBorderColor,
+    )
+    val iconCornerSpec = resolveFrostedControlCornerSpec(
+        shape = shape,
+        defaultCornerRadius = layout.cornerLarge,
+    )
+    val surfaceModifier = when (spec.kind) {
+        ThemedIconButtonSurfaceKind.NONE -> {
+            if (isRetroBevel) {
+                Modifier.retroBevelChrome(
+                    look = look,
+                    polarity = bevelPolarity,
+                )
+            } else {
+                borderColor?.let { border ->
+                    Modifier.border(borderWidth, border, shape)
+                } ?: Modifier
+            }
+        }
+
+        ThemedIconButtonSurfaceKind.RETRO_BEVEL ->
+            Modifier
+                .clip(shape)
+                .background(spec.baseContainer, shape)
+                .retroBevelChrome(
+                    look = look,
+                    polarity = bevelPolarity,
+                )
+
+        ThemedIconButtonSurfaceKind.FROSTED_STANDALONE_GLASS -> {
+            val frosted = spec.frostedButtonSurface!!
+            Modifier
+                .clip(shape)
+                .liquidGlassSurface(
+                    tint = frosted.effectiveTint,
+                    accent = colorScheme.primary,
+                    highlight = lp.specularHighlight,
+                    cornerRadius = iconCornerSpec.cornerRadius,
+                    isLight = frosted.isLight,
+                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
+                    glassEnabled = true,
+                    borderColor = frosted.rimBorderColor,
+                    bottomCornerRadius = iconCornerSpec.bottomCornerRadius,
+                    cornerRadii = iconCornerSpec.cornerRadii,
+                )
+        }
+
+        ThemedIconButtonSurfaceKind.FROSTED_NESTED_INSET -> {
+            val insetBackground = if (enabled) {
+                spec.effectiveColors.containerColor
+            } else {
+                spec.effectiveColors.disabledContainerColor
+            }
+            Modifier
+                .clip(shape)
+                .then(
+                    if (drawStandardBackgroundInModifier) {
+                        Modifier.background(insetBackground, shape)
+                    } else {
+                        Modifier
+                    },
+                )
+                .border(
+                    border = resolveNestedFrostedIconButtonBorder(
+                        frostedBorderColor = frostedBorderColor,
+                        look = look,
+                        colorScheme = colorScheme,
+                        isLight = lp.isLight,
+                        insetColor = spec.nestedInsetFill,
+                    ),
+                    shape = shape,
+                )
+        }
+
+        ThemedIconButtonSurfaceKind.AQUA_PORCELAIN -> {
+            val aqua = spec.aquaGelStyle!!
+            Modifier
+                .clip(shape)
+                .macAquaGel(
+                    base = aqua.base,
+                    highlight = aqua.highlight,
+                    cornerRadius = aqua.cornerRadius,
+                )
+                .then(
+                    if (highContrast && borderColor != null) {
+                        Modifier.border(borderWidth, borderColor, shape)
+                    } else {
+                        Modifier
+                    },
+                )
+        }
+
+        ThemedIconButtonSurfaceKind.GLOSS ->
+            Modifier
+                .themedAeroGlossControl(
+                    tint = spec.baseContainer,
+                    shape = shape,
+                    defaultCornerRadius = layout.cornerLarge,
+                    drawRim = true,
+                )
+                .then(
+                    if (highContrast && borderColor != null) {
+                        Modifier.border(borderWidth, borderColor, shape)
+                    } else {
+                        Modifier
+                    },
+                )
+
+        ThemedIconButtonSurfaceKind.FROSTED_OPAQUE_FALLBACK,
+        ThemedIconButtonSurfaceKind.SKEUOMORPH_BEVEL,
+        ThemedIconButtonSurfaceKind.STANDARD,
+        -> {
+            val resolvedBackground = if (enabled) {
+                spec.effectiveColors.containerColor
+            } else {
+                spec.effectiveColors.disabledContainerColor
+            }
+            Modifier
+                .then(
+                    if (drawStandardBackgroundInModifier && resolvedBackground != Color.Transparent) {
+                        Modifier
+                            .clip(shape)
+                            .background(resolvedBackground, shape)
+                    } else {
+                        Modifier
+                    },
+                )
+                .then(
+                    borderColor?.let { border ->
+                        Modifier.border(borderWidth, border, shape)
+                    } ?: Modifier,
+                )
+        }
+    }.then(
+        if (spec.applySkeuomorphBevel) {
+            Modifier.skeuomorphRoundedBevelForShape(
+                shape = shape,
+                fallbackCornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
+                raised = !active && !isPressed,
+                drawRim = drawBevelRim,
+                omitBottomEdgeWhenFlat = false,
+                enabled = enabled,
+            )
+        } else {
+            Modifier
+        },
+    )
+    return ResolvedThemedIconButtonSurface(
+        modifier = surfaceModifier,
+        effectiveColors = spec.effectiveColors,
+    )
+}
 
 /**
  * Focus-ring-aware wrapper around Material 3 [IconButton] and [IconToggleButton].
@@ -915,10 +1305,9 @@ fun ThemedIconButton(
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
-    val layout = LocalLinkpointLayout.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
+    val stateTokens = rememberThemedControlStateTokens(look = look, colorScheme = cs)
     val defaultColors = resolveThemedIconButtonColors(look, cs, stateTokens)
     val baseColors = if (colors != null) {
         calibrateThemedIconButtonColors(
@@ -957,17 +1346,26 @@ fun ThemedIconButton(
     } else {
         look.controlBorderWidth
     }
-    val bevelPolarity = rememberRetroBevelPolarity(
+    val surface = rememberThemedIconButtonSurface(
         look = look,
+        colorScheme = cs,
+        colors = IconButtonColors(
+            containerColor = containerStyle.containerColor,
+            contentColor = containerStyle.contentColor,
+            disabledContainerColor = containerStyle.containerColor,
+            disabledContentColor = resolvedDisabledContentColor,
+        ),
+        shape = buttonShape,
+        enabled = enabled,
+        active = checked == true || activeContainer,
         interactionSource = resolvedInteractionSource,
-        selectedOrChecked = checked == true || activeContainer,
+        borderColor = containerStyle.borderColor,
+        borderWidth = iconBorderWidth,
+        frostedBorderColor = containerStyle.borderColor ?: Color.Unspecified,
+        drawBevelRim = containerStyle.borderColor == null,
+        drawStandardBackgroundInModifier = true,
     )
-    val isSkeuomorphPressed = if (isSkeuomorphBevel) {
-        resolvedInteractionSource.collectIsPressedAsState().value
-    } else {
-        false
-    }
-    val hasVisibleContainer = containerStyle.containerColor != Color.Transparent || containerStyle.borderColor != null
+    val resolvedContentColor = surface.effectiveColors.contentColor
     val sizedModifier = modifier
         .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
         .then(
@@ -988,45 +1386,7 @@ fun ThemedIconButton(
             drawBorder = !isRetroBevel && !isSkeuomorphBevel,
         )
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = buttonShape)
-        .then(
-            if (containerStyle.containerColor != Color.Transparent) {
-                Modifier
-                    .clip(buttonShape)
-                    .background(containerStyle.containerColor, buttonShape)
-            } else {
-                Modifier
-            },
-        )
-        .then(
-            if (isRetroBevel) {
-                Modifier.retroBevelChrome(
-                    look = look,
-                    polarity = bevelPolarity,
-                )
-            } else {
-                containerStyle.borderColor?.let { borderColor ->
-                    Modifier.border(
-                        iconBorderWidth,
-                        borderColor,
-                        buttonShape,
-                    )
-                } ?: Modifier
-            },
-        )
-        .then(
-            if (isSkeuomorphBevel && hasVisibleContainer) {
-                Modifier
-                    .clip(buttonShape)
-                    .roundedTactileBevel(
-                        cornerRadius = if (buttonShape == RectangleShape) 0.dp else layout.cornerSmall.coerceAtLeast(8.dp),
-                        raised = !(checked == true || activeContainer || isSkeuomorphPressed),
-                        drawRim = containerStyle.borderColor == null,
-                        enabled = enabled,
-                    )
-            } else {
-                Modifier
-            },
-        )
+        .then(surface.modifier)
 
     CompositionLocalProvider(LocalFocusRingShape provides buttonShape) {
         if (checked != null) {
@@ -1043,17 +1403,17 @@ fun ThemedIconButton(
                 enabled = enabled,
                 colors = IconButtonDefaults.iconToggleButtonColors(
                     containerColor = Color.Transparent,
-                    contentColor = containerStyle.contentColor,
+                    contentColor = resolvedContentColor,
                     disabledContainerColor = Color.Transparent,
                     disabledContentColor = resolvedDisabledContentColor,
                     checkedContainerColor = Color.Transparent,
-                    checkedContentColor = containerStyle.contentColor,
+                    checkedContentColor = resolvedContentColor,
                 ),
                 interactionSource = resolvedInteractionSource,
                 content = content,
             )
         } else if (minSize < 40.dp) {
-            val contentColor = if (enabled) containerStyle.contentColor else resolvedDisabledContentColor
+            val contentColor = if (enabled) resolvedContentColor else resolvedDisabledContentColor
             Box(
                 modifier = sizedModifier
                     .clip(buttonShape)
@@ -1087,7 +1447,7 @@ fun ThemedIconButton(
                 enabled = enabled,
                 colors = baseColors.copy(
                     containerColor = Color.Transparent,
-                    contentColor = containerStyle.contentColor,
+                    contentColor = resolvedContentColor,
                     disabledContainerColor = Color.Transparent,
                     disabledContentColor = resolvedDisabledContentColor,
                 ),
@@ -1121,14 +1481,12 @@ fun ThemedFilledTonalIconButton(
     content: @Composable () -> Unit,
 ) {
     val look = LocalLinkpointLook.current
-    val layout = LocalLinkpointLayout.current
-    val lp = LocalLinkpoint.current
     val cs = MaterialTheme.colorScheme
-    val glassEnabled = LocalGlassEffectsEnabled.current
     val performUiAudio = rememberUiAudioPerformer()
     val resolvedInteractionSource = interactionSource ?: remember { MutableInteractionSource() }
     val isRetroBevel = look.usesRetroBevelChrome()
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
+    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
+    val stateTokens = rememberThemedControlStateTokens(look = look, colorScheme = cs)
     val resolvedColors = if (colors != null) {
         calibrateThemedIconButtonColors(
             colors = colors,
@@ -1140,197 +1498,20 @@ fun ThemedFilledTonalIconButton(
     } else {
         resolveThemedFilledTonalIconButtonColors(look, cs, stateTokens)
     }
-    val bevelPolarity = rememberRetroBevelPolarity(
+    val surface = rememberThemedIconButtonSurface(
         look = look,
-        interactionSource = resolvedInteractionSource,
-        selectedOrChecked = active,
-    )
-    val isSkeuomorphBevel = look.usesSkeuomorphTactileBevel()
-    val frostedMode = rememberFrostedControlSurfaceMode(look = look, glassEnabled = glassEnabled)
-    val useFrostedGlass = frostedMode == FrostedControlSurfaceMode.STANDALONE_GLASS
-    val useNestedFrostedInset = frostedMode == FrostedControlSurfaceMode.NESTED_INSET
-    val baseContainer = if (enabled) resolvedColors.containerColor else resolvedColors.disabledContainerColor
-    val applyAquaGel = !isRetroBevel &&
-        enabled &&
-        look.surfaceTreatment == SurfaceTreatment.AQUA_PORCELAIN &&
-        baseContainer.alpha > 0f
-    val applyAeroGloss = !isRetroBevel &&
-        enabled &&
-        look.surfaceTreatment == SurfaceTreatment.GLOSS &&
-        baseContainer != Color.Transparent &&
-        baseContainer.alpha > 0f
-    val isPressed = if (isSkeuomorphBevel || applyAquaGel) {
-        resolvedInteractionSource.collectIsPressedAsState().value
-    } else {
-        false
-    }
-    val aquaGelStyle = if (applyAquaGel) {
-        resolveMacAquaButtonGelStyle(
-            containerColor = baseContainer,
-            primary = cs.primary,
-            scrim = cs.scrim,
-            specularHighlight = lp.specularHighlight,
-            policy = MacAquaAccessibilityPolicy.from(look, glassEnabled = glassEnabled),
-            foreground = resolvedColors.contentColor,
-            alternateForeground = cs.onSurface,
-            pressed = isPressed,
-            cornerRadius = resolveMacAquaControlCornerRadius(
-                shape = shape,
-                defaultShape = look.buttonShape,
-                fallbackCornerRadius = layout.cornerSmall,
-            ),
-        )
-    } else {
-        null
-    }
-    val iconCornerSpec = resolveFrostedControlCornerSpec(
+        colorScheme = cs,
+        colors = resolvedColors,
         shape = shape,
-        defaultCornerRadius = layout.cornerLarge,
+        enabled = enabled,
+        active = active,
+        interactionSource = resolvedInteractionSource,
+        borderColor = null,
+        borderWidth = look.controlBorderWidth,
+        frostedBorderColor = frostedBorderColor,
+        drawBevelRim = drawBevelRim,
+        drawStandardBackgroundInModifier = false,
     )
-    val frostedButtonSurface = if (useFrostedGlass && baseContainer != Color.Transparent) {
-        resolveFrostedControlSurface(
-            baseContainer = baseContainer,
-            alpha = 0.80f,
-            refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-            rawBorderColor = resolveFrostedIconButtonBorderColor(
-                frostedBorderColor = frostedBorderColor,
-                colorScheme = cs,
-            ),
-            look = look,
-            highlight = lp.specularHighlight,
-            isLight = lp.isLight,
-        )
-    } else {
-        null
-    }
-    val nestedFrostedIconButton = useNestedFrostedInset && baseContainer != Color.Transparent
-    val nestedInsetFill = if (nestedFrostedIconButton) {
-        resolveFrostedInsetContainerColor(colorScheme = cs, isLight = lp.isLight)
-    } else {
-        Color.Unspecified
-    }
-    val frostedModifier = when {
-        frostedButtonSurface != null ->
-            Modifier
-                .clip(shape)
-                .liquidGlassSurface(
-                    tint = frostedButtonSurface.effectiveTint,
-                    accent = cs.primary,
-                    highlight = lp.specularHighlight,
-                    cornerRadius = iconCornerSpec.cornerRadius,
-                    isLight = frostedButtonSurface.isLight,
-                    refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
-                    glassEnabled = true,
-                    borderColor = frostedButtonSurface.rimBorderColor,
-                    bottomCornerRadius = iconCornerSpec.bottomCornerRadius,
-                    cornerRadii = iconCornerSpec.cornerRadii,
-                )
-
-        nestedFrostedIconButton ->
-            Modifier
-                .clip(shape)
-                .border(
-                    border = resolveNestedFrostedIconButtonBorder(
-                        frostedBorderColor = frostedBorderColor,
-                        look = look,
-                        colorScheme = cs,
-                        isLight = lp.isLight,
-                        insetColor = nestedInsetFill,
-                    ),
-                    shape = shape,
-                )
-
-        else -> Modifier
-    }
-    val aquaModifier = if (aquaGelStyle != null) {
-        Modifier
-            .clip(shape)
-            .macAquaGel(
-                base = aquaGelStyle.base,
-                highlight = aquaGelStyle.highlight,
-                cornerRadius = aquaGelStyle.cornerRadius,
-            )
-    } else {
-        Modifier
-    }
-    val aeroGlossModifier = if (applyAeroGloss) {
-        Modifier.themedAeroGlossControl(
-            tint = baseContainer,
-            shape = shape,
-            defaultCornerRadius = layout.cornerLarge,
-            drawRim = true,
-        )
-    } else {
-        Modifier
-    }
-    val effectiveColors = when {
-        isRetroBevel -> resolvedColors.copy(
-            containerColor = Color.Transparent,
-            disabledContainerColor = Color.Transparent,
-        )
-
-        frostedButtonSurface != null -> resolvedColors.copy(
-            containerColor = Color.Transparent,
-            contentColor = frostedButtonSurface.calibrateForeground(resolvedColors.contentColor),
-            disabledContainerColor = Color.Transparent,
-        )
-
-        nestedFrostedIconButton -> {
-            resolvedColors.copy(
-                containerColor = nestedInsetFill,
-                contentColor = calibrateNestedFrostedForeground(
-                    rawForeground = resolvedColors.contentColor,
-                    look = look,
-                    colorScheme = cs,
-                    isLight = lp.isLight,
-                    insetColor = nestedInsetFill,
-                ),
-                disabledContainerColor = nestedInsetFill.copy(alpha = nestedInsetFill.alpha * 0.6f),
-            )
-        }
-
-        applyAeroGloss -> resolvedColors.copy(
-            containerColor = Color.Transparent,
-        )
-
-        aquaGelStyle != null -> resolvedColors.copy(
-            containerColor = Color.Transparent,
-            contentColor = aquaGelStyle.contentColor ?: resolvedColors.contentColor,
-        )
-
-        look.surfaceTreatment == SurfaceTreatment.FROSTED && !glassEnabled && !useNestedFrostedInset ->
-            resolvedColors.copy(
-                containerColor = if (resolvedColors.containerColor != Color.Transparent && resolvedColors.containerColor.alpha > 0f) {
-                    resolvedColors.containerColor.copy(alpha = 1f)
-                } else {
-                    resolvedColors.containerColor
-                },
-                disabledContainerColor = if (resolvedColors.disabledContainerColor != Color.Transparent && resolvedColors.disabledContainerColor.alpha > 0f) {
-                    resolvedColors.disabledContainerColor.copy(alpha = 1f)
-                } else {
-                    resolvedColors.disabledContainerColor
-                },
-            )
-
-        else -> resolvedColors
-    }
-    val retroBevelModifier = if (isRetroBevel) {
-        Modifier
-            .clip(shape)
-            .then(
-                if (baseContainer != Color.Transparent) {
-                    Modifier.background(baseContainer, shape)
-                } else {
-                    Modifier
-                },
-            )
-            .retroBevelChrome(
-                look = look,
-                polarity = bevelPolarity,
-            )
-    } else {
-        Modifier
-    }
     val sizedModifier = modifier
         .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
         .minimumInteractiveComponentSize()
@@ -1343,24 +1524,7 @@ fun ThemedFilledTonalIconButton(
             drawBorder = !isRetroBevel && !isSkeuomorphBevel,
         )
         .linkpointFocusRingIndicator(resolvedInteractionSource, shape = shape)
-        .then(frostedModifier)
-        .then(aquaModifier)
-        .then(aeroGlossModifier)
-        .then(retroBevelModifier)
-        .then(
-            if (isSkeuomorphBevel && baseContainer != Color.Transparent) {
-                Modifier.skeuomorphRoundedBevelForShape(
-                    shape = shape,
-                    fallbackCornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
-                    raised = !active && !isPressed,
-                    drawRim = drawBevelRim,
-                    omitBottomEdgeWhenFlat = false,
-                    enabled = enabled,
-                )
-            } else {
-                Modifier
-            },
-        )
+        .then(surface.modifier)
 
     CompositionLocalProvider(LocalFocusRingShape provides shape) {
         // ui-audio-primitive: ThemedFilledTonalIconButton wraps Material3 FilledTonalIconButton with UI audio
@@ -1374,7 +1538,7 @@ fun ThemedFilledTonalIconButton(
             modifier = sizedModifier,
             enabled = enabled,
             shape = shape,
-            colors = effectiveColors,
+            colors = surface.effectiveColors,
             interactionSource = resolvedInteractionSource,
             content = content,
         )
@@ -1482,6 +1646,13 @@ private fun DispatchThemedLinearProgressIndicator(
             trackColor = trackColor,
         )
 
+        SkinProgressStyle.STARGATE_CHEVRONS -> SkinStargateChevronsLinearProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+        )
+
         SkinProgressStyle.HAIRLINE_RULE -> SkinHairlineRuleLinearProgressIndicator(
             progress = progress,
             modifier = modifier,
@@ -1563,6 +1734,14 @@ private fun DispatchThemedCircularProgressIndicator(
         )
 
         SkinProgressStyle.CHAMFERED_HUD -> SkinChamferedHudCircularProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = color,
+            trackColor = trackColor,
+            strokeWidth = strokeWidth,
+        )
+
+        SkinProgressStyle.STARGATE_CHEVRONS -> SkinStargateChevronsCircularProgressIndicator(
             progress = progress,
             modifier = modifier,
             color = color,

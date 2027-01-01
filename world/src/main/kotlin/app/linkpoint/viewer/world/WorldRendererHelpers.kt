@@ -248,6 +248,7 @@ internal fun shouldRebindForRefractTierChange(
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_MASK,
         RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
         -> false
 
@@ -273,12 +274,14 @@ internal fun shouldRebindForBomSkinSssTierChange(
         appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT ||
         appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE ||
         appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ ||
-        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2 ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3
     val maskedLitFallback = appliedShaderPath == "prim_lit_mask" ||
         appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK ||
         appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK ||
         appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK ||
-        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK ||
+        appliedShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_MASK
     return (!bomSkinSssEligible && appliedBomSss) || (
         bomSkinSssEligible && (
             (opaqueLitFallback && allowOpaqueSubsurface) ||
@@ -290,9 +293,10 @@ internal fun shouldRebindForBomSkinSssTierChange(
 }
 
 /**
- * Returns whether at least one eligible extended-PBR material variant (FL2, projector, probe, or
- * base extended-PBR) is currently loaded for a face with [alphaMode], [hasAnisotropyTexture],
- * [hasActiveProjector], [hasLocalProbe], and [supportsFeatureLevel2].
+ * Returns whether at least one eligible extended-PBR material variant (FL3, FL2, projector, probe,
+ * or base extended-PBR) is currently loaded for a face with [alphaMode], [hasAnisotropyTexture],
+ * [hasActiveProjector], [hasProjectorShadows], [hasLocalProbe], [supportsFeatureLevel2], and
+ * [supportsFeatureLevel3].
  */
 internal fun isExtPbrReadyForFace(
     hasExtendedTexture: Boolean,
@@ -309,19 +313,26 @@ internal fun isExtPbrReadyForFace(
     extProbeTwoPassMaterialReady: Boolean = false,
     extProjTwoPassMaterialReady: Boolean = false,
     extFl2TwoPassMaterialReady: Boolean = false,
+    supportsFeatureLevel3: Boolean = false,
+    hasProjectorShadows: Boolean = false,
+    extFl3MaterialReady: Boolean = false,
+    extFl3TwoPassMaterialReady: Boolean = false,
 ): Boolean {
     if (!hasExtendedTexture) return false
-    val needsFl2 = supportsFeatureLevel2 && (
-        (hasAnisotropyTexture && (hasActiveProjector || hasLocalProbe)) ||
-            (hasActiveProjector && hasLocalProbe)
+    val hasMultiFeatureCombo = (hasAnisotropyTexture && (hasActiveProjector || hasLocalProbe)) ||
+        (hasActiveProjector && hasLocalProbe)
+    val needsFl3 = supportsFeatureLevel3 && (
+        hasMultiFeatureCombo || (hasActiveProjector && hasProjectorShadows)
         )
+    val fl3Ready = needsFl3 && (extFl3MaterialReady || (alphaMode == AlphaMode.BLEND && extFl3TwoPassMaterialReady))
+    val needsFl2 = supportsFeatureLevel2 && hasMultiFeatureCombo
     val fl2Ready = needsFl2 && (extFl2MaterialReady || (alphaMode == AlphaMode.BLEND && extFl2TwoPassMaterialReady))
     val projReady = !hasAnisotropyTexture && hasActiveProjector &&
         (extProjMaterialReady || (alphaMode == AlphaMode.BLEND && extProjTwoPassMaterialReady))
     val probeReady = !hasAnisotropyTexture &&
         (extProbeMaterialReady || (alphaMode == AlphaMode.BLEND && extProbeTwoPassMaterialReady))
     val baseExtReady = extMaterialReady || (alphaMode == AlphaMode.BLEND && extTwoPassMaterialReady)
-    return fl2Ready || projReady || probeReady || baseExtReady
+    return fl3Ready || fl2Ready || projReady || probeReady || baseExtReady
 }
 
 internal fun Materials.isExtPbrReadyForFace(
@@ -341,6 +352,9 @@ internal fun Materials.isExtPbrReadyForFace(
         extProbeMaterialReady = isPrimLitExtProbeMaskReady,
         extProjMaterialReady = isPrimLitExtProjMaskReady,
         extFl2MaterialReady = isPrimLitExtFl2MaskReady,
+        supportsFeatureLevel3 = supportsFeatureLevel3(),
+        hasProjectorShadows = hasBoundProjectorShadow,
+        extFl3MaterialReady = isPrimLitExtFl3MaskReady,
     )
 
     AlphaMode.BLEND -> isExtPbrReadyForFace(
@@ -358,6 +372,10 @@ internal fun Materials.isExtPbrReadyForFace(
         extProbeTwoPassMaterialReady = isPrimLitExtProbeBlend2PassReady,
         extProjTwoPassMaterialReady = isPrimLitExtProjBlend2PassReady,
         extFl2TwoPassMaterialReady = isPrimLitExtFl2Blend2PassReady,
+        supportsFeatureLevel3 = supportsFeatureLevel3(),
+        hasProjectorShadows = hasBoundProjectorShadow,
+        extFl3MaterialReady = isPrimLitExtFl3BlendReady,
+        extFl3TwoPassMaterialReady = isPrimLitExtFl3Blend2PassReady,
     )
 
     else -> isExtPbrReadyForFace(
@@ -371,13 +389,16 @@ internal fun Materials.isExtPbrReadyForFace(
         extProbeMaterialReady = isPrimLitExtProbeReady,
         extProjMaterialReady = isPrimLitExtProjReady,
         extFl2MaterialReady = isPrimLitExtFl2Ready,
+        supportsFeatureLevel3 = supportsFeatureLevel3(),
+        hasProjectorShadows = hasBoundProjectorShadow,
+        extFl3MaterialReady = isPrimLitExtFl3Ready,
     )
 }
 
 /**
  * Returns `true` when a face currently bound to an extended-PBR shader path must rebind because
- * projector activation/deactivation, probe warmup, FL2 routing state, or tier downgrade changed
- * the expected extended-PBR shader variant.
+ * projector activation/deactivation, projector shadow state, probe warmup, FL3/FL2 routing state,
+ * or tier downgrade changed the expected extended-PBR shader variant.
  *
  * Non-extended shader paths return `false` so faces without resident extended textures or gated
  * by avatar quality never thrash; initial promotion into extended-PBR is tracked by
@@ -399,18 +420,24 @@ internal fun shouldRebindForExtPbrRoutingChange(
     hasLocalProbe: Boolean = false,
     extFl2MaterialReady: Boolean = false,
     extFl2TwoPassMaterialReady: Boolean = extFl2MaterialReady,
+    supportsFeatureLevel3: Boolean = false,
+    hasProjectorShadows: Boolean = false,
+    extFl3MaterialReady: Boolean = false,
+    extFl3TwoPassMaterialReady: Boolean = extFl3MaterialReady,
 ): Boolean {
     val baseShaderPath = when (appliedShaderPath) {
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3,
         -> "prim_lit"
 
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_MASK,
         -> "prim_lit_mask"
 
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
@@ -421,6 +448,8 @@ internal fun shouldRebindForExtPbrRoutingChange(
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND,
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND,
+        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND_2PASS,
         -> if (wantTwoPassBlend) {
             WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS
         } else {
@@ -444,6 +473,10 @@ internal fun shouldRebindForExtPbrRoutingChange(
         hasLocalProbe = hasLocalProbe,
         extFl2MaterialReady = extFl2MaterialReady,
         extFl2TwoPassMaterialReady = extFl2TwoPassMaterialReady,
+        supportsFeatureLevel3 = supportsFeatureLevel3,
+        hasProjectorShadows = hasProjectorShadows,
+        extFl3MaterialReady = extFl3MaterialReady,
+        extFl3TwoPassMaterialReady = extFl3TwoPassMaterialReady,
     )
     return expectedShaderPath != appliedShaderPath
 }
@@ -459,6 +492,7 @@ internal fun Materials.shouldRebindForExtPbrRoutingChange(
     WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE,
     WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ,
     WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2,
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3,
     -> shouldRebindForExtPbrRoutingChange(
         hasExtendedTexture = hasExtendedTexture,
         appliedShaderPath = appliedShaderPath,
@@ -470,12 +504,16 @@ internal fun Materials.shouldRebindForExtPbrRoutingChange(
         supportsFeatureLevel2 = supportsFeatureLevel2(),
         hasLocalProbe = hasLocalProbe,
         extFl2MaterialReady = isPrimLitExtFl2Ready,
+        supportsFeatureLevel3 = supportsFeatureLevel3(),
+        hasProjectorShadows = hasBoundProjectorShadow,
+        extFl3MaterialReady = isPrimLitExtFl3Ready,
     )
 
     WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK,
     WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_MASK,
     WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK,
     WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK,
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_MASK,
     -> shouldRebindForExtPbrRoutingChange(
         hasExtendedTexture = hasExtendedTexture,
         appliedShaderPath = appliedShaderPath,
@@ -487,6 +525,9 @@ internal fun Materials.shouldRebindForExtPbrRoutingChange(
         supportsFeatureLevel2 = supportsFeatureLevel2(),
         hasLocalProbe = hasLocalProbe,
         extFl2MaterialReady = isPrimLitExtFl2MaskReady,
+        supportsFeatureLevel3 = supportsFeatureLevel3(),
+        hasProjectorShadows = hasBoundProjectorShadow,
+        extFl3MaterialReady = isPrimLitExtFl3MaskReady,
     )
 
     WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND,
@@ -497,6 +538,8 @@ internal fun Materials.shouldRebindForExtPbrRoutingChange(
     WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS,
     WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND,
     WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND,
+    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND_2PASS,
     -> shouldRebindForExtPbrRoutingChange(
         hasExtendedTexture = hasExtendedTexture,
         appliedShaderPath = appliedShaderPath,
@@ -513,6 +556,10 @@ internal fun Materials.shouldRebindForExtPbrRoutingChange(
         hasLocalProbe = hasLocalProbe,
         extFl2MaterialReady = isPrimLitExtFl2BlendReady,
         extFl2TwoPassMaterialReady = isPrimLitExtFl2Blend2PassReady,
+        supportsFeatureLevel3 = supportsFeatureLevel3(),
+        hasProjectorShadows = hasBoundProjectorShadow,
+        extFl3MaterialReady = isPrimLitExtFl3BlendReady,
+        extFl3TwoPassMaterialReady = isPrimLitExtFl3Blend2PassReady,
     )
 
     else -> false
@@ -698,7 +745,15 @@ internal fun resolveWorldMeshLod(
     radius: Float,
     lodFactor: Float,
     preferredLod: String? = null,
-): String = preferredLod ?: MeshLod.selectLodName(distance, radius, lodFactor)
+    fovDegrees: Float = CameraRig.DEFAULT_FOV_DEGREES,
+    maxFovZoomMultiplier: Float = MeshLod.MAX_FOV_ZOOM_MULTIPLIER,
+): String = preferredLod ?: MeshLod.selectLodName(
+    distance = distance,
+    radius = radius,
+    lodFactor = lodFactor,
+    fovDegrees = fovDegrees,
+    maxFovZoomMultiplier = maxFovZoomMultiplier,
+)
 
 @Suppress("UNUSED_PARAMETER")
 internal fun materialIsolationKeyForFace(o: SimObject, faceIndex: Int, hud: Boolean): Long = if (o.textureAnim?.appliesToFace(faceIndex) == true) o.localId else 0L

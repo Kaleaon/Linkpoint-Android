@@ -90,6 +90,10 @@
     <string name="enum_action_category_interaction">Взаимодействие</string>
     <string name="enum_action_category_interface">Интерфейс</string>
     <string name="enum_action_category_movement">Движение</string>
+    <string name="enum_action_wheel_mode_hold">Удерживать для открытия</string>
+    <string name="enum_action_wheel_mode_hold_summary">Удерживайте кнопку для открытия, выберите правым стиком и отпустите для подтверждения.</string>
+    <string name="enum_action_wheel_mode_toggle">Нажать для переключения</string>
+    <string name="enum_action_wheel_mode_toggle_summary">Нажмите один раз для открытия, выберите правым стиком или крестовиной, A — подтвердить, B — отменить.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -170,8 +174,10 @@
     <string name="enum_palette_family_daylight">Дневной свет</string>
     <string name="enum_palette_family_dynamic">Динамическая</string>
     <string name="enum_palette_family_metal_jewel">Металл и самоцвет</string>
+    <string name="enum_palette_family_modern_dark">Современный и тёмный</string>
     <string name="enum_palette_family_terminal_neon">Терминал и неон</string>
     <string name="enum_parcel_admin_tab_access">Доступ и возврат</string>
+    <string name="enum_parcel_admin_tab_environment">Окружение</string>
     <string name="enum_parcel_admin_tab_estate">Земля и владение</string>
     <string name="enum_parcel_admin_tab_experiences">Впечатления</string>
     <string name="enum_parcel_admin_tab_general">Общий</string>
@@ -215,6 +221,7 @@
     <string name="enum_world_action_jump_fly_up">Прыжок / Взлёт</string>
     <string name="enum_world_action_move_backward">Движение назад</string>
     <string name="enum_world_action_move_forward">Движение вперёд</string>
+    <string name="enum_world_action_open_action_wheel">Колесо действий</string>
     <string name="enum_world_action_open_quick_menu">Открыть быстрое меню</string>
     <string name="enum_world_action_orbit_down">Орбита камеры вниз</string>
     <string name="enum_world_action_orbit_left">Орбита камеры влево</string>
@@ -271,7 +278,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] ОШИБКА: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Вход в %1$s —</string>
     <string name="region_debug_console_error_badge">ОШИБКА</string>
-    <string name="region_debug_console_error_capability_unavailable">Симулятор не поддерживает SimConsoleAsync или SimConsole.</string>
+    <string name="region_debug_console_error_capability_unavailable">Этот регион не поддерживает консоль отладки.</string>
     <string name="region_debug_console_error_http">Ошибка %1$s (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">Нет подключения к симулятору.</string>
     <string name="region_debug_console_error_permission_denied">Требуются права управляющего поместьем или владельца региона.</string>
@@ -696,6 +703,11 @@
     <string name="settings_graphics_phototools_postfx_constrained_notice">Активен ограниченный уровень устройства — управление лучами, полярным сиянием и свечением отключено для защиты частоты кадров.</string>
     <string name="settings_graphics_phototools_postfx_thermal_notice">Активна тепловая защита — управление лучами, полярным сиянием и свечением приостановлено до остывания устройства.</string>
     <string name="settings_graphics_phototools_quality_constrained_note">Активен ограниченный уровень устройства — TAA, 4x MSAA, SSAO и SSR отключены; Без сглаживания и FXAA доступны в Filament.</string>
+    <string name="settings_graphics_phototools_weather_battery_saver_notice">Включена экономия заряда — управление осадками, ветром, молниями и укрытием приостановлено до её отключения.</string>
+    <string name="settings_graphics_phototools_weather_constrained_notice">Активен ограниченный уровень устройства — настройки погоды доступны, но число капель осадков ограничено до %1$d для защиты FPS.</string>
+    <string name="settings_graphics_phototools_weather_game_mode_battery_notice">Активен игровой режим (экономия заряда) — управление осадками, ветром, молниями и укрытием приостановлено до смены режима.</string>
+    <string name="settings_graphics_phototools_weather_os_power_saver_notice">Включено системное энергосбережение — управление осадками, ветром, молниями и укрытием приостановлено до его отключения.</string>
+    <string name="settings_graphics_phototools_weather_thermal_notice">Активна тепловая защита — управление осадками, ветром, молниями и укрытием приостановлено до остывания устройства.</string>
     <plurals name="settings_graphics_predictive_preload_stats_suffix">
         <item quantity="one">" · предзагружено %1$d мип, улучшено %2$d"</item>
         <item quantity="few">" · предзагружено %1$d мипа, улучшено %2$d"</item>
@@ -1001,6 +1013,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Нижняя и боковая панели</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Только нижняя панель</string>
     <string name="settings_nav_layout_status_compact_bar">Компактная панель и боковая панель</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Только компактная панель</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Верхняя, нижняя и боковая панели</string>
     <string name="settings_nav_layout_status_dual_bars_only">Верхняя и нижняя панели</string>
     <string name="settings_nav_layout_status_more_hub">Раздел «Ещё»</string>
@@ -1010,6 +1023,7 @@
     <string name="settings_nav_layout_status_protected">Обязательно · всегда доступно</string>
     <string name="settings_nav_layout_status_rail_only">Широкая боковая панель и меню</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Сохранено · компактная и боковая</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Сохранено · только компактная панель</string>
     <string name="settings_nav_layout_status_saved_more_hub">Сохранено · раздел «Ещё»</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Сохранено · широкая панель</string>
     <string name="settings_nav_layout_status_swap_source">Выбрано для обмена · выберите другой раздел</string>
@@ -1370,6 +1384,7 @@
         <item quantity="other">Пресетов: %1$d</item>
     </plurals>
     <string name="settings_settings_theme_style_tagline_daylight">Хорошо читаемые светлые темы: бумага, аэро, гражданская и ледниковая</string>
+    <string name="settings_settings_theme_style_tagline_modern_dark">Современные тёмные темы: стекло, Metro и выразительные</string>
     <string name="settings_settings_theme_style_v">%1$s · v%2$s</string>
     <string name="settings_sound_3d_ambient">3D-звуки объектов и окружения</string>
     <string name="settings_sound_parcel_media">Аудио и видео медиа участка</string>

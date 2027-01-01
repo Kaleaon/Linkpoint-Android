@@ -1,13 +1,17 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.ui.components.ParcelAudioBarLogic
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.boolean
+import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
@@ -64,6 +68,18 @@ class DeclutterContractsParityTest {
         val contract = loadContract()
         assertEquals(1, contract.getValue("schemaVersion").jsonPrimitive.int)
         assertEquals("linkpoint-declutter-contracts-v1", contract.getValue("id").jsonPrimitive.content)
+        val sourceCommit = contract.getValue("sourceCommit").jsonPrimitive.content
+        val contentHash = contract.getValue("contentHash").jsonPrimitive.content
+        val sourceContentHash = contract.getValue("sourceContentHash").jsonPrimitive.content
+        assertTrue(
+            "sourceCommit must be a 40-char lowercase hex SHA",
+            Regex("^[0-9a-f]{40}$").matches(sourceCommit),
+        )
+        assertTrue(
+            "contentHash must match sha256:<64-hex>",
+            Regex("^sha256:[0-9a-f]{64}$").matches(contentHash),
+        )
+        assertEquals("sourceContentHash must match contentHash", contentHash, sourceContentHash)
     }
 
     @Test
@@ -77,7 +93,7 @@ class DeclutterContractsParityTest {
         assertEquals(imeMinHeightDp.dp, ParcelAudioBarLogic.IME_VISIBLE_MIN_HEIGHT)
         assertEquals(
             "parcelAudioBar.showWhen must include all canonical v1 triggers",
-            setOf("configuredUrl", "activeStream", "meteredPaused", "error"),
+            setOf("activeStream", "meteredPaused", "error"),
             showWhen,
         )
 
@@ -114,13 +130,14 @@ class DeclutterContractsParityTest {
                 ),
             ),
         )
+        val activeState = ParcelAudioState(music = StreamStatus.PLAYING)
         assertEquals(
             "activeStream trigger must match parcelAudioBar.showWhen",
             "activeStream" in showWhen,
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = false,
                 availableHeightDp = 900.dp,
-                audioState = ParcelAudioState(music = StreamStatus.PLAYING),
+                audioState = activeState,
             ),
         )
         assertEquals(
@@ -129,7 +146,7 @@ class DeclutterContractsParityTest {
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = true,
                 availableHeightDp = (imeMinHeightDp - 1).dp,
-                audioState = configuredState,
+                audioState = activeState,
             ),
         )
         assertTrue(
@@ -137,7 +154,7 @@ class DeclutterContractsParityTest {
             ParcelAudioBarLogic.shouldShowParcelAudioBar(
                 imeVisible = true,
                 availableHeightDp = imeMinHeightDp.dp,
-                audioState = configuredState,
+                audioState = activeState,
             ),
         )
         assertEquals(
@@ -208,7 +225,13 @@ class DeclutterContractsParityTest {
     fun splitPaneDefaultVisibilityParityMatchesContract() {
         val cfg = loadContract().getValue("splitPane").jsonObject
         val defaultVisible = cfg.getValue("defaultVisible").jsonPrimitive.boolean
+        val shortcuts = cfg.getValue("preserveKeyboardShortcutsWhenOpen").jsonArray.map { it.jsonPrimitive.content }
         assertFalse("Canonical contract expects splitPane.defaultVisible == false", defaultVisible)
+        assertEquals(
+            "splitPane.preserveKeyboardShortcutsWhenOpen must match canonical v1 shortcuts",
+            listOf("Ctrl+Shift+K", "Ctrl+K", "Cmd+K"),
+            shortcuts,
+        )
         assertEquals(
             "Root.kt DEFAULT_SIDE_PANE_VISIBLE must match declutter-contracts.v1.json",
             defaultVisible,
@@ -219,6 +242,71 @@ class DeclutterContractsParityTest {
             defaultVisible,
             DEFAULT_WORLD_SPLIT_COCKPIT_ENABLED,
         )
+
+        val preservedShortcuts = cfg.getValue("preserveKeyboardShortcutsWhenOpen")
+            .jsonArray
+            .map { it.jsonPrimitive.content }
+        assertEquals(
+            "splitPane.preserveKeyboardShortcutsWhenOpen must match canonical linkpoint-design contract",
+            listOf("Ctrl+Shift+K", "Ctrl+K", "Cmd+K"),
+            preservedShortcuts,
+        )
+
+        val openGating = DesktopShortcutGatingState(
+            textInputFocused = false,
+            hasOpenShellModal = false,
+            hasOpenWorldOverlay = false,
+        )
+        preservedShortcuts.forEach { chord ->
+            val outcome = when (chord) {
+                "Ctrl+Shift+K" -> resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = true,
+                    isAltPressed = false,
+                    gating = openGating,
+                    isPersistentRadarMapVisible = true,
+                )
+
+                "Ctrl+K" -> resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = openGating,
+                    isPersistentRadarMapVisible = true,
+                )
+
+                "Cmd+K" -> resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = false,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = openGating,
+                    isPersistentRadarMapVisible = true,
+                    isMetaPressed = true,
+                )
+
+                else -> error("Unhandled splitPane.preserveKeyboardShortcutsWhenOpen entry: $chord")
+            }
+            val expectedOutcome = when (chord) {
+                "Ctrl+Shift+K" -> ShellPreviewShortcutOutcome.CyclePersistentSidePane
+
+                "Ctrl+K", "Cmd+K" -> ShellPreviewShortcutOutcome.DispatchDesktopAction(
+                    DesktopMenuAction.OpenCommandPalette,
+                )
+
+                else -> error("Unhandled splitPane.preserveKeyboardShortcutsWhenOpen entry: $chord")
+            }
+            assertEquals(
+                "Expected split-pane preserved shortcut $chord to resolve via resolveShellPreviewShortcut",
+                expectedOutcome,
+                outcome,
+            )
+        }
     }
 
     @Test
@@ -405,6 +493,117 @@ class DeclutterContractsParityTest {
     }
 
     @Test
+    fun parcelEstateAdminParityMatchesContract() {
+        val cfg = loadContract().getValue("parcelEstateAdmin").jsonObject
+        val expectedExpanded = cfg.getValue("defaultExpandedSections").jsonArray.map { it.jsonPrimitive.content }.toSet()
+        val expectedCollapsed = cfg.getValue("defaultCollapsedSections").jsonArray.map { it.jsonPrimitive.content }.toSet()
+        val expectedDanger = cfg.getValue("dangerSections").jsonArray.map { it.jsonPrimitive.content }.toSet()
+        val dangerDefaultCollapsed = cfg.getValue("dangerSectionsDefaultCollapsed").jsonPrimitive.boolean
+
+        assertTrue("Contract expects dangerSectionsDefaultCollapsed == true", dangerDefaultCollapsed)
+        assertTrue("Contract expects showCountBadges == true", cfg.getValue("showCountBadges").jsonPrimitive.boolean)
+        assertTrue("Contract expects showActiveOverrideBadges == true", cfg.getValue("showActiveOverrideBadges").jsonPrimitive.boolean)
+        assertTrue(
+            "Contract expects keepApplyActionPairedWithSection == true",
+            cfg.getValue("keepApplyActionPairedWithSection").jsonPrimitive.boolean,
+        )
+
+        assertEquals(
+            "Parcel/Estate defaultExpandedSections must match contract",
+            expectedExpanded,
+            ParcelEstateSectionIds.DEFAULT_EXPANDED_SECTIONS,
+        )
+        assertEquals(
+            "Parcel/Estate defaultCollapsedSections must match contract",
+            expectedCollapsed,
+            ParcelEstateSectionIds.DEFAULT_COLLAPSED_SECTIONS,
+        )
+        assertEquals(
+            "Parcel/Estate dangerSections must match contract",
+            expectedDanger,
+            ParcelEstateSectionIds.DANGER_SECTIONS,
+        )
+
+        expectedExpanded.forEach { sectionId ->
+            assertTrue(
+                "Expected $sectionId to start expanded per contract",
+                isParcelEstateSectionDefaultExpanded(sectionId),
+            )
+            assertFalse(
+                "Expanded section $sectionId must not be a danger section",
+                isParcelEstateDangerSection(sectionId),
+            )
+        }
+        expectedCollapsed.forEach { sectionId ->
+            assertFalse(
+                "Expected $sectionId to start collapsed per contract",
+                isParcelEstateSectionDefaultExpanded(sectionId),
+            )
+        }
+        expectedDanger.forEach { sectionId ->
+            assertTrue(
+                "Expected $sectionId to be flagged as a danger section per contract",
+                isParcelEstateDangerSection(sectionId),
+            )
+            assertFalse(
+                "Danger section $sectionId must start collapsed per contract",
+                isParcelEstateSectionDefaultExpanded(sectionId),
+            )
+        }
+    }
+
+    @Test
+    fun activeAudioBarArbitrationParityMatchesContract() {
+        val cfg = loadContract().getValue("activeAudioBarArbitration").jsonObject
+        val maxSimultaneousBarsOnChat = cfg.getValue("maxSimultaneousBarsOnChat").jsonPrimitive.int
+        val voiceBarSuppressesParcelAudioBarOnChat =
+            cfg.getValue("voiceBarSuppressesParcelAudioBarOnChat").jsonPrimitive.boolean
+        val parcelAudioBarVisibleOnOtherNonWorldScreens =
+            cfg.getValue("parcelAudioBarVisibleOnOtherNonWorldScreens").jsonPrimitive.boolean
+
+        assertEquals(1, maxSimultaneousBarsOnChat)
+        assertTrue(voiceBarSuppressesParcelAudioBarOnChat)
+        assertTrue(parcelAudioBarVisibleOnOtherNonWorldScreens)
+
+        val playingState = ParcelAudioState(music = StreamStatus.PLAYING)
+        assertEquals(
+            "ParcelAudioBar must be suppressed on Chat when ChatVoiceBar is visible",
+            !voiceBarSuppressesParcelAudioBarOnChat,
+            shouldShowShellParcelAudioBar(
+                destination = NavDestination.CHAT,
+                imeVisible = false,
+                availableHeightDp = 900.dp,
+                audioState = playingState,
+                voiceState = VoiceSessionState.CONNECTED,
+                voicePttActive = false,
+            ),
+        )
+        assertTrue(
+            "ParcelAudioBar must show on Chat when voice is idle and music is playing",
+            shouldShowShellParcelAudioBar(
+                destination = NavDestination.CHAT,
+                imeVisible = false,
+                availableHeightDp = 900.dp,
+                audioState = playingState,
+                voiceState = VoiceSessionState.IDLE,
+                voicePttActive = false,
+            ),
+        )
+        assertEquals(
+            "ParcelAudioBar must remain visible on non-Chat destinations even when voice is connected",
+            parcelAudioBarVisibleOnOtherNonWorldScreens,
+            shouldShowShellParcelAudioBar(
+                destination = NavDestination.INVENTORY,
+                imeVisible = false,
+                availableHeightDp = 900.dp,
+                audioState = playingState,
+                voiceState = VoiceSessionState.CONNECTED,
+                voicePttActive = false,
+            ),
+        )
+    }
+
+    @Test
     fun poserDrawerProgressiveDisclosureParityMatchesContract() {
         val poserCfg = loadContract()
             .getValue("worldHud")
@@ -575,6 +774,209 @@ class DeclutterContractsParityTest {
                         hasActiveFilter = true,
                         manualOverrides = mapOf(section to false),
                     ),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun buildStudioAccordionDisclosureParityMatchesContract() {
+        val cfg = loadContract().getValue("buildStudio").jsonObject
+        val maxDefaultExpanded = cfg.getValue("maxDefaultExpandedSectionsPerTab").jsonPrimitive.int
+        val showActiveBadgeWhenCollapsed = cfg.getValue("showActiveBadgeWhenCollapsed").jsonPrimitive.boolean
+        val preserveAcrossTabs = cfg.getValue("preserveExpandedStateAcrossTabSwitches").jsonPrimitive.boolean
+        val resetOnClose = cfg.getValue("resetExpandedStateOnSheetClose").jsonPrimitive.boolean
+        val contractTabs = cfg.getValue("tabs").jsonArray
+
+        val androidContract = BUILD_STUDIO_DISCLOSURE_CONTRACT
+        assertEquals(maxDefaultExpanded, androidContract.maxDefaultExpandedSectionsPerTab)
+        assertEquals(showActiveBadgeWhenCollapsed, androidContract.showActiveBadgeWhenCollapsed)
+        assertEquals(preserveAcrossTabs, androidContract.preserveExpandedStateAcrossTabSwitches)
+        assertEquals(resetOnClose, androidContract.resetExpandedStateOnSheetClose)
+
+        assertEquals(
+            "Build Studio contract tab count must match declutter-contracts.v1.json",
+            contractTabs.size,
+            androidContract.tabs.size,
+        )
+
+        val defaultState = BuildStudioSectionState()
+        contractTabs.forEachIndexed { tabIndex, tabElement ->
+            val tabJson = tabElement.jsonObject
+            val androidTab = androidContract.tabs[tabIndex]
+            val tabId = tabJson.getValue("id").jsonPrimitive.content
+            val tabLabel = tabJson.getValue("label").jsonPrimitive.content
+            val defaultExpandedSectionId = tabJson.getValue("defaultExpandedSectionId").let {
+                if (it is JsonNull) null else it.jsonPrimitive.contentOrNull
+            }
+            val sectionsJson = tabJson.getValue("sections").jsonArray
+
+            assertEquals("Tab[$tabIndex].id mismatch", tabId, androidTab.id)
+            assertEquals("Tab[$tabIndex].label mismatch", tabLabel, androidTab.label)
+            assertEquals(
+                "Tab '$tabId' defaultExpandedSectionId mismatch",
+                defaultExpandedSectionId,
+                androidTab.defaultExpandedSectionId,
+            )
+            assertEquals(
+                "Tab '$tabId' section count mismatch",
+                sectionsJson.size,
+                androidTab.sections.size,
+            )
+
+            var expandedCount = 0
+            sectionsJson.forEachIndexed { sectionIndex, sectionElement ->
+                val secJson = sectionElement.jsonObject
+                val androidSec = androidTab.sections[sectionIndex]
+                val secId = secJson.getValue("id").jsonPrimitive.content
+                val secLabel = secJson.getValue("label").jsonPrimitive.content
+                val defaultExpanded = secJson.getValue("defaultExpanded").jsonPrimitive.boolean
+                val activeBadgeRule = secJson.getValue("activeBadgeRule").jsonPrimitive.content
+
+                assertEquals("Tab '$tabId' section[$sectionIndex].id mismatch", secId, androidSec.id)
+                assertEquals("Section '$secId' label mismatch", secLabel, androidSec.label)
+                assertEquals("Section '$secId' defaultExpanded mismatch", defaultExpanded, androidSec.defaultExpanded)
+                assertEquals("Section '$secId' activeBadgeRule mismatch", activeBadgeRule, androidSec.activeBadgeRule)
+                assertEquals(
+                    "BuildStudioSectionState default expansion for '$secId' must match contract",
+                    defaultExpanded,
+                    defaultState.isExpanded(secId),
+                )
+                if (defaultExpanded) expandedCount += 1
+            }
+            assertTrue(
+                "Tab '$tabId' must have at most $maxDefaultExpanded default-expanded section",
+                expandedCount <= maxDefaultExpanded,
+            )
+        }
+    }
+
+    @Test
+    fun appearanceEditorsParityMatchesContract() {
+        val cfg = loadContract().getValue("appearanceEditors").jsonObject
+        val defaultExpanded = cfg.getValue("defaultExpandedSections").jsonArray.map { it.jsonPrimitive.content }
+        val defaultCollapsed = cfg.getValue("defaultCollapsedSections").jsonArray.map { it.jsonPrimitive.content }
+        val hoverHeightWhenZero = cfg.getValue("hoverHeightExpandedByDefaultWhenZero").jsonPrimitive.boolean
+        val autoExpandOnSearch = cfg.getValue("autoExpandOnSearchQuery").jsonPrimitive.boolean
+        val manualOverridesSearch = cfg.getValue("manualToggleOverridesSearchAutoExpand").jsonPrimitive.boolean
+        val bodyShapePrimary = cfg.getValue("bodyShapePrimaryHeaderActions").jsonArray.map { it.jsonPrimitive.content }
+        val bodyShapeOverflow = cfg.getValue("bodyShapeOverflowActions").jsonArray.map { it.jsonPrimitive.content }
+        val outfitsPrimary = cfg.getValue("outfitsInspectorPrimaryActions").jsonArray.map { it.jsonPrimitive.content }
+        val outfitsOverflow = cfg.getValue("outfitsInspectorOverflowActions").jsonArray.map { it.jsonPrimitive.content }
+        val showCountBadges = cfg.getValue("showCountBadges").jsonPrimitive.boolean
+        val showModifiedBadges = cfg.getValue("showModifiedBadges").jsonPrimitive.boolean
+
+        assertEquals(defaultExpanded, AppearanceEditorsDeclutterLogic.DEFAULT_EXPANDED_SECTIONS)
+        assertEquals(defaultCollapsed, AppearanceEditorsDeclutterLogic.DEFAULT_COLLAPSED_SECTIONS)
+        assertEquals(
+            "hoverHeightWhenZero default expansion must match contract",
+            hoverHeightWhenZero,
+            AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+                sectionId = AppearanceEditorsDeclutterLogic.SECTION_HOVER_HEIGHT,
+                hoverHeightMeters = 0f,
+            ),
+        )
+        assertTrue(
+            "Non-zero hover height must default expanded",
+            AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+                sectionId = AppearanceEditorsDeclutterLogic.SECTION_HOVER_HEIGHT,
+                hoverHeightMeters = 0.05f,
+            ),
+        )
+
+        assertTrue(
+            "wornBody must default expanded per contract",
+            AppearanceEditorsDeclutterLogic.isOutfitsWornGroupDefaultExpanded(
+                AppearanceEditorsDeclutterLogic.SECTION_WORN_BODY,
+            ),
+        )
+        assertTrue(
+            "wornClothing must default expanded per contract",
+            AppearanceEditorsDeclutterLogic.isOutfitsWornGroupDefaultExpanded(
+                AppearanceEditorsDeclutterLogic.SECTION_WORN_CLOTHING,
+            ),
+        )
+        assertFalse(
+            "wornAttachments must default collapsed per contract",
+            AppearanceEditorsDeclutterLogic.isOutfitsWornGroupDefaultExpanded(
+                AppearanceEditorsDeclutterLogic.SECTION_WORN_ATTACHMENTS,
+            ),
+        )
+
+        assertEquals(
+            "Search query with matching results must match autoExpandOnSearchQuery",
+            autoExpandOnSearch,
+            AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+                sectionId = AppearanceEditorsDeclutterLogic.SECTION_WORN_ATTACHMENTS,
+                hasMatchingSearchResults = true,
+                searchQuery = "hud",
+            ),
+        )
+        if (manualOverridesSearch) {
+            assertFalse(
+                "Manual collapse must override search auto-expand",
+                AppearanceEditorsDeclutterLogic.isAppearanceSectionExpanded(
+                    sectionId = AppearanceEditorsDeclutterLogic.SECTION_WORN_ATTACHMENTS,
+                    hasMatchingSearchResults = true,
+                    searchQuery = "hud",
+                    manualOverrides = mapOf(AppearanceEditorsDeclutterLogic.SECTION_WORN_ATTACHMENTS to false),
+                ),
+            )
+        }
+
+        val bodyShapeActions = AppearanceEditorsDeclutterLogic.bodyShapeHeaderActions()
+        assertEquals(bodyShapePrimary, bodyShapeActions.primary)
+        assertEquals(bodyShapeOverflow, bodyShapeActions.overflow)
+
+        val outfitsActions = AppearanceEditorsDeclutterLogic.outfitsInspectorActions()
+        assertEquals(outfitsPrimary, outfitsActions.primary)
+        assertEquals(outfitsOverflow, outfitsActions.overflow)
+
+        assertTrue("Contract expects showCountBadges == true", showCountBadges)
+        assertTrue("Contract expects showModifiedBadges == true", showModifiedBadges)
+    }
+
+    @Test
+    fun buildStudioProgressiveDisclosureParityMatchesContract() {
+        val cfg = loadContract().getValue("buildStudio").jsonObject
+        val maxExpanded = cfg.getValue("maxDefaultExpandedSectionsPerTab").jsonPrimitive.int
+        val showActiveBadge = cfg.getValue("showActiveBadgeWhenCollapsed").jsonPrimitive.boolean
+        val preserveAcrossTabs = cfg.getValue("preserveExpandedStateAcrossTabSwitches").jsonPrimitive.boolean
+        val resetOnClose = cfg.getValue("resetExpandedStateOnSheetClose").jsonPrimitive.boolean
+        val tabs = cfg.getValue("tabs").jsonArray.map { it.jsonObject }
+
+        assertEquals(1, maxExpanded)
+        assertTrue("Contract expects showActiveBadgeWhenCollapsed == true", showActiveBadge)
+        assertTrue("Contract expects preserveExpandedStateAcrossTabSwitches == true", preserveAcrossTabs)
+        assertTrue("Contract expects resetExpandedStateOnSheetClose == true", resetOnClose)
+        assertEquals("Contract must define all 8 canonical Build Studio tabs", 8, tabs.size)
+
+        val androidTabIds = BuildStudioTab.entries.map { it.name.lowercase() }.toSet()
+        tabs.forEach { tabObj ->
+            val tabId = tabObj.getValue("id").jsonPrimitive.content
+            assertTrue(
+                "Build Studio contract tab '$tabId' must map to a BuildStudioTab entry",
+                tabId in androidTabIds,
+            )
+            val defaultExpandedId = tabObj.getValue("defaultExpandedSectionId").jsonPrimitive.let {
+                if (it.isString) it.content else null
+            }
+            val sections = tabObj.getValue("sections").jsonArray.map { it.jsonObject }
+            assertTrue("Tab '$tabId' must define at least one section", sections.isNotEmpty())
+            val expandedIds = sections
+                .filter { it.getValue("defaultExpanded").jsonPrimitive.boolean }
+                .map { it.getValue("id").jsonPrimitive.content }
+            assertTrue(
+                "Tab '$tabId' expanded count (${expandedIds.size}) must not exceed $maxExpanded",
+                expandedIds.size <= maxExpanded,
+            )
+            if (defaultExpandedId == null) {
+                assertTrue("Tab '$tabId' with null defaultExpandedSectionId must have no expanded sections", expandedIds.isEmpty())
+            } else {
+                assertEquals(
+                    "Tab '$tabId' defaultExpandedSectionId must match its single defaultExpanded section",
+                    listOf(defaultExpandedId),
+                    expandedIds,
                 )
             }
         }

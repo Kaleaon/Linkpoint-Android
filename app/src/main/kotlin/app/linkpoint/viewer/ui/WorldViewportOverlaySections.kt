@@ -351,12 +351,21 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
     val extraHudPadH = hudOverlayLayout.overlayExtraHorizontalInsetDp.dp
     val extraHudPadTop = hudOverlayLayout.overlayExtraTopInsetDp.dp
     val shellTopLeadingClearance = LocalShellTopLeadingClearance.current
+    val shellTopCenterClearance = LocalShellTopCenterClearance.current
     val topSafeAreaInsetDp = with(density) { WindowInsets.safeDrawing.getTop(this).toDp() }
     val topLeadingChromeClearanceDp = shellTopLeadingClearance.resolveUnconsumedTopClearanceDp(
         topSafeAreaInsetDp = topSafeAreaInsetDp,
     )
     val topLeadingChromeOccupiedWidthDp = if (topLeadingChromeClearanceDp > 0.dp) {
         shellTopLeadingClearance.occupiedContentWidthDp
+    } else {
+        0.dp
+    }
+    val topCenterChromeClearanceDp = shellTopCenterClearance.resolveUnconsumedTopClearanceDp(
+        topSafeAreaInsetDp = topSafeAreaInsetDp,
+    )
+    val topCenterChromeOccupiedWidthDp = if (topCenterChromeClearanceDp > 0.dp) {
+        shellTopCenterClearance.occupiedWidthDp
     } else {
         0.dp
     }
@@ -577,6 +586,7 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
     } else {
         0.dp
     }
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     return WorldHudBaseMetrics(
         maxWidth = maxWidth,
         maxHeight = maxHeight,
@@ -630,6 +640,7 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
             measuredTopEndHeightDp = with(density) { topEndHudHeightPx.toDp() },
             extraHorizontalPadding = extraHudPadH,
             extraTopPadding = extraHudPadTop,
+            isRtl = isRtl,
         ),
         unconsumedHudImeBottomInsetDp = 0.dp,
         showArPassthroughHud = showArPassthroughHud,
@@ -645,6 +656,8 @@ private fun WorldScreenState.rememberWorldHudBaseMetrics(
         sideToolbarReserves = sideToolbarReserves,
         topLeadingChromeClearanceDp = topLeadingChromeClearanceDp,
         topLeadingChromeOccupiedWidthDp = topLeadingChromeOccupiedWidthDp,
+        topCenterChromeClearanceDp = topCenterChromeClearanceDp,
+        topCenterChromeOccupiedWidthDp = topCenterChromeOccupiedWidthDp,
     )
 }
 
@@ -1195,6 +1208,8 @@ private fun WorldScreenState.rememberWorldHudLayoutMetrics(
         defaultSlotOccupancy = base.defaultSlotOccupancy,
         topLeadingChromeClearanceDp = base.topLeadingChromeClearanceDp,
         topLeadingChromeOccupiedWidthDp = base.topLeadingChromeOccupiedWidthDp,
+        topCenterChromeClearanceDp = base.topCenterChromeClearanceDp,
+        topCenterChromeOccupiedWidthDp = base.topCenterChromeOccupiedWidthDp,
     )
 }
 
@@ -1420,11 +1435,13 @@ private fun WorldScreenState.WorldStandardRadarAndHudSlot(
                 (hud2dEditLayoutMode && hudVisibility.showSoundRadar)
             )
     val windowPosture = LocalWindowPosture.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val soundRadarObstacles = if (soundRadarVisible) {
         resolveSoundRadarObstacleRects(
             state = state,
             keypadActive = keypadActive,
             windowPosture = windowPosture,
+            isRtl = isRtl,
         )
     } else {
         emptyList()
@@ -1495,6 +1512,7 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
     state: WorldHudOverlayResolvedState,
     keypadActive: Boolean,
     windowPosture: WindowPostureState = WindowPostureState.FLAT,
+    isRtl: Boolean = false,
 ): List<HudRect> {
     val base = state.base
     val macroDesktop = state.macroDesktop
@@ -1554,7 +1572,12 @@ private fun WorldScreenState.resolveSoundRadarObstacleRects(
             minimapBudget = minimapClusters.minimapClearance.minimapBudget,
             extraHorizontalInsetDp = base.extraHudPadH,
             minimapEndPadding = macroDesktop.minimapDensityTokens.listSpacing,
-            sideToolbarEndClearanceDp = base.sideToolbarReserves.rightReservedWidthDp,
+            sideToolbarEndClearanceDp = if (isRtl) {
+                base.sideToolbarReserves.leftReservedWidthDp
+            } else {
+                base.sideToolbarReserves.rightReservedWidthDp
+            },
+            isRtl = isRtl,
         )
     } else {
         null

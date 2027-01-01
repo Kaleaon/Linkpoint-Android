@@ -58,6 +58,7 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
                 "app/src/main/",
                 "app/src/debug/",
                 "build-logic/",
+                "config/compose-stability/",
                 "wear-contract/src/main/",
                 "core/src/main/",
                 "core/src/mcpSchema/",
@@ -106,7 +107,7 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
         self.assertIn("viewer-host-ui/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("feature-build-studio/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("feature-settings/build.gradle.kts", manifest.IMPORT_BUILD_EXACT_FILES)
-        self.assertIn("compose_stability.conf", manifest.IMPORT_BUILD_EXACT_FILES)
+        self.assertIn("config/compose-stability/", manifest.IMPORT_BUILD_PREFIXES)
         self.assertIn("tools/compile_materials.sh", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("tools/ci/filament_matc.sha256", manifest.IMPORT_BUILD_EXACT_FILES)
         self.assertIn("tools/ci/setup_filament_matc.sh", manifest.IMPORT_BUILD_EXACT_FILES)
@@ -148,7 +149,8 @@ class ImportBuildManifestUnitTest(unittest.TestCase):
             "app/build.gradle.kts",
             "app/google-services.json",
             "build.gradle.kts",
-            "compose_stability.conf",
+            "config/compose-stability/core.conf",
+            "config/compose-stability/world.conf",
             "core/build.gradle.kts",
             "gradle.properties",
             "gradlew",

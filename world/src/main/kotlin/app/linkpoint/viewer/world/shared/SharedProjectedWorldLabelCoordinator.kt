@@ -118,11 +118,11 @@ class SharedProjectedWorldLabelCoordinator {
                         seenAvatarIds.clear()
                     }
                 }
-                if (!value.mode.isEnabled) {
-                    pruneProjectedLabelsImmediate()
-                }
+                pruneProjectedLabelsImmediate()
             }
         }
+
+    @Volatile private var lastSelfAvatarId: UUID? = null
 
     private val briefRevealLock = Any()
     private val briefRevealTimestampsMs = HashMap<UUID, Long>()
@@ -527,6 +527,7 @@ class SharedProjectedWorldLabelCoordinator {
         val allowWorldHover = showWorldHoverTextLabels
         val allowHudHover = showHudHoverTextLabels
         val allowAnyHover = allowWorldHover || allowHudHover
+        lastSelfAvatarId = selfAvatarId
         val nameplateConfig = avatarNameplateConfig
         val showAvatars = showAvatarNameplateLabels && nameplateConfig.mode.isEnabled
         val allowAvatarNames = allowAvatarNameplateLabels
@@ -895,9 +896,12 @@ class SharedProjectedWorldLabelCoordinator {
                     ProjectedWorldLabelKind.HOVER_TEXT -> label.takeIf { if (label.isHud) allowHudHover else allowWorldHover }
 
                     ProjectedWorldLabelKind.AVATAR_NAMEPLATE -> {
+                        val isSelf = label.avatarFullId != null && label.avatarFullId == lastSelfAvatarId
+                        val avatarNameAllowed = allowAvatarNameplateLabels &&
+                            avatarNameplateConfig.nameVisibilityResolver(label.avatarFullId, isSelf)
                         if (!allowAvatars) {
                             null
-                        } else if (!allowAvatarNameplateLabels && label.arcScore == null) {
+                        } else if (!avatarNameAllowed && label.arcScore == null) {
                             null
                         } else {
                             val stripped = if (!showComplexityXRay && label.arcScore != null) {
@@ -905,7 +909,7 @@ class SharedProjectedWorldLabelCoordinator {
                             } else {
                                 label
                             }
-                            if (!allowAvatarNameplateLabels &&
+                            if (!avatarNameAllowed &&
                                 (stripped.text.isNotEmpty() || stripped.isTyping || stripped.groupTitle != null || stripped.voiceEnabled)
                             ) {
                                 stripped.copy(

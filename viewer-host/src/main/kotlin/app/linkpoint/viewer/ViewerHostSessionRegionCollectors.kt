@@ -2,6 +2,7 @@ package app.linkpoint.viewer
 
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.cache.AvatarPrefetchHooks
+import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.TextureFetcher
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.mcp.AutomationConditionType
@@ -25,6 +26,7 @@ import app.linkpoint.core.tools.AoSlot
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.PresenceConfig
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.tools.WorldMapRoutePlanner
 import app.linkpoint.viewer.data.autoAcceptFriendTpForAccount
 import app.linkpoint.viewer.data.autoAwayOnBackgroundForAccount
 import app.linkpoint.viewer.data.autoAwayTimeoutSecondsForAccount
@@ -63,6 +65,7 @@ import app.linkpoint.viewer.ui.applyShapePreviewToSceneStore
 import app.linkpoint.viewer.voice.VoiceCallNotifications
 import app.linkpoint.viewer.world.DevicePowerState
 import app.linkpoint.viewer.world.ExternalPresentationPolicy
+import app.linkpoint.viewer.world.NativeJ2kDecoder
 import app.linkpoint.viewer.world.ViewportVideoRecorder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -311,7 +314,7 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
     renderBackendProbeJob = refreshRenderBackendCapabilityAsync()
     bugReporter.networkOnlineProvider = { networkMonitor.isOnline.value }
     bugReporter.contextProvider = {
-        val worldStats = latestWorldStats.value
+        val telemetry = captureHostTelemetryBundle()
         AutoBugReporter.SessionContextSnapshot(
             gridName = Grid.byKey(prefs.gridKey, customGrids.value).label,
             avatarName = session.selfName?.takeIf { it.isNotBlank() } ?: "—",
@@ -323,12 +326,18 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
             telemetryLines = errorRecoveryManager.telemetryLogs.value.take(20).map {
                 "[${it.code}] ${it.category}: ${it.message}"
             },
-            thermalGovernor = worldStats.thermalGovernor,
-            simTelemetry = session.simTelemetry.value.takeIf { it.hasLiveSample },
-            assetTelemetry = assetPipelineTelemetrySnapshot(),
-            networkTelemetry = networkTelemetrySnapshot(),
-            gpuTextureEvictions = worldStats.gpuTextureEvictions,
-            gpuTextureEvictedBytes = worldStats.gpuTextureEvictedBytes,
+            pipelineTelemetry = telemetry.pipelineTelemetry,
+            frameTelemetry = telemetry.frameTelemetry,
+            uiFrameTelemetry = telemetry.uiFrameTelemetry,
+            textureDecodeTelemetry = telemetry.textureDecodeTelemetry,
+            streamerStats = telemetry.streamerStats,
+            avatarComplexity = telemetry.avatarComplexity,
+            thermalGovernor = telemetry.thermalGovernor,
+            simTelemetry = telemetry.simTelemetry,
+            assetTelemetry = telemetry.assetTelemetry,
+            networkTelemetry = telemetry.networkTelemetry,
+            gpuTextureEvictions = telemetry.gpuTextureEvictions,
+            gpuTextureEvictedBytes = telemetry.gpuTextureEvictedBytes,
         )
     }
     // Automatically capture breadcrumbs, flush on login & connectivity recovery, and rebind active UDP/Caps transport.
@@ -620,11 +629,14 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
     hoverSyncDebouncer.observeSession(session)
     scope.launch {
         var lastRegionHandle: Long? = null
+        var lastRecordedVisitHandle: Long? = null
         session.region.collect { region ->
             val handle = region?.handle
             if (handle != null && lastRegionHandle != null && handle != lastRegionHandle) {
                 val _ = assetBlacklistStore.clearTemporary()
                 griefGuard.onSessionOrRegionReset()
+                J2kDecoder.resetTelemetry()
+                NativeJ2kDecoder.resetTelemetry()
                 if (progressiveDrawDistanceEnabled.value) {
                     progressiveDrawDistanceController.start(
                         targetDrawDistanceMeters = drawDistanceMeters.value,
@@ -632,7 +644,55 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     )
                 }
             }
+            if (region == null || handle == null || handle == 0L) {
+                lastRecordedVisitHandle = null
+            } else if (region.access != 254 && region.access != 255) {
+                val currentRoute = activeContiguousRoute.value
+                if (currentRoute != null) {
+                    val advanced = WorldMapRoutePlanner.advanceRouteOnRegionChange(
+                        route = currentRoute,
+                        currentGridX = region.gridX,
+                        currentGridY = region.gridY,
+                    )
+                    if (advanced !== currentRoute) {
+                        setActiveContiguousRoute(advanced)
+                    }
+                }
+                val regionName = region.name?.trim().orEmpty()
+                if (regionName.isNotEmpty() && region.gridX >= 0 && region.gridY >= 0 && handle != lastRecordedVisitHandle) {
+                    lastRecordedVisitHandle = handle
+                    val accountScope = activeAccountKey()
+                    val gx = region.gridX
+                    val gy = region.gridY
+                    val visitedAt = System.currentTimeMillis()
+                    scope.launch(Dispatchers.IO) {
+                        val _ = explorationPassportStore.recordVisit(
+                            accountScope = accountScope,
+                            gridX = gx,
+                            gridY = gy,
+                            regionName = regionName,
+                            visitedAtEpochMs = visitedAt,
+                        )
+                    }
+                }
+            }
             lastRegionHandle = handle
+        }
+    }
+    scope.launch {
+        combine(
+            session.state,
+            session.region,
+            session.groups,
+            groupTitleRegionCoordinator.hydrationRevision,
+        ) { connState, region, groups, _ ->
+            Triple(connState, region, groups)
+        }.collect { (connState, region, groups) ->
+            val _ = groupTitleRegionCoordinator.onSessionRegionOrGroupsChanged(
+                connectionState = connState,
+                region = region,
+                groups = groups,
+            )
         }
     }
     scope.launch {
@@ -951,14 +1011,17 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                     val legacyAccount = connectedScope.legacyAccountKey
                     chatDrafts.bindAccount(accountKey)
                     scriptEditorDrafts.bindAccount(accountKey)
+                    notecardEditorSessions.bindAccount(accountKey)
                     chatSentHistory.bindAccount(accountKey)
                     dismissedImThreads.bindAccount(accountKey)
+                    imInboxTriage.bindAccount(accountKey)
                     chatNavigationState.bindAccount(accountKey)
                     lindenLedger.bindAccount(accountKey)
                     merchantReplyTemplates.bindAccount(accountKey)
                     performanceDeckController.bindAccount(accountKey)
                     hopItineraryController.bindAccount(accountKey)
                     regionTrackerController.bindAccount(accountKey)
+                    groupTitleRegionCoordinator.bindAccount(accountKey)
                     hypergridPassportController.bindAccount(accountKey)
                     shoppingWishlistController.bindAccount(accountKey)
                     inventoryOrganizationController.bindAccount(accountKey)
@@ -986,6 +1049,8 @@ internal fun ViewerHost.wireSessionAndRegionCollectors() {
                         clearSession = true,
                     )
                     griefGuard.onSessionOrRegionReset()
+                    J2kDecoder.resetTelemetry()
+                    NativeJ2kDecoder.resetTelemetry()
                     griefPanicShieldController.reset()
                     safeArrivalOverrideController.reset()
                     if (progressiveDrawDistanceEnabled.value) {

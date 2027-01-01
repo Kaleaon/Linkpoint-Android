@@ -41,6 +41,7 @@ data class RlvaSitReach(
     val allowed: Boolean,
     val blockedBySitRestriction: Boolean = false,
     val blockedByDistance: Boolean = false,
+    val blockedByMissingPosition: Boolean = false,
     val blockedByUnsitRestriction: Boolean = false,
     val maxDistanceMeters: Float? = null,
     val avatarDistanceMeters: Float? = null,

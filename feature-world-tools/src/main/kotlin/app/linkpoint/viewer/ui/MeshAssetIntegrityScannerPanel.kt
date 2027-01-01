@@ -232,7 +232,7 @@ fun MeshAssetIntegrityScannerPanelContent(
                     .testTag("mesh_diag_scan_button"),
             ) {
                 Icon(LinkpointIcons.Action.Refresh, contentDescription = null)
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(
                     stringResource(
                         when {
@@ -419,8 +419,11 @@ fun MeshAssetIntegrityScannerPanelContent(
                 }?.also { capturedScanReport = it }
 
             fun reportFailureNotice(t: Throwable) {
-                val detail = t.message?.takeIf { it.isNotBlank() }
-                    ?: ctx.getString(FeatureWorldToolsR.string.shell_bug_report_mesh_upload_error_unknown)
+                val detail = t.toUserFacingError(
+                    context = ctx,
+                    fallbackResId = FeatureWorldToolsR.string.shell_bug_report_mesh_upload_error_unknown,
+                    logTag = "MeshAssetIntegrityScanner",
+                )
                 onStatusNotice(
                     ctx.getString(FeatureWorldToolsR.string.shell_bug_report_mesh_upload_failed_fallback, detail),
                 )
@@ -460,7 +463,7 @@ fun MeshAssetIntegrityScannerPanelContent(
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
                     Icon(LinkpointIcons.Action.Copy, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(FeatureWorldToolsR.string.shell_bug_report_copy_report))
                 }
                 ThemedButton(
@@ -488,7 +491,7 @@ fun MeshAssetIntegrityScannerPanelContent(
                         .testTag("mesh_diag_send_github_button"),
                 ) {
                     Icon(LinkpointIcons.System.BugReport, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(FeatureWorldToolsR.string.shell_bug_report_send_bug_report_2))
                 }
             }
@@ -524,7 +527,7 @@ fun MeshAssetIntegrityScannerPanelContent(
                         .testTag("mesh_diag_send_endpoint_button"),
                 ) {
                     Icon(LinkpointIcons.System.CloudUpload, contentDescription = null)
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(
                         stringResource(
                             if (uploadingReports) ViewerResourceBridge.stringResByName("shell_bug_report_sending_to_endpoint", "Sending Report…") else ViewerResourceBridge.stringResByName("shell_bug_report_send_to_endpoint", "Send Diagnostic Report"),

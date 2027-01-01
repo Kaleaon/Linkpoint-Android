@@ -58,7 +58,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ViewportBoundedPreviewContainer
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.roundToInt
@@ -245,6 +245,7 @@ fun MaterialSurfacePropertiesCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainer,
         shape = look.cardShape,
+        enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("material_editor_surface_card"),
@@ -385,6 +386,7 @@ fun MaterialAlphaRenderingCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainer,
         shape = look.cardShape,
+        enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("material_editor_alpha_card"),
@@ -460,6 +462,7 @@ fun MaterialTexturesCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainer,
         shape = look.cardShape,
+        enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("material_editor_textures_card"),
@@ -497,6 +500,7 @@ fun MaterialTexturesCard(
                             role = ThemedSurfaceRole.TILE,
                             shape = look.tileShape,
                             containerColor = if (assetId != null) contentCs.primaryContainer else contentCs.surfaceContainerLowest,
+                            enabled = enabled,
                             modifier = Modifier.size(44.dp),
                         ) {
                             Box(
@@ -596,6 +600,7 @@ fun MaterialUvTransformsCard(
         role = ThemedSurfaceRole.CARD,
         containerColor = cs.surfaceContainer,
         shape = look.cardShape,
+        enabled = enabled,
         modifier = modifier
             .fillMaxWidth()
             .testTag("material_editor_uv_card"),
@@ -606,7 +611,7 @@ fun MaterialUvTransformsCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 52.dp)
-                    .audioClickable(role = Role.Button, onClick = onToggleExpanded)
+                    .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onToggleExpanded)
                     .padding(horizontal = density.screenPadding, vertical = density.listSpacing)
                     .testTag("material_editor_uv_toggle"),
                 verticalAlignment = Alignment.CenterVertically,

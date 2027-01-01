@@ -8,10 +8,12 @@ import app.linkpoint.core.login.GridHealthProbeResult
 import app.linkpoint.core.login.GridInfoClient
 import app.linkpoint.core.login.GridLiveInfo
 import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.login.ProbedGridInfo
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.viewer.data.GroupNoticeComposerStore
 import app.linkpoint.viewer.data.GroupNoticeDigestCacheStore
+import app.linkpoint.viewer.data.GroupTitleRegionRuleStore
 import app.linkpoint.viewer.data.HopItineraryStore
 import app.linkpoint.viewer.data.HypergridPassportStore
 import app.linkpoint.viewer.data.InventorySmartCollectionStore
@@ -26,6 +28,7 @@ import app.linkpoint.viewer.data.addCustomGrid
 import app.linkpoint.viewer.data.addPendingGridStoragePurge
 import app.linkpoint.viewer.data.loadCustomGrids
 import app.linkpoint.viewer.data.loadSavedAccounts
+import app.linkpoint.viewer.data.purgeGridScopedPrefsAndBlobs
 import app.linkpoint.viewer.data.removeCustomGrid
 import app.linkpoint.viewer.data.savedPasswordCount
 import app.linkpoint.viewer.data.updateCustomGrid
@@ -143,6 +146,40 @@ internal suspend fun ViewerHost.probeAllSavedOnlineGridsImpl(
     }
 }
 
+internal suspend fun ViewerHost.probeCustomGridInfoImpl(
+    rawUri: String,
+    allowCleartextCaps: Boolean = false,
+    allowInsecureTls: Boolean = false,
+    tlsFingerprintSha256: String? = null,
+): ProbedGridInfo = withContext(Dispatchers.IO) {
+    val normalized = LoginClient.normalizeLoginUri(rawUri)
+    val _ = EndpointPolicy.requireHttpsOrLoopback(normalized, allowCleartext = allowCleartextCaps)
+    val normalizedTlsFp = EndpointPolicy.normalizeTlsFingerprint(tlsFingerprintSha256)
+    require(tlsFingerprintSha256 == null || normalizedTlsFp != null) { "Invalid TLS fingerprint." }
+    require(
+        normalizedTlsFp == null || (
+            EndpointPolicy.isExplicitLocalUrl(normalized) && normalized.startsWith("https://", ignoreCase = true) &&
+                !allowCleartextCaps && !allowInsecureTls
+            ),
+    ) { "Pinned grids require a local HTTPS endpoint and verified transport." }
+    val probePolicy = EndpointPolicy.forGrid(
+        allowsLocal = EndpointPolicy.isExplicitLocalUrl(normalized) || allowCleartextCaps,
+        allowCleartextCaps = allowCleartextCaps,
+        allowInsecureTls = allowInsecureTls,
+        tlsFingerprintSha256 = normalizedTlsFp,
+    )
+    val probeHttp = createPolicyScopedHttpClient(endpointPolicy = probePolicy)
+    val resolved = LoginClient.resolveCustomGridWithProbe(
+        http = probeHttp,
+        rawUri = rawUri,
+        allowCleartextCaps = allowCleartextCaps,
+        allowInsecureTls = allowInsecureTls,
+        endpointPolicy = probePolicy,
+        tlsFingerprintSha256 = normalizedTlsFp,
+    )
+    resolved.probedInfo ?: throw IllegalStateException("Could not fetch /get_grid_info from $normalized")
+}
+
 internal suspend fun ViewerHost.addCustomGridImpl(
     rawUri: String,
     customLabel: String = "",
@@ -257,6 +294,13 @@ internal suspend fun ViewerHost.updateCustomGridImpl(
         } else {
             ""
         },
+        helperUri = if (probedMetadataAvailable) {
+            resolved.helperUri
+        } else if (sameLoginUrl) {
+            existingGrid.helperUri
+        } else {
+            ""
+        },
         registerUrl = if (probedMetadataAvailable) {
             resolved.registerUrl
         } else if (sameLoginUrl) {
@@ -345,6 +389,7 @@ internal suspend fun ViewerHost.refreshCustomGridImpl(
         splashUrl = resolved.splashUrl,
         destinationsUrl = resolved.destinationsUrl,
         gridInfoUrl = resolved.gridInfoUrl,
+        helperUri = resolved.helperUri,
         registerUrl = resolved.registerUrl,
         passwordUrl = resolved.passwordUrl,
         helpUrl = resolved.helpUrl,
@@ -381,6 +426,7 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
         webViewStorage.deleteGridStorage(gridCacheKey)
     }
     val _ = runCatching { clearDiskCache() }
+    prefs.purgeGridScopedPrefsAndBlobs(gridCacheKey)
     val _ = appSearchIndexManager.clearGrid(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, gridCacheKey)) {
@@ -397,6 +443,10 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
     }
     val _ = snapshotJournalStore.clearGrid(gridCacheKey)
     val _ = spatialPinStore.clearGrid(gridCacheKey)
+    val _ = incidentEvidenceLockerStore.clearGrid(gridCacheKey)
+    for (accountScope in exclusiveScopesToPurge) {
+        val _ = incidentEvidenceLockerStore.clearAccount(accountScope)
+    }
     val _ = scriptDialogShortcutsStore.clearGrid(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         val _ = scriptDialogShortcutsStore.clearAccount(accountScope)
@@ -446,6 +496,12 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
     for (accountScope in exclusiveScopesToPurge) {
         if (!RegionTrackerStore.matchesGrid(accountScope, gridCacheKey)) {
             regionTrackerController.clearAccountAndAwait(accountScope)
+        }
+    }
+    groupTitleRegionCoordinator.clearGridAndAwait(gridCacheKey)
+    for (accountScope in exclusiveScopesToPurge) {
+        if (!GroupTitleRegionRuleStore.matchesGrid(accountScope, gridCacheKey)) {
+            groupTitleRegionCoordinator.clearAccountAndAwait(accountScope)
         }
     }
     hypergridPassportController.clearGridAndAwait(gridCacheKey)
@@ -596,6 +652,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 val _ = outfitLookbookStore.clearAccount(accountScope)
                                 val _ = snapshotJournalStore.clearAccount(accountScope)
                                 val _ = spatialPinStore.clearAccount(accountScope)
+                                val _ = incidentEvidenceLockerStore.clearAccount(accountScope)
                                 val _ = scriptDialogShortcutsStore.clearAccount(accountScope)
                                 val _ = gestureSoundboardStore.clearAccount(accountScope)
                                 val _ = trackJournalStore.clearAccount(accountScope)
@@ -610,6 +667,7 @@ internal fun ViewerHost.deleteCustomGridImpl(key: String) {
                                 scriptRevisionStore.clearAccount(accountScope)
                                 hopItineraryController.clearAccountAndAwait(accountScope)
                                 regionTrackerController.clearAccountAndAwait(accountScope)
+                                groupTitleRegionCoordinator.clearAccountAndAwait(accountScope)
                                 hypergridPassportController.clearAccountAndAwait(accountScope)
                                 shoppingWishlistController.clearAccountAndAwait(accountScope)
                                 inventoryOrganizationController.clearAccountAndAwait(accountScope)

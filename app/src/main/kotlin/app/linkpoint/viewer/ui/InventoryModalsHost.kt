@@ -48,38 +48,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import java.util.UUID
 
-internal data class InventoryMutationGateState(
-    val isConnected: Boolean = true,
-    val isBusy: Boolean = false,
-) {
-    val canMutate: Boolean
-        get() = isConnected && !isBusy
-}
-
-@Composable
-internal fun InventoryMutationGateState.statusMessage(): String? = when {
-    !isConnected -> stringResource(R.string.inventory_mutation_offline_notice)
-    isBusy -> stringResource(R.string.inventory_mutation_busy_notice)
-    else -> null
-}
-
-@Composable
-internal fun InventoryMutationGateNotice(
-    gateState: InventoryMutationGateState,
-    modifier: Modifier = Modifier,
-) {
-    val message = gateState.statusMessage() ?: return
-    Text(
-        text = message,
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = modifier
-            .fillMaxWidth()
-            .linkpointPoliteStatus()
-            .testTag("inventory_mutation_gate_notice"),
-    )
-}
-
 @Composable
 internal fun InventoryScreenModalsHost(
     host: ViewerHost,
@@ -422,6 +390,11 @@ private fun InventoryOrganizeDialogsHost(
     with(uiState) {
         confirmApplySettingsParcel?.let { settingsItem ->
             val parcel by host.session.parcel.collectAsStateWithLifecycle()
+            val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
+            val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
+            val envLockedByRlva = remember(rlvaEnabled, rlvaRestrictions) {
+                !host.session.rlva.canSetEnvironment()
+            }
             val parcelName = parcel?.name?.takeIf { it.isNotBlank() }
                 ?: stringResource(R.string.world_current_parcel_fallback)
             ThemedDialog(
@@ -440,9 +413,14 @@ private fun InventoryOrganizeDialogsHost(
                 },
                 confirmButton = {
                     ThemedButton(
-                        enabled = mutationGate.canMutate,
+                        enabled = mutationGate.canMutate && !envLockedByRlva,
                         onClick = {
                             if (!mutationGate.canMutate) return@ThemedButton
+                            if (!host.session.rlva.canSetEnvironment()) {
+                                confirmApplySettingsParcel = null
+                                outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
+                                return@ThemedButton
+                            }
                             val targetParcelId = parcel?.localId
                             confirmApplySettingsParcel = null
                             val resolved = inv.resolveItem(settingsItem)
@@ -454,13 +432,17 @@ private fun InventoryOrganizeDialogsHost(
                             } else {
                                 runMutation("apply parcel settings") {
                                     try {
-                                        val _ = host.session.applySettingsAssetToGrid(assetId, parcelLocalId = targetParcelId)
-                                        host.auroraWeather.setPhototoolsSkyPreset(preset = "Region", activeAssetId = null)
-                                        outfitNotice = ctx.getString(
-                                            R.string.social_info_notice_applied_settings_parcel,
-                                            settingsItem.name,
-                                            parcelName,
-                                        )
+                                        val applied = host.session.applySettingsAssetToGrid(assetId, parcelLocalId = targetParcelId)
+                                        if (applied != null) {
+                                            host.auroraWeather.setPhototoolsSkyPreset(preset = "Region", activeAssetId = null)
+                                            outfitNotice = ctx.getString(
+                                                R.string.social_info_notice_applied_settings_parcel,
+                                                settingsItem.name,
+                                                parcelName,
+                                            )
+                                        } else {
+                                            outfitNotice = ctx.getString(R.string.social_info_notice_env_restricted_rlva)
+                                        }
                                     } catch (e: CancellationException) {
                                         throw e
                                     } catch (e: Exception) {
@@ -486,121 +468,40 @@ private fun InventoryOrganizeDialogsHost(
                             LocaleFormatters.isolateBidi(parcelName),
                         ),
                     )
+                    if (envLockedByRlva) {
+                        Text(
+                            text = stringResource(R.string.world_phototools_sky_env_locked_rlva),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .linkpointPoliteStatus()
+                                .testTag("inventory_settings_parcel_rlva_notice"),
+                        )
+                    }
                     InventoryMutationGateNotice(gateState = mutationGate)
                 }
             }
         }
 
-        // Share Item / Folder Resident Picker Dialog
+        // Share Item / Folder Gift Bundle Composer Sheet
         sharingTarget?.let { target ->
-            val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-            val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
-            val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
-            val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
-            val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
-                inv.activeWornItemIds(
-                    wornWearables = wornWearables,
-                    wornAttachmentIds = wornAttachmentIds,
-                )
-            }
-            val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
-                !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
-            }
-            val canSelectRecipient = remember(rlvaEnabled, rlvaRestrictions) {
-                { recipientId: UUID -> !rlvaEnabled || host.session.rlva.canShare(recipientId) }
-            }
-            val rlvaShareBlockedLabel = stringResource(R.string.core_notice_rlva_share_restricted)
-            val shareCaps = remember(inv, target, rlvaAllowsShare, activeWornItemIds) {
-                InventoryActionLogic.capabilitiesFor(
-                    state = inv,
-                    target = target,
-                    rlvaAllowsShare = rlvaAllowsShare,
-                    activeWornItemIds = activeWornItemIds,
-                )
-            }
-            val shareFailedMsg = stringResource(R.string.inventory_share_failed)
-            val subtreeLoadFailedMsg = stringResource(R.string.inventory_share_subtree_load_failed)
-            val shareSuccessTemplate = stringResource(R.string.inventory_share_success, LocaleFormatters.isolateBidi(target.name), "%s")
-            var subtreeLoadInProgress by remember(target.id) { mutableStateOf(false) }
-            var subtreeLoadError by remember(target.id) { mutableStateOf<String?>(null) }
-
-            LaunchedEffect(target.id, shareCaps.hasUnloadedShareSubtree) {
-                if (target is InventoryTarget.Folder && shareCaps.hasUnloadedShareSubtree && subtreeLoadError == null) {
-                    subtreeLoadInProgress = true
-                    try {
-                        host.session.fetchInventorySubtreeAsync(target.folder.id)
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        subtreeLoadError = e.toUserFacingError(ctx, fallbackMessage = subtreeLoadFailedMsg)
-                    } finally {
-                        subtreeLoadInProgress = false
-                    }
-                }
-            }
-
-            val isVerifyingShare =
-                subtreeLoadInProgress || (shareCaps.hasUnloadedShareSubtree && subtreeLoadError == null)
-            val shareBlockedMessage = when {
-                subtreeLoadError != null -> subtreeLoadError
-
-                !shareCaps.canShare -> InventoryActionLogic.shareValidationError(
-                    state = inv,
-                    target = target,
-                    rlvaAllowsShare = rlvaAllowsShare,
-                    activeWornItemIds = activeWornItemIds,
-                )
-                    ?.let { ctx.getString(it.messageResId) }
-                    ?: shareFailedMsg
-
-                else -> null
-            }
-
-            ResidentPickerDialog(
-                target = target,
-                requiresNoCopyConfirm = shareCaps.requiresNoCopyTransferConfirm,
+            InventoryGiftBundleComposerSheet(
+                targets = listOf(target),
+                inv = inv,
                 host = host,
-                isVerifyingShare = isVerifyingShare,
-                shareBlockedMessage = shareBlockedMessage,
-                canSelectRecipient = canSelectRecipient,
-                recipientBlockedLabel = rlvaShareBlockedLabel,
                 mutationGate = mutationGate,
                 onDismiss = { sharingTarget = null },
-                onConfirmShare = { recipientId, recipientName ->
-                    if (!mutationGate.canMutate) return@ResidentPickerDialog
+                onDeliverySuccess = { folderName, result ->
                     sharingTarget = null
-                    when (target) {
-                        is InventoryTarget.Item -> {
-                            runMutation("share item") {
-                                try {
-                                    val _ = host.session.shareInventoryItem(target.item.id, recipientId, recipientName)
-                                    outfitNotice = shareSuccessTemplate.replace("%s", recipientName)
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    error = e.toUserFacingError(ctx, fallbackMessage = shareFailedMsg)
-                                }
-                            }
-                        }
-
-                        is InventoryTarget.Folder -> {
-                            runMutation("share folder") {
-                                try {
-                                    val _ = host.session.shareInventoryFolderAsync(
-                                        target.folder.id,
-                                        recipientId,
-                                        recipientName,
-                                    )
-                                    outfitNotice = shareSuccessTemplate.replace("%s", recipientName)
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } catch (e: Exception) {
-                                    error = e.toUserFacingError(ctx, fallbackMessage = shareFailedMsg)
-                                }
-                            }
-                        }
-                    }
+                    outfitNotice = ctx.resources.getQuantityString(
+                        R.plurals.inventory_gift_bundle_success_summary,
+                        result.succeededCount,
+                        LocaleFormatters.isolateBidi(folderName),
+                        result.succeededCount,
+                    )
                 },
+                runMutation = runMutation,
             )
         }
 

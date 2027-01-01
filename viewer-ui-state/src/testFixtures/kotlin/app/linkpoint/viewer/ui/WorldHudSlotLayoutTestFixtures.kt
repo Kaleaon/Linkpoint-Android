@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.data.ThumbstickPlacement
 import app.linkpoint.viewer.theme.DensityProfile
@@ -35,10 +36,15 @@ fun estimateDefaultTopStartChipWidthsDp(
     isTabletViewport: Boolean,
     densityProfile: DensityProfile = DensityProfile.STANDARD,
     fontScale: Float = 1f,
+    clockDisplayMode: ClockDisplayMode = ClockDisplayMode.LOCAL,
 ): List<Float> {
     val densityTokens = LookResolver.densityTokensFor(densityProfile)
     return defaultTopEssentialsChips(isTabletViewport = isTabletViewport).map { chip ->
-        chip.estimatedWidthDp(densityTokens = densityTokens, fontScale = fontScale)
+        chip.estimatedWidthDp(
+            densityTokens = densityTokens,
+            fontScale = fontScale,
+            clockDisplayMode = clockDisplayMode,
+        )
     }
 }
 
@@ -55,11 +61,13 @@ fun computeTopStartBarSizeDp(
     densityProfile: DensityProfile = DensityProfile.STANDARD,
     fontScale: Float = 1f,
     singleRow: Boolean = !isTabletViewport,
+    clockDisplayMode: ClockDisplayMode = ClockDisplayMode.LOCAL,
 ): Pair<Float, Float> {
     val resolvedChipWidths = chipWidthsDp ?: estimateDefaultTopStartChipWidthsDp(
         isTabletViewport = isTabletViewport,
         densityProfile = densityProfile,
         fontScale = fontScale,
+        clockDisplayMode = clockDisplayMode,
     )
     if (resolvedChipWidths.isEmpty() || availableWidthDp <= 0f) return 0f to 0f
     if (singleRow) {
@@ -197,6 +205,7 @@ fun WorldHudSlotLayout.solveTopSlots(
     hopItineraryActive: Boolean = false,
     hopItineraryHeightDp: Float = HUD_MIN_TOP_BANNER_HEIGHT.value,
     hopItineraryWidthDp: Float? = null,
+    clockDisplayMode: ClockDisplayMode = ClockDisplayMode.LOCAL,
 ): WorldHudTopLayoutGeometry {
     val normalizedLayout = layoutSettings.normalized()
     val extraH = normalizedLayout.overlayExtraHorizontalInsetDp.toFloat()
@@ -234,7 +243,8 @@ fun WorldHudSlotLayout.solveTopSlots(
     val topStartEndPadding = computeHudTopStartEndPadding(
         measuredTopEndWidth = topEndFootprintFromRight.dp,
     ).value
-    val topStartAvailableWidth = (viewportWidthDp - topStartEndPadding - edgeMargin).coerceAtLeast(0f)
+    val effectiveTopStartEndPadding = maxOf(topStartEndPadding, trailingOcclusionWidthDp)
+    val topStartAvailableWidth = (viewportWidthDp - effectiveTopStartEndPadding - edgeMargin).coerceAtLeast(0f)
     val isTabletViewport = isTabletHudViewport(
         viewportWidthDp = viewportWidthDp.dp,
         viewportHeightDp = viewportHeightDp.dp,
@@ -251,6 +261,9 @@ fun WorldHudSlotLayout.solveTopSlots(
         topEssentialsScale = normalizedLayout.topEssentialsScale,
         effectiveFontScale = fontScale,
         densityProfile = densityProfile,
+        clockDisplayMode = clockDisplayMode,
+        availableTopStartWidthDp = topStartAvailableWidth.dp,
+        chipSpacingDp = topEssentialsSpacing.dp,
     )
     val (computedTopStartWidth, computedTopStartHeight) = computeTopStartBarSizeDp(
         availableWidthDp = topStartAvailableWidth,
@@ -260,6 +273,7 @@ fun WorldHudSlotLayout.solveTopSlots(
         densityProfile = densityProfile,
         fontScale = fontScale,
         singleRow = singleRowTopEssentials,
+        clockDisplayMode = clockDisplayMode,
     )
     val scaledTopContentHeight = if (topStartContentHeightDp != null) {
         (topStartContentHeightDp * normalizedLayout.topEssentialsScale)

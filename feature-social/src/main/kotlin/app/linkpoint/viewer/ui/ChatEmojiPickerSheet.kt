@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -43,15 +44,18 @@ import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveGrid
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveGridSection
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
-import app.linkpoint.viewer.ui.components.audioClickable
+import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.movableFocusPreserving
 import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import app.linkpoint.viewer.ui.components.rememberMovableFocusController
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.feature.social.R as FeatureSocialR
 
 private enum class EmojiPickerTab(
@@ -68,7 +72,7 @@ private enum class EmojiPickerTab(
 }
 
 private val EMOJI_GRID_CELL_MIN_SIZE = 48.dp
-private val EMOJI_PICKER_HEADER_RESERVE = 124.dp
+private val EMOJI_PICKER_HEADER_RESERVE = 184.dp
 
 /**
  * Compact, themed Emoji Picker bottom sheet with keyword search, category tabs, persisted Recent
@@ -215,10 +219,11 @@ fun ChatEmojiPickerSheet(
                     items = searchResults,
                     key = { "search_${it.shortcode}" },
                     emptyContent = {
-                        Text(
-                            text = stringResource(FeatureSocialR.string.social_chat_emoji_no_results),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = contentCs.onSurfaceVariant,
+                        ThemedInlineStatusBanner(
+                            message = stringResource(FeatureSocialR.string.social_chat_emoji_no_results),
+                            tone = StatusBadgeTone.NEUTRAL,
+                            icon = LinkpointIcons.Status.Info,
+                            liveRegionMode = LiveRegionMode.Polite,
                             modifier = Modifier
                                 .padding(vertical = density.screenPadding)
                                 .testTag("chat_emoji_picker_empty"),
@@ -239,6 +244,7 @@ fun ChatEmojiPickerSheet(
                             color = contentCs.onSurfaceVariant,
                             modifier = Modifier
                                 .padding(vertical = density.microSpacing)
+                                .linkpointHeading()
                                 .testTag("chat_emoji_recent_header"),
                         )
                     },
@@ -262,7 +268,9 @@ fun ChatEmojiPickerSheet(
                             text = stringResource(FeatureSocialR.string.social_chat_emoji_category_smileys),
                             style = MaterialTheme.typography.labelSmall,
                             color = contentCs.onSurfaceVariant,
-                            modifier = Modifier.padding(top = density.itemSpacing, bottom = density.microSpacing),
+                            modifier = Modifier
+                                .padding(top = density.itemSpacing, bottom = density.microSpacing)
+                                .linkpointHeading(),
                         )
                     },
                 ),
@@ -356,7 +364,7 @@ private fun EmojiGridCell(
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(LocalLinkpointLook.current.tileShape)
-            .audioClickable(role = Role.Button, onClick = onClick)
+            .themedAudioClickable(shape = LocalLinkpointLook.current.tileShape, role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) {
                 contentDescription = cellDescription
             }

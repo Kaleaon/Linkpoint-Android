@@ -1,13 +1,20 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.RlvaViewRestrictedException
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.cache.DiskByteCache
 import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.ViewerNotice
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.recordIn
+import app.linkpoint.core.scriptAssetCacheKey
+import app.linkpoint.core.textureAssetCacheKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -18,6 +25,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
+import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -25,6 +34,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import java.io.IOException
+import java.nio.file.Files
 import java.util.Collections
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
@@ -414,5 +424,177 @@ class ViewerSessionOxpExportAdapterTest {
             "Expected bounded-parallel 256-material audit (${parallelMs}ms) to be faster than serial (${serialMs}ms)",
             parallelMs < serialMs,
         )
+    }
+
+    @Test
+    fun `adapter propagates RlvaViewRestrictedException while swallowing transient failures and deduplicating batch notices`() = runBlocking {
+        val cacheDir = Files.createTempDirectory("oxp-adapter-rlva-cache").toFile()
+        val cache = DiskByteCache(cacheDir, initialMaxBytes = 1024 * 1024)
+        val controllerId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        val taskId = UUID.fromString("bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb")
+        val itemId = UUID.fromString("cccccccc-cccc-4ccc-8ccc-cccccccccccc")
+        val texId1 = UUID.fromString("11111111-1111-4111-8111-111111111111")
+        val texId2 = UUID.fromString("22222222-2222-4222-8222-222222222222")
+        val scriptAssetId = UUID.fromString("33333333-3333-4333-8333-333333333333")
+        val noteAssetId = UUID.fromString("44444444-4444-4444-8444-444444444444")
+        val httpGetCount = AtomicInteger(0)
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = httpGetCount.incrementAndGet()
+                return HttpResponse(200, byteArrayOf(9, 9, 9))
+            }
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+        }
+
+        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        try {
+            val session = createTestViewerSession(
+                http,
+                scope,
+                assetDiskCache = cache,
+            )
+            cache.put(session.textureAssetCacheKey(texId1), byteArrayOf(1, 2, 3, 4))
+            cache.put(session.textureAssetCacheKey(texId2), byteArrayOf(5, 6, 7, 8))
+            cache.put(session.scriptAssetCacheKey(scriptAssetId), "default {}".toByteArray())
+            cache.put("notecard_id_$noteAssetId", "Secret".toByteArray())
+            session._state.value = ConnectionState.CONNECTED
+            session._capabilities.value = mapOf(
+                "GetTexture" to "http://sim.example.invalid/cap/GetTexture",
+                "ViewerAsset" to "http://sim.example.invalid/cap/ViewerAsset",
+            )
+            val notices = session.notices.recordIn(scope)
+            session.setRlvaEnabled(true)
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@viewtexture=n,viewnote=n,viewscript=n")
+
+            val adapter = ViewerSessionOxpExportAdapter(session)
+
+            // Batch deduplication emits at most one notice per restriction reason across repeated denials.
+            adapter.withExportNoticeDeduplication {
+                for (texId in listOf(texId1, texId2, texId1)) {
+                    val caught = try {
+                        val _ = adapter.fetchRawTextureBytes(texId)
+                        null
+                    } catch (e: RlvaViewRestrictedException) {
+                        e
+                    }
+                    assertNotNull("Expected RlvaViewRestrictedException for $texId", caught)
+                    assertEquals(SessionNoticeReason.RlvaViewTextureRestricted, caught?.reason)
+                }
+                for (attempt in 1..3) {
+                    val noteEx = try {
+                        val _ = adapter.fetchTaskAssetBytes(taskId, itemId, assetType = 7, ownerId = null, assetId = noteAssetId)
+                        null
+                    } catch (e: RlvaViewRestrictedException) {
+                        e
+                    }
+                    assertEquals(SessionNoticeReason.RlvaViewNoteRestricted, noteEx?.reason)
+
+                    val scriptEx = try {
+                        val _ = adapter.fetchTaskAssetBytes(taskId, itemId, assetType = 10, ownerId = null, assetId = scriptAssetId)
+                        null
+                    } catch (e: RlvaViewRestrictedException) {
+                        e
+                    }
+                    assertEquals(SessionNoticeReason.RlvaViewScriptRestricted, scriptEx?.reason)
+                }
+            }
+
+            assertEquals("RLVa denials must block before any HTTP request", 0, httpGetCount.get())
+            yield()
+            val errorReasons = notices.value.filterIsInstance<ViewerNotice.Error>().map { it.typedReason }
+            assertEquals(1, errorReasons.count { it == SessionNoticeReason.RlvaViewTextureRestricted })
+            assertEquals(1, errorReasons.count { it == SessionNoticeReason.RlvaViewNoteRestricted })
+            assertEquals(1, errorReasons.count { it == SessionNoticeReason.RlvaViewScriptRestricted })
+
+            // Transient transfer failure (no circuit) still returns null for unrestricted asset types.
+            assertNull(adapter.fetchTaskAssetBytes(taskId, itemId, assetType = 1, ownerId = null, assetId = null))
+
+            // Disabling RLVa restores cached fetches cleanly.
+            session.setRlvaEnabled(false)
+            assertArrayEquals(byteArrayOf(1, 2, 3, 4), adapter.fetchRawTextureBytes(texId1))
+            assertArrayEquals("Secret".toByteArray(), adapter.fetchRawAssetBytes(noteAssetId, 7))
+            assertArrayEquals("default {}".toByteArray(), adapter.fetchRawAssetBytes(scriptAssetId, 10))
+        } finally {
+            scope.cancel()
+            val _ = cacheDir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun `fetchLegacyMaterials skips stale cache writes when LegacyMaterialFetcher clears mid-request`() = runBlocking {
+        val capUrl = "http://sim.example.invalid/cap/RenderMaterials"
+        val idEmptyOnNewGrid = UUID.fromString("55000000-0000-0000-0000-000000000001")
+        val idSharedAcrossGrids = UUID.fromString("55000000-0000-0000-0000-000000000002")
+        val newGridMaterial = LegacyMaterial(LegacyAlphaMode.BLEND, 222)
+        val postStarted = CompletableDeferred<Unit>()
+        val releasePost = CompletableDeferred<Unit>()
+
+        val http = RecordingRenderMaterialsHttp { _, body, _, _ ->
+            val _ = postStarted.complete(Unit)
+            releasePost.await()
+            val reqIds = decodeRequestedIds(body)
+            val entries = reqIds.map { it to materialPropsFor(it) }
+            HttpResponse(200, buildZippedRenderMaterialsXml(entries))
+        }
+
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        try {
+            val session = createTestViewerSession(http, scope)
+            session._state.value = ConnectionState.CONNECTED
+            session._capabilities.value = mapOf("RenderMaterials" to capUrl)
+
+            val fetcher = LegacyMaterialFetcher(
+                http = http,
+                scope = scope,
+                capability = { capUrl },
+                maxEntries = 64,
+            )
+            val adapter = ViewerSessionOxpExportAdapter(session = session, legacyMaterialFetcher = fetcher)
+
+            val exportJob = async {
+                adapter.fetchLegacyMaterials(listOf(idEmptyOnNewGrid, idSharedAcrossGrids))
+            }
+            withTimeout(5_000L) { postStarted.await() }
+
+            // Simulate a grid switch / cache clear while the RenderMaterials POST is still in flight,
+            // and populate one shared ID on the new grid.
+            fetcher.clear()
+            fetcher.put(idSharedAcrossGrids, newGridMaterial)
+            val versionAfterNewGridPopulate = fetcher.completionVersion
+
+            val _ = releasePost.complete(Unit)
+            val resolved = withTimeout(5_000L) { exportJob.await() }
+
+            // The export caller still receives the decoded entries from its HTTP response,
+            // while the cleared/new-grid cache remains completely untouched.
+            assertEquals(expectedMaterialFor(idEmptyOnNewGrid), resolved[idEmptyOnNewGrid])
+            assertEquals(expectedMaterialFor(idSharedAcrossGrids), resolved[idSharedAcrossGrids])
+            assertNull("Stale POST must not poison cleared cache", fetcher.peek(idEmptyOnNewGrid))
+            assertEquals(
+                "Stale POST must not overwrite new-grid cache entry",
+                newGridMaterial,
+                fetcher.peek(idSharedAcrossGrids),
+            )
+            assertEquals(
+                "Stale POST must not bump completionVersion on the new grid",
+                versionAfterNewGridPopulate,
+                fetcher.completionVersion,
+            )
+        } finally {
+            scope.cancel()
+        }
     }
 }

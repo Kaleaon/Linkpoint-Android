@@ -42,8 +42,40 @@ object LookResolver {
 
     const val HIGH_CONTRAST_CHROME_FLOOR = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
 
-    /** Default modal backdrop blur radius (dp) for [SurfaceTreatment.FROSTED] layouts when a palette omits [BlurEffect]. */
+    /** Default modal backdrop blur radius (dp) for Liquid Glass ([NavChrome.LIQUID_GLASS]) when a palette omits [BlurEffect]. */
     const val DEFAULT_FROSTED_BACKDROP_BLUR_RADIUS_DP = 16f
+
+    /** Default modal backdrop blur radius (dp) for Polished ([NavChrome.BOTTOM_DOCK]) soft cards when a palette omits [BlurEffect]. */
+    const val DEFAULT_SOFT_FROSTED_BACKDROP_BLUR_RADIUS_DP = 10f
+
+    private fun defaultFrostedBackdropBlurRadiusDp(navChrome: NavChrome): Float = when (navChrome) {
+        NavChrome.BOTTOM_DOCK -> DEFAULT_SOFT_FROSTED_BACKDROP_BLUR_RADIUS_DP
+
+        NavChrome.PSP_XMB -> 12f
+
+        NavChrome.ORBITAL_HUD -> 14f
+
+        NavChrome.LIQUID_GLASS -> DEFAULT_FROSTED_BACKDROP_BLUR_RADIUS_DP
+
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.BRUTALIST,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.CYBERPUNK,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.LEFT_RAIL,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.MAC_AQUA,
+        NavChrome.PIP_BOY,
+        NavChrome.SKEUOMORPH,
+        NavChrome.STARGATE_COMMAND,
+        NavChrome.SWISS_GRID,
+        NavChrome.TOP_PIVOT,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.WINAMP_CLASSIC,
+        -> 0f
+    }
 
     /**
      * Constructs a semantic [BorderStroke] from non-composable style resolvers, avoiding raw
@@ -95,7 +127,8 @@ object LookResolver {
     /** Resolves semantic world chat chrome tokens from [NavChrome]. */
     fun worldChatChromeFor(navChrome: NavChrome): WorldChatChromeTokens = resolveWorldChatChrome(navChrome)
 
-    fun radialHudStyleFor(navChrome: NavChrome): RadialHudStyle = resolveRadialHudStyle(navChrome)
+    /** Resolves semantic radial HUD chrome profile from [NavChrome]. */
+    fun radialHudChromeProfileFor(navChrome: NavChrome): RadialHudChromeProfile = resolveRadialHudChromeProfile(navChrome)
 
     /** Resolves semantic radar chrome profile from [NavChrome]. */
     fun radarChromeProfileFor(navChrome: NavChrome): RadarChromeProfile = resolveRadarChromeProfile(navChrome)
@@ -354,13 +387,50 @@ object LookResolver {
             dialogSweepBodyVerticalPadding = (10.dp + density.cardPadding * 0.5f).coerceAtMost(18.dp),
             cardAccentBarWidth = 10.dp * scale,
             sweepDeskTitleBarEndPadding = 5.dp * scale,
+            pillInputEndClearance = (16.dp * scale).coerceAtLeast(12.dp),
+            sweepDeskBottomCornerDelta = 8.dp * scale,
+            floaterElbowBadgeMaxCapRadius = 24.dp * scale,
             toolHeaderHorizontalPadding = 12.dp * scale,
             toolHeaderVerticalPadding = 6.dp * scale,
             hudSurfaceBorderWidth = (1.5.dp * scale).coerceAtLeast(1.dp),
             sliderSegmentGap = 4.dp * scale,
             sliderSegmentHeight = (12.dp * scale).coerceAtMost(14.dp),
             activeTabIndicatorHeight = 3.dp,
-            slimRailLabelLetterSpacing = 0.2.sp,
+            desktopBarSweepHeight = 6.dp * scale,
+            desktopCameraHudSweepHeight = 4.dp * scale,
+            desktopTaskbarPillCapHeight = 24.dp * scale,
+            railMergedBadgeHeight = 20.dp * scale,
+            railMergedBadgeVerticalPadding = 2.dp * scale,
+            worldBottomBarVerticalPadding = 2.dp * scale,
+            terminatorMaxHeight = 48.dp * scale,
+            terminatorVerticalPadding = 3.dp * scale,
+            slimRailMaxWidth = (88.dp * scale).coerceAtLeast(88.dp),
+            worldRailGap = 4.dp * scale,
+            worldTopBarCompactHeight = (48.dp * scale).coerceAtLeast(density.minTouchTarget),
+            worldTopBarHeight = (50.dp * scale).coerceAtLeast(density.minTouchTarget),
+            worldBottomBarHeight = (52.dp * scale).coerceAtLeast(density.minTouchTarget),
+            compactNavActiveIndicatorWidth = 24.dp * scale,
+            compactNavTabIconSize = 18.dp * scale,
+            railBaseItemHeight = (58.dp * scale).coerceAtLeast(density.minTouchTarget),
+            railBaseSubItemHeight = (48.dp * scale).coerceAtLeast(density.minTouchTarget),
+            railSubViewExtraFixedHeight = 8.dp * scale,
+            slimRailItemHorizontalPadding = 2.dp * scale,
+            wideRailItemHorizontalPadding = 6.dp * scale,
+            slimRailIconSize = 13.dp * scale,
+            wideRailIconSize = 15.dp * scale,
+            railItemCompactVerticalPadding = 1.dp * scale,
+            railItemMediumVerticalPadding = 2.dp * scale,
+            railItemExpandedVerticalPadding = 5.dp * scale,
+            railItemMediumHeightThreshold = (54.dp * scale).coerceAtLeast(density.minTouchTarget),
+            railActiveIndicatorSlimWidth = 3.dp * scale,
+            railActiveIndicatorWideWidth = 4.dp * scale,
+            railActiveIndicatorCompactHeight = 18.dp * scale,
+            railActiveIndicatorExpandedHeight = 26.dp * scale,
+            slimRailSubViewStartIndent = 2.dp * scale,
+            subViewBadgeMinSize = 16.dp * scale,
+            subViewBadgeVerticalPadding = 1.dp * scale,
+            dualRingSeparatorWidth = (1.5.dp * scale).coerceAtLeast(1.dp),
+            slimRailLabelLetterSpacing = 0.sp,
             labelLetterSpacing = 0.8.sp,
             headerTitleLetterSpacing = 1.2.sp,
             sweepTitleLetterSpacing = 1.6.sp,
@@ -378,6 +448,30 @@ object LookResolver {
                 bottomStart = medium,
                 topEnd = lowerEnd,
                 bottomEnd = lowerEnd,
+            ),
+            panelShape = RoundedCornerShape(
+                topStart = 24.dp * scale,
+                topEnd = 10.dp * scale,
+                bottomStart = 24.dp * scale,
+                bottomEnd = 10.dp * scale,
+            ),
+            sheetTopShape = RoundedCornerShape(
+                topStart = 24.dp * scale,
+                topEnd = 10.dp * scale,
+                bottomStart = 0.dp,
+                bottomEnd = 0.dp,
+            ),
+            sheetLeadingEdgeShape = RoundedCornerShape(
+                topStart = 24.dp * scale,
+                topEnd = 0.dp,
+                bottomEnd = 0.dp,
+                bottomStart = 10.dp * scale,
+            ),
+            inputShape = RoundedCornerShape(
+                topStart = 6.dp * scale,
+                bottomStart = 6.dp * scale,
+                topEnd = 999.dp,
+                bottomEnd = 999.dp,
             ),
         )
     }
@@ -506,10 +600,16 @@ object LookResolver {
     fun cardShapeFor(layout: LayoutPack): Shape = resolveCardShape(layout)
 
     /** Resolves semantic panel shape for [layout]. */
-    fun panelShapeFor(layout: LayoutPack): Shape = resolvePanelShape(layout)
+    fun panelShapeFor(
+        layout: LayoutPack,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
+    ): Shape = resolvePanelShape(layout, lcars)
 
     /** Resolves semantic top-edge bottom-sheet shape for [layout]. */
-    fun sheetTopShapeFor(layout: LayoutPack): Shape = resolveSheetTopShape(layout)
+    fun sheetTopShapeFor(
+        layout: LayoutPack,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
+    ): Shape = resolveSheetTopShape(layout, lcars)
 
     /**
      * Trailing-edge rail geometry (`topEnd`/`bottomEnd` at [LayoutPack.cornerLarge], leading
@@ -552,10 +652,19 @@ object LookResolver {
     }
 
     /** Resolves semantic leading-edge side-sheet shape for [layout]. */
-    fun sheetLeadingEdgeShapeFor(layout: LayoutPack): Shape = resolveSheetLeadingEdgeShape(layout)
+    fun sheetLeadingEdgeShapeFor(
+        layout: LayoutPack,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
+    ): Shape = resolveSheetLeadingEdgeShape(layout, lcars)
 
     /** Resolves semantic input field shape for [layout]. */
-    fun inputShapeFor(layout: LayoutPack): Shape = resolveInputShape(layout)
+    fun inputShapeFor(
+        layout: LayoutPack,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
+    ): Shape = resolveInputShape(layout, lcars)
+
+    /** Resolves semantic multi-line input field shape for [layout]. */
+    fun multilineInputShapeFor(layout: LayoutPack): Shape = resolveMultilineInputShape(layout)
 
     /** Resolves semantic progress track shape for [layout]. */
     fun trackShapeFor(layout: LayoutPack): Shape = resolveTrackShape(layout)
@@ -712,23 +821,34 @@ object LookResolver {
     /**
      * Returns true when [layout] suppresses overlay tonal elevation and drop shadows while
      * preserving hairline/wireframe borders: flat `CardStyle.BOX` / `CardStyle.FLAT` packs
-     * (`TERMINAL`, `BRUTALIST`, `METRO`) and sharp zero-elevation Swiss `CardStyle.RULE` packs
-     * (`SWISS`). Art Deco (`RULE_RAIL`) keeps inline `CardStyle.RULE` cards at `0.dp` while
+     * (`TERMINAL`, `BRUTALIST`, `METRO`), sharp zero-elevation Swiss `CardStyle.RULE` packs
+     * (`SWISS`), and rounded `CardStyle.BEVEL` packs (`SKEUOMORPH`) when [highContrast] is true.
+     * Sharp bevel packs (`WIN95_CLASSIC`, `WINAMP_CLASSIC`) are excluded via [isSharpBevel] so
+     * they keep `ShadowPolicy.BEVEL` and `bevel3DFrame` chrome in both standard and high-contrast
+     * modes. Art Deco (`RULE_RAIL`) keeps inline `CardStyle.RULE` cards at `0.dp` while
      * preserving [ShadowPolicy.ELEVATED] for floating windows and modal overlays.
      */
-    fun isFlatOverlayChrome(layout: LayoutPack): Boolean = isFlatWireframeOverlay(layout) ||
+    fun isFlatOverlayChrome(
+        layout: LayoutPack,
+        highContrast: Boolean = false,
+    ): Boolean = isFlatWireframeOverlay(layout) ||
         (
             isSwissGridLayout(layout) &&
                 layout.look.card == CardStyle.RULE &&
                 layout.cornerProfile == CornerProfile.SHARP &&
                 cardShadowElevationFor(layout) == 0.dp
-            )
+            ) ||
+        (highContrast && layout.look.card == CardStyle.BEVEL && !isSharpBevel(layout))
 
     /**
      * Effective [ShadowPolicy] for modal and floating overlays, suppressing elevation to
-     * [ShadowPolicy.NONE] for flat overlay packs while preserving canonical [LayoutPack.shadowPolicy].
+     * [ShadowPolicy.NONE] for flat overlay packs (and high-contrast rounded bevel packs such as
+     * `SKEUOMORPH`) while preserving canonical [LayoutPack.shadowPolicy].
      */
-    fun overlayShadowPolicyFor(layout: LayoutPack): ShadowPolicy = if (isFlatOverlayChrome(layout)) ShadowPolicy.NONE else layout.shadowPolicy
+    fun overlayShadowPolicyFor(
+        layout: LayoutPack,
+        highContrast: Boolean = false,
+    ): ShadowPolicy = if (isFlatOverlayChrome(layout, highContrast = highContrast)) ShadowPolicy.NONE else layout.shadowPolicy
 
     /**
      * Returns true when [layout] uses flat 1dp wireframe HUD borders and angular status indicator
@@ -996,6 +1116,7 @@ object LookResolver {
         paletteOverlayOpacity: Float = 0f,
         paletteOverlayBlendMode: String? = null,
         highContrast: Boolean = false,
+        lcars: LcarsChromeTokens = lcarsTokensFor(layout),
     ): ResolvedFloaterChrome = resolveFloaterChromeInternal(
         layout = layout,
         colorScheme = colorScheme,
@@ -1008,6 +1129,7 @@ object LookResolver {
         paletteOverlayOpacity = paletteOverlayOpacity,
         paletteOverlayBlendMode = paletteOverlayBlendMode,
         highContrast = highContrast,
+        lcars = lcars,
     )
 
     private val DAYLIGHT_FALLBACK_WINDOW_SHADOW: DesktopShadowSpec = DesktopShadowSpec(
@@ -1045,8 +1167,9 @@ object LookResolver {
         base: DesktopAdaptation,
         paletteDesktopAdaptation: DesktopAdaptation?,
         isLight: Boolean,
+        highContrast: Boolean = false,
     ): DesktopAdaptation {
-        if (overlayShadowPolicyFor(layout) != ShadowPolicy.ELEVATED) return base
+        if (overlayShadowPolicyFor(layout, highContrast = highContrast) != ShadowPolicy.ELEVATED) return base
         val mergedWindowShadow = resolveElevatedDesktopShadowSlot(
             packShadow = base.windowChrome.shadow,
             defaultShadow = DesktopAdaptation.DEFAULT.windowChrome.shadow,
@@ -1081,6 +1204,54 @@ object LookResolver {
         )
     }
 
+    private fun normalizeZeroCornerDesktopAdaptation(
+        layout: LayoutPack,
+        adaptation: DesktopAdaptation,
+    ): DesktopAdaptation {
+        if (!layout.collapsesToZeroCornerRadius ||
+            layout.look.card == CardStyle.CHAMFER ||
+            layout.navChrome == NavChrome.WINAMP_CLASSIC
+        ) {
+            return adaptation
+        }
+        val wc = adaptation.windowChrome
+        val menuBar = adaptation.menuBar
+        val taskbar = adaptation.taskbar
+        val cameraHud = adaptation.cameraHud
+        val sweep = adaptation.sweep
+        val alreadyNormalized = wc.cornerStyle == DesktopCornerStyle.SHARP &&
+            wc.panelRadius == 0.dp &&
+            wc.controlRadius == 0.dp &&
+            menuBar.dropdownRadius == 0.dp &&
+            taskbar.buttonRadius == 0.dp &&
+            taskbar.quickChatBorderRadius == 0.dp &&
+            cameraHud.panelRadius == 0.dp &&
+            cameraHud.buttonRadius == 0.dp &&
+            sweep.titleCapRadius == 0.dp
+        if (alreadyNormalized) return adaptation
+        return adaptation.copy(
+            windowChrome = wc.copy(
+                cornerStyle = DesktopCornerStyle.SHARP,
+                panelRadius = 0.dp,
+                controlRadius = 0.dp,
+            ),
+            menuBar = menuBar.copy(
+                dropdownRadius = 0.dp,
+            ),
+            taskbar = taskbar.copy(
+                buttonRadius = 0.dp,
+                quickChatBorderRadius = 0.dp,
+            ),
+            cameraHud = cameraHud.copy(
+                panelRadius = 0.dp,
+                buttonRadius = 0.dp,
+            ),
+            sweep = sweep.copy(
+                titleCapRadius = 0.dp,
+            ),
+        )
+    }
+
     fun resolve(
         layout: LayoutPack,
         colorScheme: ColorScheme,
@@ -1104,11 +1275,12 @@ object LookResolver {
                 base = layout.desktopAdaptation,
                 paletteDesktopAdaptation = paletteDesktopAdaptation,
                 isLight = extra.isLight,
+                highContrast = highContrast,
             )
 
             else -> paletteDesktopAdaptation ?: layout.desktopAdaptation
         }
-        val resolvedDesktopAdaptation = if (layout.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
+        val sanitizedDesktopAdaptation = if (layout.navChrome == NavChrome.LCARS_SPLIT_FRAME) {
             rawDesktopAdaptation
         } else {
             val isStargatePack = layout.navChrome == NavChrome.STARGATE_COMMAND
@@ -1139,6 +1311,10 @@ object LookResolver {
                 )
             }
         }
+        val resolvedDesktopAdaptation = normalizeZeroCornerDesktopAdaptation(
+            layout = layout,
+            adaptation = sanitizedDesktopAdaptation,
+        )
         val rawOverlay = paletteEffects?.overlays
         val clampedOverlayOpacity = rawOverlay?.opacity?.coerceIn(0f, 1f) ?: 0f
         val paletteOverlayEnabled = rawOverlay != null && rawOverlay.enabled && clampedOverlayOpacity > 0f
@@ -1149,6 +1325,7 @@ object LookResolver {
         } else {
             null
         }
+        val lcarsTokens = lcarsTokensFor(layout)
         val floaterChromeStates = ResolvedFloaterChromeStates(
             activeExpanded = resolveFloaterChrome(
                 layout = layout,
@@ -1162,6 +1339,7 @@ object LookResolver {
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
                 highContrast = highContrast,
+                lcars = lcarsTokens,
             ),
             activeShaded = resolveFloaterChrome(
                 layout = layout,
@@ -1175,6 +1353,7 @@ object LookResolver {
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
                 highContrast = highContrast,
+                lcars = lcarsTokens,
             ),
             inactiveExpanded = resolveFloaterChrome(
                 layout = layout,
@@ -1188,6 +1367,7 @@ object LookResolver {
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
                 highContrast = highContrast,
+                lcars = lcarsTokens,
             ),
             inactiveShaded = resolveFloaterChrome(
                 layout = layout,
@@ -1201,15 +1381,16 @@ object LookResolver {
                 paletteOverlayOpacity = paletteOverlayOpacity,
                 paletteOverlayBlendMode = paletteOverlayBlendMode,
                 highContrast = highContrast,
+                lcars = lcarsTokens,
             ),
         )
         val look = layout.look
-        val lcarsTokens = lcarsTokensFor(layout)
         val cardShape = cardShapeFor(layout)
-        val panelShape = panelShapeFor(layout)
+        val panelShape = panelShapeFor(layout, lcarsTokens)
         val buttonShape = buttonShapeFor(layout)
         val badgeShape = badgeShapeFor(layout)
-        val inputShape = inputShapeFor(layout)
+        val inputShape = inputShapeFor(layout, lcarsTokens)
+        val multilineInputShape = multilineInputShapeFor(layout)
         val surfaceTokens = resolveSurfaceAndBorderTokens(
             layout = layout,
             look = look,
@@ -1239,6 +1420,7 @@ object LookResolver {
         val glossHighlight = surfaceTokens.glossHighlight
         val glossCardSurface = surfaceTokens.glossCardSurface
         val frostedCardEnvelope = surfaceTokens.frostedCardEnvelope
+        val aquaPorcelainCardEnvelope = surfaceTokens.aquaPorcelainCardEnvelope
         val cardContentColor = surfaceTokens.cardContentColor
         val rawBorderColor = surfaceTokens.rawBorderColor
         val cardBorder = surfaceTokens.cardBorder
@@ -1254,6 +1436,8 @@ object LookResolver {
         val shadowPolicy = surfaceTokens.shadowPolicy
         val elevatedChrome = surfaceTokens.elevatedChrome
         val cardShadowElevation = surfaceTokens.cardShadowElevation
+        val chromeShadowElevation = surfaceTokens.chromeShadowElevation
+        val overlayShadowElevation = surfaceTokens.overlayShadowElevation
         val flatOverlayChrome = surfaceTokens.flatOverlayChrome
         val cardTonalElevation = surfaceTokens.cardTonalElevation
         val (headerFg, headerBg) = headerColorsFor(
@@ -1490,7 +1674,7 @@ object LookResolver {
         val backdropBlurRadiusDp = when {
             highContrast -> 0f
             rawBlur != null -> if (rawBlur.enabled) rawBlur.radius.coerceAtLeast(0f) else 0f
-            surfaceTreatment == SurfaceTreatment.FROSTED -> DEFAULT_FROSTED_BACKDROP_BLUR_RADIUS_DP
+            surfaceTreatment == SurfaceTreatment.FROSTED -> defaultFrostedBackdropBlurRadiusDp(layout.navChrome)
             else -> 0f
         }
 
@@ -1573,6 +1757,8 @@ object LookResolver {
             cardBottomRuleWidth = cardBottomRuleWidth,
             cardTonalElevation = cardTonalElevation,
             cardShadowElevation = cardShadowElevation,
+            chromeShadowElevation = chromeShadowElevation,
+            overlayShadowElevation = overlayShadowElevation,
             shadowPolicy = shadowPolicy,
             elevatedChrome = elevatedChrome,
             flatOverlayChrome = flatOverlayChrome,
@@ -1587,6 +1773,7 @@ object LookResolver {
             badgeShape = badgeShape,
             chipShape = badgeShape,
             inputShape = inputShape,
+            multilineInputShape = multilineInputShape,
             segShape = segShape,
             navIndicatorShape = navIndicatorShapeFor(layout),
             recessedSurface = colorScheme.surfaceDim,
@@ -1647,7 +1834,7 @@ object LookResolver {
             sectionTitleChrome = sectionTitleChromeFor(layout),
             worldChatChrome = worldChatChromeFor(layout.navChrome),
             radarChrome = radarChromeProfileFor(layout.navChrome),
-            radialHudStyle = radialHudStyleFor(layout.navChrome),
+            radialHudChrome = radialHudChromeProfileFor(layout.navChrome),
             spacingUnit = layout.spacingUnit,
             listSpacing = densityTokens.listSpacing,
             cardStackSpacing = cardStackSpacingFor(layout),
@@ -1693,8 +1880,11 @@ object LookResolver {
             floaterChromeStates = floaterChromeStates,
             glossCardSurface = glossCardSurface,
             frostedCardEnvelope = frostedCardEnvelope,
+            aquaPorcelainCardEnvelope = aquaPorcelainCardEnvelope,
             macAquaPinstripeForeground = macAquaPinstripeForeground,
             macAquaPinstripeSecondaryForeground = macAquaPinstripeSecondaryForeground,
+            neutralOutlineColor = colorScheme.outline,
+            neutralOutlineVariantColor = colorScheme.outlineVariant,
         )
     }
 

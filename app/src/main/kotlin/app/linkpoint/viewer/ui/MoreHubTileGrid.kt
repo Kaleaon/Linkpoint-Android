@@ -17,6 +17,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -30,6 +31,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -37,14 +39,18 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ChamferSurfaceRole
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
+import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.opaqueContainerColors
 import app.linkpoint.viewer.theme.resolveChamferCutSize
 import app.linkpoint.viewer.theme.resolveFrostedPrimaryInk
 import app.linkpoint.viewer.theme.resolveFrostedSecondaryInk
+import app.linkpoint.viewer.ui.components.GlossedBackdropScope
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.artDecoSteppedFrame
@@ -66,8 +72,14 @@ internal data class MoreHubTileModel(
     val icon: ImageVector,
     val badgeCount: Int = 0,
     val badgeTag: String? = null,
+    val badgeContentDescription: String? = null,
     val onClick: () -> Unit,
 )
+
+internal fun shouldRenderMoreTileSubtitle(
+    title: String,
+    subtitle: String,
+): Boolean = subtitle.isNotBlank() && !subtitle.trim().equals(title.trim(), ignoreCase = true)
 
 internal fun shouldMoreHubTileDrawTopHairlineRule(
     rowIndex: Int,
@@ -140,38 +152,11 @@ internal fun MoreHubTile(
     val lp = LocalLinkpoint.current
     val navChrome = layout.navChrome
     val interactionSource = remember { MutableInteractionSource() }
-    val preferredSubtitleColor = resolveFrostedSecondaryInk(isFrosted, look, cs.onSurfaceVariant)
     val overlayColor = if (look.paletteOverlayEnabled) look.paletteOverlayColor else Color.Unspecified
     val overlayOpacity = if (look.paletteOverlayEnabled) look.paletteOverlayOpacity else 0f
-    val subtitleColor = remember(
-        isFrosted,
-        tileSurfaceColor,
-        cs.surfaceContainerHigh,
-        preferredSubtitleColor,
-        lp.specularHighlight,
-        lp.isLight,
-        overlayColor,
-        overlayOpacity,
-        look.paletteOverlayBlendMode,
-        look.textFloor,
-        navChrome,
-        look.macAquaPinstripeSecondaryForeground,
-    ) {
-        resolveMoreHubTileSubtitleColor(
-            isFrosted = isFrosted,
-            tileSurfaceColor = tileSurfaceColor,
-            sectionBaseColor = cs.surfaceContainerHigh,
-            preferredSubtitleColor = preferredSubtitleColor,
-            specularHighlight = lp.specularHighlight,
-            isLight = lp.isLight,
-            overlayColor = overlayColor,
-            overlayOpacity = overlayOpacity,
-            overlayBlendMode = look.paletteOverlayBlendMode,
-            minTextContrast = look.textFloor,
-            navChrome = navChrome,
-            macAquaPinstripeSecondaryForeground = look.macAquaPinstripeSecondaryForeground,
-        )
-    }
+    val isAeroGlossHost = navChrome == NavChrome.FRUTIGER_AERO &&
+        hubChrome.useAeroTileGloss &&
+        look.surfaceTreatment == SurfaceTreatment.GLOSS
     val tileElevation =
         if (navChrome == NavChrome.SKEUOMORPH || navChrome == NavChrome.MAC_AQUA) {
             look.cardElevation
@@ -218,16 +203,19 @@ internal fun MoreHubTile(
             }
 
             navChrome == NavChrome.STARGATE_COMMAND -> {
+                val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
                 val tactical = stargateTacticalColors(
                     colorScheme = cs,
                     accentColor = cs.primary,
                     surfaceBackground = tileSurfaceColor,
-                    highContrast = look.highContrast,
+                    highContrast = effectiveHighContrast,
                 )
                 Modifier.stargateTacticalFrame(
                     borderColor = tactical.border,
                     chevronColor = tactical.chevronActive,
                     chamferSize = resolveChamferCutSize(layout, ChamferSurfaceRole.TILE),
+                    sideChevronColor = tactical.chevronSide,
+                    highContrast = effectiveHighContrast,
                 )
             }
 
@@ -292,72 +280,114 @@ internal fun MoreHubTile(
         shadowElevation = tileElevation,
         applySurfaceTreatment = !hasCustomTileDecor,
         interactionSource = interactionSource,
+        frameModifier = tileDecor,
         modifier =
         modifier
             .defaultMinSize(minHeight = 64.dp)
             .clip(tileShape)
-            .then(tileDecor)
-            .semantics { role = Role.Button }
+            .semantics {
+                role = Role.Button
+                tile.badgeContentDescription
+                    ?.takeIf { tile.badgeCount > 0 }
+                    ?.let { stateDescription = it }
+            }
             .testTag(tile.testTag),
     ) {
-        val contentCs = MaterialTheme.colorScheme
-        Row(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .moreSurfaceInnerBackdrop(moreTileAppliesBackdropInsideSurfaceClip(navChrome))
-                .padding(densityTokens.cardPadding),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
-        ) {
-            val badgeColors = contentCs.opaqueContainerColors(ContainerTone.PRIMARY)
-            Box(
-                modifier = Modifier
-                    .size(MORE_HUB_TILE_ICON_BOX_SIZE)
-                    .clip(
-                        resolveMoreQuickTileIconBadgeShape(
-                            navChrome = navChrome,
-                            shapes = MaterialTheme.shapes,
-                        ),
-                    )
-                    .background(badgeColors.container),
-                contentAlignment = Alignment.Center,
+        CompositionLocalProvider(LocalAeroGlossHost provides isAeroGlossHost) {
+            GlossedBackdropScope(
+                active = isAeroGlossHost,
+                containerColor = cs.surfaceContainerHigh,
             ) {
-                Icon(
-                    imageVector = tile.icon,
-                    contentDescription = null,
-                    tint = badgeColors.content,
-                    modifier = Modifier.size(20.dp),
-                )
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                val badgeTag = tile.badgeTag
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                val contentCs = MaterialTheme.colorScheme
+                val preferredSubtitleColor = resolveFrostedSecondaryInk(isFrosted, look, contentCs.onSurfaceVariant)
+                val subtitleColor = remember(
+                    isFrosted,
+                    tileSurfaceColor,
+                    contentCs.surfaceContainerHigh,
+                    preferredSubtitleColor,
+                    lp.specularHighlight,
+                    lp.isLight,
+                    overlayColor,
+                    overlayOpacity,
+                    look.paletteOverlayBlendMode,
+                    look.textFloor,
+                    navChrome,
+                    look.macAquaPinstripeSecondaryForeground,
                 ) {
-                    Text(
-                        text = tile.title,
-                        style = MaterialTheme.typography.titleSmall,
-                        fontWeight = FontWeight.SemiBold,
-                        color = resolveFrostedPrimaryInk(isFrosted, look, Color.Unspecified),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
+                    resolveMoreHubTileSubtitleColor(
+                        isFrosted = isFrosted,
+                        tileSurfaceColor = tileSurfaceColor,
+                        sectionBaseColor = contentCs.surfaceContainerHigh,
+                        preferredSubtitleColor = preferredSubtitleColor,
+                        specularHighlight = lp.specularHighlight,
+                        isLight = lp.isLight,
+                        overlayColor = overlayColor,
+                        overlayOpacity = overlayOpacity,
+                        overlayBlendMode = look.paletteOverlayBlendMode,
+                        minTextContrast = look.textFloor,
+                        navChrome = navChrome,
+                        macAquaPinstripeSecondaryForeground = look.macAquaPinstripeSecondaryForeground,
                     )
-                    if (tile.badgeCount > 0 && badgeTag != null) {
-                        MoreCountBadge(tile.badgeCount, badgeTag)
-                    }
                 }
-                if (tile.subtitle.isNotBlank()) {
-                    Text(
-                        text = tile.subtitle,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = subtitleColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
+                Row(
+                    modifier =
+                    Modifier
+                        .fillMaxWidth()
+                        .moreSurfaceInnerBackdrop(moreTileAppliesBackdropInsideSurfaceClip(navChrome))
+                        .padding(densityTokens.cardPadding),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(densityTokens.compactSpacing),
+                ) {
+                    val badgeColors = contentCs.opaqueContainerColors(ContainerTone.PRIMARY)
+                    Box(
+                        modifier = Modifier
+                            .size(MORE_HUB_TILE_ICON_BOX_SIZE)
+                            .clip(
+                                resolveMoreQuickTileIconBadgeShape(
+                                    navChrome = navChrome,
+                                    shapes = MaterialTheme.shapes,
+                                ),
+                            )
+                            .background(badgeColors.container),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = tile.icon,
+                            contentDescription = null,
+                            tint = badgeColors.content,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        val badgeTag = tile.badgeTag
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                        ) {
+                            Text(
+                                text = tile.title,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = resolveFrostedPrimaryInk(isFrosted, look, Color.Unspecified),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f),
+                            )
+                            if (tile.badgeCount > 0 && badgeTag != null) {
+                                MoreCountBadge(tile.badgeCount, badgeTag)
+                            }
+                        }
+                        if (shouldRenderMoreTileSubtitle(tile.title, tile.subtitle)) {
+                            Text(
+                                text = tile.subtitle,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = subtitleColor,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
                 }
             }
         }

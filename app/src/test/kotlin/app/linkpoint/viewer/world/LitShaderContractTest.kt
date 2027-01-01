@@ -658,6 +658,7 @@ class LitShaderContractTest {
             "prim_lit_ext_probe_blend_2pass",
             "prim_lit_ext_proj_blend_2pass",
             "prim_lit_ext_fl2_blend_2pass",
+            "prim_lit_ext_fl3_blend_2pass",
         )) {
             val src = mat("$name.mat")
             val parsed = MatFileParser.parse(src)
@@ -693,6 +694,52 @@ class LitShaderContractTest {
             assertTrue("$name.mat must declare uAnisotropyMap", header.contains("name : uAnisotropyMap"))
             assertTrue("$name.mat must declare uLocalProbeMap", header.contains("name : uLocalProbeMap"))
             assertTrue("$name.mat must declare uProjMap", header.contains("name : uProjMap"))
+            assertFalse("$name.mat must omit uProjShadowMap within FL2 budget", header.contains("name : uProjShadowMap"))
+        }
+    }
+
+    @Test
+    fun featureLevelThreeExtendedPbrShadersDeclareShadowMapAndSsrWithinFl3Budget() {
+        val fl3DepthWriting = setOf(
+            "prim_lit_ext_fl3",
+            "prim_lit_ext_fl3_instanced",
+            "prim_lit_ext_fl3_mask",
+            "prim_lit_ext_fl3_mask_instanced",
+        )
+        for (name in listOf(
+            "prim_lit_ext_fl3",
+            "prim_lit_ext_fl3_instanced",
+            "prim_lit_ext_fl3_mask",
+            "prim_lit_ext_fl3_mask_instanced",
+            "prim_lit_ext_fl3_blend",
+            "prim_lit_ext_fl3_blend_2pass",
+        )) {
+            val src = mat("$name.mat")
+            val parsed = MatFileParser.parse(src)
+            assertEquals("$name.mat must declare featureLevel : 3", 3, parsed.featureLevel)
+            val expectedReflections = if (name in fl3DepthWriting) "screenspace" else "default"
+            assertEquals("$name.mat reflections policy must match", expectedReflections, parsed.reflections)
+            val header = extractMaterialHeaderBlock(src)
+            val samplerCount = Regex("""type\s*:\s*sampler(?:2d|Cubemap)\b""").findAll(header).count()
+            assertEquals("$name.mat must declare exactly 12 user samplers within FL3 budget", 12, samplerCount)
+            assertTrue("$name.mat must declare uAnisotropyMap", header.contains("name : uAnisotropyMap"))
+            assertTrue("$name.mat must declare uLocalProbeMap", header.contains("name : uLocalProbeMap"))
+            assertTrue("$name.mat must declare uProjMap", header.contains("name : uProjMap"))
+            assertTrue("$name.mat must declare uProjShadowMap", header.contains("name : uProjShadowMap"))
+            assertTrue("$name.mat must declare uUseProjShadowMap", header.contains("name : uUseProjShadowMap"))
+            assertTrue("$name.mat must declare uProjShadowTexelSize", header.contains("name : uProjShadowTexelSize"))
+            assertTrue("$name.mat must declare uProjLightSpaceMatrix", header.contains("name : uProjLightSpaceMatrix"))
+            assertTrue("$name.mat must declare uProjLightSpaceMatrix1", header.contains("name : uProjLightSpaceMatrix1"))
+            assertTrue(
+                "$name.mat must wire projector slot 0 shadow matrix into evalProjectorSlot",
+                src.contains("materialParams.uUseProjShadowMap > 0.5") &&
+                    src.contains("materialParams.uProjLightSpaceMatrix,"),
+            )
+            assertTrue(
+                "$name.mat must wire projector slot 1 shadow matrix into evalProjectorSlot",
+                src.contains("materialParams.uUseProjShadowMap > 1.5") &&
+                    src.contains("materialParams.uProjLightSpaceMatrix1,"),
+            )
         }
     }
 
@@ -704,9 +751,7 @@ class LitShaderContractTest {
             "prim_blend",
             "prim_blend_2pass",
             "prim_lit",
-            "prim_lit_low",
             "prim_lit_mask",
-            "prim_lit_mask_low",
             "prim_lit_blend",
             "prim_lit_blend_2pass",
             "prim_lit_ext",
@@ -733,13 +778,18 @@ class LitShaderContractTest {
             "prim_lit_ext_fl2_mask_instanced",
             "prim_lit_ext_fl2_blend",
             "prim_lit_ext_fl2_blend_2pass",
+            "prim_lit_ext_fl3",
+            "prim_lit_ext_fl3_instanced",
+            "prim_lit_ext_fl3_mask",
+            "prim_lit_ext_fl3_mask_instanced",
+            "prim_lit_ext_fl3_blend",
+            "prim_lit_ext_fl3_blend_2pass",
             "prim_lit_refract",
             "prim_lit_refract_thin",
             "avatar_skin_sss",
             "avatar_skin_sss_mask",
             "prim_mirror",
             "terrain",
-            "terrain_low",
         )
         for (name in shadowCastingMaterials) {
             val parsed = MatFileParser.parse(mat("$name.mat"))
@@ -754,6 +804,30 @@ class LitShaderContractTest {
                 filterMask and Material.UserVariantFilterBit.VSM,
             )
         }
+
+        val lowTierMaterials = listOf(
+            "prim_lit_low",
+            "prim_lit_low_instanced",
+            "prim_lit_mask_low",
+            "prim_lit_mask_low_instanced",
+            "terrain_low",
+        )
+        for (name in lowTierMaterials) {
+            val parsed = MatFileParser.parse(mat("$name.mat"))
+            assertTrue(
+                "$name.mat must filter 'vsm' in variantFilter (CONSTRAINED caps shadows at PCF)",
+                parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
+            )
+            assertTrue(
+                "$name.mat must filter 'motionVectors' in variantFilter (CONSTRAINED disables TAA motion vectors)",
+                parsed.variantFilter.any { it.equals("motionVectors", ignoreCase = true) },
+            )
+            val filterMask = MobileMaterialCompiler.mapVariantFilterMask(parsed.variantFilter)
+            assertTrue(
+                "$name.mat MobileMaterialCompiler variantFilter mask must set UserVariantFilterBit.VSM",
+                (filterMask and Material.UserVariantFilterBit.VSM) != 0,
+            )
+        }
     }
 
     @Test
@@ -765,9 +839,7 @@ class LitShaderContractTest {
             "prim_blend",
             "prim_blend_2pass",
             "prim_lit",
-            "prim_lit_low",
             "prim_lit_mask",
-            "prim_lit_mask_low",
             "prim_lit_blend",
             "prim_lit_blend_2pass",
             "prim_lit_ext",
@@ -790,13 +862,10 @@ class LitShaderContractTest {
         val staticShadowCasters = setOf(
             "prim_mirror",
             "terrain",
-            "terrain_low",
             "prim_instanced",
             "prim_mask_instanced",
             "prim_lit_instanced",
-            "prim_lit_low_instanced",
             "prim_lit_mask_instanced",
-            "prim_lit_mask_low_instanced",
             "prim_lit_ext_instanced",
             "prim_lit_ext_mask_instanced",
             "prim_lit_ext_probe_instanced",
@@ -865,6 +934,43 @@ class LitShaderContractTest {
                     hasVsSkinnedDepthMnt,
                 )
             }
+        }
+
+        val lowTierBundles = listOf(
+            "prim_lit_low",
+            "prim_lit_low_instanced",
+            "prim_lit_mask_low",
+            "prim_lit_mask_low_instanced",
+            "terrain_low",
+        )
+        for (name in lowTierBundles) {
+            val filamat = File(assetDir, "$name.filamat")
+            assertTrue("Expected compiled $name.filamat under $assetDir", filamat.isFile)
+            val chunks = parseFilamatChunks(filamat.readBytes())
+            val vflt = chunks["MAT_VFLT"]
+            assertNotNull("$name.filamat missing MAT_VFLT chunk", vflt)
+            val variantFilterMask = ByteBuffer.wrap(vflt!!).order(ByteOrder.LITTLE_ENDIAN).int
+            assertTrue(
+                "$name.filamat MAT_VFLT must filter UserVariantFilterBit.VSM on CONSTRAINED low-tier bundle",
+                (variantFilterMask and Material.UserVariantFilterBit.VSM) != 0,
+            )
+            val spir = chunks["MAT_SPIR"]
+            assertNotNull("$name.filamat missing MAT_SPIR chunk", spir)
+            val spirBuf = ByteBuffer.wrap(spir!!).order(ByteOrder.LITTLE_ENDIAN)
+            val shaderCount = spirBuf.long.toInt()
+            assertTrue("$name.filamat MAT_SPIR must declare at least one shader", shaderCount > 0)
+            var hasDepthMnt = false
+            var hasSkinnedDepthMnt = false
+            for (i in 0 until shaderCount) {
+                val _ = spirBuf.get()
+                val variant = spirBuf.get().toInt() and 0xFF
+                val _ = spirBuf.get()
+                val _ = spirBuf.int
+                if (variant == 0x28) hasDepthMnt = true
+                if (variant == 0x2c) hasSkinnedDepthMnt = true
+            }
+            assertFalse("$name.filamat MAT_SPIR must omit VSM depth-moment variant 0x28", hasDepthMnt)
+            assertFalse("$name.filamat MAT_SPIR must omit skinned VSM depth-moment variant 0x2c", hasSkinnedDepthMnt)
         }
     }
 
@@ -1368,10 +1474,22 @@ class LitShaderContractTest {
                 "$fileName must never filter 'ssr' variant",
                 parsed.variantFilter.any { it.equals("ssr", ignoreCase = true) },
             )
-            assertFalse(
-                "$fileName must never filter 'vsm' variant",
-                parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
-            )
+            val isLowTier = fileName.endsWith("_low.mat")
+            if (isLowTier) {
+                assertTrue(
+                    "$fileName must filter 'vsm' variant on CONSTRAINED low-tier material",
+                    parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
+                )
+                assertTrue(
+                    "$fileName must filter 'motionVectors' variant on CONSTRAINED low-tier material",
+                    parsed.variantFilter.any { it.equals("motionVectors", ignoreCase = true) },
+                )
+            } else {
+                assertFalse(
+                    "$fileName must never filter 'vsm' variant",
+                    parsed.variantFilter.any { it.equals("vsm", ignoreCase = true) },
+                )
+            }
             val paramsByName = parsed.parameters.associateBy { it.name }
             for ((paramName, expectedType) in expectedAerialParams) {
                 assertEquals(
@@ -1395,10 +1513,39 @@ class LitShaderContractTest {
                 0,
                 filterMask and Material.UserVariantFilterBit.SSR,
             )
-            assertEquals(
-                "$fileName variantFilter mask must not set UserVariantFilterBit.VSM",
-                0,
-                filterMask and Material.UserVariantFilterBit.VSM,
+            if (isLowTier) {
+                assertTrue(
+                    "$fileName variantFilter mask must set UserVariantFilterBit.VSM",
+                    (filterMask and Material.UserVariantFilterBit.VSM) != 0,
+                )
+            } else {
+                assertEquals(
+                    "$fileName variantFilter mask must not set UserVariantFilterBit.VSM",
+                    0,
+                    filterMask and Material.UserVariantFilterBit.VSM,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun allMaterialsFilterBuiltInFilamentFogVariant() {
+        val matFiles = materialsDir()
+            .listFiles { file -> file.isFile && file.extension == "mat" }
+            ?.sortedBy { it.name }
+            .orEmpty()
+        assertTrue("Expected .mat definitions in ${materialsDir().path}", matFiles.isNotEmpty())
+
+        for (file in matFiles) {
+            val parsed = MatFileParser.parse(mat(file.name))
+            assertTrue(
+                "${file.name} must filter built-in Filament 'fog' variant (Linkpoint disables View.FogOptions in favor of Z-up shader fog)",
+                parsed.variantFilter.any { it.equals("fog", ignoreCase = true) },
+            )
+            val filterMask = MobileMaterialCompiler.mapVariantFilterMask(parsed.variantFilter)
+            assertTrue(
+                "${file.name} variantFilter mask must set UserVariantFilterBit.FOG",
+                (filterMask and Material.UserVariantFilterBit.FOG) != 0,
             )
         }
     }
@@ -1589,15 +1736,14 @@ class LitShaderContractTest {
 
     @Test
     fun allLitShadersDeclareNativeDiffuseTransmissionWithinNineSamplers() {
-        val litMaterials = listOf(
+        val baseLitMaterials = listOf(
             "prim_lit.mat",
             "prim_lit_mask.mat",
             "prim_lit_blend.mat",
             "prim_lit_low.mat",
             "prim_lit_instanced.mat",
-            "prim_lit_ext.mat",
         )
-        for (fileName in litMaterials) {
+        for (fileName in baseLitMaterials) {
             val expanded = mat(fileName)
             val parsed = MatFileParser.parse(expanded)
             val paramsByName = parsed.parameters.associateBy { it.name }
@@ -1623,6 +1769,71 @@ class LitShaderContractTest {
             assertTrue(
                 "$fileName must assign material.diffuseTransmissionColor from uDiffuseTransmissionColor",
                 expanded.contains("material.diffuseTransmissionColor = clamp(materialParams.uDiffuseTransmissionColor, vec3(0.0), vec3(1.0));"),
+            )
+            assertTrue(
+                "$fileName must zero material.diffuseTransmission on the legacy specular path",
+                expanded.contains("material.diffuseTransmission = 0.0;") &&
+                    expanded.contains("material.diffuseTransmissionColor = vec3(0.0);"),
+            )
+        }
+
+        val fl1ExtMaterials = listOf(
+            "prim_lit_ext.mat",
+            "prim_lit_ext_mask.mat",
+            "prim_lit_ext_blend.mat",
+            "prim_lit_ext_probe.mat",
+            "prim_lit_ext_probe_mask.mat",
+            "prim_lit_ext_probe_blend.mat",
+        )
+        val fl2ExtMaterials = listOf(
+            "prim_lit_ext_fl2.mat",
+            "prim_lit_ext_fl2_mask.mat",
+            "prim_lit_ext_fl2_blend.mat",
+        )
+        for (fileName in fl1ExtMaterials + fl2ExtMaterials) {
+            val expanded = mat(fileName)
+            val parsed = MatFileParser.parse(expanded)
+            val paramsByName = parsed.parameters.associateBy { it.name }
+            assertEquals(
+                "$fileName must declare uDiffuseTransmissionFactor as float",
+                "float",
+                paramsByName["uDiffuseTransmissionFactor"]?.type,
+            )
+            assertEquals(
+                "$fileName must declare uDiffuseTransmissionColor as float3",
+                "float3",
+                paramsByName["uDiffuseTransmissionColor"]?.type,
+            )
+            assertEquals(
+                "$fileName must declare uDiffuseTransmissionChannelMask as float",
+                "float",
+                paramsByName["uDiffuseTransmissionChannelMask"]?.type,
+            )
+            assertEquals(
+                "$fileName must declare uKhrDiffuseTransmissionXform as float4",
+                "float4",
+                paramsByName["uKhrDiffuseTransmissionXform"]?.type,
+            )
+            assertEquals(
+                "$fileName must declare uKhrDiffuseTransmissionRotation as float",
+                "float",
+                paramsByName["uKhrDiffuseTransmissionRotation"]?.type,
+            )
+            if (fileName in fl1ExtMaterials) {
+                val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+                assertTrue(
+                    "$fileName must remain within Filament FL1 9-sampler budget (got $samplerCount)",
+                    samplerCount <= 9,
+                )
+            }
+            assertTrue(
+                "$fileName must sample diffuse transmission factor (A) and color (RGB) from materialParams_uSheenMap",
+                expanded.contains("materialParams.uDiffuseTransmissionChannelMask > 0.5") &&
+                    expanded.contains("texture(materialParams_uSheenMap, dtUv)") &&
+                    expanded.contains("dtFactor *= dtTex.a;") &&
+                    expanded.contains("dtColor *= dtTex.rgb;") &&
+                    expanded.contains("material.diffuseTransmission = clamp(dtFactor, 0.0, 1.0);") &&
+                    expanded.contains("material.diffuseTransmissionColor = clamp(dtColor, vec3(0.0), vec3(1.0));"),
             )
             assertTrue(
                 "$fileName must zero material.diffuseTransmission on the legacy specular path",
@@ -1685,6 +1896,117 @@ class LitShaderContractTest {
             } else {
                 assertTrue("$fileName must keep material.dispersion", src.contains("material.dispersion = max(materialParams.uDispersion, 0.0);"))
             }
+        }
+    }
+
+    @Test
+    fun postLightingDiffuseTermsAttenuateByTransmissionWhileKeepingSpecularUnattenuated() {
+        val refractiveMaterials = listOf(
+            "prim_lit_refract.mat",
+            "prim_lit_refract_fl2.mat",
+            "prim_lit_refract_thin.mat",
+            "prim_lit_refract_thin_fl2.mat",
+        )
+        val standardLitMaterials = listOf(
+            "prim_lit.mat",
+            "prim_lit_mask.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_blend_2pass.mat",
+            "prim_lit_low.mat",
+        )
+        val extendedLitMaterials = listOf(
+            "prim_lit_ext.mat",
+            "prim_lit_ext_blend.mat",
+            "prim_lit_ext_probe.mat",
+            "prim_lit_ext_probe_blend.mat",
+            "prim_lit_ext_proj.mat",
+            "prim_lit_ext_fl2.mat",
+            "prim_lit_ext_fl3.mat",
+        )
+        val terrainMaterials = listOf(
+            "terrain.mat",
+            "terrain_low.mat",
+        )
+        val subsurfaceMaterials = listOf(
+            "avatar_skin_sss.mat",
+            "avatar_skin_sss_mask.mat",
+        )
+
+        val corePostMaterials = refractiveMaterials + standardLitMaterials + terrainMaterials + subsurfaceMaterials
+        for (fileName in corePostMaterials) {
+            val src = mat(fileName)
+            assertTrue(
+                "$fileName must initialize postDiffuseTransmissionScale and guard diffuseTransmission/transmission fields",
+                src.contains("float postDiffuseTransmissionScale = 1.0;") &&
+                    src.contains("#if !defined(TERRAIN_SKIP_LOCAL_BOX_PROBE) && !defined(PBR_LIT_SUBSURFACE)\n        postDiffuseTransmissionScale *= (1.0 - material.diffuseTransmission);\n#endif") &&
+                    src.contains("#ifdef PBR_LIT_REFRACTIVE\n        postDiffuseTransmissionScale *= (1.0 - material.transmission);\n#endif"),
+            )
+            assertEquals(
+                "$fileName must pass attenuated baseColor.rgb to both evalProjectorSlot calls",
+                2,
+                Regex("""material\.baseColor\.rgb \* postDiffuseTransmissionScale,""").findAll(src).count(),
+            )
+            assertTrue(
+                "$fileName must attenuate amblitTerm by postDiffuseTransmissionScale",
+                src.contains("* (material.baseColor.rgb / 3.14159265) * postDiffuseTransmissionScale"),
+            )
+            assertTrue(
+                "$fileName must keep projF0 unattenuated",
+                src.contains("vec3 projF0 = mix(projDielectricF0, c.rgb, material.metallic);") &&
+                    src.contains("vec3 projF0 = mix(projDielectricF0, material.baseColor.rgb, material.metallic);"),
+            )
+            if (fileName in terrainMaterials) {
+                assertTrue("$fileName must define TERRAIN_SKIP_LOCAL_BOX_PROBE", src.contains("#define TERRAIN_SKIP_LOCAL_BOX_PROBE 1"))
+            }
+            if (fileName in subsurfaceMaterials) {
+                assertTrue("$fileName must define PBR_LIT_SUBSURFACE", src.contains("#define PBR_LIT_SUBSURFACE 1"))
+            }
+            if (fileName in refractiveMaterials) {
+                assertTrue("$fileName must define PBR_LIT_REFRACTIVE", src.contains("#define PBR_LIT_REFRACTIVE 1"))
+            }
+        }
+
+        for (fileName in extendedLitMaterials) {
+            val src = mat(fileName)
+            assertTrue(
+                "$fileName must compute postDiffuseTransmissionScale from material.diffuseTransmission",
+                src.contains("float postDiffuseTransmissionScale = 1.0 - material.diffuseTransmission;"),
+            )
+            assertEquals(
+                "$fileName must pass attenuated baseColor.rgb to both evalProjectorSlot calls",
+                2,
+                Regex("""material\.baseColor\.rgb \* postDiffuseTransmissionScale,""").findAll(src).count(),
+            )
+            assertTrue(
+                "$fileName must attenuate amblitTerm by postDiffuseTransmissionScale",
+                src.contains("* (material.baseColor.rgb / 3.14159265) * postDiffuseTransmissionScale"),
+            )
+            assertTrue(
+                "$fileName must keep projF0 unattenuated",
+                src.contains("vec3 projF0 = mix(projDielectricF0, c.rgb, material.metallic);") &&
+                    src.contains("vec3 projF0 = mix(projDielectricF0, material.baseColor.rgb, material.metallic);"),
+            )
+        }
+
+        val localProbeMaterials = listOf(
+            "prim_lit.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_refract_fl2.mat",
+            "prim_lit_refract_thin_fl2.mat",
+            "prim_lit_ext_probe.mat",
+            "prim_lit_ext_probe_blend.mat",
+            "avatar_skin_sss.mat",
+        )
+        for (fileName in localProbeMaterials) {
+            val src = mat(fileName)
+            assertTrue(
+                "$fileName must attenuate probeDiffuseColor by postDiffuseTransmissionScale while preserving probeDiffuseSh and unattenuated specular probeF0",
+                src.contains("vec3 probeDiffuseColor = c.rgb * (1.0 - material.metallic) * postDiffuseTransmissionScale;") &&
+                    src.contains("vec3 probeDiffuseColor = material.baseColor.rgb * (1.0 - material.metallic) * postDiffuseTransmissionScale;") &&
+                    src.contains("vec3 probeDiffuseSh = (probeDiffuseColor / 3.14159265) * evalShDiffuse(worldNormal) * pbrGtaoMultiBounce(surfaceAo, probeDiffuseColor) * probeBlend;") &&
+                    src.contains("vec3 probeF0 = mix(probeDielectricF0, c.rgb, material.metallic);") &&
+                    src.contains("vec3 probeF0 = mix(probeDielectricF0, material.baseColor.rgb, material.metallic);"),
+            )
         }
     }
 }

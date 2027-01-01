@@ -690,8 +690,9 @@ class AssetCacheManager(
             }
             var perGridSum = 0L
             for ((rawKey, rawBytes) in contributorSnapshot.perGridBytes) {
-                val sanitizedKey = GridCacheKey.sanitize(rawKey)
                 val coercedBytes = rawBytes.coerceAtLeast(0L)
+                if (coercedBytes <= 0L) continue
+                val sanitizedKey = GridCacheKey.sanitize(rawKey)
                 perGridSum += coercedBytes
                 perGridExternalBytes[sanitizedKey] = (perGridExternalBytes[sanitizedKey] ?: 0L) + coercedBytes
                 when (contributor.clearLifecycle) {
@@ -737,9 +738,10 @@ class AssetCacheManager(
             }
         }
         val inactiveEntries = inactiveGridKeys
-            .map { gridKey ->
+            .mapNotNull { gridKey ->
                 val diskBytes = inactiveDiskBytesByKey[gridKey] ?: 0L
                 val totalBytes = (diskBytes + (perGridExternalBytes[gridKey] ?: 0L)).coerceAtLeast(0L)
+                if (totalBytes <= 0L) return@mapNotNull null
                 val reclaimable = (diskBytes + (perGridSingleClearReclaimableBytes[gridKey] ?: 0L)).coerceAtLeast(0L)
                 val preserved = (perGridPreservedBytes[gridKey] ?: 0L).coerceAtLeast(0L)
                 GridCacheSummary(
@@ -990,6 +992,9 @@ class AssetCacheManager(
         const val CONTRIBUTOR_HYPERGRID_PASSPORT: String = "hypergrid_passport"
         const val CONTRIBUTOR_STREAM_LIBRARY: String = "stream_library"
         const val CONTRIBUTOR_REGION_TRACKER: String = "region_tracker"
+        const val CONTRIBUTOR_SAF_PENDING_ACTIONS: String = "saf_pending_actions"
+        const val CONTRIBUTOR_SCRIPT_REVISIONS: String = "script_revisions"
+        const val CONTRIBUTOR_MERCHANT_REPLY_TEMPLATES: String = "merchant_reply_templates"
         internal const val UNKNOWN_INACTIVE_PURGE_PRIORITY: Int = 6
         internal val MANAGED_INACTIVE_DIRS: Map<String, Int> = mapOf(
             CacheBucket.DOWNLOADS.dirName to CacheBucket.DOWNLOADS.purgePriority,

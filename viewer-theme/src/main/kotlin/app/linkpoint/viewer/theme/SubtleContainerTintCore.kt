@@ -267,7 +267,9 @@ fun ColorScheme.brutalistAwareBorderColor(
 
 /**
  * Convenience overload on [ResolvedLook] for pure-Kotlin border resolvers that have [ResolvedLook]
- * in scope without a [ColorScheme] receiver.
+ * in scope without a [ColorScheme] receiver. Enforces solid `1.0f` borders under
+ * [usesWireframeChromePolicy] or [highContrast] while preserving translucent borders in standard
+ * profiles.
  */
 fun ResolvedLook.brutalistAwareBorderColor(
     color: Color,
@@ -276,7 +278,7 @@ fun ResolvedLook.brutalistAwareBorderColor(
 ): Color {
     val clampedAlpha = alpha.coerceIn(0f, 1f)
     if (clampedAlpha <= 0f) return color.copy(alpha = 0f)
-    if (chromeProfile == ChromeProfile.BRUTALIST || highContrast) {
+    if (usesWireframeChromePolicy || highContrast) {
         val resolved = if (opaqueFallback == Color.Transparent || opaqueFallback == Color.Unspecified) {
             controlBorder
         } else {

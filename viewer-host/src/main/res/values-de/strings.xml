@@ -17,6 +17,7 @@
     <string name="enum_build_studio_tab_array">Reihe</string>
     <string name="enum_build_studio_tab_create">Erstellen</string>
     <string name="enum_build_studio_tab_features">Funktionen</string>
+    <string name="enum_build_studio_tab_particles">Partikel</string>
     <string name="enum_build_studio_tab_shape">Form</string>
     <string name="enum_gamepad_preset_sl_camera_orbit">SL-Kamera &amp; Flycam</string>
     <string name="enum_gamepad_preset_sl_camera_orbit_summary">Linker Stick: Bewegen &amp; Drehen, D-Pad: Kamera drehen, LT/RT: Zoom, LB: Sitzen/Stehen, RB: Mouselook, R3: Kamera zurücksetzen</string>
@@ -200,6 +201,12 @@
     <string name="quick_routine_battery_saver_step_1">64 m Sichtweite</string>
     <string name="quick_routine_battery_saver_step_2">Minikarte ausblenden</string>
     <string name="quick_routine_battery_saver_summary">Niedrige Grafikvorgabe, 64 m Sichtweite und ausgeblendete Minikarte</string>
+    <string name="quick_routine_charger_restore_name">Ladegerät-Wiederherstellung</string>
+    <string name="quick_routine_charger_restore_step_0">3D fortsetzen · Auto-FPS · Ausgewogen</string>
+    <string name="quick_routine_charger_restore_step_1">128 m Sichtweite</string>
+    <string name="quick_routine_charger_restore_step_2">Minikarte anzeigen</string>
+    <string name="quick_routine_charger_restore_step_3">Mittlere Grafik</string>
+    <string name="quick_routine_charger_restore_summary">3D-Rendering fortsetzen, mittlere Grafik, Auto-FPS, ausgewogener Datensparmodus und 128 m Sichtweite</string>
     <string name="quick_routine_club_arrival_name">Club-Ankunft</string>
     <string name="quick_routine_club_arrival_step_0">Online-Status</string>
     <string name="quick_routine_club_arrival_step_1">Club-Grafik</string>
@@ -210,6 +217,16 @@
     <string name="quick_routine_commute_mode_step_1">Niedrige Grafik</string>
     <string name="quick_routine_commute_mode_step_2">Sprachausgabe aktivieren</string>
     <string name="quick_routine_commute_mode_summary">Status Abwesend, niedrige Grafik und Sprachausgabe für die Fahrt</string>
+    <string name="quick_routine_critical_3d_pause_name">Kritische 3D-Pause</string>
+    <string name="quick_routine_critical_3d_pause_step_0">3D pausieren · 24 FPS · Ultra-Daten</string>
+    <string name="quick_routine_critical_3d_pause_step_1">32 m Sichtweite</string>
+    <string name="quick_routine_critical_3d_pause_step_2">Minikarte ausblenden</string>
+    <string name="quick_routine_critical_3d_pause_summary">3D-Rendering im Taschenmodus pausieren, 24-FPS-Limit, Ultra-Datensparmodus und 32 m Sichtweite</string>
+    <string name="quick_routine_low_battery_endurance_name">Niedriger-Akku-Ausdauer</string>
+    <string name="quick_routine_low_battery_endurance_step_0">Niedrige Grafik · 30 FPS · Strenge Daten</string>
+    <string name="quick_routine_low_battery_endurance_step_1">64 m Sichtweite</string>
+    <string name="quick_routine_low_battery_endurance_step_2">Minikarte ausblenden</string>
+    <string name="quick_routine_low_battery_endurance_summary">Niedrige Grafik, 64 m Sichtweite, 30-FPS-Limit und strenger Datensparmodus</string>
     <string name="quick_routine_photo_studio_step_2">Editorial-Pose</string>
     <string name="quick_routine_photo_studio_step_3">Klares Wetter</string>
     <string name="quick_routine_privacy_shield_name">Datenschutzschild</string>
@@ -367,6 +384,7 @@
     <string name="shell_subview_build_contents_short">INH</string>
     <string name="shell_subview_build_create_short">NEU</string>
     <string name="shell_subview_build_features_short">FUNK</string>
+    <string name="shell_subview_build_particles_short">PART</string>
     <string name="shell_subview_build_perms_short">RECH</string>
     <string name="shell_subview_build_shape_short">FORM</string>
     <string name="shell_subview_build_texture_short">TEXT</string>
@@ -387,6 +405,7 @@
     <string name="shell_subview_offline_grid_status">Zustand</string>
     <string name="shell_subview_outfits_appearance_short">AUSSEH</string>
     <string name="shell_subview_parcel_access_short">ZUGR</string>
+    <string name="shell_subview_parcel_environment_short">UMG</string>
     <string name="shell_subview_parcel_estate_short">GEB</string>
     <string name="shell_subview_parcel_experiences_short">ERLEB</string>
     <string name="shell_subview_parcel_general_short">ALLG</string>

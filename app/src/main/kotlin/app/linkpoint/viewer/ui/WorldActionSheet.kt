@@ -9,10 +9,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -22,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexityReport
@@ -75,8 +78,6 @@ fun WorldActionSheet(
     val guestHandoffState by host.guestHandoffState.collectAsStateWithLifecycle()
     val guestHandoffActive = guestHandoffState.active
     val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
-    val propsMap by session.objectProperties.collectAsStateWithLifecycle()
-    val knownNames by session.knownNames.collectAsStateWithLifecycle()
     val mutedIds by session.mutedIds.collectAsStateWithLifecycle()
     val muteList by session.muteList.collectAsStateWithLifecycle()
     val parcel by session.parcel.collectAsStateWithLifecycle()
@@ -123,15 +124,52 @@ fun WorldActionSheet(
         } else {
             null
         }
+    val attachRoot = if (!hit.isAvatar) session.scene.attachmentRoot(obj) else null
+    val worldActionRoot =
+        if (!hit.isAvatar && attachRoot == null) {
+            session.scene.root(obj)?.takeUnless { it.isAvatar } ?: obj
+        } else {
+            obj
+        }
+    val buyRootHit =
+        if (!hit.isAvatar) {
+            resolveLinksetRootHit(session.scene, hit, liveObj)
+        } else {
+            hit
+        }
+    val buyRootTargetId = buyRootHit.fullId ?: buyRootHit.obj.fullId
+    val scopedPropIds = remember(hit.isAvatar, targetId, obj.fullId, buyRootTargetId, worldActionRoot.fullId) {
+        if (hit.isAvatar) {
+            emptySet()
+        } else {
+            buildSet {
+                targetId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+                obj.fullId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+                buyRootTargetId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+                worldActionRoot.fullId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            }
+        }
+    }
+    val scopedPropsMap by rememberScopedMapState(session.objectProperties, scopedPropIds)
     val props =
         if (!hit.isAvatar) {
-            (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
+            (targetId?.let { scopedPropsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
+        } else {
+            null
+        }
+    val worldActionRootProps =
+        if (!hit.isAvatar) {
+            if (worldActionRoot.localId != obj.localId) {
+                (worldActionRoot.fullId?.let { scopedPropsMap[it] })
+                    ?: session.objectPropertiesFor(worldActionRoot.localId, worldActionRoot.fullId)
+            } else {
+                props
+            }
         } else {
             null
         }
     val ownerId = props?.ownerId ?: obj.ownerId
     val creatorId = props?.creatorId
-    val attachRoot = if (!hit.isAvatar) session.scene.attachmentRoot(obj) else null
     val isHud = !hit.isAvatar && (
         AttachmentPoint.isHud(obj.attachmentPoint) ||
             (attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint))
@@ -153,26 +191,14 @@ fun WorldActionSheet(
             null
         }
     val canSitTarget = !hit.isAvatar && session.scene.canSitOn(obj) && session.scene.canSitOn(liveObj)
-    val worldActionRoot =
-        if (!hit.isAvatar && attachRoot == null) {
-            session.scene.root(obj)?.takeUnless { it.isAvatar } ?: obj
-        } else {
-            obj
-        }
     val showWorldInventoryActions = canPerformWorldObjectInventoryActions(obj, attachRoot)
-    val buyRootHit =
-        if (!hit.isAvatar) {
-            resolveLinksetRootHit(session.scene, hit, liveObj)
-        } else {
-            hit
-        }
     val buyTarget =
         if (!hit.isAvatar) {
             resolveEffectiveBuyTarget(
                 tappedHit = hit,
                 rootHit = buyRootHit,
                 tappedProps = props,
-                propsMap = propsMap,
+                propsMap = scopedPropsMap,
                 session = session,
             )
         } else {
@@ -180,6 +206,29 @@ fun WorldActionSheet(
         }
     val buyHit = buyTarget.hit
     val buyProps = buyTarget.props
+    val buyTargetId = buyHit.fullId ?: buyHit.obj.fullId
+    val scopedNameIds = remember(
+        targetId,
+        obj.fullId,
+        buyRootTargetId,
+        buyTargetId,
+        worldActionRoot.fullId,
+        ownerId,
+        creatorId,
+        particleOwnerId,
+    ) {
+        buildSet {
+            targetId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            obj.fullId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            buyRootTargetId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            buyTargetId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            worldActionRoot.fullId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            ownerId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            creatorId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            particleOwnerId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+        }
+    }
+    val knownNames by rememberScopedMapState(session.knownNames, scopedNameIds)
 
     LaunchedEffect(obj.localId, targetId, worldActionRoot.localId, worldActionRoot.fullId, hit.isAvatar, isConnected) {
         if (!isConnected) return@LaunchedEffect
@@ -389,7 +438,7 @@ fun WorldActionSheet(
                         host = host,
                         hit = hit,
                         props = props,
-                        propsMap = propsMap,
+                        worldActionRootProps = worldActionRootProps,
                         ownerId = ownerId,
                         attachRoot = attachRoot,
                         worldActionRoot = worldActionRoot,
@@ -434,8 +483,6 @@ fun WorldActionSheet(
                     liveObj = liveObj,
                     targetId = targetId,
                     props = props,
-                    propsMap = propsMap,
-                    knownNames = knownNames,
                     ownerId = ownerId,
                     ownerName = ownerName,
                     creatorId = creatorId,
@@ -493,6 +540,7 @@ internal class WorldActionSheetUiState(
     initialEditName: String,
     initialEditDesc: String,
     initialTrackingUnpack: Boolean,
+    showBackupObjectDialogState: MutableState<Boolean> = mutableStateOf(false),
 ) {
     var showDetails by mutableStateOf(false)
     var showMoreActions by mutableStateOf(false)
@@ -501,7 +549,7 @@ internal class WorldActionSheetUiState(
     var showBuildInventory by mutableStateOf(false)
     var showDangerModeration by mutableStateOf(false)
     var showBuyConfirm by mutableStateOf(false)
-    var showBackupObjectDialog by mutableStateOf(false)
+    var showBackupObjectDialog by showBackupObjectDialogState
     var showDeleteConfirm by mutableStateOf(false)
     var showPermanentDeleteDialog by mutableStateOf(false)
     var showReturnConfirmDialog by mutableStateOf(false)
@@ -525,11 +573,13 @@ internal fun rememberWorldActionSheetUiState(
     displayName: String,
     initialTrackingUnpack: Boolean,
 ): WorldActionSheetUiState {
-    val state = remember(hit) {
+    val showBackupObjectDialogState = rememberSaveable(hit.obj.localId) { mutableStateOf(false) }
+    val state = remember(hit, showBackupObjectDialogState) {
         WorldActionSheetUiState(
             initialEditName = propsName?.ifBlank { displayName } ?: displayName,
             initialEditDesc = propsDescription.orEmpty(),
             initialTrackingUnpack = initialTrackingUnpack,
+            showBackupObjectDialogState = showBackupObjectDialogState,
         )
     }
     LaunchedEffect(hit, propsName) {

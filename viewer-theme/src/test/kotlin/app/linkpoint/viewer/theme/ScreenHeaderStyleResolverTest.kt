@@ -2,6 +2,8 @@ package app.linkpoint.viewer.theme
 
 import androidx.compose.material3.Typography
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.em
+import androidx.compose.ui.unit.sp
 import app.linkpoint.core.TestTimeoutRule
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -58,9 +60,13 @@ class ScreenHeaderStyleResolverTest {
 
         val rule = LookResolver.resolveScreenHeaderStyle(LayoutPacks.RULE_RAIL, cs, defaultTypography)
         assertEquals(HeadStyle.RULE, rule.headStyle)
-        assertEquals(ScreenHeaderDividerStyle.ART_DECO_RULE, rule.dividerStyle)
+        assertEquals(ScreenHeaderDividerStyle.SINGLE, rule.dividerStyle)
+        assertEquals(ScreenHeaderDividerStyle.ART_DECO_RULE, LookResolver.resolveHeadStyleDivider(LayoutPacks.RULE_RAIL))
         assertTrue(rule.showTopRule)
         assertFalse(rule.showSweepEndcaps)
+        assertEquals(LayoutPacks.RULE_RAIL.headerLetterSpacing.sp, rule.titleStyle.letterSpacing)
+        assertEquals(0.08.em, rule.compactTitleStyle.letterSpacing)
+        assertEquals(0.16.em, rule.subtitleStyle.letterSpacing)
 
         val editorial = LookResolver.resolveScreenHeaderStyle(LayoutPacks.PRESS, cs, defaultTypography)
         assertEquals(HeadStyle.EDITORIAL, editorial.headStyle)
@@ -73,6 +79,30 @@ class ScreenHeaderStyleResolverTest {
         assertEquals(ScreenHeaderDividerStyle.NONE, titlebar.dividerStyle)
         assertTrue(titlebar.useRaisedBevel)
         assertEquals(FontWeight.Bold, titlebar.titleStyle.fontWeight)
+        assertEquals(ScreenHeaderSubtitlePresentation.RECESSED_STRIP, titlebar.subtitlePresentation)
+        assertEquals(cs.surfaceContainerHigh, titlebar.subtitleContainerColor)
+
+        val winamp = LookResolver.resolveScreenHeaderStyle(LayoutPacks.WINAMP, cs, defaultTypography)
+        assertEquals(HeadStyle.STACK, winamp.headStyle)
+        assertTrue(winamp.useRaisedBevel)
+        assertEquals(ScreenHeaderCasing.UPPERCASE, winamp.titleCasing)
+        assertEquals(FontWeight.Bold, winamp.titleStyle.fontWeight)
+        assertEquals(0.9.sp, winamp.titleStyle.letterSpacing)
+        assertEquals(
+            0.9.sp,
+            LookResolver.resolveHeadStyleTitleTypography(LayoutPacks.WINAMP, defaultTypography).letterSpacing,
+        )
+        assertTrue(
+            "Winamp compactTitleStyle (${winamp.compactTitleStyle.fontSize}) must not enlarge titleStyle (${winamp.titleStyle.fontSize})",
+            winamp.compactTitleStyle.fontSize <= winamp.titleStyle.fontSize,
+        )
+        assertEquals(winamp.titleStyle, winamp.compactTitleStyle)
+        assertEquals(ScreenHeaderSubtitlePresentation.SUNKEN_LED_WELL, winamp.subtitlePresentation)
+        assertEquals(cs.background, winamp.subtitleContainerColor)
+
+        val skeuomorph = LookResolver.resolveScreenHeaderStyle(LayoutPacks.SKEUOMORPH, cs, defaultTypography)
+        assertFalse(skeuomorph.useRaisedBevel)
+        assertEquals(ScreenHeaderSubtitlePresentation.INLINE, skeuomorph.subtitlePresentation)
     }
 
     @Test
@@ -84,6 +114,7 @@ class ScreenHeaderStyleResolverTest {
             LayoutPacks.RULE_RAIL,
             LayoutPacks.PRESS,
             LayoutPacks.WIN95,
+            LayoutPacks.WINAMP,
             LayoutPacks.STARGATE,
             LayoutPacks.TERMINAL,
         )
@@ -91,10 +122,12 @@ class ScreenHeaderStyleResolverTest {
             for (pack in representativePacks) {
                 for (highContrast in listOf(false, true)) {
                     val cs = buildLinkpointColorScheme(palette, layout = pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, layout = pack)
                     val style = LookResolver.resolveScreenHeaderStyle(
                         layout = pack,
                         colorScheme = cs,
                         typography = defaultTypography,
+                        extra = extra,
                         highContrast = highContrast,
                     )
                     val minText = ColorContrast.textFloor(highContrast)
@@ -103,7 +136,10 @@ class ScreenHeaderStyleResolverTest {
                         "Foreground contrast failed for ${palette.key} pack=${pack.key} hc=$highContrast: $fgRatio < $minText",
                         fgRatio >= minText - 0.05,
                     )
-                    val subRatio = ColorContrast.contrastRatio(style.subtitleColor, style.opaqueReferenceBackground)
+                    val subRatio = ColorContrast.contrastRatio(
+                        style.subtitleColor,
+                        style.subtitleContainerColor.copy(alpha = 1f),
+                    )
                     assertTrue(
                         "Subtitle contrast failed for ${palette.key} pack=${pack.key} hc=$highContrast: $subRatio < $minText",
                         subRatio >= minText - 0.05,

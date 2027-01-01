@@ -67,6 +67,7 @@ import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -367,7 +368,7 @@ internal fun ResidentPickerDialog(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp)
+                        .padding(vertical = LocalLinkpointDensity.current.microSpacing)
                         .testTag("inventory_share_verifying_status")
                         .linkpointPoliteStatus(),
                 )
@@ -379,7 +380,7 @@ internal fun ResidentPickerDialog(
                     modifier =
                     Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 4.dp)
+                        .padding(vertical = LocalLinkpointDensity.current.microSpacing)
                         .testTag("inventory_share_blocked_error")
                         .linkpointPoliteStatus(),
                 )
@@ -1079,7 +1080,7 @@ internal fun InventoryPropertiesSheet(
                 },
             )
 
-            Spacer(modifier = Modifier.padding(top = 4.dp))
+            Spacer(modifier = Modifier.padding(top = LocalLinkpointDensity.current.microSpacing))
 
             if (saving) {
                 LinkpointLoadingState(
@@ -1210,7 +1211,7 @@ private fun PropertyIdentifierRow(
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(stringResource(R.string.inventory_properties_copy_uuid))
             }
         }
@@ -1222,24 +1223,30 @@ private fun PropertyMetaRow(
     label: String,
     value: String,
 ) {
-    Row(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        Text(
-            text = value,
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
+    ThemedAdaptiveKeyValueRow(
+        labelWeight = 0.45f,
+        valueWeight = 0.55f,
+        rowVerticalAlignment = Alignment.CenterVertically,
+        stackWidthThreshold = 260.dp,
+        label = { labelModifier ->
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = labelModifier,
+            )
+        },
+        value = { valueModifier ->
+            Text(
+                text = value,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = valueModifier,
+            )
+        },
+    )
 }
 
 @Composable

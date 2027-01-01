@@ -36,6 +36,17 @@ internal fun ViewerHost.setDoubleTapLandActionImpl(action: DoubleTapLandAction) 
     doubleTapLandAction.value = action
 }
 
+internal fun ViewerHost.setAlwaysFlyAfterTeleportImpl(enabled: Boolean) {
+    prefs.alwaysFlyAfterTeleport = enabled
+    alwaysFlyAfterTeleport.value = enabled
+    session.setAlwaysFlyAfterTeleport(enabled)
+}
+
+internal fun ViewerHost.setWorldMapDoubleTapTeleportImpl(enabled: Boolean) {
+    prefs.worldMapDoubleTapTeleport = enabled
+    worldMapDoubleTapTeleport.value = enabled
+}
+
 internal fun ViewerHost.onMultiHudStateMutatedImpl(immediate: Boolean) {
     multiHudPersistence.onMutation(immediate)
     _hudTapMacros.value = multiHudState.hudTapMacros

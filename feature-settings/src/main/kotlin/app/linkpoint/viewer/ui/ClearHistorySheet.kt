@@ -36,6 +36,7 @@ import app.linkpoint.viewer.ClearHistoryResult
 import app.linkpoint.viewer.ClearHistoryScope
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.clearSelectedHistory
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.loadClearHistorySnapshot
 import app.linkpoint.viewer.theme.ColorContrast
@@ -132,6 +133,7 @@ fun ClearHistorySheet(
     clearHistory: suspend (ClearHistoryRequest) -> ClearHistoryResult = { request ->
         host.clearSelectedHistory(request)
     },
+    onClearedUiText: ((UiText) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val cs = MaterialTheme.colorScheme
@@ -220,8 +222,9 @@ fun ClearHistorySheet(
                     ),
                 )
                 if (result.failedCategories.isEmpty()) {
-                    val summary = formatClearHistorySummary(context, result)
-                    onCleared(summary)
+                    val summaryUiText = formatClearHistorySummaryUiText(result)
+                    onClearedUiText?.invoke(summaryUiText)
+                    onCleared(summaryUiText.asString(context))
                     onDismissRequest()
                 } else {
                     val refreshed = try {
@@ -581,17 +584,23 @@ private fun toggleCategory(
     checked: Boolean,
 ): Set<ClearHistoryCategory> = if (checked) current + category else current - category
 
+private fun categoryLabelUiText(
+    category: ClearHistoryCategory,
+): UiText = UiText.StringResource(
+    when (category) {
+        ClearHistoryCategory.TELEPORT_HISTORY -> FeatureSettingsR.string.settings_clear_history_cat_teleports
+        ClearHistoryCategory.SYSTEM_SEARCH_INDEX -> FeatureSettingsR.string.settings_clear_history_cat_search_index
+        ClearHistoryCategory.CHAT_IM_LOGS -> FeatureSettingsR.string.settings_clear_history_cat_chat_logs
+        ClearHistoryCategory.LINDEN_TRANSACTIONS -> FeatureSettingsR.string.settings_clear_history_cat_linden_tx
+        ClearHistoryCategory.WEB_MEDIA_COOKIES -> FeatureSettingsR.string.settings_clear_history_cat_web_cookies
+        ClearHistoryCategory.SAVED_PASSWORDS -> FeatureSettingsR.string.settings_clear_history_cat_saved_passwords
+    },
+)
+
 private fun categoryLabel(
     context: android.content.Context,
     category: ClearHistoryCategory,
-): String = when (category) {
-    ClearHistoryCategory.TELEPORT_HISTORY -> context.getString(FeatureSettingsR.string.settings_clear_history_cat_teleports)
-    ClearHistoryCategory.SYSTEM_SEARCH_INDEX -> context.getString(FeatureSettingsR.string.settings_clear_history_cat_search_index)
-    ClearHistoryCategory.CHAT_IM_LOGS -> context.getString(FeatureSettingsR.string.settings_clear_history_cat_chat_logs)
-    ClearHistoryCategory.LINDEN_TRANSACTIONS -> context.getString(FeatureSettingsR.string.settings_clear_history_cat_linden_tx)
-    ClearHistoryCategory.WEB_MEDIA_COOKIES -> context.getString(FeatureSettingsR.string.settings_clear_history_cat_web_cookies)
-    ClearHistoryCategory.SAVED_PASSWORDS -> context.getString(FeatureSettingsR.string.settings_clear_history_cat_saved_passwords)
-}
+): String = categoryLabelUiText(category).asString(context)
 
 private fun formatClearHistoryPartialError(
     context: android.content.Context,
@@ -601,22 +610,37 @@ private fun formatClearHistoryPartialError(
     return context.getString(FeatureSettingsR.string.settings_clear_history_error_partial, labels.joinToString(", "))
 }
 
-private fun formatClearHistorySummary(
-    context: android.content.Context,
+private fun joinClearHistoryCategoryUiTexts(items: List<UiText>): UiText = when (items.size) {
+    0 -> UiText.DynamicString("")
+
+    1 -> items.first()
+
+    else -> items.reduce { acc, item ->
+        UiText.StringResource(
+            ViewerResourceBridge.stringRes(ViewerHostStringKey.SOCIAL_RADAR_LIST_JOIN),
+            acc,
+            item,
+        )
+    }
+}
+
+fun formatClearHistorySummaryUiText(
     result: ClearHistoryResult,
-): String {
-    val labels = result.clearedCategories.map { category -> categoryLabel(context, category) }
+): UiText {
+    val labels = joinClearHistoryCategoryUiTexts(
+        result.clearedCategories.map { category -> categoryLabelUiText(category) },
+    )
     val scopeLabel = when (result.scope) {
-        ClearHistoryScope.ACTIVE_GRID -> context.getString(
+        ClearHistoryScope.ACTIVE_GRID -> UiText.StringResource(
             FeatureSettingsR.string.settings_clear_history_scope_active,
             result.activeGridLabel,
         )
 
-        ClearHistoryScope.ALL_GRIDS -> context.getString(FeatureSettingsR.string.settings_clear_history_scope_all)
+        ClearHistoryScope.ALL_GRIDS -> UiText.StringResource(FeatureSettingsR.string.settings_clear_history_scope_all)
     }
-    return context.getString(
+    return UiText.StringResource(
         FeatureSettingsR.string.settings_clear_history_summary_done,
-        labels.joinToString(", "),
+        labels,
         scopeLabel,
     )
 }

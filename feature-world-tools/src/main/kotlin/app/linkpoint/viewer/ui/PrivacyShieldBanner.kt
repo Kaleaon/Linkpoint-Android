@@ -37,8 +37,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
@@ -73,7 +73,9 @@ fun PrivacyShieldHeaderPill(
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .minimumInteractiveComponentSize()
             .clip(pillShape)
-            .audioClickable(
+            .themedAudioClickable(
+                shape = pillShape,
+                drawBorder = false,
                 role = Role.Button,
                 onClickLabel = clickActionLabel,
                 onClick = onClick,
@@ -93,7 +95,7 @@ fun PrivacyShieldHeaderPill(
             border = LocalLinkpointLook.current.borderStroke(color = cs.tertiary),
         ) {
             Row(
-                modifier = Modifier.padding(horizontal = if (compact) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.listSpacing, vertical = 5.dp),
+                modifier = Modifier.padding(horizontal = if (compact) LocalLinkpointDensity.current.textButtonHorizontalPadding else LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
             ) {
@@ -156,7 +158,7 @@ fun PrivacyShieldScreenshotBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, top = LocalLinkpointDensity.current.rowVerticalPadding, end = 6.dp, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
+                .padding(start = LocalLinkpointDensity.current.menuItemHorizontalPadding, top = LocalLinkpointDensity.current.rowVerticalPadding, end = LocalLinkpointDensity.current.compactSpacing, bottom = LocalLinkpointDensity.current.rowVerticalPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
@@ -189,7 +191,7 @@ fun PrivacyShieldScreenshotBanner(
             ThemedButton(
                 onClick = onEnablePrivacyShield,
                 variant = ThemedButtonVariant.TONAL,
-                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                 modifier = Modifier
                     .defaultMinSize(minHeight = 48.dp)
                     .testTag("privacy_shield_screenshot_banner_enable"),

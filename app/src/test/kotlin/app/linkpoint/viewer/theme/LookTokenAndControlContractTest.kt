@@ -31,11 +31,13 @@ import app.linkpoint.viewer.ui.NotificationAlertSeverity
 import app.linkpoint.viewer.ui.components.ChamferedCornerShape
 import app.linkpoint.viewer.ui.components.ChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.FRUTIGER_AERO_GLOSS_DEFAULT_CORNER_RADIUS
+import app.linkpoint.viewer.ui.components.FrostedControlSurfaceMode
 import app.linkpoint.viewer.ui.components.LiquidGlassShaderSources
 import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
 import app.linkpoint.viewer.ui.components.SurfaceCornerRadii
 import app.linkpoint.viewer.ui.components.ThemedControlStateTokens
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedIconButtonSurfaceKind
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.applyLiquidGlassOverlayTint
 import app.linkpoint.viewer.ui.components.artDecoDiamondBorderColor
@@ -50,6 +52,7 @@ import app.linkpoint.viewer.ui.components.resolveChromeSurfaceDecorationKind
 import app.linkpoint.viewer.ui.components.resolveEditorialControlBorderWidth
 import app.linkpoint.viewer.ui.components.resolveEditorialRadioBorderWidth
 import app.linkpoint.viewer.ui.components.resolveFrostedControlSurface
+import app.linkpoint.viewer.ui.components.resolveFrostedControlSurfaceMode
 import app.linkpoint.viewer.ui.components.resolveFrostedSurfaceTreatment
 import app.linkpoint.viewer.ui.components.resolveFrutigerAeroGlossColors
 import app.linkpoint.viewer.ui.components.resolveLinkpointSnackbarStyle
@@ -77,6 +80,7 @@ import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownContainerStyle
 import app.linkpoint.viewer.ui.components.resolveThemedDropdownSurfacePolicy
 import app.linkpoint.viewer.ui.components.resolveThemedIconButtonContainerStyle
+import app.linkpoint.viewer.ui.components.resolveThemedIconButtonSurfaceSpec
 import app.linkpoint.viewer.ui.components.resolveThemedLinearProgressStyle
 import app.linkpoint.viewer.ui.components.resolveThemedOutlinedButtonBorder
 import app.linkpoint.viewer.ui.components.resolveThemedOutlinedButtonBorderPolicy
@@ -231,7 +235,7 @@ class LookTokenAndControlContractTest {
     }
 
     @Test
-    fun canonicalTokensBundleConformsToSchemaV6Contract() {
+    fun canonicalTokensBundleConformsToSchemaV7Contract() {
         val root = loadCanonicalTokensRoot()
         val schemaVersion = root.getValue("schemaVersion").jsonPrimitive.content.toIntOrNull()
         assertEquals(
@@ -253,6 +257,42 @@ class LookTokenAndControlContractTest {
         assertEquals(4, topDesktopAdaptation.getValue("taskbar").jsonObject.size)
         assertEquals(3, topDesktopAdaptation.getValue("cameraHud").jsonObject.size)
         assertEquals(4, topDesktopAdaptation.getValue("sweep").jsonObject.size)
+        val densityTokens = root.getValue("densityTokens").jsonObject
+        assertEquals(
+            setOf("minTouchTarget", "compactGapClamp", "tiers", "layoutOverrides"),
+            densityTokens.keys,
+        )
+        val tactileBevel = root.getValue("tactileBevel").jsonObject
+        assertEquals(
+            setOf(
+                "disabledAlphaScale",
+                "highContrastAlphaScale",
+                "normalRimWidth",
+                "highContrastRimWidthFloor",
+                "raised",
+                "sunken",
+            ),
+            tactileBevel.keys,
+        )
+        val motionContracts = root.getValue("motionContracts").jsonObject
+        assertEquals(
+            1,
+            motionContracts.getValue("schemaVersion").jsonPrimitive.content.toIntOrNull(),
+        )
+        assertEquals(
+            "linkpoint-motion-contracts-v1",
+            motionContracts.getValue("id").jsonPrimitive.content,
+        )
+        assertTrue(
+            "motionContracts must define systemReserved, springBounds, profiles, and reducedMotionPolicy",
+            motionContracts.keys.containsAll(
+                setOf("systemReserved", "springBounds", "profiles", "reducedMotionPolicy"),
+            ),
+        )
+        assertTrue(
+            "motionContracts.profiles must be non-empty",
+            motionContracts.getValue("profiles").jsonObject.isNotEmpty(),
+        )
         val skinContractsRoot = loadSkinContractsRoot()
         assertEquals(
             "canonical-tokens.json and skin-contracts.v1.json must record matching sourceCommit SHAs",
@@ -1307,7 +1347,7 @@ class LookTokenAndControlContractTest {
         )
 
         val uiDirs = resolveUiDirs()
-        val allowedWrapperFile = "components${File.separator}ThemedSurfacesAndCards.kt"
+        val allowedWrapperFile = "components${File.separator}ThemedCardsAndClickableSurfaces.kt"
         var allowedWrapperHitCount = 0
         val violations = mutableListOf<String>()
         for (uiDir in uiDirs) {
@@ -1836,6 +1876,37 @@ class LookTokenAndControlContractTest {
         assertEquals(0.dp, resolveSegmentedBlockCornerRadius(resolvedPipBoy))
         assertEquals(10.dp, LookResolver.densityTokensFor(pipBoy).listSpacing)
         assertEquals(10.dp, resolvedPipBoy.listSpacing)
+    }
+
+    @Test
+    fun pressControlThumbShapeMatchesTwoDpMicroRadiusWhilePipBoyRemainsOneDp() {
+        val palette = Palettes.ALL.first()
+        val press = LayoutPacks.PRESS
+        val pipBoy = LayoutPacks.PIP_BOY
+
+        val resolvedPress = LookResolver.resolve(
+            press,
+            buildLinkpointColorScheme(palette, press),
+            buildLinkpointExtraColors(palette, press),
+        )
+        val resolvedPipBoy = LookResolver.resolve(
+            pipBoy,
+            buildLinkpointColorScheme(palette, pipBoy),
+            buildLinkpointExtraColors(palette, pipBoy),
+        )
+
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.controlThumbShapeFor(press))
+        assertEquals(RoundedCornerShape(2.dp), resolvedPress.controlThumbShape)
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.controlTrackShapeFor(press))
+        assertEquals(RoundedCornerShape(2.dp), resolvedPress.controlTrackShape)
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.checkboxShapeFor(press))
+        assertEquals(RoundedCornerShape(2.dp), resolvedPress.checkboxShape)
+        assertEquals(RoundedCornerShape(2.dp), LookResolver.radioShapeFor(press))
+        assertEquals(RoundedCornerShape(2.dp), resolvedPress.radioShape)
+        assertEquals(CircleShape, LookResolver.avatarClipShapeFor(press))
+
+        assertEquals(RoundedCornerShape(1.dp), LookResolver.controlThumbShapeFor(pipBoy))
+        assertEquals(RoundedCornerShape(1.dp), resolvedPipBoy.controlThumbShape)
     }
 
     @Test
@@ -3290,8 +3361,10 @@ class LookTokenAndControlContractTest {
                 assertEquals("$tag cardSurface must match FROSTED", frostedLook.cardSurface, softLook.cardSurface)
                 assertEquals("$tag tileSurface must match FROSTED", frostedLook.tileSurface, softLook.tileSurface)
                 assertEquals("$tag panelSurface must match FROSTED", frostedLook.panelSurface, softLook.panelSurface)
-                assertEquals("$tag cardElevation must be 6.dp", 6.dp, softLook.cardElevation)
-                assertEquals("$tag cardElevation must match FROSTED", frostedLook.cardElevation, softLook.cardElevation)
+                val expectedSoftElevation = if (pack.navChrome == NavChrome.ORBITAL_HUD) 8.dp else 4.dp
+                assertEquals("$tag cardElevation must be $expectedSoftElevation", expectedSoftElevation, softLook.cardElevation)
+                assertEquals("$tag FROSTED cardElevation must remain 6.dp", 6.dp, frostedLook.cardElevation)
+                assertEquals("$tag CardStyle.SOFT cardAccentBarWidth must be 3.dp", 3.dp, softLook.cardAccentBarWidth)
                 assertNotNull("$tag CardStyle.SOFT must enforce >= 1.dp cardBorder floor", softLook.cardBorder)
                 assertNotNull("$tag CardStyle.SOFT must enforce >= 1.dp panelBorder floor", softLook.panelBorder)
                 assertTrue(
@@ -3336,8 +3409,10 @@ class LookTokenAndControlContractTest {
                 assertTrue("$tag panelBorder.width must enforce >= 1.dp floor", panelBorder.width >= 1.dp)
                 assertEquals("$tag cardBorder.width must equal FROSTED", frostedCardBorder.width, cardBorder.width)
                 assertEquals("$tag panelBorder.width must equal FROSTED", frostedPanelBorder.width, panelBorder.width)
-                assertEquals("$tag cardElevation must be 6.dp", 6.dp, softLook.cardElevation)
-                assertEquals("$tag cardElevation must equal FROSTED", frostedLook.cardElevation, softLook.cardElevation)
+                val expectedSoftElevation = if (pack.navChrome == NavChrome.ORBITAL_HUD) 8.dp else 4.dp
+                assertEquals("$tag cardElevation must be $expectedSoftElevation", expectedSoftElevation, softLook.cardElevation)
+                assertEquals("$tag FROSTED cardElevation must remain 6.dp", 6.dp, frostedLook.cardElevation)
+                assertEquals("$tag cardAccentBarWidth must be 3.dp", 3.dp, softLook.cardAccentBarWidth)
             }
         }
     }
@@ -3813,9 +3888,19 @@ class LookTokenAndControlContractTest {
             )
             when {
                 pack.look.card == CardStyle.CAP -> {
+                    val scale = when (LookResolver.densityTokensFor(pack).densityProfile) {
+                        DensityProfile.COMPACT -> 0.90f
+                        DensityProfile.STANDARD -> 1.00f
+                        DensityProfile.COMFORTABLE -> 1.15f
+                    }
                     assertEquals(
-                        "${pack.key} CAP trailing side sheet shader must preserve asymmetric 24dp/10dp leading radii",
-                        SurfaceCornerRadii(topStart = 24.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 10.dp),
+                        "${pack.key} CAP trailing side sheet shader must preserve density-scaled asymmetric 24dp/10dp leading radii",
+                        SurfaceCornerRadii(
+                            topStart = 24.dp * scale,
+                            topEnd = 0.dp,
+                            bottomEnd = 0.dp,
+                            bottomStart = 10.dp * scale,
+                        ),
                         sideRadii,
                     )
                 }
@@ -4375,11 +4460,376 @@ class LookTokenAndControlContractTest {
             )
             assertEquals("${pack.key} active icon button must clip/fill with look.buttonShape", look.buttonShape, activeStyle.shape)
             assertEquals(scheme.secondaryContainer, activeStyle.containerColor)
-            assertEquals(scheme.onSecondaryContainer, activeStyle.contentColor)
+            val opaqueActiveBg = if (activeStyle.containerColor.alpha < 1f) {
+                ColorContrast.compositeOver(activeStyle.containerColor, look.cardContrastSurface)
+            } else {
+                activeStyle.containerColor.copy(alpha = 1f)
+            }
+            assertMinContrast(
+                "${pack.key} active icon button content vs active container",
+                activeStyle.contentColor,
+                opaqueActiveBg,
+                ColorContrast.WCAG_AA_TEXT,
+            )
             if (pack.look.card == CardStyle.TONAL) {
                 assertNull("${pack.key} active icon button must omit border under CardStyle.TONAL", activeStyle.borderColor)
             } else {
-                assertEquals(scheme.primary, activeStyle.borderColor)
+                val borderColor = activeStyle.borderColor
+                assertNotNull("${pack.key} active icon button must keep border under ${pack.look.card}", borderColor)
+                assertMinContrast(
+                    "${pack.key} active icon button border vs cardContrastSurface",
+                    borderColor!!,
+                    look.cardContrastSurface,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+                assertMinContrast(
+                    "${pack.key} active icon button border vs panelSurface",
+                    borderColor,
+                    look.panelSurface,
+                    ColorContrast.WCAG_AA_CHROME,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun activeThemedIconButtonCalibratesForegroundAndBorderAcrossAll21PacksAndHighContrast() {
+        val palette = Palettes.ALL.first()
+        val transparentColors = IconButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = Color(0xFFEEEEEE),
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = Color(0x61EEEEEE),
+        )
+        val customContentColor = Color(0xFF00E5FF)
+        val customColors = transparentColors.copy(contentColor = customContentColor)
+
+        for (highContrast in listOf(false, true)) {
+            val textFloor = ColorContrast.textFloor(highContrast)
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            for (pack in LayoutPacks.ALL) {
+                val tag = "${pack.key}(hc=$highContrast)"
+                val scheme = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, scheme, extra, highContrast = highContrast)
+                val stateTokens = ThemedControlStateTokens.resolve(look, scheme, highContrast = highContrast)
+
+                val activeStyle = resolveThemedIconButtonContainerStyle(
+                    look = look,
+                    enabled = true,
+                    activeContainer = true,
+                    baseColors = transparentColors,
+                    defaultColors = transparentColors,
+                    hasCustomColors = false,
+                    secondaryContainer = scheme.secondaryContainer,
+                    onSecondaryContainer = scheme.onSecondaryContainer,
+                    primary = scheme.primary,
+                    stateTokens = stateTokens,
+                )
+                assertEquals("$tag active shape must match look.buttonShape", look.buttonShape, activeStyle.shape)
+                assertEquals("$tag active container must use secondaryContainer", scheme.secondaryContainer, activeStyle.containerColor)
+
+                val opaqueActiveBg = if (activeStyle.containerColor.alpha < 1f) {
+                    ColorContrast.compositeOver(activeStyle.containerColor, look.cardContrastSurface)
+                } else {
+                    activeStyle.containerColor.copy(alpha = 1f)
+                }
+                assertMinContrast(
+                    "$tag active icon foreground vs active container",
+                    activeStyle.contentColor,
+                    opaqueActiveBg,
+                    textFloor,
+                )
+                if (look.surfaceTreatment == SurfaceTreatment.GLOSS) {
+                    val glossedBg = ColorContrast.aeroGlossCompositedSurface(opaqueActiveBg, look.specularHighlight)
+                    assertMinContrast(
+                        "$tag GLOSS active icon foreground vs peak glossed container",
+                        activeStyle.contentColor,
+                        glossedBg,
+                        textFloor,
+                    )
+                }
+
+                if (pack.look.card == CardStyle.TONAL && !highContrast) {
+                    assertNull("$tag tonal active icon button must omit border in standard contrast", activeStyle.borderColor)
+                } else {
+                    val border = activeStyle.borderColor
+                    assertNotNull("$tag active icon button must render calibrated border", border)
+                    assertMinContrast(
+                        "$tag active icon border vs cardContrastSurface",
+                        border!!,
+                        look.cardContrastSurface,
+                        chromeFloor,
+                    )
+                    assertMinContrast(
+                        "$tag active icon border vs panelSurface",
+                        border,
+                        look.panelSurface,
+                        chromeFloor,
+                    )
+                }
+
+                val customStyle = resolveThemedIconButtonContainerStyle(
+                    look = look,
+                    enabled = true,
+                    activeContainer = true,
+                    baseColors = customColors,
+                    defaultColors = transparentColors,
+                    hasCustomColors = true,
+                    secondaryContainer = scheme.secondaryContainer,
+                    onSecondaryContainer = scheme.onSecondaryContainer,
+                    primary = scheme.primary,
+                    stateTokens = stateTokens,
+                )
+                assertEquals("$tag caller-supplied custom contentColor must be preserved", customContentColor, customStyle.contentColor)
+
+                val inactiveStyle = resolveThemedIconButtonContainerStyle(
+                    look = look,
+                    enabled = true,
+                    activeContainer = false,
+                    baseColors = transparentColors,
+                    defaultColors = transparentColors,
+                    hasCustomColors = false,
+                    secondaryContainer = scheme.secondaryContainer,
+                    onSecondaryContainer = scheme.onSecondaryContainer,
+                    primary = scheme.primary,
+                    stateTokens = stateTokens,
+                )
+                assertEquals("$tag inactive container must stay transparent", Color.Transparent, inactiveStyle.containerColor)
+                assertNull("$tag inactive border must stay null", inactiveStyle.borderColor)
+            }
+        }
+    }
+
+    @Test
+    fun activeThemedIconButtonRoutesSpecialSurfacesAndCalibratesForegroundsAcrossAll21Packs() {
+        val palette = Palettes.ALL.first()
+        val transparentColors = IconButtonColors(
+            containerColor = Color.Transparent,
+            contentColor = Color(0xFFEEEEEE),
+            disabledContainerColor = Color.Transparent,
+            disabledContentColor = Color(0x61EEEEEE),
+        )
+        val frostedPackKeys = setOf("polished", "liquid_glass", "orbital", "psp_xmb")
+        val retroBevelPackKeys = setOf("win95", "winamp")
+
+        for (highContrast in listOf(false, true)) {
+            val textFloor = ColorContrast.textFloor(highContrast)
+            val chromeFloor = ColorContrast.chromeFloor(highContrast)
+            for (pack in LayoutPacks.ALL) {
+                val tag = "${pack.key}(hc=$highContrast)"
+                val scheme = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, scheme, extra, highContrast = highContrast)
+                val stateTokens = ThemedControlStateTokens.resolve(look, scheme, highContrast = highContrast)
+                val containerStyle = resolveThemedIconButtonContainerStyle(
+                    look = look,
+                    enabled = true,
+                    activeContainer = true,
+                    baseColors = transparentColors,
+                    defaultColors = transparentColors,
+                    hasCustomColors = false,
+                    secondaryContainer = scheme.secondaryContainer,
+                    onSecondaryContainer = scheme.onSecondaryContainer,
+                    primary = scheme.primary,
+                    stateTokens = stateTokens,
+                )
+                val activeColors = IconButtonColors(
+                    containerColor = containerStyle.containerColor,
+                    contentColor = containerStyle.contentColor,
+                    disabledContainerColor = containerStyle.containerColor,
+                    disabledContentColor = stateTokens.filledTonalIconButtonDisabledContentColor,
+                )
+
+                when {
+                    pack.key in frostedPackKeys && !highContrast -> {
+                        val standalone = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = true,
+                            isPressed = false,
+                            glassEnabled = true,
+                            frostedMode = resolveFrostedControlSurfaceMode(look.surfaceTreatment, glassEnabled = true, inFrostedHost = false),
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                            frostedBorderColor = containerStyle.borderColor ?: Color.Unspecified,
+                        )
+                        assertEquals("$tag standalone frosted must route to FROSTED_STANDALONE_GLASS", ThemedIconButtonSurfaceKind.FROSTED_STANDALONE_GLASS, standalone.kind)
+                        val frosted = standalone.frostedButtonSurface
+                        assertNotNull("$tag standalone frosted spec must be present", frosted)
+                        for (bg in frosted!!.compositeEnvelope) {
+                            assertMinContrast("$tag standalone frosted fg vs envelope", standalone.effectiveColors.contentColor, bg, textFloor)
+                            assertMinContrast("$tag standalone frosted rim vs envelope", frosted.rimBorderColor, bg, chromeFloor)
+                        }
+
+                        val nested = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = true,
+                            isPressed = false,
+                            glassEnabled = true,
+                            frostedMode = resolveFrostedControlSurfaceMode(look.surfaceTreatment, glassEnabled = true, inFrostedHost = true),
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                            frostedBorderColor = containerStyle.borderColor ?: Color.Unspecified,
+                        )
+                        assertEquals("$tag nested frosted must route to FROSTED_NESTED_INSET", ThemedIconButtonSurfaceKind.FROSTED_NESTED_INSET, nested.kind)
+                        assertTrue("$tag nested inset fill must be specified", nested.nestedInsetFill != Color.Unspecified)
+                        val nestedEnvelope = resolveNestedFrostedInsetEnvelope(
+                            look = look,
+                            colorScheme = scheme,
+                            isLight = extra.isLight,
+                            insetColor = nested.nestedInsetFill,
+                        )
+                        for (bg in nestedEnvelope) {
+                            assertMinContrast("$tag nested frosted fg vs inset envelope", nested.effectiveColors.contentColor, bg, textFloor)
+                        }
+
+                        val opaqueFallback = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = true,
+                            isPressed = false,
+                            glassEnabled = false,
+                            frostedMode = resolveFrostedControlSurfaceMode(look.surfaceTreatment, glassEnabled = false, inFrostedHost = false),
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                            frostedBorderColor = containerStyle.borderColor ?: Color.Unspecified,
+                        )
+                        assertEquals("$tag glass-disabled frosted must route to FROSTED_OPAQUE_FALLBACK", ThemedIconButtonSurfaceKind.FROSTED_OPAQUE_FALLBACK, opaqueFallback.kind)
+                        assertEquals("$tag opaque fallback container must be fully opaque", 1f, opaqueFallback.effectiveColors.containerColor.alpha, 0.0001f)
+                    }
+
+                    pack.key == "frutiger_aero" && !highContrast -> {
+                        val gloss = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = true,
+                            isPressed = false,
+                            glassEnabled = true,
+                            frostedMode = FrostedControlSurfaceMode.NONE,
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                        )
+                        assertEquals("$tag FRUTIGER_AERO must route to GLOSS", ThemedIconButtonSurfaceKind.GLOSS, gloss.kind)
+                        assertEquals("$tag GLOSS M3 container must be transparent", Color.Transparent, gloss.effectiveColors.containerColor)
+                        assertMinContrast(
+                            "$tag GLOSS fg vs peak glossed surface",
+                            gloss.effectiveColors.contentColor,
+                            ColorContrast.aeroGlossCompositedSurface(gloss.baseContainer, extra.specularHighlight),
+                            textFloor,
+                        )
+                    }
+
+                    pack.key == "mac_aqua" && !highContrast -> {
+                        val aqua = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = true,
+                            isPressed = false,
+                            glassEnabled = true,
+                            frostedMode = FrostedControlSurfaceMode.NONE,
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                        )
+                        assertEquals("$tag MAC_AQUA must route to AQUA_PORCELAIN", ThemedIconButtonSurfaceKind.AQUA_PORCELAIN, aqua.kind)
+                        assertNotNull("$tag MAC_AQUA must resolve MacAquaButtonGelStyle", aqua.aquaGelStyle)
+                        assertEquals("$tag MAC_AQUA M3 container must be transparent", Color.Transparent, aqua.effectiveColors.containerColor)
+                    }
+
+                    pack.key in retroBevelPackKeys -> {
+                        val retro = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = true,
+                            isPressed = false,
+                            glassEnabled = true,
+                            frostedMode = FrostedControlSurfaceMode.NONE,
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                        )
+                        assertEquals("$tag retro pack must route to RETRO_BEVEL", ThemedIconButtonSurfaceKind.RETRO_BEVEL, retro.kind)
+                    }
+
+                    pack.key == "skeuomorph" -> {
+                        val skeuo = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = true,
+                            isPressed = false,
+                            glassEnabled = true,
+                            frostedMode = FrostedControlSurfaceMode.NONE,
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                        )
+                        assertEquals("$tag SKEUOMORPH must route to SKEUOMORPH_BEVEL", ThemedIconButtonSurfaceKind.SKEUOMORPH_BEVEL, skeuo.kind)
+                        assertTrue("$tag SKEUOMORPH must apply tactile bevel", skeuo.applySkeuomorphBevel)
+                    }
+
+                    else -> {
+                        val standard = resolveThemedIconButtonSurfaceSpec(
+                            look = look,
+                            colorScheme = scheme,
+                            colors = activeColors,
+                            shape = containerStyle.shape,
+                            cornerSmall = pack.cornerSmall,
+                            enabled = true,
+                            isPressed = false,
+                            glassEnabled = true,
+                            frostedMode = resolveFrostedControlSurfaceMode(look.surfaceTreatment, glassEnabled = true, inFrostedHost = false),
+                            specularHighlight = extra.specularHighlight,
+                            isLight = extra.isLight,
+                        )
+                        assertEquals("$tag non-special or high-contrast pack must route to STANDARD", ThemedIconButtonSurfaceKind.STANDARD, standard.kind)
+                        val opaqueActiveBg = if (standard.effectiveColors.containerColor.alpha < 1f) {
+                            ColorContrast.compositeOver(standard.effectiveColors.containerColor, look.cardContrastSurface)
+                        } else {
+                            standard.effectiveColors.containerColor.copy(alpha = 1f)
+                        }
+                        assertMinContrast(
+                            "$tag STANDARD active fg vs container",
+                            standard.effectiveColors.contentColor,
+                            opaqueActiveBg,
+                            textFloor,
+                        )
+                    }
+                }
+
+                val inactiveSpec = resolveThemedIconButtonSurfaceSpec(
+                    look = look,
+                    colorScheme = scheme,
+                    colors = transparentColors,
+                    shape = containerStyle.shape,
+                    cornerSmall = pack.cornerSmall,
+                    enabled = true,
+                    isPressed = false,
+                    glassEnabled = true,
+                    frostedMode = FrostedControlSurfaceMode.NONE,
+                    specularHighlight = extra.specularHighlight,
+                    isLight = extra.isLight,
+                )
+                assertEquals("$tag inactive transparent button must route to NONE", ThemedIconButtonSurfaceKind.NONE, inactiveSpec.kind)
             }
         }
     }
@@ -6116,11 +6566,21 @@ class LookTokenAndControlContractTest {
             )
             for (chrome in allFourStates) {
                 val stateTag = "${palette.key} active=${chrome.isActive} shaded=${chrome.isShaded}"
+                val expectedTitleBarBg = if (chrome.isActive) scheme.surfaceContainerHigh else scheme.surfaceContainer
                 assertTrue("$stateTag must enable isGeometricStepped", chrome.isGeometricStepped)
                 assertFalse("$stateTag must disable isGlassChrome", chrome.isGlassChrome)
                 assertEquals(DesktopHeaderStyle.GEOMETRIC_STEPPED, chrome.headerStyle)
+                assertEquals(DesktopCornerStyle.SHARP, chrome.cornerStyle)
+                assertEquals(0.dp, chrome.panelRadius)
+                assertEquals(0.dp, chrome.controlRadius)
+                assertEquals(0.dp, chrome.titleCapRadius)
                 assertEquals(RectangleShape, chrome.shape)
                 assertEquals(RectangleShape, chrome.actionButtonShape)
+                assertEquals(
+                    "$stateTag titleBarBackground must use dark ruled surface instead of solid primary",
+                    expectedTitleBarBg,
+                    chrome.titleBarBackground,
+                )
                 assertMinContrast(
                     "$stateTag titleBarForeground on titleBarBackground",
                     chrome.titleBarForeground,
@@ -6148,7 +6608,85 @@ class LookTokenAndControlContractTest {
         )
         assertTrue("Direct resolveFloaterChrome on RULE_RAIL must keep isGeometricStepped", directGlassOverride.isGeometricStepped)
         assertFalse("Direct resolveFloaterChrome on RULE_RAIL must suppress isGlassChrome", directGlassOverride.isGlassChrome)
+        assertEquals(DesktopCornerStyle.SHARP, directGlassOverride.cornerStyle)
+        assertEquals(0.dp, directGlassOverride.panelRadius)
+        assertEquals(0.dp, directGlassOverride.controlRadius)
+        assertEquals(0.dp, directGlassOverride.titleCapRadius)
         assertEquals(RectangleShape, directGlassOverride.shape)
+        assertEquals(aeroScheme.surfaceContainerHigh, directGlassOverride.titleBarBackground)
+
+        // CanonicalLayoutPacks.RULE_RAIL with non-zero radii and PILL/SHARP/QUIET/ROUNDED corner styles
+        // must still resolve sharp 0.dp RectangleShape and dark ruled titlebars.
+        val decoPalette = Palettes.byKey("deco")
+        val canonicalRuleRail = CanonicalLayoutPacks.RULE_RAIL
+        val canonicalScheme = buildLinkpointColorScheme(decoPalette, canonicalRuleRail)
+        for (cornerStyle in listOf(
+            DesktopCornerStyle.PILL,
+            DesktopCornerStyle.SHARP,
+            DesktopCornerStyle.QUIET,
+            DesktopCornerStyle.ROUNDED,
+        )) {
+            val nonZeroRadiusAdaptation = DesktopAdaptation.DEFAULT.copy(
+                windowChrome = DesktopAdaptation.DEFAULT.windowChrome.copy(
+                    headerStyle = DesktopHeaderStyle.STANDARD,
+                    cornerStyle = cornerStyle,
+                    panelRadius = 18.dp,
+                    controlRadius = 12.dp,
+                ),
+                sweep = DesktopAdaptation.DEFAULT.sweep.copy(
+                    titleCapRadius = 14.dp,
+                ),
+            )
+            for (isActive in listOf(true, false)) {
+                for (isShaded in listOf(true, false)) {
+                    val tag = "CanonicalLayoutPacks.RULE_RAIL cornerStyle=$cornerStyle active=$isActive shaded=$isShaded"
+                    val chrome = LookResolver.resolveFloaterChrome(
+                        layout = canonicalRuleRail,
+                        colorScheme = canonicalScheme,
+                        isActive = isActive,
+                        isShaded = isShaded,
+                        desktopAdaptation = nonZeroRadiusAdaptation,
+                    )
+                    val expectedBg = if (isActive) canonicalScheme.surfaceContainerHigh else canonicalScheme.surfaceContainer
+                    assertTrue("$tag must enable isGeometricStepped", chrome.isGeometricStepped)
+                    assertEquals("$tag headerStyle", DesktopHeaderStyle.GEOMETRIC_STEPPED, chrome.headerStyle)
+                    assertEquals("$tag cornerStyle", DesktopCornerStyle.SHARP, chrome.cornerStyle)
+                    assertEquals("$tag panelRadius", 0.dp, chrome.panelRadius)
+                    assertEquals("$tag controlRadius", 0.dp, chrome.controlRadius)
+                    assertEquals("$tag titleCapRadius", 0.dp, chrome.titleCapRadius)
+                    assertEquals("$tag shape", RectangleShape, chrome.shape)
+                    assertEquals("$tag actionButtonShape", RectangleShape, chrome.actionButtonShape)
+                    assertEquals("$tag titleBarBackground", expectedBg, chrome.titleBarBackground)
+                    assertMinContrast(
+                        "$tag titleBarForeground on titleBarBackground",
+                        chrome.titleBarForeground,
+                        chrome.titleBarBackground,
+                        ColorContrast.WCAG_AA_TEXT,
+                    )
+                }
+            }
+        }
+
+        // Higher-priority layout guards must still take precedence over isArtDecoRuleLayout.
+        val ruleLook = canonicalRuleRail.look
+        for ((name, guardedLayout, expectedHeader) in listOf(
+            Triple("PRESS", LayoutPacks.PRESS, DesktopHeaderStyle.EDITORIAL),
+            Triple("SWISS", LayoutPacks.SWISS.copy(look = ruleLook), DesktopHeaderStyle.RULE),
+            Triple("BRUTALIST", LayoutPacks.BRUTALIST.copy(look = ruleLook), DesktopHeaderStyle.FLAT),
+            Triple("CYBERPUNK", LayoutPacks.CYBERPUNK.copy(look = ruleLook), DesktopHeaderStyle.STANDARD),
+            Triple("STARGATE", LayoutPacks.STARGATE.copy(look = ruleLook), DesktopHeaderStyle.STARGATE_TACTICAL),
+        )) {
+            val guardedScheme = buildLinkpointColorScheme(decoPalette, guardedLayout)
+            val guardedChrome = LookResolver.resolveFloaterChrome(
+                layout = guardedLayout,
+                colorScheme = guardedScheme,
+                isActive = true,
+                isShaded = false,
+                desktopAdaptation = canonicalDecoAdaptation,
+            )
+            assertFalse("$name must take precedence over isGeometricStepped", guardedChrome.isGeometricStepped)
+            assertEquals("$name must keep its guarded headerStyle", expectedHeader, guardedChrome.headerStyle)
+        }
     }
 
     @Test
@@ -7052,6 +7590,13 @@ class LookTokenAndControlContractTest {
                         flatOverlayChrome = look.flatOverlayChrome,
                     )
                     assertEquals("RULE_RAIL inline CardStyle.RULE card elevation must stay 0.dp", 0.dp, look.cardElevation)
+                    assertTrue("RULE_RAIL chromeShadowElevation must be > 0.dp", look.chromeShadowElevation > 0.dp)
+                    assertTrue("RULE_RAIL overlayShadowElevation must be > 0.dp", look.overlayShadowElevation > 0.dp)
+                    assertEquals(
+                        "RULE_RAIL dropdown shadow must match overlayShadowElevation",
+                        look.overlayShadowElevation,
+                        dropdown.shadowElevation,
+                    )
                     assertEquals("RULE_RAIL active floater must keep RectangleShape", RectangleShape, activeFloater.shape)
                     assertEquals("RULE_RAIL inactive floater must keep RectangleShape", RectangleShape, inactiveFloater.shape)
                     assertEquals("RULE_RAIL active floater shadow must match ART_DECO_DESKTOP_ADAPTATION", expectedWindowShadow, activeFloater.shadow)
@@ -7065,6 +7610,18 @@ class LookTokenAndControlContractTest {
                     assertTrue("RULE_RAIL modal chromeElevationFor shadow must be > 0.dp", modalElevation.shadow > 0.dp)
                 }
             }
+        }
+    }
+
+    @Test
+    fun ruleRailSeparatesChromeAndOverlayShadowsFromFlatCardsAcrossAllPalettes() {
+        for (palette in Palettes.ALL) {
+            val cs = buildLinkpointColorScheme(palette, LayoutPacks.RULE_RAIL)
+            val extra = buildLinkpointExtraColors(palette, LayoutPacks.RULE_RAIL, cs)
+            val look = LookResolver.resolve(LayoutPacks.RULE_RAIL, cs, extra)
+            assertEquals("${palette.key} RULE_RAIL cardElevation must stay 0.dp", 0.dp, look.cardElevation)
+            assertTrue("${palette.key} RULE_RAIL chromeShadowElevation must be > 0.dp", look.chromeShadowElevation > 0.dp)
+            assertTrue("${palette.key} RULE_RAIL overlayShadowElevation must be > 0.dp", look.overlayShadowElevation > 0.dp)
         }
     }
 
@@ -8526,10 +9083,10 @@ class LookTokenAndControlContractTest {
         val da = pack.desktopAdaptation
         assertEquals(DesktopHeaderStyle.GLASS, da.windowChrome.headerStyle)
         assertEquals(DesktopCornerStyle.ROUNDED, da.windowChrome.cornerStyle)
-        assertEquals(22.dp, da.windowChrome.panelRadius)
-        assertEquals(999.dp, da.windowChrome.controlRadius)
-        assertEquals(999.dp, da.taskbar.buttonRadius)
-        assertEquals(999.dp, da.taskbar.quickChatBorderRadius)
+        assertEquals(18.dp, da.windowChrome.panelRadius)
+        assertEquals(14.dp, da.windowChrome.controlRadius)
+        assertEquals(14.dp, da.taskbar.buttonRadius)
+        assertEquals(14.dp, da.taskbar.quickChatBorderRadius)
         assertEquals(pack, LayoutPacks.byKey(pack.key))
         assertTrue(pack in LayoutPacks.ALL)
 
@@ -8543,7 +9100,14 @@ class LookTokenAndControlContractTest {
                 paletteEffects = palette.effects,
                 paletteDesktopAdaptation = palette.desktopAdaptation,
             )
-            assertEquals(da, resolvedLook.desktopAdaptation)
+            assertEquals(da.windowChrome, resolvedLook.desktopAdaptation.windowChrome)
+            assertEquals(da.menuBar, resolvedLook.desktopAdaptation.menuBar)
+            assertEquals(da.taskbar, resolvedLook.desktopAdaptation.taskbar)
+            assertEquals(da.sweep, resolvedLook.desktopAdaptation.sweep)
+            assertEquals(da.cameraHud.panelRadius, resolvedLook.desktopAdaptation.cameraHud.panelRadius)
+            assertEquals(da.cameraHud.buttonRadius, resolvedLook.desktopAdaptation.cameraHud.buttonRadius)
+            assertTrue(resolvedLook.desktopAdaptation.cameraHud.shadow.enabled)
+            assertTrue(resolvedLook.desktopAdaptation.cameraHud.shadow.blurRadius > 0.dp)
 
             for (isActive in listOf(true, false)) {
                 for (isShaded in listOf(true, false)) {
@@ -10534,17 +11098,19 @@ class LookTokenAndControlContractTest {
                 packageName = "app.linkpoint.viewer.ui.components",
                 symbolName = "resolveThemedTabColors",
             ),
-            "calibrateFrostedControlLook" to extractFunctionBody(
-                File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSurfacesAndCards.kt").readText(),
-                "fun calibrateFrostedControlLook(",
+            "calibrateFrostedControlLook" to KotlinPackageSourceLookup.readDeclarationBlock(
+                moduleDir = "viewer-ui-components",
+                packageName = "app.linkpoint.viewer.ui.components",
+                symbolName = "calibrateFrostedControlLook",
             ),
             "ThemedTab" to extractFunctionBody(
                 File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedSelectionControls.kt").readText(),
                 "fun ThemedTab(",
             ),
-            "resolveDesktopTaskbarControlContentColor" to extractFunctionBody(
-                File(repoRoot, "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/DesktopChromeControls.kt").readText(),
-                "fun resolveDesktopTaskbarControlContentColor(",
+            "resolveDesktopTaskbarControlContentColor" to KotlinPackageSourceLookup.readDeclarationBlock(
+                moduleDir = "viewer-ui-components",
+                packageName = "app.linkpoint.viewer.ui.components",
+                symbolName = "resolveDesktopTaskbarControlContentColor",
             ),
         )
 

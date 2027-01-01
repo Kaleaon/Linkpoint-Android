@@ -67,13 +67,15 @@ private fun NotificationCardTitleRow(
     isCautionCard: Boolean,
 ) {
     val cs = MaterialTheme.colorScheme
+    val displayTitle = localizedNotificationTitle(item)
+    val displayResolutionSummary = localizedNotificationResolutionSummary(item)
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = item.title,
+            text = displayTitle,
             style = MaterialTheme.typography.titleSmall,
             fontWeight = FontWeight.SemiBold,
             color = if (isCautionCard && item.isActive) cs.onErrorContainer else cs.onSurface,
@@ -85,6 +87,7 @@ private fun NotificationCardTitleRow(
                 containerColor = cs.primaryContainer,
                 contentColor = cs.onPrimaryContainer,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 modifier = Modifier.testTag("notification_new_badge_${item.id}"),
             ) {
                 Text(
@@ -95,12 +98,13 @@ private fun NotificationCardTitleRow(
                 )
             }
         }
-        item.resolutionSummary?.let { summary ->
+        displayResolutionSummary?.let { summary ->
             ThemedSurface(
                 role = ThemedSurfaceRole.BADGE,
                 containerColor = cs.surfaceContainerLowest,
                 contentColor = cs.onSurfaceVariant,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
             ) {
                 Text(
                     text = summary,
@@ -566,6 +570,11 @@ fun resolveOfferAcceptActionSpec(offer: PendingOffer): OfferAcceptActionSpec = w
         icon = LinkpointIcons.Avatar.AddFriend,
     )
 
+    is PendingOffer.CallingCard -> OfferAcceptActionSpec(
+        labelRes = ViewerResourceBridge.stringResByName("system_dialog_offer_accept", "Accept"),
+        icon = LinkpointIcons.Avatar.ContactCard,
+    )
+
     is PendingOffer.GroupInvitation -> OfferAcceptActionSpec(
         labelRes = ViewerResourceBridge.stringResByName("shell_notification_center_join_group", "Join Group"),
         icon = LinkpointIcons.Avatar.NearbyGroup,
@@ -583,6 +592,9 @@ fun offerNotificationIcon(
 ): ImageVector = when {
     liveOffer is PendingOffer.Friend || (liveOffer == null && offerSubtype == NotificationOfferSubtype.FRIEND) ->
         LinkpointIcons.Avatar.AddFriend
+
+    liveOffer is PendingOffer.CallingCard || (liveOffer == null && offerSubtype == NotificationOfferSubtype.CALLING_CARD) ->
+        LinkpointIcons.Avatar.ContactCard
 
     liveOffer is PendingOffer.InventoryOffer || (liveOffer == null && offerSubtype == NotificationOfferSubtype.INVENTORY) ->
         LinkpointIcons.Inventory.Object

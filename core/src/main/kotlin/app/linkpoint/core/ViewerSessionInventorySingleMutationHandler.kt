@@ -10,6 +10,7 @@ import app.linkpoint.core.inventory.LinkReplacementBatch
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
 import app.linkpoint.core.scene.AvatarTextureSlots
+import app.linkpoint.core.util.LocaleCollation
 import kotlinx.coroutines.*
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.*
@@ -390,10 +391,11 @@ internal suspend fun ViewerSession.renameInventoryItemAsyncImpl(itemId: UUID, ne
         newName = clean,
     )
     updateInventoryState { st, _ ->
+        val nameComparator = LocaleCollation.stringComparator()
         val updatedItems = st.items.mapValues { (_, list) ->
             if (list.any { it.id == itemId }) {
                 list.map { if (it.id == itemId) it.copy(name = clean) else it }
-                    .sortedBy { it.name.lowercase() }
+                    .sortedWith(compareBy(nameComparator) { it.name })
             } else {
                 list
             }
@@ -498,10 +500,11 @@ internal suspend fun ViewerSession.updateInventoryItemPropertiesAsyncImpl(
         updatedItem.copy(thumbnailId = currentItem.thumbnailId)
     }
     updateInventoryState { st, _ ->
+        val nameComparator = LocaleCollation.stringComparator()
         val updatedItems = st.items.mapValues { (_, list) ->
             if (list.any { it.id == itemId }) {
                 list.map { if (it.id == itemId) committedItem else it }
-                    .sortedBy { it.name.lowercase() }
+                    .sortedWith(compareBy(nameComparator) { it.name })
             } else {
                 list
             }
@@ -522,19 +525,71 @@ internal fun ViewerSession.requireRlvaCanShare(recipientId: UUID? = null) {
     }
 }
 
+/**
+ * Thrown when an active RLVa view restriction (`@viewnote=n`, `@viewscript=n`, or `@viewtexture=n`)
+ * blocks reading or exporting an asset.
+ *
+ * Subclasses [IllegalStateException] so existing callers catching [IllegalStateException] remain
+ * compatible while batch exporters can distinguish RLVa denials from transient transfer failures.
+ */
+class RlvaViewRestrictedException(
+    val reason: SessionNoticeReason,
+    message: String,
+) : IllegalStateException(message)
+
+internal suspend fun <T> ViewerSession.withRlvaNoticeDeduplication(block: suspend () -> T): T {
+    synchronized(socialState.rlvaNoticeDedupeLock) {
+        if (socialState.rlvaNoticeDedupeDepth == 0) {
+            socialState.rlvaNoticeDedupeEmitted.clear()
+        }
+        socialState.rlvaNoticeDedupeDepth++
+    }
+    return try {
+        block()
+    } finally {
+        synchronized(socialState.rlvaNoticeDedupeLock) {
+            socialState.rlvaNoticeDedupeDepth = (socialState.rlvaNoticeDedupeDepth - 1).coerceAtLeast(0)
+            if (socialState.rlvaNoticeDedupeDepth == 0) {
+                socialState.rlvaNoticeDedupeEmitted.clear()
+            }
+        }
+    }
+}
+
+private fun ViewerSession.emitRlvaViewRestrictedNotice(reason: SessionNoticeReason, message: String) {
+    val shouldEmit = synchronized(socialState.rlvaNoticeDedupeLock) {
+        if (socialState.rlvaNoticeDedupeDepth > 0) {
+            socialState.rlvaNoticeDedupeEmitted.add(reason)
+        } else {
+            true
+        }
+    }
+    if (shouldEmit) {
+        val _ = _notices.tryEmit(ViewerNotice.Error(message, typedReason = reason))
+    }
+}
+
 internal fun ViewerSession.requireRlvaCanViewNote() {
     if (!rlva.canViewNote()) {
         val msg = "Viewing or editing notecards is blocked by RLVa restrictions."
-        _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaViewNoteRestricted))
-        throw IllegalStateException(msg)
+        emitRlvaViewRestrictedNotice(SessionNoticeReason.RlvaViewNoteRestricted, msg)
+        throw RlvaViewRestrictedException(SessionNoticeReason.RlvaViewNoteRestricted, msg)
     }
 }
 
 internal fun ViewerSession.requireRlvaCanViewScript() {
     if (!rlva.canViewScript()) {
         val msg = "Viewing or editing scripts is blocked by RLVa restrictions."
-        _notices.tryEmit(ViewerNotice.Error(msg, typedReason = SessionNoticeReason.RlvaViewScriptRestricted))
-        throw IllegalStateException(msg)
+        emitRlvaViewRestrictedNotice(SessionNoticeReason.RlvaViewScriptRestricted, msg)
+        throw RlvaViewRestrictedException(SessionNoticeReason.RlvaViewScriptRestricted, msg)
+    }
+}
+
+internal fun ViewerSession.requireRlvaCanViewTexture() {
+    if (!rlva.canViewTexture()) {
+        val msg = "Viewing or exporting textures is blocked by RLVa restrictions."
+        emitRlvaViewRestrictedNotice(SessionNoticeReason.RlvaViewTextureRestricted, msg)
+        throw RlvaViewRestrictedException(SessionNoticeReason.RlvaViewTextureRestricted, msg)
     }
 }
 
@@ -795,7 +850,8 @@ internal suspend fun ViewerSession.moveInventoryItemInternal(
         val item = moved
         if (item != null) {
             index[itemId] = newFolderId
-            val dest = (stripped[newFolderId].orEmpty() + item).sortedBy { it.name.lowercase() }
+            val dest = (stripped[newFolderId].orEmpty() + item)
+                .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
             val emptiedCustomFolderId = sourceFolderId?.takeIf { srcId ->
                 srcId != newFolderId &&
                     stripped[srcId].isNullOrEmpty() &&
@@ -910,7 +966,7 @@ internal suspend fun ViewerSession.copyInventoryItemAsyncImpl(itemId: UUID, targ
             val currentDest = st.items[targetFolderId].orEmpty()
             val resolvedItem = currentDest.firstOrNull { it.id == copiedId } ?: copiedItem
             val dest = (currentDest.filterNot { it.id == copiedId } + resolvedItem)
-                .sortedBy { it.name.lowercase() }
+                .sortedWith(compareBy(LocaleCollation.stringComparator()) { it.name })
             index[copiedId] = targetFolderId
             st.copy(items = st.items + (targetFolderId to dest))
         }
@@ -1178,7 +1234,7 @@ internal suspend fun ViewerSession.copyInventoryItemsBatchAsyncImpl(
                 }
             }
             merged += resolvedAdditions
-            merged.sortBy { it.name.lowercase() }
+            merged.sortWith(compareBy(LocaleCollation.stringComparator()) { it.name })
             val existingFolder = st.folders[targetFolderId]
             if (existingFolder != null) {
                 st.copy(

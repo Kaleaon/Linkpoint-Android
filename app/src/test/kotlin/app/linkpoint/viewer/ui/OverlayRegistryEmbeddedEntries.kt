@@ -6,7 +6,12 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalContext
 import app.linkpoint.core.audio.MediaFilterSnapshot
+import app.linkpoint.core.commerce.CurrencyQuote
+import app.linkpoint.core.commerce.CurrencyQuoteResult
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.AvatarGroupEntry
 import app.linkpoint.core.model.EventDirectoryInfo
@@ -14,21 +19,33 @@ import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.GroupMember
 import app.linkpoint.core.model.GroupRoleData
+import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.model.NotificationCategory
 import app.linkpoint.core.model.NotificationKind
+import app.linkpoint.core.model.NotificationPayload
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.PendingOffer
+import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.BuildGridSettings
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.PendingObjectImInfo
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.chat.PendingModelDownloadPrompt
+import app.linkpoint.viewer.data.MerchantReplyTemplate
+import app.linkpoint.viewer.data.ResidentStoreGroup
+import app.linkpoint.viewer.data.ResidentStoreGroupSummary
+import app.linkpoint.viewer.data.ResidentVaultPreview
+import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.TenantLeaseRecord
 import app.linkpoint.viewer.input.GamepadButtonSpec
 import app.linkpoint.viewer.input.GamepadZone
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.theme.EditableThemeToken
+import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.BuyLindenSheet
+import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.qr.QrPhotoPickerFallbackDialog
 import kotlinx.coroutines.Dispatchers
@@ -69,6 +86,57 @@ internal object OverlayRegistryEmbeddedEntries {
         title = "Builder",
         isOwner = false,
     )
+
+    private fun newFixtureInventoryUiState(configure: InventoryUiState.() -> Unit): InventoryUiState = InventoryUiState(
+        initialLayoutMode = InventoryLayoutMode.LIST,
+        onPersistLayoutMode = {},
+        initialRecentsStripCollapsed = false,
+        onPersistRecentsStripCollapsed = {},
+        getLastFailedRefreshFolderId = { null },
+        setLastFailedRefreshFolderId = {},
+        getNotecardEditorMode = { null },
+        setNotecardEditorMode = {},
+        getLinkManagerRequest = { null },
+        setLinkManagerRequest = {},
+    ).apply(configure)
+
+    @androidx.compose.runtime.Composable
+    private fun RenderInventoryInlineDialogFixture(
+        host: app.linkpoint.viewer.ViewerHost,
+        configure: InventoryUiState.() -> Unit,
+    ) {
+        val ctx = LocalContext.current
+        val scope = rememberCoroutineScope()
+        val snack = remember { SnackbarHostState() }
+        val inv = host.session.inventory.value
+        val uiState = remember(host) { newFixtureInventoryUiState(configure) }
+        val filterState = remember { InventoryFilterState() }
+        InventoryScreenModalsHost(
+            host = host,
+            ctx = ctx,
+            uiState = uiState,
+            inv = inv,
+            isOutfitSwapBusy = false,
+            crawlProgress = InventoryCrawlProgress(),
+            uiScope = scope,
+            snack = snack,
+            filterState = filterState,
+            hasPersistedLastLogoff = false,
+            trashId = OverlayFixtureFactory.UNPACK_TRASH_FOLDER_ID,
+            lostAndFoundId = OverlayFixtureFactory.UNPACK_RECEIVED_FOLDER_ID,
+            selectedTargets = emptyList(),
+            bulkCaps = InventoryBulkCapabilities(),
+            clearActiveSelection = {},
+            clearSearchAndFilters = {},
+            applyFindOriginalResolution = {},
+            runMutation = { _, _ -> },
+            onPasteClipboard = {},
+            onPasteClipboardAsLink = {},
+            runBulkOperation = { _, _, _, _, _ -> },
+            folders = inv.folders.values.toList(),
+            items = inv.items.values.flatten(),
+        )
+    }
 
     @OptIn(ExperimentalMaterial3Api::class)
     val ENTRIES: List<ConcreteOverlayEntry> = listOf(
@@ -1326,17 +1394,23 @@ internal object OverlayRegistryEmbeddedEntries {
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "world_action_inline_delete_confirm_drawer",
             content = { host ->
-                WorldActionInlineDeleteConfirmDrawer(
-                    session = host.session,
-                    worldActionRoot = OverlayFixtureFactory.sampleSimObject(),
-                    displayName = "Ahern Plaza Lantern",
-                    rlvaAllowsEdit = true,
-                    disconnectedMsg = "Connect to delete objects.",
-                    onStatus = {},
-                    onCancel = {},
-                    onRequestPermanentDelete = {},
-                    onDismissSheet = {},
-                )
+                HingeSafeModalFrame(
+                    paneContentAlignment = Alignment.TopCenter,
+                    fillWindowWhenUnconstrained = false,
+                    paneTestTag = "hinge_safe_world_action_delete_confirm_pane",
+                ) {
+                    WorldActionInlineDeleteConfirmDrawer(
+                        session = host.session,
+                        worldActionRoot = OverlayFixtureFactory.sampleSimObject(),
+                        displayName = "Ahern Plaza Lantern",
+                        rlvaAllowsEdit = true,
+                        disconnectedMsg = "Connect to delete objects.",
+                        onStatus = {},
+                        onCancel = {},
+                        onRequestPermanentDelete = {},
+                        onDismissSheet = {},
+                    )
+                }
             },
         ),
         ConcreteOverlayEntry(
@@ -1436,17 +1510,28 @@ internal object OverlayRegistryEmbeddedEntries {
             },
         ),
         ConcreteOverlayEntry(
-            surfaceId = "lindex_buy_package_dialog",
-            displayName = "LindeX Buy Package Dialog",
-            relativeFilePath = "TransactionsComponents.kt",
-            composableSymbol = "LindeXBuyPackageDialog",
+            surfaceId = "buy_linden_sheet",
+            displayName = "Buy Linden Dollars Sheet",
+            relativeFilePath = "components/BuyLindenSheet.kt",
             archetype = OverlayArchetype.COMMERCE_CONFIRMATION_MODAL,
-            rootTag = "lindex_buy_package_dialog",
+            rootTag = "buy_linden_sheet",
             rendersAsDialog = true,
             content = { _ ->
-                LindeXBuyPackageDialog(
-                    onSelectPackage = {},
-                    onSelectCustomAmount = {},
+                BuyLindenSheet(
+                    activeGrid = Grid.AGNI,
+                    currentBalance = 1250,
+                    shortfallAmountLinden = 1250,
+                    purchaseContextLabel = "Sky Penthouse Parcel",
+                    quoteFetcher = { _, amount, _ ->
+                        CurrencyQuoteResult.Success(
+                            CurrencyQuote(
+                                estimatedCostCents = 532,
+                                currencyBuy = amount,
+                            ),
+                        )
+                    },
+                    quoteDebounceMs = 0L,
+                    onPurchaseSuccess = {},
                     onDismiss = {},
                 )
             },
@@ -1513,6 +1598,459 @@ internal object OverlayRegistryEmbeddedEntries {
                         onDismiss = {},
                     )
                 }
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "region_restart_evacuation_sheet",
+            displayName = "Region Restart Evacuation Sheet",
+            relativeFilePath = "SystemDialogRestartAndAlertSheets.kt",
+            composableSymbol = "RegionRestartEvacuationSheet",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "region_restart_sheet",
+            rendersAsDialog = true,
+            shellPolicy = OverlayShellPolicy.WRAPPED_CONTENT_IN_PRODUCTION_SHELL,
+            content = { _ ->
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                ThemedBottomSheet(
+                    onDismissRequest = {},
+                    paneTitleText = "Region Restart Evacuation",
+                    sheetState = sheetState,
+                ) {
+                    RegionRestartEvacuationSheet(
+                        record = NotificationRecord(
+                            id = "fixture_region_restart_evac",
+                            category = NotificationCategory.ALERTS,
+                            kind = NotificationKind.SIMULATOR_ALERT,
+                            title = "Region Restart",
+                            subtitle = "Ahern",
+                            body = "Ahern will restart in 5 minutes for scheduled rolling maintenance.",
+                            timestampMs = OverlayFixtureFactory.BASE_EPOCH_MS,
+                            modal = true,
+                            payload = NotificationPayload.RegionRestart(
+                                regionName = "Ahern",
+                                countdownText = "5 minutes",
+                                senderName = "Second Life",
+                                serverMessage = "Ahern will restart in 5 minutes for scheduled rolling maintenance.",
+                            ),
+                        ),
+                        restartState = RegionRestartState(
+                            regionName = "Ahern",
+                            restartAtMs = OverlayFixtureFactory.BASE_EPOCH_MS + 300_000L,
+                            rawMessage = "Ahern will restart in 5 minutes for scheduled rolling maintenance.",
+                            notificationId = "fixture_region_restart_evac",
+                            updatedAtMs = OverlayFixtureFactory.BASE_EPOCH_MS,
+                        ),
+                        landmarks = listOf(
+                            RegionRestartLandmarkOption(
+                                itemId = OverlayFixtureFactory.LANDMARK_ITEM_ID,
+                                assetId = OverlayFixtureFactory.LANDMARK_ITEM_ID,
+                                name = "Ahern Welcome Hub",
+                                isFavorite = true,
+                            ),
+                        ),
+                        onTeleportToLandmark = {},
+                        onTeleportHome = {},
+                        onStay = {},
+                        onDismiss = {},
+                        nowMsProvider = { OverlayFixtureFactory.BASE_EPOCH_MS },
+                    )
+                }
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "group_notice_reader_embedded_sheet",
+            displayName = "Group Notice Reader Embedded Sheet",
+            relativeFilePath = "GroupNoticeCard.kt",
+            composableSymbol = "GroupNoticeReaderSheet",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "group_notice_reader_sheet",
+            rendersAsDialog = true,
+            content = { host ->
+                val scope = rememberCoroutineScope()
+                GroupNoticeReaderSheet(
+                    notice = OverlayFixtureFactory.sampleGroupNotice(),
+                    host = host,
+                    exportScope = scope,
+                    onDismiss = {},
+                    showGroupName = true,
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "merchant_reply_template_manager_sheet",
+            displayName = "Merchant Reply Template Manager Sheet",
+            relativeFilePath = "ImMerchantReplyTemplates.kt",
+            composableSymbol = "MerchantReplyTemplateManagerSheet",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "merchant_reply_template_manager_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                MerchantReplyTemplateManagerSheet(
+                    templates = listOf(
+                        MerchantReplyTemplate(
+                            id = "tpl_redelivery",
+                            label = "Redelivery Instructions",
+                            body = "Use the redelivery terminal at the Ahern mainstore or reply with your transaction ID.",
+                        ),
+                        MerchantReplyTemplate(
+                            id = "tpl_hours",
+                            label = "Support Hours",
+                            body = "Support is online daily 09:00 to 18:00 SLT.",
+                        ),
+                    ),
+                    onSaveTemplate = { _, _, _ -> },
+                    onDeleteTemplate = {},
+                    onMoveTemplate = { _, _ -> },
+                    onDismiss = {},
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "tenant_lease_editor_dialog",
+            displayName = "Tenant Lease Editor Dialog",
+            relativeFilePath = "LandWatchdogPanel.kt",
+            composableSymbol = "TenantLeaseEditorDialog",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "tenant_lease_editor_dialog",
+            rendersAsDialog = true,
+            content = { _ ->
+                TenantLeaseEditorDialog(
+                    initial = TenantLeaseRecord(
+                        id = "lease_ahern_01",
+                        tenantId = OverlayFixtureFactory.PARTNER_ID,
+                        tenantName = "Maya Linden",
+                        parcelId = OverlayFixtureFactory.PARCEL_ID,
+                        parcelName = "Ahern Sky Loft #4",
+                        regionName = "Ahern",
+                        rentAmountLinden = 750,
+                        billingCycleDays = 7,
+                        paidThroughUtcMs = OverlayFixtureFactory.BASE_EPOCH_MS + 5 * 86_400_000L,
+                        gracePeriodDays = 2,
+                        primCap = 250,
+                    ),
+                    onSave = {},
+                    onDismiss = {},
+                    zoneId = ZoneOffset.UTC,
+                )
+            },
+        ),
+        // --- 12 inline dialogs from InventoryModalsHost.kt (9), GroupsListAndDialogsHost.kt (2), LandmarkDialogs.kt (1) ---
+        ConcreteOverlayEntry(
+            surfaceId = "inventory_apply_settings_parcel_dialog",
+            displayName = "Inventory Apply Settings to Parcel Dialog",
+            relativeFilePath = "InventoryModalsHost.kt",
+            composableSymbol = "InventoryOrganizeDialogsHost",
+            variantId = "apply_settings_parcel",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "inventory_apply_settings_parcel_dialog",
+            rendersAsDialog = true,
+            content = { host ->
+                RenderInventoryInlineDialogFixture(host) {
+                    confirmApplySettingsParcel = OverlayFixtureFactory.sampleTextureItem().copy(
+                        name = "Ahern Sunset Sky",
+                    )
+                }
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "inventory_create_folder_dialog",
+            displayName = "Inventory Create Folder Dialog",
+            relativeFilePath = "InventoryModalsHost.kt",
+            composableSymbol = "InventoryOrganizeDialogsHost",
+            variantId = "create_folder",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "inventory_create_folder_dialog",
+            rendersAsDialog = true,
+            content = { host ->
+                RenderInventoryInlineDialogFixture(host) {
+                    createFolderParentId = OverlayFixtureFactory.ROOT_FOLDER_ID
+                    newFolderName = "Weekend Outfits"
+                }
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "inventory_rename_target_dialog",
+            displayName = "Inventory Rename Target Dialog",
+            relativeFilePath = "InventoryModalsHost.kt",
+            composableSymbol = "InventoryOrganizeDialogsHost",
+            variantId = "rename_target",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "inventory_rename_target_dialog",
+            rendersAsDialog = true,
+            content = { host ->
+                RenderInventoryInlineDialogFixture(host) {
+                    renamingTarget = InventoryTarget.Item(OverlayFixtureFactory.sampleLandmarkItem())
+                }
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "inventory_permanent_delete_dialog",
+            displayName = "Inventory Permanent Delete Dialog",
+            relativeFilePath = "InventoryModalsHost.kt",
+            composableSymbol = "InventoryOrganizeDialogsHost",
+            variantId = "permanent_delete",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "inventory_permanent_delete_dialog",
+            rendersAsDialog = true,
+            content = { host ->
+                RenderInventoryInlineDialogFixture(host) {
+                    confirmPermanentDelete = InventoryTarget.Item(OverlayFixtureFactory.sampleNotecardItem())
+                }
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "inventory_empty_trash_dialog",
+            displayName = "Inventory Empty Trash Dialog",
+            relativeFilePath = "InventoryModalsHost.kt",
+            composableSymbol = "InventoryOrganizeDialogsHost",
+            variantId = "empty_trash",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "inventory_empty_trash_dialog",
+            rendersAsDialog = true,
+            content = { host ->
+                RenderInventoryInlineDialogFixture(host) {
+                    confirmEmptyTrash = true
+                }
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "inventory_empty_lost_and_found_dialog",
+            displayName = "Inventory Empty Lost and Found Dialog",
+            relativeFilePath = "InventoryModalsHost.kt",
+            composableSymbol = "InventoryOrganizeDialogsHost",
+            variantId = "empty_lost_and_found",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "inventory_empty_lost_and_found_dialog",
+            rendersAsDialog = true,
+            content = { host ->
+                RenderInventoryInlineDialogFixture(host) {
+                    confirmEmptyLostAndFound = true
+                }
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "inventory_notecard_edit_load_dialog",
+            displayName = "Inventory Notecard Edit Load Dialog",
+            relativeFilePath = "InventoryModalsHost.kt",
+            composableSymbol = "InventoryPreviewAndEditorModalsHost",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "inventory_notecard_edit_load_modal",
+            rendersAsDialog = true,
+            content = { host ->
+                RenderInventoryInlineDialogFixture(host) {
+                    editingNotecardItem = OverlayFixtureFactory.sampleNotecardItem()
+                    editingNotecardLoading = false
+                    editingNotecardError = "Unable to fetch notecard asset from region."
+                }
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "inventory_create_folder_from_selection_dialog",
+            displayName = "Inventory Create Folder From Selection Dialog",
+            relativeFilePath = "InventoryModalsHost.kt",
+            composableSymbol = "InventoryCreateFolderFromSelectionDialog",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "inventory_create_folder_from_selection_dialog",
+            rendersAsDialog = true,
+            content = { _ ->
+                InventoryCreateFolderFromSelectionDialog(
+                    parentName = "My Inventory",
+                    selectedCount = 3,
+                    folderName = "Curated Set",
+                    onFolderNameChange = {},
+                    onDismiss = {},
+                    onConfirm = {},
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "inventory_ungroup_folder_dialog",
+            displayName = "Inventory Ungroup Folder Dialog",
+            relativeFilePath = "InventoryModalsHost.kt",
+            composableSymbol = "InventoryUngroupFolderDialog",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "inventory_ungroup_folder_dialog",
+            rendersAsDialog = true,
+            content = { _ ->
+                InventoryUngroupFolderDialog(
+                    folderName = "Temporary Unpack",
+                    parentName = "Objects",
+                    onDismiss = {},
+                    onConfirm = {},
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "group_leave_confirm_dialog",
+            displayName = "Group Leave Confirm Dialog",
+            relativeFilePath = "GroupsListAndDialogsHost.kt",
+            composableSymbol = "GroupsDialogsHost",
+            variantId = "confirm_leave",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "group_leave_confirm_dialog",
+            rendersAsDialog = true,
+            content = { host ->
+                val scope = rememberCoroutineScope()
+                val modals = remember {
+                    GroupsModalState().apply {
+                        confirmLeave = sampleGroupInfo
+                    }
+                }
+                GroupsDialogsHost(
+                    host = host,
+                    profiles = emptyMap(),
+                    rolesMap = emptyMap(),
+                    roleMembersMap = emptyMap(),
+                    membersMap = emptyMap(),
+                    knownNames = emptyMap(),
+                    isConnected = true,
+                    disconnectedMsg = "Connect to manage groups.",
+                    uiScope = scope,
+                    modals = modals,
+                    onClearSelectedGroup = {},
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "group_eject_member_confirm_dialog",
+            displayName = "Group Eject Member Confirm Dialog",
+            relativeFilePath = "GroupsListAndDialogsHost.kt",
+            composableSymbol = "GroupsDialogsHost",
+            variantId = "confirm_eject",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "group_eject_member_confirm_dialog",
+            rendersAsDialog = true,
+            content = { host ->
+                val scope = rememberCoroutineScope()
+                val modals = remember {
+                    GroupsModalState().apply {
+                        confirmEject = sampleGroupInfo to sampleGroupMember
+                    }
+                }
+                GroupsDialogsHost(
+                    host = host,
+                    profiles = emptyMap(),
+                    rolesMap = emptyMap(),
+                    roleMembersMap = emptyMap(),
+                    membersMap = emptyMap(),
+                    knownNames = mapOf(OverlayFixtureFactory.PARTNER_ID to "Maya Linden"),
+                    isConnected = true,
+                    disconnectedMsg = "Connect to manage groups.",
+                    uiScope = scope,
+                    modals = modals,
+                    onClearSelectedGroup = {},
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "landmark_delete_confirm_dialog",
+            displayName = "Landmark Delete Confirm Dialog",
+            relativeFilePath = "LandmarkDialogs.kt",
+            composableSymbol = "LandmarkDialogsHost",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "landmark_delete_confirm_dialog",
+            rendersAsDialog = true,
+            content = { host ->
+                val landmark = OverlayFixtureFactory.sampleLandmarkItem()
+                val state = remember {
+                    LandmarkDialogsState().apply {
+                        landmarkToDelete = landmark to landmark
+                    }
+                }
+                LandmarkDialogsHost(
+                    host = host,
+                    state = state,
+                    isConnected = true,
+                    hasTrashFolder = true,
+                    disconnectedMsg = "Connect to manage landmarks.",
+                    testTags = LandmarkDialogTestTags.Places,
+                    onStatus = { _, _ -> },
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "export_resident_vault_sheet",
+            displayName = "Export Resident Vault Sheet",
+            relativeFilePath = "ResidentVaultBackupSheets.kt",
+            composableSymbol = "ExportResidentVaultSheet",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "settings_backup_export_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                ExportResidentVaultSheet(
+                    snapshotCounts = mapOf(
+                        SettingsCategory.APPEARANCE_UI to 8,
+                        SettingsCategory.GRAPHICS_PHOTOTOOLS to 12,
+                    ),
+                    storeGroupBytes = mapOf(
+                        ResidentStoreGroup.CHAT_SOCIAL to 48_128L,
+                        ResidentStoreGroup.WARDROBE_INVENTORY to 131_072L,
+                    ),
+                    selectedCategories = setOf(SettingsCategory.APPEARANCE_UI, SettingsCategory.GRAPHICS_PHOTOTOOLS),
+                    onSelectedCategoriesChange = {},
+                    selectedStoreGroups = setOf(ResidentStoreGroup.CHAT_SOCIAL),
+                    onSelectedStoreGroupsChange = {},
+                    buttonShape = LocalLinkpointLook.current.buttonShape,
+                    onDismiss = {},
+                    onExportVault = { _, _, _ -> },
+                    onExportPlaintextJson = {},
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "unlock_resident_vault_sheet",
+            displayName = "Unlock Resident Vault Sheet",
+            relativeFilePath = "ResidentVaultBackupSheets.kt",
+            composableSymbol = "UnlockResidentVaultSheet",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "settings_backup_vault_unlock_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                UnlockResidentVaultSheet(
+                    unlockError = null,
+                    unlocking = false,
+                    buttonShape = LocalLinkpointLook.current.buttonShape,
+                    onDismiss = {},
+                    onUnlock = {},
+                )
+            },
+        ),
+        ConcreteOverlayEntry(
+            surfaceId = "restore_resident_vault_sheet",
+            displayName = "Restore Resident Vault Sheet",
+            relativeFilePath = "ResidentVaultBackupSheets.kt",
+            composableSymbol = "RestoreResidentVaultSheet",
+            archetype = OverlayArchetype.CONTENT_READER_SHEET,
+            rootTag = "settings_backup_restore_preview_sheet",
+            rendersAsDialog = true,
+            content = { _ ->
+                RestoreResidentVaultSheet(
+                    preview = ResidentVaultPreview(
+                        exportedAtUtc = "2027-01-01T10:00:00Z",
+                        appVersion = "1.0.0",
+                        settingsDocument = null,
+                        storeGroups = mapOf(
+                            ResidentStoreGroup.CHAT_SOCIAL to ResidentStoreGroupSummary(
+                                group = ResidentStoreGroup.CHAT_SOCIAL,
+                                fileCount = 4,
+                                totalBytes = 48_128L,
+                            ),
+                            ResidentStoreGroup.WARDROBE_INVENTORY to ResidentStoreGroupSummary(
+                                group = ResidentStoreGroup.WARDROBE_INVENTORY,
+                                fileCount = 2,
+                                totalBytes = 131_072L,
+                            ),
+                        ),
+                    ),
+                    selectedCategories = emptySet(),
+                    onSelectedCategoriesChange = {},
+                    selectedStoreGroups = setOf(ResidentStoreGroup.CHAT_SOCIAL),
+                    onSelectedStoreGroupsChange = {},
+                    restoring = false,
+                    buttonShape = LocalLinkpointLook.current.buttonShape,
+                    onDismiss = {},
+                    onConfirmRestore = {},
+                )
             },
         ),
     )

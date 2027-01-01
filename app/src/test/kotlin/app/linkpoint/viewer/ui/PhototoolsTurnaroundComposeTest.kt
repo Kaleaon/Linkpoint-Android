@@ -51,8 +51,10 @@ import app.linkpoint.core.scene.TurnaroundCapture
 import app.linkpoint.core.scene.TurnaroundPreset
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.world.ContactSheetComposer
 import app.linkpoint.viewer.world.ContactSheetTile
 import app.linkpoint.viewer.world.SnapshotFormat
@@ -180,6 +182,10 @@ class PhototoolsTurnaroundComposeTest {
             }
             composeRule.waitForIdle()
 
+            val expectedConstrainedCapDescription = app.getString(R.string.phototools_turnaround_constrained_cap)
+            val hasSelectableGroupAncestor = hasAnyAncestor(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup),
+            )
             val _ = composeRule.onNodeWithTag("phototools_turnaround_constrained_cap")
                 .performScrollTo()
                 .assertIsDisplayed()
@@ -188,14 +194,40 @@ class PhototoolsTurnaroundComposeTest {
                 .assertIsDisplayed()
                 .assertIsEnabled()
                 .assertIsSelected()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(hasSelectableGroupAncestor)
             val _ = composeRule.onNodeWithTag("phototools_turnaround_preset_vendor_6")
                 .performScrollTo()
                 .assertIsDisplayed()
                 .assertIsNotEnabled()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(hasSelectableGroupAncestor)
+                .assert(
+                    SemanticsMatcher.expectValue(
+                        SemanticsProperties.StateDescription,
+                        expectedConstrainedCapDescription,
+                    ),
+                )
             val _ = composeRule.onNodeWithTag("phototools_turnaround_preset_orbit_360_8")
                 .performScrollTo()
                 .assertIsDisplayed()
                 .assertIsNotEnabled()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(hasSelectableGroupAncestor)
+                .assert(
+                    SemanticsMatcher.expectValue(
+                        SemanticsProperties.StateDescription,
+                        expectedConstrainedCapDescription,
+                    ),
+                )
+            val _ = composeRule.onNodeWithTag("phototools_turnaround_backdrop_world")
+                .performScrollTo()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(hasSelectableGroupAncestor)
+            val _ = composeRule.onNodeWithTag("phototools_turnaround_format_png")
+                .performScrollTo()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(hasSelectableGroupAncestor)
         } finally {
             host._deviceTier.value = previousTier
         }
@@ -760,6 +792,44 @@ class PhototoolsTurnaroundComposeTest {
 
         assertEquals(TurnaroundPreset.ORBIT_360_8, selectedPreset)
         val _ = composeRule.onNodeWithTag("contact_sheet_grid_orbit_360_8").assertIsSelected()
+    }
+
+    @Test
+    fun swissGridContactSheetPresetSelectorRendersTextTabsWith48dpTargets() {
+        var selectedPreset by mutableStateOf(TurnaroundPreset.LOOKBOOK_4)
+        assertEquals(SegStyle.TEXT, LayoutPacks.SWISS.look.seg)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.light },
+                layout = LayoutPacks.SWISS,
+            ) {
+                ContactSheetGridSelectorRow(
+                    selectedPreset = selectedPreset,
+                    enabled = true,
+                    onSelectPreset = { selectedPreset = it },
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("contact_sheet_grid_selector").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("contact_sheet_grid_lookbook_4")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assertIsSelected()
+        val _ = composeRule.onNodeWithTag("contact_sheet_grid_vendor_6")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+            .assertIsNotSelected()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(TurnaroundPreset.VENDOR_6, selectedPreset)
+        val _ = composeRule.onNodeWithTag("contact_sheet_grid_vendor_6").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("contact_sheet_grid_lookbook_4").assertIsNotSelected()
     }
 
     private fun buildTestTiles(preset: TurnaroundPreset): List<ContactSheetTile> {

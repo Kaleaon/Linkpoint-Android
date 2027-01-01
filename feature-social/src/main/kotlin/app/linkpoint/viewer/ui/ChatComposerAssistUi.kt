@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -15,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -52,6 +54,7 @@ import app.linkpoint.core.model.ChatEntry
 import app.linkpoint.core.model.ChatKind
 import app.linkpoint.viewer.ChatDraftKey
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.GestureSoundboardState
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -76,14 +79,17 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 import kotlin.math.roundToInt
 import app.linkpoint.feature.social.R as FeatureSocialR
 
 /**
  * Coordinates per-thread sent-message history recall (hardware Up/Down or Ctrl+Up/Down and touch
- * controls), `@mention` resident autocomplete, `:shortcode:` emoji autocomplete, and `/trigger`
- * active gesture autocomplete for a chat composer.
+ * controls), `@mention` resident autocomplete, `:shortcode:` emoji autocomplete, `/trigger`
+ * active gesture autocomplete, and local-chat slash / Firestorm command autocomplete for a chat
+ * composer.
  */
 class ChatComposerAssistController(
     val mentionSuggestions: List<MentionCandidate>,
@@ -92,6 +98,8 @@ class ChatComposerAssistController(
     val activeEmojiQuery: EmojiShortcodeQuery?,
     val gestureTriggerSuggestions: List<GestureTriggerSuggestion> = emptyList(),
     val activeGestureTriggerQuery: GestureTriggerQuery? = null,
+    val slashCommandSuggestions: List<ChatSlashCommandSuggestion> = emptyList(),
+    val activeSlashCommandQuery: ChatSlashCommandQuery? = null,
     val hasHistory: Boolean,
     val isRecalling: Boolean,
     val canRecallPrevious: Boolean,
@@ -105,6 +113,7 @@ class ChatComposerAssistController(
     val onInsertEmoji: (EmojiEntry) -> Unit,
     val onSelectGestureTrigger: (GestureTriggerSuggestion) -> Unit = {},
     val onPlayGestureTrigger: (GestureTriggerSuggestion) -> Unit = {},
+    val onSelectSlashCommand: (ChatSlashCommandSuggestion) -> Unit = {},
     val recordSent: (String) -> Unit,
     private val handlePreviewKeyEventWithAudio: (KeyEvent, (UiInteractionSound) -> Unit) -> Boolean = { keyEvent, _ ->
         handlePreviewKeyEvent(keyEvent)
@@ -129,10 +138,17 @@ fun rememberChatComposerAssistController(
     val recentEmojiShortcodes by host.recentEmojiShortcodes.collectAsStateWithLifecycle()
     val activeGestures by host.session.activeGestures.collectAsStateWithLifecycle()
     val gesturesEnabled by host.gesturesEnabled.collectAsStateWithLifecycle()
+    val chatBarCommandLineEnabled by host.chatBarCommandLineEnabled.collectAsStateWithLifecycle()
     val soundboardRevision by host.gestureSoundboardStore.revision.collectAsStateWithLifecycle()
     val accountScope = host.activeAccountKey()
-    val soundboardState = remember(accountScope, soundboardRevision) {
-        host.gestureSoundboardStore.load(accountScope)
+    val soundboardState by produceState(
+        initialValue = GestureSoundboardState(),
+        key1 = accountScope,
+        key2 = soundboardRevision,
+    ) {
+        value = withContext(GestureSoundboardIo.dispatcher) {
+            host.gestureSoundboardStore.load(accountScope)
+        }
     }
     val historyLines = allHistory[threadKey].orEmpty()
 
@@ -225,6 +241,44 @@ fun rememberChatComposerAssistController(
             favoriteIds = soundboardState.favoriteIdSet,
             recentUsedAtMs = soundboardState.recentUsedAtMs,
             maxResults = ChatGestureTriggerMatcher.DEFAULT_MAX_RESULTS,
+        )
+    }
+
+    val activeSlashCommandQuery = remember(
+        threadKey,
+        fieldValue.text,
+        fieldValue.selection,
+        fieldValue.composition,
+        activeMentionQuery,
+        activeEmojiQuery,
+        chatBarCommandLineEnabled,
+    ) {
+        if (
+            threadKey != ChatDraftKey.Local ||
+            activeMentionQuery != null ||
+            activeEmojiQuery != null ||
+            fieldValue.composition != null
+        ) {
+            null
+        } else {
+            extractChatSlashCommandQuery(
+                text = fieldValue.text,
+                cursorPosition = fieldValue.selection.end,
+                selectionStart = fieldValue.selection.start,
+                commandLineEnabled = chatBarCommandLineEnabled,
+            )
+        }
+    }
+
+    val slashCommandSuggestions = remember(
+        activeSlashCommandQuery,
+        chatBarCommandLineEnabled,
+    ) {
+        val query = activeSlashCommandQuery ?: return@remember emptyList()
+        matchChatSlashCommandSuggestions(
+            query = query,
+            commandLineEnabled = chatBarCommandLineEnabled,
+            maxResults = DEFAULT_SLASH_COMMAND_MAX_RESULTS,
         )
     }
 
@@ -382,11 +436,14 @@ fun rememberChatComposerAssistController(
                 )
                 recallIndex = null
                 savedDraft = null
-                val _ = host.gestureSoundboardStore.recordUsage(
-                    accountScope = accountScope,
-                    gestureId = suggestion.gesture.itemId,
-                    usedAtMs = System.currentTimeMillis(),
-                )
+                val usedAtMs = System.currentTimeMillis()
+                host.scope.launch(GestureSoundboardIo.dispatcher) {
+                    val _ = host.gestureSoundboardStore.recordUsage(
+                        accountScope = accountScope,
+                        gestureId = suggestion.gesture.itemId,
+                        usedAtMs = usedAtMs,
+                    )
+                }
                 autoReplace.replaceFieldValue(
                     TextFieldValue(
                         text = replacement.text,
@@ -400,11 +457,14 @@ fun rememberChatComposerAssistController(
 
     val onPlayGestureTrigger: (GestureTriggerSuggestion) -> Unit = { suggestion ->
         val _ = runCatching { host.session.playGesture(suggestion.gesture) }
-        val _ = host.gestureSoundboardStore.recordUsage(
-            accountScope = accountScope,
-            gestureId = suggestion.gesture.itemId,
-            usedAtMs = System.currentTimeMillis(),
-        )
+        val usedAtMs = System.currentTimeMillis()
+        host.scope.launch(GestureSoundboardIo.dispatcher) {
+            val _ = host.gestureSoundboardStore.recordUsage(
+                accountScope = accountScope,
+                gestureId = suggestion.gesture.itemId,
+                usedAtMs = usedAtMs,
+            )
+        }
         if (fieldValue.composition == null) {
             val query = ChatGestureTriggerMatcher.extractTriggerQuery(
                 text = fieldValue.text,
@@ -423,6 +483,33 @@ fun rememberChatComposerAssistController(
                     TextFieldValue(
                         text = updatedText,
                         selection = TextRange(updatedCursor),
+                        composition = null,
+                    ),
+                )
+            }
+        }
+    }
+
+    val onSelectSlashCommand: (ChatSlashCommandSuggestion) -> Unit = { suggestion ->
+        if (fieldValue.composition == null && !suggestion.isArgumentHint) {
+            val query = extractChatSlashCommandQuery(
+                text = fieldValue.text,
+                cursorPosition = fieldValue.selection.end,
+                selectionStart = fieldValue.selection.start,
+                commandLineEnabled = chatBarCommandLineEnabled,
+            )
+            if (query != null && !query.isTypingArguments) {
+                val replacement = applyChatSlashCommand(
+                    text = fieldValue.text,
+                    query = query,
+                    suggestion = suggestion,
+                )
+                recallIndex = null
+                savedDraft = null
+                autoReplace.replaceFieldValue(
+                    TextFieldValue(
+                        text = replacement.text,
+                        selection = TextRange(replacement.cursorPosition),
                         composition = null,
                     ),
                 )
@@ -451,6 +538,18 @@ fun rememberChatComposerAssistController(
         ) {
             dispatchAudio(UiInteractionSound.SELECTION_TICK)
             onSelectGestureTrigger(gestureTriggerSuggestions.first())
+            true
+        } else if (
+            mentionSuggestions.isEmpty() &&
+            emojiSuggestions.isEmpty() &&
+            gestureTriggerSuggestions.isEmpty() &&
+            slashCommandSuggestions.isNotEmpty() &&
+            !slashCommandSuggestions.first().isArgumentHint &&
+            fieldValue.composition == null &&
+            keyEvent.key == Key.Tab
+        ) {
+            dispatchAudio(UiInteractionSound.SELECTION_TICK)
+            onSelectSlashCommand(slashCommandSuggestions.first())
             true
         } else if (
             !ChatMentionMatcher.shouldHandleHistoryKey(
@@ -512,6 +611,8 @@ fun rememberChatComposerAssistController(
         activeEmojiQuery = activeEmojiQuery,
         gestureTriggerSuggestions = gestureTriggerSuggestions,
         activeGestureTriggerQuery = activeGestureTriggerQuery,
+        slashCommandSuggestions = slashCommandSuggestions,
+        activeSlashCommandQuery = activeSlashCommandQuery,
         hasHistory = historyLines.isNotEmpty(),
         isRecalling = recallIndex != null,
         canRecallPrevious = canRecallPrevious,
@@ -525,6 +626,7 @@ fun rememberChatComposerAssistController(
         onInsertEmoji = onInsertEmoji,
         onSelectGestureTrigger = onSelectGestureTrigger,
         onPlayGestureTrigger = onPlayGestureTrigger,
+        onSelectSlashCommand = onSelectSlashCommand,
         recordSent = recordSent,
         handlePreviewKeyEventWithAudio = handlePreviewKeyEventWithAudio,
     )
@@ -708,13 +810,14 @@ fun shouldShowChatComposerAssistStrip(
     showEmojis: Boolean,
     showGestureTriggers: Boolean,
     showHistory: Boolean,
-): Boolean = showMentions || showEmojis || showGestureTriggers || showHistory
+    showSlashCommands: Boolean = false,
+): Boolean = showMentions || showEmojis || showGestureTriggers || showSlashCommands || showHistory
 
 /**
  * Compact suggestion and history-recall strip sitting above chat composers.
  *
- * Renders only while `@mention` suggestions or active sent-message history recall are present,
- * collapsing to zero height when idle.
+ * Renders only while autocomplete suggestions (`@mention`, `:emoji:`, `/gesture`, or local slash
+ * commands) or active sent-message history recall are present, collapsing to zero height when idle.
  */
 @Composable
 fun ChatComposerAssistStrip(
@@ -725,8 +828,9 @@ fun ChatComposerAssistStrip(
     val showMentions = controller.mentionSuggestions.isNotEmpty()
     val showEmojis = !showMentions && controller.emojiSuggestions.isNotEmpty()
     val showGestureTriggers = !showMentions && !showEmojis && controller.gestureTriggerSuggestions.isNotEmpty()
+    val showSlashCommands = !showMentions && !showEmojis && controller.slashCommandSuggestions.isNotEmpty()
     val showHistory = controller.isRecalling
-    if (!shouldShowChatComposerAssistStrip(showMentions, showEmojis, showGestureTriggers, showHistory)) return
+    if (!shouldShowChatComposerAssistStrip(showMentions, showEmojis, showGestureTriggers, showHistory, showSlashCommands)) return
 
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
@@ -780,6 +884,40 @@ fun ChatComposerAssistStrip(
                         )
                     }
                 }
+            } else if (showGestureTriggers && showSlashCommands) {
+                LinkpointHorizontalScrollStrip(
+                    modifier = Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    Row(
+                        modifier = Modifier.testTag("chat_gesture_trigger_strip"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        controller.gestureTriggerSuggestions.forEachIndexed { index, suggestion ->
+                            GestureTriggerSuggestionChip(
+                                suggestion = suggestion,
+                                highlighted = index == 0,
+                                onInsert = { controller.onSelectGestureTrigger(suggestion) },
+                                onPlayNow = { controller.onPlayGestureTrigger(suggestion) },
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.testTag("chat_slash_command_strip"),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    ) {
+                        controller.slashCommandSuggestions.forEach { suggestion ->
+                            SlashCommandSuggestionChip(
+                                suggestion = suggestion,
+                                highlighted = false,
+                                onClick = { controller.onSelectSlashCommand(suggestion) },
+                            )
+                        }
+                    }
+                }
             } else if (showGestureTriggers) {
                 LinkpointHorizontalScrollStrip(
                     modifier = Modifier
@@ -794,6 +932,22 @@ fun ChatComposerAssistStrip(
                             highlighted = index == 0,
                             onInsert = { controller.onSelectGestureTrigger(suggestion) },
                             onPlayNow = { controller.onPlayGestureTrigger(suggestion) },
+                        )
+                    }
+                }
+            } else if (showSlashCommands) {
+                LinkpointHorizontalScrollStrip(
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("chat_slash_command_strip"),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    controller.slashCommandSuggestions.forEachIndexed { index, suggestion ->
+                        SlashCommandSuggestionChip(
+                            suggestion = suggestion,
+                            highlighted = index == 0,
+                            onClick = { controller.onSelectSlashCommand(suggestion) },
                         )
                     }
                 }
@@ -1018,6 +1172,78 @@ private fun GestureTriggerSuggestionChip(
     }
 }
 
+@Composable
+private fun SlashCommandSuggestionChip(
+    suggestion: ChatSlashCommandSuggestion,
+    highlighted: Boolean,
+    onClick: () -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+    val chipDescription = if (suggestion.isArgumentHint) {
+        stringResource(
+            FeatureSocialR.string.social_chat_slash_command_hint_cd,
+            suggestion.syntaxTemplate,
+            suggestion.description,
+        )
+    } else {
+        stringResource(
+            FeatureSocialR.string.social_chat_slash_command_chip_cd,
+            suggestion.syntaxTemplate,
+            suggestion.description,
+        )
+    }
+    ThemedChip(
+        onClick = { if (!suggestion.isArgumentHint) onClick() },
+        selected = highlighted,
+        label = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing / 2),
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                ) {
+                    Text(
+                        text = suggestion.displayToken,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    if (suggestion.argsSyntax.isNotEmpty()) {
+                        Text(
+                            text = suggestion.argsSyntax,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+                Text(
+                    text = suggestion.description,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        },
+        modifier = Modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .semantics(mergeDescendants = true) {
+                contentDescription = chipDescription
+            }
+            .testTag(
+                if (suggestion.isArgumentHint) {
+                    "chat_slash_command_hint_${suggestion.spec.token}"
+                } else {
+                    "chat_slash_command_chip_${suggestion.spec.token}"
+                },
+            ),
+    )
+}
+
 fun filterLocalChatEntries(chat: List<ChatEntry>): List<ChatEntry> = chat.filter {
     it.kind == ChatKind.LOCAL ||
         it.kind == ChatKind.OBJECT_IM ||
@@ -1121,7 +1347,7 @@ fun ChatComposerDictationBanner(
         textStyle = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
         liveRegionAnnouncement = listeningLabel,
         modifier = Modifier
-            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
             .testTag("chat_composer_dictate_status"),
     )
 }
@@ -1152,7 +1378,7 @@ fun WorldChatBarBanners(
             Text(
                 text = err,
                 style = MaterialTheme.typography.labelSmall,
-                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 4.dp),
+                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
             )
         }
     }

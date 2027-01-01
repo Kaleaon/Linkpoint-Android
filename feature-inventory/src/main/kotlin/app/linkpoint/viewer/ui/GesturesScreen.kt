@@ -25,7 +25,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.InventoryItem
-import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.GestureAuthoringError
 import app.linkpoint.core.tools.GestureAuthoringFailure
@@ -33,6 +32,7 @@ import app.linkpoint.core.tools.GestureEngine
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
@@ -60,12 +60,11 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
-import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
+import app.linkpoint.viewer.ui.components.themedAudioCombinedClickable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.util.UUID
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
@@ -478,7 +477,7 @@ fun GesturesScreenContent(
 
                     if (filterMode == GestureFilterMode.ALL) {
                         item(key = "sec_inv") {
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
                             ThemedSectionTitle(
                                 title = stringResource(FeatureInventoryR.string.world_gestures_inventory_section, filtered.inventoryGestures.size),
                                 modifier = Modifier.padding(bottom = headerExtraBottomSpace),
@@ -613,7 +612,7 @@ private fun GesturesControlBar(
                 .testTag("gestures_new_button"),
         ) {
             Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(4.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
             Text(stringResource(FeatureInventoryR.string.world_gesture_editor_new_gesture))
         }
     }
@@ -799,7 +798,8 @@ private fun ActiveGestureRow(
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .semantics { selected = isSelected }
-                        .audioCombinedClickable(
+                        .themedAudioCombinedClickable(
+                            drawBorder = false,
                             role = Role.Button,
                             onClickLabel = if (selectionMode) selectItemCd else playItemCd,
                             onLongClickLabel = if (selectionMode) null else selectItemCd,
@@ -841,7 +841,7 @@ private fun ActiveGestureRow(
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                                 )
                             }
                         }
@@ -953,7 +953,8 @@ fun InventoryGestureRow(
                         .weight(1f)
                         .defaultMinSize(minHeight = 48.dp)
                         .semantics { selected = isSelected }
-                        .audioCombinedClickable(
+                        .themedAudioCombinedClickable(
+                            drawBorder = false,
                             role = Role.Button,
                             onClickLabel = if (selectionMode) selectItemCd else playItemCd,
                             onLongClickLabel = if (selectionMode) null else selectItemCd,
@@ -1171,58 +1172,5 @@ fun GestureAuthoringFailure.formatLocalized(context: Context): String = when (er
     GestureAuthoringError.CREATE_TIMEOUT -> context.getString(
         FeatureInventoryR.string.world_gesture_editor_error_create_timeout,
         itemName.orEmpty(),
-    )
-}
-
-/**
- * Projects loaded inventory items matching [assetType] from [state], optionally excluding
- * Trash items/targets and Library items/targets, deduplicated by [InventoryItem.id] and
- * sorted by locale collation.
- */
-fun InventoryActionLogic.projectItemsByAssetType(
-    state: InventoryState,
-    assetType: Int,
-    excludeTrash: Boolean = false,
-    excludeLibrary: Boolean = false,
-    locale: Locale = Locale.getDefault(),
-): List<InventoryItem> {
-    if (state.items.isEmpty()) return emptyList()
-    val trashId = if (excludeTrash) state.trashFolderId() else null
-    val seen = HashSet<UUID>()
-    val matches = ArrayList<InventoryItem>()
-    for ((folderId, folderItems) in state.items) {
-        if (excludeLibrary && state.isLibraryFolder(folderId)) continue
-        if (excludeTrash && ((trashId != null && folderId == trashId) || state.isFolderInTrash(folderId))) continue
-        for (item in folderItems) {
-            if (item.assetType != assetType) continue
-            val resolved = state.resolveItem(item)
-            if (excludeTrash && state.isItemOrTargetInTrash(item, resolved)) continue
-            if (excludeLibrary && (state.isLibraryItem(item) || state.isLibraryItem(resolved))) continue
-            if (seen.add(item.id)) {
-                val _ = matches.add(item)
-            }
-        }
-    }
-    if (matches.size > 1) {
-        matches.sortWith(itemNameComparator(locale = locale))
-    }
-    return matches
-}
-
-/** Runs the [InventoryState]-aware [projectItemsByAssetType] off the main thread on [dispatcher]. */
-suspend fun InventoryActionLogic.projectItemsByAssetTypeOffMainThread(
-    state: InventoryState,
-    assetType: Int,
-    excludeTrash: Boolean = false,
-    excludeLibrary: Boolean = false,
-    dispatcher: CoroutineDispatcher = Dispatchers.Default,
-    locale: Locale = Locale.getDefault(),
-): List<InventoryItem> = withContext(dispatcher) {
-    projectItemsByAssetType(
-        state = state,
-        assetType = assetType,
-        excludeTrash = excludeTrash,
-        excludeLibrary = excludeLibrary,
-        locale = locale,
     )
 }

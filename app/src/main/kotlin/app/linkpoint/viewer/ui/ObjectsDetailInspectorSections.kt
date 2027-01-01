@@ -9,10 +9,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -24,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ObjectInspectInfo
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.AreaSearchItem
@@ -39,7 +40,7 @@ import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.util.UUID
 
 internal fun canShowObjectDetailMuteAction(
@@ -69,10 +70,10 @@ internal fun ObjectsDetailActionRow(
     saleType: Int,
     scripts: List<TaskInventoryItem>,
     actionCoordinator: DetailInspectorActionCoordinator,
+    liveProps: ObjectInspectInfo? = null,
 ) {
     val ctx = LocalContext.current
     val densityTokens = LocalLinkpointLook.current.densityTokens
-    val scope = rememberCoroutineScope()
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val rlvaAllowsEdit = if (!selected.isAvatar) {
@@ -80,11 +81,16 @@ internal fun ObjectsDetailActionRow(
     } else {
         true
     }
+    val commerceRlva = rememberWorldCommerceRlvaUiState(host.session, rlvaEnabled, rlvaRestrictions)
     var derenderMenuExpanded by remember(selected.localId, targetFullId) {
+        mutableStateOf(false)
+    }
+    var showBuySheet by remember(selected.localId, targetFullId) {
         mutableStateOf(false)
     }
     val isolatedObjectName = LocaleFormatters.isolateBidi(displayName)
     val isConnectedState by rememberUpdatedState(isConnected)
+    val _ = saleType
 
     FlowRow(
         modifier = Modifier.fillMaxWidth(),
@@ -276,42 +282,15 @@ internal fun ObjectsDetailActionRow(
                 R.string.commerce_area_search_buy_price,
                 LocaleFormatters.formatLinden(salePrice),
             )
+            val rlvaBuyBlockedFallback = stringResource(R.string.core_notice_rlva_buy_restricted)
             ThemedButton(
                 onClick = {
-                    if (isConnected) {
-                        actionCoordinator.requestConfirmation(
-                            DetailInspectorConfirmation(
-                                title = ctx.getString(
-                                    R.string.commerce_area_search_confirm_buy_title,
-                                    displayName,
-                                ),
-                                message = ctx.getString(
-                                    R.string.commerce_area_search_confirm_buy_message,
-                                    displayName,
-                                    ctx.getString(formatSaleTypeLabel(saleType)),
-                                    LocaleFormatters.formatLinden(salePrice),
-                                ),
-                                confirmLabel = buyLabel,
-                                onConfirm = {
-                                    val _ = scope.launch {
-                                        val outcome = ObjectInspectorActions.buyObject(
-                                            session = host.session,
-                                            context = ctx,
-                                            localId = selected.localId,
-                                            fullId = targetFullId,
-                                            displayName = displayName,
-                                            saleType = saleType,
-                                            salePrice = salePrice,
-                                            disconnectedMsg = disconnectedMsg,
-                                        )
-                                        actionCoordinator.showOutcome(
-                                            message = outcome.message,
-                                            isError = outcome.isError,
-                                        )
-                                    }
-                                },
-                            ),
-                        )
+                    if (!isConnected) {
+                        actionCoordinator.showError(disconnectedMsg)
+                    } else if (commerceRlva.buyBlockedByRlva) {
+                        actionCoordinator.showError(commerceRlva.buyBlockedMessage ?: rlvaBuyBlockedFallback)
+                    } else {
+                        showBuySheet = true
                     }
                 },
                 enabled = isConnected,
@@ -539,6 +518,68 @@ internal fun ObjectsDetailActionRow(
                 Text(stringResource(R.string.group_mute_chip_label))
             }
         }
+    }
+
+    if (showBuySheet) {
+        ObjectsDetailObjectBuyHost(
+            host = host,
+            localId = selected.localId,
+            targetFullId = targetFullId,
+            displayName = displayName,
+            liveProps = liveProps,
+            commerceRlva = commerceRlva,
+            actionCoordinator = actionCoordinator,
+            onDismiss = { showBuySheet = false },
+        )
+    }
+}
+
+@Composable
+private fun ObjectsDetailObjectBuyHost(
+    host: ViewerHost,
+    localId: Long,
+    targetFullId: UUID?,
+    displayName: String,
+    liveProps: ObjectInspectInfo?,
+    commerceRlva: WorldCommerceRlvaUiState,
+    actionCoordinator: DetailInspectorActionCoordinator,
+    onDismiss: () -> Unit,
+) {
+    val observedProps by rememberScopedValueState(host.session.objectProperties, targetFullId)
+    val buyProps = liveProps ?: observedProps ?: host.session.objectPropertiesFor(localId, targetFullId)
+    val saleDetailsFailedMsg = stringResource(R.string.world_quick_buy_sale_details_failed, displayName)
+    val notForSaleMsg = stringResource(R.string.world_quick_buy_not_for_sale, displayName)
+    val rlvaBuyBlockedFallback = stringResource(R.string.core_notice_rlva_buy_restricted)
+
+    LaunchedEffect(localId, targetFullId, buyProps, commerceRlva.buyBlockedByRlva) {
+        if (commerceRlva.buyBlockedByRlva) {
+            onDismiss()
+            actionCoordinator.showError(commerceRlva.buyBlockedMessage ?: rlvaBuyBlockedFallback)
+            return@LaunchedEffect
+        }
+        if (buyProps == null) {
+            host.session.requestObjectProperties(localId, targetFullId, force = true)
+            delay(5_000L)
+            onDismiss()
+            actionCoordinator.showError(saleDetailsFailedMsg)
+        } else if (!buyProps.isForSale) {
+            onDismiss()
+            actionCoordinator.showError(notForSaleMsg)
+        }
+    }
+
+    if (!commerceRlva.buyBlockedByRlva && buyProps != null && buyProps.isForSale) {
+        ObjectBuySheet(
+            host = host,
+            localId = localId,
+            props = buyProps,
+            displayName = displayName,
+            onDismiss = onDismiss,
+            onPurchased = { message ->
+                onDismiss()
+                actionCoordinator.showOutcome(message = message, isError = false)
+            },
+        )
     }
 }
 

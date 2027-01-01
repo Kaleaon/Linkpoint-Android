@@ -36,33 +36,33 @@ enum class ColorVisionMode(val storageKey: String) {
  *   - `ok` -> Cerulean / Sky Blue (`#0052CC` light, `#5CC2FF` dark)
  *   - `warn` -> Golden Ochre / Vivid Yellow (`#7A5C00` light, `#F5E642` dark)
  *   - `error` -> Crimson-Magenta / Vermilion (`#A61248` light, `#FF5E3A` dark)
- *   - `info` -> Reddish Purple (`#882255` light, `#D88BB8` dark)
+ *   - `info` -> Deep Violet / Periwinkle Violet (`#5C1F7A` light, `#866FFB` dark)
  * - **Tritanopia** (blue-yellow CVD; surviving cyan-red + lightness plane):
  *   - `ok` -> Deep Teal / Mint-Cyan (`#007366` light, `#26E6CC` dark)
  *   - `warn` -> Dark Warm Amber / Bright Cream-Yellow (`#664C00` light, `#FFE966` dark)
  *   - `error` -> Deep Crimson / Vivid Coral-Crimson (`#BD1428` light, `#FF4D5E` dark)
- *   - `info` -> Steel Cyan (`#00698C` light, `#6AD4F5` dark)
+ *   - `info` -> Deep Indigo / Lavender Indigo (`#24195C` light, `#968FD9` dark)
  */
 object ColorVisionPalette {
-    // Protanopia & Deuteranopia (orthogonal blue / yellow-ochre / crimson-vermilion / reddish-purple)
+    // Protanopia & Deuteranopia (orthogonal blue / yellow-ochre / crimson-vermilion / deep-violet)
     private val RG_OK_LIGHT = Color(0xFF0052CC)
     private val RG_OK_DARK = Color(0xFF5CC2FF)
     private val RG_ERROR_LIGHT = Color(0xFFA61248)
     private val RG_ERROR_DARK = Color(0xFFFF5E3A)
     private val RG_WARN_LIGHT = Color(0xFF7A5C00)
     private val RG_WARN_DARK = Color(0xFFF5E642)
-    private val RG_INFO_LIGHT = Color(0xFF882255)
-    private val RG_INFO_DARK = Color(0xFFD88BB8)
+    private val RG_INFO_LIGHT = Color(0xFF5C1F7A)
+    private val RG_INFO_DARK = Color(0xFF866FFB)
 
-    // Tritanopia (orthogonal teal-cyan / dark-amber & cream-yellow / crimson / steel-cyan)
+    // Tritanopia (orthogonal teal-cyan / dark-amber & cream-yellow / crimson / deep-indigo)
     private val TRITAN_OK_LIGHT = Color(0xFF007366)
     private val TRITAN_OK_DARK = Color(0xFF26E6CC)
     private val TRITAN_ERROR_LIGHT = Color(0xFFBD1428)
     private val TRITAN_ERROR_DARK = Color(0xFFFF4D5E)
     private val TRITAN_WARN_LIGHT = Color(0xFF664C00)
     private val TRITAN_WARN_DARK = Color(0xFFFFE966)
-    private val TRITAN_INFO_LIGHT = Color(0xFF00698C)
-    private val TRITAN_INFO_DARK = Color(0xFF6AD4F5)
+    private val TRITAN_INFO_LIGHT = Color(0xFF24195C)
+    private val TRITAN_INFO_DARK = Color(0xFF968FD9)
 
     fun okAnchor(mode: ColorVisionMode, isLight: Boolean): Color? = when (mode) {
         ColorVisionMode.OFF -> null

@@ -20,16 +20,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.AccessibilityManager
 import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.wear.compose.material3.ButtonDefaults
 import androidx.wear.compose.material3.CardDefaults
 import androidx.wear.compose.material3.LocalContentColor
 import androidx.wear.compose.material3.LocalTextStyle
 import androidx.wear.compose.material3.MaterialTheme
 import androidx.wear.compose.material3.SurfaceTransformation
+import androidx.wear.compose.material3.Text
+import app.linkpoint.wear.R
 import kotlinx.coroutines.delay
+
+/**
+ * Returns the active Wear font scale from [LocalDensity] so Wear screens can reflow compact
+ * horizontal action rows into stacked columns at large accessibility font scales.
+ */
+@Composable
+internal fun currentWearEffectiveFontScale(): Float = LocalDensity.current.fontScale
 
 /**
  * Computes an accessible auto-dismiss timeout honoring Android's accessibility timeout preferences
@@ -221,5 +234,90 @@ fun WearReadOnlyRow(
                 secondaryLabel()
             }
         }
+    }
+}
+
+/**
+ * Shared high-contrast offline warning banner rendered on companion screens when disconnected.
+ *
+ * Uses canonical `warn` ([WearResolvedPalette.away]) / `onwarn` ([WearResolvedPalette.onAway])
+ * tokens with `LiveRegionMode.Polite` so TalkBack announces disconnection without exposing a
+ * disabled button role.
+ */
+@Composable
+internal fun WearOfflineBanner(
+    modifier: Modifier = Modifier,
+    transformation: SurfaceTransformation? = null,
+) {
+    val palette = LocalWearStatusColors.current
+    WearReadOnlyRow(
+        containerColor = palette.away,
+        contentColor = palette.onAway,
+        secondaryContentColor = palette.onAway,
+        transformation = transformation,
+        liveRegionMode = LiveRegionMode.Polite,
+        label = {
+            Text(
+                text = stringResource(R.string.wear_status_disconnected_hint),
+                color = palette.onAway,
+                textAlign = TextAlign.Center,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+        modifier = modifier,
+    )
+}
+
+/**
+ * Shared snapshot freshness cue rendered on Overview for `FRESH`, `AGING`, and `STALE` snapshots.
+ *
+ * Stale snapshots render as a high-contrast `err`/`onerr` (`danger`/`onDanger`) pill; fresh and
+ * aging snapshots render concise status text in `ok` (`positive`) and `warn` (`away`) hues.
+ */
+@Composable
+internal fun WearSnapshotFreshnessBadge(
+    freshness: WearSnapshotFreshness,
+    modifier: Modifier = Modifier,
+    transformation: SurfaceTransformation? = null,
+) {
+    val cueLabel = formatWearSnapshotFreshnessCue(freshness) ?: return
+    val palette = LocalWearStatusColors.current
+    if (freshness.showStaleBadge) {
+        WearReadOnlyRow(
+            containerColor = palette.danger,
+            contentColor = palette.onDanger,
+            secondaryContentColor = palette.onDanger,
+            transformation = transformation,
+            liveRegionMode = LiveRegionMode.Polite,
+            label = {
+                Text(
+                    text = cueLabel,
+                    color = palette.onDanger,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            },
+            modifier = modifier,
+        )
+    } else {
+        val textColor = when (freshness.tier) {
+            WearSnapshotFreshnessTier.FRESH -> palette.positive
+            WearSnapshotFreshnessTier.AGING -> palette.away
+            WearSnapshotFreshnessTier.STALE -> palette.error
+            WearSnapshotFreshnessTier.EMPTY -> palette.textSecondary
+        }
+        Text(
+            text = cueLabel,
+            color = textColor,
+            style = MaterialTheme.typography.labelSmall,
+            textAlign = TextAlign.Center,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = modifier.fillMaxWidth(),
+        )
     }
 }

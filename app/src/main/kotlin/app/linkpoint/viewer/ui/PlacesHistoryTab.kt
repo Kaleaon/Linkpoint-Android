@@ -56,6 +56,7 @@ internal fun ColumnScope.PlacesHistoryTabContent(
     onShareHistoryQr: (label: String, slurl: String) -> Unit,
     headerContent: @Composable () -> Unit,
     onAddHistoryToTour: (TeleportHistoryEntry) -> Unit = {},
+    hideLocation: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val unifiedScroll = app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll.current
@@ -72,141 +73,169 @@ internal fun ColumnScope.PlacesHistoryTabContent(
                 headerContent()
             }
         }
-        item(key = "places_history_search") {
-            ThemedSearchTextField(
-                value = historySearchQuery,
-                onValueChange = onHistorySearchQueryChange,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(bottom = headerExtraBottomSpace)
-                    .worldTextInputFocus(host.worldInput)
-                    .testTag("places_history_search"),
-                accessibilityLabel = stringResource(R.string.world_teleport_history_search_cd),
-                placeholder = {
-                    Text(
-                        text = stringResource(R.string.shell_teleport_history_dropd_search_region_or_coords),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                leadingIcon = {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Search,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                },
-                trailingIcon = {
-                    if (historySearchQuery.isNotEmpty()) {
-                        ThemedIconButton(
-                            onClick = { onHistorySearchQueryChange("") },
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("places_history_search_clear"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.ClearInput,
-                                contentDescription = stringResource(R.string.world_tp_history_clear_search_cd),
-                                modifier = Modifier.size(16.dp),
-                            )
-                        }
-                    }
-                },
-                singleLine = true,
-            )
-        }
-        if (recentLocations.isEmpty()) {
-            item(key = "places_history_empty") {
+        if (hideLocation) {
+            item(key = "places_history_hidden") {
                 LinkpointStateBlock(
-                    message = stringResource(R.string.world_places_empty_history),
+                    message = stringResource(R.string.shell_topbar_parcel_location_hidden_note),
                     scrollable = false,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .testTag("places_history_empty_state"),
-                )
-            }
-        } else if (historySections.isEmpty()) {
-            item(key = "places_history_empty_filter") {
-                LinkpointStateBlock(
-                    message = stringResource(R.string.world_places_history_empty_filter),
-                    actionLabel = stringResource(R.string.world_places_clear_search),
-                    onAction = { onHistorySearchQueryChange("") },
-                    scrollable = false,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("places_history_empty_state"),
+                        .testTag("places_history_hidden_state"),
                 )
             }
         } else {
-            historySections.forEach { section ->
-                item(key = "history_header_${section.bucket.name}") {
-                    val headerLabel = when (section.bucket) {
-                        HistoryDateBucket.TODAY -> stringResource(R.string.world_places_history_section_today)
-                        HistoryDateBucket.YESTERDAY -> stringResource(R.string.world_places_history_section_yesterday)
-                        HistoryDateBucket.EARLIER -> stringResource(R.string.world_places_history_section_earlier)
-                    }
-                    ThemedSectionTitle(
-                        title = headerLabel,
-                        fillMaxWidth = true,
-                        modifier = Modifier
-                            .padding(top = LocalLinkpointDensity.current.microSpacing, bottom = 2.dp, start = LocalLinkpointDensity.current.microSpacing)
-                            .testTag("places_history_section_${section.bucket.name.lowercase()}"),
-                    )
-                }
-                items(
-                    items = section.entries,
-                    key = { "${it.regionName}_${it.x}_${it.y}_${it.z}_${it.timestampMs}" },
-                ) { entry ->
-                    PlacesHistoryRow(
-                        entry = entry,
-                        canTeleport = canLocationTeleport,
-                        canSaveLandmark = canSaveHere,
-                        regionHealth = placesHistoryRegionHealth(entry, mapBlocks, mapBlocksFetchedAtMs),
-                        onTeleport = {
-                            if (canLocationTeleport) {
-                                host.teleportToHistoryLocation(entry)
-                                onDismiss()
+            item(key = "places_history_search") {
+                ThemedSearchTextField(
+                    value = historySearchQuery,
+                    onValueChange = onHistorySearchQueryChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = headerExtraBottomSpace)
+                        .worldTextInputFocus(host.worldInput)
+                        .testTag("places_history_search"),
+                    accessibilityLabel = stringResource(R.string.world_teleport_history_search_cd),
+                    placeholder = {
+                        Text(
+                            text = stringResource(R.string.shell_teleport_history_dropd_search_region_or_coords),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    },
+                    leadingIcon = {
+                        Icon(
+                            imageVector = LinkpointIcons.Action.Search,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    },
+                    trailingIcon = {
+                        if (historySearchQuery.isNotEmpty()) {
+                            ThemedIconButton(
+                                onClick = { onHistorySearchQueryChange("") },
+                                modifier = Modifier
+                                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                    .testTag("places_history_search_clear"),
+                            ) {
+                                Icon(
+                                    imageVector = LinkpointIcons.Action.ClearInput,
+                                    contentDescription = stringResource(R.string.world_tp_history_clear_search_cd),
+                                    modifier = Modifier.size(16.dp),
+                                )
                             }
-                        },
-                        onCopySlurl = { onCopyHistorySlurl(entry) },
-                        onSaveAsLandmark = { onSaveHistoryAsLandmark(entry) },
-                        onPreviewOnMap = {
-                            host.previewRegionOnMap(entry.regionName)
-                        },
-                        onShowQr = {
-                            val sx = entry.x.toInt()
-                            val sy = entry.y.toInt()
-                            val sz = entry.z.toInt()
-                            val slurl = PairingPayloadCodec.encodeSlurl(entry.regionName, sx, sy, sz)
-                            if (slurl != null) {
-                                onShareHistoryQr("${entry.regionName} ($sx, $sy, $sz)", slurl)
-                            }
-                        },
-                        onAddToTour = { onAddHistoryToTour(entry) },
-                    )
-                }
+                        }
+                    },
+                    singleLine = true,
+                )
             }
-            item(key = "places_clear_history") {
-                val ctx = LocalContext.current
-                val snack = LocalSnackbarHostState.current
-                Box(
-                    modifier = Modifier.fillMaxWidth(),
-                    contentAlignment = Alignment.CenterEnd,
-                ) {
-                    ThemedButton(
-                        onClick = {
-                            if (snack != null) {
-                                clearRecentTeleportHistoryWithUndo(host, ctx, snack)
-                            } else {
-                                host.clearRecentTeleportLocations()
-                            }
-                        },
-                        variant = ThemedButtonVariant.TEXT,
+            if (recentLocations.isEmpty()) {
+                item(key = "places_history_empty") {
+                    LinkpointStateBlock(
+                        message = stringResource(R.string.world_places_empty_history),
+                        scrollable = false,
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("places_clear_history"),
+                            .fillMaxWidth()
+                            .testTag("places_history_empty_state"),
+                    )
+                }
+            } else if (historySections.isEmpty()) {
+                item(key = "places_history_empty_filter") {
+                    LinkpointStateBlock(
+                        message = stringResource(R.string.world_places_history_empty_filter),
+                        actionLabel = stringResource(R.string.world_places_clear_search),
+                        onAction = { onHistorySearchQueryChange("") },
+                        scrollable = false,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("places_history_empty_state"),
+                    )
+                }
+            } else {
+                historySections.forEach { section ->
+                    item(key = "history_header_${section.bucket.name}") {
+                        val headerLabel = when (section.bucket) {
+                            HistoryDateBucket.TODAY -> stringResource(R.string.world_places_history_section_today)
+                            HistoryDateBucket.YESTERDAY -> stringResource(R.string.world_places_history_section_yesterday)
+                            HistoryDateBucket.EARLIER -> stringResource(R.string.world_places_history_section_earlier)
+                        }
+                        ThemedSectionTitle(
+                            title = headerLabel,
+                            fillMaxWidth = true,
+                            modifier = Modifier
+                                .padding(top = LocalLinkpointDensity.current.microSpacing, bottom = 2.dp, start = LocalLinkpointDensity.current.microSpacing)
+                                .testTag("places_history_section_${section.bucket.name.lowercase()}"),
+                        )
+                    }
+                    items(
+                        items = section.entries,
+                        key = { "${it.regionName}_${it.x}_${it.y}_${it.z}_${it.timestampMs}" },
+                    ) { entry ->
+                        PlacesHistoryRow(
+                            entry = entry,
+                            canTeleport = canLocationTeleport,
+                            canSaveLandmark = canSaveHere,
+                            regionHealth = placesHistoryRegionHealth(entry, mapBlocks, mapBlocksFetchedAtMs),
+                            onTeleport = {
+                                if (canLocationTeleport) {
+                                    host.teleportToHistoryLocation(entry)
+                                    onDismiss()
+                                }
+                            },
+                            onCopySlurl = {
+                                if (!hideLocation) {
+                                    onCopyHistorySlurl(entry)
+                                }
+                            },
+                            onSaveAsLandmark = {
+                                if (!hideLocation) {
+                                    onSaveHistoryAsLandmark(entry)
+                                }
+                            },
+                            onPreviewOnMap = {
+                                if (!hideLocation) {
+                                    host.previewRegionOnMap(entry.regionName)
+                                }
+                            },
+                            onShowQr = {
+                                if (!hideLocation) {
+                                    val sx = entry.x.toInt()
+                                    val sy = entry.y.toInt()
+                                    val sz = entry.z.toInt()
+                                    val slurl = PairingPayloadCodec.encodeSlurl(entry.regionName, sx, sy, sz)
+                                    if (slurl != null) {
+                                        onShareHistoryQr("${entry.regionName} ($sx, $sy, $sz)", slurl)
+                                    }
+                                }
+                            },
+                            onAddToTour = {
+                                if (!hideLocation) {
+                                    onAddHistoryToTour(entry)
+                                }
+                            },
+                        )
+                    }
+                }
+                item(key = "places_clear_history") {
+                    val ctx = LocalContext.current
+                    val snack = LocalSnackbarHostState.current
+                    Box(
+                        modifier = Modifier.fillMaxWidth(),
+                        contentAlignment = Alignment.CenterEnd,
                     ) {
-                        Text(stringResource(R.string.world_places_clear_history))
+                        ThemedButton(
+                            onClick = {
+                                if (snack != null) {
+                                    clearRecentTeleportHistoryWithUndo(host, ctx, snack)
+                                } else {
+                                    host.clearRecentTeleportLocations()
+                                }
+                            },
+                            variant = ThemedButtonVariant.TEXT,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTag("places_clear_history"),
+                        ) {
+                            Text(stringResource(R.string.world_places_clear_history))
+                        }
                     }
                 }
             }

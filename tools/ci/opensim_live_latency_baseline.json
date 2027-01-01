@@ -8,8 +8,8 @@
     "runId": "52238761901"
   },
   "pendingCalibration": {
-    "targetInstrumentationSha256": "742fa57cbf2d78091f37ae81a119c032e4c68f87c3ee150ce13587019ea420e2",
-    "reason": "Pending multi-sample OpenSim Live Latency Baseline Refresh on main and promotion via promote-device-baselines.yml (scope: opensim-live-latency) after optimizing BoM bake and O(1) SceneStore lookup and driving OpenSimWorkloadBenchmarkTest.kt stages and assertions from canonical tier capability flags."
+    "targetInstrumentationSha256": "4b74cdb6d19d93da963dea840f6ab17d64af3f13ffcd0549d5607902ab598541",
+    "reason": "Pending multi-sample OpenSim Live Latency Baseline Refresh on main and promotion via promote-device-baselines.yml (scope: opensim-live-latency) after enforcing tail P50/P95 and peak RTT budgets via shared CapabilityTimingHttp and LiveLatencyRecorder in OpenSimWorkloadBenchmarkTest.kt and OpenSimLiveTest.kt."
   },
   "environment": {
     "os": "Linux",
@@ -20,7 +20,7 @@
     "hardThresholdPct": 150.0,
     "minDeltaMs": 250.0,
     "minDeltaRelCap": 0.15,
-    "minAbsNoiseFloorMs": 100.0,
+    "minAbsNoiseFloorMs": 50.0,
     "p50SoftThresholdPct": 50.0,
     "p50HardThresholdPct": 150.0,
     "p95SoftThresholdPct": 50.0,

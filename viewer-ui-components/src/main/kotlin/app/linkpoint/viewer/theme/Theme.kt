@@ -427,11 +427,15 @@ fun LinkpointTheme(
         )
     }
     val reducedMotion = rememberReducedMotionEnabled()
-    val effectiveCrtEffectsEnabled = !effectiveHighContrast && !reducedMotion && if (uiEffectsState != null) {
-        crtEffectsEnabled && uiEffectsState.crtEffectsEnabled
-    } else {
-        crtEffectsEnabled
-    }
+    val crtStatus = resolveCrtStatus(
+        crtEffectsEnabled = crtEffectsEnabled,
+        crtPausedByPowerPolicy = uiEffectsState?.crtPausedByPowerPolicy ?: false,
+        highContrast = effectiveHighContrast,
+        reducedMotion = reducedMotion,
+        crtPausedByReducedMotion = uiEffectsState?.crtPausedByReducedMotion ?: false,
+        uiEffectsCrtEnabled = uiEffectsState?.crtEffectsEnabled,
+    )
+    val effectiveCrtEffectsEnabled = crtStatus == CrtStatus.ON
     val effectiveGlassEffectsEnabled = !effectiveHighContrast && if (uiEffectsState != null) {
         glassEffectsEnabled && uiEffectsState.glassEffectsEnabled
     } else {
@@ -509,6 +513,7 @@ fun LinkpointTheme(
         LocalLinkpointDensity provides resolvedLook.densityTokens,
         LocalLinkpointMotion provides resolvedMotion,
         LocalFocusRingShape provides resolvedLook.tileShape,
+        LocalCrtStatus provides crtStatus,
         LocalCrtEffectsEnabled provides effectiveCrtEffectsEnabled,
         LocalGlassEffectsEnabled provides effectiveGlassEffectsEnabled,
         LocalHighContrastEnabled provides effectiveHighContrast,

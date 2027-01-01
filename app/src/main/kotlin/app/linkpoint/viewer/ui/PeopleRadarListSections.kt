@@ -315,7 +315,7 @@ internal fun ColumnScope.RadarObjectListSection(
                         border = objectBorderStyle.border,
                         borderColor = objectBorderStyle.borderColor,
                         accentBarColor = objectBorderStyle.accentBarColor,
-                        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
+                        contentPadding = PaddingValues(),
                     ) {
                         val contentCs = MaterialTheme.colorScheme
                         Column(modifier = Modifier.fillMaxWidth()) {
@@ -727,6 +727,7 @@ internal fun ColumnScope.RadarAvatarListSection(
     youngAvatarAlertEnabled: Boolean = false,
     youngAvatarAlertMaxDays: Int = 7,
     headerContent: (@Composable () -> Unit)? = null,
+    canShowName: (UUID?) -> Boolean = { !hideNames },
 ) {
     val cs = MaterialTheme.colorScheme
     with(uiState) {
@@ -828,6 +829,7 @@ internal fun ColumnScope.RadarAvatarListSection(
                     }
                 }
                 items(displayedNearby, key = { it.id }) { a ->
+                    val hideAvatarName = hideNames && a.id != host.session.selfId && !canShowName(a.id)
                     RadarAvatarCard(
                         host = host,
                         uiState = uiState,
@@ -844,7 +846,7 @@ internal fun ColumnScope.RadarAvatarListSection(
                         canModerateLand = canModerateLand,
                         canModerateParcelAvatars = canModerateParcelAvatars,
                         canManageEstate = canManageEstate,
-                        hideNames = hideNames,
+                        hideNames = hideAvatarName,
                         hideLocation = hideLocation,
                         friendIdSet = friendIdSet,
                         selectedAvatar = selectedAvatar,
@@ -977,7 +979,7 @@ private fun RadarAvatarCard(
             border = avatarBorderStyle.border,
             borderColor = avatarBorderStyle.borderColor,
             accentBarColor = avatarBorderStyle.accentBarColor,
-            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
+            contentPadding = PaddingValues(),
         ) {
             val contentCs = MaterialTheme.colorScheme
             val fontScale = currentEffectiveFontScale()
@@ -1489,6 +1491,24 @@ private fun RadarAvatarCard(
                                                         dismissAvatarSheet()
                                                     },
                                                     modifier = Modifier.testTag("radar_action_friend"),
+                                                )
+                                                val callingCardLabel = stringResource(R.string.social_profile_offer_calling_card)
+                                                ThemedChip(
+                                                    label = callingCardLabel,
+                                                    icon = LinkpointIcons.Avatar.ContactCard,
+                                                    enabled = isConnected,
+                                                    accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                                        callingCardLabel,
+                                                        residentDisplayName,
+                                                        stringResource(R.string.social_people_resident_fallback),
+                                                    ),
+                                                    onClick = {
+                                                        val _ = runConnectedSessionAction(host.session) {
+                                                            host.session.offerCallingCard(a.id)
+                                                        }
+                                                        dismissAvatarSheet()
+                                                    },
+                                                    modifier = Modifier.testTag("radar_action_calling_card"),
                                                 )
                                                 val payRadarLabel = stringResource(R.string.social_people_pay_l)
                                                 ThemedChip(

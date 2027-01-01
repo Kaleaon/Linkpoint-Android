@@ -107,10 +107,22 @@ data class AisMutationResult<T>(
     val value: T,
     val categoryVersions: Map<String, Int> = emptyMap(),
     val usedAis: Boolean = true,
+    val entryUsedAis: List<Boolean> = emptyList(),
 ) {
     /** Alias for [categoryVersions] matching AIS v3 `_updated_category_versions` terminology. */
     val updatedCategoryVersions: Map<String, Int>
         get() = categoryVersions
+
+    /**
+     * Returns whether entry [index] in a batch mutation used AISv3 (`true`) or UDP fallback (`false`).
+     * Falls back to [usedAis] when per-entry provenance was not populated (e.g. single-item mutations
+     * or legacy callers); fails closed (`true`) if provenance is populated but [index] is out of bounds.
+     */
+    fun usedAisAt(index: Int): Boolean = when {
+        entryUsedAis.isEmpty() -> usedAis
+        index in entryUsedAis.indices -> entryUsedAis[index]
+        else -> true
+    }
 }
 
 interface AisOperations {

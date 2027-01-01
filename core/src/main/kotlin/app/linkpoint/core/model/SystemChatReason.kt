@@ -691,6 +691,20 @@ sealed interface SystemChatReason {
         override fun toDiagnosticEnglish(): String = "Friend request sent"
     }
 
+    data object CallingCardOffered : SystemChatReason {
+        override fun toDiagnosticEnglish(): String = "Calling card offered"
+    }
+
+    data class CallingCardOfferAccepted(val fromName: String) : SystemChatReason {
+        override fun toDiagnosticEnglish(): String = "$fromName accepted your calling card."
+        override fun redactResidentNames(fallback: String): SystemChatReason = copy(fromName = fallback)
+    }
+
+    data class CallingCardOfferDeclined(val fromName: String) : SystemChatReason {
+        override fun toDiagnosticEnglish(): String = "$fromName declined your calling card."
+        override fun redactResidentNames(fallback: String): SystemChatReason = copy(fromName = fallback)
+    }
+
     data object TeleportOfferSent : SystemChatReason {
         override fun toDiagnosticEnglish(): String = "Teleport offer sent"
     }
@@ -771,6 +785,14 @@ sealed interface SystemChatReason {
             "Applied EEP environment to parcel"
         } else {
             "Applied EEP environment to region"
+        }
+    }
+
+    data class ResetEepEnvironment(val fromParcel: Boolean) : SystemChatReason {
+        override fun toDiagnosticEnglish(): String = if (fromParcel) {
+            "Reset parcel EEP environment to region environment"
+        } else {
+            "Reset region EEP environment to default"
         }
     }
 

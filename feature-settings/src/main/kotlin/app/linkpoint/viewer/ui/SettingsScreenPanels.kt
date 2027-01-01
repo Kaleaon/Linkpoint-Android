@@ -64,10 +64,10 @@ import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.LinkpointHaptics
 import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
@@ -82,6 +82,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.rememberReducedMotionEnabled
+import app.linkpoint.viewer.ui.components.resolveEffectiveTelemetryPaused
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
@@ -105,6 +107,14 @@ internal fun SettingsDisplayAccessibilityPanel(
     val largeTypeEnabled by host.largeTypeEnabled.collectAsStateWithLifecycle()
     val desktopFloatersEnabled by host.desktopFloatersEnabled.collectAsStateWithLifecycle()
     val reduceMotionEnabled by host.reduceMotionEnabled.collectAsStateWithLifecycle()
+    val telemetryPausedOverride by host.telemetryPausedOverride.collectAsStateWithLifecycle()
+    val systemReducedMotion = rememberReducedMotionEnabled()
+    val effectiveReducedMotion = reduceMotionEnabled || systemReducedMotion
+    val telemetryPaused = resolveEffectiveTelemetryPaused(
+        override = telemetryPausedOverride,
+        reducedMotionEnabled = effectiveReducedMotion,
+    )
+    val pausedByReducedMotionDefault = telemetryPausedOverride == null && effectiveReducedMotion
     val colorVisionModeKey by host.colorVisionModeKey.collectAsStateWithLifecycle()
     val dyslexiaReadingModeEnabled by host.dyslexiaReadingModeEnabled.collectAsStateWithLifecycle()
     val colorVisionMode = ColorVisionMode.fromStorageKey(colorVisionModeKey)
@@ -118,6 +128,7 @@ internal fun SettingsDisplayAccessibilityPanel(
             reduceMotionEnabled = reduceMotionEnabled,
             colorVisionMode = colorVisionMode,
             dyslexiaReadingModeEnabled = dyslexiaReadingModeEnabled,
+            telemetryPaused = telemetryPaused,
         ),
         accentColor = accentColor,
         collapsible = collapsible,
@@ -181,6 +192,19 @@ internal fun SettingsDisplayAccessibilityPanel(
             checked = reduceMotionEnabled,
             onCheckedChange = { enabled -> host.setReduceMotionEnabled(enabled) },
             modifier = Modifier.testTag("settings_reduce_motion_toggle"),
+        )
+        ThemedSwitchRow(
+            title = stringResource(FeatureSettingsR.string.settings_pause_live_telemetry_title),
+            summary = stringResource(
+                when {
+                    pausedByReducedMotionDefault -> FeatureSettingsR.string.settings_pause_live_telemetry_summary_reduced_motion
+                    telemetryPaused -> FeatureSettingsR.string.settings_pause_live_telemetry_summary_on
+                    else -> FeatureSettingsR.string.settings_pause_live_telemetry_summary_off
+                },
+            ),
+            checked = telemetryPaused,
+            onCheckedChange = { paused -> host.setTelemetryPausedOverride(paused) },
+            modifier = Modifier.testTag("settings_pause_live_telemetry_toggle"),
         )
         DisplayAccessibilityColorVisionSection(
             colorVisionMode = colorVisionMode,
@@ -398,16 +422,11 @@ internal fun SettingsControlsPanel(
             worldHapticsIntensity = worldHapticsIntensity,
             worldHapticsQuietMode = worldHapticsQuietMode,
         )
-        ThemedCard(
-            modifier = Modifier.fillMaxWidth(),
-        ) {
-            val contentCs = MaterialTheme.colorScheme
-            Text(
-                text = viewerStringResource("shell_more_controller_l_stick_move_r", "Controller: L-Stick Move · R-Stick Camera · Jump %1\$s · Fly %2\$s", jumpPad, flyPad),
-                style = MaterialTheme.typography.labelSmall,
-                color = contentCs.onSurfaceVariant,
-            )
-        }
+        Text(
+            text = viewerStringResource("shell_more_controller_l_stick_move_r", "Controller: L-Stick Move · R-Stick Camera · Jump %1\$s · Fly %2\$s", jumpPad, flyPad),
+            style = MaterialTheme.typography.labelSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
         ThemedButton(
             onClick = onOpenControls,
             shape = buttonShape,
@@ -957,7 +976,7 @@ internal fun SettingsAdvancedRlvaPanel(
                     )
                     filterResidentSuggestionsExcluding(merged, rlvaTrustedOwners).take(6)
                 }
-                val rlvaAddButton: @Composable () -> Unit = {
+                val rlvaAddButton: @Composable (Modifier) -> Unit = { buttonModifier ->
                     ThemedButton(
                         onClick = {
                             val parsed = parseFallbackUuid(state.rlvaTrustedOwnerInput)
@@ -970,7 +989,7 @@ internal fun SettingsAdvancedRlvaPanel(
                         },
                         shape = buttonShape,
                         modifier =
-                        Modifier
+                        buttonModifier
                             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
                             .testTag("settings_rlva_trusted_owner_add"),
                     ) {
@@ -979,11 +998,14 @@ internal fun SettingsAdvancedRlvaPanel(
                 }
                 BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                     val stackInputAndButton = rlvaFontScale >= 1.5f || maxWidth < COMPACT_ACTION_ROW_STACK_MIN_WIDTH
-                    if (stackInputAndButton) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(rlvaSpacing),
-                        ) {
+                    MovableReflowRowOrColumn(
+                        useRow = !stackInputAndButton,
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalSpacing = rlvaSpacing,
+                        verticalSpacing = rlvaSpacing,
+                        rowVerticalAlignment = Alignment.CenterVertically,
+                        secondaryColumnModifier = { Modifier },
+                        primaryContent = { fieldModifier ->
                             ThemedTextField(
                                 value = state.rlvaTrustedOwnerInput,
                                 onValueChange = {
@@ -999,42 +1021,13 @@ internal fun SettingsAdvancedRlvaPanel(
                                 } else {
                                     null
                                 },
-                                modifier =
-                                Modifier
-                                    .fillMaxWidth()
-                                    .testTag("settings_rlva_trusted_owner_input"),
+                                modifier = fieldModifier.testTag("settings_rlva_trusted_owner_input"),
                             )
-                            rlvaAddButton()
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(rlvaSpacing),
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            ThemedTextField(
-                                value = state.rlvaTrustedOwnerInput,
-                                onValueChange = {
-                                    state.rlvaTrustedOwnerInput = it
-                                    state.rlvaTrustedOwnerInvalid = false
-                                },
-                                label = { Text(stringResource(FeatureSettingsR.string.settings_rlva_trusted_owner_uuid_label)) },
-                                singleLine = true,
-                                isError = state.rlvaTrustedOwnerInvalid,
-                                errorMessage =
-                                if (state.rlvaTrustedOwnerInvalid) {
-                                    stringResource(FeatureSettingsR.string.settings_rlva_trusted_owner_invalid)
-                                } else {
-                                    null
-                                },
-                                modifier =
-                                Modifier
-                                    .weight(1f)
-                                    .testTag("settings_rlva_trusted_owner_input"),
-                            )
-                            rlvaAddButton()
-                        }
-                    }
+                        },
+                        secondaryContent = { buttonModifier ->
+                            rlvaAddButton(buttonModifier)
+                        },
+                    )
                 }
                 if (residentSuggestions.isNotEmpty()) {
                     Column(

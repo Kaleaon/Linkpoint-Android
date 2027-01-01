@@ -17,6 +17,7 @@
     <string name="enum_build_studio_tab_array">배열</string>
     <string name="enum_build_studio_tab_create">만들기</string>
     <string name="enum_build_studio_tab_features">기능</string>
+    <string name="enum_build_studio_tab_particles">파티클</string>
     <string name="enum_build_studio_tab_shape">모양</string>
     <string name="enum_gamepad_preset_sl_camera_orbit">SL 카메라 및 플라이캠</string>
     <string name="enum_gamepad_preset_sl_camera_orbit_summary">왼쪽 스틱: 이동 및 회전, 방향패드: 카메라 회전, LT/RT: 줌, LB: 앉기/서기, RB: 마우스룩, R3: 카메라 초기화</string>
@@ -200,6 +201,12 @@
     <string name="quick_routine_battery_saver_step_1">64m 가시거리</string>
     <string name="quick_routine_battery_saver_step_2">미니맵 숨기기</string>
     <string name="quick_routine_battery_saver_summary">낮은 그래픽 프리셋, 64m 가시거리 및 미니맵 숨김</string>
+    <string name="quick_routine_charger_restore_name">충전 시 복원</string>
+    <string name="quick_routine_charger_restore_step_0">3D 재개 · 자동 FPS · 균형</string>
+    <string name="quick_routine_charger_restore_step_1">가시거리 128m</string>
+    <string name="quick_routine_charger_restore_step_2">미니맵 표시</string>
+    <string name="quick_routine_charger_restore_step_3">중간 그래픽</string>
+    <string name="quick_routine_charger_restore_summary">3D 렌더링 재개, 중간 그래픽, 자동 FPS, 균형 데이터 절약 및 128m 가시거리</string>
     <string name="quick_routine_club_arrival_name">클럽 입장</string>
     <string name="quick_routine_club_arrival_step_0">온라인 상태</string>
     <string name="quick_routine_club_arrival_step_1">공연장 그래픽</string>
@@ -210,6 +217,16 @@
     <string name="quick_routine_commute_mode_step_1">낮은 그래픽</string>
     <string name="quick_routine_commute_mode_step_2">음성 읽기 활성화</string>
     <string name="quick_routine_commute_mode_summary">운전 중 자리 비움 상태, 낮은 그래픽 프리셋 및 음성 읽기를 사용합니다</string>
+    <string name="quick_routine_critical_3d_pause_name">긴급 3D 일시정지</string>
+    <string name="quick_routine_critical_3d_pause_step_0">3D 일시정지 · 24 FPS · 울트라 데이터</string>
+    <string name="quick_routine_critical_3d_pause_step_1">가시거리 32m</string>
+    <string name="quick_routine_critical_3d_pause_step_2">미니맵 숨기기</string>
+    <string name="quick_routine_critical_3d_pause_summary">포켓 모드에서 3D 렌더링 일시정지, 24 FPS 제한, 울트라 데이터 절약 및 32m 가시거리</string>
+    <string name="quick_routine_low_battery_endurance_name">저배터리 절전 모드</string>
+    <string name="quick_routine_low_battery_endurance_step_0">낮은 그래픽 · 30 FPS · 엄격 데이터</string>
+    <string name="quick_routine_low_battery_endurance_step_1">가시거리 64m</string>
+    <string name="quick_routine_low_battery_endurance_step_2">미니맵 숨기기</string>
+    <string name="quick_routine_low_battery_endurance_summary">낮은 그래픽, 64m 가시거리, 30 FPS 제한 및 엄격한 데이터 절약</string>
     <string name="quick_routine_photo_studio_step_2">에디토리얼 포즈</string>
     <string name="quick_routine_photo_studio_step_3">맑은 날씨</string>
     <string name="quick_routine_privacy_shield_name">개인정보 보호 실드</string>
@@ -367,6 +384,7 @@
     <string name="shell_subview_build_contents_short">내용</string>
     <string name="shell_subview_build_create_short">생성</string>
     <string name="shell_subview_build_features_short">기능</string>
+    <string name="shell_subview_build_particles_short">입자</string>
     <string name="shell_subview_build_perms_short">권한</string>
     <string name="shell_subview_build_shape_short">형태</string>
     <string name="shell_subview_build_texture_short">텍스처</string>
@@ -387,6 +405,7 @@
     <string name="shell_subview_offline_grid_status">상태</string>
     <string name="shell_subview_outfits_appearance_short">외형</string>
     <string name="shell_subview_parcel_access_short">접근</string>
+    <string name="shell_subview_parcel_environment_short">환경</string>
     <string name="shell_subview_parcel_estate_short">영지</string>
     <string name="shell_subview_parcel_experiences_short">경험</string>
     <string name="shell_subview_parcel_general_short">일반</string>

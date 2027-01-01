@@ -149,31 +149,6 @@ internal class WorldRendererAvatarEffectsDelegate(
         }
     }
 
-    fun handleVirtualNodeClick(node: VirtualWorldNode, viewWidth: Int, viewHeight: Int): Boolean {
-        with(host) {
-            if (destroyed) return false
-            if (node.isHudPrim) {
-                return hudRenderer.activateVirtualPrim(node.localId, node.centerXPx, node.centerYPx, viewWidth, viewHeight)
-            }
-            if (diagnosticPickMode) {
-                val sv = attachedSurface ?: return false
-                return dispatchViewportTap(sv, node.centerXPx, node.centerYPx)
-            }
-            val obj = session.scene.get(node.localId) ?: return false
-            val wt = session.scene.worldTransform(obj) ?: return false
-            val eye = (if (isEffectiveStereoPreviewActive(viewWidth)) lastStereoEyes?.first else null)?.eye ?: lastCameraPose.eye
-            val dx = wt.first.x - eye.x
-            val dy = wt.first.y - eye.y
-            val dz = wt.first.z - eye.z
-            val dist = sqrt(dx * dx + dy * dy + dz * dz)
-            val picked = pickAtScreen(node.centerXPx, node.centerYPx, viewWidth, viewHeight)
-                ?.takeIf { it.obj.localId == obj.localId }
-                ?: WorldPicker.defaultTouchHit(obj, wt.first, dist)
-            onWorldPick?.invoke(picked)
-            return true
-        }
-    }
-
     /** True when [decoded] can run on Filament's hardware GPU skinning path. */
     private fun canUseGpuSkinning(
         o: SimObject,
@@ -354,6 +329,7 @@ internal class WorldRendererAvatarEffectsDelegate(
                         selfLocalId = ownLocalId,
                         ownAvatarId = session.selfId,
                     ),
+                    worldDrawDistanceMeters = worldDrawDist,
                 )
             }
             ownerTransformCache.beginFrame()
@@ -656,12 +632,16 @@ internal class WorldRendererAvatarEffectsDelegate(
             val isAnimesh = animeshRoot != null
             val isBodyAttachment = ownerAvatar != null
             val assetId = o.sculpt!!.assetId
+            val fovZoomPolicy = resolveFovZoomPolicy()
             val priority = WorldMeshRequestTracker.priorityForAvatarOrAnimesh(
                 isSelfAvatar = ownerAvatar?.localId == selfLocalId,
                 isAvatarAttachment = isBodyAttachment,
                 progressiveAvatarStreaming = auroraSettings.progressiveAvatarStreaming,
                 distanceMeters = dist,
                 meshRadiusMeters = meshRadius(o),
+                fovDegrees = effectiveLodFovDegrees(),
+                maxFovZoomMultiplier = fovZoomPolicy.maxZoomMultiplier,
+                allowForegroundPriorityBoost = fovZoomPolicy.allowForegroundPriorityBoost,
             )
             sceneSyncDelegate.meshRequestTracker.recordRequested(o.localId, assetId, lod, meshes)
             val _ = meshes.request(assetId, preferredLod = lod, priority = priority, ownerId = o.localId)
