@@ -3,13 +3,7 @@ package app.linkpoint.viewer.ui
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
-import android.content.ContextWrapper
-import android.content.res.Resources
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertRangeInfoEquals
@@ -55,69 +49,17 @@ class EffectiveVramBudgetComposeRobolectricTest {
 
     private val createdHosts = mutableListOf<ViewerHost>()
 
-    private fun installResourceBridge(fallbackToPlaceholder: Boolean = false) {
+    @Before
+    fun installResourceBridge() {
         val app = ApplicationProvider.getApplicationContext<Application>()
         ViewerResourceBridge.installNamedProviders(
             stringProvider = { name ->
                 val id = app.resources.getIdentifier(name, "string", app.packageName)
-                if (id != 0 || !fallbackToPlaceholder) {
-                    id
-                } else {
-                    FeatureWorldToolsR.string.world_perf_overlay_mobile_health_title
-                }
+                if (id != 0) id else FeatureWorldToolsR.string.world_perf_overlay_mobile_health_title
             },
-            pluralProvider = { name -> app.resources.getIdentifier(name, "plurals", app.packageName) },
+            pluralProvider = { 0 },
             drawableProvider = { 0 },
             mipmapProvider = { 0 },
-        )
-    }
-
-    @Before
-    fun setUpResourceBridge() {
-        installResourceBridge(fallbackToPlaceholder = false)
-    }
-
-    @Composable
-    private fun WithViewerFallbackResources(content: @Composable () -> Unit) {
-        val baseContext = LocalContext.current
-        val baseResources = baseContext.resources
-        val wrappedResources = remember(baseContext, baseResources) {
-            @Suppress("DEPRECATION")
-            object : Resources(baseResources.assets, baseResources.displayMetrics, baseResources.configuration) {
-                override fun getText(id: Int): CharSequence = if (ViewerResourceBridge.isSyntheticFallbackId(id)) {
-                    ViewerResourceBridge.resolveStringById(baseContext, id)
-                } else {
-                    baseResources.getText(id)
-                }
-
-                override fun getString(id: Int): String = if (ViewerResourceBridge.isSyntheticFallbackId(id)) {
-                    ViewerResourceBridge.resolveStringById(baseContext, id)
-                } else {
-                    baseResources.getString(id)
-                }
-
-                override fun getString(
-                    id: Int,
-                    vararg formatArgs: Any?,
-                ): String = if (ViewerResourceBridge.isSyntheticFallbackId(id)) {
-                    ViewerResourceBridge.resolveStringById(
-                        baseContext,
-                        id,
-                        *formatArgs.map { it ?: "" }.toTypedArray(),
-                    )
-                } else {
-                    baseResources.getString(id, *formatArgs)
-                }
-            }
-        }
-        val wrappedContext = remember(baseContext, wrappedResources) {
-            object : ContextWrapper(baseContext) {
-                override fun getResources(): Resources = wrappedResources
-            }
-        }
-        CompositionLocalProvider(
-            LocalContext provides wrappedContext,
-            content = content,
         )
     }
 
@@ -163,7 +105,6 @@ class EffectiveVramBudgetComposeRobolectricTest {
 
     @Test
     fun textureConsoleHostSheetUsesEffectiveVramBudgetAndReportsCriticalAtFull256MbCap() {
-        installResourceBridge(fallbackToPlaceholder = true)
         val app = ApplicationProvider.getApplicationContext<Application>()
         val criticalLabel = app.getString(FeatureWorldToolsR.string.texture_console_vram_tier_critical)
         val host = createHost(tier = DeviceTier.CONSTRAINED, totalRamGb = 8L)
@@ -174,13 +115,11 @@ class EffectiveVramBudgetComposeRobolectricTest {
         )
 
         composeRule.setContent {
-            WithViewerFallbackResources {
-                LinkpointTheme(palette = Palettes.byKey("material_design_dark")) {
-                    TextureConsoleHostSheet(
-                        host = host,
-                        onDismiss = {},
-                    )
-                }
+            LinkpointTheme(palette = Palettes.byKey("material_design_dark")) {
+                TextureConsoleHostSheet(
+                    host = host,
+                    onDismiss = {},
+                )
             }
         }
         composeRule.waitForIdle()
@@ -226,24 +165,22 @@ class EffectiveVramBudgetComposeRobolectricTest {
         )
 
         composeRule.setContent {
-            WithViewerFallbackResources {
-                LinkpointTheme(palette = Palettes.byKey("ink")) {
-                    val effectiveVramMb by host.effectiveVramBudgetMb.collectAsStateWithLifecycle()
-                    WorldStatsAndPerformanceOverlay(
-                        perfMonitorEnabled = true,
-                        showRenderStats = false,
-                        latestWorldStatsFlow = statsFlow,
-                        preloadTelemetryFlow = preloadFlow,
-                        vramBudgetMb = effectiveVramMb,
-                        developerMode = true,
-                        onDisablePerfMonitor = {},
-                        showLagMeter = true,
-                        simTelemetryFlow = simFlow,
-                        regionName = "Sandbox",
-                        onDisableLagMeter = {},
-                        telemetryVerbosity = TelemetryVerbosity.ADVANCED,
-                    )
-                }
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                val effectiveVramMb by host.effectiveVramBudgetMb.collectAsStateWithLifecycle()
+                WorldStatsAndPerformanceOverlay(
+                    perfMonitorEnabled = true,
+                    showRenderStats = false,
+                    latestWorldStatsFlow = statsFlow,
+                    preloadTelemetryFlow = preloadFlow,
+                    vramBudgetMb = effectiveVramMb,
+                    developerMode = true,
+                    onDisablePerfMonitor = {},
+                    showLagMeter = true,
+                    simTelemetryFlow = simFlow,
+                    regionName = "Sandbox",
+                    onDisableLagMeter = {},
+                    telemetryVerbosity = TelemetryVerbosity.ADVANCED,
+                )
             }
         }
         composeRule.waitForIdle()

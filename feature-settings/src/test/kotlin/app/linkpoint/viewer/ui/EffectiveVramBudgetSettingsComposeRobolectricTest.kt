@@ -3,16 +3,10 @@ package app.linkpoint.viewer.ui
 import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
-import android.content.ContextWrapper
-import android.content.res.Resources
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
@@ -31,14 +25,12 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.vramBudgetMb
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,7 +39,7 @@ import org.robolectric.Shadows
 import java.util.UUID
 
 @RunWith(RobolectricTestRunner::class)
-class GraphicsSettingsEffectiveVramBudgetComposeRobolectricTest {
+class EffectiveVramBudgetSettingsComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
@@ -55,61 +47,6 @@ class GraphicsSettingsEffectiveVramBudgetComposeRobolectricTest {
     val composeRule = createComposeRule()
 
     private val createdHosts = mutableListOf<ViewerHost>()
-
-    @Before
-    fun installResourceBridge() {
-        val app = ApplicationProvider.getApplicationContext<Application>()
-        ViewerResourceBridge.installNamedProviders(
-            stringProvider = { name -> app.resources.getIdentifier(name, "string", app.packageName) },
-            pluralProvider = { name -> app.resources.getIdentifier(name, "plurals", app.packageName) },
-            drawableProvider = { 0 },
-            mipmapProvider = { 0 },
-        )
-    }
-
-    @Composable
-    private fun WithViewerFallbackResources(content: @Composable () -> Unit) {
-        val baseContext = LocalContext.current
-        val baseResources = baseContext.resources
-        val wrappedResources = remember(baseContext, baseResources) {
-            @Suppress("DEPRECATION")
-            object : Resources(baseResources.assets, baseResources.displayMetrics, baseResources.configuration) {
-                override fun getText(id: Int): CharSequence = if (ViewerResourceBridge.isSyntheticFallbackId(id)) {
-                    ViewerResourceBridge.resolveStringById(baseContext, id)
-                } else {
-                    baseResources.getText(id)
-                }
-
-                override fun getString(id: Int): String = if (ViewerResourceBridge.isSyntheticFallbackId(id)) {
-                    ViewerResourceBridge.resolveStringById(baseContext, id)
-                } else {
-                    baseResources.getString(id)
-                }
-
-                override fun getString(
-                    id: Int,
-                    vararg formatArgs: Any?,
-                ): String = if (ViewerResourceBridge.isSyntheticFallbackId(id)) {
-                    ViewerResourceBridge.resolveStringById(
-                        baseContext,
-                        id,
-                        *formatArgs.map { it ?: "" }.toTypedArray(),
-                    )
-                } else {
-                    baseResources.getString(id, *formatArgs)
-                }
-            }
-        }
-        val wrappedContext = remember(baseContext, wrappedResources) {
-            object : ContextWrapper(baseContext) {
-                override fun getResources(): Resources = wrappedResources
-            }
-        }
-        CompositionLocalProvider(
-            LocalContext provides wrappedContext,
-            content = content,
-        )
-    }
 
     @After
     fun tearDown() {
@@ -141,7 +78,7 @@ class GraphicsSettingsEffectiveVramBudgetComposeRobolectricTest {
     ): ViewerHost {
         val app = ApplicationProvider.getApplicationContext<Application>()
         configureDeviceMemory(app = app, totalRamGb = totalRamGb, isLowRam = isLowRam)
-        val sp = app.getSharedPreferences("effective_vram_${UUID.randomUUID()}", Context.MODE_PRIVATE)
+        val sp = app.getSharedPreferences("effective_vram_settings_${UUID.randomUUID()}", Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
         val host = ViewerHost(app, Prefs(sp, DeviceTierDefaults.forTier(tier)))
         val _ = createdHosts.add(host)
@@ -153,11 +90,9 @@ class GraphicsSettingsEffectiveVramBudgetComposeRobolectricTest {
 
     private fun openHardwareTab(host: ViewerHost) {
         composeRule.setContent {
-            WithViewerFallbackResources {
-                LinkpointTheme(palette = Palettes.byKey("ink")) {
-                    Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
-                        GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
-                    }
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
                 }
             }
         }
