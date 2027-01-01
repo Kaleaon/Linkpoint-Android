@@ -2200,8 +2200,8 @@
     <string name="world_phototools_precipitation_intensity">Niederschlagsintensität</string>
     <string name="world_phototools_quality_aa_label">Kantenglättung</string>
     <string name="world_phototools_quality_battery_saver_note">SSAO, TAA und SSR werden angehalten, während Battery Saver aktiv ist.</string>
-    <string name="world_phototools_quality_es2_note">SSAO und SSR erfordern OpenGL ES 3.0+; Kantenglättung erfordert Filament PBR.</string>
-    <string name="world_phototools_quality_gles_note">Kantenglättungs-Überschreibungen erfordern Filament PBR; SSAO und SSR bleiben unter OpenGL ES 3.0 aktiv.</string>
+    <string name="world_phototools_quality_es2_note">SSAO, SSR und FXAA erfordern OpenGL ES 3.0+; 4x MSAA bleibt unter ES 2.0 verfügbar und TAA erfordert Filament PBR.</string>
+    <string name="world_phototools_quality_gles_note">FXAA, 4x MSAA, SSAO und SSR bleiben unter OpenGL ES 3.0 aktiv; TAA erfordert Filament PBR.</string>
     <string name="world_phototools_quality_overrides">Snapshot-Qualitätsüberschreibungen</string>
     <string name="world_phototools_quality_ssao_label">Umgebungsverschluss (SSAO)</string>
     <string name="world_phototools_quality_ssr_summary">Boosts Reflexionen für Snapshots (erfordert Dynamic Sky IBL)</string>

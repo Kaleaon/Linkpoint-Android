@@ -1599,6 +1599,130 @@ class GraphicsSettingsTierComposeRobolectricTest {
         }
     }
 
+    @Test
+    fun openGlEs3AndEs2UnlockSupportedAntiAliasingModesInPhototoolsLookTab() {
+        val host = createHostForTier("phototools_gles_aa_gating", DeviceTier.STANDARD)
+        host.renderBackendStatus.value = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        host.setAntiAliasingMode(AntiAliasingMode.TAA)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                PhototoolsDrawer(
+                    host = host,
+                    cameraRig = null,
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("phototools_tab_look").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("phototools_accordion_look_quality").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        // On ES 3.0+, stored TAA maps to FXAA without overwriting stored preference; NONE, FXAA, MSAA 4x are enabled.
+        val aaNone = composeRule.onNodeWithTag("phototools_aa_none")
+        val aaFxaa = composeRule.onNodeWithTag("phototools_aa_fxaa")
+        val aaTaa = composeRule.onNodeWithTag("phototools_aa_taa")
+        val aaMsaa = composeRule.onNodeWithTag("phototools_aa_msaa_4x")
+        val _ = aaNone.performScrollTo().assertIsEnabled()
+        val _ = aaFxaa.performScrollTo().assertIsEnabled().assertIsSelected()
+        val _ = aaTaa.performScrollTo().assertIsNotEnabled()
+        val _ = aaMsaa.performScrollTo().assertIsEnabled()
+        assertEquals(AntiAliasingMode.TAA, host.antiAliasingMode.value)
+
+        // Switching to MSAA 4x persists MSAA_4X and remains enabled on ES 2.0 while FXAA/TAA disable.
+        val _ = aaMsaa.performClick()
+        composeRule.waitForIdle()
+        assertEquals(AntiAliasingMode.MSAA_4X, host.antiAliasingMode.value)
+
+        host.renderBackendStatus.value = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 2,
+            detectedGlesMinor = 0,
+        )
+        composeRule.waitForIdle()
+
+        val _ = aaNone.performScrollTo().assertIsEnabled()
+        val _ = aaFxaa.performScrollTo().assertIsNotEnabled()
+        val _ = aaTaa.performScrollTo().assertIsNotEnabled()
+        val _ = aaMsaa.performScrollTo().assertIsEnabled().assertIsSelected()
+
+        // Users on ES 2.0 can switch AA to Off.
+        val _ = aaNone.performClick()
+        composeRule.waitForIdle()
+        assertEquals(AntiAliasingMode.NONE, host.antiAliasingMode.value)
+        val _ = aaNone.assertIsSelected()
+    }
+
+    @Test
+    fun openGlEs3AndEs2UnlockSupportedAntiAliasingModesInGraphicsSettingsPanel() {
+        val host = createHostForTier("graphics_settings_gles_aa_gating", DeviceTier.STANDARD)
+        host.renderBackendStatus.value = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 3,
+            detectedGlesMinor = 2,
+        )
+        host.setAntiAliasingMode(AntiAliasingMode.TAA)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("ink")) {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    GraphicsSettingsPanel(host = host, presetGroup = PaletteFamily.ALL)
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithText("Custom Graphics Settings").performScrollTo()
+        val lightingTab = composeRule.onNodeWithTag("settings_graphics_tab_lighting")
+        val _ = lightingTab.performScrollTo()
+        val _ = lightingTab.performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithText("Ambient Occlusion (SSAO)").performScrollTo()
+        val aaNone = composeRule.onNodeWithTag("settings_aa_none")
+        val aaFxaa = composeRule.onNodeWithTag("settings_aa_fxaa")
+        val aaTaa = composeRule.onNodeWithTag("settings_aa_taa")
+        val aaMsaa = composeRule.onNodeWithTag("settings_aa_msaa_4x")
+
+        // On ES 3.0+, stored TAA displays as FXAA without overwriting stored preference.
+        val _ = aaNone.performScrollTo().assertIsEnabled()
+        val _ = aaFxaa.performScrollTo().assertIsEnabled().assertIsSelected()
+        val _ = aaTaa.performScrollTo().assertIsNotEnabled()
+        val _ = aaMsaa.performScrollTo().assertIsEnabled()
+        assertEquals(AntiAliasingMode.TAA, host.antiAliasingMode.value)
+
+        // Selecting MSAA 4x persists MSAA_4X and stays enabled on ES 2.0.
+        val _ = aaMsaa.performClick()
+        composeRule.waitForIdle()
+        assertEquals(AntiAliasingMode.MSAA_4X, host.antiAliasingMode.value)
+
+        host.renderBackendStatus.value = RenderBackendStatus(
+            requestedBackend = RenderEngineBackend.OPENGL_ES,
+            activeBackend = RenderEngineBackend.OPENGL_ES,
+            detectedGlesMajor = 2,
+            detectedGlesMinor = 0,
+        )
+        composeRule.waitForIdle()
+
+        val _ = aaNone.performScrollTo().assertIsEnabled()
+        val _ = aaFxaa.performScrollTo().assertIsNotEnabled()
+        val _ = aaTaa.performScrollTo().assertIsNotEnabled()
+        val _ = aaMsaa.performScrollTo().assertIsEnabled().assertIsSelected()
+
+        // Selecting Off on ES 2.0 persists NONE.
+        val _ = aaNone.performClick()
+        composeRule.waitForIdle()
+        assertEquals(AntiAliasingMode.NONE, host.antiAliasingMode.value)
+        val _ = aaNone.assertIsSelected()
+    }
+
     private fun collectTextDescendantNodes(node: SemanticsNode): List<SemanticsNode> = buildList {
         fun visit(current: SemanticsNode) {
             if (SemanticsProperties.Text in current.config) {

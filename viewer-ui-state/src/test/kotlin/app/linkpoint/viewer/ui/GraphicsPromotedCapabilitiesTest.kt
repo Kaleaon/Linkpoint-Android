@@ -124,7 +124,7 @@ class GraphicsPromotedCapabilitiesTest {
         assertNull(gles3Backend.dynamicSkyIblBadge)
         assertNull(gles3Backend.dynamicSkyIblUnsupportedSummary)
         assertEquals(
-            "OpenGL ES active · Anti-aliasing requires Filament PBR",
+            "OpenGL ES active · FXAA and 4x MSAA are available; TAA requires Filament PBR",
             gles3Backend.phototoolsGlesNotice,
         )
 
@@ -158,7 +158,7 @@ class GraphicsPromotedCapabilitiesTest {
             gles2Backend.dynamicSkyIblUnsupportedSummary,
         )
         assertEquals(
-            "OpenGL ES 2.0 active · Dynamic resolution, spot projectors, Sky IBL, and post-FX require ES 3.0+; anti-aliasing requires Filament PBR",
+            "OpenGL ES 2.0 active · Dynamic resolution, spot projectors, Sky IBL, FXAA, and post-FX require ES 3.0+; TAA requires Filament PBR",
             gles2Backend.phototoolsGlesNotice,
         )
     }

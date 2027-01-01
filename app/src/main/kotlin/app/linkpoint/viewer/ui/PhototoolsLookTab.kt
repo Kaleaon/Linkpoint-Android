@@ -764,32 +764,32 @@ internal fun PhototoolsLookTabContent(
                 modifier = Modifier.testTag("phototools_quality_overrides_note"),
             )
         }
+        Text(
+            text = stringResource(R.string.world_phototools_quality_aa_label),
+            style = MaterialTheme.typography.labelMedium,
+            color = cs.onSurfaceVariant,
+        )
+        ThemedFlowActionRow(
+            modifier = Modifier.selectableGroup(),
+            horizontalSpacing = 6.dp,
+        ) {
+            val effectiveAaMode = controlCap.effectiveAntiAliasingMode(antiAliasingMode)
+            for (mode in AntiAliasingMode.entries) {
+                ThemedChip(
+                    selected = effectiveAaMode == mode,
+                    enabled = controlCap.isAntiAliasingModeEnabled(mode),
+                    onClick = { host.setAntiAliasingMode(mode) },
+                    label = { Text(stringResource(mode.shortLabelRes)) },
+                    modifier = Modifier.testTag("phototools_aa_${mode.key}"),
+                )
+            }
+        }
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .themedEnabledState(controlCap.postProcessingQualityEnabled),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
-            Text(
-                text = stringResource(R.string.world_phototools_quality_aa_label),
-                style = MaterialTheme.typography.labelMedium,
-                color = cs.onSurfaceVariant,
-            )
-            ThemedFlowActionRow(
-                modifier = Modifier.selectableGroup(),
-                horizontalSpacing = 6.dp,
-            ) {
-                val effectiveAaMode = controlCap.effectiveAntiAliasingMode(antiAliasingMode)
-                for (mode in AntiAliasingMode.entries) {
-                    ThemedChip(
-                        selected = effectiveAaMode == mode,
-                        enabled = controlCap.isAntiAliasingModeEnabled(mode),
-                        onClick = { host.setAntiAliasingMode(mode) },
-                        label = { Text(stringResource(mode.shortLabelRes)) },
-                        modifier = Modifier.testTag("phototools_aa_${mode.key}"),
-                    )
-                }
-            }
             Text(
                 text = stringResource(R.string.world_phototools_quality_ssao_label),
                 style = MaterialTheme.typography.labelMedium,
