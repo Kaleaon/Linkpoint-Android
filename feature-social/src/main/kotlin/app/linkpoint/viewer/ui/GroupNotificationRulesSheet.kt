@@ -4,6 +4,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -50,6 +51,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -75,6 +78,15 @@ private val QUIET_HOURS_PRESETS: List<Pair<Int, Int>> = listOf(
     (23 * 60) to (7 * 60),
     (0 * 60) to (8 * 60),
 )
+
+val GROUP_NOTIF_RULES_DEFAULT_EXPANDED_SECTIONS = listOf("deliveryMode")
+val GROUP_NOTIF_RULES_DEFAULT_COLLAPSED_SECTIONS = listOf(
+    "quietHours",
+    "mutedSpamKeywords",
+    "watchedKeywords",
+)
+
+fun isGroupNotificationRuleSectionDefaultExpanded(sectionId: String): Boolean = sectionId in GROUP_NOTIF_RULES_DEFAULT_EXPANDED_SECTIONS
 
 /**
  * Compact Material 3 bottom sheet for configuring per-group notification delivery mode,
@@ -171,6 +183,15 @@ fun GroupNotificationRulesSheetContent(
     }
     var watchedDraft by remember { mutableStateOf("") }
     var showSnoozeMenu by remember { mutableStateOf(false) }
+    var quietHoursExpanded by remember(initialRule) {
+        mutableStateOf(isGroupNotificationRuleSectionDefaultExpanded("quietHours"))
+    }
+    var spamKeywordsExpanded by remember(initialRule) {
+        mutableStateOf(isGroupNotificationRuleSectionDefaultExpanded("mutedSpamKeywords"))
+    }
+    var watchedKeywordsExpanded by remember(initialRule) {
+        mutableStateOf(isGroupNotificationRuleSectionDefaultExpanded("watchedKeywords"))
+    }
 
     fun commitSpamDraft() {
         val added = KeywordAlertMatcher.parseKeywords(spamDraft)
@@ -364,279 +385,123 @@ fun GroupNotificationRulesSheetContent(
                 )
             }
 
-            // Section 2: Quiet hours
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            // Section 2: Quiet hours (default collapsed with schedule summary / active badge)
+            val quietRangeLabel = "${AutomationScheduleWindow.formatMinute(quietStartMinute)} - " +
+                AutomationScheduleWindow.formatMinute(quietEndMinute)
+            ThemedAccordionSection(
+                title = stringResource(FeatureSocialR.string.group_notif_rules_quiet_hours_heading),
+                expanded = quietHoursExpanded,
+                onToggle = { quietHoursExpanded = !quietHoursExpanded },
+                summary = if (quietHoursEnabled) {
+                    quietRangeLabel
+                } else {
+                    stringResource(FeatureSocialR.string.group_notif_quiet_hours_local_time)
+                },
+                hasActiveOverride = quietHoursEnabled,
+                activeBadgeText = if (quietHoursEnabled) quietRangeLabel else null,
+                activeBadgeTestTag = "group_notif_quiet_hours_active_badge",
+                containerModifier = Modifier.testTag("group_notif_quiet_hours_accordion"),
+                modifier = Modifier.testTag("group_notif_quiet_hours_toggle"),
             ) {
-                Text(
-                    text = stringResource(FeatureSocialR.string.group_notif_rules_quiet_hours_heading),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = cs.onSurfaceVariant,
+                GroupQuietHoursCard(
+                    quietRangeLabel = quietRangeLabel,
+                    quietHoursEnabled = quietHoursEnabled,
+                    onQuietHoursEnabledChange = { enabled ->
+                        quietHoursEnabled = enabled
+                        if (!enabled) showQuietTimeEditor = false
+                    },
+                    showQuietTimeEditor = showQuietTimeEditor,
+                    onToggleQuietTimeEditor = { showQuietTimeEditor = !showQuietTimeEditor },
+                    quietStartMinute = quietStartMinute,
+                    quietEndMinute = quietEndMinute,
+                    quietStartInput = quietStartInput,
+                    quietEndInput = quietEndInput,
+                    onSelectPreset = { presetStart, presetEnd ->
+                        quietStartMinute = presetStart
+                        quietEndMinute = presetEnd
+                        quietStartInput = AutomationScheduleWindow.formatMinute(presetStart)
+                        quietEndInput = AutomationScheduleWindow.formatMinute(presetEnd)
+                    },
+                    onQuietStartInputChange = { raw ->
+                        quietStartInput = raw
+                        AutomationScheduleWindow.parseTimeToMinute(raw)?.let {
+                            quietStartMinute = it
+                        }
+                    },
+                    onQuietEndInputChange = { raw ->
+                        quietEndInput = raw
+                        AutomationScheduleWindow.parseTimeToMinute(raw)?.let {
+                            quietEndMinute = it
+                        }
+                    },
+                    quietDays = quietDays,
+                    onToggleQuietDay = { isoDay ->
+                        quietDays = if (isoDay in quietDays) {
+                            quietDays - isoDay
+                        } else {
+                            quietDays + isoDay
+                        }
+                    },
+                    allowMentionsDuringQuiet = allowMentionsDuringQuiet,
+                    onAllowMentionsDuringQuietChange = { allowMentionsDuringQuiet = it },
                 )
-                ThemedSurface(
-                    role = ThemedSurfaceRole.CARD,
-                    shape = look.cardShape,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    val contentCs = MaterialTheme.colorScheme
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(density.cardPadding),
-                        verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
-                    ) {
-                        val rangeLabel = "${AutomationScheduleWindow.formatMinute(quietStartMinute)} - " +
-                            AutomationScheduleWindow.formatMinute(quietEndMinute)
-                        val quietToggleCd = stringResource(FeatureSocialR.string.group_notif_quiet_hours_toggle_cd, rangeLabel)
-                        val stateTokens = rememberThemedControlStateTokens()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Column(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .clip(look.buttonShape)
-                                    .themedAudioClickable(
-                                        enabled = quietHoursEnabled,
-                                        role = Role.Button,
-                                        shape = look.buttonShape,
-                                        stateTokens = stateTokens,
-                                    ) {
-                                        showQuietTimeEditor = !showQuietTimeEditor
-                                    }
-                                    .testTag("group_notif_quiet_hours_range_button"),
-                                verticalArrangement = Arrangement.Center,
-                            ) {
-                                Text(
-                                    text = rangeLabel,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    fontWeight = FontWeight.SemiBold,
-                                    color = if (quietHoursEnabled) contentCs.onSurface else stateTokens.listRowDisabledTitleColor,
-                                )
-                                Text(
-                                    text = stringResource(FeatureSocialR.string.group_notif_quiet_hours_local_time),
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = if (quietHoursEnabled) contentCs.onSurfaceVariant else stateTokens.listRowDisabledIconColor,
-                                )
-                            }
-                            ThemedSwitch(
-                                checked = quietHoursEnabled,
-                                onCheckedChange = { enabled ->
-                                    quietHoursEnabled = enabled
-                                    if (!enabled) showQuietTimeEditor = false
-                                },
-                                modifier = Modifier
-                                    .semantics { contentDescription = quietToggleCd }
-                                    .testTag("group_notif_quiet_hours_switch"),
-                            )
-                        }
-
-                        if (quietHoursEnabled && showQuietTimeEditor) {
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-                            ) {
-                                for ((presetStart, presetEnd) in QUIET_HOURS_PRESETS) {
-                                    val label = "${AutomationScheduleWindow.formatMinute(presetStart)}-${AutomationScheduleWindow.formatMinute(presetEnd)}"
-                                    ThemedChip(
-                                        label = label,
-                                        checked = quietStartMinute == presetStart && quietEndMinute == presetEnd,
-                                        onClick = {
-                                            quietStartMinute = presetStart
-                                            quietEndMinute = presetEnd
-                                            quietStartInput = AutomationScheduleWindow.formatMinute(presetStart)
-                                            quietEndInput = AutomationScheduleWindow.formatMinute(presetEnd)
-                                        },
-                                        modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                                    )
-                                }
-                            }
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                            ) {
-                                ThemedTextField(
-                                    value = quietStartInput,
-                                    onValueChange = { raw ->
-                                        quietStartInput = raw
-                                        AutomationScheduleWindow.parseTimeToMinute(raw)?.let {
-                                            quietStartMinute = it
-                                        }
-                                    },
-                                    label = { Text(stringResource(FeatureSocialR.string.group_notif_quiet_hours_start_label)) },
-                                    singleLine = true,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("group_notif_quiet_start_input"),
-                                )
-                                ThemedTextField(
-                                    value = quietEndInput,
-                                    onValueChange = { raw ->
-                                        quietEndInput = raw
-                                        AutomationScheduleWindow.parseTimeToMinute(raw)?.let {
-                                            quietEndMinute = it
-                                        }
-                                    },
-                                    label = { Text(stringResource(FeatureSocialR.string.group_notif_quiet_hours_end_label)) },
-                                    singleLine = true,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .testTag("group_notif_quiet_end_input"),
-                                )
-                            }
-                        }
-
-                        // Day-of-week circular chips (ISO 1 = Monday .. 7 = Sunday)
-                        val daySpecs = listOf(
-                            1 to (stringResource(FeatureSocialR.string.group_notif_day_mon_short) to stringResource(FeatureSocialR.string.group_notif_day_mon)),
-                            2 to (stringResource(FeatureSocialR.string.group_notif_day_tue_short) to stringResource(FeatureSocialR.string.group_notif_day_tue)),
-                            3 to (stringResource(FeatureSocialR.string.group_notif_day_wed_short) to stringResource(FeatureSocialR.string.group_notif_day_wed)),
-                            4 to (stringResource(FeatureSocialR.string.group_notif_day_thu_short) to stringResource(FeatureSocialR.string.group_notif_day_thu)),
-                            5 to (stringResource(FeatureSocialR.string.group_notif_day_fri_short) to stringResource(FeatureSocialR.string.group_notif_day_fri)),
-                            6 to (stringResource(FeatureSocialR.string.group_notif_day_sat_short) to stringResource(FeatureSocialR.string.group_notif_day_sat)),
-                            7 to (stringResource(FeatureSocialR.string.group_notif_day_sun_short) to stringResource(FeatureSocialR.string.group_notif_day_sun)),
-                        )
-                        ThemedFlowActionRow(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                            verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            for ((isoDay, labels) in daySpecs) {
-                                val (shortLabel, fullDayName) = labels
-                                val isSelected = isoDay in quietDays
-                                val isActive = quietHoursEnabled && isSelected
-                                val stateText = if (isActive) {
-                                    stringResource(FeatureSocialR.string.group_notif_day_selected_state)
-                                } else {
-                                    stringResource(FeatureSocialR.string.group_notif_day_unselected_state)
-                                }
-                                val chipContainerColor = when {
-                                    !quietHoursEnabled && isSelected -> stateTokens.chipDisabledSelectedContainerColor
-                                    !quietHoursEnabled -> stateTokens.chipDisabledContainerColor
-                                    isActive -> contentCs.primaryContainer
-                                    else -> contentCs.surfaceContainerHighest
-                                }
-                                val chipContentColor = when {
-                                    !quietHoursEnabled && isSelected -> stateTokens.chipDisabledSelectedContentColor
-                                    !quietHoursEnabled -> stateTokens.chipDisabledContentColor
-                                    isActive -> contentCs.onPrimaryContainer
-                                    else -> contentCs.onSurfaceVariant
-                                }
-                                val chipBorderColor = when {
-                                    !quietHoursEnabled && isSelected -> stateTokens.chipDisabledSelectedBorderColor
-                                    !quietHoursEnabled -> stateTokens.chipDisabledBorderColor
-                                    else -> null
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                        .clip(look.badgeShape)
-                                        .themedAudioClickable(
-                                            enabled = quietHoursEnabled,
-                                            role = Role.Checkbox,
-                                            shape = look.badgeShape,
-                                            stateTokens = stateTokens,
-                                        ) {
-                                            quietDays = if (isoDay in quietDays) {
-                                                quietDays - isoDay
-                                            } else {
-                                                quietDays + isoDay
-                                            }
-                                        }
-                                        .semantics {
-                                            contentDescription = fullDayName
-                                            stateDescription = stateText
-                                        }
-                                        .testTag("group_notif_quiet_day_$isoDay"),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    ThemedSurface(
-                                        role = ThemedSurfaceRole.BADGE,
-                                        shape = look.badgeShape,
-                                        containerColor = chipContainerColor,
-                                        borderColor = chipBorderColor,
-                                        modifier = Modifier.defaultMinSize(minWidth = 36.dp, minHeight = 36.dp),
-                                    ) {
-                                        Box(
-                                            modifier = Modifier.defaultMinSize(minWidth = 36.dp, minHeight = 36.dp),
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            Text(
-                                                text = shortLabel,
-                                                style = MaterialTheme.typography.labelMedium,
-                                                color = chipContentColor,
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-
-                        ThemedHorizontalDivider()
-
-                        val allowMentionsTitle = stringResource(FeatureSocialR.string.group_notif_allow_mentions_quiet_hours)
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                        ) {
-                            Text(
-                                text = allowMentionsTitle,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = if (quietHoursEnabled) contentCs.onSurface else stateTokens.listRowDisabledTitleColor,
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(end = density.controlHorizontalPadding),
-                            )
-                            ThemedSwitch(
-                                checked = allowMentionsDuringQuiet,
-                                onCheckedChange = { allowMentionsDuringQuiet = it },
-                                enabled = quietHoursEnabled,
-                                modifier = Modifier
-                                    .semantics { contentDescription = allowMentionsTitle }
-                                    .testTag("group_notif_allow_mentions_quiet_switch"),
-                            )
-                        }
-                    }
-                }
             }
 
-            // Section 3: Muted spam keywords
-            KeywordChipEditorSection(
-                heading = stringResource(FeatureSocialR.string.group_notif_muted_spam_keywords_heading),
-                placeholder = stringResource(FeatureSocialR.string.group_notif_muted_spam_keywords_placeholder),
-                draft = spamDraft,
-                onDraftChange = { spamDraft = it },
-                onCommitDraft = ::commitSpamDraft,
-                chips = spamKeywords,
-                onRemoveChip = { word -> spamKeywords = spamKeywords.filterNot { it.equals(word, ignoreCase = true) } },
-                inputTestTag = "group_notif_spam_keyword_input",
-                addButtonTestTag = "group_notif_spam_keyword_add",
-                chipTestTagPrefix = "group_notif_spam_chip_",
-            )
+            // Section 3: Muted spam keywords (default collapsed with keyword count badge)
+            val spamHeading = stringResource(FeatureSocialR.string.group_notif_muted_spam_keywords_heading)
+            ThemedAccordionSection(
+                title = spamHeading,
+                expanded = spamKeywordsExpanded,
+                onToggle = { spamKeywordsExpanded = !spamKeywordsExpanded },
+                count = spamKeywords.size,
+                activeCount = spamKeywords.size,
+                countBadgeTestTag = "group_notif_spam_keywords_count_badge",
+                activeBadgeTestTag = "group_notif_spam_keywords_active_badge",
+                containerModifier = Modifier.testTag("group_notif_spam_keywords_accordion"),
+                modifier = Modifier.testTag("group_notif_spam_keywords_toggle"),
+            ) {
+                KeywordChipEditorSection(
+                    heading = spamHeading,
+                    showHeading = false,
+                    placeholder = stringResource(FeatureSocialR.string.group_notif_muted_spam_keywords_placeholder),
+                    draft = spamDraft,
+                    onDraftChange = { spamDraft = it },
+                    onCommitDraft = ::commitSpamDraft,
+                    chips = spamKeywords,
+                    onRemoveChip = { word -> spamKeywords = spamKeywords.filterNot { it.equals(word, ignoreCase = true) } },
+                    inputTestTag = "group_notif_spam_keyword_input",
+                    addButtonTestTag = "group_notif_spam_keyword_add",
+                    chipTestTagPrefix = "group_notif_spam_chip_",
+                )
+            }
 
-            // Section 4: Per-group watched keywords (positive)
-            KeywordChipEditorSection(
-                heading = stringResource(FeatureSocialR.string.group_notif_watched_keywords_heading),
-                placeholder = stringResource(FeatureSocialR.string.group_notif_watched_keywords_placeholder),
-                draft = watchedDraft,
-                onDraftChange = { watchedDraft = it },
-                onCommitDraft = ::commitWatchedDraft,
-                chips = watchedKeywords,
-                onRemoveChip = { word -> watchedKeywords = watchedKeywords.filterNot { it.equals(word, ignoreCase = true) } },
-                inputTestTag = "group_notif_watched_keyword_input",
-                addButtonTestTag = "group_notif_watched_keyword_add",
-                chipTestTagPrefix = "group_notif_watched_chip_",
-            )
+            // Section 4: Per-group watched keywords (default collapsed with keyword count badge)
+            val watchedHeading = stringResource(FeatureSocialR.string.group_notif_watched_keywords_heading)
+            ThemedAccordionSection(
+                title = watchedHeading,
+                expanded = watchedKeywordsExpanded,
+                onToggle = { watchedKeywordsExpanded = !watchedKeywordsExpanded },
+                count = watchedKeywords.size,
+                activeCount = watchedKeywords.size,
+                countBadgeTestTag = "group_notif_watched_keywords_count_badge",
+                activeBadgeTestTag = "group_notif_watched_keywords_active_badge",
+                containerModifier = Modifier.testTag("group_notif_watched_keywords_accordion"),
+                modifier = Modifier.testTag("group_notif_watched_keywords_toggle"),
+            ) {
+                KeywordChipEditorSection(
+                    heading = watchedHeading,
+                    showHeading = false,
+                    placeholder = stringResource(FeatureSocialR.string.group_notif_watched_keywords_placeholder),
+                    draft = watchedDraft,
+                    onDraftChange = { watchedDraft = it },
+                    onCommitDraft = ::commitWatchedDraft,
+                    chips = watchedKeywords,
+                    onRemoveChip = { word -> watchedKeywords = watchedKeywords.filterNot { it.equals(word, ignoreCase = true) } },
+                    inputTestTag = "group_notif_watched_keyword_input",
+                    addButtonTestTag = "group_notif_watched_keyword_add",
+                    chipTestTagPrefix = "group_notif_watched_chip_",
+                )
+            }
 
             Spacer(modifier = Modifier.height(density.microSpacing))
         }
@@ -725,6 +590,7 @@ private fun KeywordChipEditorSection(
     inputTestTag: String,
     addButtonTestTag: String,
     chipTestTagPrefix: String,
+    showHeading: Boolean = true,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
@@ -733,11 +599,13 @@ private fun KeywordChipEditorSection(
         modifier = Modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(density.listSpacing),
     ) {
-        Text(
-            text = heading,
-            style = MaterialTheme.typography.labelMedium,
-            color = cs.onSurfaceVariant,
-        )
+        if (showHeading) {
+            Text(
+                text = heading,
+                style = MaterialTheme.typography.labelMedium,
+                color = cs.onSurfaceVariant,
+            )
+        }
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -835,4 +703,236 @@ private fun mergeKeywordChips(
         }
     }
     return merged
+}
+
+@Composable
+private fun GroupQuietHoursCard(
+    quietRangeLabel: String,
+    quietHoursEnabled: Boolean,
+    onQuietHoursEnabledChange: (Boolean) -> Unit,
+    showQuietTimeEditor: Boolean,
+    onToggleQuietTimeEditor: () -> Unit,
+    quietStartMinute: Int,
+    quietEndMinute: Int,
+    quietStartInput: String,
+    quietEndInput: String,
+    onSelectPreset: (Int, Int) -> Unit,
+    onQuietStartInputChange: (String) -> Unit,
+    onQuietEndInputChange: (String) -> Unit,
+    quietDays: Set<Int>,
+    onToggleQuietDay: (Int) -> Unit,
+    allowMentionsDuringQuiet: Boolean,
+    onAllowMentionsDuringQuietChange: (Boolean) -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val density = look.densityTokens
+    ThemedAccordionBodyContainer(
+        containerColor = look.cardSurface,
+        shape = look.cardShape,
+        boxedContentPadding = PaddingValues(density.cardPadding),
+        modifier = Modifier.fillMaxWidth(),
+    ) { contentPadding ->
+        val contentCs = MaterialTheme.colorScheme
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
+            verticalArrangement = Arrangement.spacedBy(density.sectionSpacing),
+        ) {
+            val quietToggleCd = stringResource(FeatureSocialR.string.group_notif_quiet_hours_toggle_cd, quietRangeLabel)
+            val stateTokens = rememberThemedControlStateTokens()
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .defaultMinSize(minHeight = 48.dp)
+                        .clip(look.buttonShape)
+                        .themedAudioClickable(
+                            enabled = quietHoursEnabled,
+                            role = Role.Button,
+                            shape = look.buttonShape,
+                            stateTokens = stateTokens,
+                            onClick = onToggleQuietTimeEditor,
+                        )
+                        .testTag("group_notif_quiet_hours_range_button"),
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = quietRangeLabel,
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.SemiBold,
+                        color = if (quietHoursEnabled) contentCs.onSurface else stateTokens.listRowDisabledTitleColor,
+                    )
+                    Text(
+                        text = stringResource(FeatureSocialR.string.group_notif_quiet_hours_local_time),
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (quietHoursEnabled) contentCs.onSurfaceVariant else stateTokens.listRowDisabledIconColor,
+                    )
+                }
+                ThemedSwitch(
+                    checked = quietHoursEnabled,
+                    onCheckedChange = onQuietHoursEnabledChange,
+                    modifier = Modifier
+                        .semantics { contentDescription = quietToggleCd }
+                        .testTag("group_notif_quiet_hours_switch"),
+                )
+            }
+
+            if (quietHoursEnabled && showQuietTimeEditor) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    for ((presetStart, presetEnd) in QUIET_HOURS_PRESETS) {
+                        val label = "${AutomationScheduleWindow.formatMinute(presetStart)}-${AutomationScheduleWindow.formatMinute(presetEnd)}"
+                        ThemedChip(
+                            label = label,
+                            checked = quietStartMinute == presetStart && quietEndMinute == presetEnd,
+                            onClick = { onSelectPreset(presetStart, presetEnd) },
+                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                ) {
+                    ThemedTextField(
+                        value = quietStartInput,
+                        onValueChange = onQuietStartInputChange,
+                        label = { Text(stringResource(FeatureSocialR.string.group_notif_quiet_hours_start_label)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("group_notif_quiet_start_input"),
+                    )
+                    ThemedTextField(
+                        value = quietEndInput,
+                        onValueChange = onQuietEndInputChange,
+                        label = { Text(stringResource(FeatureSocialR.string.group_notif_quiet_hours_end_label)) },
+                        singleLine = true,
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("group_notif_quiet_end_input"),
+                    )
+                }
+            }
+
+            val daySpecs = listOf(
+                1 to (stringResource(FeatureSocialR.string.group_notif_day_mon_short) to stringResource(FeatureSocialR.string.group_notif_day_mon)),
+                2 to (stringResource(FeatureSocialR.string.group_notif_day_tue_short) to stringResource(FeatureSocialR.string.group_notif_day_tue)),
+                3 to (stringResource(FeatureSocialR.string.group_notif_day_wed_short) to stringResource(FeatureSocialR.string.group_notif_day_wed)),
+                4 to (stringResource(FeatureSocialR.string.group_notif_day_thu_short) to stringResource(FeatureSocialR.string.group_notif_day_thu)),
+                5 to (stringResource(FeatureSocialR.string.group_notif_day_fri_short) to stringResource(FeatureSocialR.string.group_notif_day_fri)),
+                6 to (stringResource(FeatureSocialR.string.group_notif_day_sat_short) to stringResource(FeatureSocialR.string.group_notif_day_sat)),
+                7 to (stringResource(FeatureSocialR.string.group_notif_day_sun_short) to stringResource(FeatureSocialR.string.group_notif_day_sun)),
+            )
+            ThemedFlowActionRow(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalSpacing = density.compactSpacing,
+                verticalSpacing = density.compactSpacing,
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                for ((isoDay, labels) in daySpecs) {
+                    val (shortLabel, fullDayName) = labels
+                    val isSelected = isoDay in quietDays
+                    val isActive = quietHoursEnabled && isSelected
+                    val stateText = if (isActive) {
+                        stringResource(FeatureSocialR.string.group_notif_day_selected_state)
+                    } else {
+                        stringResource(FeatureSocialR.string.group_notif_day_unselected_state)
+                    }
+                    val chipContainerColor = when {
+                        !quietHoursEnabled && isSelected -> stateTokens.chipDisabledSelectedContainerColor
+                        !quietHoursEnabled -> stateTokens.chipDisabledContainerColor
+                        isActive -> contentCs.primaryContainer
+                        else -> contentCs.surfaceContainerHighest
+                    }
+                    val chipContentColor = when {
+                        !quietHoursEnabled && isSelected -> stateTokens.chipDisabledSelectedContentColor
+                        !quietHoursEnabled -> stateTokens.chipDisabledContentColor
+                        isActive -> contentCs.onPrimaryContainer
+                        else -> contentCs.onSurfaceVariant
+                    }
+                    val chipBorderColor = when {
+                        !quietHoursEnabled && isSelected -> stateTokens.chipDisabledSelectedBorderColor
+                        !quietHoursEnabled -> stateTokens.chipDisabledBorderColor
+                        else -> null
+                    }
+                    Box(
+                        modifier = Modifier
+                            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                            .clip(look.badgeShape)
+                            .themedAudioClickable(
+                                enabled = quietHoursEnabled,
+                                role = Role.Checkbox,
+                                shape = look.badgeShape,
+                                stateTokens = stateTokens,
+                            ) {
+                                onToggleQuietDay(isoDay)
+                            }
+                            .semantics {
+                                contentDescription = fullDayName
+                                stateDescription = stateText
+                            }
+                            .testTag("group_notif_quiet_day_$isoDay"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        ThemedSurface(
+                            role = ThemedSurfaceRole.BADGE,
+                            shape = look.badgeShape,
+                            containerColor = chipContainerColor,
+                            borderColor = chipBorderColor,
+                            modifier = Modifier.defaultMinSize(minWidth = 36.dp, minHeight = 36.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier.defaultMinSize(minWidth = 36.dp, minHeight = 36.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = shortLabel,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = chipContentColor,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            ThemedHorizontalDivider()
+
+            val allowMentionsTitle = stringResource(FeatureSocialR.string.group_notif_allow_mentions_quiet_hours)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = allowMentionsTitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (quietHoursEnabled) contentCs.onSurface else stateTokens.listRowDisabledTitleColor,
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = density.controlHorizontalPadding),
+                )
+                ThemedSwitch(
+                    checked = allowMentionsDuringQuiet,
+                    onCheckedChange = onAllowMentionsDuringQuietChange,
+                    enabled = quietHoursEnabled,
+                    modifier = Modifier
+                        .semantics { contentDescription = allowMentionsTitle }
+                        .testTag("group_notif_allow_mentions_quiet_switch"),
+                )
+            }
+        }
+    }
 }

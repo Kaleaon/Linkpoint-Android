@@ -24,10 +24,10 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.world.AdaptiveVSyncController
 import app.linkpoint.viewer.world.DisplayPowerTelemetry
+import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.VSyncDecision
-import app.linkpoint.viewer.world.WorldRenderOptimization
 import app.linkpoint.viewer.world.shared.AdaptiveFrameGovernor
 import app.linkpoint.viewer.world.shared.AvatarQualityResolution
 import app.linkpoint.viewer.world.shared.BudgetTier
@@ -54,6 +54,11 @@ fun rememberRenderBackendLabels(): RenderBackendLabels = RenderBackendLabels(
     phototoolsNoticeEs2 = stringResource(UiComponentsR.string.settings_graphics_backend_phototools_notice_es2),
     phototoolsNoticeGles = stringResource(UiComponentsR.string.settings_graphics_backend_phototools_notice_gles),
     filamentOnlyBadge = stringResource(UiComponentsR.string.settings_graphics_badge_filament_only),
+    gpuSkinningActiveSummaryFilament = stringResource(UiComponentsR.string.settings_graphics_backend_gpu_skinning_active_filament),
+    gpuSkinningActiveSummaryGles = stringResource(UiComponentsR.string.settings_graphics_backend_gpu_skinning_active_gles),
+    gpuSkinningUnsupportedEs2 = stringResource(UiComponentsR.string.settings_graphics_backend_gpu_skinning_unsupported_es2),
+    gpuSkinningUnsupportedDriver = stringResource(UiComponentsR.string.settings_graphics_backend_gpu_skinning_unsupported_driver),
+    gpuSkinningCpuFallbackBadge = stringResource(UiComponentsR.string.settings_graphics_badge_cpu_fallback),
 )
 
 fun resolveDetectedTierLabelRes(
@@ -189,6 +194,15 @@ data class GraphicsRuntimePolicyState(
     val vsyncDecision: VSyncDecision,
     val governorBudget: AdaptiveFrameGovernor.BudgetSnapshot,
     val frameRateCapBadgeKey: GraphicsCapabilityBadgeKey?,
+    val effectsBudget: EffectsBudgetControlState = capabilities.resolveEffectsBudgetControlState(
+        requestedTier = EffectsBudgetTier.DEFAULT,
+        localLightScale = governorBudget.localLightScale,
+    ),
+    val localLights: LocalLightsControlState = capabilities.resolveLocalLightsControlState(
+        effectsBudgetTier = EffectsBudgetTier.DEFAULT,
+        userMaxLocalLights = RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO,
+        localLightScale = governorBudget.localLightScale,
+    ),
 )
 
 @Composable
@@ -207,6 +221,7 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
     val osPowerSaveMode = displayTelemetry.powerState.osPowerSaveMode
     val gameModeBattery = displayTelemetry.powerState.isGameModeBattery
     val maxAllowedTextureDimension = host.maxAllowedTextureDimension
+    val maxAllowedVramBudgetMb by host.maxAllowedVramBudgetMb.collectAsStateWithLifecycle()
     return remember(
         renderBackendStatus,
         deviceTier,
@@ -216,6 +231,7 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
         osPowerSaveMode,
         gameModeBattery,
         maxAllowedTextureDimension,
+        maxAllowedVramBudgetMb,
         backendLabels,
     ) {
         resolveGraphicsControlCapabilities(
@@ -228,6 +244,7 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
             osPowerSaveMode = osPowerSaveMode,
             gameModeBattery = gameModeBattery,
             maxAllowedTextureDimension = maxAllowedTextureDimension,
+            maxAllowedVramBudgetMb = maxAllowedVramBudgetMb,
         )
     }
 }
@@ -284,8 +301,8 @@ fun rememberAvatarQualityUiState(
         rlvaMaxAvatarDistanceMeters,
         maxAttachmentsPerAvatar,
     ) {
-        val effectiveWorldDrawDistance = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
-            userDrawDistanceMeters = worldDrawDistanceMeters,
+        val effectiveWorldDrawDistance = controlCap.effectiveDrawDistanceMeters(
+            rawDrawDistanceMeters = worldDrawDistanceMeters,
             drawDistanceScale = budget.drawDistanceScale,
         )
         val clampedUserAvatarLod = RenderSettingBounds.clampAvatarLodFactor(avatarLodFactor)
@@ -327,6 +344,8 @@ fun rememberGraphicsRuntimePolicyState(host: ViewerHost): GraphicsRuntimePolicyS
     val vsyncMode by host.vsyncMode.collectAsStateWithLifecycle()
     val frameRateCap by host.frameRateCap.collectAsStateWithLifecycle()
     val governorDegradationPriority by host.governorDegradationPriority.collectAsStateWithLifecycle()
+    val effectsBudgetTier by host.effectsBudgetTier.collectAsStateWithLifecycle()
+    val maxLocalLights by host.maxLocalLights.collectAsStateWithLifecycle()
     val effectivePowerState = remember(displayTelemetry.powerState, batterySaver) {
         if (batterySaver && !displayTelemetry.powerState.appBatterySaver) {
             displayTelemetry.powerState.copy(appBatterySaver = true)
@@ -363,12 +382,27 @@ fun rememberGraphicsRuntimePolicyState(host: ViewerHost): GraphicsRuntimePolicyS
     val frameRateCapBadgeKey = remember(capabilities, frameRateCap) {
         capabilities.frameRateCapBadgeKey(frameRateCap)
     }
+    val effectsBudget = remember(capabilities, effectsBudgetTier, governorBudget.localLightScale) {
+        capabilities.resolveEffectsBudgetControlState(
+            requestedTier = effectsBudgetTier,
+            localLightScale = governorBudget.localLightScale,
+        )
+    }
+    val localLights = remember(capabilities, effectsBudgetTier, maxLocalLights, governorBudget.localLightScale) {
+        capabilities.resolveLocalLightsControlState(
+            effectsBudgetTier = effectsBudgetTier,
+            userMaxLocalLights = maxLocalLights,
+            localLightScale = governorBudget.localLightScale,
+        )
+    }
     return remember(
         capabilities,
         displayTelemetry,
         vsyncDecision,
         governorBudget,
         frameRateCapBadgeKey,
+        effectsBudget,
+        localLights,
     ) {
         GraphicsRuntimePolicyState(
             capabilities = capabilities,
@@ -376,6 +410,8 @@ fun rememberGraphicsRuntimePolicyState(host: ViewerHost): GraphicsRuntimePolicyS
             vsyncDecision = vsyncDecision,
             governorBudget = governorBudget,
             frameRateCapBadgeKey = frameRateCapBadgeKey,
+            effectsBudget = effectsBudget,
+            localLights = localLights,
         )
     }
 }
@@ -388,6 +424,76 @@ fun textureResolutionSummaryText(
     TextureResolutionSummaryKey.CONSTRAINED_TIER -> stringResource(UiComponentsR.string.settings_graphics_max_texture_res_summary_constrained, maxAllowedDimension)
     TextureResolutionSummaryKey.HARDWARE_LIMIT -> stringResource(UiComponentsR.string.settings_graphics_max_texture_res_summary_hardware, maxAllowedDimension)
     TextureResolutionSummaryKey.UNRESTRICTED -> stringResource(UiComponentsR.string.settings_graphics_max_texture_res_summary)
+}
+
+@StringRes
+fun effectsBudgetTierLabelRes(tier: EffectsBudgetTier): Int = when (tier) {
+    EffectsBudgetTier.LOW -> ViewerResourceBridge.stringResByName("settings_graphics_effects_budget_low", "Low")
+    EffectsBudgetTier.MEDIUM -> ViewerResourceBridge.stringResByName("settings_graphics_effects_budget_medium", "Med")
+    EffectsBudgetTier.HIGH -> ViewerResourceBridge.stringResByName("settings_graphics_effects_budget_high", "High")
+    EffectsBudgetTier.ULTRA -> ViewerResourceBridge.stringResByName("settings_graphics_effects_budget_ultra", "Ultra")
+}
+
+@Composable
+fun effectsBudgetSummaryText(state: EffectsBudgetControlState): String {
+    val tierLabel = stringResource(effectsBudgetTierLabelRes(state.effectiveTier))
+    return when (state.summaryKey) {
+        EffectsBudgetSummaryKey.BATTERY_SAVER -> stringResource(
+            UiComponentsR.string.settings_graphics_effects_budget_summary_battery_saver,
+            tierLabel,
+            state.effectiveMaxLocalLights,
+        )
+
+        EffectsBudgetSummaryKey.THERMAL_THROTTLING -> stringResource(
+            UiComponentsR.string.settings_graphics_effects_budget_summary_thermal,
+            tierLabel,
+            state.effectiveMaxLocalLights,
+        )
+
+        EffectsBudgetSummaryKey.CONSTRAINED_TIER -> stringResource(
+            UiComponentsR.string.settings_graphics_effects_budget_summary_constrained,
+            tierLabel,
+            state.effectiveMaxLocalLights,
+        )
+
+        EffectsBudgetSummaryKey.GOVERNOR_CONSERVE -> stringResource(
+            UiComponentsR.string.settings_graphics_effects_budget_summary_governor_conserve,
+            tierLabel,
+            state.effectiveMaxLocalLights,
+        )
+
+        EffectsBudgetSummaryKey.GOVERNOR_BALANCED -> stringResource(
+            UiComponentsR.string.settings_graphics_effects_budget_summary_governor_balanced,
+            tierLabel,
+            state.effectiveMaxLocalLights,
+        )
+
+        EffectsBudgetSummaryKey.GLES_LIGHT_CAP -> stringResource(
+            UiComponentsR.string.settings_graphics_effects_budget_summary_gles,
+            tierLabel,
+            state.effectiveMaxLocalLights,
+        )
+
+        EffectsBudgetSummaryKey.UNRESTRICTED -> viewerStringResource(
+            "settings_graphics_effects_budget_summary",
+            "Controls particle density, volumetric effects, and water ripples subject to device limits.",
+        )
+    }
+}
+
+@Composable
+fun vramBudgetSummaryText(
+    summaryKey: VramBudgetSummaryKey,
+    maxAllowedVramMb: Int,
+): String = when (summaryKey) {
+    VramBudgetSummaryKey.CONSTRAINED_TIER -> stringResource(UiComponentsR.string.settings_graphics_vram_budget_summary_constrained, maxAllowedVramMb)
+
+    VramBudgetSummaryKey.HARDWARE_LIMIT -> stringResource(UiComponentsR.string.settings_graphics_vram_budget_summary_hardware, maxAllowedVramMb)
+
+    VramBudgetSummaryKey.UNRESTRICTED -> viewerStringResource(
+        "settings_graphics_vram_budget_summary",
+        "Caps decoded GPU texture memory with LRU eviction for smooth mobile performance",
+    )
 }
 
 @Composable

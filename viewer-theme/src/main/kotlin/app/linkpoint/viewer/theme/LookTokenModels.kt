@@ -10,6 +10,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -768,7 +769,7 @@ data class LcarsChromeTokens(
     val railBaseItemHeight: Dp = 58.dp,
     val railBaseSubItemHeight: Dp = 48.dp,
     val railSubViewExtraFixedHeight: Dp = 8.dp,
-    val slimRailItemHorizontalPadding: Dp = 4.dp,
+    val slimRailItemHorizontalPadding: Dp = 2.dp,
     val wideRailItemHorizontalPadding: Dp = 6.dp,
     val slimRailIconSize: Dp = 13.dp,
     val wideRailIconSize: Dp = 15.dp,
@@ -785,7 +786,7 @@ data class LcarsChromeTokens(
     val subViewBadgeVerticalPadding: Dp = 1.dp,
     val dualRingSeparatorWidth: Dp = 1.5.dp,
     val hudChipInactiveAlpha: Float = 0.85f,
-    val slimRailLabelLetterSpacing: TextUnit = 0.2.sp,
+    val slimRailLabelLetterSpacing: TextUnit = 0.sp,
     val labelLetterSpacing: TextUnit = 0.8.sp,
     val headerTitleLetterSpacing: TextUnit = 1.2.sp,
     val sweepTitleLetterSpacing: TextUnit = 1.6.sp,
@@ -948,6 +949,8 @@ data class ResolvedFloaterChrome(
     val stargateTacticalDividerColor: Color = Color.Unspecified,
     val orbitalBeaconColor: Color = Color.Unspecified,
     val useMonospaceTitle: Boolean = false,
+    val titleCasing: ScreenHeaderCasing = ScreenHeaderCasing.NONE,
+    val titleFontWeight: FontWeight = FontWeight.SemiBold,
     val showElbowBar: Boolean = false,
     val elbowWidth: Dp = 30.dp,
     val titleCapRadius: Dp = 10.dp,
@@ -1013,6 +1016,10 @@ data class ResolvedDesktopTaskbarChrome(
     val titleCapShape: Shape = RectangleShape,
     val accentBand: DesktopAccentBand = DesktopAccentBand.PRIMARY,
     val showElbowBar: Boolean = false,
+    val labelTextTransform: DesktopTextTransform = DesktopTextTransform.NONE,
+    val useMonospaceDockLabels: Boolean = true,
+    val activeLabelFontWeight: FontWeight = FontWeight.SemiBold,
+    val inactiveLabelFontWeight: FontWeight = FontWeight.Normal,
 )
 
 /**

@@ -26,11 +26,10 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
-import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -80,16 +79,16 @@ fun BuildStudioLegacyTextureCard(
                     parsedLegacyUuid,
                 )
         }
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
+    ThemedAccordionBodyContainer(
         containerColor = cs.surfaceContainerHigh,
         shape = LocalLinkpointLook.current.tileShape,
         borderColor = if (isLocalLegacyTexture) cs.tertiary else null,
+        enabled = enabled,
         modifier = Modifier.fillMaxWidth().testTag("build_legacy_texture_card"),
-    ) {
+    ) { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth().padding(LocalLinkpointLook.current.densityTokens.cardPadding),
+            modifier = Modifier.fillMaxWidth().padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
         ) {
             Row(

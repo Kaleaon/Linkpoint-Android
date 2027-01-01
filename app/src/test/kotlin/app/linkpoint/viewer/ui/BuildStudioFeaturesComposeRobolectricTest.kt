@@ -55,6 +55,10 @@ class BuildStudioFeaturesComposeRobolectricTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private fun expandedFeaturesSectionState(): BuildStudioSectionState = BuildStudioSectionState(
+        defaultExpandedBySectionId = BUILD_STUDIO_DISCLOSURE_CONTRACT.defaultExpandedBySectionId.mapValues { true },
+    )
+
     @Test
     fun selectingObjectShowsFeaturesTabAndSelectsViaSubViewRegistry() {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
@@ -106,6 +110,7 @@ class BuildStudioFeaturesComposeRobolectricTest {
                     host = app.host,
                     onOpenAssetPicker = { _, _, _ -> },
                     onStatus = { _, _ -> },
+                    sectionState = expandedFeaturesSectionState(),
                 )
             }
         }
@@ -149,6 +154,7 @@ class BuildStudioFeaturesComposeRobolectricTest {
                     host = app.host,
                     onOpenAssetPicker = { _, _, _ -> },
                     onStatus = { _, _ -> },
+                    sectionState = expandedFeaturesSectionState(),
                 )
             }
         }
@@ -197,6 +203,7 @@ class BuildStudioFeaturesComposeRobolectricTest {
                     host = app.host,
                     onOpenAssetPicker = { _, _, _ -> },
                     onStatus = { _, _ -> },
+                    sectionState = expandedFeaturesSectionState(),
                 )
             }
         }
@@ -253,6 +260,7 @@ class BuildStudioFeaturesComposeRobolectricTest {
                         host = app.host,
                         onOpenAssetPicker = { _, _, _ -> },
                         onStatus = { _, _ -> },
+                        sectionState = expandedFeaturesSectionState(),
                     )
                 }
             }
@@ -312,6 +320,7 @@ class BuildStudioFeaturesComposeRobolectricTest {
                         onOpenAssetPicker = { _, _, _ -> },
                         onStatus = { msg, err -> statuses += msg to err },
                         onRecordFeatureEdit = { before, after -> recordedEdits += before to after },
+                        sectionState = expandedFeaturesSectionState(),
                     )
                 }
             }
@@ -398,6 +407,7 @@ class BuildStudioFeaturesComposeRobolectricTest {
                         host = app.host,
                         onOpenAssetPicker = { _, _, _ -> },
                         onStatus = { _, _ -> },
+                        sectionState = expandedFeaturesSectionState(),
                     )
                 }
             }
@@ -547,6 +557,7 @@ class BuildStudioFeaturesComposeRobolectricTest {
                             host = app.host,
                             onOpenAssetPicker = { _, _, _ -> },
                             onStatus = { _, _ -> },
+                            sectionState = expandedFeaturesSectionState(),
                         )
                     }
                 }
@@ -691,6 +702,7 @@ class BuildStudioFeaturesComposeRobolectricTest {
                         host = app.host,
                         onOpenAssetPicker = { _, _, _ -> },
                         onStatus = { _, _ -> },
+                        sectionState = expandedFeaturesSectionState(),
                     )
                 }
             }

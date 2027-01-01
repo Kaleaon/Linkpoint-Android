@@ -183,6 +183,9 @@ interface ViewerHostRuntimeApi {
     val showLandOwners: MutableStateFlow<Boolean>
     val banLineMode: MutableStateFlow<BanLineMode>
     val vramBudgetMb: MutableStateFlow<Int>
+    val memoryBudgetProfileState: StateFlow<MemoryBudgetProfile>
+    val effectiveVramBudgetMb: StateFlow<Int>
+    val maxAllowedVramBudgetMb: StateFlow<Int>
     val assetBlacklistStore: AssetBlacklistStore
     val isInPictureInPictureMode: StateFlow<Boolean>
     val playTypingAnimation: MutableStateFlow<Boolean>
@@ -671,12 +674,33 @@ internal class ViewerHostRuntime(
     override val activeGridDisplayLabel = MutableStateFlow(initialGrid.label)
 
     /** Centralized startup and live-VRAM memory budget profile scaled to JVM heap, device RAM, and VRAM budget. */
-    @Volatile
-    internal var memoryBudgetProfile: MemoryBudgetProfile = MemoryBudgetProfile.forAndroidContext(
-        context = app,
-        vramBudgetMb = prefs.vramBudgetMb,
-        deviceTier = deviceTier,
+    internal val _memoryBudgetProfile = MutableStateFlow(
+        MemoryBudgetProfile.forAndroidContext(
+            context = app,
+            vramBudgetMb = prefs.vramBudgetMb,
+            deviceTier = deviceTier,
+        ),
     )
+
+    override val memoryBudgetProfileState: StateFlow<MemoryBudgetProfile> = _memoryBudgetProfile.asStateFlow()
+
+    internal val _effectiveVramBudgetMb = MutableStateFlow(_memoryBudgetProfile.value.effectiveVramBudgetMb)
+
+    /** Effective GPU texture VRAM budget in MiB after RAM, Java heap, and device-tier clamping. */
+    override val effectiveVramBudgetMb: StateFlow<Int> = _effectiveVramBudgetMb.asStateFlow()
+
+    internal val _maxAllowedVramBudgetMb = MutableStateFlow(_memoryBudgetProfile.value.maxAllowedVramBudgetMb)
+
+    /** Maximum GPU texture VRAM budget ceiling in MiB allowed by device RAM, Java heap, and tier. */
+    override val maxAllowedVramBudgetMb: StateFlow<Int> = _maxAllowedVramBudgetMb.asStateFlow()
+
+    internal var memoryBudgetProfile: MemoryBudgetProfile
+        get() = _memoryBudgetProfile.value
+        set(value) {
+            _memoryBudgetProfile.value = value
+            _effectiveVramBudgetMb.value = value.effectiveVramBudgetMb
+            _maxAllowedVramBudgetMb.value = value.maxAllowedVramBudgetMb
+        }
 
     override val activeExoPlayerRegistry = ActiveExoPlayerRegistry()
 
@@ -905,6 +929,19 @@ internal class ViewerHostRuntime(
         redactedSpokenStringsProvider = { with(host) { PrivacyShieldRedactedSpokenStrings.fromContext(app) } },
         canShowRadarNames = { with(host) { !rlvaEnabled.value || session.rlva.canShowNames() } },
         canShowRadarLocation = { with(host) { !rlvaEnabled.value || session.rlva.canShowLocation() } },
+        canShowNameFor = { avatarId ->
+            with(host) {
+                RlvaPrivacyRedactor.resolve(rlvaEnabled.value, session.rlva).canShowNameFor(avatarId)
+            }
+        },
+        redactedResidentNameProvider = {
+            with(host) {
+                ViewerHostBridge.getString(
+                    LocalizedContextProvider.wrap(app),
+                    ViewerHostStringKey.CHAT_AI_RESIDENT_FALLBACK,
+                )
+            }
+        },
     )
 
     /** Long-form document audio reader controller for notecards and group notices. */

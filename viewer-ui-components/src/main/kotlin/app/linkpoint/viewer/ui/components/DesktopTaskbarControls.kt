@@ -46,6 +46,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopTextTransform
 import app.linkpoint.viewer.theme.LinkpointColors
@@ -242,6 +243,8 @@ fun DesktopTaskbarWindowPill(
     badgeTestTag: String? = null,
     textTransform: DesktopTextTransform = DesktopTextTransform.NONE,
     letterSpacing: TextUnit = TextUnit.Unspecified,
+    activeFontWeight: FontWeight = FontWeight.SemiBold,
+    inactiveFontWeight: FontWeight = FontWeight.Normal,
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
@@ -296,7 +299,7 @@ fun DesktopTaskbarWindowPill(
     }
     val pillContainerColor = when {
         useAquaGel -> Color.Transparent
-        useFrostedGlass -> basePillColor.copy(alpha = frostedAlpha)
+        useFrostedGlass && look.chromeProfile != ChromeProfile.BRUTALIST -> basePillColor.copy(alpha = frostedAlpha)
         else -> basePillColor
     }
     val preferredContentColor = when {
@@ -438,7 +441,7 @@ fun DesktopTaskbarWindowPill(
                         text = displayTitle,
                         style = MaterialTheme.typography.labelSmall,
                         letterSpacing = letterSpacing,
-                        fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                        fontWeight = if (isFocused) activeFontWeight else inactiveFontWeight,
                         color = pillContentColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -486,7 +489,7 @@ fun DesktopTaskbarWindowPill(
                         fontStyle = if (isMinimized) FontStyle.Italic else FontStyle.Normal,
                     ),
                     letterSpacing = letterSpacing,
-                    fontWeight = if (isFocused) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = if (isFocused) activeFontWeight else inactiveFontWeight,
                     color = pillContentColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -577,7 +580,7 @@ fun DesktopTaskbarToggleButton(
     }
     val containerColor = when {
         useAquaGel -> Color.Transparent
-        useFrostedGlass -> baseContainerColor.copy(alpha = frostedAlpha)
+        useFrostedGlass && look.chromeProfile != ChromeProfile.BRUTALIST -> baseContainerColor.copy(alpha = frostedAlpha)
         else -> baseContainerColor
     }
     val preferredContentColor = if (active) cs.onPrimaryContainer else cs.onSurface

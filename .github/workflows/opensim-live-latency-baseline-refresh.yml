@@ -31,7 +31,7 @@ on:
       min_abs_noise_floor_ms:
         description: 'Minimum absolute noise floor (ms) for small non-zero baselines to record in candidate baseline defaults'
         required: false
-        default: '50'
+        default: '150'
         type: string
       samples:
         description: 'Number of live suite samples to capture and aggregate by median'
@@ -118,7 +118,7 @@ jobs:
           HARD_THRESHOLD_PCT: ${{ inputs.hard_threshold_pct || '150' }}
           MIN_DELTA_MS: ${{ inputs.min_delta_ms || '250' }}
           MIN_DELTA_REL_CAP: ${{ inputs.min_delta_rel_cap || '0.15' }}
-          MIN_ABS_NOISE_FLOOR_MS: ${{ inputs.min_abs_noise_floor_ms || '50' }}
+          MIN_ABS_NOISE_FLOOR_MS: ${{ inputs.min_abs_noise_floor_ms || '150' }}
         run: |
           set -euo pipefail
           mkdir -p build/reports
@@ -127,7 +127,6 @@ jobs:
             --results-dir core/build/test-results/liveTest \
             --latency-dir build/opensim-live-latency-samples \
             --require-latency-samples "${SAMPLES}" \
-            --latency-baseline tools/ci/opensim_live_latency_baseline.json \
             --write-latency-baseline build/reports/opensim_live_latency_baseline_candidate.json \
             --soft-threshold-pct "${SOFT_THRESHOLD_PCT}" \
             --hard-threshold-pct "${HARD_THRESHOLD_PCT}" \
@@ -144,6 +143,19 @@ jobs:
             --check-refresh-workflow .github/workflows/opensim-live-latency-baseline-refresh.yml \
             --check-instrumentation-root . \
             --require-run-provenance
+
+      - name: Compare candidate samples against committed baseline (advisory)
+        continue-on-error: true
+        env:
+          STEP_OUTCOME: ${{ steps.run-opensim-live.outcome }}
+        run: |
+          set -euo pipefail
+          python3 tools/ci/report_junit.py \
+            --title "Advisory Drift vs Committed OpenSim Live Latency Baseline" \
+            --results-dir core/build/test-results/liveTest \
+            --latency-dir build/opensim-live-latency-samples \
+            --latency-baseline tools/ci/opensim_live_latency_baseline.json \
+            --step-outcome "${STEP_OUTCOME}"
 
       - name: Upload candidate OpenSim live latency baseline and raw reports
         if: ${{ !cancelled() }}

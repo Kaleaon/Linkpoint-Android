@@ -47,10 +47,10 @@ fun wireframeOuterCornerRadius(
     NavChrome.LIQUID_GLASS -> CornerRadius(10f, 10f)
 
     NavChrome.M3_EXPRESSIVE,
-    NavChrome.MAC_AQUA,
-    -> CornerRadius(9f, 9f)
+    NavChrome.SKEUOMORPH,
+    -> (9f * density.coerceAtLeast(0f)).let { CornerRadius(it, it) }
 
-    NavChrome.SKEUOMORPH -> (9f * density.coerceAtLeast(0f)).let { CornerRadius(it, it) }
+    NavChrome.MAC_AQUA -> CornerRadius(9f, 9f)
 
     NavChrome.LCARS_SPLIT_FRAME,
     NavChrome.FRUTIGER_AERO,
@@ -1532,10 +1532,10 @@ fun LayoutWireframePreview(
             }
 
             NavChrome.M3_EXPRESSIVE -> {
-                // Sculpted rounded viewport + bold oversized pill indicator inside bottom NavigationBar
-                drawRoundRect(color = surface, topLeft = Offset(2f, 3f), size = Size(w - 4f, h - 11f), cornerRadius = CornerRadius(6f, 6f))
-                drawRect(color = muted.copy(alpha = 0.5f), topLeft = Offset(2f, h - 7f), size = Size(w - 4f, 5f))
-                drawRoundRect(color = accent, topLeft = Offset(w * 0.16f, h - 6f), size = Size(w * 0.28f, 3.5f), cornerRadius = CornerRadius(4f, 4f))
+                val (layout, colors) = m3ExpressiveWireframeSpec(w, h, density, layoutDirection == LayoutDirection.Rtl, cs, selected, frameBg, highContrast)
+                if (layout.viewportSize.width > 0f && layout.viewportSize.height > 0f) drawRoundRect(color = colors.viewport, topLeft = layout.viewportTopLeft, size = layout.viewportSize, cornerRadius = layout.viewportCornerRadius)
+                if (layout.bottomBarSize.width > 0f && layout.bottomBarSize.height > 0f) drawRect(color = colors.bottomBar, topLeft = layout.bottomBarTopLeft, size = layout.bottomBarSize)
+                if (layout.activePillSize.width > 0f && layout.activePillSize.height > 0f) drawRoundRect(color = colors.activePill, topLeft = layout.activePillTopLeft, size = layout.activePillSize, cornerRadius = layout.activePillCornerRadius)
             }
 
             NavChrome.WINAMP_CLASSIC -> {

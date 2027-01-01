@@ -43,6 +43,7 @@ import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.core.tools.PairingPayloadCodec
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.AccountAccentColor
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.SpendGuardrailMode
 import app.linkpoint.viewer.data.biometricPaymentConfirmEnabled
@@ -150,6 +151,19 @@ fun LindenPaymentModal(
     val groupOwnedObjects by session.groupOwnedObjects.collectAsStateWithLifecycle()
     val groups by session.groups.collectAsStateWithLifecycle()
     val customGrids by host.customGrids.collectAsStateWithLifecycle()
+    val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
+    val payingFromName = host.activeAccountLabel().ifBlank { stringResource(R.string.notif_fallback_resident) }
+    val activeAccountProfile = remember(savedAccounts, host.prefs.gridKey, payingFromName) {
+        savedAccounts.firstOrNull { account ->
+            account.gridKey == host.prefs.gridKey &&
+                account.residentName.equals(payingFromName, ignoreCase = true)
+        }
+    }
+    val payingFromAccent = remember(activeAccountProfile, host.prefs.gridKey, payingFromName) {
+        activeAccountProfile?.resolvedAccentColor()
+            ?: AccountAccentColor.defaultForIdentity(host.prefs.gridKey, payingFromName)
+    }
+    val payingFromRoleBadge = activeAccountProfile?.sanitizedRoleBadge()
     val biometricPaymentEnabled by host.biometricPaymentConfirmEnabled.collectAsStateWithLifecycle()
     val biometricPaymentThreshold by host.biometricPaymentThresholdLinden.collectAsStateWithLifecycle()
     val guestHandoffState by host.guestHandoffState.collectAsStateWithLifecycle()
@@ -296,6 +310,9 @@ fun LindenPaymentModal(
         context = context, cs = cs, lp = lp, balance = balance, isConnected = isConnected,
         payBlockedByRlva = payBlockedByRlva, payBlockedMessage = payBlockedMessage,
         guestHandoffActive = guestHandoffState.active,
+        payingFromName = payingFromName,
+        payingFromAccent = payingFromAccent,
+        payingFromRoleBadge = payingFromRoleBadge,
         biometricPaymentEnabled = biometricPaymentEnabled,
         biometricPaymentThreshold = biometricPaymentThreshold,
         spendGuardrails = spendGuardrails, activeGrid = activeGrid, buyCurrencyUrl = buyCurrencyUrl,

@@ -308,11 +308,12 @@ fun PredictiveBackDrawerContainer(
             baseScrimAlpha = scrimColor.alpha,
             reducedMotion = reducedMotion,
         ).scrimAlpha
+        val overlayScrim = scrimColor.copy(alpha = scrimAlpha)
         Box(modifier = modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(scrimColor.copy(alpha = scrimAlpha)),
+                    .background(overlayScrim),
             )
             Box(
                 modifier = Modifier

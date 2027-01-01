@@ -88,7 +88,7 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
         self.assertIn("github.event.action != 'closed'", precheck_if)
         self.assertIn("vars.CODEQL_ADVANCED_ENABLED == 'true'", precheck_if)
         self.assertIn("github.event_name == 'workflow_dispatch'", precheck_if)
-        self.assertEqual(precheck.get("permissions"), {"actions": "read"})
+        self.assertEqual(precheck.get("permissions"), {"actions": "read", "security-events": "read"})
         self.assertLessEqual(int(precheck.get("timeout-minutes") or 0), 10)
         precheck_steps = precheck.get("steps") or []
         self.assertEqual(len(precheck_steps), 1)
@@ -100,6 +100,7 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
         self.assertNotIn("${{", precheck_run)
         self.assertIn("actions/workflows", precheck_run)
         self.assertIn("dynamic/github-code-scanning/codeql", precheck_run)
+        self.assertIn("code-scanning/default-setup", precheck_run)
         self.assertIn("docs/CI-DEFAULT-SETUP-CUTOVER.md", precheck_run)
         self.assertIn("VERIFY_POST_CUTOVER", precheck_run)
         self.assertIn("actions/cache/usage", precheck_run)
@@ -142,7 +143,7 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
         wf = _load_yaml(CODEQL_WF)
         precheck_run = str(wf["jobs"]["check-default-setup"]["steps"][0]["run"])
 
-        def _run_precheck(pages: list[dict]) -> tuple[subprocess.CompletedProcess[str], str]:
+        def _run_precheck(pages: list[dict], default_state: str = "not-configured") -> tuple[subprocess.CompletedProcess[str], str]:
             with tempfile.TemporaryDirectory() as tmp:
                 tmp_path = Path(tmp)
                 payload_path = tmp_path / "workflows.json"
@@ -151,9 +152,13 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
 
                 fake_gh = tmp_path / "gh"
                 fake_gh.write_text(
-                    "#!/usr/bin/env bash\n"
-                    "set -euo pipefail\n"
-                    f"cat {json.dumps(str(payload_path))}\n",
+                    "#!/usr/bin/env python3\n"
+                    "import json, sys\n"
+                    "endpoint = sys.argv[-1]\n"
+                    "if endpoint.endswith('code-scanning/default-setup'):\n"
+                    f"    sys.exit(1) if {default_state!r} == '__fail__' else print(json.dumps({{'state': {default_state!r}}}))\n"
+                    "else:\n"
+                    f"    print(open({str(payload_path)!r}, encoding='utf-8').read())\n",
                     encoding="utf-8",
                 )
                 fake_gh.chmod(fake_gh.stat().st_mode | stat.S_IXUSR)
@@ -172,7 +177,8 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
                 summary = summary_path.read_text(encoding="utf-8") if summary_path.exists() else ""
                 return proc, summary
 
-        # Active dynamic/github-code-scanning/codeql on page 2 -> fail fast with remediation steps.
+        # Default Setup configured (API state) -> fail fast with remediation steps,
+        # even though the dynamic listing is also present on page 2.
         active_proc, active_summary = _run_precheck(
             [
                 {
@@ -191,13 +197,56 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
                         }
                     ],
                 },
-            ]
+            ],
+            default_state="configured",
         )
         self.assertEqual(active_proc.returncode, 1)
         self.assertIn("::error::", active_proc.stdout)
         self.assertIn("docs/CI-DEFAULT-SETUP-CUTOVER.md", active_proc.stdout)
         self.assertIn("docs/CI-DEFAULT-SETUP-CUTOVER.md", active_summary)
         self.assertIn("code-scanning/default-setup", active_summary)
+
+        # Regression (live 2027-01-01): Default Setup not-configured via API but
+        # the dynamic/github-code-scanning/codeql listing still reads `active`
+        # -> passes; the listing alone must not block Advanced Setup.
+        residual_proc, residual_summary = _run_precheck(
+            [
+                {
+                    "total_count": 1,
+                    "workflows": [
+                        {
+                            "id": 469392646,
+                            "path": "dynamic/github-code-scanning/codeql",
+                            "state": "active",
+                        }
+                    ],
+                }
+            ],
+            default_state="not-configured",
+        )
+        self.assertEqual(residual_proc.returncode, 0, msg=residual_proc.stderr)
+        self.assertEqual(residual_summary, "")
+
+        # Default-setup API unreadable with GITHUB_TOKEN (live run
+        # 53177609550) -> warns and passes normal scans; SARIF upload is
+        # the real gate if Default Setup is ever re-enabled.
+        unknown_proc, unknown_summary = _run_precheck(
+            [
+                {
+                    "total_count": 1,
+                    "workflows": [
+                        {
+                            "id": 469392646,
+                            "path": "dynamic/github-code-scanning/codeql",
+                            "state": "active",
+                        }
+                    ],
+                }
+            ],
+            default_state="__fail__",
+        )
+        self.assertEqual(unknown_proc.returncode, 0, msg=unknown_proc.stderr)
+        self.assertIn("::warning::", unknown_proc.stdout)
 
         # Disabled dynamic/github-code-scanning/codeql -> passes so analyze matrix runs.
         disabled_proc, disabled_summary = _run_precheck(
@@ -243,7 +292,11 @@ import sys
 
 fixtures = json.loads(Path(os.environ["FAKE_GH_FIXTURES"]).read_text(encoding="utf-8"))
 endpoint = sys.argv[-1]
-if "/actions/workflows?" in endpoint:
+if endpoint.endswith("/code-scanning/default-setup"):
+    if fixtures["default_setup"].get("state") == "__fail__":
+        sys.exit(1)
+    print(json.dumps(fixtures["default_setup"]))
+elif "/actions/workflows?" in endpoint:
     print(json.dumps(fixtures["workflows"]))
 elif "/actions/runs?status=queued" in endpoint:
     print(json.dumps(fixtures["queued_runs"]))
@@ -262,12 +315,13 @@ else:
 
         def _base_fixtures() -> dict:
             return {
+                "default_setup": {"state": "__fail__"},  # unreadable with GITHUB_TOKEN, as live
                 "workflows": [
                     {
                         "workflows": [
                             {"id": 1, "path": ".github/workflows/codeql.yml", "state": "active"},
-                            {"id": 2, "path": "dynamic/github-code-scanning/codeql", "state": "disabled_manually"},
-                            {"id": 3, "path": "dynamic/dependency-graph/auto-submission", "state": "disabled_manually"},
+                            {"id": 2, "path": "dynamic/github-code-scanning/codeql", "state": "active"},
+                            {"id": 3, "path": "dynamic/dependency-graph/auto-submission", "state": "active"},
                         ]
                     }
                 ],
@@ -312,12 +366,13 @@ else:
         self.assertIn("## Post-Cutover Verification Check", ok_summary)
         self.assertNotIn("FAIL", ok_summary)
 
-        # 2. Active dynamic/dependency-graph/auto-submission -> fail.
+        # 2. Default Setup still configured (API state) -> fail. Residual
+        # `active` dynamic/* listings alone (base fixtures) do not fail.
         f_wf = _base_fixtures()
-        f_wf["workflows"][0]["workflows"][2]["state"] = "active"
+        f_wf["default_setup"] = {"state": "configured"}
         wf_proc, wf_summary = _run_verify(f_wf)
         self.assertEqual(wf_proc.returncode, 1)
-        self.assertIn("dynamic/dependency-graph/auto-submission", wf_summary)
+        self.assertIn("docs/CI-DEFAULT-SETUP-CUTOVER.md", wf_summary)
 
         # 3. Non-zero queued or in-progress dynamic/* run -> fail.
         f_runs = _base_fixtures()
@@ -433,3 +488,4 @@ else:
 
 if __name__ == "__main__":
     unittest.main()
+

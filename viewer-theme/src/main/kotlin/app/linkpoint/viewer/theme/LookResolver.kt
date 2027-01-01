@@ -11,6 +11,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
@@ -42,8 +43,40 @@ object LookResolver {
 
     const val HIGH_CONTRAST_CHROME_FLOOR = ColorContrast.WCAG_HIGH_CONTRAST_CHROME
 
-    /** Default modal backdrop blur radius (dp) for [SurfaceTreatment.FROSTED] layouts when a palette omits [BlurEffect]. */
+    /** Default modal backdrop blur radius (dp) for Liquid Glass ([NavChrome.LIQUID_GLASS]) when a palette omits [BlurEffect]. */
     const val DEFAULT_FROSTED_BACKDROP_BLUR_RADIUS_DP = 16f
+
+    /** Default modal backdrop blur radius (dp) for Polished ([NavChrome.BOTTOM_DOCK]) soft cards when a palette omits [BlurEffect]. */
+    const val DEFAULT_SOFT_FROSTED_BACKDROP_BLUR_RADIUS_DP = 10f
+
+    private fun defaultFrostedBackdropBlurRadiusDp(navChrome: NavChrome): Float = when (navChrome) {
+        NavChrome.BOTTOM_DOCK -> DEFAULT_SOFT_FROSTED_BACKDROP_BLUR_RADIUS_DP
+
+        NavChrome.PSP_XMB -> 12f
+
+        NavChrome.ORBITAL_HUD -> 14f
+
+        NavChrome.LIQUID_GLASS -> DEFAULT_FROSTED_BACKDROP_BLUR_RADIUS_DP
+
+        NavChrome.BOTTOM_EDITORIAL,
+        NavChrome.BOTTOM_TERMINAL,
+        NavChrome.BRUTALIST,
+        NavChrome.COMPACT_DOCK,
+        NavChrome.CYBERPUNK,
+        NavChrome.FRUTIGER_AERO,
+        NavChrome.LCARS_SPLIT_FRAME,
+        NavChrome.LEFT_RAIL,
+        NavChrome.M3_EXPRESSIVE,
+        NavChrome.MAC_AQUA,
+        NavChrome.PIP_BOY,
+        NavChrome.SKEUOMORPH,
+        NavChrome.STARGATE_COMMAND,
+        NavChrome.SWISS_GRID,
+        NavChrome.TOP_PIVOT,
+        NavChrome.WIN95_CLASSIC,
+        NavChrome.WINAMP_CLASSIC,
+        -> 0f
+    }
 
     /**
      * Constructs a semantic [BorderStroke] from non-composable style resolvers, avoiding raw
@@ -382,7 +415,7 @@ object LookResolver {
             railBaseItemHeight = (58.dp * scale).coerceAtLeast(density.minTouchTarget),
             railBaseSubItemHeight = (48.dp * scale).coerceAtLeast(density.minTouchTarget),
             railSubViewExtraFixedHeight = 8.dp * scale,
-            slimRailItemHorizontalPadding = 4.dp * scale,
+            slimRailItemHorizontalPadding = 2.dp * scale,
             wideRailItemHorizontalPadding = 6.dp * scale,
             slimRailIconSize = 13.dp * scale,
             wideRailIconSize = 15.dp * scale,
@@ -398,7 +431,7 @@ object LookResolver {
             subViewBadgeMinSize = 16.dp * scale,
             subViewBadgeVerticalPadding = 1.dp * scale,
             dualRingSeparatorWidth = (1.5.dp * scale).coerceAtLeast(1.dp),
-            slimRailLabelLetterSpacing = 0.2.sp,
+            slimRailLabelLetterSpacing = 0.sp,
             labelLetterSpacing = 0.8.sp,
             headerTitleLetterSpacing = 1.2.sp,
             sweepTitleLetterSpacing = 1.6.sp,
@@ -991,9 +1024,18 @@ object LookResolver {
         isSharpBevel: Boolean = false,
         isChamfer: Boolean = false,
         chamferMode: ChamferMode? = null,
+        layout: LayoutPack? = null,
     ): ResolvedDesktopTaskbarChrome {
         val taskbar = desktopAdaptation.taskbar
         val sweep = desktopAdaptation.sweep
+        val isMetroTaskbar = if (layout != null) {
+            layout.look.head == HeadStyle.PIVOT &&
+                layout.look.card == CardStyle.FLAT &&
+                desktopAdaptation.menuBar.textTransform == DesktopTextTransform.LOWERCASE
+        } else {
+            desktopAdaptation.windowChrome.headerStyle == DesktopHeaderStyle.FLAT &&
+                desktopAdaptation.menuBar.textTransform == DesktopTextTransform.LOWERCASE
+        }
         return ResolvedDesktopTaskbarChrome(
             height = taskbar.height.coerceAtLeast(48.dp),
             buttonRadius = taskbar.buttonRadius,
@@ -1021,6 +1063,10 @@ object LookResolver {
             ),
             accentBand = sweep.accentBand,
             showElbowBar = sweep.showElbowBar,
+            labelTextTransform = if (isMetroTaskbar) DesktopTextTransform.LOWERCASE else DesktopTextTransform.NONE,
+            useMonospaceDockLabels = !isMetroTaskbar,
+            activeLabelFontWeight = if (isMetroTaskbar) FontWeight.Bold else FontWeight.SemiBold,
+            inactiveLabelFontWeight = if (isMetroTaskbar) FontWeight.Light else FontWeight.Normal,
         )
     }
 
@@ -1642,7 +1688,7 @@ object LookResolver {
         val backdropBlurRadiusDp = when {
             highContrast -> 0f
             rawBlur != null -> if (rawBlur.enabled) rawBlur.radius.coerceAtLeast(0f) else 0f
-            surfaceTreatment == SurfaceTreatment.FROSTED -> DEFAULT_FROSTED_BACKDROP_BLUR_RADIUS_DP
+            surfaceTreatment == SurfaceTreatment.FROSTED -> defaultFrostedBackdropBlurRadiusDp(layout.navChrome)
             else -> 0f
         }
 

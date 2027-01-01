@@ -7,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -44,6 +45,7 @@ import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -124,6 +126,7 @@ fun PbrColorCard(
     colorTarget: ColorSamplingTarget = ColorSamplingTarget.DISPLAY_SRGB,
     colorSampler: BuildStudioColorSamplerState? = null,
     onApplySampledColor: ((FloatArray) -> Unit)? = null,
+    embeddedInAccordion: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointLook.current.densityTokens
@@ -141,14 +144,10 @@ fun PbrColorCard(
         }
     }
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        containerColor = cs.surfaceContainerHigh,
-        modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
-    ) {
+    val cardContent: @Composable (PaddingValues) -> Unit = { contentPadding ->
         val contentCs = MaterialTheme.colorScheme
         Column(
-            modifier = Modifier.fillMaxWidth().padding(density.cardPadding),
+            modifier = Modifier.fillMaxWidth().padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(density.listSpacing),
         ) {
             AdaptiveCompactEntityHeader(
@@ -168,6 +167,7 @@ fun PbrColorCard(
                         containerColor = swatchColor,
                         shape = swatchShape,
                         allowRuleBorderRouting = false,
+                        enabled = enabled,
                         modifier = Modifier.size(26.dp),
                     ) {}
                     Text(
@@ -216,6 +216,24 @@ fun PbrColorCard(
                 onValueChangeFinished = onCommit,
                 modifier = Modifier.testTag("${testTagPrefix}_b"),
             )
+        }
+    }
+    if (embeddedInAccordion) {
+        ThemedAccordionBodyContainer(
+            containerColor = cs.surfaceContainerHigh,
+            enabled = enabled,
+            boxedContentPadding = PaddingValues(density.cardPadding),
+            modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
+            content = cardContent,
+        )
+    } else {
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            containerColor = cs.surfaceContainerHigh,
+            enabled = enabled,
+            modifier = Modifier.fillMaxWidth().testTag(testTagPrefix),
+        ) {
+            cardContent(PaddingValues(density.cardPadding))
         }
     }
 }

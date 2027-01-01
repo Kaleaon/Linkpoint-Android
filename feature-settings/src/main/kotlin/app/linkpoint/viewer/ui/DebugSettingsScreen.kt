@@ -906,6 +906,6 @@ private fun errorMessageFor(ctx: Context, error: DebugSettingWriteError): String
 }
 
 private fun copyDebugSettingToClipboard(context: Context, key: String, text: String) {
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+    val clipboard = context.getSystemService(ClipboardManager::class.java) ?: return
     clipboard.setPrimaryClip(ClipData.newPlainText(key, text))
 }

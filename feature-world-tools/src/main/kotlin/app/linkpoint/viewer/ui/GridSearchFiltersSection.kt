@@ -29,7 +29,6 @@ import app.linkpoint.core.model.GridSearchSortOrder
 import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.viewer.calendar.EventReminderScheduler
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -48,6 +47,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
+import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
@@ -68,8 +68,8 @@ fun GridSearchScreenState.FilterControlsSection(
     )
 
     if (tab == GridSearchTab.PEOPLE) {
-        val selectedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_selected", "Selected"))
-        val notSelectedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_not_selected", "Not selected"))
+        val selectedStateLabel = viewerStringResource("a11y_state_selected", "Selected")
+        val notSelectedStateLabel = viewerStringResource("a11y_state_not_selected", "Not selected")
         val scopeOptions = listOf(
             ThemedSegmentedOption(
                 value = GridSearchPeopleScope.FRIENDS,
@@ -286,7 +286,7 @@ fun GridSearchScreenState.FilterControlsSection(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("grid_search_filter_reset"),
                     ) {
-                        Text(stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_reset_filters", "Reset")))
+                        Text(viewerStringResource("commerce_grid_search_reset_filters", "Reset"))
                     }
                     ThemedButton(
                         onClick = {
@@ -315,9 +315,9 @@ fun GridSearchScreenState.FilterControlsSection(
             horizontalSpacing = 6.dp,
         ) {
             ThemedChip(
-                label = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_maturity_g_short", "G")),
+                label = viewerStringResource("commerce_grid_search_maturity_g_short", "G"),
                 checked = includeGeneral,
-                accessibilityLabel = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_maturity_general", "General (G)")),
+                accessibilityLabel = viewerStringResource("commerce_grid_search_maturity_general", "General (G)"),
                 onClick = {
                     val next = updateMaturity(!includeGeneral, includeModerate, includeAdult)
                     if (query.isNotBlank() || searchState.hasSearched || tab == GridSearchTab.LAND_SALES) {
@@ -334,7 +334,7 @@ fun GridSearchScreenState.FilterControlsSection(
                     .testTag("grid_search_maturity_g"),
             )
             ThemedChip(
-                label = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_maturity_m_short", "M")),
+                label = viewerStringResource("commerce_grid_search_maturity_m_short", "M"),
                 checked = includeModerate && moderateAllowed,
                 enabled = moderateAllowed,
                 accessibilityLabel = stringResource(FeatureWorldToolsR.string.commerce_grid_search_maturity_moderate),
@@ -354,7 +354,7 @@ fun GridSearchScreenState.FilterControlsSection(
                     .testTag("grid_search_maturity_m"),
             )
             ThemedChip(
-                label = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_maturity_a_short", "A")),
+                label = viewerStringResource("commerce_grid_search_maturity_a_short", "A"),
                 checked = includeAdult && adultAllowed,
                 enabled = adultAllowed,
                 accessibilityLabel = stringResource(FeatureWorldToolsR.string.commerce_grid_search_maturity_adult),
@@ -497,7 +497,7 @@ fun GridSearchScreenState.FilterControlsSection(
             if (tab == GridSearchTab.PLACES) {
                 val regionLabel = regionFilter.ifBlank { anyLabel }
                 ThemedChip(
-                    label = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_region_chip", "Region: %1\$s"), regionLabel),
+                    label = viewerStringResource("commerce_grid_search_region_chip", "Region: %1\$s", regionLabel),
                     active = regionFilter.isNotBlank(),
                     stateDescription = regionLabel,
                     onClick = {
@@ -591,67 +591,83 @@ fun GridSearchScreenState.FilterControlsSection(
                 }
 
                 if (eventDateMode == GridSearchEventDateMode.BY_DATE) {
-                    val canStepDays = isConnected && !searchState.searching
-                    ThemedFlowActionRow(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("grid_search_event_day_row"),
-                        horizontalSpacing = 6.dp,
-                    ) {
-                        ThemedActionChip(
-                            label = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_event_day_previous", "Previous day")),
-                            enabled = canStepDays && eventDayOffset > GridSearchFilter.EVENT_DAY_OFFSET_MIN,
-                            onClick = {
-                                val nextOffset = stepEventDayOffset(eventDayOffset, -1)
-                                eventDayOffset = nextOffset
-                                submitSearch(
-                                    targetQueryStart = 0,
-                                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
-                                    targetEventDayOffset = nextOffset,
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_event_day_previous"),
-                        )
-                        ThemedChip(
-                            label = stringResource(FeatureWorldToolsR.string.commerce_grid_search_event_day_today),
-                            selected = eventDayOffset == 0,
-                            enabled = canStepDays,
-                            onClick = {
-                                eventDayOffset = 0
-                                submitSearch(
-                                    targetQueryStart = 0,
-                                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
-                                    targetEventDayOffset = 0,
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_event_day_today"),
-                        )
-                        ThemedActionChip(
-                            label = stringResource(ViewerResourceBridge.stringResByName("commerce_grid_search_event_day_next", "Next day")),
-                            enabled = canStepDays && eventDayOffset < GridSearchFilter.EVENT_DAY_OFFSET_MAX,
-                            onClick = {
-                                val nextOffset = stepEventDayOffset(eventDayOffset, 1)
-                                eventDayOffset = nextOffset
-                                submitSearch(
-                                    targetQueryStart = 0,
-                                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
-                                    targetEventDayOffset = nextOffset,
-                                )
-                            },
-                            modifier = Modifier
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("grid_search_event_day_next"),
-                        )
-                    }
+                    EventDayControlsRow(
+                        searchState = searchState,
+                        isConnected = isConnected,
+                    )
                 }
             }
         }
     }
 
+    GridSearchStatusBanner()
+}
+
+@Composable
+private fun GridSearchScreenState.EventDayControlsRow(
+    searchState: GridSearchState,
+    isConnected: Boolean,
+) {
+    val canStepDays = isConnected && !searchState.searching
+    ThemedFlowActionRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("grid_search_event_day_row"),
+        horizontalSpacing = 6.dp,
+    ) {
+        ThemedActionChip(
+            label = viewerStringResource("commerce_grid_search_event_day_previous", "Previous day"),
+            enabled = canStepDays && eventDayOffset > GridSearchFilter.EVENT_DAY_OFFSET_MIN,
+            onClick = {
+                val nextOffset = stepEventDayOffset(eventDayOffset, -1)
+                eventDayOffset = nextOffset
+                submitSearch(
+                    targetQueryStart = 0,
+                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
+                    targetEventDayOffset = nextOffset,
+                )
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("grid_search_event_day_previous"),
+        )
+        ThemedChip(
+            label = stringResource(FeatureWorldToolsR.string.commerce_grid_search_event_day_today),
+            selected = eventDayOffset == 0,
+            enabled = canStepDays,
+            onClick = {
+                eventDayOffset = 0
+                submitSearch(
+                    targetQueryStart = 0,
+                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
+                    targetEventDayOffset = 0,
+                )
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("grid_search_event_day_today"),
+        )
+        ThemedActionChip(
+            label = viewerStringResource("commerce_grid_search_event_day_next", "Next day"),
+            enabled = canStepDays && eventDayOffset < GridSearchFilter.EVENT_DAY_OFFSET_MAX,
+            onClick = {
+                val nextOffset = stepEventDayOffset(eventDayOffset, 1)
+                eventDayOffset = nextOffset
+                submitSearch(
+                    targetQueryStart = 0,
+                    targetEventDateMode = GridSearchEventDateMode.BY_DATE,
+                    targetEventDayOffset = nextOffset,
+                )
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("grid_search_event_day_next"),
+        )
+    }
+}
+
+@Composable
+private fun GridSearchScreenState.GridSearchStatusBanner() {
     statusMessage?.let { msg ->
         ThemedInlineStatusBanner(
             message = msg,
@@ -668,7 +684,7 @@ fun GridSearchScreenState.FilterControlsSection(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTag("grid_search_exact_alarm_settings_button"),
                     ) {
-                        Text(stringResource(ViewerResourceBridge.stringResByName("event_reminder_exact_alarm_settings_action", "Allow Exact Alarms")))
+                        Text(viewerStringResource("event_reminder_exact_alarm_settings_action", "Allow Exact Alarms"))
                     }
                 }
             } else {
@@ -696,8 +712,8 @@ private fun GridSearchScreenState.InlineDirectorySortChip(
         GridSearchTab.CLASSIFIEDS -> classifiedsSortOrder != GridSearchClassifiedsSortOrder.LISTING_FEE_DESC
         else -> false
     }
-    val selectedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_selected", "Selected"))
-    val notSelectedStateLabel = stringResource(ViewerResourceBridge.stringResByName("a11y_state_not_selected", "Not selected"))
+    val selectedStateLabel = viewerStringResource("a11y_state_selected", "Selected")
+    val notSelectedStateLabel = viewerStringResource("a11y_state_not_selected", "Not selected")
     Box {
         ThemedChip(
             label = stringResource(FeatureWorldToolsR.string.commerce_grid_search_sort_chip, selectedSortLabel),

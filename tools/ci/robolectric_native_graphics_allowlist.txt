@@ -30,9 +30,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/AttachmentOccupancyAndConflictUiRobo
 app/src/test/kotlin/app/linkpoint/viewer/ui/AvatarHealthCharacterTestComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/BeatHapticsUiSyncComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/BedtimeWindDownComposeRobolectricTest.kt
-app/src/test/kotlin/app/linkpoint/viewer/ui/BlockKeypadAccessibilityComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/BlockKeypadCommerceComposeRobolectricTest.kt
-app/src/test/kotlin/app/linkpoint/viewer/ui/BlockKeypadHardwareModeComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/BodyShapeStudioTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/BookChromeInsetAndWidthPolicyRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/BookPostureCompactNavClampingAllShellsRobolectricTest.kt

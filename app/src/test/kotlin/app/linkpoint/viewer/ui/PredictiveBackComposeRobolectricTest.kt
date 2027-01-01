@@ -706,6 +706,7 @@ class PredictiveBackComposeRobolectricTest {
     @Test
     fun worldBackDismissTargetEmitsCloseAudioOnlyForInlineOverlaysWithoutObservers() {
         val inlineTargets = listOf(
+            resolveWorldBackDismissTarget(timelapseDimScreenActive = true),
             resolveWorldBackDismissTarget(diagnosticPickMode = true),
             resolveWorldBackDismissTarget(hud2dEditLayoutMode = true),
             resolveWorldBackDismissTarget(hudEditLayoutMode = true),
@@ -722,10 +723,29 @@ class PredictiveBackComposeRobolectricTest {
             resolveWorldBackDismissTarget(cameraPassthroughActive = true),
             resolveWorldBackDismissTarget(chatMiniFeedExpanded = true),
         )
-        assertEquals(15, inlineTargets.distinct().size)
+        assertEquals(16, inlineTargets.distinct().size)
         assertTrue(
-            "All 15 inline World overlays must emit DRAWER_CLOSE on back commit",
+            "All 16 inline World overlays must emit DRAWER_CLOSE on back commit",
             inlineTargets.all { it.emitsDrawerCloseAudio },
+        )
+        assertEquals(
+            WorldBackDismissTarget.TIMELAPSE_DIM_SCREEN,
+            resolveWorldBackDismissTarget(
+                timelapseDimScreenActive = true,
+                diagnosticPickMode = true,
+                hudMenuOpen = true,
+            ),
+        )
+        assertFalse(
+            "World viewport soft keys must be disabled while timelapse dim overlay sets anyOverlayOpen = true",
+            shouldEnableWorldSoftKeys(
+                isActive = true,
+                isInPip = false,
+                theaterCockpitActive = false,
+                anyOverlayOpen = true,
+                textInputFocused = false,
+                imeVisible = false,
+            ),
         )
 
         val quietOrObserverTargets = listOf(

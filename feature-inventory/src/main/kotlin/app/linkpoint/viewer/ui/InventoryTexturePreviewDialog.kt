@@ -382,6 +382,7 @@ fun InventoryTexturePreviewDialog(
         onDismissRequest = onDismiss,
         title = item.name,
         onClose = onDismiss,
+        canDismiss = !isExporting,
         enableReaderTypographyToggle = true,
         scrollableBody = true,
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
@@ -392,13 +393,10 @@ fun InventoryTexturePreviewDialog(
                 verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                ThemedButton(
+                TexturePreviewFooterCloseButton(
+                    enabled = !isExporting,
                     onClick = onDismiss,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("commerce_inventory_shopping_too_close", "Close")))
-                }
+                )
                 if (assetId != null && error == null) {
                     ThemedButton(
                         onClick = { evictAndReload(assetId) },
@@ -861,5 +859,22 @@ fun InventoryTexturePreviewDialog(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun TexturePreviewFooterCloseButton(
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    ThemedButton(
+        onClick = onClick,
+        enabled = enabled,
+        modifier = Modifier
+            .defaultMinSize(minHeight = 48.dp)
+            .testTag("texture_preview_footer_close"),
+        variant = ThemedButtonVariant.TEXT,
+    ) {
+        Text(stringResource(ViewerResourceBridge.stringResByName("commerce_inventory_shopping_too_close", "Close")))
     }
 }
