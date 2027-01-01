@@ -3821,6 +3821,8 @@ jobs:
           RATCHET_ENABLED="$(python3 tools/ci/device_baseline_ratchet.py tools/ci/device_baseline_ratchet.json tools/ci/macrobenchmark_baseline.json emulatorMacrobenchmarkFailOnNew)"
           if [ "$RATCHET_ENABLED" = "1" ]; then
             FAIL_ON_NEW_ARGS+=(--fail-on-new)
+            FAIL_ON_NEW_ARGS+=(--strict-pending-calibration)
+            FAIL_ON_NEW_ARGS+=(--max-pending-calibration-age-days 14)
             FAIL_ON_NEW_ARGS+=(--fail-on-new-renderer-traces)
           fi
           python3 tools/ci/report_benchmarks.py \
@@ -4524,6 +4526,8 @@ jobs:
             --results-dir app/build/reports/benchmarks \
             --baseline tools/ci/benchmark_baseline.json \
             --fail-on-new \
+            --strict-pending-calibration \
+            --max-pending-calibration-age-days 14 \
             --check-suites-root . \
             --step-outcome "$STEP_OUTCOME" \
             --write-p95-rerun-suites "${RERUN_FILE}" \
@@ -4678,6 +4682,8 @@ jobs:
             --confirm-results-dir build/reports/benchmarks-confirm \
             --baseline tools/ci/benchmark_baseline.json \
             --fail-on-new \
+            --strict-pending-calibration \
+            --max-pending-calibration-age-days 14 \
             --check-suites-root .
 
       - name: Upload benchmark JSON reports
