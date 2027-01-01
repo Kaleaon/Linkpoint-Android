@@ -372,7 +372,9 @@ jobs:
             --baseline tools/ci/opensim_workload_baseline.json \
             --suite "${WORKLOAD_PROFILE}" \
             --min-samples "${WORKLOAD_SAMPLES}" \
-            --fail-on-new
+            --fail-on-new \
+            --strict-pending-calibration \
+            --max-pending-calibration-age-days 14
 
       - name: Upload workload benchmark JSON report
         if: always() && steps.select.outputs.run_profile == 'true'

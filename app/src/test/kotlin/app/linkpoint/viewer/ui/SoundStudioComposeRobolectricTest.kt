@@ -3,11 +3,15 @@ package app.linkpoint.viewer.ui
 import android.Manifest
 import android.app.Application
 import android.os.Looper
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.audio.SoundChunkSplicer
@@ -24,6 +28,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -33,6 +38,7 @@ import kotlin.math.roundToInt
 import kotlin.math.sin
 
 @RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class SoundStudioComposeRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
@@ -135,7 +141,17 @@ class SoundStudioComposeRobolectricTest {
         }
 
         composeRule.onNodeWithTag("mic_studio_autosplit_card").performScrollTo().assertIsDisplayed()
-        composeRule.onNodeWithTag("mic_studio_lsl_toggle").assertIsDisplayed()
+        val lslToggle = composeRule.onNodeWithTag("mic_studio_lsl_toggle")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val lslToggleCd = lslToggle.fetchSemanticsNode().config
+            .getOrNull(SemanticsProperties.ContentDescription)
+            .orEmpty()
+            .joinToString(" ")
+        assertTrue(
+            "Expected non-empty accessible name on mic_studio_lsl_toggle, got: '$lslToggleCd'",
+            lslToggleCd.isNotBlank(),
+        )
         composeRule.onNodeWithTag("mic_studio_preview_lsl_btn").performClick()
 
         composeRule.onNodeWithTag("mic_studio_lsl_preview_dialog").assertIsDisplayed()
