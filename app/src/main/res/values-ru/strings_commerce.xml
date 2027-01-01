@@ -58,12 +58,15 @@
     <string name="commerce_grid_search_traffic">Трафик: %1$s</string>
     <string name="commerce_guardrail_ack_label">Я проверил предупреждение и хочу продолжить</string>
     <string name="commerce_guardrail_adjust_button">Настроить лимиты расходов</string>
+    <string name="commerce_guardrail_category_cap_exceeded">Этот платёж увеличит расходы по категории «%1$s» до %2$s, превысив месячный лимит %3$s.</string>
     <string name="commerce_guardrail_daily_cap_exceeded">Этот платеж увеличит расход за сегодня до L$ %1$d, превысив дневной лимит L$ %2$d.</string>
     <string name="commerce_guardrail_duplicate_detected">Возможный дубль: вы уже отправили L$ %1$d получателю %2$s в %3$s.</string>
     <string name="commerce_guardrail_hard_block_hint">Увеличьте или ослабьте лимит расходов в разделе Транзакции, чтобы отправить платеж.</string>
     <string name="commerce_guardrail_hard_block_title">Заблокировано лимитом расходов</string>
+    <string name="commerce_guardrail_monthly_cap_exceeded">Этот платёж увеличит расходы за месяц до %1$s, превысив месячный лимит %2$s.</string>
     <string name="commerce_guardrail_single_limit_exceeded">Этот платеж (L$ %1$d) достигает или превышает порог разового платежа L$ %2$d.</string>
     <string name="commerce_guardrail_warning_title">Предупреждение о лимите расходов</string>
+    <string name="commerce_guardrail_weekly_cap_exceeded">Этот платёж увеличит расходы за неделю до %1$s, превысив недельный лимит %2$s.</string>
     <string name="commerce_inv_dismiss_unpack_cd">Скрыть статус распаковки</string>
     <string name="commerce_inv_grid_sent_no_inventory">Грид не отправил инвентарь.</string>
     <string name="commerce_inv_share_tab_friends">Друзья</string>
@@ -310,6 +313,14 @@
     <string name="transactions_budget_over_pill">Лимит превышен +%1$s</string>
     <string name="transactions_buy_portal_error">Не удалось открыть валютный портал грида.</string>
     <string name="transactions_buy_portal_launched">Открытие валютного портала %1$s.</string>
+    <string name="transactions_category_events_tips">События и чаевые</string>
+    <string name="transactions_category_filter_active">Категория: %1$s</string>
+    <string name="transactions_category_filter_clear">Сбросить</string>
+    <string name="transactions_category_gifts_transfers">Подарки и переводы</string>
+    <string name="transactions_category_other">Другое</string>
+    <string name="transactions_category_rent_land">Аренда и земля</string>
+    <string name="transactions_category_shopping_fashion">Покупки и мода</string>
+    <string name="transactions_category_uploads_fees">Загрузки и сборы</string>
     <string name="transactions_clear_history">Очистить историю</string>
     <string name="transactions_clear_history_confirm">Очистить</string>
     <string name="transactions_clear_history_done">Локальный журнал L$ очищен.</string>
@@ -336,6 +347,7 @@
     <string name="transactions_filtered_count">Записи</string>
     <string name="transactions_filtered_label_format">%1$s (Фильтр)</string>
     <string name="transactions_guardrails_button">Лимиты расходов</string>
+    <string name="transactions_guardrails_category_caps_title">Месячные лимиты по категориям (необязательно, 0 = выкл.)</string>
     <string name="transactions_guardrails_daily_cap_label">Дневной лимит (L$, 0 = выкл)</string>
     <string name="transactions_guardrails_duplicate_window_label">Окно проверки дублей (секунды, 0 = выкл)</string>
     <plurals name="transactions_guardrails_duplicate_window_range_error">
@@ -348,17 +360,54 @@
     <string name="transactions_guardrails_mode_hard">Жесткий блок</string>
     <string name="transactions_guardrails_mode_label">Режим ограничения</string>
     <string name="transactions_guardrails_mode_soft">Предупреждение</string>
+    <string name="transactions_guardrails_monthly_cap_label">Месячный лимит расходов (L$, 0 = выкл.)</string>
+    <string name="transactions_guardrails_reset_day_label">День сброса месячного бюджета (1–28)</string>
+    <string name="transactions_guardrails_reset_day_range_error">Введите день от 1 до 28.</string>
     <string name="transactions_guardrails_save">Сохранить</string>
     <string name="transactions_guardrails_saved">Лимиты расходов сохранены.</string>
     <string name="transactions_guardrails_single_limit_label">Порог предупреждения за платеж (L$, 0 = выкл)</string>
     <string name="transactions_guardrails_title">Лимиты расходов L$</string>
+    <string name="transactions_guardrails_weekly_cap_label">Недельный лимит расходов (L$, 0 = выкл.)</string>
     <string name="transactions_insights_mode_inflow">Доходы</string>
     <string name="transactions_insights_mode_net">Чистый поток</string>
     <string name="transactions_insights_mode_outflow">Расходы</string>
     <string name="transactions_insights_title">Аналитика и лимиты</string>
+    <string name="transactions_monthly_budget_over">Месячный лимит достигнут (+%1$s сверх)</string>
+    <string name="transactions_monthly_budget_progress">%1$s / %2$s за период</string>
+    <string name="transactions_monthly_budget_resets">Сброс %1$s</string>
+    <string name="transactions_monthly_budget_title">Месячный бюджет L$</string>
     <string name="transactions_net_flow">Чистый поток</string>
     <string name="transactions_portal_disclosure_available">Покупки и выписки открываются на веб-портале грида.</string>
     <string name="transactions_portal_disclosure_unavailable">Веб-порталы валюты недоступны в этом гриде.</string>
+    <string name="transactions_receipt_category_auto">Авто</string>
+    <string name="transactions_receipt_category_override_hint">Нажмите, чтобы изменить категорию</string>
+    <string name="transactions_receipt_category_reset">Категория сброшена на автоматическую (%1$s).</string>
+    <string name="transactions_receipt_category_updated">Категория изменена на «%1$s».</string>
+    <string name="transactions_receipt_label_category">Категория</string>
+    <string name="transactions_runway_burn_detail">Ср. расход %1$s/день (30 дн.) · Ориент. ноль %2$s</string>
+    <string name="transactions_runway_burn_detail_no_date">Ср. расход %1$s/день (30 дн.)</string>
+    <plurals name="transactions_runway_days_remaining">
+        <item quantity="one">Остался %1$d день</item>
+        <item quantity="few">Осталось %1$d дня</item>
+        <item quantity="many">Осталось %1$d дней</item>
+        <item quantity="other">Осталось %1$d дня</item>
+    </plurals>
+    <string name="transactions_runway_net_positive">Чистый приток (30 дн.)</string>
+    <string name="transactions_runway_net_positive_detail">Чистый поток за 30 дней положительный или нейтральный.</string>
+    <string name="transactions_runway_no_burn">Нет чистых трат (30 дн.)</string>
+    <string name="transactions_runway_title">Запас баланса</string>
+    <string name="transactions_runway_unavailable">Баланс недоступен</string>
+    <plurals name="transactions_runway_wishlist_impact">
+        <item quantity="one">Покупки из списка желаний (-%1$s) сократят запас на %2$d день</item>
+        <item quantity="few">Покупки из списка желаний (-%1$s) сократят запас на %2$d дня</item>
+        <item quantity="many">Покупки из списка желаний (-%1$s) сократят запас на %2$d дней</item>
+        <item quantity="other">Покупки из списка желаний (-%1$s) сократят запас на %2$d дня</item>
+    </plurals>
+    <string name="transactions_runway_zero_balance">Баланс исчерпан</string>
+    <string name="transactions_spend_by_category_filtered_hint">Фильтр: %1$s (нажмите ещё раз для сброса)</string>
+    <string name="transactions_spend_by_category_hint">Нажмите на категорию для фильтрации</string>
+    <string name="transactions_spend_by_category_row_amount">%1$s (%2$d%%)</string>
+    <string name="transactions_spend_by_category_title">Расходы по категориям (30 дн.)</string>
     <string name="transactions_summary_copied">Сводка скопирована в буфер обмена</string>
     <string name="transactions_summary_export_30d">30 дней: Доходы %1$s | Расходы %2$s | Итог %3$s</string>
     <string name="transactions_summary_export_7d">7 дней: Доходы %1$s | Расходы %2$s | Итог %3$s</string>
@@ -374,6 +423,9 @@
     <string name="transactions_web_history">Веб-история</string>
     <string name="transactions_web_history_error">Не удалось открыть историю транзакций грида.</string>
     <string name="transactions_web_history_launched">Открытие истории транзакций %1$s.</string>
+    <string name="transactions_weekly_budget_over">Недельный лимит достигнут (+%1$s сверх)</string>
+    <string name="transactions_weekly_budget_progress">%1$s / %2$s за неделю</string>
+    <string name="transactions_weekly_budget_title">Недельный бюджет L$</string>
     <string name="transactions_window_30d">30 дней</string>
     <string name="transactions_window_7d">7 дней</string>
     <string name="transactions_window_all">Все</string>

@@ -55,12 +55,15 @@
     <string name="commerce_grid_search_traffic">流量：%1$s</string>
     <string name="commerce_guardrail_ack_label">我已查看此警告并确认继续</string>
     <string name="commerce_guardrail_adjust_button">调整消费护栏</string>
+    <string name="commerce_guardrail_category_cap_exceeded">此笔付款将使“%1$s”支出达到 %2$s，超出您的每月分类上限 %3$s。</string>
     <string name="commerce_guardrail_daily_cap_exceeded">此笔付款将使今日消费达到 L$ %1$d，超出每日上限 L$ %2$d。</string>
     <string name="commerce_guardrail_duplicate_detected">可能重复付款：您已于 %3$s 向 %2$s 支付过 L$ %1$d。</string>
     <string name="commerce_guardrail_hard_block_hint">请在交易页面提高或放宽消费上限后再发送此付款。</string>
     <string name="commerce_guardrail_hard_block_title">已被消费护栏拦截</string>
+    <string name="commerce_guardrail_monthly_cap_exceeded">此笔付款将使本月支出达到 %1$s，超出您的每月上限 %2$s。</string>
     <string name="commerce_guardrail_single_limit_exceeded">此笔付款（L$ %1$d）达到或超出单笔警告阈值 L$ %2$d。</string>
     <string name="commerce_guardrail_warning_title">消费护栏警告</string>
+    <string name="commerce_guardrail_weekly_cap_exceeded">此笔付款将使本周支出达到 %1$s，超出您的每周上限 %2$s。</string>
     <string name="commerce_inv_dismiss_unpack_cd">关闭解包状态</string>
     <string name="commerce_inv_grid_sent_no_inventory">网格未发送任何库存。</string>
     <string name="commerce_inv_share_tab_friends">好友</string>
@@ -289,6 +292,14 @@
     <string name="transactions_budget_over_pill">超出限额 +%1$s</string>
     <string name="transactions_buy_portal_error">无法打开网格货币门户。</string>
     <string name="transactions_buy_portal_launched">正在打开 %1$s 货币门户。</string>
+    <string name="transactions_category_events_tips">活动与打赏</string>
+    <string name="transactions_category_filter_active">分类：%1$s</string>
+    <string name="transactions_category_filter_clear">清除</string>
+    <string name="transactions_category_gifts_transfers">礼物与转账</string>
+    <string name="transactions_category_other">其他</string>
+    <string name="transactions_category_rent_land">租金与土地</string>
+    <string name="transactions_category_shopping_fashion">购物与时尚</string>
+    <string name="transactions_category_uploads_fees">上传与费用</string>
     <string name="transactions_clear_history">清除记录</string>
     <string name="transactions_clear_history_confirm">清除</string>
     <string name="transactions_clear_history_done">已清除本地 L$ 账本。</string>
@@ -312,6 +323,7 @@
     <string name="transactions_filtered_count">条数</string>
     <string name="transactions_filtered_label_format">%1$s（已筛选）</string>
     <string name="transactions_guardrails_button">消费护栏</string>
+    <string name="transactions_guardrails_category_caps_title">分类每月上限（可选，0 = 关闭）</string>
     <string name="transactions_guardrails_daily_cap_label">每日消费上限（L$，0 = 关闭）</string>
     <string name="transactions_guardrails_duplicate_window_label">重复付款提醒窗口（秒，0 = 关闭）</string>
     <plurals name="transactions_guardrails_duplicate_window_range_error">
@@ -321,17 +333,48 @@
     <string name="transactions_guardrails_mode_hard">硬拦截</string>
     <string name="transactions_guardrails_mode_label">限制方式</string>
     <string name="transactions_guardrails_mode_soft">软警告</string>
+    <string name="transactions_guardrails_monthly_cap_label">每月支出上限（L$，0 = 关闭）</string>
+    <string name="transactions_guardrails_reset_day_label">每月预算重置日（1–28）</string>
+    <string name="transactions_guardrails_reset_day_range_error">请输入 1 到 28 之间的日期。</string>
     <string name="transactions_guardrails_save">保存</string>
     <string name="transactions_guardrails_saved">已保存消费护栏设置。</string>
     <string name="transactions_guardrails_single_limit_label">单笔付款警告阈值（L$，0 = 关闭）</string>
     <string name="transactions_guardrails_title">L$ 消费护栏</string>
+    <string name="transactions_guardrails_weekly_cap_label">每周支出上限（L$，0 = 关闭）</string>
     <string name="transactions_insights_mode_inflow">收入</string>
     <string name="transactions_insights_mode_net">净现金流</string>
     <string name="transactions_insights_mode_outflow">支出</string>
     <string name="transactions_insights_title">分析与支出限制</string>
+    <string name="transactions_monthly_budget_over">已达每月上限（超出 +%1$s）</string>
+    <string name="transactions_monthly_budget_progress">本周期 %1$s / %2$s</string>
+    <string name="transactions_monthly_budget_resets">%1$s 重置</string>
+    <string name="transactions_monthly_budget_title">每月 L$ 预算</string>
     <string name="transactions_net_flow">净流量</string>
     <string name="transactions_portal_disclosure_available">购买和完整账单将在网格网页门户中打开。</string>
     <string name="transactions_portal_disclosure_unavailable">此网格不提供网页货币门户。</string>
+    <string name="transactions_receipt_category_auto">自动</string>
+    <string name="transactions_receipt_category_override_hint">点击更改分类</string>
+    <string name="transactions_receipt_category_reset">分类已重置为自动（%1$s）。</string>
+    <string name="transactions_receipt_category_updated">分类已更新为“%1$s”。</string>
+    <string name="transactions_receipt_label_category">分类</string>
+    <string name="transactions_runway_burn_detail">日均消耗 %1$s（30天）· 预计用尽 %2$s</string>
+    <string name="transactions_runway_burn_detail_no_date">日均消耗 %1$s（30天）</string>
+    <plurals name="transactions_runway_days_remaining">
+        <item quantity="other">预计剩余 %1$d 天</item>
+    </plurals>
+    <string name="transactions_runway_net_positive">净流入（30天）</string>
+    <string name="transactions_runway_net_positive_detail">近 30 天净现金流为正或持平。</string>
+    <string name="transactions_runway_no_burn">近30天无净支出</string>
+    <string name="transactions_runway_title">余额可用天数</string>
+    <string name="transactions_runway_unavailable">余额不可用</string>
+    <plurals name="transactions_runway_wishlist_impact">
+        <item quantity="other">心愿单待购项（-%1$s）将使可用天数减少 %2$d 天</item>
+    </plurals>
+    <string name="transactions_runway_zero_balance">余额已用完</string>
+    <string name="transactions_spend_by_category_filtered_hint">已按 %1$s 筛选（再次点击清除）</string>
+    <string name="transactions_spend_by_category_hint">点击分类以筛选账单</string>
+    <string name="transactions_spend_by_category_row_amount">%1$s（%2$d%%）</string>
+    <string name="transactions_spend_by_category_title">按分类支出（30天）</string>
     <string name="transactions_summary_copied">摘要已复制到剪贴板</string>
     <string name="transactions_summary_export_30d">30日：收入 %1$s | 支出 %2$s | 净额 %3$s</string>
     <string name="transactions_summary_export_7d">7日：收入 %1$s | 支出 %2$s | 净额 %3$s</string>
@@ -347,6 +390,9 @@
     <string name="transactions_web_history">网页记录</string>
     <string name="transactions_web_history_error">无法打开网格交易记录。</string>
     <string name="transactions_web_history_launched">正在打开 %1$s 交易记录。</string>
+    <string name="transactions_weekly_budget_over">已达每周上限（超出 +%1$s）</string>
+    <string name="transactions_weekly_budget_progress">本周 %1$s / %2$s</string>
+    <string name="transactions_weekly_budget_title">每周 L$ 预算</string>
     <string name="transactions_window_30d">30天</string>
     <string name="transactions_window_7d">7天</string>
     <string name="transactions_window_all">全部</string>

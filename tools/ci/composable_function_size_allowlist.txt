@@ -30,7 +30,6 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryContentListSection.kt::Inve
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryContextualActionSheetHost.kt::InventoryContextualActionSheetHost 947
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryModalsHost.kt::InventoryOrganizeDialogsHost 760
 app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryScreen.kt::InventoryScreen 994
-app/src/main/kotlin/app/linkpoint/viewer/ui/LindenSpendGuardrailUi.kt::TransactionsInsightsSection 548
 app/src/main/kotlin/app/linkpoint/viewer/ui/LslScriptEditorDialog.kt::LslScriptEditorDialogContent 978
 app/src/main/kotlin/app/linkpoint/viewer/ui/MapScreen.kt::MapScreen 1001
 app/src/main/kotlin/app/linkpoint/viewer/ui/MeshUploadImageIngestion.kt::AssetUploadScreen 510
