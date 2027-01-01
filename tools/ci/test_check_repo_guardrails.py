@@ -865,7 +865,7 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
         baseline = fixture / "tools/ci/opensim_live_latency_baseline.json"
         data = json.loads(baseline.read_text(encoding="utf-8"))
         first_key = next(iter(data["metrics"]))
-        data["metrics"][first_key]["minAbsNoiseFloorMs"] = 100.0
+        data["metrics"][first_key]["minAbsNoiseFloorMs"] = 200.0
         baseline.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
 
         result = self._run_guardrails(fixture)

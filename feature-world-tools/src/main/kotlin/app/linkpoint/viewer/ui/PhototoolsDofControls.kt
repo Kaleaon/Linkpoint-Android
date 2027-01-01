@@ -16,6 +16,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -320,7 +324,7 @@ fun PhototoolsDofControls(
         )
     }
 
-    // Rack Focus Pull controller card (Set A / Set B, duration, easing, Pull A -> B / B -> A).
+    // Rack Focus Pull accordion (collapsed by default; Set A / Set B, duration, easing, Pull A -> B / B -> A).
     val rack = cinematicLook.dofRackFocus
     val durationTemplate = stringResource(FeatureWorldToolsR.string.world_phototools_dof_rack_duration_seconds)
     ThemedAccordionBodyContainer(
@@ -342,39 +346,16 @@ fun PhototoolsDofControls(
                 .padding(contentPadding),
             verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
         ) {
-            ThemedAdaptiveKeyValueRow(
-                labelWeight = 0.6f,
-                valueWeight = 0.4f,
-                rowVerticalAlignment = Alignment.CenterVertically,
-                stackWidthThreshold = 260.dp,
-                label = { labelModifier ->
-                    Text(
-                        text = stringResource(FeatureWorldToolsR.string.world_phototools_dof_rack_title),
-                        style = MaterialTheme.typography.titleSmall,
-                        color = resolveFrostedPrimaryInk(
-                            isFrosted = isFrostedDofSurface,
-                            look = look,
-                            fallback = frostedCs.onSurface,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = labelModifier,
-                    )
-                },
-                value = { valueModifier ->
-                    Text(
-                        text = stringResource(FeatureWorldToolsR.string.world_phototools_dof_rack_ab_badge),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = resolveFrostedSecondaryInk(
-                            isFrosted = isFrostedDofSurface,
-                            look = look,
-                            fallback = frostedCs.onSurfaceVariant,
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = valueModifier,
-                    )
-                },
+            Text(
+                text = stringResource(FeatureWorldToolsR.string.world_phototools_dof_rack_ab_badge),
+                style = MaterialTheme.typography.labelSmall,
+                color = resolveFrostedSecondaryInk(
+                    isFrosted = isFrostedDofSurface,
+                    look = look,
+                    fallback = frostedCs.onSurfaceVariant,
+                ),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
             FlowRow(
                 modifier = Modifier.fillMaxWidth(),
