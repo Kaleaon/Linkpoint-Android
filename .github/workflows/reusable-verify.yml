@@ -2324,8 +2324,8 @@ jobs:
 
   app-lint-release:
     name: Android App Release Lint
-    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug, app-build]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && (needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.lib-lint-debug.result == 'success' || needs.lib-lint-debug.result == 'skipped') && (needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
+    needs: [detect-changes, app-compile-debug]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -2551,8 +2551,8 @@ jobs:
 
   app-build:
     name: Android App Debug & Release APKs
-    needs: [detect-changes, ci-helper-tests, core-and-mockgrid, android-spotless, app-compile-debug, app-checks, lib-unit-tests, app-benchmark-dex-check, app-unit-tests, app-roborazzi, app-lint-debug, lib-lint-debug]
-    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && (needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && (needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && (needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && (needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && (needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && (needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && (needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && (needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && (needs.lib-lint-debug.result == 'success' || needs.lib-lint-debug.result == 'skipped') && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}
+    needs: [detect-changes, app-compile-debug]
+    if: ${{ !cancelled() && needs.detect-changes.result == 'success' && (needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:

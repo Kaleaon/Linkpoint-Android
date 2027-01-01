@@ -2228,36 +2228,14 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             lint_release_job.get("needs"),
             [
                 "detect-changes",
-                "ci-helper-tests",
-                "core-and-mockgrid",
-                "android-spotless",
                 "app-compile-debug",
-                "app-checks",
-                "lib-unit-tests",
-                "app-benchmark-dex-check",
-                "app-unit-tests",
-                "app-roborazzi",
-                "app-lint-debug",
-                "lib-lint-debug",
-                "app-build",
             ],
         )
         self.assertEqual(
             lint_release_job.get("if"),
             (
                 "${{ !cancelled() && needs.detect-changes.result == 'success' && "
-                "(needs.ci-helper-tests.result == 'success' || needs.ci-helper-tests.result == 'skipped') && "
-                "(needs.core-and-mockgrid.result == 'success' || needs.core-and-mockgrid.result == 'skipped') && "
-                "(needs.android-spotless.result == 'success' || needs.android-spotless.result == 'skipped') && "
                 "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
-                "(needs.app-checks.result == 'success' || needs.app-checks.result == 'skipped') && "
-                "(needs.lib-unit-tests.result == 'success' || needs.lib-unit-tests.result == 'skipped') && "
-                "(needs.app-benchmark-dex-check.result == 'success' || needs.app-benchmark-dex-check.result == 'skipped') && "
-                "(needs.app-unit-tests.result == 'success' || needs.app-unit-tests.result == 'skipped') && "
-                "(needs.app-roborazzi.result == 'success' || needs.app-roborazzi.result == 'skipped') && "
-                "(needs.app-lint-debug.result == 'success' || needs.app-lint-debug.result == 'skipped') && "
-                "(needs.lib-lint-debug.result == 'success' || needs.lib-lint-debug.result == 'skipped') && "
-                "(needs.app-build.result == 'success' || needs.app-build.result == 'skipped') && "
                 "github.event_name != 'pull_request' && needs.detect-changes.outputs.app == 'true' }}"
             ),
         )
@@ -2296,7 +2274,24 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             "app-lint-debug",
             "lib-lint-debug",
         ]
-        for job_id in ("app-build", "app-instrumentation", "import-build-compile"):
+        app_build_job = self._jobs["app-build"]
+        self.assertEqual(
+            app_build_job.get("needs"),
+            [
+                "detect-changes",
+                "app-compile-debug",
+            ],
+        )
+        self.assertEqual(
+            app_build_job.get("if"),
+            (
+                "${{ !cancelled() && needs.detect-changes.result == 'success' && "
+                "(needs.app-compile-debug.result == 'success' || needs.app-compile-debug.result == 'skipped') && "
+                "inputs.assemble_apks && needs.detect-changes.outputs.app_build == 'true' }}"
+            ),
+        )
+
+        for job_id in ("app-instrumentation", "import-build-compile"):
             with self.subTest(fail_fast_gated_late_wave_job=job_id):
                 job = self._jobs[job_id]
                 self.assertEqual(
@@ -6534,9 +6529,11 @@ fi
             "app-lint-debug",
             "lib-lint-debug",
         )
-        late_wave_jobs = (
+        stage1b_release_jobs = (
             "app-build",
             "app-lint-release",
+        )
+        late_wave_jobs = (
             "app-instrumentation",
             "app-macrobenchmark",
             "import-build-compile",
@@ -6566,23 +6563,25 @@ fi
             "app-build": "success",
         }
 
-        # 1. Green main push runs all 6 late-wave jobs.
-        for late_job_id in late_wave_jobs:
+        # 1. Green main push runs Stage-1b release jobs and all 4 late-wave jobs.
+        for job_id in (*stage1b_release_jobs, *late_wave_jobs):
             self.assertTrue(
                 _eval_gh_bool_expr(
-                    str(self._jobs[late_job_id]["if"]),
+                    str(self._jobs[job_id]["if"]),
                     event_name="push",
                     needs_results=all_success,
                     detect_outputs=all_true_outputs,
                 ),
-                f"{late_job_id}: expected to run when all fast-wave jobs succeed",
+                f"{job_id}: expected to run when upstream jobs succeed",
             )
 
-        # 2. Any single fast-wave failure skips all 6 late-wave jobs, while verify-gate still runs.
+        # 2. Any single fast-wave failure skips all 4 late-wave jobs, while verify-gate still runs.
+        # Stage-1b release jobs (app-build, app-lint-release) only gate on detect-changes and
+        # app-compile-debug so they overlap with Stage-2 jobs and populate release caches even
+        # when an unrelated Stage-2 check fails.
         for failed_fast_job in fast_wave_jobs:
             failed_results = dict(all_success)
             failed_results[failed_fast_job] = "failure"
-            failed_results["app-build"] = "skipped"
             for late_job_id in late_wave_jobs:
                 with self.subTest(failed_fast_job=failed_fast_job, late_job=late_job_id):
                     self.assertFalse(
@@ -6594,6 +6593,19 @@ fi
                         ),
                         f"{late_job_id}: must be skipped when {failed_fast_job} fails",
                     )
+            for rel_job_id in stage1b_release_jobs:
+                with self.subTest(failed_fast_job=failed_fast_job, stage1b_release_job=rel_job_id):
+                    expected_run = failed_fast_job != "app-compile-debug"
+                    self.assertEqual(
+                        _eval_gh_bool_expr(
+                            str(self._jobs[rel_job_id]["if"]),
+                            event_name="push",
+                            needs_results=failed_results,
+                            detect_outputs=all_true_outputs,
+                        ),
+                        expected_run,
+                        f"{rel_job_id}: expected run={expected_run} when {failed_fast_job} fails",
+                    )
             self.assertTrue(
                 _eval_gh_bool_expr(
                     str(self._jobs["verify-gate"]["if"]),
@@ -6601,6 +6613,28 @@ fi
                 ),
                 "verify-gate must still run on non-cancelled failure",
             )
+
+        # 2b. Pull requests keep app-build (assemble_apks=False) and app-lint-release disabled.
+        self.assertFalse(
+            _eval_gh_bool_expr(
+                str(self._jobs["app-build"]["if"]),
+                event_name="pull_request",
+                assemble_apks=False,
+                needs_results=all_success,
+                detect_outputs=all_true_outputs,
+            ),
+            "app-build must stay disabled on pull_request when assemble_apks is false",
+        )
+        self.assertFalse(
+            _eval_gh_bool_expr(
+                str(self._jobs["app-lint-release"]["if"]),
+                event_name="pull_request",
+                assemble_apks=False,
+                needs_results=all_success,
+                detect_outputs=all_true_outputs,
+            ),
+            "app-lint-release must stay disabled on pull_request",
+        )
 
         # 3. Selective PR with unrelated fast-wave jobs skipped does not block path-filtered downstream jobs.
         pr_skipped_results = {
@@ -7096,8 +7130,6 @@ fi
             "needs.core-and-mockgrid.result == 'skipped')"
         )
         for job_id in (
-            "app-lint-release",
-            "app-build",
             "app-instrumentation",
             "app-macrobenchmark",
             "import-build-compile",
@@ -7109,6 +7141,15 @@ fi
                 job_if = str(job.get("if") or "")
                 self.assertIn("core-and-mockgrid", needs)
                 self.assertIn(expected_gate, job_if)
+                self.assertNotIn("repo-guardrails", needs)
+                self.assertNotIn("needs.repo-guardrails", job_if)
+        for job_id in ("app-lint-release", "app-build"):
+            with self.subTest(stage1b_release_job=job_id):
+                job = self._jobs[job_id]
+                needs = job.get("needs") or []
+                job_if = str(job.get("if") or "")
+                self.assertEqual(needs, ["detect-changes", "app-compile-debug"])
+                self.assertNotIn("core-and-mockgrid", needs)
                 self.assertNotIn("repo-guardrails", needs)
                 self.assertNotIn("needs.repo-guardrails", job_if)
 
