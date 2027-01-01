@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import android.view.WindowManager
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +16,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -48,6 +51,8 @@ import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.world.VideoRecordingSnapshot
 import app.linkpoint.viewer.world.ViewportVideoMediaStore
 
+internal const val TIMELAPSE_DIM_SCREEN_BRIGHTNESS = 0.05f
+
 /**
  * Optional low-glare dim-screen overlay displayed during active time-lapse or sky hyperlapse
  * capture. Shows elapsed capture time, sampled frame count, and estimated output clip duration,
@@ -68,6 +73,31 @@ fun TimelapseDimScreenOverlay(
     val wakeFocusRequester = remember { FocusRequester() }
     val inputModeManager = LocalInputModeManager.current
     var overlayHasFocus by remember { mutableStateOf(false) }
+    val activity = LocalActivity.current
+
+    DisposableEffect(activity) {
+        val window = activity?.window
+        val previousBrightness = window?.attributes?.screenBrightness
+        if (window != null && previousBrightness != null) {
+            val targetBrightness = if (previousBrightness >= 0f) {
+                minOf(previousBrightness, TIMELAPSE_DIM_SCREEN_BRIGHTNESS)
+            } else {
+                TIMELAPSE_DIM_SCREEN_BRIGHTNESS
+            }
+            window.attributes = WindowManager.LayoutParams().apply {
+                copyFrom(window.attributes)
+                screenBrightness = targetBrightness
+            }
+        }
+        onDispose {
+            if (window != null && previousBrightness != null) {
+                window.attributes = WindowManager.LayoutParams().apply {
+                    copyFrom(window.attributes)
+                    screenBrightness = previousBrightness
+                }
+            }
+        }
+    }
 
     BackHandlerWithSoftKey(
         softKeyRightLabel = wakeLabel,

@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.model.ObjectPermissionsLogic
 import app.linkpoint.core.model.ObjectPropertiesInfo
@@ -111,9 +112,20 @@ fun BuildStudioParticlesTab(
     val density = look.densityTokens
 
     val isConnected = backend.canMutate
-    val canModify = remember(inspectInfo, backend.selfId, backend.activeGroupId, rlvaAllowsEdit, backend.isLiveSession) {
+    val selectedLocalId = selectedObject.localId
+    val primParticles = selectedObject.particles
+    val isSelectedObjectLocked = !backend.isLiveSession && backend.isObjectLocked(selectedLocalId)
+    val canModify = remember(
+        inspectInfo,
+        backend.selfId,
+        backend.activeGroupId,
+        rlvaAllowsEdit,
+        backend.isLiveSession,
+        selectedLocalId,
+        isSelectedObjectLocked,
+    ) {
         if (!backend.isLiveSession) {
-            !backend.isObjectLocked(selectedObject.localId)
+            !isSelectedObjectLocked
         } else {
             rlvaAllowsEdit && ObjectPermissionsLogic.canModifyObject(
                 inspectInfo = inspectInfo,
@@ -131,9 +143,7 @@ fun BuildStudioParticlesTab(
     val invalidUuidMsg = stringResource(BuildStudioR.string.world_build_studio_particles_invalid_uuid)
     val texturePickerTitle = stringResource(BuildStudioR.string.world_build_studio_particles_pick_texture)
 
-    val selectedLocalId = selectedObject.localId
-    val primParticles = selectedObject.particles
-
+    var lastObservedPrimParticles by remember(selectedLocalId) { mutableStateOf(primParticles) }
     var params by remember(selectedLocalId) {
         mutableStateOf(
             ParticleParamsClamping.clamp(primParticles ?: ParticlePreset.FIRE.toParticleParams()),
@@ -161,12 +171,23 @@ fun BuildStudioParticlesTab(
     var motionFlagsExpanded by remember(selectedLocalId) { mutableStateOf(false) }
     var textureExpanded by remember(selectedLocalId) { mutableStateOf(false) }
 
-    // Sync offline prim texture updates (e.g., from OfflineAssetPickerSlot.PARTICLE_TEXTURE)
+    // Sync offline prim particle updates (e.g., OfflineAssetPickerSlot.PARTICLE_TEXTURE, Undo/Redo)
     LaunchedEffect(selectedLocalId, primParticles) {
-        if (!backend.isLiveSession && primParticles != null && !previewActive) {
-            val clamped = ParticleParamsClamping.clamp(primParticles)
+        if (!backend.isLiveSession && primParticles != lastObservedPrimParticles) {
+            lastObservedPrimParticles = primParticles
+            val clamped = ParticleParamsClamping.clamp(
+                primParticles ?: ParticlePreset.FIRE.toParticleParams(),
+            )
+            val changedExternally = clamped != params
             params = clamped
+            if (primParticles == null) {
+                activePreset = ParticlePreset.FIRE
+                previewActive = false
+            } else if (changedExternally) {
+                activePreset = null
+            }
             textureUuidText = clamped.textureId.takeUnless { it == ZERO_UUID }?.toString().orEmpty()
+            textureUuidError = false
         }
     }
 
@@ -191,16 +212,30 @@ fun BuildStudioParticlesTab(
         onStatus(message, isError)
     }
 
-    fun updateParams(next: ParticleParams, preset: ParticlePreset? = null) {
+    fun previewParams(next: ParticleParams, preset: ParticlePreset? = null): ParticleParams {
         val clamped = ParticleParamsClamping.clamp(next)
         params = clamped
         activePreset = preset
         previewActive = true
+        return clamped
+    }
+
+    fun commitOfflineParticles(next: ParticleParams) {
         if (!backend.isLiveSession) {
+            val clamped = ParticleParamsClamping.clamp(next)
             val _ = backend.updateObjectParticles(selectedLocalId, clamped) { err ->
                 reportFeedback(err, isError = true)
             }
         }
+    }
+
+    fun commitCurrentParams() {
+        commitOfflineParticles(params)
+    }
+
+    fun updateParams(next: ParticleParams, preset: ParticlePreset? = null) {
+        val clamped = previewParams(next, preset = preset)
+        commitOfflineParticles(clamped)
     }
 
     Column(
@@ -301,7 +336,8 @@ fun BuildStudioParticlesTab(
             ThemedLabeledSlider(
                 label = stringResource(BuildStudioR.string.world_build_studio_particles_burst_rate),
                 value = params.burstRate.coerceIn(0.01f, 5.0f),
-                onValueChange = { updateParams(params.copy(burstRate = it)) },
+                onValueChange = { val _ = previewParams(params.copy(burstRate = it)) },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = 0.01f..5.0f,
                 valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 2)} s" },
                 modifier = Modifier.testTag("particles_burst_rate"),
@@ -309,7 +345,8 @@ fun BuildStudioParticlesTab(
             ThemedLabeledSlider(
                 label = stringResource(BuildStudioR.string.world_build_studio_particles_burst_count),
                 value = params.burstPartCount.toFloat().coerceIn(1f, 64f),
-                onValueChange = { updateParams(params.copy(burstPartCount = it.roundToInt().coerceIn(1, 255))) },
+                onValueChange = { val _ = previewParams(params.copy(burstPartCount = it.roundToInt().coerceIn(1, 255))) },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = 1f..64f,
                 valueFormatter = { it.roundToInt().toString() },
                 modifier = Modifier.testTag("particles_burst_count"),
@@ -317,7 +354,8 @@ fun BuildStudioParticlesTab(
             ThemedLabeledSlider(
                 label = stringResource(BuildStudioR.string.world_build_studio_particles_part_max_age),
                 value = params.partMaxAge.coerceIn(0.1f, 30.0f),
-                onValueChange = { updateParams(params.copy(partMaxAge = it)) },
+                onValueChange = { val _ = previewParams(params.copy(partMaxAge = it)) },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = 0.1f..30.0f,
                 valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 1)} s" },
                 modifier = Modifier.testTag("particles_part_max_age"),
@@ -325,7 +363,8 @@ fun BuildStudioParticlesTab(
             ThemedLabeledSlider(
                 label = stringResource(BuildStudioR.string.world_build_studio_particles_burst_radius),
                 value = params.burstRadius.coerceIn(0f, 10f),
-                onValueChange = { updateParams(params.copy(burstRadius = it)) },
+                onValueChange = { val _ = previewParams(params.copy(burstRadius = it)) },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = 0f..10f,
                 valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 2)} m" },
                 modifier = Modifier.testTag("particles_burst_radius"),
@@ -334,13 +373,14 @@ fun BuildStudioParticlesTab(
                 label = stringResource(BuildStudioR.string.world_build_studio_particles_speed_min),
                 value = params.burstSpeedMin.coerceIn(0f, 15f),
                 onValueChange = { nextMin ->
-                    updateParams(
+                    val _ = previewParams(
                         params.copy(
                             burstSpeedMin = nextMin,
                             burstSpeedMax = maxOf(nextMin, params.burstSpeedMax),
                         ),
                     )
                 },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = 0f..15f,
                 valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 2)} m/s" },
                 modifier = Modifier.testTag("particles_speed_min"),
@@ -349,13 +389,14 @@ fun BuildStudioParticlesTab(
                 label = stringResource(BuildStudioR.string.world_build_studio_particles_speed_max),
                 value = params.burstSpeedMax.coerceIn(0f, 15f),
                 onValueChange = { nextMax ->
-                    updateParams(
+                    val _ = previewParams(
                         params.copy(
                             burstSpeedMin = minOf(params.burstSpeedMin, nextMax),
                             burstSpeedMax = nextMax,
                         ),
                     )
                 },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = 0f..15f,
                 valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 2)} m/s" },
                 modifier = Modifier.testTag("particles_speed_max"),
@@ -363,7 +404,8 @@ fun BuildStudioParticlesTab(
             ThemedLabeledSlider(
                 label = stringResource(BuildStudioR.string.world_build_studio_particles_inner_angle),
                 value = params.innerAngle.coerceIn(0f, ParticleParamsClamping.MAX_ANGLE),
-                onValueChange = { updateParams(params.copy(innerAngle = it)) },
+                onValueChange = { val _ = previewParams(params.copy(innerAngle = it)) },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = 0f..ParticleParamsClamping.MAX_ANGLE,
                 valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 2)} rad" },
                 modifier = Modifier.testTag("particles_inner_angle"),
@@ -371,7 +413,8 @@ fun BuildStudioParticlesTab(
             ThemedLabeledSlider(
                 label = stringResource(BuildStudioR.string.world_build_studio_particles_outer_angle),
                 value = params.outerAngle.coerceIn(0f, ParticleParamsClamping.MAX_ANGLE),
-                onValueChange = { updateParams(params.copy(outerAngle = it)) },
+                onValueChange = { val _ = previewParams(params.copy(outerAngle = it)) },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = 0f..ParticleParamsClamping.MAX_ANGLE,
                 valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 2)} rad" },
                 modifier = Modifier.testTag("particles_outer_angle"),
@@ -379,7 +422,8 @@ fun BuildStudioParticlesTab(
             ThemedLabeledSlider(
                 label = stringResource(BuildStudioR.string.world_build_studio_particles_source_max_age),
                 value = params.maxAge.coerceIn(0f, 60f),
-                onValueChange = { updateParams(params.copy(maxAge = it)) },
+                onValueChange = { val _ = previewParams(params.copy(maxAge = it)) },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = 0f..60f,
                 valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 1)} s" },
                 modifier = Modifier.testTag("particles_source_max_age"),
@@ -401,17 +445,17 @@ fun BuildStudioParticlesTab(
                 enabled = true,
                 onRChange = { r ->
                     val next = params.startColor.copyOf().also { it[0] = r }
-                    updateParams(params.copy(startColor = next))
+                    val _ = previewParams(params.copy(startColor = next))
                 },
                 onGChange = { g ->
                     val next = params.startColor.copyOf().also { it[1] = g }
-                    updateParams(params.copy(startColor = next))
+                    val _ = previewParams(params.copy(startColor = next))
                 },
                 onBChange = { b ->
                     val next = params.startColor.copyOf().also { it[2] = b }
-                    updateParams(params.copy(startColor = next))
+                    val _ = previewParams(params.copy(startColor = next))
                 },
-                onCommit = {},
+                onCommit = ::commitCurrentParams,
                 testTagPrefix = "particles_start_color",
                 colorTarget = ColorSamplingTarget.DISPLAY_SRGB,
                 colorSampler = colorSampler,
@@ -425,8 +469,9 @@ fun BuildStudioParticlesTab(
                 value = params.startColor.getOrElse(3) { 1f },
                 onValueChange = { a ->
                     val next = params.startColor.copyOf().also { it[3] = a }
-                    updateParams(params.copy(startColor = next))
+                    val _ = previewParams(params.copy(startColor = next))
                 },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = 0f..1f,
                 valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
                 modifier = Modifier.testTag("particles_start_alpha"),
@@ -439,17 +484,17 @@ fun BuildStudioParticlesTab(
                 enabled = true,
                 onRChange = { r ->
                     val next = params.endColor.copyOf().also { it[0] = r }
-                    updateParams(params.copy(endColor = next))
+                    val _ = previewParams(params.copy(endColor = next))
                 },
                 onGChange = { g ->
                     val next = params.endColor.copyOf().also { it[1] = g }
-                    updateParams(params.copy(endColor = next))
+                    val _ = previewParams(params.copy(endColor = next))
                 },
                 onBChange = { b ->
                     val next = params.endColor.copyOf().also { it[2] = b }
-                    updateParams(params.copy(endColor = next))
+                    val _ = previewParams(params.copy(endColor = next))
                 },
-                onCommit = {},
+                onCommit = ::commitCurrentParams,
                 testTagPrefix = "particles_end_color",
                 colorTarget = ColorSamplingTarget.DISPLAY_SRGB,
                 colorSampler = colorSampler,
@@ -463,8 +508,9 @@ fun BuildStudioParticlesTab(
                 value = params.endColor.getOrElse(3) { 0f },
                 onValueChange = { a ->
                     val next = params.endColor.copyOf().also { it[3] = a }
-                    updateParams(params.copy(endColor = next))
+                    val _ = previewParams(params.copy(endColor = next))
                 },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = 0f..1f,
                 valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
                 modifier = Modifier.testTag("particles_end_alpha"),
@@ -472,7 +518,8 @@ fun BuildStudioParticlesTab(
             ThemedLabeledSlider(
                 label = stringResource(BuildStudioR.string.world_build_studio_particles_start_scale_x),
                 value = params.startScaleX,
-                onValueChange = { updateParams(params.copy(startScaleX = it)) },
+                onValueChange = { val _ = previewParams(params.copy(startScaleX = it)) },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = ParticleParamsClamping.MIN_SCALE..ParticleParamsClamping.MAX_SCALE,
                 valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 2)} m" },
                 modifier = Modifier.testTag("particles_start_scale_x"),
@@ -480,7 +527,8 @@ fun BuildStudioParticlesTab(
             ThemedLabeledSlider(
                 label = stringResource(BuildStudioR.string.world_build_studio_particles_start_scale_y),
                 value = params.startScaleY,
-                onValueChange = { updateParams(params.copy(startScaleY = it)) },
+                onValueChange = { val _ = previewParams(params.copy(startScaleY = it)) },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = ParticleParamsClamping.MIN_SCALE..ParticleParamsClamping.MAX_SCALE,
                 valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 2)} m" },
                 modifier = Modifier.testTag("particles_start_scale_y"),
@@ -488,7 +536,8 @@ fun BuildStudioParticlesTab(
             ThemedLabeledSlider(
                 label = stringResource(BuildStudioR.string.world_build_studio_particles_end_scale_x),
                 value = params.endScaleX,
-                onValueChange = { updateParams(params.copy(endScaleX = it)) },
+                onValueChange = { val _ = previewParams(params.copy(endScaleX = it)) },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = ParticleParamsClamping.MIN_SCALE..ParticleParamsClamping.MAX_SCALE,
                 valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 2)} m" },
                 modifier = Modifier.testTag("particles_end_scale_x"),
@@ -496,7 +545,8 @@ fun BuildStudioParticlesTab(
             ThemedLabeledSlider(
                 label = stringResource(BuildStudioR.string.world_build_studio_particles_end_scale_y),
                 value = params.endScaleY,
-                onValueChange = { updateParams(params.copy(endScaleY = it)) },
+                onValueChange = { val _ = previewParams(params.copy(endScaleY = it)) },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = ParticleParamsClamping.MIN_SCALE..ParticleParamsClamping.MAX_SCALE,
                 valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 2)} m" },
                 modifier = Modifier.testTag("particles_end_scale_y"),
@@ -513,7 +563,8 @@ fun BuildStudioParticlesTab(
             ThemedLabeledSlider(
                 label = stringResource(BuildStudioR.string.world_build_studio_particles_start_glow),
                 value = params.startGlow,
-                onValueChange = { updateParams(params.copy(startGlow = it)) },
+                onValueChange = { val _ = previewParams(params.copy(startGlow = it)) },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = 0f..1f,
                 valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
                 modifier = Modifier.testTag("particles_start_glow"),
@@ -521,7 +572,8 @@ fun BuildStudioParticlesTab(
             ThemedLabeledSlider(
                 label = stringResource(BuildStudioR.string.world_build_studio_particles_end_glow),
                 value = params.endGlow,
-                onValueChange = { updateParams(params.copy(endGlow = it)) },
+                onValueChange = { val _ = previewParams(params.copy(endGlow = it)) },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = 0f..1f,
                 valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
                 modifier = Modifier.testTag("particles_end_glow"),
@@ -590,7 +642,8 @@ fun BuildStudioParticlesTab(
             ThemedLabeledSlider(
                 label = stringResource(BuildStudioR.string.world_build_studio_particles_accel_x),
                 value = params.partAcceleration.x.coerceIn(-20f, 20f),
-                onValueChange = { updateParams(params.copy(partAcceleration = params.partAcceleration.copy(x = it))) },
+                onValueChange = { val _ = previewParams(params.copy(partAcceleration = params.partAcceleration.copy(x = it))) },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = -20f..20f,
                 valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
                 modifier = Modifier.testTag("particles_accel_x"),
@@ -598,7 +651,8 @@ fun BuildStudioParticlesTab(
             ThemedLabeledSlider(
                 label = stringResource(BuildStudioR.string.world_build_studio_particles_accel_y),
                 value = params.partAcceleration.y.coerceIn(-20f, 20f),
-                onValueChange = { updateParams(params.copy(partAcceleration = params.partAcceleration.copy(y = it))) },
+                onValueChange = { val _ = previewParams(params.copy(partAcceleration = params.partAcceleration.copy(y = it))) },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = -20f..20f,
                 valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
                 modifier = Modifier.testTag("particles_accel_y"),
@@ -606,7 +660,8 @@ fun BuildStudioParticlesTab(
             ThemedLabeledSlider(
                 label = stringResource(BuildStudioR.string.world_build_studio_particles_accel_z),
                 value = params.partAcceleration.z.coerceIn(-20f, 20f),
-                onValueChange = { updateParams(params.copy(partAcceleration = params.partAcceleration.copy(z = it))) },
+                onValueChange = { val _ = previewParams(params.copy(partAcceleration = params.partAcceleration.copy(z = it))) },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = -20f..20f,
                 valueFormatter = { LocaleFormatters.formatDecimal(it, decimals = 2) },
                 modifier = Modifier.testTag("particles_accel_z"),
@@ -614,7 +669,8 @@ fun BuildStudioParticlesTab(
             ThemedLabeledSlider(
                 label = stringResource(BuildStudioR.string.world_build_studio_particles_omega_z),
                 value = params.angularVelocity.z.coerceIn(-10f, 10f),
-                onValueChange = { updateParams(params.copy(angularVelocity = Vec3(params.angularVelocity.x, params.angularVelocity.y, it))) },
+                onValueChange = { val _ = previewParams(params.copy(angularVelocity = Vec3(params.angularVelocity.x, params.angularVelocity.y, it))) },
+                onValueChangeFinished = ::commitCurrentParams,
                 valueRange = -10f..10f,
                 valueFormatter = { "${LocaleFormatters.formatDecimal(it, decimals = 2)} rad/s" },
                 modifier = Modifier.testTag("particles_omega_z"),
@@ -761,136 +817,153 @@ fun BuildStudioParticlesTab(
         }
 
         // Action Bar: Deploy Script to Prim, Copy LSL, Stop Preview, Reset to Prim
-        ThemedCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("particles_actions_card"),
+        BuildStudioParticlesActionsCard(
+            listSpacing = density.listSpacing,
+            deploying = deploying,
+            onDeployScript = {
+                if (!isConnected) {
+                    reportFeedback(backend.disconnectedMessage, isError = true)
+                    return@BuildStudioParticlesActionsCard
+                }
+                if (!canModify) {
+                    reportFeedback(readOnlyMsg, isError = true)
+                    return@BuildStudioParticlesActionsCard
+                }
+                val lslSource = ParticleLslGenerator.generate(params)
+                val scriptName = "Linkpoint Particles"
+                deploying = true
+                scope.launch {
+                    try {
+                        val result = backend.deployTaskScript(
+                            localId = selectedLocalId,
+                            objectId = selectedObject.fullId,
+                            name = scriptName,
+                            source = lslSource,
+                            particles = if (!backend.isLiveSession) params else null,
+                            onError = { err -> reportFeedback(err, isError = true) },
+                        )
+                        val err = result.errorMessage
+                        if (result.success) {
+                            previewActive = false
+                            onUpdateParticlePreview(null)
+                            reportFeedback(deployedMsg, isError = false)
+                        } else if (err != null) {
+                            reportFeedback(err, isError = true)
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } finally {
+                        deploying = false
+                    }
+                }
+            },
+            onCopyLsl = {
+                val lsl = ParticleLslGenerator.generate(params)
+                val cm = context.getSystemService(ClipboardManager::class.java)
+                cm?.setPrimaryClip(ClipData.newPlainText("llParticleSystem LSL", lsl))
+                reportFeedback(copiedMsg, isError = false)
+            },
+            onStopPreview = {
+                previewActive = false
+                onUpdateParticlePreview(null)
+                reportFeedback(stoppedMsg, isError = false)
+            },
+            onResetToPrim = {
+                val restored = ParticleParamsClamping.clamp(
+                    selectedObject.particles ?: ParticlePreset.FIRE.toParticleParams(),
+                )
+                params = restored
+                activePreset = if (selectedObject.particles == null) ParticlePreset.FIRE else null
+                textureUuidText = restored.textureId.takeUnless { it == ZERO_UUID }?.toString().orEmpty()
+                textureUuidError = false
+                previewActive = false
+                onUpdateParticlePreview(null)
+                reportFeedback(resetMsg, isError = false)
+            },
+        )
+    }
+}
+
+@Composable
+private fun BuildStudioParticlesActionsCard(
+    listSpacing: Dp,
+    deploying: Boolean,
+    onDeployScript: () -> Unit,
+    onCopyLsl: () -> Unit,
+    onStopPreview: () -> Unit,
+    onResetToPrim: () -> Unit,
+) {
+    ThemedCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("particles_actions_card"),
+    ) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(listSpacing),
         ) {
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+            ThemedFlowActionRow(
+                horizontalSpacing = listSpacing,
+                verticalSpacing = listSpacing,
+                fillMaxWidth = true,
             ) {
-                ThemedFlowActionRow(
-                    horizontalSpacing = density.listSpacing,
-                    verticalSpacing = density.listSpacing,
-                    fillMaxWidth = true,
+                ThemedButton(
+                    enabled = !deploying,
+                    onClick = onDeployScript,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("particles_deploy_script_button"),
                 ) {
-                    ThemedButton(
-                        enabled = !deploying,
-                        onClick = {
-                            if (!isConnected) {
-                                reportFeedback(backend.disconnectedMessage, isError = true)
-                                return@ThemedButton
-                            }
-                            if (!canModify) {
-                                reportFeedback(readOnlyMsg, isError = true)
-                                return@ThemedButton
-                            }
-                            val lslSource = ParticleLslGenerator.generate(params)
-                            val scriptName = "Linkpoint Particles"
-                            deploying = true
-                            scope.launch {
-                                try {
-                                    if (!backend.isLiveSession) {
-                                        val _ = backend.updateObjectParticles(selectedLocalId, params)
-                                    }
-                                    val result = backend.deployTaskScript(
-                                        localId = selectedLocalId,
-                                        objectId = selectedObject.fullId,
-                                        name = scriptName,
-                                        source = lslSource,
-                                        onError = { err -> reportFeedback(err, isError = true) },
-                                    )
-                                    val err = result.errorMessage
-                                    if (result.success) {
-                                        previewActive = false
-                                        onUpdateParticlePreview(null)
-                                        reportFeedback(deployedMsg, isError = false)
-                                    } else if (err != null) {
-                                        reportFeedback(err, isError = true)
-                                    }
-                                } catch (e: CancellationException) {
-                                    throw e
-                                } finally {
-                                    deploying = false
-                                }
-                            }
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("particles_deploy_script_button"),
-                    ) {
-                        Text(
-                            text = stringResource(
-                                if (deploying) {
-                                    BuildStudioR.string.world_build_studio_particles_deploying
-                                } else {
-                                    BuildStudioR.string.world_build_studio_particles_deploy_script
-                                },
-                            ),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ThemedButton(
-                        onClick = {
-                            val lsl = ParticleLslGenerator.generate(params)
-                            val cm = context.getSystemService(ClipboardManager::class.java)
-                            cm?.setPrimaryClip(ClipData.newPlainText("llParticleSystem LSL", lsl))
-                            reportFeedback(copiedMsg, isError = false)
-                        },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("particles_copy_lsl_button"),
-                    ) {
-                        Text(
-                            text = stringResource(BuildStudioR.string.world_build_studio_particles_copy_lsl),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ThemedButton(
-                        onClick = {
-                            previewActive = false
-                            onUpdateParticlePreview(null)
-                            reportFeedback(stoppedMsg, isError = false)
-                        },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("particles_stop_preview_button"),
-                    ) {
-                        Text(
-                            text = stringResource(BuildStudioR.string.world_build_studio_particles_stop_preview),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    ThemedButton(
-                        onClick = {
-                            val restored = ParticleParamsClamping.clamp(
-                                selectedObject.particles ?: ParticlePreset.FIRE.toParticleParams(),
-                            )
-                            params = restored
-                            activePreset = if (selectedObject.particles == null) ParticlePreset.FIRE else null
-                            textureUuidText = restored.textureId.takeUnless { it == ZERO_UUID }?.toString().orEmpty()
-                            textureUuidError = false
-                            previewActive = false
-                            onUpdateParticlePreview(null)
-                            reportFeedback(resetMsg, isError = false)
-                        },
-                        variant = ThemedButtonVariant.OUTLINED,
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("particles_reset_to_prim_button"),
-                    ) {
-                        Text(
-                            text = stringResource(BuildStudioR.string.world_build_studio_particles_reset_to_prim),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    Text(
+                        text = stringResource(
+                            if (deploying) {
+                                BuildStudioR.string.world_build_studio_particles_deploying
+                            } else {
+                                BuildStudioR.string.world_build_studio_particles_deploy_script
+                            },
+                        ),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    onClick = onCopyLsl,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("particles_copy_lsl_button"),
+                ) {
+                    Text(
+                        text = stringResource(BuildStudioR.string.world_build_studio_particles_copy_lsl),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    onClick = onStopPreview,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("particles_stop_preview_button"),
+                ) {
+                    Text(
+                        text = stringResource(BuildStudioR.string.world_build_studio_particles_stop_preview),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                ThemedButton(
+                    onClick = onResetToPrim,
+                    variant = ThemedButtonVariant.OUTLINED,
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("particles_reset_to_prim_button"),
+                ) {
+                    Text(
+                        text = stringResource(BuildStudioR.string.world_build_studio_particles_reset_to_prim),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
             }
         }

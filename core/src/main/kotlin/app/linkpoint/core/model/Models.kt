@@ -1,5 +1,6 @@
 package app.linkpoint.core.model
 
+import app.linkpoint.core.GuestHandoffBlockedAction
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.core.scene.Vec3
@@ -666,6 +667,7 @@ sealed interface SessionNoticeReason {
     data class SaveShapeFailed(val isNewShape: Boolean, val detail: String? = null) : SessionNoticeReason
     data class CofSyncFailed(val kind: CofSyncFailureKind) : SessionNoticeReason
     data object GesturesDisabled : SessionNoticeReason
+    data class GuestHandoffBlocked(val action: GuestHandoffBlockedAction) : SessionNoticeReason
     data class Generic(val detail: String) : SessionNoticeReason
 }
 

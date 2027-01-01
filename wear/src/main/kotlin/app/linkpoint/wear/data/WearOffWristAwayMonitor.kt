@@ -24,45 +24,57 @@ import kotlinx.coroutines.launch
  */
 internal class WearOffWristAwayController(
     val debounceMs: Long = DEFAULT_DEBOUNCE_MS,
+    initialAutoAwayActive: Boolean = false,
     private val scheduleDebounce: (delayMs: Long, task: () -> Unit) -> () -> Unit,
     private val onSendPresenceCommand: (WearCommand.SetPresence) -> Unit,
+    private val onAutoAwayActiveChanged: (Boolean) -> Unit = {},
 ) {
     private val lock = Any()
     private var enabled: Boolean = false
     private var sessionConnected: Boolean = false
     private var currentPresenceStatus: PresenceStatus = PresenceStatus.ONLINE
     private var lastOnBody: Boolean? = null
-    private var autoAwayActive: Boolean = false
+    private var autoAwayActive: Boolean = initialAutoAwayActive
     private var pendingAwayCancel: (() -> Unit)? = null
     private var generation: Long = 0L
+
+    internal val isAutoAwayActive: Boolean
+        get() = synchronized(lock) { autoAwayActive }
 
     fun updatePolicy(
         enabled: Boolean,
         sessionConnected: Boolean,
         presenceStatus: PresenceStatus,
     ) {
-        val cancelToInvoke = synchronized(lock) {
+        var cancelToInvoke: (() -> Unit)? = null
+        var autoAwayChangedTo: Boolean? = null
+        synchronized(lock) {
             this.enabled = enabled
             this.sessionConnected = sessionConnected
             this.currentPresenceStatus = presenceStatus
             if (!enabled || !sessionConnected) {
                 generation++
-                autoAwayActive = false
+                if (autoAwayActive) {
+                    autoAwayActive = false
+                    autoAwayChangedTo = false
+                }
                 lastOnBody = null
-                val prev = pendingAwayCancel
+                cancelToInvoke = pendingAwayCancel
                 pendingAwayCancel = null
-                prev
-            } else {
-                null
+            } else if (presenceStatus == PresenceStatus.BUSY && autoAwayActive) {
+                autoAwayActive = false
+                autoAwayChangedTo = false
             }
         }
         cancelToInvoke?.invoke()
+        autoAwayChangedTo?.let(onAutoAwayActiveChanged)
     }
 
     fun onBodyStateChanged(isOnBody: Boolean) {
         var cancelToInvoke: (() -> Unit)? = null
         var commandToSend: WearCommand.SetPresence? = null
         var scheduleGeneration: Long? = null
+        var autoAwayChangedTo: Boolean? = null
 
         synchronized(lock) {
             if (!enabled || !sessionConnected) return
@@ -80,12 +92,14 @@ internal class WearOffWristAwayController(
                 pendingAwayCancel = null
                 if (autoAwayActive) {
                     autoAwayActive = false
+                    autoAwayChangedTo = false
                     commandToSend = WearCommand.SetPresence(PresenceStatus.ONLINE)
                 }
             }
         }
 
         cancelToInvoke?.invoke()
+        autoAwayChangedTo?.let(onAutoAwayActiveChanged)
 
         val targetGen = scheduleGeneration
         if (targetGen != null) {
@@ -137,6 +151,7 @@ internal class WearOffWristAwayController(
             autoAwayActive = true
             WearCommand.SetPresence(PresenceStatus.AWAY)
         }
+        onAutoAwayActiveChanged(true)
         onSendPresenceCommand(commandToSend)
     }
 
@@ -152,7 +167,10 @@ internal class WearOffWristAwayController(
 class WearOffWristAwayMonitor(
     context: Context,
     debounceMs: Long = WearOffWristAwayController.DEFAULT_DEBOUNCE_MS,
+    initialAutoAwayActive: Boolean = false,
     private val onSendPresenceCommand: (WearCommand.SetPresence) -> Unit,
+    private val onAutoAwayActiveChanged: (Boolean) -> Unit = {},
+    private val scheduleDebounceOverride: ((delayMs: Long, task: () -> Unit) -> () -> Unit)? = null,
 ) : SensorEventListener {
     private val appContext = context.applicationContext ?: context
     private val sensorManager: SensorManager? = runCatching {
@@ -167,18 +185,24 @@ class WearOffWristAwayMonitor(
     val isSensorAvailable: Boolean
         get() = offBodySensor != null
 
+    internal val isSensorRegistered: Boolean
+        get() = registered
+
     private val controller = WearOffWristAwayController(
         debounceMs = debounceMs,
-        scheduleDebounce = { delayMs, task ->
+        initialAutoAwayActive = initialAutoAwayActive,
+        scheduleDebounce = scheduleDebounceOverride ?: { delayMs, task ->
             val job: Job = scope.launch {
                 if (delayMs > 0L) {
                     delay(delayMs)
                 }
                 task()
             }
-            return@WearOffWristAwayController { job.cancel() }
+            val cancel: () -> Unit = { job.cancel() }
+            cancel
         },
         onSendPresenceCommand = onSendPresenceCommand,
+        onAutoAwayActiveChanged = onAutoAwayActiveChanged,
     )
 
     fun updateState(
