@@ -599,6 +599,7 @@ internal fun rememberBuildStudioSheetState(
                 BuildStudioTab.TEXTURE,
                 BuildStudioTab.CONTENTS,
                 BuildStudioTab.FEATURES,
+                BuildStudioTab.PARTICLES,
                 BuildStudioTab.ALIGN,
                 BuildStudioTab.ARRAY,
             )

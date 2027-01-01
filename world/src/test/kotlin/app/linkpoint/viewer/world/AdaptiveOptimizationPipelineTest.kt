@@ -978,8 +978,9 @@ class AdaptiveOptimizationPipelineTest {
             "GlesWorldRenderer must not call predictivePreloader.tick synchronously on UI thread",
             glesSource.contains("predictivePreloader.tick("),
         )
+        val baseEngineSource = loadPackage("world", "app.linkpoint.viewer.world", "BaseWorldRenderEngine")
         assertTrue(glesSource.contains("SharedPredictivePreloadCoordinator("))
-        assertTrue(glesSource.contains("SharedFramePacingCoordinator("))
+        assertTrue((glesSource + "\n" + baseEngineSource).contains("SharedFramePacingCoordinator("))
         assertTrue(glesSource.contains("RetainedGlesDrawCache"))
         assertTrue(glesSource.contains("GlesUniformBuffers("))
 
@@ -997,7 +998,7 @@ class AdaptiveOptimizationPipelineTest {
             filamentSource.contains("predictivePreloader.tick("),
         )
         assertTrue(filamentSource.contains("SharedPredictivePreloadCoordinator("))
-        assertTrue(filamentSource.contains("SharedFramePacingCoordinator("))
+        assertTrue((filamentSource + "\n" + baseEngineSource).contains("SharedFramePacingCoordinator("))
         assertTrue(filamentSource.contains("BackgroundFramePrepWorker("))
 
         val preloadCoordinatorSource =

@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
@@ -251,6 +252,120 @@ class GestureInteractionAudioComposeTest {
 
         composeRule.runOnIdle { online.value = false }
         val _ = tile.assertIsNotEnabled().assertHasNoClickAction()
+    }
+
+    @Test
+    fun worldMapTileDoubleTapEnabledFiresOnlineAndOfflineWithoutDoubleAudio() {
+        val played = mutableListOf<UiInteractionSound>()
+        val selectedTiles = mutableListOf<MapTapResult>()
+        val doubleTappedTiles = mutableListOf<MapTapResult>()
+        val online = mutableStateOf(true)
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalUiAudioFeedback provides { played += it }) {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    Box(modifier = Modifier.size(200.dp)) {
+                        WorldMapTile(
+                            spec = WorldMapTileSpec(
+                                gx = 1000,
+                                gy = 1000,
+                                topLeftX = 0,
+                                topLeftY = 0,
+                                isCurrent = false,
+                                block = null,
+                                isOnline = online.value,
+                                tileUrl = null,
+                                tileRegionName = if (online.value) "Ahern" else null,
+                                resolvedAccess = if (online.value) 13 else null,
+                            ),
+                            tileDp = 120.dp,
+                            tileSizePx = 120f,
+                            regionHandle = MapScreenAccessibility.regionHandleForGrid(1000, 1000),
+                            regionGridX = 1001,
+                            regionGridY = 1001,
+                            worldZoomLevel = 1,
+                            tileSpan = 1,
+                            localTerrainTile = null,
+                            onSelectTile = { selectedTiles += it },
+                            doubleTapTeleportEnabled = true,
+                            onDoubleTapTile = { doubleTappedTiles += it },
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val tile = composeRule.onNodeWithTag("map_tile_1000_1000")
+        val _ = tile.performTouchInput { doubleClick(Offset(width * 0.25f, height * 0.25f)) }
+        composeRule.waitForIdle()
+
+        assertTrue("Double-tap must not fire single-tap selection callback", selectedTiles.isEmpty())
+        assertEquals(1, doubleTappedTiles.size)
+        val onlineTarget = doubleTappedTiles.single() as MapTapResult.OnlineRegion
+        assertEquals("Ahern", onlineTarget.regionName)
+        assertEquals(64f, onlineTarget.localX, 1f)
+        assertEquals(192f, onlineTarget.localY, 1f)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), played)
+
+        played.clear()
+        doubleTappedTiles.clear()
+        composeRule.runOnIdle { online.value = false }
+        composeRule.waitForIdle()
+
+        val _ = tile.performTouchInput { doubleClick(center) }
+        composeRule.waitForIdle()
+
+        assertTrue("Offline double-tap must not fire single-tap selection callback", selectedTiles.isEmpty())
+        assertEquals(listOf(MapTapResult.OfflineWater(1000, 1000)), doubleTappedTiles)
+        assertEquals(listOf(UiInteractionSound.BUTTON_TAP), played)
+    }
+
+    @Test
+    fun worldMapTileDoubleTapDisabledFallsBackToSingleTapSelection() {
+        val selectedTiles = mutableListOf<MapTapResult>()
+        val doubleTappedTiles = mutableListOf<MapTapResult>()
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                Box(modifier = Modifier.size(200.dp)) {
+                    WorldMapTile(
+                        spec = WorldMapTileSpec(
+                            gx = 1000,
+                            gy = 1000,
+                            topLeftX = 0,
+                            topLeftY = 0,
+                            isCurrent = true,
+                            block = null,
+                            isOnline = true,
+                            tileUrl = null,
+                            tileRegionName = "Ahern",
+                            resolvedAccess = 13,
+                        ),
+                        tileDp = 120.dp,
+                        tileSizePx = 120f,
+                        regionHandle = MapScreenAccessibility.regionHandleForGrid(1000, 1000),
+                        regionGridX = 1000,
+                        regionGridY = 1000,
+                        worldZoomLevel = 1,
+                        tileSpan = 1,
+                        localTerrainTile = null,
+                        onSelectTile = { selectedTiles += it },
+                        doubleTapTeleportEnabled = false,
+                        onDoubleTapTile = { doubleTappedTiles += it },
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val tile = composeRule.onNodeWithTag("map_tile_1000_1000")
+        val _ = tile.performTouchInput { doubleClick(center) }
+        composeRule.waitForIdle()
+
+        assertTrue("Double-tap callback must not fire when doubleTapTeleportEnabled is false", doubleTappedTiles.isEmpty())
+        assertEquals("Two rapid taps must fall back to single-tap selection", 2, selectedTiles.size)
+        assertTrue(selectedTiles.all { it is MapTapResult.OnlineRegion })
     }
 
     @Test

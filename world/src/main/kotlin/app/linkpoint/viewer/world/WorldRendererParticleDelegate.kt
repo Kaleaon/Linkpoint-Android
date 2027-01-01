@@ -69,6 +69,7 @@ internal class WorldRendererParticleDelegate(
                 isHeadRiggedMesh = meshes::peekIsHeadRigged,
                 wind = SharedParticleStepCoordinator.resolveParticleWind(latestWeatherFrame),
                 mutedParticleIds = resolveMutedParticleIds(session.muteList.value),
+                previewOverride = particlePreviewOverride,
             ).batches
             val l = particleLeftScratch
             val u = particleUpScratch
