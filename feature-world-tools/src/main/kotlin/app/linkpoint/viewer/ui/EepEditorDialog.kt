@@ -876,7 +876,7 @@ fun EepEditorDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .compactChromeAdaptiveVerticalScroll(columnScope = this, state = tabScrollState)
-                    .padding(vertical = 4.dp)
+                    .padding(vertical = LocalLinkpointDensity.current.microSpacing)
                     .testTag("eep_tab_body"),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
             ) {
@@ -1079,7 +1079,7 @@ private fun EepSkyTabContent(
             modifier = Modifier.testTag("eep_rlva_env_locked"),
         )
     }
-    ThemedHorizontalDivider(Modifier.padding(vertical = 4.dp))
+    ThemedHorizontalDivider(Modifier.padding(vertical = LocalLinkpointDensity.current.microSpacing))
 
     ThemedAccordionSection(
         title = stringResource(FeatureWorldToolsR.string.world_eep_section_sun_moon_geometry),
@@ -1415,6 +1415,7 @@ private fun EepTexturePickerRow(
         containerColor = cs.surfaceContainerLow,
         contentPadding = density.rowContentPadding,
     ) {
+        val rowCs = MaterialTheme.colorScheme
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -1422,13 +1423,13 @@ private fun EepTexturePickerRow(
         ) {
             ThemedSurface(
                 modifier = Modifier.size(36.dp),
-                containerColor = cs.surfaceContainerHighest,
+                containerColor = rowCs.surfaceContainerHighest,
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
                         imageVector = icon,
                         contentDescription = null,
-                        tint = cs.onSurfaceVariant,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(18.dp),
                     )
                 }
@@ -1440,14 +1441,14 @@ private fun EepTexturePickerRow(
                 Text(
                     text = slotLabel,
                     style = MaterialTheme.typography.labelLarge,
-                    color = cs.onSurface,
+                    color = rowCs.onSurface,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
                 Text(
                     text = currentLabel,
                     style = MaterialTheme.typography.bodySmall,
-                    color = cs.onSurfaceVariant,
+                    color = rowCs.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.testTag("${tagPrefix}_value"),
@@ -1870,7 +1871,7 @@ fun EepSaveToInventoryDialog(
                     .testTag("eep_save_inventory_button"),
             ) {
                 Icon(LinkpointIcons.Action.Save, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                 Text(stringResource(ViewerResourceBridge.stringResByName("world_gesture_editor_action_save", "Save")))
             }
         },

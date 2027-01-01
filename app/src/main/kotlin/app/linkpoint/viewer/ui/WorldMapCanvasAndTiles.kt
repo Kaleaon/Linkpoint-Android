@@ -106,6 +106,8 @@ internal fun WorldMapCanvasPanel(
     onDestinationChange: (String) -> Unit,
     onSelectTile: (MapTapResult) -> Unit,
     snack: SnackbarHostState,
+    doubleTapTeleportEnabled: Boolean = true,
+    onDoubleTapTile: (MapTapResult) -> Unit = {},
     isCompactPortrait: Boolean = false,
     showFloatingSearch: Boolean = false,
     isMiniMap: Boolean = false,
@@ -143,6 +145,8 @@ internal fun WorldMapCanvasPanel(
         val latestPhotoMemoryPins by rememberUpdatedState(photoMemoryPins)
         val latestShowPhotoMemories by rememberUpdatedState(overlayLayers.showPhotoMemories)
         val latestPerformUiAudio by rememberUpdatedState(LocalUiAudioFeedback.current)
+        val latestOnSelectTile by rememberUpdatedState(onSelectTile)
+        val latestOnDoubleTapTile by rememberUpdatedState(onDoubleTapTile)
         val photoPinHitRadiusPx = with(LocalDensity.current) { 28.dp.toPx() }
         val mapClipboard = LocalClipboard.current
         val mapContext = LocalContext.current
@@ -314,29 +318,57 @@ internal fun WorldMapCanvasPanel(
                         }
                     }
                 }
-                .pointerInput(r.handle) {
-                    detectTapGestures { offset ->
-                        selectWorldMapPoint(
-                            xPx = offset.x,
-                            yPx = offset.y,
-                            widthPx = size.width.toFloat(),
-                            heightPx = size.height.toFloat(),
-                            showPhotoMemories = latestShowPhotoMemories,
-                            viewport = latestViewport,
-                            photoMemoryPins = latestPhotoMemoryPins,
-                            photoPinHitRadiusPx = photoPinHitRadiusPx,
-                            blocks = latestMapBlocks,
-                            currentRegion = latestRegion,
-                            onSelectPhotoPin = {
-                                latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
-                                selectedPhotoMemoryPin = it
-                            },
-                            onSelectTile = {
-                                latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
-                                onSelectTile(it)
-                            },
-                        )
-                    }
+                .pointerInput(r.handle, doubleTapTeleportEnabled) {
+                    detectTapGestures(
+                        onDoubleTap = if (doubleTapTeleportEnabled) {
+                            { offset ->
+                                selectWorldMapPoint(
+                                    xPx = offset.x,
+                                    yPx = offset.y,
+                                    widthPx = size.width.toFloat(),
+                                    heightPx = size.height.toFloat(),
+                                    showPhotoMemories = latestShowPhotoMemories,
+                                    viewport = latestViewport,
+                                    photoMemoryPins = latestPhotoMemoryPins,
+                                    photoPinHitRadiusPx = photoPinHitRadiusPx,
+                                    blocks = latestMapBlocks,
+                                    currentRegion = latestRegion,
+                                    onSelectPhotoPin = {
+                                        latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                                        selectedPhotoMemoryPin = it
+                                    },
+                                    onSelectTile = {
+                                        latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                                        latestOnDoubleTapTile(it)
+                                    },
+                                )
+                            }
+                        } else {
+                            null
+                        },
+                        onTap = { offset ->
+                            selectWorldMapPoint(
+                                xPx = offset.x,
+                                yPx = offset.y,
+                                widthPx = size.width.toFloat(),
+                                heightPx = size.height.toFloat(),
+                                showPhotoMemories = latestShowPhotoMemories,
+                                viewport = latestViewport,
+                                photoMemoryPins = latestPhotoMemoryPins,
+                                photoPinHitRadiusPx = photoPinHitRadiusPx,
+                                blocks = latestMapBlocks,
+                                currentRegion = latestRegion,
+                                onSelectPhotoPin = {
+                                    latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                                    selectedPhotoMemoryPin = it
+                                },
+                                onSelectTile = {
+                                    latestPerformUiAudio(UiInteractionSound.BUTTON_TAP)
+                                    latestOnSelectTile(it)
+                                },
+                            )
+                        },
+                    )
                 },
         ) {
             val visibleTileOutcomes = remember(mapServerUrl, worldZoomLevel) {
@@ -369,6 +401,8 @@ internal fun WorldMapCanvasPanel(
                 localTerrainTile = localTerrainTile,
                 mapTileLoader = host.mapTileLoader,
                 onSelectTile = onSelectTile,
+                doubleTapTeleportEnabled = doubleTapTeleportEnabled,
+                onDoubleTapTile = onDoubleTapTile,
                 worldZoomLevel = worldZoomLevel,
                 tileSpan = tileSpan,
                 displayTileSizePx = viewport.tileSizePx,

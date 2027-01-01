@@ -136,11 +136,11 @@ private fun OfflineBuildStudioState.registerCreatedObject(
     committedSnapshots[localId] = storedObj
     val createdInspectInfo = createInitialInspectInfo(storedObj)
     inspectInfoMap[localId] = createdInspectInfo
-    selectedLocalIds = listOf(localId)
-    selectedFaceIndex = OfflineBuildStudioState.ALL_FACES_INDEX
-    if (referenceLocalId == null) {
-        referenceLocalId = localId
-    }
+    updateSelectionInternal(
+        nextSelectedLocalIds = listOf(localId),
+        nextReferenceLocalId = referenceLocalId ?: localId,
+        nextSelectedFaceIndex = OfflineBuildStudioState.ALL_FACES_INDEX,
+    )
     recordHistoryEntry(
         kind = OfflineSceneEditKind.CREATE,
         beforeObjects = emptyMap(),
@@ -216,17 +216,20 @@ internal fun OfflineBuildStudioState.deleteSelectedPrimsWithResultImpl(): Offlin
                 val _ = committedSnapshots.remove(id)
             }
         }
-        if (subObjectEditLocalId != null && subObjectEditLocalId in removedObjects) {
-            exitSubObjectEditMode()
-        }
         val remainingSelected = beforeSelected.filter { it in remainingIds }
-        selectedLocalIds = remainingSelected.ifEmpty {
+        val nextSelected = remainingSelected.ifEmpty {
             remaining.lastOrNull()?.let { listOf(it.localId) } ?: emptyList()
         }
-        if (referenceLocalId != null && scene.get(referenceLocalId!!) == null) {
-            referenceLocalId = remaining.firstOrNull()?.localId
+        val nextReference = if (referenceLocalId != null && scene.get(referenceLocalId!!) == null) {
+            remaining.firstOrNull()?.localId
+        } else {
+            referenceLocalId
         }
-        selectedFaceIndex = OfflineBuildStudioState.ALL_FACES_INDEX
+        updateSelectionInternal(
+            nextSelectedLocalIds = nextSelected,
+            nextReferenceLocalId = nextReference,
+            nextSelectedFaceIndex = OfflineBuildStudioState.ALL_FACES_INDEX,
+        )
         recordHistoryEntry(
             kind = OfflineSceneEditKind.DELETE,
             beforeObjects = removedObjects,

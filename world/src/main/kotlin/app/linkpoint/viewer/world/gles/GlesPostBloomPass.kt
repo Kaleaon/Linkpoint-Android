@@ -36,6 +36,11 @@ import kotlin.math.tan
 class GlesPostBloomPass(
     internal val isEs3: Boolean,
     internal val maxSamples: Int = 0,
+    internal val msaaFormatCaps: GlesFormatMsaaCaps = GlesFormatMsaaCaps(
+        maxRgba8Samples = maxSamples.coerceAtLeast(0),
+        maxR11fG11fB10fSamples = maxSamples.coerceAtLeast(0),
+        maxRgba16fSamples = maxSamples.coerceAtLeast(0),
+    ),
     private val glBindFramebuffer: (target: Int, framebuffer: Int) -> Unit = GLES20::glBindFramebuffer,
     private val glViewport: (x: Int, y: Int, width: Int, height: Int) -> Unit = GLES20::glViewport,
     private val glActiveTexture: (texture: Int) -> Unit = GLES20::glActiveTexture,
@@ -64,6 +69,7 @@ class GlesPostBloomPass(
     internal var msaaColorBytesPerPixel = 0
     internal var msaaDepthBytesPerPixel = 0
     internal var msaaUnsupported = false
+    internal var hdrMsaaUnsupported = false
     internal var fxaaLdrFbo = 0
     internal var fxaaLdrTex = 0
     internal var fxaaLdrUnsupported = false
@@ -140,6 +146,7 @@ class GlesPostBloomPass(
     val isOffscreenActive: Boolean get() = activeOffscreen
     val isMsaaActive: Boolean get() = activeOffscreen && activeMsaa && sceneMsaaFbo != 0
     val isMsaaUnsupported: Boolean get() = msaaUnsupported
+    val isHdrMsaaUnsupported: Boolean get() = hdrMsaaUnsupported
     val isFxaaLdrReady: Boolean get() = isEs3 && fxaaLdrFbo != 0 && fxaaLdrTex != 0
     val activeSceneFboId: Int
         get() = when {
@@ -283,8 +290,14 @@ class GlesPostBloomPass(
     ): Boolean {
         activeOffscreen = false
         activeMsaa = false
+        val effectivePreferHdr = wantHdrColorTarget ||
+            wantBloom ||
+            (wantDofDepth && !dofFboUnsupported && !depthTexUnsupported) ||
+            (wantSsao && !ssaoFboUnsupported && !depthTexUnsupported) ||
+            (wantSsr && !ssrFboUnsupported && !depthTexUnsupported)
+        val formatMaxSamples = if (effectivePreferHdr) msaaFormatCaps.maxHdrSamples else msaaFormatCaps.maxRgba8Samples
         val clampedMsaaSamples = if (maxSamples > 0) {
-            GlesAntiAliasingPolicy.clampMsaaSamples(wantMsaaSamples, maxSamples)
+            GlesAntiAliasingPolicy.clampMsaaSamples(wantMsaaSamples, formatMaxSamples)
         } else {
             wantMsaaSamples.coerceAtLeast(0)
         }
@@ -306,6 +319,7 @@ class GlesPostBloomPass(
                 wantVisionSphereDepth = wantVisionSphereDepth,
                 wantMsaaSamples = clampedMsaaSamples,
                 msaaUnsupported = msaaUnsupported,
+                hdrMsaaUnsupported = hdrMsaaUnsupported,
                 wantFxaaLdrTarget = wantFxaaLdrTarget,
                 fxaaLdrUnsupported = fxaaLdrUnsupported,
                 needSceneResolveTarget = needSceneResolveTarget,
@@ -1456,6 +1470,7 @@ class GlesPostBloomPass(
         dofFboUnsupported = false
         godRaysFboUnsupported = false
         msaaUnsupported = false
+        hdrMsaaUnsupported = false
         fxaaLdrUnsupported = false
     }
 
@@ -1508,6 +1523,7 @@ class GlesPostBloomPass(
         dofFboUnsupported = false
         godRaysFboUnsupported = false
         msaaUnsupported = false
+        hdrMsaaUnsupported = false
         fxaaLdrUnsupported = false
         if (quadVbo != 0) {
             GLES20.glDeleteBuffers(1, intArrayOf(quadVbo), 0)
@@ -1714,6 +1730,7 @@ class GlesPostBloomPass(
             wantVisionSphereDepth: Boolean = false,
             wantMsaaSamples: Int = 0,
             msaaUnsupported: Boolean = false,
+            hdrMsaaUnsupported: Boolean = false,
             wantFxaaLdrTarget: Boolean = false,
             fxaaLdrUnsupported: Boolean = false,
             needSceneResolveTarget: Boolean = true,
@@ -1734,6 +1751,7 @@ class GlesPostBloomPass(
             wantVisionSphereDepth = wantVisionSphereDepth,
             wantMsaaSamples = wantMsaaSamples,
             msaaUnsupported = msaaUnsupported,
+            hdrMsaaUnsupported = hdrMsaaUnsupported,
             wantFxaaLdrTarget = wantFxaaLdrTarget,
             fxaaLdrUnsupported = fxaaLdrUnsupported,
             needSceneResolveTarget = needSceneResolveTarget,

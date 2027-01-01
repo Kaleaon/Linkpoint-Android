@@ -117,6 +117,13 @@ interface ViewerSessionWorldApi {
      */
     val regionExperiences: StateFlow<RegionExperiencesState>
 
+    /**
+     * Per-group Second Life Experiences owned by a group, synced lazily via the
+     * `GroupExperiences` capability and enriched through the shared session-scoped
+     * `GetExperienceInfo` metadata cache.
+     */
+    val groupExperiences: StateFlow<Map<UUID, GroupExperiencesState>>
+
     /** Aurora-style Do Not Disturb mode: suppresses non-caution popup banners while still queuing into the Notification Center. */
     val doNotDisturb: StateFlow<Boolean>
     val alwaysRun: StateFlow<Boolean>
@@ -481,6 +488,7 @@ interface ViewerSessionWorldApi {
     ): Result<Unit>
     suspend fun requestExperienceSummary(experienceId: UUID): ExperienceSummary?
     suspend fun refreshRegionExperiences(force: Boolean = false): Result<Unit>
+    suspend fun refreshGroupExperiences(groupId: UUID, force: Boolean = false): Result<Unit>
     suspend fun updateRegionExperiences(
         keyIds: List<UUID>,
         allowedIds: List<UUID>,

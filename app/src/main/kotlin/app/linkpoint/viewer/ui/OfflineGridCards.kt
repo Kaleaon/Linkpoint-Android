@@ -402,7 +402,7 @@ internal fun OfflineGridServerHeroCard(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(
                         stringResource(
                             if (isRunning) R.string.offline_grid_stop_grid_btn else R.string.offline_grid_start_grid_btn,
@@ -423,7 +423,7 @@ internal fun OfflineGridServerHeroCard(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(R.string.offline_grid_account_setup_btn))
                 }
             }
@@ -1053,7 +1053,7 @@ internal fun OfflineGridAssetUploadCard(
                 .testTag("offline_grid_asset_add_button"),
         ) {
             Icon(LinkpointIcons.Action.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(stringResource(R.string.offline_grid_asset_add_btn))
         }
 
@@ -1181,7 +1181,7 @@ internal fun OfflineGridAssetUploadCard(
                                 .testTag("offline_grid_asset_upload_${asset.id}"),
                         ) {
                             Icon(LinkpointIcons.System.CloudUpload, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(stringResource(R.string.offline_grid_asset_upload_btn))
                         }
                     },

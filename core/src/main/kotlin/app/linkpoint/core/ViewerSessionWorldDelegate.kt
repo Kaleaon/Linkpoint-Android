@@ -61,6 +61,7 @@ internal class ViewerSessionWorldDelegate(
     override val agentExperiences: StateFlow<AgentExperiencesState> get() = with(session) { _agentExperiences }
     override val parcelExperiences: StateFlow<ParcelExperiencesState> get() = with(session) { _parcelExperiences }
     override val regionExperiences: StateFlow<RegionExperiencesState> get() = with(session) { _regionExperiences }
+    override val groupExperiences: StateFlow<Map<UUID, GroupExperiencesState>> get() = with(session) { _groupExperiences }
     override val doNotDisturb: StateFlow<Boolean> get() = with(session) { _doNotDisturb }
     override val alwaysRun: StateFlow<Boolean> get() = with(session) { _alwaysRun }
     override val isSeated: StateFlow<Boolean> get() = with(session) { _isSeated }
@@ -328,6 +329,7 @@ internal class ViewerSessionWorldDelegate(
     ): Result<Unit> = with(session) { updateAgentExperienceImpl(experienceId, action) }
     override suspend fun requestExperienceSummary(experienceId: UUID): ExperienceSummary? = with(session) { requestExperienceSummaryImpl(experienceId) }
     override suspend fun refreshRegionExperiences(force: Boolean): Result<Unit> = with(session) { refreshRegionExperiencesImpl(force) }
+    override suspend fun refreshGroupExperiences(groupId: UUID, force: Boolean): Result<Unit> = with(session) { refreshGroupExperiencesImpl(groupId, force) }
     override suspend fun updateRegionExperiences(
         keyIds: List<UUID>,
         allowedIds: List<UUID>,

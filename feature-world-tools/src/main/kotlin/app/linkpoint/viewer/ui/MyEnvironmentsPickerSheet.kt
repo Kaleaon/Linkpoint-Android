@@ -183,7 +183,7 @@ fun MyEnvironmentsPickerSheet(
                         .testTag("my_environments_use_shared"),
                 ) {
                     Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(ViewerResourceBridge.stringResByName("my_environments_use_shared", "Use Shared Environment")))
                 }
             }
@@ -441,7 +441,7 @@ private fun ColumnScope.MyEnvironmentsInventorySection(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Status.Confirm,
