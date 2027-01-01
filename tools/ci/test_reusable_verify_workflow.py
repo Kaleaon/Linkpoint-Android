@@ -3650,6 +3650,9 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         diagnostics_run = str(diagnostics_step.get("run") or "")
         self.assertIn("GITHUB_STEP_SUMMARY", diagnostics_run)
         self.assertIn("CACHE_MATCHED_KEY", diagnostics_run)
+        self.assertIn('if [ "${STATUS}" = "prefix-hit" ]; then', diagnostics_run)
+        self.assertIn(".gradle/configuration-cache", diagnostics_run)
+        self.assertIn("Prefix-hit pruned paths", diagnostics_run)
         base_hash_expr = str(compute_env.get("BASE_CONFIG_HASH") or "")
         self.assertEqual(base_hash_expr, f"${{{{ {EXPECTED_CONFIG_CACHE_HASH} }}}}")
         self.assertIn(EXPECTED_CONFIG_CACHE_HASH, base_hash_expr)
@@ -3703,6 +3706,172 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
         self.assertEqual(
             restore_steps[0]["with"].get("restore-keys"),
             "${{ steps.compute-key.outputs.restore-keys }}",
+        )
+
+    def test_setup_gradle_config_cache_prunes_stale_entries_only_on_prefix_hit(self) -> None:
+        action_path = (
+            REPO_ROOT / ".github" / "actions" / "setup-gradle-config-cache" / "action.yml"
+        )
+        action = _load_workflow(action_path)
+        steps = action["runs"]["steps"]
+        diagnostics_step = next(
+            s
+            for s in steps
+            if isinstance(s, dict) and s.get("id") == "report-config-cache-diagnostics"
+        )
+        diagnostics_run = str(diagnostics_step.get("run") or "")
+        default_paths = str(action["inputs"]["path"]["default"] or "")
+
+        for case_name, cache_hit, matched_key, expect_pruned in (
+            ("prefix-hit", "false", "gradle-config-cache-v5-Linux-core-and-mockgrid-old", True),
+            ("exact-hit", "true", "gradle-config-cache-v5-Linux-core-and-mockgrid-new", False),
+        ):
+            with self.subTest(case=case_name), tempfile.TemporaryDirectory() as tmp:
+                tmp_path = Path(tmp)
+                fake_home = tmp_path / "home"
+                config_cache_dir = tmp_path / ".gradle" / "configuration-cache"
+                build_logic_gradle = tmp_path / "build-logic" / ".gradle"
+                build_logic_build = tmp_path / "build-logic" / "build" / "libs"
+                accessors_dir = fake_home / ".gradle" / "caches" / "9.9.4" / "dependencies-accessors"
+                for d in (config_cache_dir, build_logic_gradle, build_logic_build, accessors_dir):
+                    d.mkdir(parents=True)
+                (config_cache_dir / "stale.bin").write_bytes(b"stale")
+                (build_logic_gradle / "warm.bin").write_bytes(b"warm")
+                (build_logic_build / "build-logic.jar").write_bytes(b"jar")
+                (accessors_dir / "accessors.bin").write_bytes(b"acc")
+                summary_file = tmp_path / "step_summary.md"
+
+                env = os.environ.copy()
+                env.update(
+                    {
+                        "HOME": str(fake_home),
+                        "INPUT_SCOPE": "core-and-mockgrid",
+                        "INPUT_KEY_VERSION": "v5",
+                        "INPUT_PATH": default_paths,
+                        "CACHE_KEY": "gradle-config-cache-v5-Linux-core-and-mockgrid-new",
+                        "CACHE_HIT": cache_hit,
+                        "CACHE_MATCHED_KEY": matched_key,
+                        "ENCRYPTION_KEY_SOURCE": "deterministic-v5",
+                        "GITHUB_STEP_SUMMARY": str(summary_file),
+                    }
+                )
+                subprocess.run(
+                    ["bash", "-euo", "pipefail", "-c", diagnostics_run],
+                    cwd=tmp_path,
+                    env=env,
+                    capture_output=True,
+                    text=True,
+                    check=True,
+                )
+
+                summary_text = summary_file.read_text(encoding="utf-8")
+                if expect_pruned:
+                    self.assertFalse(config_cache_dir.exists())
+                    self.assertIn("Prefix-hit pruned paths", summary_text)
+                    self.assertIn(".gradle/configuration-cache", summary_text)
+                else:
+                    self.assertTrue((config_cache_dir / "stale.bin").is_file())
+                    self.assertNotIn("Prefix-hit pruned paths", summary_text)
+
+                self.assertTrue((build_logic_gradle / "warm.bin").is_file())
+                self.assertTrue((build_logic_build / "build-logic.jar").is_file())
+                self.assertTrue((accessors_dir / "accessors.bin").is_file())
+
+    def test_core_and_mockgrid_prunes_transient_build_logic_test_outputs_before_config_cache_save(
+        self,
+    ) -> None:
+        workflow = _load_workflow(REUSABLE_VERIFY_YML)
+        steps = workflow["jobs"]["core-and-mockgrid"]["steps"]
+
+        upload_idx = next(
+            idx
+            for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and s.get("name") == "Upload core and mockgrid JUnit XML test reports"
+        )
+        prune_idx = next(
+            idx
+            for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and s.get("name")
+            == "Prune transient build-logic test outputs before config cache save (core-and-mockgrid)"
+        )
+        save_idx = next(
+            idx
+            for idx, s in enumerate(steps)
+            if isinstance(s, dict)
+            and s.get("name") == "Save Gradle configuration cache (core-and-mockgrid)"
+        )
+        self.assertGreater(prune_idx, upload_idx)
+        self.assertEqual(prune_idx + 1, save_idx)
+        self.assertEqual(steps[prune_idx].get("if"), steps[save_idx].get("if"))
+
+        save_paths = [
+            line.strip()
+            for line in str(steps[save_idx]["with"].get("path") or "").splitlines()
+            if line.strip()
+        ]
+        self.assertIn("build-logic/build", save_paths)
+
+        prune_run = str(steps[prune_idx].get("run") or "")
+        transient_paths = (
+            "build-logic/build/test-results",
+            "build-logic/build/reports",
+            "build-logic/build/tmp",
+            "build-logic/build/classes/kotlin/test",
+            "build-logic/build/classes/java/test",
+            "build-logic/build/resources/test",
+            "build-logic/build/kotlin/compileTestKotlin",
+        )
+        preserved_paths = (
+            "build-logic/build/libs",
+            "build-logic/build/classes/kotlin/main",
+            "build-logic/build/resources/main",
+            "build-logic/build/pluginDescriptors",
+        )
+        for rel in transient_paths:
+            self.assertIn(rel, prune_run)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_path = Path(tmp)
+            for rel in transient_paths + preserved_paths:
+                target = tmp_path / rel
+                target.mkdir(parents=True, exist_ok=True)
+                (target / "marker.txt").write_text("ok\n", encoding="utf-8")
+
+            subprocess.run(
+                ["bash", "-euo", "pipefail", "-c", prune_run],
+                cwd=tmp_path,
+                check=True,
+            )
+            for rel in transient_paths:
+                self.assertFalse((tmp_path / rel).exists(), f"Expected {rel} to be pruned")
+            for rel in preserved_paths:
+                self.assertTrue(
+                    (tmp_path / rel / "marker.txt").is_file(),
+                    f"Expected {rel} to be preserved",
+                )
+
+            # Must also succeed when RUN_CORE=false and build-logic/build does not exist.
+            empty_dir = tmp_path / "empty"
+            empty_dir.mkdir()
+            subprocess.run(
+                ["bash", "-euo", "pipefail", "-c", prune_run],
+                cwd=empty_dir,
+                check=True,
+            )
+
+    def test_gradle_cache_retention_init_script_caps_created_resources_at_3_days(self) -> None:
+        init_script = (
+            REPO_ROOT / "tools" / "ci" / "gradle-cache-retention.init.gradle.kts"
+        ).read_text(encoding="utf-8")
+        self.assertRegex(
+            init_script,
+            r"buildCache\s*\{\s*setRemoveUnusedEntriesAfterDays\(3\)\s*\}",
+        )
+        self.assertRegex(
+            init_script,
+            r"createdResources\s*\{\s*setRemoveUnusedEntriesAfterDays\(3\)\s*\}",
         )
 
     def test_snapshot_config_cache_ignores_mtime_and_volatile_files_but_detects_content_changes(
