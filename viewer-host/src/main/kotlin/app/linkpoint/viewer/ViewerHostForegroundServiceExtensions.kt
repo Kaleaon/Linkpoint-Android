@@ -14,6 +14,7 @@ internal fun ViewerHost.syncVoiceAndMediaForegroundService(
     foregroundEligible: Boolean = appInForeground.value,
     allowBackgroundMicrophonePromotion: Boolean = false,
     startIfNotRunning: Boolean = true,
+    clearIncomingCallRinging: Boolean = false,
 ): Job? {
     val mediaActive = resolveForegroundServiceMediaActive(
         mediaActive = snapshot.mediaActive,
@@ -70,6 +71,7 @@ internal fun ViewerHost.syncVoiceAndMediaForegroundService(
                     nowPlaying = snapshot.nowPlayingBanner,
                     foregroundEligible = foregroundEligible,
                     allowBackgroundMicrophonePromotion = allowBackgroundMicrophonePromotion,
+                    clearIncomingCallRinging = clearIncomingCallRinging,
                     masterMuted = snapshot.masterMuted,
                     privacyPolicy = currentNotificationPrivacyPolicy(),
                 )
@@ -183,6 +185,7 @@ internal fun ViewerHost.syncForegroundServiceImpl(
                 liveSetNotificationState = liveSetNotificationState,
                 clearLiveSetNotificationState = liveSetNotificationState == null,
                 privacyPolicy = privacyPolicy,
+                foregroundEligible = foregroundEligible,
             )
         }
         return

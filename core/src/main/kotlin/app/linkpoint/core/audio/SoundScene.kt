@@ -66,7 +66,8 @@ interface SoundBackend {
 
 /** Where sound data comes from. [request] must be cheap to call repeatedly (it is called every tick for sounds not yet ready). */
 interface SoundAssets {
-    fun request(soundId: UUID)
+    /** Requests [soundId]; returns whether a fetch entry exists or was created for it. */
+    fun request(soundId: UUID): Boolean
     fun isReady(soundId: UUID): Boolean
 }
 
@@ -491,7 +492,7 @@ class SoundScene(
 
                 is SoundEvent.Preload -> {
                     if (!paused && canFetchAssets) {
-                        e.soundIds.filterNot { it in blacklisted }.forEach(assets::request)
+                        e.soundIds.filterNot { it in blacklisted }.forEach { assets.request(it) }
                     }
                 }
             }

@@ -2982,4 +2982,107 @@ class HudOverlayContrastAndSafeAreaTest {
             failures.isEmpty(),
         )
     }
+
+    @Test
+    fun pipBoyProjectedLookAtFrameStyleUsesViewportOverlayBorderAndMeetsContrastFloors() {
+        val pipBoyPaletteKeys = listOf(
+            "pipboy_green",
+            "pipboy_amber",
+            "pipboy_blue",
+            "pipboy_white",
+            "pipboy_manual",
+        )
+        val pack = LayoutPacks.PIP_BOY
+        val failures = mutableListOf<String>()
+        var translucentFrameCount = 0
+        var distinctFromTrackOutlineCount = 0
+
+        for (paletteKey in pipBoyPaletteKeys) {
+            val palette = Palettes.byKey(paletteKey)
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                val expectedFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else ColorContrast.WCAG_AA_CHROME
+                val expectedBorderWidth = if (highContrast) 2.dp else (look.viewportOverlayBorder?.width ?: look.controlBorderWidth)
+                val rawViewportBorder = (look.viewportOverlayBorder?.brush as? SolidColor)?.value ?: look.controlBorder
+
+                for (glassEnabled in listOf(true, false)) {
+                    val modeTag = "$paletteKey(hc=$highContrast,glass=$glassEnabled)"
+                    val lookAtStyle = resolveProjectedLookAtFrameStyle(
+                        layout = pack,
+                        look = look,
+                        colorScheme = cs,
+                        extraColors = extra,
+                        glassEnabled = glassEnabled,
+                    )
+
+                    if (lookAtStyle.cornerStyle != HudOverlayCornerStyle.ROUNDED) {
+                        failures += "$modeTag: expected ROUNDED cornerStyle, got ${lookAtStyle.cornerStyle}"
+                    }
+                    if (lookAtStyle.cornerRadiusDp != pack.cornerSmall) {
+                        failures += "$modeTag: cornerRadiusDp=${lookAtStyle.cornerRadiusDp} != ${pack.cornerSmall}"
+                    }
+                    if (lookAtStyle.borderWidthDp != expectedBorderWidth) {
+                        failures += "$modeTag: borderWidthDp=${lookAtStyle.borderWidthDp} != $expectedBorderWidth"
+                    }
+                    if (!glassEnabled || highContrast) {
+                        if (lookAtStyle.fillColor.alpha != 1f) {
+                            failures += "$modeTag: expected opaque 1.0f fill, got alpha=${lookAtStyle.fillColor.alpha}"
+                        }
+                        if (lookAtStyle.borderColor.alpha != 1f) {
+                            failures += "$modeTag: expected opaque 1.0f border, got alpha=${lookAtStyle.borderColor.alpha}"
+                        }
+                    } else if (lookAtStyle.borderColor.alpha < 1f) {
+                        translucentFrameCount++
+                    }
+
+                    val expectedBorderColor = resolveProjectedOverlayBorderColor(
+                        rawBorder = rawViewportBorder,
+                        fillColor = lookAtStyle.fillColor,
+                        minRatio = look.chromeFloor,
+                        borderAlpha = if (glassEnabled && !highContrast) look.hudOverlayBorderAlpha.coerceIn(0f, 1f) else 1f,
+                    )
+                    if (lookAtStyle.borderColor != expectedBorderColor) {
+                        failures += "$modeTag: borderColor=${lookAtStyle.borderColor} != viewportOverlayBorder-derived $expectedBorderColor"
+                    }
+
+                    val trackOutlineBorder = resolveProjectedOverlayBorderColor(
+                        rawBorder = extra.trackOutline,
+                        fillColor = lookAtStyle.fillColor,
+                        minRatio = look.chromeFloor,
+                    )
+                    if (lookAtStyle.borderColor != trackOutlineBorder) {
+                        distinctFromTrackOutlineCount++
+                    }
+
+                    val backdrops = resolveProjectedOverlayBackdropEnvelope(lookAtStyle.fillColor)
+                    for (bg in backdrops) {
+                        val ratio = ColorContrast.compositedContrastRatio(lookAtStyle.borderColor, bg)
+                        if (ratio < expectedFloor) {
+                            failures += "$modeTag: composited border contrast %.2f < %.2f (alpha=%.3f)".format(
+                                ratio,
+                                expectedFloor,
+                                lookAtStyle.borderColor.alpha,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        assertTrue(
+            "Expected at least one Pip-Boy palette in default glass mode to preserve translucent LookAt borders",
+            translucentFrameCount > 0,
+        )
+        assertTrue(
+            "Expected Pip-Boy LookAt borders to use look.viewportOverlayBorder rather than extraColors.trackOutline",
+            distinctFromTrackOutlineCount > 0,
+        )
+        assertTrue(
+            "Pip-Boy projected LookAt frame contrast failures (${failures.size}):\n" +
+                failures.take(25).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
 }

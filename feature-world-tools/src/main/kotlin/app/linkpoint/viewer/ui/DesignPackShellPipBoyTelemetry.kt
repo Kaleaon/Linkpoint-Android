@@ -14,8 +14,9 @@ import kotlin.math.roundToInt
  * DesignPackShells.kt so that file stays within its shrinking
  * file-size ratchet budget. Same package; callers unchanged.
  */
-const val PIPBOY_TELEMETRY_TWO_ROW_FONT_SCALE_THRESHOLD: Float = 1.35f
-val PIPBOY_TELEMETRY_TWO_ROW_WIDTH_THRESHOLD: Dp = 360.dp
+const val PIPBOY_TELEMETRY_TWO_ROW_FONT_SCALE_THRESHOLD: Float = 1.3f
+val PIPBOY_TELEMETRY_TWO_ROW_WIDTH_THRESHOLD: Dp = 420.dp
+val PIPBOY_TELEMETRY_STACKED_COMPACT_WIDTH_THRESHOLD: Dp = 360.dp
 const val PIPBOY_TELEMETRY_STACKED_COMPACT_FONT_SCALE_THRESHOLD: Float = 1.5f
 const val PIPBOY_TELEMETRY_STACKED_FONT_SCALE_THRESHOLD: Float = 1.75f
 
@@ -29,7 +30,7 @@ fun shouldStackPipBoyTelemetryCells(
     maxWidth: Dp,
     effectiveFontScale: Float,
 ): Boolean = effectiveFontScale >= PIPBOY_TELEMETRY_STACKED_FONT_SCALE_THRESHOLD ||
-    (maxWidth <= PIPBOY_TELEMETRY_TWO_ROW_WIDTH_THRESHOLD && effectiveFontScale >= PIPBOY_TELEMETRY_STACKED_COMPACT_FONT_SCALE_THRESHOLD)
+    (maxWidth <= PIPBOY_TELEMETRY_STACKED_COMPACT_WIDTH_THRESHOLD && effectiveFontScale >= PIPBOY_TELEMETRY_STACKED_COMPACT_FONT_SCALE_THRESHOLD)
 
 fun formatPipBoyBalanceLabel(
     isRtlLayout: Boolean = false,
