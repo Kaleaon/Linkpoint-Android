@@ -666,9 +666,6 @@ class UiRatchetedTokenAllowlists:
     legacy_literal_content_padding_allowlist: Mapping[str, int]
     legacy_literal_spacer_allowlist: Mapping[str, int]
     draw_round_rect_non_chamfer_allowlist: Mapping[str, int]
-    legacy_ad_hoc_max_width_breakpoint_allowlist: Mapping[str, int]
-    legacy_fixed_height_container_allowlist: Mapping[str, int]
-    legacy_ungated_multi_button_row_allowlist: Mapping[str, int]
     inline_spacing_override_allowlist: Mapping[str, int]
 
 
@@ -677,9 +674,6 @@ _RATCHETED_ALLOWLIST_MAP_KEYS = (
     "legacy_literal_content_padding_allowlist",
     "legacy_literal_spacer_allowlist",
     "draw_round_rect_non_chamfer_allowlist",
-    "legacy_ad_hoc_max_width_breakpoint_allowlist",
-    "legacy_fixed_height_container_allowlist",
-    "legacy_ungated_multi_button_row_allowlist",
     "inline_spacing_override_allowlist",
 )
 
@@ -692,9 +686,6 @@ def default_ui_ratcheted_token_allowlists() -> UiRatchetedTokenAllowlists:
         legacy_literal_content_padding_allowlist={},
         legacy_literal_spacer_allowlist={},
         draw_round_rect_non_chamfer_allowlist={},
-        legacy_ad_hoc_max_width_breakpoint_allowlist={},
-        legacy_fixed_height_container_allowlist={},
-        legacy_ungated_multi_button_row_allowlist={},
         inline_spacing_override_allowlist={},
     )
 
@@ -755,9 +746,6 @@ def load_ui_ratcheted_token_allowlists(
             legacy_literal_content_padding_allowlist=parsed_maps["legacy_literal_content_padding_allowlist"],
             legacy_literal_spacer_allowlist=parsed_maps["legacy_literal_spacer_allowlist"],
             draw_round_rect_non_chamfer_allowlist=parsed_maps["draw_round_rect_non_chamfer_allowlist"],
-            legacy_ad_hoc_max_width_breakpoint_allowlist=parsed_maps["legacy_ad_hoc_max_width_breakpoint_allowlist"],
-            legacy_fixed_height_container_allowlist=parsed_maps["legacy_fixed_height_container_allowlist"],
-            legacy_ungated_multi_button_row_allowlist=parsed_maps["legacy_ungated_multi_button_row_allowlist"],
             inline_spacing_override_allowlist=parsed_maps["inline_spacing_override_allowlist"],
         ),
         errors,
@@ -4458,9 +4446,6 @@ def check_ui_semantic_token_invariants(
     observed_literal_content_padding: dict[str, list[str]] = {}
     observed_literal_spacer: dict[str, list[str]] = {}
     observed_draw_round_rect: dict[str, list[str]] = {}
-    observed_ad_hoc_max_width: dict[str, list[str]] = {}
-    observed_fixed_height: dict[str, list[str]] = {}
-    observed_ungated_multi_button_row: dict[str, list[str]] = {}
     observed_inline_spacing_overrides: dict[str, list[str]] = {}
 
     for ui_key, source in ui_sources.items():
@@ -4818,10 +4803,18 @@ def check_ui_semantic_token_invariants(
             observed_non_spacing_waivers.setdefault(marker, set()).add(rel_ui)
 
         # Promoted zero-allowlist checks: literal CornerRadius(<n>.dp.toPx()), fixed .width(>=100.dp),
-        # ad-hoc maxHeight breakpoints, and raw LocalWindowInfo.current.containerSize dp breakpoints
+        # ad-hoc maxWidth/maxHeight breakpoints, fixed .height(>=40.dp) containers, un-gated
+        # multi-button Rows, and raw LocalWindowInfo.current.containerSize dp breakpoints
         violations.extend(find_literal_corner_radius_violations(source, display))
         violations.extend(find_fixed_width_container_violations(source, display))
+        violations.extend(find_ad_hoc_max_width_breakpoint_violations(source, display, rel_ui=rel_ui))
         violations.extend(find_ad_hoc_max_height_breakpoint_violations(source, display, rel_ui=rel_ui))
+        violations.extend(find_fixed_height_container_violations(source, display))
+        hr_row_hits, legacy_row_hits = find_ungated_multi_button_row_violations(
+            source, display, rel_ui=rel_ui
+        )
+        violations.extend(hr_row_hits)
+        violations.extend(legacy_row_hits)
         violations.extend(
             find_raw_window_container_size_breakpoint_violations(
                 source,
@@ -4831,7 +4824,7 @@ def check_ui_semantic_token_invariants(
             )
         )
 
-        # Promoted ratcheted checks: spacing, responsive layout, drawRoundRect, multi-button rows, inline overrides
+        # Promoted ratcheted checks: spacing, drawRoundRect, inline overrides
         pad_hits = find_literal_padding_violations(source, display)
         if pad_hits:
             observed_literal_padding.setdefault(rel_ui, []).extend(pad_hits)
@@ -4844,18 +4837,6 @@ def check_ui_semantic_token_invariants(
         drr_hits = find_unguarded_draw_round_rect_violations(source, display)
         if drr_hits:
             observed_draw_round_rect.setdefault(rel_ui, []).extend(drr_hits)
-        mw_hits = find_ad_hoc_max_width_breakpoint_violations(source, display, rel_ui=rel_ui)
-        if mw_hits:
-            observed_ad_hoc_max_width.setdefault(rel_ui, []).extend(mw_hits)
-        fh_hits = find_fixed_height_container_violations(source, display)
-        if fh_hits:
-            observed_fixed_height.setdefault(rel_ui, []).extend(fh_hits)
-        hr_row_hits, legacy_row_hits = find_ungated_multi_button_row_violations(
-            source, display, rel_ui=rel_ui
-        )
-        violations.extend(hr_row_hits)
-        if legacy_row_hits:
-            observed_ungated_multi_button_row.setdefault(rel_ui, []).extend(legacy_row_hits)
         override_hits = find_inline_spacing_override_markers(source, display)
         if override_hits:
             observed_inline_spacing_overrides.setdefault(rel_ui, []).extend(override_hits)
@@ -4996,36 +4977,6 @@ def check_ui_semantic_token_invariants(
             display_prefix_for_key=_display_for_ui_key,
             strict_manifest_checks=strict_manifest_checks,
             prune_stale_entries=True,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_ad_hoc_max_width,
-            ratcheted_allowlists.legacy_ad_hoc_max_width_breakpoint_allowlist,
-            allowlist_name="legacy_ad_hoc_max_width_breakpoint_allowlist",
-            label="ad-hoc maxWidth breakpoint",
-            display_prefix_for_key=_display_for_ui_key,
-            strict_manifest_checks=strict_manifest_checks,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_fixed_height,
-            ratcheted_allowlists.legacy_fixed_height_container_allowlist,
-            allowlist_name="legacy_fixed_height_container_allowlist",
-            label="fixed .height(>=40.dp) container",
-            display_prefix_for_key=_display_for_ui_key,
-            strict_manifest_checks=strict_manifest_checks,
-        )
-    )
-    violations.extend(
-        _evaluate_ratcheted_count_map(
-            observed_ungated_multi_button_row,
-            ratcheted_allowlists.legacy_ungated_multi_button_row_allowlist,
-            allowlist_name="legacy_ungated_multi_button_row_allowlist",
-            label="un-gated multi-button Row",
-            display_prefix_for_key=_display_for_ui_key,
-            strict_manifest_checks=strict_manifest_checks,
         )
     )
     violations.extend(
