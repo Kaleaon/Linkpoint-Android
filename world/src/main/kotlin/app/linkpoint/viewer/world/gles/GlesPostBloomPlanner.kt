@@ -258,6 +258,7 @@ internal object GlesPostBloomPlanner {
         wantVisionSphereDepth: Boolean = false,
         wantMsaaSamples: Int = 0,
         msaaUnsupported: Boolean = false,
+        hdrMsaaUnsupported: Boolean = false,
         wantFxaaLdrTarget: Boolean = false,
         fxaaLdrUnsupported: Boolean = false,
         needSceneResolveTarget: Boolean = true,
@@ -286,7 +287,9 @@ internal object GlesPostBloomPlanner {
         val needSsrDepth = wantSsr && !depthTexUnsupported
         val needVisionSphereDepth = wantVisionSphereDepth && !depthTexUnsupported
         val postDepthRequired = needDofDepth || needSsaoDepth || needSsrDepth || needVisionSphereDepth
-        val effectiveMsaaSamples = if (!msaaUnsupported && !postDepthRequired && wantMsaaSamples >= GlesAntiAliasingPolicy.MIN_MSAA_SAMPLES) {
+        val effectivePreferHdr = preferHdrColorTarget || wantBloom || needDofDepth || needSsaoDepth || needSsrDepth
+        val effectiveMsaaUnsupported = msaaUnsupported || (effectivePreferHdr && hdrMsaaUnsupported)
+        val effectiveMsaaSamples = if (!effectiveMsaaUnsupported && !postDepthRequired && wantMsaaSamples >= GlesAntiAliasingPolicy.MIN_MSAA_SAMPLES) {
             wantMsaaSamples
         } else {
             0
@@ -305,7 +308,7 @@ internal object GlesPostBloomPlanner {
             allocateDepthTexture = needDepthTex,
             sceneWidth = sceneWidth,
             sceneHeight = sceneHeight,
-            preferHdrColorTarget = preferHdrColorTarget || wantBloom || needDofDepth || needSsaoDepth || needSsrDepth,
+            preferHdrColorTarget = effectivePreferHdr,
             allocateWaterRefractionFbo = needRefractTarget,
             allocateSsaoFbos = needSsaoDepth,
             allocateSsrFbo = needSsrDepth,

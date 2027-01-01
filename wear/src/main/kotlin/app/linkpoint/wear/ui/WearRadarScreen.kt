@@ -101,7 +101,7 @@ internal fun WearRadarScreen(
             }
         }
 
-        item {
+        item(key = WearCompanionTestTags.BACK_CHIP) {
             WearAudioCompactButton(
                 onClick = onBack,
                 colors = ButtonDefaults.filledTonalButtonColors(),

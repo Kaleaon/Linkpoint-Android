@@ -656,7 +656,7 @@ class CapabilityHttpsEnforcementTest {
                 runBlocking { invokeFetchEnvironmentOnce("http://sim.example.org/cap/ext-env") }
             }
             assertThrows(IllegalArgumentException::class.java) {
-                runBlocking { session.applyEnvironmentToGrid(sky = Env.DEFAULT_SKY, water = Env.DEFAULT_WATER) }
+                val _ = runBlocking { session.applyEnvironmentToGrid(sky = Env.DEFAULT_SKY, water = Env.DEFAULT_WATER) }
             }
             assertTrue(getUrls.isEmpty())
             assertTrue(putUrls.isEmpty())
@@ -664,14 +664,14 @@ class CapabilityHttpsEnforcementTest {
             // 2. HTTPS accepted for both GET and PUT
             setConnectedSessionCaps(session, mapOf("ExtEnvironment" to "https://sim.example.org/cap/ext-env"), scope)
             invokeFetchEnvironmentOnce("https://sim.example.org/cap/ext-env")
-            session.applyEnvironmentToGrid(sky = Env.DEFAULT_SKY, water = Env.DEFAULT_WATER)
+            assertTrue(session.applyEnvironmentToGrid(sky = Env.DEFAULT_SKY, water = Env.DEFAULT_WATER))
             assertEquals(listOf("https://sim.example.org/cap/ext-env"), getUrls)
             assertEquals(listOf("https://sim.example.org/cap/ext-env"), putUrls)
 
             // 3. Loopback HTTP accepted for both GET and PUT
             setConnectedSessionCaps(session, mapOf("ExtEnvironment" to "http://127.0.0.1:9000/cap/ext-env"), scope)
             invokeFetchEnvironmentOnce("http://127.0.0.1:9000/cap/ext-env")
-            session.applyEnvironmentToGrid(sky = Env.DEFAULT_SKY, water = Env.DEFAULT_WATER)
+            assertTrue(session.applyEnvironmentToGrid(sky = Env.DEFAULT_SKY, water = Env.DEFAULT_WATER))
             assertEquals(2, getUrls.size)
             assertEquals(2, putUrls.size)
         } finally {

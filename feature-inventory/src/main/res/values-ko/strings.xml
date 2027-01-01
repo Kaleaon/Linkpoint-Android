@@ -100,6 +100,7 @@
     <string name="commerce_inv_pan_up_cd">위로 이동</string>
     <string name="commerce_inv_reset_view_cd">보기 재설정</string>
     <string name="commerce_inv_reset_zoom_pan_cd">확대/축소 및 이동 초기화</string>
+    <string name="commerce_inv_texture_aspect_original">원본</string>
     <string name="commerce_inv_texture_buffer_empty">텍스처 이미지 버퍼가 비어 있었습니다.</string>
     <string name="commerce_inv_texture_download_failed">리전에서 텍스처를 다운로드하거나 디코딩할 수 없었습니다.</string>
     <string name="commerce_inv_texture_export_encode_failed">텍스처 이미지를 인코딩하지 못했습니다.</string>
@@ -111,6 +112,7 @@
     <string name="commerce_inv_texture_load_failed">텍스처 미리보기를 불러오지 못했습니다.</string>
     <string name="commerce_inv_texture_no_asset_uuid">이 텍스처 항목에는 에셋 UUID가 없습니다.</string>
     <string name="commerce_inv_texture_preview_cd">%1$s 텍스처 미리보기</string>
+    <string name="commerce_inv_texture_refresh">새로고침</string>
     <string name="commerce_inv_texture_save_as_png">PNG로 저장</string>
     <string name="commerce_inv_texture_save_as_tga">TGA로 저장</string>
     <string name="commerce_inv_texture_save_requires_full_perms">저장하려면 전체 권한(복사 · 수정 · 양도)이 필요합니다.</string>
@@ -628,7 +630,7 @@
     <string name="social_info_rezzes_box_copies_contents_into">Rezzes 상자, 복사 내용을 폴더에 복사 한 다음 정리</string>
     <string name="social_info_take_off">기타 제품</string>
     <string name="social_info_teleport_to_landmark_2">랜드마크로 텔레포트…</string>
-    <string name="social_info_unpack_box_rez_copy_contents">Unpack Box (Rez &amp; Copy 내용)</string>
+    <string name="social_info_unpack_box_rez_copy_contents">상자 열기(레즈 및 내용 복사)</string>
     <string name="social_info_updates_wearable_layer_outfit">업데이트 %1$s 착용 층 및 현재 아웃핏</string>
     <string name="social_info_wear">착용</string>
     <string name="social_info_wear_add_outfit_items">웨어 아웃핏 (Replace)</string>

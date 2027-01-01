@@ -20,7 +20,6 @@ internal fun resolveStringResChunk28(name: String): Int = when (name) {
     "alt_monitor_status_online" -> R.string.alt_monitor_status_online
     "alt_monitor_status_with_unread" -> R.string.alt_monitor_status_with_unread
     "alt_monitor_title" -> R.string.alt_monitor_title
-    "alt_monitor_topbar_badge" -> R.string.alt_monitor_topbar_badge
     "alt_monitor_topbar_badge_cd" -> R.string.alt_monitor_topbar_badge_cd
     "appearance_grid_hover_max" -> R.string.appearance_grid_hover_max
     "appearance_grid_hover_min" -> R.string.appearance_grid_hover_min
