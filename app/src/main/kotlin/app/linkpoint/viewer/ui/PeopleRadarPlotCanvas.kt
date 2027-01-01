@@ -23,6 +23,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
@@ -63,6 +64,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalLinkpointMotion
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
+import app.linkpoint.viewer.theme.RadarChromeProfile
 import app.linkpoint.viewer.theme.RadarCrosshairStyle
 import app.linkpoint.viewer.theme.RadarPerimeterStyle
 import app.linkpoint.viewer.theme.RadarRingStyle
@@ -961,19 +963,13 @@ private fun RadarPlotCanvas(
     val density = LocalDensity.current
     val tacticalStrokes = remember(highContrast) { resolveTacticalStrokeTokens(highContrast) }
     val shoutRingStroke = remember(density, navChrome, tacticalStrokes, shoutRingDashEffect) {
-        val widthDp = if (navChrome == NavChrome.M3_EXPRESSIVE) 2.dp else tacticalStrokes.radarShoutRing
-        Stroke(
-            width = with(density) { widthDp.toPx() },
-            pathEffect = shoutRingDashEffect,
-        )
+        Stroke(width = with(density) { (if (navChrome == NavChrome.M3_EXPRESSIVE) 2.dp else tacticalStrokes.radarShoutRing).toPx() }, pathEffect = shoutRingDashEffect)
     }
     val chatRingStroke = remember(density, navChrome, tacticalStrokes) {
-        val widthDp = if (navChrome == NavChrome.M3_EXPRESSIVE) 2.dp else tacticalStrokes.radarChatRing
-        Stroke(width = with(density) { widthDp.toPx() })
+        Stroke(width = with(density) { (if (navChrome == NavChrome.M3_EXPRESSIVE) 2.dp else tacticalStrokes.radarChatRing).toPx() })
     }
     val whisperRingStroke = remember(density, navChrome, tacticalStrokes) {
-        val widthDp = if (navChrome == NavChrome.M3_EXPRESSIVE) 2.2.dp else tacticalStrokes.radarWhisperRing
-        Stroke(width = with(density) { widthDp.toPx() })
+        Stroke(width = with(density) { (if (navChrome == NavChrome.M3_EXPRESSIVE) 2.2.dp else tacticalStrokes.radarWhisperRing).toPx() })
     }
     val artDecoRadarColors = remember(
         navChrome,
@@ -1264,65 +1260,16 @@ private fun RadarPlotCanvas(
         val crosshairStrokePx = tacticalStrokes.radarCrosshair.toPx()
 
         // Cardinal crosshair axes centered on self (Pip-Boy delegates crosshairs + 16 ticks to shared helper)
-        if (radarProfile.crosshairStyle == RadarCrosshairStyle.CYBERPUNK) {
-            val colors = requireNotNull(cyberpunkRadarColors)
-            val halo = colors.halo
-            if (halo != null) {
-                val haloPadPx = 2.dp.toPx()
-                drawCyberpunkDualHaloLine(
-                    start = Offset(scopeCenter.x, 0f),
-                    end = Offset(scopeCenter.x, size.height),
-                    strokeColor = colors.crosshair,
-                    haloColor = halo,
-                    strokeWidthPx = crosshairStrokePx,
-                    haloPadPx = haloPadPx,
-                )
-                drawCyberpunkDualHaloLine(
-                    start = Offset(0f, scopeCenter.y),
-                    end = Offset(size.width, scopeCenter.y),
-                    strokeColor = colors.crosshair,
-                    haloColor = halo,
-                    strokeWidthPx = crosshairStrokePx,
-                    haloPadPx = haloPadPx,
-                )
-            } else {
-                drawLine(
-                    color = colors.crosshair,
-                    start = Offset(scopeCenter.x, 0f),
-                    end = Offset(scopeCenter.x, size.height),
-                    strokeWidth = crosshairStrokePx,
-                )
-                drawLine(
-                    color = colors.crosshair,
-                    start = Offset(0f, scopeCenter.y),
-                    end = Offset(size.width, scopeCenter.y),
-                    strokeWidth = crosshairStrokePx,
-                )
-            }
-        } else {
-            val crosshairColor = when (radarProfile.crosshairStyle) {
-                RadarCrosshairStyle.STARGATE_RETICLE -> requireNotNull(stargatePeopleRadarColors).crosshair
-                RadarCrosshairStyle.CYBERPUNK -> null
-                RadarCrosshairStyle.TOP_PIVOT_PRIMARY -> primary.copy(alpha = 0.45f)
-                RadarCrosshairStyle.ART_DECO -> requireNotNull(artDecoRadarColors).crosshair
-                RadarCrosshairStyle.PIP_BOY_DELEGATED -> null
-                RadarCrosshairStyle.STANDARD_OUTLINE -> outline.copy(alpha = 0.40f)
-            }
-            if (crosshairColor != null) {
-                drawLine(
-                    color = crosshairColor,
-                    start = Offset(scopeCenter.x, 0f),
-                    end = Offset(scopeCenter.x, size.height),
-                    strokeWidth = crosshairStrokePx,
-                )
-                drawLine(
-                    color = crosshairColor,
-                    start = Offset(0f, scopeCenter.y),
-                    end = Offset(size.width, scopeCenter.y),
-                    strokeWidth = crosshairStrokePx,
-                )
-            }
-        }
+        drawRadarCrosshairAxes(
+            scopeCenter = scopeCenter,
+            radarProfile = radarProfile,
+            crosshairStrokePx = crosshairStrokePx,
+            cyberpunkRadarColors = cyberpunkRadarColors,
+            stargatePeopleRadarColors = stargatePeopleRadarColors,
+            artDecoRadarColors = artDecoRadarColors,
+            primary = primary,
+            outline = outline,
+        )
 
         // Design-pack tactical perimeter accents aligned to polar shoutRadius
         drawRadarTacticalPerimeter(
@@ -1573,6 +1520,77 @@ private fun RadarPlotCanvas(
         }
         drawCircle(selfHalo, 9.5f, scopeCenter)
         drawCircle(selfFill, 6.5f, scopeCenter)
+    }
+}
+
+private fun DrawScope.drawRadarCrosshairAxes(
+    scopeCenter: Offset,
+    radarProfile: RadarChromeProfile,
+    crosshairStrokePx: Float,
+    cyberpunkRadarColors: CyberpunkRadarColors?,
+    stargatePeopleRadarColors: StargatePeopleRadarColors?,
+    artDecoRadarColors: ArtDecoRadarColors?,
+    primary: Color,
+    outline: Color,
+) {
+    if (radarProfile.crosshairStyle == RadarCrosshairStyle.CYBERPUNK) {
+        val colors = requireNotNull(cyberpunkRadarColors)
+        val halo = colors.halo
+        if (halo != null) {
+            val haloPadPx = 2.dp.toPx()
+            drawCyberpunkDualHaloLine(
+                start = Offset(scopeCenter.x, 0f),
+                end = Offset(scopeCenter.x, size.height),
+                strokeColor = colors.crosshair,
+                haloColor = halo,
+                strokeWidthPx = crosshairStrokePx,
+                haloPadPx = haloPadPx,
+            )
+            drawCyberpunkDualHaloLine(
+                start = Offset(0f, scopeCenter.y),
+                end = Offset(size.width, scopeCenter.y),
+                strokeColor = colors.crosshair,
+                haloColor = halo,
+                strokeWidthPx = crosshairStrokePx,
+                haloPadPx = haloPadPx,
+            )
+        } else {
+            drawLine(
+                color = colors.crosshair,
+                start = Offset(scopeCenter.x, 0f),
+                end = Offset(scopeCenter.x, size.height),
+                strokeWidth = crosshairStrokePx,
+            )
+            drawLine(
+                color = colors.crosshair,
+                start = Offset(0f, scopeCenter.y),
+                end = Offset(size.width, scopeCenter.y),
+                strokeWidth = crosshairStrokePx,
+            )
+        }
+        return
+    }
+    val crosshairColor = when (radarProfile.crosshairStyle) {
+        RadarCrosshairStyle.STARGATE_RETICLE -> requireNotNull(stargatePeopleRadarColors).crosshair
+        RadarCrosshairStyle.CYBERPUNK -> null
+        RadarCrosshairStyle.TOP_PIVOT_PRIMARY -> primary.copy(alpha = 0.45f)
+        RadarCrosshairStyle.ART_DECO -> requireNotNull(artDecoRadarColors).crosshair
+        RadarCrosshairStyle.PIP_BOY_DELEGATED -> null
+        RadarCrosshairStyle.STANDARD_OUTLINE -> outline.copy(alpha = 0.40f)
+    }
+    if (crosshairColor != null) {
+        drawLine(
+            color = crosshairColor,
+            start = Offset(scopeCenter.x, 0f),
+            end = Offset(scopeCenter.x, size.height),
+            strokeWidth = crosshairStrokePx,
+        )
+        drawLine(
+            color = crosshairColor,
+            start = Offset(0f, scopeCenter.y),
+            end = Offset(size.width, scopeCenter.y),
+            strokeWidth = crosshairStrokePx,
+        )
     }
 }
 
