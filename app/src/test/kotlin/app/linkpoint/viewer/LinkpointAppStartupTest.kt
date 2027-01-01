@@ -34,7 +34,10 @@ class LinkpointAppStartupTest {
         val markerGateIndex = source.indexOf("PRE_UI_CRASH_MARKER_NAME")
         val flushIndex = source.indexOf("flushPendingReportsBlocking()")
         val registerGraphicsIndex = source.indexOf("NativeGraphicsLoader.registerAppInitializer { initNativeGraphics() }")
-        val viewerHostIndex = source.indexOf("ViewerHost(this, prefs, bugReporter)")
+        val viewerHostIndex =
+            Regex(
+                """ViewerHost\(\s*(?:app\s*=\s*)?this\s*,\s*(?:prefs\s*=\s*)?prefs\s*,\s*(?:bugReporter\s*=\s*)?bugReporter\b""",
+            ).find(source)?.range?.first ?: -1
         assertTrue(
             "LinkpointApp must gate flushPendingReportsBlocking() on the pre-UI crash marker before heavy init (issue #577)",
             markerGateIndex in 0 until flushIndex &&

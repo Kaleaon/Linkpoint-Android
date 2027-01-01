@@ -29,6 +29,7 @@ import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.tiles.handleAwayTileClick
 import app.linkpoint.viewer.tiles.handleVoiceMuteTileClick
+import app.linkpoint.viewer.wearOutfitFolderAndHandleOutcome
 import app.linkpoint.viewer.world.SnapshotCapture
 import com.google.android.gms.wearable.CapabilityInfo
 import com.google.android.gms.wearable.MessageEvent
@@ -698,8 +699,13 @@ internal suspend fun executeRemoteWearOutfit(
         if (privacyPolicy.privacyShieldActive || privacyPolicy.hideInventory) {
             return false
         }
-        val _ = wearOutfit(folderId, replace)
-        return true
+        val result = host.wearOutfitFolderAndHandleOutcome(
+            folderId = folderId,
+            replace = replace,
+            context = context,
+            wearOutfit = wearOutfit,
+        )
+        return result.isSuccess
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (_: Throwable) {

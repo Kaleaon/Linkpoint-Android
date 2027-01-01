@@ -324,6 +324,7 @@ jobs:
         with:
           scope: core-and-mockgrid-spotless-${{ needs.detect-changes.outputs.spotless }}-core-${{ needs.detect-changes.outputs.core }}-mockgrid-${{ needs.detect-changes.outputs.mockgrid }}-oar-${{ inputs.verify_mockgrid_oar }}
           key-version: v5
+          compose-stability-scope: none
           task-signature: "spotlessCheck :build-logic:test :wear-contract:test :core:test :core:settingsTest :core:compileBenchmarkTestKotlin :core:compileLiveTestKotlin :mockgrid:test :mockgrid:runOar -Plinkpoint.jvmOnly=true -Plinkpoint.coreTestMaxParallelForks=2"
           extra-restore-keys: gradle-config-cache-v5-${{ runner.os }}-core-and-mockgrid-
           path: |
@@ -3639,6 +3640,7 @@ jobs:
         with:
           scope: wear-test-and-lint-${{ inputs.assemble_apks && 'debug-release' || 'debug' }}
           key-version: v5
+          compose-stability-scope: core
           task-signature: "${{ inputs.assemble_apks && ':wear:testDebugUnitTest :wear:checkDebugAarMetadata :wear:lintDebug :wear:checkReleaseAarMetadata :wear:lintRelease :wear:assembleRelease -x lintVitalRelease -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true --daemon' || ':wear:testDebugUnitTest :wear:checkDebugAarMetadata :wear:lintDebug -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true --no-daemon' }}"
           extra-restore-keys: gradle-config-cache-v5-${{ runner.os }}-wear-test-and-lint-
           path: |

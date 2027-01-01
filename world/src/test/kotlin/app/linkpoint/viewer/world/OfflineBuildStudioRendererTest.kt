@@ -3413,6 +3413,204 @@ class OfflineBuildStudioRendererTest {
     }
 
     @Test
+    fun decodeBuildStudioTextureLoadBatchEnforcesDualColorSpaceBytesAndSkipsOversizedEntry() {
+        fun texOfBytes(byteCount: Int): TextureData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(byteCount)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+
+        val dualOversizedId = UUID.randomUUID()
+        val smallFittingId = UUID.randomUUID()
+        val requiredColorSpaces = mapOf(
+            dualOversizedId to setOf(TextureColorSpace.SRGB, TextureColorSpace.LINEAR),
+            smallFittingId to setOf(TextureColorSpace.SRGB),
+        )
+        val textures = mapOf(
+            // Single copy (600 B) fits in 1000 B, but dual-colorspace copies (1200 B) exceed budget.
+            dualOversizedId to texOfBytes(600),
+            smallFittingId to texOfBytes(400),
+        )
+
+        val decoded = decodeBuildStudioTextureLoadBatch(
+            batchIds = listOf(dualOversizedId, smallFittingId),
+            batchRequiredColorSpaces = requiredColorSpaces,
+            remainingSlots = 4,
+            remainingBytes = 1000L,
+            decodeTexture = textures::get,
+        )
+
+        assertEquals(setOf(smallFittingId), decoded.decodedMap.keys)
+        assertTrue(decoded.missedIds.isEmpty())
+    }
+
+    @Test
+    fun decodeBuildStudioTextureLoadBatchEnforcesDualColorSpaceSlotsAndSkipsToSingleCopyEntry() {
+        fun texOfBytes(byteCount: Int): TextureData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(byteCount)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+
+        val dualNeedsTwoSlotsId = UUID.randomUUID()
+        val singleSlotId = UUID.randomUUID()
+        val requiredColorSpaces = mapOf(
+            dualNeedsTwoSlotsId to setOf(TextureColorSpace.SRGB, TextureColorSpace.LINEAR),
+            singleSlotId to setOf(TextureColorSpace.SRGB),
+        )
+        val decodeCalls = ArrayList<UUID>()
+
+        val decoded = decodeBuildStudioTextureLoadBatch(
+            batchIds = listOf(dualNeedsTwoSlotsId, singleSlotId),
+            batchRequiredColorSpaces = requiredColorSpaces,
+            remainingSlots = 1,
+            remainingBytes = 4096L,
+        ) { id ->
+            val _ = decodeCalls.add(id)
+            texOfBytes(256)
+        }
+
+        assertEquals(setOf(singleSlotId), decoded.decodedMap.keys)
+        assertEquals(listOf(singleSlotId), decodeCalls)
+        assertTrue(decoded.missedIds.isEmpty())
+    }
+
+    @Test
+    fun decodeBuildStudioTextureLoadBatchSkipsLeadingOversizedTextureAndUploadsSmallerQueuedTextures() {
+        fun texOfBytes(byteCount: Int): TextureData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(byteCount)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+
+        val cache = DressingRoomTextureCache<String>(supportsSrgbTextureUpload = true)
+        val controller = BuildStudioTextureBudgetController(cache)
+        val queue = BuildStudioTextureLoadQueue()
+        val maxBytes = controller.maxDecodedBytes(DeviceTier.CONSTRAINED)
+
+        val oversizedId = UUID.randomUUID()
+        val smallId1 = UUID.randomUUID()
+        val smallId2 = UUID.randomUUID()
+        val activeRequiredColorSpaces = mapOf(
+            oversizedId to setOf(TextureColorSpace.SRGB),
+            smallId1 to setOf(TextureColorSpace.SRGB),
+            smallId2 to setOf(TextureColorSpace.SRGB),
+        )
+        val textures = mapOf(
+            oversizedId to texOfBytes((maxBytes + 1024L).toInt()),
+            smallId1 to texOfBytes(1024),
+            smallId2 to texOfBytes(1024),
+        )
+
+        assertTrue(queue.enqueue(listOf(oversizedId, smallId1, smallId2)))
+        val batch1 = queue.startNextBatch()!!
+        val decoded1 = decodeBuildStudioTextureLoadBatch(
+            batchIds = batch1.ids,
+            batchRequiredColorSpaces = activeRequiredColorSpaces,
+            remainingSlots = controller.remainingTextureSlots(DeviceTier.CONSTRAINED),
+            remainingBytes = controller.remainingDecodedBytes(DeviceTier.CONSTRAINED),
+            decodeTexture = textures::get,
+        )
+        assertEquals(setOf(smallId1, smallId2), decoded1.decodedMap.keys)
+        assertTrue(decoded1.missedIds.isEmpty())
+
+        var createCalls = 0
+        val commit1 = finishBuildStudioTextureLoadBatch(
+            batch = batch1,
+            decodedMap = decoded1.decodedMap,
+            missedIds = decoded1.missedIds,
+            activeRequiredColorSpaces = activeRequiredColorSpaces,
+            initialMaxSlots = controller.maxTextureCount(DeviceTier.CONSTRAINED),
+            initialMaxBytes = maxBytes,
+            currentDeviceTier = DeviceTier.CONSTRAINED,
+            textureBudgetController = controller,
+            textureLoadQueue = queue,
+        ) { _, format ->
+            createCalls++
+            "tex-${format.name}-$createCalls"
+        }
+
+        assertEquals(2, commit1.uploadedCount)
+        assertNotNull(controller.colorTexture(smallId1))
+        assertNotNull(controller.colorTexture(smallId2))
+        assertFalse(oversizedId in queue.attemptedTextureIds)
+        assertTrue(commit1.shouldLaunchNextBatch)
+        assertEquals(setOf(oversizedId), queue.pendingTextureIds)
+
+        // Follow-up batch with only the oversized entry makes zero progress and stops cleanly.
+        val batch2 = queue.startNextBatch()!!
+        val decoded2 = decodeBuildStudioTextureLoadBatch(
+            batchIds = batch2.ids,
+            batchRequiredColorSpaces = activeRequiredColorSpaces,
+            remainingSlots = controller.remainingTextureSlots(DeviceTier.CONSTRAINED),
+            remainingBytes = controller.remainingDecodedBytes(DeviceTier.CONSTRAINED),
+            decodeTexture = textures::get,
+        )
+        assertTrue(decoded2.decodedMap.isEmpty())
+        assertTrue(decoded2.missedIds.isEmpty())
+
+        val commit2 = finishBuildStudioTextureLoadBatch(
+            batch = batch2,
+            decodedMap = decoded2.decodedMap,
+            missedIds = decoded2.missedIds,
+            activeRequiredColorSpaces = activeRequiredColorSpaces,
+            initialMaxSlots = controller.maxTextureCount(DeviceTier.CONSTRAINED),
+            initialMaxBytes = maxBytes,
+            currentDeviceTier = DeviceTier.CONSTRAINED,
+            textureBudgetController = controller,
+            textureLoadQueue = queue,
+        ) { _, _ -> "unused" }
+
+        assertEquals(0, commit2.uploadedCount)
+        assertFalse(commit2.shouldLaunchNextBatch)
+        assertFalse(queue.hasPending)
+        assertFalse(oversizedId in queue.attemptedTextureIds)
+    }
+
+    @Test
+    fun decodeBuildStudioTextureLoadBatchStopsCleanlyWhenNoQueuedTextureFitsBudget() {
+        fun texOfBytes(byteCount: Int): TextureData = TextureData(
+            width = 16,
+            height = 16,
+            hasAlpha = false,
+            levels = listOf(ByteArray(byteCount)),
+            isFullyTransparent = false,
+            isTopDown = true,
+        )
+
+        val oversized1 = UUID.randomUUID()
+        val oversized2 = UUID.randomUUID()
+        val requiredColorSpaces = mapOf(
+            oversized1 to setOf(TextureColorSpace.SRGB),
+            oversized2 to setOf(TextureColorSpace.SRGB, TextureColorSpace.LINEAR),
+        )
+        val textures = mapOf(
+            oversized1 to texOfBytes(2048),
+            oversized2 to texOfBytes(600),
+        )
+
+        val decoded = decodeBuildStudioTextureLoadBatch(
+            batchIds = listOf(oversized1, oversized2),
+            batchRequiredColorSpaces = requiredColorSpaces,
+            remainingSlots = 4,
+            remainingBytes = 1000L,
+            decodeTexture = textures::get,
+        )
+
+        assertTrue(decoded.decodedMap.isEmpty())
+        assertTrue(decoded.missedIds.isEmpty())
+    }
+
+    @Test
     fun resolveBuildStudioStageAnchorHandlesEmptyDefaultLinksetHighAltitudeAndNonFiniteScenes() {
         // 1. Empty scene falls back to camera target with snapped floor XY.
         val emptyScene = SceneStore()

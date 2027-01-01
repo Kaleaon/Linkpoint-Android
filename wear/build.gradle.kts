@@ -292,7 +292,7 @@ kotlin {
 
 composeCompiler {
     stabilityConfigurationFiles.add(
-        isolated.rootProject.projectDirectory.file("compose_stability.conf"),
+        isolated.rootProject.projectDirectory.file("config/compose-stability/core.conf"),
     )
     if (providers.gradleProperty("linkpoint.composeMetrics").orNull?.toBoolean() == true) {
         val composeCompilerOut = layout.buildDirectory.dir("compose_compiler")
