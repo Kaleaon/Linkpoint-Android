@@ -157,7 +157,9 @@ def evaluate_drift(
     release_drifted = bool(normalized_tag) and pinned_tag != normalized_tag
     head_drifted = pinned_commit != normalized_head
 
-    if not pinned_tag and normalized_tag:
+    if not normalized_tag:
+        status = "no_release_published"
+    elif not pinned_tag:
         status = "unpinned"
     elif release_drifted:
         status = "stale_release"
@@ -178,9 +180,16 @@ def evaluate_drift(
 
 
 def render_drift_markdown(report: dict) -> str:
-    icon = "PASS" if report["status"] == "in_sync" else "DRIFT"
+    status = report["status"]
+    if status == "in_sync":
+        icon = "PASS"
+    elif report["release_drifted"]:
+        icon = "DRIFT"
+    else:
+        icon = "INFO"
+
     lines = [
-        f"### Linkpoint-Android Design Contract Parity ({icon}: `{report['status']}`)",
+        f"### Linkpoint-Android Design Contract Parity ({icon}: `{status}`)",
         "",
         "| Metric | Pinned (Android) | Latest (`linkpoint-design`) |",
         "| --- | --- | --- |",
@@ -188,9 +197,23 @@ def render_drift_markdown(report: dict) -> str:
         f"| Source commit | `{report['pinned_commit'][:12]}` | `{report['latest_head'][:12]}` |",
         "",
     ]
-    if report["status"] != "in_sync":
+    if status == "no_release_published":
         lines.append(
-            "Action: wait for or trigger the `Sync Design Tokens` workflow to open/update the rolling sync PR."
+            "Info: No `linkpoint-design` release is published yet "
+            f"(latest `main` commit `{report['latest_head'][:12]}` is unreleased). "
+            "Publish a `v*.*.*` release from `Kaleaon/linkpoint-design` before syncing Android."
+        )
+    elif status == "behind_main_head":
+        lines.append(
+            f"Info: Android matches the latest published `linkpoint-design` release (`{report['pinned_tag']}`). "
+            f"Newer commits on `linkpoint-design` `main` (`{report['latest_head'][:12]}`) are unreleased "
+            "and reported for informational awareness only."
+        )
+    elif report["release_drifted"]:
+        lines.append(
+            f"Action: Android is behind published `linkpoint-design` release `{report['latest_tag']}` "
+            f"(pinned: `{report['pinned_tag']}`). Wait for or trigger the `Sync Design Tokens` workflow "
+            "to open/update the rolling sync PR."
         )
     return "\n".join(lines) + "\n"
 
@@ -276,7 +299,7 @@ def main(argv: list[str] | None = None) -> int:
                 "head_drifted": str(report["head_drifted"]).lower(),
             }
         )
-        if args.fail_on_drift and report["status"] != "in_sync":
+        if args.fail_on_drift and report["release_drifted"]:
             return 1
         return 0
 

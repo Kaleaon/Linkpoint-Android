@@ -552,7 +552,7 @@ internal fun rememberBuildStudioSheetState(
     val readOnlyObjectMsg = viewerStringResource("world_build_studio_features_read_only", "You do not have modify permission for this object.")
     val showDeleteConfirmState = remember(selectedObjectId) { mutableStateOf(false) }
     val showRezStudioPlanWizardState = rememberSaveable { mutableStateOf(false) }
-    val showFloorplanEditorState = remember { mutableStateOf(false) }
+    val showFloorplanEditorState = rememberSaveable { mutableStateOf(false) }
     val pendingRezStudioPlanProjectState = remember { mutableStateOf<app.linkpoint.core.sim.PrimforgeProject?>(null) }
     val showOxpImportWizardState = rememberSaveable { mutableStateOf(false) }
     val showBackupObjectDialogState = rememberSaveable(selectedObjectId) { mutableStateOf(false) }
