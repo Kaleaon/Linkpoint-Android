@@ -54,7 +54,6 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/BuildStudioLayoutComposeRobolectricT
 app/src/test/kotlin/app/linkpoint/viewer/ui/BuildStudioLegacyMaterialComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/BuildStudioLinksetOutlinerComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/BuildStudioMediaComposeRobolectricTest.kt
-app/src/test/kotlin/app/linkpoint/viewer/ui/BuildStudioPathfindingComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/BuildStudioScriptActionsComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/BuildStudioShapeTabComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/BuildStudioSizeAspectRatioLockComposeRobolectricTest.kt
@@ -330,7 +329,6 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/RuleAndRailShellHeaderRobolectricTes
 app/src/test/kotlin/app/linkpoint/viewer/ui/SafeAreaInsetsComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/SavedOutfitContentsListRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/ScriptDebugConsoleSheetRobolectricTest.kt
-app/src/test/kotlin/app/linkpoint/viewer/ui/ScriptDialogInteractionUiTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/ScriptDialogMacrosPinsHistoryRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/ScriptEditorAssistantComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/SecondaryPanelsInlineStateBlockComposeRobolectricTest.kt
@@ -445,6 +443,7 @@ app/src/test/kotlin/app/linkpoint/viewer/ui/components/Win95ControlBevelComposeR
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/WinampEqVisualizerComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/components/XmbSilkWaveBackdropComposeRobolectricTest.kt
 app/src/test/kotlin/app/linkpoint/viewer/ui/qr/QrPairingTest.kt
+feature-build-studio/src/test/kotlin/app/linkpoint/viewer/ui/BuildStudioPathfindingComposeRobolectricTest.kt
 feature-build-studio/src/test/kotlin/app/linkpoint/viewer/ui/FloorplanEditorComposeRobolectricTest.kt
 feature-build-studio/src/test/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverlayDeferredReadsRobolectricTest.kt
 feature-build-studio/src/test/kotlin/app/linkpoint/viewer/ui/ViewportGizmoOverlaySemanticsComposeRobolectricTest.kt
@@ -454,6 +453,7 @@ feature-social/src/test/kotlin/app/linkpoint/viewer/ui/VoiceAudioRouteAndHeadTra
 feature-world-tools/src/test/kotlin/app/linkpoint/viewer/ui/PressSharedPaddingAndStackMigrationComposeRobolectricTest.kt
 feature-world-tools/src/test/kotlin/app/linkpoint/viewer/ui/ProjectedOverlaysDeferredReadsRobolectricTest.kt
 feature-world-tools/src/test/kotlin/app/linkpoint/viewer/ui/WorldActionDeleteDrawerAccessibilityComposeRobolectricTest.kt
+viewer-host-ui/src/test/kotlin/app/linkpoint/viewer/ui/ScriptDialogInteractionUiTest.kt
 viewer-ui-components/src/test/kotlin/app/linkpoint/viewer/ui/AccessibleTagChipControlsComposeRobolectricTest.kt
 viewer-ui-components/src/test/kotlin/app/linkpoint/viewer/ui/ThemedAccordionSectionContractTest.kt
 viewer-ui-components/src/test/kotlin/app/linkpoint/viewer/ui/components/AdaptiveTwoColumnGridComposeTest.kt

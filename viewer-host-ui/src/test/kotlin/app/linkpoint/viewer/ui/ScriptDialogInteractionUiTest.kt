@@ -15,7 +15,7 @@ import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.ScriptDialog
 import app.linkpoint.core.model.ScriptPermissionPrompt
 import app.linkpoint.core.model.ScriptTeleportRequestEvent
-import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.BaseTestViewerHostApp
 import app.linkpoint.viewer.input.WorldInputController
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -280,7 +280,7 @@ class ScriptDialogInteractionUiTest {
 
     @Test
     fun viewerHostRoutesScriptTeleportRequestToPendingMapDestinationAndMapTab() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
         host.consumePendingMapDestination()
 
@@ -304,7 +304,7 @@ class ScriptDialogInteractionUiTest {
 
     @Test
     fun dialogOfferAndPermissionCallbacksGuardDisconnectedSessionWithoutThrowing() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val session = app.host.session
         assertFalse(session.isConnected())
 

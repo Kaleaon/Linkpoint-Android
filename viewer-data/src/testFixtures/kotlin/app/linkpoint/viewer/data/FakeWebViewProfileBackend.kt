@@ -6,7 +6,11 @@ import java.util.Collections
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 
-internal class FakeWebViewProfileBackend(
+/**
+ * Shared Robolectric fake [WebViewProfileBackend] for testing grid-scoped WebView profile
+ * isolation across `:viewer-data`, `:viewer-host`, feature modules, and `:app`.
+ */
+class FakeWebViewProfileBackend(
     var multiProfileSupported: Boolean = true,
 ) : WebViewProfileBackend {
     val profiles: MutableSet<String> = Collections.newSetFromMap(ConcurrentHashMap())

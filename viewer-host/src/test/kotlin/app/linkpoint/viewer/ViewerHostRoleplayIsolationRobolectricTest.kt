@@ -82,7 +82,7 @@ class ViewerHostRoleplayIsolationRobolectricTest {
 
     @Test
     fun disconnectResetsAllSixRoleplayFlowsAndClearsSessionOocOptions() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
 
         establishRoleplayScope(host, UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-222222222222"))
@@ -125,7 +125,7 @@ class ViewerHostRoleplayIsolationRobolectricTest {
 
     @Test
     fun gridSwitchClearsRoleplayFlowsAndReconnectWithoutActivePersonaResetsDefaults() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
         val avatarId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-111111111111")
 
@@ -191,7 +191,7 @@ class ViewerHostRoleplayIsolationRobolectricTest {
 
     @Test
     fun removeSavedAccountClearsRoleplayStateAndDeletesLogoffTimestampOnlyForRemovedAccount() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
         val sp = app.getSharedPreferences(Prefs.PREFS_NAME, Context.MODE_PRIVATE)
 
@@ -254,7 +254,7 @@ class ViewerHostRoleplayIsolationRobolectricTest {
 
     @Test
     fun initialDisconnectedStartupDoesNotWipePreConnectRoleplayPersonas() {
-        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val app = ApplicationProvider.getApplicationContext<BaseTestViewerHostApp>()
         val host = app.host
         val avatarId = UUID.fromString("aaaaaaaa-bbbb-cccc-dddd-444444444444")
         val persona = RoleplayPersona(
