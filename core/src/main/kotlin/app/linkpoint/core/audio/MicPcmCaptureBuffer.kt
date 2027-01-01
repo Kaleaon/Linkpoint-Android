@@ -8,9 +8,11 @@ import kotlin.math.sqrt
 /**
  * Pure-JVM 44.1 kHz mono 16-bit PCM capture buffer for on-device microphone recording.
  *
- * Strictly enforces Second Life's 30-second sound upload limit ([MAX_SAMPLES] = 1,323,000 samples)
- * and serializes recorded audio into a standard RIFF WAVE (`.wav`) payload that feeds directly
- * into [WavPcmParser] and `AndroidVorbisAudioTranscoder`.
+ * Defaults to Second Life's 30-second single-clip limit ([DEFAULT_MAX_SAMPLES] = 1,323,000 samples)
+ * and supports configurable extended studio capture up to [EXTENDED_MAX_DURATION_SEC] (300 seconds,
+ * 10 Second Life chunks, ~26.5 MB of 16-bit mono PCM). Serializes recorded audio into a standard
+ * RIFF WAVE (`.wav`) payload that feeds directly into [WavPcmParser] and
+ * `AndroidVorbisAudioTranscoder`.
  */
 class MicPcmCaptureBuffer(
     val sampleRateHz: Int = WavPcmParser.SL_SAMPLE_RATE_HZ,
@@ -19,6 +21,9 @@ class MicPcmCaptureBuffer(
     init {
         require(sampleRateHz > 0) { "sampleRateHz must be positive ($sampleRateHz)" }
         require(maxDurationSec > 0f && maxDurationSec.isFinite()) { "maxDurationSec must be positive ($maxDurationSec)" }
+        require(maxDurationSec <= EXTENDED_MAX_DURATION_SEC) {
+            "maxDurationSec ($maxDurationSec) exceeds hard studio ceiling ($EXTENDED_MAX_DURATION_SEC s)"
+        }
     }
 
     /** Hard upper bound on mono PCM samples stored in this buffer. */
@@ -30,13 +35,16 @@ class MicPcmCaptureBuffer(
     /** Number of mono 16-bit PCM samples currently buffered. */
     val sampleCount: Int get() = count
 
+    /** Current backing array capacity in samples (for memory diagnostics and tests). */
+    val backingCapacitySamples: Int get() = samples.size
+
     /** Recorded duration in seconds. */
     val durationSec: Float get() = count.toFloat() / sampleRateHz.toFloat()
 
     /** Remaining recordable time in seconds (clamped to `>= 0f`). */
     val remainingSec: Float get() = ((maxSamples - count).coerceAtLeast(0)).toFloat() / sampleRateHz.toFloat()
 
-    /** True once the buffer has reached the configured duration cap (30s for Second Life). */
+    /** True once the buffer has reached the configured duration cap. */
     val isFull: Boolean get() = count >= maxSamples
 
     /**
@@ -58,6 +66,17 @@ class MicPcmCaptureBuffer(
         count = 0
     }
 
+    /**
+     * Clear buffered samples and release backing storage to honor OS memory trim signals.
+     * The buffer remains reusable for subsequent captures (re-allocating lazily on [append]).
+     */
+    fun releaseBackingStorage() {
+        count = 0
+        if (samples.isNotEmpty()) {
+            samples = ShortArray(0)
+        }
+    }
+
     /** Copy out the exact recorded mono 16-bit PCM samples. */
     fun toPcm16Array(): ShortArray = samples.copyOf(count)
 
@@ -69,7 +88,8 @@ class MicPcmCaptureBuffer(
 
     private fun ensureCapacity(needed: Int) {
         if (needed <= samples.size) return
-        val grown = min(maxSamples, maxOf(needed, samples.size * 2))
+        val baseSize = if (samples.isEmpty()) min(maxSamples, sampleRateHz * 4) else samples.size * 2
+        val grown = min(maxSamples, maxOf(needed, baseSize))
         samples = samples.copyOf(grown)
     }
 
@@ -77,6 +97,8 @@ class MicPcmCaptureBuffer(
         const val DEFAULT_SAMPLE_RATE_HZ: Int = WavPcmParser.SL_SAMPLE_RATE_HZ
         const val DEFAULT_MAX_DURATION_SEC: Float = WavPcmParser.SL_MAX_SOUND_DURATION_SEC
         const val DEFAULT_MAX_SAMPLES: Int = DEFAULT_SAMPLE_RATE_HZ * 30
+        const val EXTENDED_MAX_DURATION_SEC: Float = 300.0f
+        const val EXTENDED_MAX_SAMPLES: Int = DEFAULT_SAMPLE_RATE_HZ * 300
 
         /**
          * Compute normalized RMS audio level in `[0f, 1f]` for a live microphone level meter.

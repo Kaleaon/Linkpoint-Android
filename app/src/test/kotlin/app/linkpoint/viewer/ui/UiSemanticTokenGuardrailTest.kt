@@ -3310,13 +3310,10 @@ class UiSemanticTokenGuardrailTest {
 
     /**
      * Ratcheted allowlist for pre-existing non-disabled layout/state fades that use
-     * conditional `Modifier.alpha(if (...) ...)` (HUD edit-mode layout dimming, mini-feed
-     * expanded dimming, QuickPrefs hidden-section dimming, and skipped wishlist card
-     * dimming). Do not add disabled controls or increase counts here.
+     * conditional `Modifier.alpha(if (...) ...)` (HUD edit-mode layout dimming).
+     * Do not add disabled controls or increase counts here.
      */
     private val nonDisabledConditionalModifierAlphaAllowlist = mapOf(
-        "QuickPrefsEditMode.kt" to 1,
-        "ShoppingWishlistComparisonCards.kt" to 1,
         "WorldCamFlyActionCluster.kt" to 1,
     )
 

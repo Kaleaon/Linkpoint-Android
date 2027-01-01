@@ -5661,6 +5661,62 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             self.assertEqual(len(wash_violations), 1, msg=f"Unexpected wash violations: {wash_violations}")
             self.assertIn("FeatureCard.kt:3:", wash_violations[0])
 
+    def test_unguarded_brutalist_ui_wash_flags_non_hud_modifier_alpha_and_allows_exemptions(self) -> None:
+        from ui_semantic_token_invariants import find_unguarded_brutalist_ui_wash_violations
+
+        offending = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun UncheckedAlphaCards(isHidden: Boolean, isSkipped: Boolean, isListening: Boolean) {\n"
+            "    ThemedSurface(\n"
+            "        modifier = Modifier.fillMaxWidth().alpha(if (isHidden) 0.55f else 1f)\n"
+            "    ) {}\n"
+            "    ThemedCard(\n"
+            "        modifier = Modifier.alpha(if (isSkipped) 0.78f else 1f)\n"
+            "    ) {}\n"
+            "    if (isListening) {\n"
+            "        Box(modifier = Modifier.size(38.dp).alpha(0.4f).background(cs.primaryContainer))\n"
+            "    }\n"
+            "}\n"
+        )
+        violations = find_unguarded_brutalist_ui_wash_violations(
+            offending, "app/src/main/kotlin/app/linkpoint/viewer/ui/NonHudAlphaWash.kt"
+        )
+        self.assertEqual(len(violations), 3, msg=f"Expected 3 violations, got: {violations}")
+        self.assertIn("NonHudAlphaWash.kt:4:", violations[0])
+        self.assertIn("NonHudAlphaWash.kt:7:", violations[1])
+        self.assertIn("NonHudAlphaWash.kt:10:", violations[2])
+
+        exempt = (
+            "package app.linkpoint.viewer.ui\n"
+            "fun ExemptAlphaUsages(\n"
+            "    look: ResolvedLook,\n"
+            "    enabled: Boolean,\n"
+            "    visible: Boolean,\n"
+            "    isListening: Boolean,\n"
+            "    chrome: FloaterCaptionChrome,\n"
+            "    stateTokens: ThemedControlStateTokens,\n"
+            ") {\n"
+            "    Box(modifier = Modifier.size(1.dp).alpha(0f))\n"
+            "    Box(modifier = Modifier.alpha(1f))\n"
+            "    Box(modifier = Modifier.alpha(if (visible) 1f else 0f))\n"
+            "    Box(modifier = Modifier.alpha(stateTokens.disabledAlpha))\n"
+            "    val buttonAlpha = if (enabled) chrome.actionButtonAlpha else stateTokens.disabledAlpha\n"
+            "    Box(modifier = Modifier.alpha(buttonAlpha))\n"
+            "    val fadeAlpha by animateFloatAsState(targetValue = if (visible) 1f else 0f)\n"
+            "    val effectiveAlpha = if (motionCollapsed) 1f else fadeAlpha\n"
+            "    Box(modifier = Modifier.alpha(effectiveAlpha))\n"
+            "    if (isListening && look.chromeProfile != ChromeProfile.BRUTALIST && !look.highContrast) {\n"
+            "        Box(modifier = Modifier.size(38.dp).alpha(0.4f).background(cs.primaryContainer))\n"
+            "    }\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_unguarded_brutalist_ui_wash_violations(
+                exempt, "app/src/main/kotlin/app/linkpoint/viewer/ui/NonHudAlphaSafe.kt"
+            ),
+            [],
+        )
+
     def test_unguarded_brutalist_ui_wash_checks_extracted_non_app_ui_roots(self) -> None:
         from ui_semantic_token_invariants import (
             check_ui_semantic_token_invariants,

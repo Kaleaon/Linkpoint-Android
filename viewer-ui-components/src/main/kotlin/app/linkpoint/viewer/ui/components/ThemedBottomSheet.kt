@@ -62,7 +62,6 @@ import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.DialogProperties
-import app.linkpoint.viewer.theme.DialogFooterDividerKind
 import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -71,7 +70,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LocalTonalContainerTier
-import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.RegisterBackdropBlurOverlay
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -613,23 +611,23 @@ private fun ThemedBottomSheetImpl(
                                                 .onSizeChanged { measuredFooterHeightPx = it.height },
                                         ) {
                                             val sheetPack = LocalLinkpointLayout.current
-                                            if (
-                                                currentResolvedLook.dialogFooterChrome.dividerKind ==
-                                                DialogFooterDividerKind.ART_DECO_RULE ||
-                                                sheetPack.navChrome == NavChrome.LEFT_RAIL
-                                            ) {
-                                                ArtDecoRuleHeaderDivider(
+                                            val footerDivider = resolveUntitledBottomSheetFooterDivider(
+                                                dividerKind = currentResolvedLook.dialogFooterChrome.dividerKind,
+                                                chromeProfile = currentResolvedLook.chromeProfile,
+                                                navChrome = sheetPack.navChrome,
+                                            )
+                                            when (footerDivider) {
+                                                ToolChromeFooterDivider.None -> Unit
+
+                                                ToolChromeFooterDivider.ArtDecoRule -> ArtDecoRuleHeaderDivider(
                                                     modifier = Modifier.testTag("bottom_sheet_footer_divider"),
                                                     metallic = LocalLinkpoint.current.metallic,
                                                     fallbackAccent = currentAccentColor,
                                                     showSteppedTicks = true,
                                                     surfaceBackground = currentTokens.opaqueSurfaceRef,
                                                 )
-                                            } else {
-                                                ThemedHorizontalDivider(
-                                                    modifier = Modifier.testTag("bottom_sheet_footer_divider"),
-                                                    style = resolveToolChromeFooterDividerStyle(sheetPack.navChrome),
-                                                )
+
+                                                is ToolChromeFooterDivider.Horizontal -> ThemedHorizontalDivider(modifier = Modifier.testTag("bottom_sheet_footer_divider"), style = footerDivider.style)
                                             }
                                             Box(
                                                 modifier = Modifier.fillMaxWidth(),
