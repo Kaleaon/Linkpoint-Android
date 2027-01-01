@@ -253,47 +253,6 @@ data class BodyShapeEditorState(
 
     fun hasDirtyLayerInSlot(slot: WearableType): Boolean = dirtySlots.any { it.first == slot }
 
-    private data class EvictedWearableCaches(
-        val wearableLoadStates: Map<Pair<WearableType, UUID?>, WearableLoadState>,
-        val savedWearables: Map<Pair<WearableType, UUID?>, LLWearable>,
-        val draftWearables: Map<Pair<WearableType, UUID?>, LLWearable>,
-        val wearableInvalidationRevision: Long,
-    )
-
-    private fun evictStaleCleanWearables(
-        incoming: ByteArray,
-        activeDirtySlots: Set<WearableType>,
-    ): EvictedWearableCaches {
-        if (savedWearables.isEmpty() && draftWearables.isEmpty() && wearableLoadStates.isEmpty()) {
-            return EvictedWearableCaches(
-                wearableLoadStates = wearableLoadStates,
-                savedWearables = savedWearables,
-                draftWearables = draftWearables,
-                wearableInvalidationRevision = wearableInvalidationRevision,
-            )
-        }
-        val currentBaseline = baselineParams?.let(::padVisualParams)
-        fun isStaleCleanSlot(slot: WearableType): Boolean {
-            if (slot in activeDirtySlots) return false
-            return currentBaseline == null || !slotBytesEqual(currentBaseline, incoming, slot)
-        }
-
-        val nextSavedWearables = savedWearables.filterKeys { !isStaleCleanSlot(it.first) }
-        val nextDraftWearables = draftWearables.filterKeys { !isStaleCleanSlot(it.first) }
-        val nextWearableLoadStates = wearableLoadStates.filter { (key, loadState) ->
-            loadState is WearableLoadState.Loading || !isStaleCleanSlot(key.first)
-        }
-        val evictedAny = nextSavedWearables.size != savedWearables.size ||
-            nextDraftWearables.size != draftWearables.size ||
-            nextWearableLoadStates.size != wearableLoadStates.size
-        return EvictedWearableCaches(
-            wearableLoadStates = nextWearableLoadStates,
-            savedWearables = nextSavedWearables,
-            draftWearables = nextDraftWearables,
-            wearableInvalidationRevision = if (evictedAny) wearableInvalidationRevision + 1L else wearableInvalidationRevision,
-        )
-    }
-
     fun onAppearanceUpdate(appearance: AvatarAppearanceState?): BodyShapeEditorState {
         if (appearance == null || appearance.visualParams.isEmpty()) {
             return this
@@ -319,6 +278,7 @@ data class BodyShapeEditorState(
                 redoStack = emptyList(),
                 dragStartSnapshot = null,
                 comparingBaseline = false,
+                morphBlend = BodyShapeMorphBlendState(),
                 wearableInvalidationRevision = evicted.wearableInvalidationRevision,
                 slotRevisions = nextSlotRevisions,
             )
@@ -327,8 +287,14 @@ data class BodyShapeEditorState(
             return this
         }
         val incoming = padVisualParams(appearance.visualParams)
+        val currentBaseline = baselineParams?.let(::padVisualParams)
+        val currentParams = padVisualParams(params)
         if (!hasAnyDirty) {
             val evicted = evictStaleCleanWearables(incoming = incoming, activeDirtySlots = emptySet())
+            val clearShapeHistory = evicted.evictedShape ||
+                currentBaseline == null ||
+                !slotBytesEqual(currentBaseline, incoming, WearableType.SHAPE) ||
+                !slotBytesEqual(currentParams, incoming, WearableType.SHAPE)
             val nextSlotRevisions = bumpRevisionsForReplacedParams(previousParams = params, nextParams = incoming)
             return copy(
                 baselineParams = incoming,
@@ -337,7 +303,11 @@ data class BodyShapeEditorState(
                 wearableLoadStates = evicted.wearableLoadStates,
                 savedWearables = evicted.savedWearables,
                 draftWearables = evicted.draftWearables,
+                undoStack = if (clearShapeHistory) emptyList() else undoStack,
+                redoStack = if (clearShapeHistory) emptyList() else redoStack,
+                dragStartSnapshot = if (clearShapeHistory) null else dragStartSnapshot,
                 comparingBaseline = false,
+                morphBlend = if (clearShapeHistory) BodyShapeMorphBlendState() else morphBlend,
                 wearableInvalidationRevision = evicted.wearableInvalidationRevision,
                 slotRevisions = nextSlotRevisions,
             )
@@ -347,8 +317,12 @@ data class BodyShapeEditorState(
             if (dirty && isEmpty()) add(WearableType.SHAPE)
         }
         val evicted = evictStaleCleanWearables(incoming = incoming, activeDirtySlots = activeDirtySlots)
-        val currentBaseline = baselineParams?.let(::padVisualParams)
-        val currentParams = padVisualParams(params)
+        val clearShapeHistory = WearableType.SHAPE !in activeDirtySlots && (
+            evicted.evictedShape ||
+                currentBaseline == null ||
+                !slotBytesEqual(currentBaseline, incoming, WearableType.SHAPE) ||
+                !slotBytesEqual(currentParams, incoming, WearableType.SHAPE)
+            )
         var nextBaseline = incoming.copyOf()
         var nextParams = incoming.copyOf()
         for (dirtySlot in activeDirtySlots) {
@@ -369,6 +343,11 @@ data class BodyShapeEditorState(
             wearableLoadStates = evicted.wearableLoadStates,
             savedWearables = evicted.savedWearables,
             draftWearables = evicted.draftWearables,
+            undoStack = if (clearShapeHistory) emptyList() else undoStack,
+            redoStack = if (clearShapeHistory) emptyList() else redoStack,
+            dragStartSnapshot = if (clearShapeHistory) null else dragStartSnapshot,
+            comparingBaseline = if (clearShapeHistory) false else comparingBaseline,
+            morphBlend = if (clearShapeHistory) BodyShapeMorphBlendState() else morphBlend,
             wearableInvalidationRevision = evicted.wearableInvalidationRevision,
             slotRevisions = nextSlotRevisions,
         )
@@ -1759,6 +1738,7 @@ data class BodyShapeEditorState(
             redoStack = if (clearHistory) emptyList() else redoStack,
             dragStartSnapshot = if (clearHistory) null else dragStartSnapshot,
             comparingBaseline = if (clearCompare) false else comparingBaseline,
+            morphBlend = if (clearHistory) BodyShapeMorphBlendState() else morphBlend,
             wearableLoadStates = nextLoadStates,
             savedWearables = nextSaved,
             draftWearables = nextDrafts,
@@ -1808,6 +1788,7 @@ data class BodyShapeEditorState(
             redoStack = if (clearHistory) emptyList() else redoStack,
             dragStartSnapshot = if (clearHistory) null else dragStartSnapshot,
             comparingBaseline = if (clearCompare) false else comparingBaseline,
+            morphBlend = if (clearHistory) BodyShapeMorphBlendState() else morphBlend,
             slotRevisions = slotRevisions.bumpRevision(slot, itemId),
         )
     }
