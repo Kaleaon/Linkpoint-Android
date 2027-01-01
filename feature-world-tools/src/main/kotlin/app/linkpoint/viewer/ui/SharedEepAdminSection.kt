@@ -544,29 +544,10 @@ fun SharedEepAdminSection(
     }
 
     if (showResetConfirm) {
-        ConfirmDestructiveDialog(
-            title = stringResource(
-                if (scope == EepAdminScope.PARCEL) {
-                    FeatureWorldToolsR.string.eep_admin_confirm_reset_parcel_title
-                } else {
-                    FeatureWorldToolsR.string.eep_admin_confirm_reset_region_title
-                },
-            ),
-            message = stringResource(
-                if (scope == EepAdminScope.PARCEL) {
-                    FeatureWorldToolsR.string.eep_admin_confirm_reset_parcel_body
-                } else {
-                    FeatureWorldToolsR.string.eep_admin_confirm_reset_region_body
-                },
-            ),
-            confirmLabel = stringResource(
-                if (scope == EepAdminScope.PARCEL) {
-                    FeatureWorldToolsR.string.eep_admin_action_use_region_env
-                } else {
-                    FeatureWorldToolsR.string.eep_admin_action_use_default
-                },
-            ),
-            confirmTestTag = "${testPrefix}_reset_confirm_btn",
+        SharedEepResetConfirmDialog(
+            scope = scope,
+            testPrefix = testPrefix,
+            onDismiss = { showResetConfirm = false },
             onConfirm = {
                 showResetConfirm = false
                 working = true
@@ -601,7 +582,41 @@ fun SharedEepAdminSection(
                     }
                 }
             },
-            onDismiss = { showResetConfirm = false },
         )
     }
+}
+
+@Composable
+private fun SharedEepResetConfirmDialog(
+    scope: EepAdminScope,
+    testPrefix: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    ConfirmDestructiveDialog(
+        title = stringResource(
+            if (scope == EepAdminScope.PARCEL) {
+                FeatureWorldToolsR.string.eep_admin_confirm_reset_parcel_title
+            } else {
+                FeatureWorldToolsR.string.eep_admin_confirm_reset_region_title
+            },
+        ),
+        message = stringResource(
+            if (scope == EepAdminScope.PARCEL) {
+                FeatureWorldToolsR.string.eep_admin_confirm_reset_parcel_body
+            } else {
+                FeatureWorldToolsR.string.eep_admin_confirm_reset_region_body
+            },
+        ),
+        confirmLabel = stringResource(
+            if (scope == EepAdminScope.PARCEL) {
+                FeatureWorldToolsR.string.eep_admin_action_use_region_env
+            } else {
+                FeatureWorldToolsR.string.eep_admin_action_use_default
+            },
+        ),
+        confirmTestTag = "${testPrefix}_reset_confirm_btn",
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+    )
 }

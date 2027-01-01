@@ -701,47 +701,7 @@ fun OutfitsWornSubView(
                 }
 
                 item(key = "avatar_health_shortcut", span = { GridItemSpan(maxLineSpan) }) {
-                    ThemedCard(modifier = Modifier.fillMaxWidth()) {
-                        val frostedCs = MaterialTheme.colorScheme
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Status.HealthSafety,
-                                contentDescription = null,
-                                tint = frostedCs.primary,
-                            )
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = stringResource(ViewerResourceBridge.stringResByName("world_avatar_health_title", "Avatar Health")),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = frostedCs.onSurface,
-                                )
-                                Text(
-                                    text = stringResource(FeatureInventoryR.string.outfits_avatar_health_card_subtitle),
-                                    style = MaterialTheme.typography.bodySmall,
-                                    color = frostedCs.onSurfaceVariant,
-                                )
-                            }
-                            ThemedButton(
-                                onClick = {
-                                    host.requestAppNavigation(
-                                        tab = "WORLD",
-                                        clearMoreScreen = true,
-                                        worldTool = "AVATAR_HEALTH",
-                                    )
-                                },
-                                variant = ThemedButtonVariant.OUTLINED,
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("outfits_open_avatar_health_button"),
-                            ) {
-                                Text(stringResource(FeatureInventoryR.string.outfits_avatar_health_open_button))
-                            }
-                        }
-                    }
+                    OutfitsAvatarHealthShortcutCard(host = host)
                 }
             }
         }
@@ -876,6 +836,51 @@ fun OutfitsWornSubView(
         onSetPendingAttachConflict = { pendingAttachConflict = it },
         onStatus = onStatus,
     )
+}
+
+@Composable
+private fun OutfitsAvatarHealthShortcutCard(host: ViewerHost) {
+    ThemedCard(modifier = Modifier.fillMaxWidth()) {
+        val frostedCs = MaterialTheme.colorScheme
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Status.HealthSafety,
+                contentDescription = null,
+                tint = frostedCs.primary,
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(ViewerResourceBridge.stringResByName("world_avatar_health_title", "Avatar Health")),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = frostedCs.onSurface,
+                )
+                Text(
+                    text = stringResource(FeatureInventoryR.string.outfits_avatar_health_card_subtitle),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = frostedCs.onSurfaceVariant,
+                )
+            }
+            ThemedButton(
+                onClick = {
+                    host.requestAppNavigation(
+                        tab = "WORLD",
+                        clearMoreScreen = true,
+                        worldTool = "AVATAR_HEALTH",
+                    )
+                },
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("outfits_open_avatar_health_button"),
+            ) {
+                Text(stringResource(FeatureInventoryR.string.outfits_avatar_health_open_button))
+            }
+        }
+    }
 }
 
 @Composable

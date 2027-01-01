@@ -962,58 +962,18 @@ fun EepEditorDialog(
         )
     }
 
-    val confirmScope = pendingGridApply
-    if (confirmScope != null) {
-        val targetName = when (confirmScope) {
-            GridApplyScope.PARCEL -> parcel?.name?.takeIf { it.isNotBlank() }
-                ?: stringResource(ViewerResourceBridge.stringResByName("world_current_parcel_fallback", "Current Parcel"))
-
-            GridApplyScope.REGION -> region?.name?.takeIf { it.isNotBlank() }
-                ?: stringResource(FeatureWorldToolsR.string.world_current_region_fallback)
-        }
-        ThemedDialog(
-            title = stringResource(
-                if (confirmScope == GridApplyScope.PARCEL) {
-                    FeatureWorldToolsR.string.world_eep_editor_confirm_parcel_title
-                } else {
-                    FeatureWorldToolsR.string.world_eep_editor_confirm_region_title
-                },
-            ),
-            onDismissRequest = { pendingGridApply = null },
-            dismissButton = {
-                ThemedButton(
-                    onClick = { pendingGridApply = null },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("eep_confirm_cancel"),
-                ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("world_eep_editor_confirm_cancel", "Cancel")))
-                }
+    pendingGridApply?.let { confirmScope ->
+        EepGridApplyConfirmDialog(
+            confirmScope = confirmScope,
+            parcelName = parcel?.name,
+            regionName = region?.name,
+            working = working,
+            onDismiss = { pendingGridApply = null },
+            onConfirm = {
+                pendingGridApply = null
+                executeGridApply(confirmScope)
             },
-            confirmButton = {
-                ThemedButton(
-                    onClick = {
-                        pendingGridApply = null
-                        executeGridApply(confirmScope)
-                    },
-                    enabled = !working,
-                    variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("eep_confirm_apply"),
-                ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("world_eep_editor_confirm_apply", "Apply")))
-                }
-            },
-        ) {
-            Text(
-                stringResource(
-                    if (confirmScope == GridApplyScope.PARCEL) {
-                        FeatureWorldToolsR.string.world_eep_editor_confirm_parcel_body
-                    } else {
-                        FeatureWorldToolsR.string.world_eep_editor_confirm_region_body
-                    },
-                    targetName,
-                ),
-            )
-        }
+        )
     }
 
     if (showDiscardConfirm) {
@@ -1032,6 +992,64 @@ fun EepEditorDialog(
             onDismiss = { showDiscardConfirm = false },
             confirmTestTag = "eep_discard_confirm",
             dismissTestTag = "eep_discard_cancel",
+        )
+    }
+}
+
+@Composable
+private fun EepGridApplyConfirmDialog(
+    confirmScope: GridApplyScope,
+    parcelName: String?,
+    regionName: String?,
+    working: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    val targetName = when (confirmScope) {
+        GridApplyScope.PARCEL -> parcelName?.takeIf { it.isNotBlank() }
+            ?: stringResource(ViewerResourceBridge.stringResByName("world_current_parcel_fallback", "Current Parcel"))
+
+        GridApplyScope.REGION -> regionName?.takeIf { it.isNotBlank() }
+            ?: stringResource(FeatureWorldToolsR.string.world_current_region_fallback)
+    }
+    ThemedDialog(
+        title = stringResource(
+            if (confirmScope == GridApplyScope.PARCEL) {
+                FeatureWorldToolsR.string.world_eep_editor_confirm_parcel_title
+            } else {
+                FeatureWorldToolsR.string.world_eep_editor_confirm_region_title
+            },
+        ),
+        onDismissRequest = onDismiss,
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("eep_confirm_cancel"),
+            ) {
+                Text(stringResource(ViewerResourceBridge.stringResByName("world_eep_editor_confirm_cancel", "Cancel")))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = onConfirm,
+                enabled = !working,
+                variant = ThemedButtonVariant.PRIMARY,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("eep_confirm_apply"),
+            ) {
+                Text(stringResource(ViewerResourceBridge.stringResByName("world_eep_editor_confirm_apply", "Apply")))
+            }
+        },
+    ) {
+        Text(
+            stringResource(
+                if (confirmScope == GridApplyScope.PARCEL) {
+                    FeatureWorldToolsR.string.world_eep_editor_confirm_parcel_body
+                } else {
+                    FeatureWorldToolsR.string.world_eep_editor_confirm_region_body
+                },
+                targetName,
+            ),
         )
     }
 }

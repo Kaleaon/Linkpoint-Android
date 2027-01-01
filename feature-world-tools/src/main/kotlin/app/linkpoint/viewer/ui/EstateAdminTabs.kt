@@ -1023,51 +1023,16 @@ fun EstateAdminTabs(
         )
     }
 
-    pendingDebugApply?.let { (scripts, collisions, physics) ->
-        ConfirmDestructiveDialog(
-            title = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_debug_title),
-            message = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_debug_message),
-            confirmLabel = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_debug_action),
-            confirmTestTag = "estate_debug_confirm_btn",
-            dismissTestTag = "estate_debug_dismiss_btn",
-            onDismiss = { pendingDebugApply = null },
-            onConfirm = {
-                pendingDebugApply = null
-                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                        host.session.setRegionDebug(scripts, collisions, physics)
-                    }
-                ) {
-                    onStatus(context.getString(FeatureWorldToolsR.string.world_estate_status_applied_debug_switches))
-                }
-            },
-        )
-    }
-
-    pendingObjectReturn?.let { request ->
-        EstateObjectReturnConfirmDialog(
-            request = request,
-            onDismiss = { pendingObjectReturn = null },
-            onConfirm = {
-                pendingObjectReturn = null
-                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
-                        host.session.returnEstateObjects(
-                            targetId = request.targetId,
-                            scriptedOnly = request.scriptedOnly,
-                            othersLandOnly = request.othersLandOnly,
-                            allEstateRegions = request.allEstateRegions,
-                        )
-                    }
-                ) {
-                    val statusRes = if (request.allEstateRegions) {
-                        FeatureWorldToolsR.string.settings_estate_admin_debug_return_status_estate
-                    } else {
-                        FeatureWorldToolsR.string.settings_estate_admin_debug_return_status_region
-                    }
-                    onStatus(context.getString(statusRes, request.label))
-                }
-            },
-        )
-    }
+    EstateAdminPendingActionDialogs(
+        host = host,
+        context = context,
+        disconnectedMsg = disconnectedMsg,
+        pendingDebugApply = pendingDebugApply,
+        pendingObjectReturn = pendingObjectReturn,
+        onClearPendingDebugApply = { pendingDebugApply = null },
+        onClearPendingObjectReturn = { pendingObjectReturn = null },
+        onStatus = onStatus,
+    )
 
     if (showEstateMessageDialog) {
         EstateMessageDialog(
@@ -1104,6 +1069,64 @@ fun EstateAdminTabs(
         RegionDebugConsoleHostSheet(
             host = host,
             onDismiss = { showRegionDebugConsoleSheet = false },
+        )
+    }
+}
+
+@Composable
+private fun EstateAdminPendingActionDialogs(
+    host: ViewerHost,
+    context: android.content.Context,
+    disconnectedMsg: String,
+    pendingDebugApply: Triple<Boolean, Boolean, Boolean>?,
+    pendingObjectReturn: PendingObjectReturn?,
+    onClearPendingDebugApply: () -> Unit,
+    onClearPendingObjectReturn: () -> Unit,
+    onStatus: (String) -> Unit,
+) {
+    pendingDebugApply?.let { (scripts, collisions, physics) ->
+        ConfirmDestructiveDialog(
+            title = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_debug_title),
+            message = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_debug_message),
+            confirmLabel = stringResource(FeatureWorldToolsR.string.settings_estate_admin_confirm_debug_action),
+            confirmTestTag = "estate_debug_confirm_btn",
+            dismissTestTag = "estate_debug_dismiss_btn",
+            onDismiss = onClearPendingDebugApply,
+            onConfirm = {
+                onClearPendingDebugApply()
+                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                        host.session.setRegionDebug(scripts, collisions, physics)
+                    }
+                ) {
+                    onStatus(context.getString(FeatureWorldToolsR.string.world_estate_status_applied_debug_switches))
+                }
+            },
+        )
+    }
+
+    pendingObjectReturn?.let { request ->
+        EstateObjectReturnConfirmDialog(
+            request = request,
+            onDismiss = onClearPendingObjectReturn,
+            onConfirm = {
+                onClearPendingObjectReturn()
+                if (runConnectedSessionAction(host.session, disconnectedMsg, onStatus) {
+                        host.session.returnEstateObjects(
+                            targetId = request.targetId,
+                            scriptedOnly = request.scriptedOnly,
+                            othersLandOnly = request.othersLandOnly,
+                            allEstateRegions = request.allEstateRegions,
+                        )
+                    }
+                ) {
+                    val statusRes = if (request.allEstateRegions) {
+                        FeatureWorldToolsR.string.settings_estate_admin_debug_return_status_estate
+                    } else {
+                        FeatureWorldToolsR.string.settings_estate_admin_debug_return_status_region
+                    }
+                    onStatus(context.getString(statusRes, request.label))
+                }
+            },
         )
     }
 }

@@ -1070,12 +1070,8 @@ fun ChangeThumbnailSheet(
 
     // 4. Destructive Clear Thumbnail Confirmation Dialog
     if (showClearConfirmation) {
-        ConfirmDestructiveDialog(
-            title = stringResource(FeatureInventoryR.string.thumbnail_clear_confirm_title),
-            message = stringResource(FeatureInventoryR.string.thumbnail_clear_confirm_body, target.name),
-            confirmLabel = stringResource(FeatureInventoryR.string.thumbnail_clear_confirm_action),
-            confirmTestTag = "change_thumbnail_clear_confirm",
-            dismissTestTag = "change_thumbnail_clear_cancel",
+        ChangeThumbnailClearConfirmDialog(
+            targetName = target.name,
             onDismiss = { showClearConfirmation = false },
             onConfirm = {
                 showClearConfirmation = false
@@ -1118,6 +1114,23 @@ fun ChangeThumbnailSheet(
             },
         )
     }
+}
+
+@Composable
+private fun ChangeThumbnailClearConfirmDialog(
+    targetName: String,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    ConfirmDestructiveDialog(
+        title = stringResource(FeatureInventoryR.string.thumbnail_clear_confirm_title),
+        message = stringResource(FeatureInventoryR.string.thumbnail_clear_confirm_body, targetName),
+        confirmLabel = stringResource(FeatureInventoryR.string.thumbnail_clear_confirm_action),
+        confirmTestTag = "change_thumbnail_clear_confirm",
+        dismissTestTag = "change_thumbnail_clear_cancel",
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
+    )
 }
 
 @Composable

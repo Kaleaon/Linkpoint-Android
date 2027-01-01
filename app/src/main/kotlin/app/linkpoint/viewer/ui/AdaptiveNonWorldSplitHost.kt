@@ -698,231 +698,19 @@ internal fun NonWorldSplitHost(
     }
 
     val sidePaneToggleRail: @Composable () -> Unit = {
-        val railBackground = if (isStargate || isCyberpunk || isArtDeco) look.panelSurface else cs.surfaceContainerLow
-        val toggleFrameStyle = resolveNonWorldSplitToggleFrameStyle(navChrome = pack.navChrome)
-        val toggleShape = toggleFrameStyle.shape
-        val railSurfaceModifier = if (useFrostedChrome) {
-            Modifier.rememberThemedChromeSurfaceDecoration(
-                pack = pack,
-                accentColor = cs.primary,
-                colorScheme = cs,
-                glassAlpha = 0.82f,
-                cornerRadius = 0.dp,
-                bottomCornerRadius = 0.dp,
-                drawRim = false,
-                glassEnabled = true,
-                cornerRadii = SurfaceCornerRadii.Zero,
-            )
-        } else {
-            Modifier
-                .clip(toggleShape)
-                .background(railBackground, toggleShape)
-        }
-        val railFrameModifier = when {
-            stargateColors != null -> Modifier.stargateTacticalFrame(
-                borderColor = stargateColors.border,
-                chevronColor = stargateColors.chevronActive,
-                chamferSize = toggleFrameStyle.chamferSize,
-                showChevronNotches = false,
-                highContrast = effectiveHighContrast,
-            )
-
-            isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
-                accentColor = cs.primary,
-                containerColor = railBackground,
-                colorScheme = cs,
-                cutSize = toggleFrameStyle.chamferSize,
-                showTopEdgeTicks = false,
-                highContrast = look.highContrast,
-            )
-
-            artDecoStyle != null -> Modifier.artDecoSteppedFrame(style = artDecoStyle)
-
-            else -> Modifier
-        }
-        val railToggleSound = if (sidePaneVisible) {
-            UiInteractionSound.DRAWER_CLOSE
-        } else {
-            UiInteractionSound.DRAWER_OPEN
-        }
-        Box(
-            modifier = Modifier
-                .width(48.dp)
-                .fillMaxHeight()
-                .then(railSurfaceModifier)
-                .then(railFrameModifier)
-                .themedAudioClickable(drawBorder = false, role = Role.Button, sound = railToggleSound) { onToggleSidePaneVisible() }
-                .linkpointExpandableState(
-                    expanded = sidePaneVisible,
-                    expandedStateLabel = stringResource(R.string.a11y_state_expanded),
-                    collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
-                )
-                .testTag("non_world_side_pane_toggle"),
-            contentAlignment = Alignment.Center,
-        ) {
-            FrostedBackdropScope(
-                active = useFrostedChrome,
-                containerTint = cs.surfaceContainerHigh,
-                rawContentColor = look.liquidGlassForeground,
-                glassAlpha = 0.82f,
-                refractionStrength = 0.95f,
-            ) {
-                val contentCs = MaterialTheme.colorScheme
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                ) {
-                    if (stargateColors != null) {
-                        StargateChevronTelemetryAccent(
-                            activeIndex = if (sidePaneVisible) 2 else 0,
-                            chevronCount = 3,
-                            accentColor = contentCs.primary,
-                            surfaceBackground = railBackground,
-                            modifier = Modifier
-                                .width(32.dp)
-                                .height(5.dp)
-                                .testTag("non_world_split_stargate_chevron_accent"),
-                        )
-                    }
-                    Icon(
-                        imageVector = if (sidePaneVisible) {
-                            LinkpointIcons.Nav.ChevronRight
-                        } else {
-                            LinkpointIcons.Nav.ChevronLeft
-                        },
-                        contentDescription = stringResource(
-                            if (sidePaneVisible) {
-                                R.string.shell_side_pane_hide
-                            } else {
-                                R.string.shell_side_pane_show
-                            },
-                        ),
-                        tint = if (useFrostedChrome) {
-                            LocalContentColor.current
-                        } else {
-                            stargateColors?.labelColor
-                                ?: cyberpunkColors?.labelColor
-                                ?: artDecoStyle?.solidColor
-                                ?: contentCs.onSurfaceVariant
-                        },
-                    )
-                }
-            }
-        }
+        NonWorldSidePaneToggle(
+            sidePaneVisible = sidePaneVisible,
+            isVerticalBar = false,
+            onToggleSidePaneVisible = onToggleSidePaneVisible,
+        )
     }
 
     val sidePaneToggleBar: @Composable () -> Unit = {
-        val barBackground = if (isStargate || isCyberpunk || isArtDeco) look.panelSurface else cs.surfaceContainerLow
-        val toggleFrameStyle = resolveNonWorldSplitToggleFrameStyle(navChrome = pack.navChrome)
-        val toggleShape = toggleFrameStyle.shape
-        val barSurfaceModifier = if (useFrostedChrome) {
-            Modifier.rememberThemedChromeSurfaceDecoration(
-                pack = pack,
-                accentColor = cs.primary,
-                colorScheme = cs,
-                glassAlpha = 0.82f,
-                cornerRadius = 0.dp,
-                bottomCornerRadius = 0.dp,
-                drawRim = false,
-                glassEnabled = true,
-                cornerRadii = SurfaceCornerRadii.Zero,
-            )
-        } else {
-            Modifier
-                .clip(toggleShape)
-                .background(barBackground, toggleShape)
-        }
-        val barFrameModifier = when {
-            stargateColors != null -> Modifier.stargateTacticalFrame(
-                borderColor = stargateColors.border,
-                chevronColor = stargateColors.chevronActive,
-                chamferSize = toggleFrameStyle.chamferSize,
-                showChevronNotches = false,
-                highContrast = effectiveHighContrast,
-            )
-
-            isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
-                accentColor = cs.primary,
-                containerColor = barBackground,
-                colorScheme = cs,
-                cutSize = toggleFrameStyle.chamferSize,
-                showTopEdgeTicks = false,
-                highContrast = look.highContrast,
-            )
-
-            artDecoStyle != null -> Modifier.artDecoSteppedFrame(style = artDecoStyle)
-
-            else -> Modifier
-        }
-        val barToggleSound = if (sidePaneVisible) {
-            UiInteractionSound.DRAWER_CLOSE
-        } else {
-            UiInteractionSound.DRAWER_OPEN
-        }
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .then(barSurfaceModifier)
-                .then(barFrameModifier)
-                .themedAudioClickable(drawBorder = false, role = Role.Button, sound = barToggleSound) { onToggleSidePaneVisible() }
-                .linkpointExpandableState(
-                    expanded = sidePaneVisible,
-                    expandedStateLabel = stringResource(R.string.a11y_state_expanded),
-                    collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
-                )
-                .testTag("non_world_side_pane_toggle"),
-            contentAlignment = Alignment.Center,
-        ) {
-            FrostedBackdropScope(
-                active = useFrostedChrome,
-                containerTint = cs.surfaceContainerHigh,
-                rawContentColor = look.liquidGlassForeground,
-                glassAlpha = 0.82f,
-                refractionStrength = 0.95f,
-            ) {
-                val frostedCs = MaterialTheme.colorScheme
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                ) {
-                    if (stargateColors != null) {
-                        StargateChevronTelemetryAccent(
-                            activeIndex = if (sidePaneVisible) 2 else 0,
-                            chevronCount = 3,
-                            accentColor = frostedCs.primary,
-                            surfaceBackground = barBackground,
-                            modifier = Modifier
-                                .width(32.dp)
-                                .height(5.dp)
-                                .testTag("non_world_split_stargate_chevron_accent"),
-                        )
-                    }
-                    Icon(
-                        imageVector = if (sidePaneVisible) {
-                            LinkpointIcons.Nav.ChevronDown
-                        } else {
-                            LinkpointIcons.Nav.ChevronUp
-                        },
-                        contentDescription = stringResource(
-                            if (sidePaneVisible) {
-                                R.string.shell_side_pane_hide
-                            } else {
-                                R.string.shell_side_pane_show
-                            },
-                        ),
-                        tint = if (useFrostedChrome) {
-                            LocalContentColor.current
-                        } else {
-                            stargateColors?.labelColor
-                                ?: cyberpunkColors?.labelColor
-                                ?: artDecoStyle?.solidColor
-                                ?: frostedCs.onSurfaceVariant
-                        },
-                    )
-                }
-            }
-        }
+        NonWorldSidePaneToggle(
+            sidePaneVisible = sidePaneVisible,
+            isVerticalBar = true,
+            onToggleSidePaneVisible = onToggleSidePaneVisible,
+        )
     }
 
     val artDecoDividerColor = artDecoStyle?.perimeterColor ?: artDecoStyle?.solidColor
@@ -1074,6 +862,188 @@ internal fun NonWorldSplitHost(
             }
         },
     )
+}
+
+@Composable
+private fun NonWorldSidePaneToggle(
+    sidePaneVisible: Boolean,
+    isVerticalBar: Boolean,
+    onToggleSidePaneVisible: () -> Unit,
+) {
+    val pack = LocalLinkpointLayout.current
+    val look = LocalLinkpointLook.current
+    val cs = MaterialTheme.colorScheme
+    val lp = LocalLinkpoint.current
+    val glassEnabled = LocalGlassEffectsEnabled.current
+    val reducedMotion = rememberReducedMotionEnabled() || LocalLinkpointMotion.current.isMotionCollapsed
+    val isStargate = pack.navChrome == NavChrome.STARGATE_COMMAND
+    val isCyberpunk = pack.navChrome == NavChrome.CYBERPUNK
+    val isArtDeco = pack.navChrome == NavChrome.LEFT_RAIL
+    val useFrostedChrome = resolveFrostedSplitChrome(
+        pack = pack,
+        glassEnabled = glassEnabled,
+        highContrast = look.highContrast,
+    )
+    val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
+    val stargateColors = if (isStargate) {
+        stargateTacticalColors(
+            colorScheme = cs,
+            accentColor = cs.primary,
+            surfaceBackground = look.panelSurface,
+            highContrast = effectiveHighContrast,
+        )
+    } else {
+        null
+    }
+    val cyberpunkColors = if (isCyberpunk) {
+        cyberpunkTacticalColors(
+            colorScheme = cs,
+            accentColor = cs.primary,
+            surfaceBackground = look.panelSurface,
+            highContrast = look.highContrast,
+        )
+    } else {
+        null
+    }
+    val artDecoStyle = resolveNonWorldSplitArtDecoStyle(
+        navChrome = pack.navChrome,
+        metallic = lp.metallic,
+        fallbackAccent = cs.primary,
+        surfaceBackground = look.panelSurface,
+        reducedMotion = reducedMotion,
+        highContrast = look.highContrast,
+    )
+    val background = if (isStargate || isCyberpunk || isArtDeco) look.panelSurface else cs.surfaceContainerLow
+    val toggleFrameStyle = resolveNonWorldSplitToggleFrameStyle(navChrome = pack.navChrome)
+    val toggleShape = toggleFrameStyle.shape
+    val surfaceModifier = if (useFrostedChrome) {
+        Modifier.rememberThemedChromeSurfaceDecoration(
+            pack = pack,
+            accentColor = cs.primary,
+            colorScheme = cs,
+            glassAlpha = 0.82f,
+            cornerRadius = 0.dp,
+            bottomCornerRadius = 0.dp,
+            drawRim = false,
+            glassEnabled = true,
+            cornerRadii = SurfaceCornerRadii.Zero,
+        )
+    } else {
+        Modifier
+            .clip(toggleShape)
+            .background(background, toggleShape)
+    }
+    val frameModifier = when {
+        stargateColors != null -> Modifier.stargateTacticalFrame(
+            borderColor = stargateColors.border,
+            chevronColor = stargateColors.chevronActive,
+            chamferSize = toggleFrameStyle.chamferSize,
+            showChevronNotches = false,
+            highContrast = effectiveHighContrast,
+        )
+
+        isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
+            accentColor = cs.primary,
+            containerColor = background,
+            colorScheme = cs,
+            cutSize = toggleFrameStyle.chamferSize,
+            showTopEdgeTicks = false,
+            highContrast = look.highContrast,
+        )
+
+        artDecoStyle != null -> Modifier.artDecoSteppedFrame(style = artDecoStyle)
+
+        else -> Modifier
+    }
+    val toggleSound = if (sidePaneVisible) {
+        UiInteractionSound.DRAWER_CLOSE
+    } else {
+        UiInteractionSound.DRAWER_OPEN
+    }
+    val sizeModifier = if (isVerticalBar) {
+        Modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 48.dp)
+    } else {
+        Modifier
+            .width(48.dp)
+            .fillMaxHeight()
+    }
+    val iconVector = if (isVerticalBar) {
+        if (sidePaneVisible) LinkpointIcons.Nav.ChevronDown else LinkpointIcons.Nav.ChevronUp
+    } else {
+        if (sidePaneVisible) LinkpointIcons.Nav.ChevronRight else LinkpointIcons.Nav.ChevronLeft
+    }
+    Box(
+        modifier = sizeModifier
+            .then(surfaceModifier)
+            .then(frameModifier)
+            .themedAudioClickable(drawBorder = false, role = Role.Button, sound = toggleSound) { onToggleSidePaneVisible() }
+            .linkpointExpandableState(
+                expanded = sidePaneVisible,
+                expandedStateLabel = stringResource(R.string.a11y_state_expanded),
+                collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
+            )
+            .testTag("non_world_side_pane_toggle"),
+        contentAlignment = Alignment.Center,
+    ) {
+        FrostedBackdropScope(
+            active = useFrostedChrome,
+            containerTint = cs.surfaceContainerHigh,
+            rawContentColor = look.liquidGlassForeground,
+            glassAlpha = 0.82f,
+            refractionStrength = 0.95f,
+        ) {
+            val contentCs = MaterialTheme.colorScheme
+            val toggleContent: @Composable () -> Unit = {
+                if (stargateColors != null) {
+                    StargateChevronTelemetryAccent(
+                        activeIndex = if (sidePaneVisible) 2 else 0,
+                        chevronCount = 3,
+                        accentColor = contentCs.primary,
+                        surfaceBackground = background,
+                        modifier = Modifier
+                            .width(32.dp)
+                            .height(5.dp)
+                            .testTag("non_world_split_stargate_chevron_accent"),
+                    )
+                }
+                Icon(
+                    imageVector = iconVector,
+                    contentDescription = stringResource(
+                        if (sidePaneVisible) {
+                            R.string.shell_side_pane_hide
+                        } else {
+                            R.string.shell_side_pane_show
+                        },
+                    ),
+                    tint = if (useFrostedChrome) {
+                        LocalContentColor.current
+                    } else {
+                        stargateColors?.labelColor
+                            ?: cyberpunkColors?.labelColor
+                            ?: artDecoStyle?.solidColor
+                            ?: contentCs.onSurfaceVariant
+                    },
+                )
+            }
+            if (isVerticalBar) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                ) {
+                    toggleContent()
+                }
+            } else {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                ) {
+                    toggleContent()
+                }
+            }
+        }
+    }
 }
 
 @Composable

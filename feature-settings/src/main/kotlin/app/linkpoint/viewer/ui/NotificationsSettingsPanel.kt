@@ -480,82 +480,10 @@ fun NotificationsSettingsPanel(
                         )
                     }
                 }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(
-                        text = viewerStringResource("radar_alert_young_avatar_custom_days", "Max account age"),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
-                    ) {
-                        ThemedIconButton(
-                            onClick = {
-                                host.setRadarAlertYoungAvatarMaxDays(
-                                    (radarAlertYoungAvatarMaxDays - 1).coerceAtLeast(
-                                        Prefs.MIN_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
-                                    ),
-                                )
-                            },
-                            enabled = radarAlertYoungAvatarMaxDays > Prefs.MIN_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("settings_radar_alert_young_avatar_decrement"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Decrease,
-                                contentDescription = viewerStringResource(
-                                    "radar_alert_young_avatar_decrease_cd",
-                                    "Decrease max account age",
-                                ),
-                            )
-                        }
-                        Text(
-                            text = viewerStringResource(
-                                "radar_alert_young_avatar_days_short",
-                                "%1\$dd",
-                                radarAlertYoungAvatarMaxDays,
-                            ),
-                            style = MaterialTheme.typography.titleSmall.copy(
-                                fontWeight = FontWeight.SemiBold,
-                                fontFeatureSettings = "tnum",
-                            ),
-                            color = cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("settings_radar_alert_young_avatar_days_value"),
-                        )
-                        ThemedIconButton(
-                            onClick = {
-                                host.setRadarAlertYoungAvatarMaxDays(
-                                    (radarAlertYoungAvatarMaxDays + 1).coerceAtMost(
-                                        Prefs.MAX_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
-                                    ),
-                                )
-                            },
-                            enabled = radarAlertYoungAvatarMaxDays < Prefs.MAX_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("settings_radar_alert_young_avatar_increment"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Action.Add,
-                                contentDescription = viewerStringResource(
-                                    "radar_alert_young_avatar_increase_cd",
-                                    "Increase max account age",
-                                ),
-                            )
-                        }
-                    }
-                }
+                YoungAvatarMaxAgeStepperRow(
+                    maxDays = radarAlertYoungAvatarMaxDays,
+                    onSetMaxDays = host::setRadarAlertYoungAvatarMaxDays,
+                )
             }
         }
         ThemedSwitchRow(
@@ -595,5 +523,90 @@ fun NotificationsSettingsPanel(
             testTagPrefix = "settings_friend_presence",
             soundSummary = friendPresenceSoundSuppressionSummary(friendOnlineState, friendOfflineState),
         )
+    }
+}
+
+@Composable
+private fun YoungAvatarMaxAgeStepperRow(
+    maxDays: Int,
+    onSetMaxDays: (Int) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointDensity.current
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = viewerStringResource("radar_alert_young_avatar_custom_days", "Max account age"),
+            style = MaterialTheme.typography.bodyMedium,
+            color = cs.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f),
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
+        ) {
+            ThemedIconButton(
+                onClick = {
+                    onSetMaxDays(
+                        (maxDays - 1).coerceAtLeast(
+                            Prefs.MIN_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+                        ),
+                    )
+                },
+                enabled = maxDays > Prefs.MIN_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("settings_radar_alert_young_avatar_decrement"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Decrease,
+                    contentDescription = viewerStringResource(
+                        "radar_alert_young_avatar_decrease_cd",
+                        "Decrease max account age",
+                    ),
+                )
+            }
+            Text(
+                text = viewerStringResource(
+                    "radar_alert_young_avatar_days_short",
+                    "%1\$dd",
+                    maxDays,
+                ),
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontWeight = FontWeight.SemiBold,
+                    fontFeatureSettings = "tnum",
+                ),
+                color = cs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.testTag("settings_radar_alert_young_avatar_days_value"),
+            )
+            ThemedIconButton(
+                onClick = {
+                    onSetMaxDays(
+                        (maxDays + 1).coerceAtMost(
+                            Prefs.MAX_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+                        ),
+                    )
+                },
+                enabled = maxDays < Prefs.MAX_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+                modifier = Modifier
+                    .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                    .testTag("settings_radar_alert_young_avatar_increment"),
+            ) {
+                Icon(
+                    imageVector = LinkpointIcons.Action.Add,
+                    contentDescription = viewerStringResource(
+                        "radar_alert_young_avatar_increase_cd",
+                        "Increase max account age",
+                    ),
+                )
+            }
+        }
     }
 }

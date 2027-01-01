@@ -973,99 +973,20 @@ fun WorldMinimapOverlay(
                         }
                         .testTag("minimap_canvas"),
                 ) {
-                    val backdropModifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            val liveSelfPos = selfPosState.value
-                            val (cx, cy) = MiniMapNavigation.viewportCenter(
-                                selfPos = liveSelfPos,
-                                panOffsetX = state.panOffsetX,
-                                panOffsetY = state.panOffsetY,
-                            )
-                            val backdropTransform = MiniMapNavigation.computeBackdropTransform(
-                                centerX = cx,
-                                centerY = cy,
-                                spanMeters = state.effectiveSpanMeters,
-                                rotateWithCamera = state.rotateWithCamera,
-                                cameraYawRad = cameraYawRadState.value,
-                            )
-                            transformOrigin = TransformOrigin.Center
-                            scaleX = backdropTransform.scale
-                            scaleY = backdropTransform.scale
-                            rotationZ = backdropTransform.rotationDeg
-                            translationX = backdropTransform.translationFractionX * size.width
-                            translationY = backdropTransform.translationFractionY * size.height
-                        }
-                    if (terrainBitmap != null) {
-                        Image(
-                            bitmap = terrainBitmap,
-                            contentDescription = null,
-                            contentScale = ContentScale.FillBounds,
-                            modifier = backdropModifier,
-                        )
-                    }
-                    if (backdropUrl != null && mapTileLoader != null) {
-                        MapTileImage(backdropUrl, mapTileLoader, ContentScale.FillBounds, backdropModifier)
-                    }
-                    if (parcelOverlaySnapshot != null && parcelOverlaySnapshot.hasData && (showLandOwners || showPropertyLines)) {
-                        val parcelOverlayCache = remember { MinimapParcelOverlayCache() }
-                        var trimEpoch by remember { mutableIntStateOf(0) }
-                        DisposableEffect(parcelOverlayCache) {
-                            onDispose {
-                                parcelOverlayCache.clear()
-                                perfProbe?.let { it.parcelOverlayClears++ }
-                            }
-                        }
-                        LaunchedEffect(trimSignalFlow, parcelOverlayCache) {
-                            trimSignalFlow?.drop(1)?.collect {
-                                parcelOverlayCache.clear()
-                                perfProbe?.let { it.parcelOverlayClears++ }
-                                trimEpoch++
-                            }
-                        }
-                        val zoomScale = MiniMapNavigation.REGION_SIZE_METERS / state.effectiveSpanMeters
-                        Box(
-                            modifier = backdropModifier
-                                .testTag("minimap_parcel_overlay")
-                                .drawWithCache {
-                                    val widthPx = size.width.roundToInt()
-                                    val heightPx = size.height.roundToInt()
-                                    val cachedBitmap = if (trimEpoch >= 0) {
-                                        parcelOverlayCache.getOrRender(
-                                            snapshot = parcelOverlaySnapshot,
-                                            showLandOwners = showLandOwners,
-                                            showPropertyLines = showPropertyLines,
-                                            zoomScale = zoomScale,
-                                            widthPx = widthPx,
-                                            heightPx = heightPx,
-                                            density = this,
-                                            layoutDirection = layoutDirection,
-                                            deviceTier = deviceTier,
-                                            onGridRender = { perfProbe?.let { it.parcelGridRenders++ } },
-                                        )
-                                    } else {
-                                        null
-                                    }
-                                    onDrawBehind {
-                                        perfProbe?.let { it.parcelOverlayDraws++ }
-                                        if (
-                                            cachedBitmap != null &&
-                                            !cachedBitmap.asAndroidBitmap().isRecycled &&
-                                            widthPx > 0 &&
-                                            heightPx > 0
-                                        ) {
-                                            drawImage(
-                                                image = cachedBitmap,
-                                                dstSize = IntSize(widthPx, heightPx),
-                                            )
-                                        }
-                                    }
-                                },
-                        )
-                    }
-                    PipBoyMapTerrainScrimOverlay(
-                        isPipBoy = isPipBoyScope,
-                        background = cs.background,
+                    MinimapBackdropLayers(
+                        state = state,
+                        selfPosState = selfPosState,
+                        cameraYawRadState = cameraYawRadState,
+                        terrainBitmap = terrainBitmap,
+                        backdropUrl = backdropUrl,
+                        mapTileLoader = mapTileLoader,
+                        parcelOverlaySnapshot = parcelOverlaySnapshot,
+                        showLandOwners = showLandOwners,
+                        showPropertyLines = showPropertyLines,
+                        deviceTier = deviceTier,
+                        trimSignalFlow = trimSignalFlow,
+                        perfProbe = perfProbe,
+                        isPipBoyScope = isPipBoyScope,
                         defaultScrimColor = mapPalette.overlayScrim.copy(alpha = MINIMAP_OVERLAY_SCRIM_ALPHA),
                         isLight = lp.isLight,
                     )
@@ -1085,70 +1006,29 @@ fun WorldMinimapOverlay(
                         highContrast = highContrast,
                     )
 
-                    val effectiveMotion = rememberEffectiveLinkpointMotion(reducedMotionOverride = reducedMotion)
-                    androidx.compose.animation.AnimatedVisibility(
+                    MinimapPinchScalePill(
                         visible = showPinchScalePill,
-                        enter = effectiveMotion.bannerEnterTransition(),
-                        exit = effectiveMotion.bannerExitTransition(),
+                        reducedMotion = reducedMotion,
+                        spanLabel = state.spanLabel,
                         modifier = Modifier
                             .align(Alignment.TopCenter)
                             .padding(top = LocalLinkpointDensity.current.compactSpacing),
-                    ) {
-                        ThemedHudSurface(
-                            accentColor = cs.primary,
-                            containerColorOverride = cs.hudOverlaySurface(look),
-                            shapeOverride = look.badgeShape,
-                            showTopStrip = false,
-                            modifier = Modifier.testTag("minimap_pinch_scale_pill"),
-                        ) {
-                            Text(
-                                text = state.spanLabel,
-                                style = MaterialTheme.typography.labelSmall,
-                                color = cs.primary,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(
-                                    horizontal = LocalLinkpointDensity.current.compactSpacing,
-                                    vertical = 2.dp,
-                                ),
-                            )
-                        }
-                    }
+                    )
                 }
 
                 longPressCoords?.let { (lpx, lpy) ->
                     val dropHandler = onLongPressDropPin
                     if (dropHandler != null) {
-                        ThemedFlowActionRow(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("minimap_long_press_callout"),
-                        ) {
-                            ThemedHudChip(
-                                label = stringResource(FeatureSocialR.string.spatial_pin_minimap_drop_here),
-                                icon = LinkpointIcons.World.LandmarkPin,
-                                accent = cs.primary,
-                                onClick = {
-                                    longPressCoords = null
-                                    dropHandler(lpx, lpy)
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("minimap_drop_pin_action"),
-                            )
-                            ThemedHudChip(
-                                label = stringResource(FeatureSocialR.string.spatial_pin_minimap_teleport_here),
-                                icon = LinkpointIcons.World.Navigation,
-                                accent = cs.secondary,
-                                onClick = {
-                                    longPressCoords = null
-                                    onLongPressTeleport(lpx, lpy)
-                                },
-                                modifier = Modifier
-                                    .defaultMinSize(minHeight = 48.dp)
-                                    .testTag("minimap_teleport_here_action"),
-                            )
-                        }
+                        MinimapLongPressCallout(
+                            onDropPin = {
+                                longPressCoords = null
+                                dropHandler(lpx, lpy)
+                            },
+                            onTeleportHere = {
+                                longPressCoords = null
+                                onLongPressTeleport(lpx, lpy)
+                            },
+                        )
                     }
                 }
 
@@ -1203,6 +1083,216 @@ fun WorldMinimapOverlay(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun MinimapBackdropLayers(
+    state: MiniMapState,
+    selfPosState: State<Vec3>,
+    cameraYawRadState: State<Float>,
+    terrainBitmap: androidx.compose.ui.graphics.ImageBitmap?,
+    backdropUrl: String?,
+    mapTileLoader: MapTileLoader?,
+    parcelOverlaySnapshot: ParcelOverlaySnapshot?,
+    showLandOwners: Boolean,
+    showPropertyLines: Boolean,
+    deviceTier: DeviceTier,
+    trimSignalFlow: StateFlow<Long>?,
+    perfProbe: MinimapPerfProbe?,
+    isPipBoyScope: Boolean,
+    defaultScrimColor: Color,
+    isLight: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    val backdropModifier = Modifier
+        .fillMaxSize()
+        .graphicsLayer {
+            val liveSelfPos = selfPosState.value
+            val (cx, cy) = MiniMapNavigation.viewportCenter(
+                selfPos = liveSelfPos,
+                panOffsetX = state.panOffsetX,
+                panOffsetY = state.panOffsetY,
+            )
+            val backdropTransform = MiniMapNavigation.computeBackdropTransform(
+                centerX = cx,
+                centerY = cy,
+                spanMeters = state.effectiveSpanMeters,
+                rotateWithCamera = state.rotateWithCamera,
+                cameraYawRad = cameraYawRadState.value,
+            )
+            transformOrigin = TransformOrigin.Center
+            scaleX = backdropTransform.scale
+            scaleY = backdropTransform.scale
+            rotationZ = backdropTransform.rotationDeg
+            translationX = backdropTransform.translationFractionX * size.width
+            translationY = backdropTransform.translationFractionY * size.height
+        }
+    if (terrainBitmap != null) {
+        Image(
+            bitmap = terrainBitmap,
+            contentDescription = null,
+            contentScale = ContentScale.FillBounds,
+            modifier = backdropModifier,
+        )
+    }
+    if (backdropUrl != null && mapTileLoader != null) {
+        MapTileImage(backdropUrl, mapTileLoader, ContentScale.FillBounds, backdropModifier)
+    }
+    if (parcelOverlaySnapshot != null && parcelOverlaySnapshot.hasData && (showLandOwners || showPropertyLines)) {
+        MinimapParcelOverlayLayer(
+            parcelOverlaySnapshot = parcelOverlaySnapshot,
+            showLandOwners = showLandOwners,
+            showPropertyLines = showPropertyLines,
+            effectiveSpanMeters = state.effectiveSpanMeters,
+            deviceTier = deviceTier,
+            trimSignalFlow = trimSignalFlow,
+            perfProbe = perfProbe,
+            modifier = backdropModifier,
+        )
+    }
+    PipBoyMapTerrainScrimOverlay(
+        isPipBoy = isPipBoyScope,
+        background = cs.background,
+        defaultScrimColor = defaultScrimColor,
+        isLight = isLight,
+    )
+}
+
+@Composable
+private fun MinimapParcelOverlayLayer(
+    parcelOverlaySnapshot: ParcelOverlaySnapshot,
+    showLandOwners: Boolean,
+    showPropertyLines: Boolean,
+    effectiveSpanMeters: Float,
+    deviceTier: DeviceTier,
+    trimSignalFlow: StateFlow<Long>?,
+    perfProbe: MinimapPerfProbe?,
+    modifier: Modifier = Modifier,
+) {
+    val parcelOverlayCache = remember { MinimapParcelOverlayCache() }
+    var trimEpoch by remember { mutableIntStateOf(0) }
+    DisposableEffect(parcelOverlayCache) {
+        onDispose {
+            parcelOverlayCache.clear()
+            perfProbe?.let { it.parcelOverlayClears++ }
+        }
+    }
+    LaunchedEffect(trimSignalFlow, parcelOverlayCache) {
+        trimSignalFlow?.drop(1)?.collect {
+            parcelOverlayCache.clear()
+            perfProbe?.let { it.parcelOverlayClears++ }
+            trimEpoch++
+        }
+    }
+    val zoomScale = MiniMapNavigation.REGION_SIZE_METERS / effectiveSpanMeters
+    Box(
+        modifier = modifier
+            .testTag("minimap_parcel_overlay")
+            .drawWithCache {
+                val widthPx = size.width.roundToInt()
+                val heightPx = size.height.roundToInt()
+                val cachedBitmap = if (trimEpoch >= 0) {
+                    parcelOverlayCache.getOrRender(
+                        snapshot = parcelOverlaySnapshot,
+                        showLandOwners = showLandOwners,
+                        showPropertyLines = showPropertyLines,
+                        zoomScale = zoomScale,
+                        widthPx = widthPx,
+                        heightPx = heightPx,
+                        density = this,
+                        layoutDirection = layoutDirection,
+                        deviceTier = deviceTier,
+                        onGridRender = { perfProbe?.let { it.parcelGridRenders++ } },
+                    )
+                } else {
+                    null
+                }
+                onDrawBehind {
+                    perfProbe?.let { it.parcelOverlayDraws++ }
+                    if (
+                        cachedBitmap != null &&
+                        !cachedBitmap.asAndroidBitmap().isRecycled &&
+                        widthPx > 0 &&
+                        heightPx > 0
+                    ) {
+                        drawImage(
+                            image = cachedBitmap,
+                            dstSize = IntSize(widthPx, heightPx),
+                        )
+                    }
+                }
+            },
+    )
+}
+
+@Composable
+private fun MinimapPinchScalePill(
+    visible: Boolean,
+    reducedMotion: Boolean,
+    spanLabel: String,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val look = LocalLinkpointLook.current
+    val effectiveMotion = rememberEffectiveLinkpointMotion(reducedMotionOverride = reducedMotion)
+    androidx.compose.animation.AnimatedVisibility(
+        visible = visible,
+        enter = effectiveMotion.bannerEnterTransition(),
+        exit = effectiveMotion.bannerExitTransition(),
+        modifier = modifier,
+    ) {
+        ThemedHudSurface(
+            accentColor = cs.primary,
+            containerColorOverride = cs.hudOverlaySurface(look),
+            shapeOverride = look.badgeShape,
+            showTopStrip = false,
+            modifier = Modifier.testTag("minimap_pinch_scale_pill"),
+        ) {
+            Text(
+                text = spanLabel,
+                style = MaterialTheme.typography.labelSmall,
+                color = cs.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(
+                    horizontal = LocalLinkpointDensity.current.compactSpacing,
+                    vertical = 2.dp,
+                ),
+            )
+        }
+    }
+}
+
+@Composable
+private fun MinimapLongPressCallout(
+    onDropPin: () -> Unit,
+    onTeleportHere: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedFlowActionRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("minimap_long_press_callout"),
+    ) {
+        ThemedHudChip(
+            label = stringResource(FeatureSocialR.string.spatial_pin_minimap_drop_here),
+            icon = LinkpointIcons.World.LandmarkPin,
+            accent = cs.primary,
+            onClick = onDropPin,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("minimap_drop_pin_action"),
+        )
+        ThemedHudChip(
+            label = stringResource(FeatureSocialR.string.spatial_pin_minimap_teleport_here),
+            icon = LinkpointIcons.World.Navigation,
+            accent = cs.secondary,
+            onClick = onTeleportHere,
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("minimap_teleport_here_action"),
+        )
     }
 }
 

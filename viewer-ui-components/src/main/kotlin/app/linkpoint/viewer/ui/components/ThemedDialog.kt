@@ -1570,67 +1570,11 @@ fun ThemedDialog(
                                         chromeProfile = resolvedLook.chromeProfile,
                                     )
                                     if (footerChrome.showDivider) {
-                                        when (resolvedLook.dialogFooterChrome.dividerKind) {
-                                            DialogFooterDividerKind.EDITORIAL -> {
-                                                val footerRule = resolveThemedDividerStyle(
-                                                    look = resolvedLook,
-                                                    style = ThemedDividerStyle.DOUBLE_EDITORIAL,
-                                                    surfaceColor = tokens.opaqueSurfaceRef,
-                                                    highContrast = resolvedLook.highContrast,
-                                                )
-                                                ThemedHorizontalDivider(
-                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                                                    thickness = footerRule.thickness,
-                                                    color = footerRule.color,
-                                                    style = ThemedDividerStyle.DOUBLE_EDITORIAL,
-                                                    surfaceColor = tokens.opaqueSurfaceRef,
-                                                )
-                                            }
-
-                                            DialogFooterDividerKind.ART_DECO_RULE -> {
-                                                ArtDecoRuleHeaderDivider(
-                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                                                    metallic = lp.metallic,
-                                                    fallbackAccent = accentColor,
-                                                    showSteppedTicks = true,
-                                                    surfaceBackground = tokens.opaqueSurfaceRef,
-                                                )
-                                            }
-
-                                            DialogFooterDividerKind.CYBERPUNK_RULE -> {
-                                                CyberpunkTelemetryHeaderRule(
-                                                    modifier = Modifier
-                                                        .fillMaxWidth()
-                                                        .height(4.dp)
-                                                        .then(footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier),
-                                                    accentColor = accentColor,
-                                                    surfaceBackground = tokens.opaqueSurfaceRef,
-                                                )
-                                            }
-
-                                            DialogFooterDividerKind.STARGATE_RULE -> {
-                                                StargateTacticalFooterRule(
-                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                                                    accentColor = accentColor,
-                                                    surfaceBackground = tokens.opaqueSurfaceRef,
-                                                    highContrast = resolvedLook.highContrast,
-                                                )
-                                            }
-
-                                            else -> {
-                                                val footerRule = resolveThemedDividerStyle(
-                                                    look = resolvedLook,
-                                                    style = ThemedDividerStyle.SINGLE,
-                                                    surfaceColor = tokens.opaqueSurfaceRef,
-                                                    highContrast = resolvedLook.highContrast,
-                                                )
-                                                ThemedHorizontalDivider(
-                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
-                                                    thickness = footerRule.thickness,
-                                                    color = footerRule.color,
-                                                )
-                                            }
-                                        }
+                                        ThemedDialogFooterDivider(
+                                            footerChrome = footerChrome,
+                                            opaqueSurfaceRef = tokens.opaqueSurfaceRef,
+                                            accentColor = accentColor,
+                                        )
                                     }
                                     val footerSpacing = if (equalWidthButtons) 10.dp else 8.dp
                                     ThemedFlowActionRow(
@@ -1805,6 +1749,77 @@ fun ThemedDialog(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun ThemedDialogFooterDivider(
+    footerChrome: ThemedDialogFooterChrome,
+    opaqueSurfaceRef: Color,
+    accentColor: Color,
+) {
+    val resolvedLook = LocalLinkpointLook.current
+    val metallic = LocalLinkpoint.current.metallic
+    when (resolvedLook.dialogFooterChrome.dividerKind) {
+        DialogFooterDividerKind.EDITORIAL -> {
+            val footerRule = resolveThemedDividerStyle(
+                look = resolvedLook,
+                style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                surfaceColor = opaqueSurfaceRef,
+                highContrast = resolvedLook.highContrast,
+            )
+            ThemedHorizontalDivider(
+                modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                thickness = footerRule.thickness,
+                color = footerRule.color,
+                style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                surfaceColor = opaqueSurfaceRef,
+            )
+        }
+
+        DialogFooterDividerKind.ART_DECO_RULE -> {
+            ArtDecoRuleHeaderDivider(
+                modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                metallic = metallic,
+                fallbackAccent = accentColor,
+                showSteppedTicks = true,
+                surfaceBackground = opaqueSurfaceRef,
+            )
+        }
+
+        DialogFooterDividerKind.CYBERPUNK_RULE -> {
+            CyberpunkTelemetryHeaderRule(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .then(footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier),
+                accentColor = accentColor,
+                surfaceBackground = opaqueSurfaceRef,
+            )
+        }
+
+        DialogFooterDividerKind.STARGATE_RULE -> {
+            StargateTacticalFooterRule(
+                modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                accentColor = accentColor,
+                surfaceBackground = opaqueSurfaceRef,
+                highContrast = resolvedLook.highContrast,
+            )
+        }
+
+        else -> {
+            val footerRule = resolveThemedDividerStyle(
+                look = resolvedLook,
+                style = ThemedDividerStyle.SINGLE,
+                surfaceColor = opaqueSurfaceRef,
+                highContrast = resolvedLook.highContrast,
+            )
+            ThemedHorizontalDivider(
+                modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                thickness = footerRule.thickness,
+                color = footerRule.color,
+            )
         }
     }
 }
