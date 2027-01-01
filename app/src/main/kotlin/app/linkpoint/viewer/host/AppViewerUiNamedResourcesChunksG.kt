@@ -259,3 +259,78 @@ internal fun resolveStringResChunk41(name: String): Int = when (name) {
     "world_build_floorplan_wall_thickness" -> FeatureBuildStudioR.string.world_build_floorplan_wall_thickness
     else -> 0
 }
+
+@StringRes
+internal fun resolveStringResChunk42(name: String): Int = when (name) {
+    "notif_payload_body_experience_perm_default" -> R.string.notif_payload_body_experience_perm_default
+    "notif_payload_body_missed_group_voice_call" -> R.string.notif_payload_body_missed_group_voice_call
+    "notif_payload_body_missed_voice_call_from" -> R.string.notif_payload_body_missed_voice_call_from
+    "notif_payload_body_offer_calling_card_default" -> R.string.notif_payload_body_offer_calling_card_default
+    "notif_payload_body_offer_friend_default" -> R.string.notif_payload_body_offer_friend_default
+    "notif_payload_body_offer_invited_by" -> R.string.notif_payload_body_offer_invited_by
+    "notif_payload_body_offer_invited_by_fee" -> R.string.notif_payload_body_offer_invited_by_fee
+    "notif_payload_body_offer_invited_by_message" -> R.string.notif_payload_body_offer_invited_by_message
+    "notif_payload_body_offer_lure_default" -> R.string.notif_payload_body_offer_lure_default
+    "notif_payload_body_offer_teleport_request_default" -> R.string.notif_payload_body_offer_teleport_request_default
+    "notif_payload_body_region_restart_countdown" -> R.string.notif_payload_body_region_restart_countdown
+    "notif_payload_body_region_restart_generic" -> R.string.notif_payload_body_region_restart_generic
+    "notif_payload_body_region_restart_named" -> R.string.notif_payload_body_region_restart_named
+    "notif_payload_body_region_restart_named_countdown" -> R.string.notif_payload_body_region_restart_named_countdown
+    "notif_payload_body_script_dialog_default" -> R.string.notif_payload_body_script_dialog_default
+    "notif_payload_body_script_perm_debit" -> R.string.notif_payload_body_script_perm_debit
+    "notif_payload_body_script_perm_elevated" -> R.string.notif_payload_body_script_perm_elevated
+    "notif_payload_body_script_perm_requests" -> R.string.notif_payload_body_script_perm_requests
+    "notif_payload_fallback_conference" -> R.string.notif_payload_fallback_conference
+    "notif_payload_fallback_scripted_object" -> R.string.notif_payload_fallback_scripted_object
+    "notif_payload_fallback_unknown" -> R.string.notif_payload_fallback_unknown
+    "notif_payload_subtitle_group_notice_from" -> R.string.notif_payload_subtitle_group_notice_from
+    "notif_payload_subtitle_group_notice_group_from" -> R.string.notif_payload_subtitle_group_notice_group_from
+    "notif_payload_subtitle_missed_group_voice_call" -> R.string.notif_payload_subtitle_missed_group_voice_call
+    "notif_payload_subtitle_missed_group_voice_call_caller" -> R.string.notif_payload_subtitle_missed_group_voice_call_caller
+    "notif_payload_subtitle_missed_voice_call" -> R.string.notif_payload_subtitle_missed_voice_call
+    "notif_payload_subtitle_object_by_owner" -> R.string.notif_payload_subtitle_object_by_owner
+    "notif_payload_subtitle_object_owner" -> R.string.notif_payload_subtitle_object_owner
+    "notif_payload_subtitle_owner" -> R.string.notif_payload_subtitle_owner
+    "notif_payload_subtitle_owner_object" -> R.string.notif_payload_subtitle_owner_object
+    "notif_payload_title_group_notice" -> R.string.notif_payload_title_group_notice
+    "notif_payload_title_object_alert" -> R.string.notif_payload_title_object_alert
+    "notif_payload_title_offer_calling_card" -> R.string.notif_payload_title_offer_calling_card
+    "notif_payload_title_offer_conference_invitation" -> R.string.notif_payload_title_offer_conference_invitation
+    "notif_payload_title_offer_friend" -> R.string.notif_payload_title_offer_friend
+    "notif_payload_title_offer_group_invitation" -> R.string.notif_payload_title_offer_group_invitation
+    "notif_payload_title_offer_inventory" -> R.string.notif_payload_title_offer_inventory
+    "notif_payload_title_offer_lure" -> R.string.notif_payload_title_offer_lure
+    "notif_payload_title_offer_object_inventory" -> R.string.notif_payload_title_offer_object_inventory
+    "notif_payload_title_offer_teleport_request" -> R.string.notif_payload_title_offer_teleport_request
+    "notif_payload_title_script_dialog" -> R.string.notif_payload_title_script_dialog
+    "notif_payload_title_script_perm_debit" -> R.string.notif_payload_title_script_perm_debit
+    "notif_payload_title_script_perm_elevated" -> R.string.notif_payload_title_script_perm_elevated
+    "notif_payload_title_script_perm_standard" -> R.string.notif_payload_title_script_perm_standard
+    "notif_payload_title_simulator_alert" -> R.string.notif_payload_title_simulator_alert
+    "notif_payload_title_voice_call" -> R.string.notif_payload_title_voice_call
+    "notif_payload_title_web_link" -> R.string.notif_payload_title_web_link
+    "notif_resolution_accepted" -> R.string.notif_resolution_accepted
+    "notif_resolution_allowed" -> R.string.notif_resolution_allowed
+    "notif_resolution_blocked" -> R.string.notif_resolution_blocked
+    "notif_resolution_closed" -> R.string.notif_resolution_closed
+    "notif_resolution_declined" -> R.string.notif_resolution_declined
+    "notif_resolution_denied" -> R.string.notif_resolution_denied
+    "notif_resolution_dialog_replied" -> R.string.notif_resolution_dialog_replied
+    "notif_resolution_dialog_selected" -> R.string.notif_resolution_dialog_selected
+    "notif_resolution_dismissed" -> R.string.notif_resolution_dismissed
+    "notif_resolution_expired_left_region" -> R.string.notif_resolution_expired_left_region
+    "notif_resolution_expired_logged_out" -> R.string.notif_resolution_expired_logged_out
+    "notif_resolution_expired_previous_session" -> R.string.notif_resolution_expired_previous_session
+    "notif_resolution_expired_superseded_dialog" -> R.string.notif_resolution_expired_superseded_dialog
+    "notif_resolution_forgot" -> R.string.notif_resolution_forgot
+    "notif_resolution_granted" -> R.string.notif_resolution_granted
+    "notif_resolution_ignored" -> R.string.notif_resolution_ignored
+    "notif_resolution_joined" -> R.string.notif_resolution_joined
+    "notif_resolution_left_restarting_region" -> R.string.notif_resolution_left_restarting_region
+    "notif_resolution_opened" -> R.string.notif_resolution_opened
+    "notif_resolution_restart_cancelled" -> R.string.notif_resolution_restart_cancelled
+    "notif_resolution_restart_superseded" -> R.string.notif_resolution_restart_superseded
+    "notif_resolution_saved_to_inventory" -> R.string.notif_resolution_saved_to_inventory
+    "notif_resolution_session_disconnected" -> R.string.notif_resolution_session_disconnected
+    else -> 0
+}

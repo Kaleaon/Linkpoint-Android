@@ -2348,7 +2348,7 @@
     <string name="settings_auto_replace_import_no_lists">選択されたファイルに有効な置換リストが見つかりませんでした。</string>
     <string name="settings_automation_default_rule_name">自動ルール</string>
     <string name="settings_graphics_aa_summary">FilamentのFXAA、気道TAA、または4x MSAAを使用して、ジェイドエッジをスムース</string>
-    <string name="settings_graphics_aa_summary_battery_saver">バッテリーセーバーがアクティブにしている間、TAAとMSAAがパユース</string>
+    <string name="settings_graphics_aa_summary_battery_saver">バッテリーセーバー有効時は TAA と MSAA を一時停止します</string>
     <string name="settings_graphics_aa_summary_constrained">制約端末では TAA と 4x MSAA は無効です。なし と FXAA は引き続き選択できます</string>
     <string name="settings_graphics_aa_summary_gles">アンチエイリアシングモードはFilament PBRエンジンを必要とします</string>
     <string name="settings_graphics_aa_summary_thermal">熱保護が有効な間、TAA と MSAA は一時停止します</string>
@@ -2439,7 +2439,7 @@
     <string name="settings_graphics_power_thermal_limit">熱制限</string>
     <string name="settings_graphics_sky_aurora_summary">夜空や薄明の空に揺らめくオーロラのカーテンを描画します</string>
     <string name="settings_graphics_ssao_summary">角や隙間にソフトなコンタクトシェーディングを追加(低/Med の半身、高)</string>
-    <string name="settings_graphics_ssao_summary_battery_saver">フレームのパッシングを保護するために、バッテリーセーバーがアクティブである間、パユース</string>
+    <string name="settings_graphics_ssao_summary_battery_saver">フレームペーシングを保護するため、バッテリーセーバー有効時は一時停止します</string>
     <string name="settings_graphics_ssao_summary_constrained">GPU フレーム時間を予算内に収めるため制約端末では無効です</string>
     <string name="settings_graphics_ssao_summary_gles">スクリーンスペースアンビエントオクルージョンには OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
     <string name="settings_graphics_ssao_summary_thermal">端末温度を安全に保つため熱保護が有効な間は一時停止しています</string>
@@ -3150,7 +3150,7 @@
     <string name="social_rlva_tab_trust_policies">信頼ポリシー</string>
     <string name="social_rlva_view_command_log">ログを見る</string>
     <string name="social_social_and_rlva_active_rlva_3_4_guards">アクティブRLVa 3.4 +ガード:%1$s</string>
-    <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa) はデフォルトで無効になっています。RLVa-enabled の添付ファイルを使用する場合は、Settings → Advanced &amp; Safety で有効にします。</string>
+    <string name="social_social_and_rlva_restrainedlove_api_rlva_is_disabled">RestrainedLove API (RLVa) はデフォルトで無効になっています。RLVa 対応のアタッチメントを使用する場合は、設定 → 詳細と安全 で有効にしてください。</string>
     <string name="social_social_and_rlva_rlva_is_active_no_objects">RLVa はアクティブです。 オブジェクトは、ビューアの制限を提示していません。</string>
     <string name="social_teleport_default_request_message">テレポートを送ってもらえますか？</string>
     <string name="social_teleport_dialog_friend_policy_title">フレンドからの受信テレポート</string>

@@ -36,6 +36,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.MuteFlags
+import app.linkpoint.core.model.MuteListCodec
 import app.linkpoint.core.voice.IncomingVoiceCall
 import app.linkpoint.core.voice.VoiceAvailability
 import app.linkpoint.core.voice.VoiceEvent
@@ -801,12 +803,14 @@ fun VoiceControlsSheet(
         VoiceParticipantMixerSection(
             host = host,
             state = state,
+            isConnected = isConnected,
             canModerateSpatial = canModerateSpatial,
             isSpatialChannel = isSpatialChannel,
             moderationBusy = moderationActionState.isBusy,
             scope = scope,
             busyModeratingLabel = busyModeratingLabel,
             speakerModFailedMsg = speakerModFailedMsg,
+            onClose = onClose,
         )
 
         ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
@@ -879,17 +883,29 @@ fun VoiceControlsSheet(
 private fun VoiceParticipantMixerSection(
     host: ViewerHost,
     state: VoiceSessionState,
+    isConnected: Boolean,
     canModerateSpatial: Boolean,
     isSpatialChannel: Boolean,
     moderationBusy: Boolean,
     scope: CoroutineScope,
     busyModeratingLabel: String,
     speakerModFailedMsg: String,
+    onClose: (() -> Unit)?,
 ) {
     val ctx = LocalContext.current
     val voice = host.session.voice
     val participants by voice.participants.collectAsStateWithLifecycle()
     val peerVolumes by voice.peerVolumes.collectAsStateWithLifecycle()
+    val muteList by host.session.muteList.collectAsStateWithLifecycle()
+    val friends by host.session.friends.collectAsStateWithLifecycle()
+    val friendIds = remember(friends) { friends.mapTo(HashSet(friends.size)) { it.id } }
+    val voiceBlockedIds = remember(muteList) {
+        muteList
+            .asSequence()
+            .filter { it.id != MuteListCodec.NULL_UUID && it.blocksProperty(MuteFlags.VOICE_CHAT) }
+            .map { it.id }
+            .toSet()
+    }
     val sortedParticipants = remember(participants) {
         participants.values.sortedByDescending { it.speaking }
     }
@@ -922,12 +938,17 @@ private fun VoiceParticipantMixerSection(
                         voice.peerVolumeFor(p)
                     }
                     val isSelf = p.agentId == host.session.selfId
+                    val rawName = host.session.knownName(p.agentId)
+                    val effectiveRawName = rawName?.trim()?.takeIf { it.isNotEmpty() } ?: p.agentId.toString().take(8)
+                    val isFriend = p.agentId in friendIds
+                    val isBlocked = p.agentId in voiceBlockedIds
+                    val canBlock = !isSelf && !MuteListCodec.isLinden(rawName.orEmpty())
                     val showModeratorAction = canModerateSpatial && isSpatialChannel && !isSelf
                     ParticipantMixerRow(
                         participant = p,
                         displayName = resolveVoiceParticipantDisplayName(
                             agentId = p.agentId,
-                            rawName = host.session.knownName(p.agentId),
+                            rawName = rawName,
                             selfId = host.session.selfId,
                             hideNames = hideNames,
                             anonymousResidentLabel = anonymousResidentLabel,
@@ -939,6 +960,44 @@ private fun VoiceParticipantMixerSection(
                         moderationBusy = moderationBusy,
                         hideNames = hideNames,
                         isSelf = isSelf,
+                        isFriend = isFriend,
+                        isBlocked = isBlocked,
+                        canBlock = canBlock,
+                        isConnected = isConnected,
+                        onOpenProfile = {
+                            host.openProfile(p.agentId, effectiveRawName)
+                            onClose?.invoke()
+                        },
+                        onSendIm = if (!isSelf) {
+                            {
+                                host.imTarget.value = p.agentId to effectiveRawName
+                                onClose?.invoke()
+                            }
+                        } else {
+                            null
+                        },
+                        onAddFriend = if (!isSelf && !isFriend) {
+                            {
+                                if (host.session.isConnected()) {
+                                    host.session.sendFriendRequest(p.agentId)
+                                }
+                            }
+                        } else {
+                            null
+                        },
+                        onToggleBlock = if (canBlock) {
+                            { shouldBlock ->
+                                if (host.session.isConnected()) {
+                                    if (shouldBlock) {
+                                        host.session.muteEntity(p.agentId, rawName.orEmpty(), isObject = false)
+                                    } else {
+                                        host.session.unmuteEntity(p.agentId, rawName.orEmpty())
+                                    }
+                                }
+                            }
+                        } else {
+                            null
+                        },
                         onModeratorToggleMute = if (showModeratorAction) {
                             { shouldMute ->
                                 val _ = host.voiceActionCoordinator.tryLaunch(
