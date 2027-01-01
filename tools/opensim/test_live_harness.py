@@ -585,7 +585,7 @@ class ReportJunitTest(unittest.TestCase):
             report_junit.resolve_latency_noise_floor(
                 29.0, default_min_delta=250.0, min_delta_rel_cap=0.15
             ),
-            100.0,
+            50.0,
         )
         with tempfile.TemporaryDirectory() as tmp:
             results = os.path.join(tmp, "results")
@@ -614,14 +614,14 @@ class ReportJunitTest(unittest.TestCase):
             report_path = os.path.join(latency, "live.json")
             summary_path = os.path.join(tmp, "summary.md")
 
-            # 29ms -> 102ms (+73ms) login jitter is within the 100.0ms noise floor -> PASS
+            # 29ms -> 70ms (+41ms) login jitter is within the 50.0ms noise floor -> PASS
             with open(report_path, "w", encoding="utf-8") as f:
                 f.write(
                     '{\n'
                     '  "suite": "OpenSimLiveSessionTest",\n'
                     '  "testName": "eventQueueGetDeliversAndRecoversFromTransientError",\n'
                     '  "operations": [\n'
-                    '    {"name": "login", "elapsedMs": 102.0},\n'
+                    '    {"name": "login", "elapsedMs": 70.0},\n'
                     '    {"name": "asset_fetch", "elapsedMs": 540.0}\n'
                     '  ]\n'
                     '}\n'
@@ -642,7 +642,7 @@ class ReportJunitTest(unittest.TestCase):
                     '  "suite": "OpenSimLiveSessionTest",\n'
                     '  "testName": "eventQueueGetDeliversAndRecoversFromTransientError",\n'
                     '  "operations": [\n'
-                    '    {"name": "login", "elapsedMs": 102.0},\n'
+                    '    {"name": "login", "elapsedMs": 70.0},\n'
                     '    {"name": "asset_fetch", "elapsedMs": 1300.0}\n'
                     '  ]\n'
                     '}\n'
