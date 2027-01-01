@@ -43,6 +43,7 @@ data class PhototoolsSkyState(
     val sunAzimuthDeg: Float = 45f,
     val sunElevationDeg: Float = 55f,
     val activeAssetId: UUID? = null,
+    val activeWaterPreset: String = "Region",
 )
 
 /**
@@ -194,6 +195,7 @@ interface AuroraWeatherFacade {
         elevationDeg: Float? = null,
         activeAssetId: UUID? = null,
     )
+    fun setPhototoolsWaterPreset(preset: String)
     suspend fun applyInventorySettingsLocally(item: InventoryItem): ParsedEnvironmentSettings?
     fun useSharedEnvironment(): Boolean
     fun updateCinematicLook(next: CinematicLookSettings)

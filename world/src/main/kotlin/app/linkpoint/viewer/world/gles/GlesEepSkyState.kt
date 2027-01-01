@@ -180,6 +180,7 @@ internal class GlesEepSkyState {
         fetchTexture: (UUID, TextureColorSpace) -> GlesResolvedSkyTexture?,
         peekTexture: (UUID, TextureColorSpace) -> GlesResolvedSkyTexture? = fetchTexture,
         onTouchReleasedTexture: (UUID) -> Unit = {},
+        cloudsPaused: Boolean = false,
     ) {
         val sky = sample.sky
         val st = sample.state
@@ -207,11 +208,11 @@ internal class GlesEepSkyState {
 
         updateSunMoonBindings(sample, fetchTexture, peekTexture, onTouchReleasedTexture)
         updateHaloRainbowBindings(sample, fetchTexture, peekTexture, onTouchReleasedTexture)
-        updateCloudBindings(sample, timeSeconds, fetchTexture, peekTexture, onTouchReleasedTexture)
+        updateCloudBindings(sample, timeSeconds, fetchTexture, peekTexture, onTouchReleasedTexture, cloudsPaused)
     }
 
     /** Advance continuous cloud scroll delta for the current render frame with zero allocations. */
-    fun stepCloudScroll(timeSeconds: Float) {
+    fun stepCloudScroll(timeSeconds: Float, cloudsPaused: Boolean = false) {
         if (!timeSeconds.isFinite()) return
         lastFiniteTimeSeconds = timeSeconds
         if (!frameAnimationState.hasSample) return
@@ -229,6 +230,7 @@ internal class GlesEepSkyState {
             onUpdateStars = { _, _ -> },
             onUpdateWater = { _, _ -> },
             onFogChanged = { _, _ -> },
+            cloudsPaused = cloudsPaused,
         )
     }
 
@@ -501,6 +503,7 @@ internal class GlesEepSkyState {
         fetchTexture: (UUID, TextureColorSpace) -> GlesResolvedSkyTexture?,
         peekTexture: (UUID, TextureColorSpace) -> GlesResolvedSkyTexture?,
         onTouchReleasedTexture: (UUID) -> Unit,
+        cloudsPaused: Boolean = false,
     ) {
         val sky = sample.sky
         val skyNext = sample.skyNext
@@ -531,6 +534,7 @@ internal class GlesEepSkyState {
                 cloudPosDensity1[1] = y
                 cloudPosDensity1[2] = z
             },
+            cloudsPaused = cloudsPaused,
         )
 
         val curFetched = fetchTexture(sky.cloudId, TextureColorSpace.LINEAR)

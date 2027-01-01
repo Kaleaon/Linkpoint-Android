@@ -36,11 +36,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.BuyObjectResult
 import app.linkpoint.core.model.ObjectInspectInfo
+import app.linkpoint.core.model.SpendCategoryClassifier
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.shoppingWishlistController
 import app.linkpoint.viewer.theme.LinkpointIcons
@@ -385,12 +387,18 @@ fun ObjectBuySheet(
     val price = props.salePrice.coerceAtLeast(0)
     val objectTitle = props.name.ifBlank { displayName }
     val guardrailEvaluation = remember(price, targetId, objectTitle, ledgerNotices, spendGuardrails) {
+        val objectCategory = SpendCategoryClassifier.classifyTarget(
+            targetName = objectTitle,
+            isResident = false,
+            description = "buy",
+        )
         LindenSpendGuardrailEvaluator.evaluate(
             amount = price,
             targetId = targetId,
             targetName = objectTitle,
             ledger = ledgerNotices,
             config = spendGuardrails,
+            category = objectCategory,
         )
     }
     val remaining = ObjectBuySheetLogic.remainingBalance(balance, price)
@@ -724,16 +732,51 @@ fun ObjectBuySheet(
         }
     }
 
+    ObjectBuySecondaryDialogs(
+        host = host,
+        activeGrid = activeGrid,
+        balance = balance,
+        price = price,
+        objectTitle = objectTitle,
+        spendGuardrails = spendGuardrails,
+        showGuardrailsDialog = showGuardrailsDialog,
+        showBuyLindenSheet = showBuyLindenSheet,
+        onDismissGuardrails = { showGuardrailsDialog = false },
+        onSaveGuardrails = { updated ->
+            host.updateLindenSpendGuardrails(updated)
+            guardrailAcknowledged = false
+            showGuardrailsDialog = false
+        },
+        onDismissBuyLinden = { showBuyLindenSheet = false },
+        onBuyLindenSuccess = {
+            showBuyLindenSheet = false
+            feedbackError = null
+            insufficientBalanceError = false
+        },
+    )
+}
+
+@Composable
+private fun ObjectBuySecondaryDialogs(
+    host: ViewerHost,
+    activeGrid: Grid,
+    balance: Int?,
+    price: Int,
+    objectTitle: String,
+    spendGuardrails: LindenSpendGuardrailConfig,
+    showGuardrailsDialog: Boolean,
+    showBuyLindenSheet: Boolean,
+    onDismissGuardrails: () -> Unit,
+    onSaveGuardrails: (LindenSpendGuardrailConfig) -> Unit,
+    onDismissBuyLinden: () -> Unit,
+    onBuyLindenSuccess: () -> Unit,
+) {
     if (showGuardrailsDialog) {
         SpendGuardrailsConfigDialog(
             host = host,
             initialConfig = spendGuardrails,
-            onDismiss = { showGuardrailsDialog = false },
-            onSave = { updated ->
-                host.updateLindenSpendGuardrails(updated)
-                guardrailAcknowledged = false
-                showGuardrailsDialog = false
-            },
+            onDismiss = onDismissGuardrails,
+            onSave = onSaveGuardrails,
         )
     }
 
@@ -743,13 +786,9 @@ fun ObjectBuySheet(
             currentBalance = balance,
             shortfallAmountLinden = BuyLindenSheetLogic.computeShortfall(price, balance),
             purchaseContextLabel = objectTitle.ifBlank { null },
-            session = session,
-            onDismiss = { showBuyLindenSheet = false },
-            onPurchaseSuccess = {
-                showBuyLindenSheet = false
-                feedbackError = null
-                insufficientBalanceError = false
-            },
+            session = host.session,
+            onDismiss = onDismissBuyLinden,
+            onPurchaseSuccess = { onBuyLindenSuccess() },
         )
     }
 }

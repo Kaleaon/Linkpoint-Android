@@ -177,6 +177,7 @@ fun PhototoolsDofControls(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
+        enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("phototools_dof_status_row"),
@@ -323,6 +324,7 @@ fun PhototoolsDofControls(
         role = ThemedSurfaceRole.CARD,
         shape = look.cardShape,
         containerColor = cs.surfaceContainer,
+        enabled = enabled,
         modifier = Modifier
             .fillMaxWidth()
             .testTag("phototools_dof_rack_card"),

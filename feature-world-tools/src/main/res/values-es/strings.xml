@@ -181,6 +181,10 @@
     <string name="commerce_grid_search_classified_expires">Vence %1$s</string>
     <string name="commerce_grid_search_clear_action">Borrar</string>
     <string name="commerce_grid_search_destination_coords_unavailable">Coordenadas de destino no disponibles para %1$s</string>
+    <string name="commerce_grid_search_empty_friends">Aún no tienes amigos en tu lista.</string>
+    <string name="commerce_grid_search_empty_friends_filtered">Ningún amigo coincidió con tu filtro.</string>
+    <string name="commerce_grid_search_empty_nearby">No se detectaron residentes cercanos.</string>
+    <string name="commerce_grid_search_empty_nearby_filtered">Ningún residente cercano coincidió con tu filtro.</string>
     <string name="commerce_grid_search_event_date_mode_by_date">Por fecha</string>
     <string name="commerce_grid_search_event_date_mode_upcoming">Próximos</string>
     <string name="commerce_grid_search_event_day_today">Hoy</string>
@@ -205,6 +209,11 @@
     <string name="commerce_grid_search_min_area">Área mín. (m²)</string>
     <string name="commerce_grid_search_next_page">Siguiente</string>
     <string name="commerce_grid_search_parcel_details_unavailable">Detalles de la parcela no disponibles para %1$s</string>
+    <string name="commerce_grid_search_people_filter_friends">Filtrar amigos</string>
+    <string name="commerce_grid_search_people_filter_nearby">Filtrar cercanos</string>
+    <string name="commerce_grid_search_people_scope_friends">Amigos</string>
+    <string name="commerce_grid_search_people_scope_grid">Red</string>
+    <string name="commerce_grid_search_people_scope_nearby">Cercanos</string>
     <string name="commerce_grid_search_previous_page">Anterior</string>
     <string name="commerce_grid_search_region_apply">Aplicar</string>
     <string name="commerce_grid_search_region_dialog_subtitle">Limita los resultados de búsqueda de lugares a una región específica</string>
@@ -217,6 +226,10 @@
     </plurals>
     <string name="commerce_grid_search_scheduled_event_number">Evento programado n.º %1$s</string>
     <string name="commerce_grid_search_sort">Ordenar</string>
+    <string name="commerce_grid_search_sort_chip">Ordenar: %1$s</string>
+    <string name="commerce_grid_search_sort_listing_fee_desc">Tarifa L$ ↓</string>
+    <string name="commerce_grid_search_sort_members_desc">Miembros ↓</string>
+    <string name="commerce_grid_search_sort_soonest">Más próximo</string>
     <string name="commerce_grid_search_status_offline_hidden">Desconectado / Oculto</string>
     <string name="commerce_ledger_projected_balance_on_sale">Saldo proyectado tras la venta</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">Origen glTF</string>
@@ -1522,6 +1535,37 @@ Escala: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="upload_mic_status_recording">Grabando</string>
     <string name="upload_mic_stop">Detener</string>
     <string name="upload_mic_stop_play">Detener vista previa</string>
+    <plurals name="upload_mic_studio_autosplit_summary">
+        <item quantity="one">%1$d segmento (%2$.1f s) · Tarifa total de subida L$%3$d</item>
+        <item quantity="many">%1$d segmentos (%2$.1f s cada uno) · Tarifa total de subida L$%3$d</item>
+        <item quantity="other">%1$d segmentos (%2$.1f s cada uno) · Tarifa total de subida L$%3$d</item>
+    </plurals>
+    <string name="upload_mic_studio_autosplit_title">División automática para Second Life</string>
+    <string name="upload_mic_studio_chunk_label">Segmento %1$d · %2$.1f s</string>
+    <string name="upload_mic_studio_copy_lsl">Copiar LSL</string>
+    <string name="upload_mic_studio_elapsed_max">%1$.1f s / %2$.0f s</string>
+    <string name="upload_mic_studio_fade_in">Entrada gradual</string>
+    <string name="upload_mic_studio_fade_out">Salida gradual</string>
+    <string name="upload_mic_studio_loop">Bucle</string>
+    <string name="upload_mic_studio_lsl_done">Listo</string>
+    <string name="upload_mic_studio_lsl_preview_title">Reproductor secuencial LSL</string>
+    <string name="upload_mic_studio_lsl_toggle_label">Generar script LSL de reproducción secuencial</string>
+    <string name="upload_mic_studio_normalize">Normalizar</string>
+    <string name="upload_mic_studio_preview_lsl">Vista previa LSL</string>
+    <plurals name="upload_mic_studio_queue_chunks">
+        <item quantity="one">Encolar %1$d segmento</item>
+        <item quantity="many">Encolar %1$d segmentos</item>
+        <item quantity="other">Encolar %1$d segmentos</item>
+    </plurals>
+    <plurals name="upload_mic_studio_queue_chunks_lsl">
+        <item quantity="one">Encolar %1$d segmento + LSL</item>
+        <item quantity="many">Encolar %1$d segmentos + LSL</item>
+        <item quantity="other">Encolar %1$d segmentos + LSL</item>
+    </plurals>
+    <string name="upload_mic_studio_selected_duration">%1$.1f s seleccionados</string>
+    <string name="upload_mic_studio_subtitle">PCM mono 44,1 kHz · Second Life / OpenSim</string>
+    <string name="upload_mic_studio_trim_end_a11y">Control de recorte final</string>
+    <string name="upload_mic_studio_trim_start_a11y">Control de recorte inicial</string>
     <string name="upload_mic_use_clip">Usar grabación</string>
     <string name="upload_pbr_apply_after_upload">Aplicar a la cara previsualizada tras la subida</string>
     <string name="upload_pbr_error_incomplete_texture_set">Conjunto de texturas confirmadas incompleto</string>

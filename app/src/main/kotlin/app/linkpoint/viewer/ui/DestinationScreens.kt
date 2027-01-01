@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -43,11 +44,16 @@ import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.core.model.SpendCategory
+import app.linkpoint.core.model.SpendCategoryClassifier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator
 import app.linkpoint.viewer.data.SafDocumentWriter
+import app.linkpoint.viewer.data.WishlistDecision
+import app.linkpoint.viewer.shoppingWishlistController
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -64,6 +70,8 @@ import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
+import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -72,10 +80,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 import java.util.Locale
+import java.util.UUID
 
 internal fun filterTransactionNotices(
     notices: List<PaymentNotice>,
@@ -214,7 +224,11 @@ internal object TransactionsLogic {
         TransactionsTimeWindow.DAYS_30 -> R.string.transactions_30d_outflow
     }
 
-    fun isFiltered(subView: String, query: String): Boolean = !subView.equals("all", ignoreCase = true) || query.isNotBlank()
+    fun isFiltered(
+        subView: String,
+        query: String,
+        categoryFilter: SpendCategory? = null,
+    ): Boolean = !subView.equals("all", ignoreCase = true) || query.isNotBlank() || categoryFilter != null
 
     fun filterNotices(
         notices: List<PaymentNotice>,
@@ -222,6 +236,7 @@ internal object TransactionsLogic {
         query: String,
         timeWindow: TransactionsTimeWindow = TransactionsTimeWindow.ALL,
         sessionNoticeIds: Set<Long>? = null,
+        categoryFilter: SpendCategory? = null,
         nowMs: Long = System.currentTimeMillis(),
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): List<PaymentNotice> {
@@ -254,6 +269,9 @@ internal object TransactionsLogic {
                 else -> true
             }
             if (!matchesTab) return@filter false
+            if (categoryFilter != null && SpendCategoryClassifier.resolve(notice) != categoryFilter) {
+                return@filter false
+            }
             if (q.isEmpty()) {
                 true
             } else {
@@ -556,6 +574,7 @@ fun TransactionsScreen(
     val notices by rememberHydratedLindenLedgerEntries(host.lindenLedger)
     val sessionNoticeIds by host.lindenLedger.currentSessionNoticeIds.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
+    val wishlistState by host.shoppingWishlistController.state.collectAsStateWithLifecycle()
     val portalUrls = remember(activeGrid) {
         TransactionsLogic.resolvePortalUrls(activeGrid)
     }
@@ -563,27 +582,29 @@ fun TransactionsScreen(
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_TRANSACTIONS] ?: "all"
     var activeWindow by remember { mutableStateOf(TransactionsTimeWindow.ALL) }
     var searchQuery by remember { mutableStateOf("") }
+    var selectedCategoryFilter by remember { mutableStateOf<SpendCategory?>(null) }
     var insightsExpanded by remember { mutableStateOf(false) }
     var showRecipientPicker by remember { mutableStateOf(false) }
     var showGuardrailsDialog by remember { mutableStateOf(false) }
     var showClearConfirm by remember { mutableStateOf(false) }
     var showBuyLindenSheet by rememberSaveable { mutableStateOf(false) }
-    var selectedReceipt by remember { mutableStateOf<PaymentNotice?>(null) }
+    var selectedReceiptId by remember { mutableStateOf<Long?>(null) }
     var statusBanner by remember { mutableStateOf<TransactionsStatusBanner?>(null) }
     val splitSelection = LocalNonWorldSplitSelection.current
 
-    val filtered = remember(notices, activeSubView, activeWindow, sessionNoticeIds, searchQuery) {
+    val filtered = remember(notices, activeSubView, activeWindow, sessionNoticeIds, searchQuery, selectedCategoryFilter) {
         TransactionsLogic.filterNotices(
             notices = notices,
             subView = activeSubView,
             query = searchQuery,
             timeWindow = activeWindow,
             sessionNoticeIds = sessionNoticeIds,
+            categoryFilter = selectedCategoryFilter,
         )
     }
     val totals = remember(filtered) { TransactionsLogic.computeTotals(filtered) }
-    val isFiltered = remember(activeSubView, searchQuery) {
-        TransactionsLogic.isFiltered(activeSubView, searchQuery)
+    val isFiltered = remember(activeSubView, searchQuery, selectedCategoryFilter) {
+        TransactionsLogic.isFiltered(activeSubView, searchQuery, selectedCategoryFilter)
     }
     val baseInflowLabel = stringResource(TransactionsLogic.inflowLabelRes(activeWindow))
     val baseOutflowLabel = stringResource(TransactionsLogic.outflowLabelRes(activeWindow))
@@ -603,6 +624,36 @@ fun TransactionsScreen(
     val todayOutflow = remember(notices) { TransactionsLogic.computeTodayOutflow(notices) }
     val sevenDayOutflow = remember(notices) { TransactionsLogic.computeRollingDaysOutflow(notices, days = 7L) }
     val thirtyDayOutflow = remember(notices) { TransactionsLogic.computeRollingDaysOutflow(notices, days = 30L) }
+    val weeklyOutflow = remember(notices) { LindenSpendGuardrailEvaluator.computeWeeklyOutflow(notices) }
+    val monthlyCycle = remember(spendGuardrails.budgetResetDayOfMonth) {
+        LindenSpendGuardrailEvaluator.currentMonthlyCycle(
+            today = LocalDate.now(),
+            resetDayOfMonth = spendGuardrails.budgetResetDayOfMonth,
+        )
+    }
+    val monthlyOutflow = remember(notices, spendGuardrails.budgetResetDayOfMonth) {
+        LindenSpendGuardrailEvaluator.computeMonthlyOutflow(
+            notices = notices,
+            resetDayOfMonth = spendGuardrails.budgetResetDayOfMonth,
+        )
+    }
+    val categoryBreakdown = remember(notices) {
+        LindenSpendGuardrailEvaluator.computeCategoryBreakdown(notices, days = 30L)
+    }
+    val plannedWishlistBuyLinden = remember(wishlistState.items) {
+        wishlistState.items
+            .filter { it.decision == WishlistDecision.BUY }
+            .sumOf { it.priceLinden.coerceAtLeast(0).toLong() }
+            .coerceAtMost(Int.MAX_VALUE.toLong())
+            .toInt()
+    }
+    val balanceRunway = remember(balance, notices, plannedWishlistBuyLinden) {
+        LindenSpendGuardrailEvaluator.computeBalanceRunway(
+            currentBalanceLinden = balance,
+            notices = notices,
+            wishlistBuyLinden = plannedWishlistBuyLinden,
+        )
+    }
     val activeLocaleTags = LocalConfiguration.current.locales.toLanguageTags()
     val defaultLocale = Locale.getDefault()
     val topRecipients = remember(filtered, activeLocaleTags, defaultLocale) {
@@ -792,6 +843,17 @@ fun TransactionsScreen(
                         sevenDayOutflow = sevenDayOutflow,
                         thirtyDayOutflow = thirtyDayOutflow,
                         dailyCapLinden = spendGuardrails.dailyCapLinden,
+                        weeklyOutflow = weeklyOutflow,
+                        weeklyCapLinden = spendGuardrails.weeklyCapLinden,
+                        monthlyOutflow = monthlyOutflow,
+                        monthlyCapLinden = spendGuardrails.monthlyCapLinden,
+                        monthlyCycle = monthlyCycle,
+                        balanceRunway = balanceRunway,
+                        categoryBreakdown = categoryBreakdown,
+                        selectedCategoryFilter = selectedCategoryFilter,
+                        onToggleCategoryFilter = { category ->
+                            selectedCategoryFilter = if (selectedCategoryFilter == category) null else category
+                        },
                         topPayers = topPayers,
                         topRecipients = topRecipients,
                         hasNotices = notices.isNotEmpty(),
@@ -839,6 +901,14 @@ fun TransactionsScreen(
                             .testTag("transactions_search_input"),
                     )
                 }
+                selectedCategoryFilter?.let { activeCategory ->
+                    item(key = "active_category_filter") {
+                        TransactionsActiveCategoryFilterBar(
+                            activeCategory = activeCategory,
+                            onClear = { selectedCategoryFilter = null },
+                        )
+                    }
+                }
                 statusBanner?.let { banner ->
                     item(key = "status_banner") {
                         ThemedInlineStatusBanner(
@@ -862,26 +932,7 @@ fun TransactionsScreen(
                 }
                 if (filtered.isEmpty()) {
                     item(key = "empty_notices") {
-                        // scrollable = false: this item lives in the
-                        // transactions LazyColumn, which already scrolls;
-                        // LinkpointStateBlock's default inner verticalScroll
-                        // would be measured with infinite height here.
-                        LinkpointStateBlock(
-                            kind = StateBlockKind.EMPTY,
-                            title = stringResource(R.string.dest_transactions_title),
-                            message = stringResource(
-                                if (notices.isEmpty()) {
-                                    R.string.payment_notices_empty
-                                } else {
-                                    R.string.transactions_no_matches
-                                },
-                            ),
-                            icon = LinkpointIcons.System.Wallet,
-                            scrollable = false,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("transactions_empty_notices"),
-                        )
+                        TransactionsEmptyLedgerState(hasAnyNotices = notices.isNotEmpty())
                     }
                 } else {
                     items(filtered, key = { it.id }) { notice ->
@@ -891,7 +942,7 @@ fun TransactionsScreen(
                                 if (splitSelection?.isSplitDetailPaneActive == true) {
                                     splitSelection.selectTransaction(notice.id)
                                 } else {
-                                    selectedReceipt = notice
+                                    selectedReceiptId = notice.id
                                 }
                             },
                             onOpenProfile = { targetId, targetName ->
@@ -904,108 +955,258 @@ fun TransactionsScreen(
         }
     }
 
+    TransactionsActionDialogs(
+        host = host,
+        activeGrid = activeGrid,
+        balance = balance,
+        spendGuardrails = spendGuardrails,
+        showBuyLindenSheet = showBuyLindenSheet,
+        showRecipientPicker = showRecipientPicker,
+        showGuardrailsDialog = showGuardrailsDialog,
+        showClearConfirm = showClearConfirm,
+        onDismissBuyLinden = { showBuyLindenSheet = false },
+        onBuyLindenSuccess = { purchasedLinden ->
+            showBuyLindenSheet = false
+            statusBanner = TransactionsStatusBanner(
+                message = ctx.getString(
+                    app.linkpoint.viewer.uicomponents.R.string.buy_linden_purchase_success,
+                    LocaleFormatters.formatLinden(purchasedLinden),
+                ),
+                isError = false,
+            )
+            val _ = runConnectedSessionAction(session) {
+                session.refreshBalance()
+            }
+        },
+        onDismissRecipientPicker = { showRecipientPicker = false },
+        onConfirmRecipient = { recipientId, recipientName ->
+            showRecipientPicker = false
+            host.openPaymentModal(PaymentTarget.Resident(recipientId, recipientName))
+        },
+        onDismissGuardrails = { showGuardrailsDialog = false },
+        onSaveGuardrails = { updated ->
+            host.updateLindenSpendGuardrails(updated)
+            statusBanner = TransactionsStatusBanner(guardrailsSavedText, isError = false)
+            showGuardrailsDialog = false
+        },
+        onDismissClearConfirm = { showClearConfirm = false },
+        onConfirmClear = {
+            showClearConfirm = false
+            scope.launch {
+                host.clearLindenLedger()
+                statusBanner = TransactionsStatusBanner(clearDoneText, isError = false)
+            }
+        },
+    )
+
+    val selectedReceipt = remember(notices, selectedReceiptId) {
+        selectedReceiptId?.let { id -> notices.firstOrNull { it.id == id } }
+    }
+    selectedReceipt?.let { receipt ->
+        TransactionReceiptDialog(
+            receipt = receipt,
+            onDismiss = { selectedReceiptId = null },
+            onSelectCategory = { chosen ->
+                scope.launch {
+                    host.updateLindenTransactionCategory(receipt.id, chosen)
+                    val effectiveCategory = chosen ?: SpendCategoryClassifier.classifyAutomatic(receipt)
+                    val label = ctx.getString(spendCategoryLabelRes(effectiveCategory))
+                    val msg = if (chosen == null) {
+                        ctx.getString(R.string.transactions_receipt_category_reset, label)
+                    } else {
+                        ctx.getString(R.string.transactions_receipt_category_updated, label)
+                    }
+                    statusBanner = TransactionsStatusBanner(msg, isError = false)
+                }
+            },
+            onCopyReceipt = { clipLabel, formatted ->
+                scope.launch {
+                    clipboard.setClipEntry(
+                        ClipData.newPlainText(clipLabel, formatted).toClipEntry(),
+                    )
+                    statusBanner = TransactionsStatusBanner(receiptCopiedText, isError = false)
+                    selectedReceiptId = null
+                }
+            },
+            onOpenProfile = { residentTargetId, targetName ->
+                selectedReceiptId = null
+                host.openProfile(residentTargetId, targetName)
+            },
+        )
+    }
+}
+
+@Composable
+private fun TransactionsActiveCategoryFilterBar(
+    activeCategory: SpendCategory,
+    onClear: () -> Unit,
+) {
+    ThemedFlowActionRow(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("transactions_active_category_filter_bar"),
+        horizontalSpacing = 8.dp,
+        verticalSpacing = 6.dp,
+    ) {
+        ThemedChip(
+            selected = true,
+            onClick = onClear,
+            label = {
+                Text(
+                    stringResource(
+                        R.string.transactions_category_filter_active,
+                        spendCategoryLabel(activeCategory),
+                    ),
+                )
+            },
+            modifier = Modifier
+                .defaultMinSize(minHeight = 48.dp)
+                .testTag("transactions_active_category_filter_chip"),
+        )
+    }
+}
+
+@Composable
+private fun TransactionsEmptyLedgerState(hasAnyNotices: Boolean) {
+    // scrollable = false: this item lives in the
+    // transactions LazyColumn, which already scrolls;
+    // LinkpointStateBlock's default inner verticalScroll
+    // would be measured with infinite height here.
+    LinkpointStateBlock(
+        kind = StateBlockKind.EMPTY,
+        title = stringResource(R.string.dest_transactions_title),
+        message = stringResource(
+            if (hasAnyNotices) {
+                R.string.transactions_no_matches
+            } else {
+                R.string.payment_notices_empty
+            },
+        ),
+        icon = LinkpointIcons.System.Wallet,
+        scrollable = false,
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("transactions_empty_notices"),
+    )
+}
+
+@Composable
+private fun TransactionsActionDialogs(
+    host: ViewerHost,
+    activeGrid: Grid,
+    balance: Int?,
+    spendGuardrails: LindenSpendGuardrailConfig,
+    showBuyLindenSheet: Boolean,
+    showRecipientPicker: Boolean,
+    showGuardrailsDialog: Boolean,
+    showClearConfirm: Boolean,
+    onDismissBuyLinden: () -> Unit,
+    onBuyLindenSuccess: (Int) -> Unit,
+    onDismissRecipientPicker: () -> Unit,
+    onConfirmRecipient: (UUID, String) -> Unit,
+    onDismissGuardrails: () -> Unit,
+    onSaveGuardrails: (LindenSpendGuardrailConfig) -> Unit,
+    onDismissClearConfirm: () -> Unit,
+    onConfirmClear: () -> Unit,
+) {
     if (showBuyLindenSheet) {
         BuyLindenSheet(
             activeGrid = activeGrid,
             currentBalance = balance,
-            session = session,
-            onDismiss = { showBuyLindenSheet = false },
-            onPurchaseSuccess = { purchasedLinden ->
-                showBuyLindenSheet = false
-                statusBanner = TransactionsStatusBanner(
-                    message = ctx.getString(
-                        app.linkpoint.viewer.uicomponents.R.string.buy_linden_purchase_success,
-                        LocaleFormatters.formatLinden(purchasedLinden),
-                    ),
-                    isError = false,
-                )
-                val _ = runConnectedSessionAction(session) {
-                    session.refreshBalance()
-                }
-            },
+            session = host.session,
+            onDismiss = onDismissBuyLinden,
+            onPurchaseSuccess = onBuyLindenSuccess,
         )
     }
-
     if (showRecipientPicker) {
         ResidentPickerDialog(
             target = null,
             requiresNoCopyConfirm = false,
             host = host,
             dialogTitleOverride = stringResource(R.string.transactions_select_recipient),
-            onDismiss = { showRecipientPicker = false },
-            onConfirmShare = { recipientId, recipientName ->
-                showRecipientPicker = false
-                host.openPaymentModal(PaymentTarget.Resident(recipientId, recipientName))
-            },
+            onDismiss = onDismissRecipientPicker,
+            onConfirmShare = onConfirmRecipient,
         )
     }
-
     if (showGuardrailsDialog) {
         SpendGuardrailsConfigDialog(
             host = host,
             initialConfig = spendGuardrails,
-            onDismiss = { showGuardrailsDialog = false },
-            onSave = { updated ->
-                host.updateLindenSpendGuardrails(updated)
-                statusBanner = TransactionsStatusBanner(guardrailsSavedText, isError = false)
-                showGuardrailsDialog = false
-            },
+            onDismiss = onDismissGuardrails,
+            onSave = onSaveGuardrails,
         )
     }
-
     if (showClearConfirm) {
-        ThemedAlertDialog(
-            onDismissRequest = { showClearConfirm = false },
-            icon = { Icon(LinkpointIcons.Action.ClearList, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = stringResource(R.string.transactions_clear_history_title),
-            text = { Text(stringResource(R.string.transactions_clear_history_message)) },
-            confirmButton = {
-                val contentCs = MaterialTheme.colorScheme
-                ThemedButton(
-                    onClick = {
-                        showClearConfirm = false
-                        scope.launch {
-                            host.clearLindenLedger()
-                            statusBanner = TransactionsStatusBanner(clearDoneText, isError = false)
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = contentCs.error,
-                        contentColor = contentCs.onError,
-                    ),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("transactions_clear_history_confirm_button"),
-                ) {
-                    Text(stringResource(R.string.transactions_clear_history_confirm))
-                }
-            },
-            dismissButton = {
-                ThemedButton(
-                    onClick = { showClearConfirm = false },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.commerce_grid_search_cancel))
-                }
-            },
+        TransactionsClearHistoryDialog(
+            onDismiss = onDismissClearConfirm,
+            onConfirmClear = onConfirmClear,
         )
     }
+}
 
-    selectedReceipt?.let { receipt ->
-        val locale = Locale.getDefault()
-        val receiptLabels = rememberReceiptLabels()
-        val receiptClipLabel = stringResource(R.string.transactions_receipt_clip_label)
-        val formattedReceipt = remember(receipt, locale, receiptLabels) {
-            TransactionsLogic.formatReceiptText(receipt, locale = locale, labels = receiptLabels)
-        }
-        val residentTargetId = receipt.targetId?.takeIf { receipt.isResident }
-        ThemedAlertDialog(
-            onDismissRequest = { selectedReceipt = null },
-            icon = { Icon(LinkpointIcons.World.TransactionReceipt, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = stringResource(R.string.transactions_receipt_title),
-            text = {
-                val frostedCs = MaterialTheme.colorScheme
+@Composable
+private fun TransactionsClearHistoryDialog(
+    onDismiss: () -> Unit,
+    onConfirmClear: () -> Unit,
+) {
+    ThemedAlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(LinkpointIcons.Action.ClearList, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
+        title = stringResource(R.string.transactions_clear_history_title),
+        text = { Text(stringResource(R.string.transactions_clear_history_message)) },
+        confirmButton = {
+            val contentCs = MaterialTheme.colorScheme
+            ThemedButton(
+                onClick = onConfirmClear,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = contentCs.error,
+                    contentColor = contentCs.onError,
+                ),
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("transactions_clear_history_confirm_button"),
+            ) {
+                Text(stringResource(R.string.transactions_clear_history_confirm))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                variant = ThemedButtonVariant.TEXT,
+            ) {
+                Text(stringResource(R.string.commerce_grid_search_cancel))
+            }
+        },
+    )
+}
+
+@Composable
+private fun TransactionReceiptDialog(
+    receipt: PaymentNotice,
+    onDismiss: () -> Unit,
+    onSelectCategory: (SpendCategory?) -> Unit,
+    onCopyReceipt: (clipLabel: String, formattedReceipt: String) -> Unit,
+    onOpenProfile: (residentTargetId: UUID, targetName: String) -> Unit,
+) {
+    val look = LocalLinkpointLook.current
+    val locale = Locale.getDefault()
+    val receiptLabels = rememberReceiptLabels()
+    val receiptClipLabel = stringResource(R.string.transactions_receipt_clip_label)
+    val formattedReceipt = remember(receipt, locale, receiptLabels) {
+        TransactionsLogic.formatReceiptText(receipt, locale = locale, labels = receiptLabels)
+    }
+    val residentTargetId = receipt.targetId?.takeIf { receipt.isResident }
+    ThemedAlertDialog(
+        onDismissRequest = onDismiss,
+        icon = { Icon(LinkpointIcons.World.TransactionReceipt, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
+        title = stringResource(R.string.transactions_receipt_title),
+        text = {
+            val frostedCs = MaterialTheme.colorScheme
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+            ) {
                 ThemedCard(
                     shape = look.tileShape,
                     modifier = Modifier.fillMaxWidth(),
@@ -1016,50 +1217,43 @@ fun TransactionsScreen(
                         color = frostedCs.onSurface,
                     )
                 }
-            },
-            confirmButton = {
+                ReceiptCategoryOverrideSection(
+                    notice = receipt,
+                    onSelectCategory = onSelectCategory,
+                )
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = { onCopyReceipt(receiptClipLabel, formattedReceipt) },
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("transactions_copy_receipt_button"),
+            ) {
+                Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
+                Text(stringResource(R.string.transactions_receipt_copy))
+            }
+        },
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp),
+                variant = ThemedButtonVariant.TEXT,
+            ) {
+                Text(stringResource(R.string.uri_dialog_close))
+            }
+            if (residentTargetId != null) {
                 ThemedButton(
-                    onClick = {
-                        scope.launch {
-                            clipboard.setClipEntry(
-                                ClipData.newPlainText(receiptClipLabel, formattedReceipt).toClipEntry(),
-                            )
-                            statusBanner = TransactionsStatusBanner(receiptCopiedText, isError = false)
-                            selectedReceipt = null
-                        }
-                    },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("transactions_copy_receipt_button"),
+                    onClick = { onOpenProfile(residentTargetId, receipt.targetName) },
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("transactions_receipt_view_profile_button"),
+                    variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Icon(LinkpointIcons.Avatar.Profile, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                    Text(stringResource(R.string.transactions_receipt_copy))
+                    Text(stringResource(R.string.transactions_action_view_profile))
                 }
-            },
-            dismissButton = {
-                ThemedButton(
-                    onClick = { selectedReceipt = null },
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                    variant = ThemedButtonVariant.TEXT,
-                ) {
-                    Text(stringResource(R.string.uri_dialog_close))
-                }
-                if (residentTargetId != null) {
-                    ThemedButton(
-                        onClick = {
-                            selectedReceipt = null
-                            host.openProfile(residentTargetId, receipt.targetName)
-                        },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTag("transactions_receipt_view_profile_button"),
-                        variant = ThemedButtonVariant.OUTLINED,
-                    ) {
-                        Icon(LinkpointIcons.Avatar.Profile, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
-                        Text(stringResource(R.string.transactions_action_view_profile))
-                    }
-                }
-            },
-        )
-    }
+            }
+        },
+    )
 }

@@ -581,6 +581,7 @@ internal fun GlesEnvironmentPasses.updateEnvironmentImpl(
     camera: FloatArray,
     lighting: Lighting,
     timeSeconds: Float = Float.NaN,
+    cloudsPaused: Boolean = false,
 ) {
     val sky = sample.sky
     val st = sample.state
@@ -624,6 +625,7 @@ internal fun GlesEnvironmentPasses.updateEnvironmentImpl(
             tex?.takeIf { it.glId != 0 }?.let { GlesResolvedSkyTexture(it.glId, it.isSrgb, it.isTopDown) }
         },
         onTouchReleasedTexture = { textures.touch(it) },
+        cloudsPaused = cloudsPaused,
     )
 
     val w = sample.water
@@ -678,11 +680,12 @@ internal fun GlesEnvironmentPasses.drawSkyImpl(
     allowAurora: Boolean = true,
     counters: GlesFrameCounters? = null,
     cloudsProgram: GlesProgram? = null,
+    cloudsPaused: Boolean = false,
     cloudShadingTier: CloudShadingTier = CloudShadingTier.LEGACY_SINGLE_TAP,
 ) {
     if (program == null || skyVbo == 0 || skyIbo == 0) return
     val eep = eepSkyState
-    eep.stepCloudScroll(timeSeconds)
+    eep.stepCloudScroll(timeSeconds, cloudsPaused = cloudsPaused)
     val fallbackTex = textures.whiteTextureId
 
     GLES20.glDepthMask(false)

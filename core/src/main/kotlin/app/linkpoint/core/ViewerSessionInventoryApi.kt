@@ -318,6 +318,10 @@ interface ViewerSessionInventoryApi {
         recipientName: String = "",
         onProgress: (done: Int, total: Int) -> Unit = { _, _ -> },
     ): BulkInventoryResult
+    suspend fun deliverGiftBundleAsync(
+        request: GiftBundleDeliveryRequest,
+        onProgress: (GiftBundleDeliveryProgress) -> Unit = {},
+    ): GiftBundleDeliveryResult
     suspend fun restoreInventoryTargetsBulkAsync(
         folderIds: List<UUID>,
         itemIds: List<UUID>,
