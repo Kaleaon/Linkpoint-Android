@@ -8,6 +8,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -427,10 +429,18 @@ class AdaptiveRowPrimitivesMigrationRobolectricTest {
                 onToggleDefault = { _, _ -> },
             )
         }
-        val _ = composeRule.onNodeWithTag("groups_titles_auto_switch_toggle")
+        val autoSwitchNode = composeRule.onNodeWithTag("groups_titles_auto_switch_toggle")
             .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
+        val autoSwitchCd = autoSwitchNode.fetchSemanticsNode().config
+            .getOrNull(SemanticsProperties.ContentDescription)
+            .orEmpty()
+            .joinToString(" ")
+        assertTrue(
+            "Expected non-empty accessible name on groups_titles_auto_switch_toggle, got: '$autoSwitchCd'",
+            autoSwitchCd.isNotBlank(),
+        )
         assertZeroGuardedViolations(
             surfaceId = "groups_titles_sub_view",
             surfaceDisplayName = "Groups Titles Sub View",
@@ -472,9 +482,22 @@ class AdaptiveRowPrimitivesMigrationRobolectricTest {
                 )
             }
         }
-        val _ = composeRule.onNodeWithTag("shape_morph_slider")
+        val sliderNode = composeRule.onNodeWithTag("shape_morph_slider")
             .performScrollTo()
             .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val sliderConfig = sliderNode.fetchSemanticsNode().config
+        val sliderCd = sliderConfig.getOrNull(SemanticsProperties.ContentDescription)
+            .orEmpty()
+            .joinToString(" ")
+        assertTrue(
+            "Expected non-empty accessible name on shape_morph_slider, got: '$sliderCd'",
+            sliderCd.isNotBlank(),
+        )
+        assertTrue(
+            "Expected percentage stateDescription on shape_morph_slider",
+            sliderConfig.getOrNull(SemanticsProperties.StateDescription) == "45%",
+        )
         assertZeroGuardedViolations(
             surfaceId = "body_shape_morph_blender",
             surfaceDisplayName = "Body Shape Morph Blender Card",

@@ -2448,6 +2448,10 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">현재 기기 등급, 발열 보호 또는 배터리 절약 모드가 아바타의 보조 PBR 맵을 비활성화하고 있습니다.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">동적 해상도 스케일링에는 OpenGL ES 3.0+가 필요합니다(OpenGL ES 2.0에서는 사용 불가)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">동적 하늘 이미지 기반 조명(IBL)에는 OpenGL ES 3.0+가 필요합니다(OpenGL ES 2.0에서는 사용 불가)</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_filament">리깅 아바타와 Animesh를 Filament 기본 머티리얼로 GPU 스키닝 처리</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_gles">리깅 아바타와 Animesh를 OpenGL ES 3.0+ 정점 셰이더로 GPU 스키닝 처리</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">이 그래픽 드라이버 또는 소프트웨어 렌더러에서는 사용할 수 없습니다 — CPU 정점 스키닝 대체 사용</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">하드웨어 GPU 스키닝에는 OpenGL ES 3.0+가 필요합니다(OpenGL ES 2.0에서는 CPU 스키닝 사용)</string>
     <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 활성 · 동적 해상도, 스팟 프로젝터, Sky IBL, FXAA 및 후처리 효과는 ES 3.0+가 필요하며, 4x MSAA는 계속 사용할 수 있습니다</string>
     <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 활성 · FXAA 및 4x MSAA 사용 가능; TAA는 Filament PBR이 필요합니다</string>
     <string name="settings_graphics_backend_projectors_summary_filament">방향성 CSM + 접촉 그림자 + 스폿 프로젝터</string>
@@ -2459,6 +2463,7 @@
     <string name="settings_graphics_backend_sun_moon_summary_filament">4단 캐스케이드 PCF 방향성 태양/달 그림자 맵</string>
     <string name="settings_graphics_backend_sun_moon_summary_gles">OpenGL ES 3.0의 단일 맵 PCF 방향성 태양/달 그림자</string>
     <string name="settings_graphics_badge_constrained_tier">제한 등급</string>
+    <string name="settings_graphics_badge_cpu_fallback">CPU 대체</string>
     <string name="settings_graphics_badge_filament_only">Filament 전용</string>
     <string name="settings_graphics_badge_governor_balanced">거버너: 균형</string>
     <string name="settings_graphics_badge_governor_conserve">거버너: 절전</string>

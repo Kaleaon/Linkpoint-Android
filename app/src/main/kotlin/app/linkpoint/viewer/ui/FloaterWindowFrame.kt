@@ -224,7 +224,7 @@ internal fun FloaterWindowFrame(
         elbowBadgeLayout.maxBadgeWidth,
     ) { mutableStateOf<Dp?>(null) }
     val useTrafficLightControls = chrome.actionButtonStyle == FloaterActionButtonStyle.TRAFFIC_LIGHT
-    val displayTitle = if (look.uppercaseLabels) title.uppercase() else title
+    val displayTitle = resolveFloaterDisplayTitle(title = title, chrome = chrome)
     val headerHeightDp = maxOf(chrome.titleBarHeight, minTouchTarget)
     val shadedOuterHeightDp = resolveShadedFloaterOuterHeightDp(look = look, layout = layout)
     val shadedHeaderHeightDp = shadedOuterHeightDp.value.roundToInt().coerceAtLeast(1)
@@ -858,99 +858,31 @@ internal fun FloaterWindowFrame(
                                 horizontalArrangement = Arrangement.spacedBy(chrome.titleBarGap),
                             ) {
                                 if (chrome.elbowBadge.visible) {
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxHeight()
-                                            .onSizeChanged { size ->
-                                                if (size.width > 0) {
-                                                    val measured = with(density) { size.width.toDp() }
-                                                    if (measuredElbowBadgeWidthDp != measured) {
-                                                        measuredElbowBadgeWidthDp = measured
-                                                    }
-                                                }
-                                            },
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxHeight()
-                                                .widthIn(
-                                                    min = chrome.elbowBadge.elbowWidth,
-                                                    max = elbowBadgeLayout.maxBadgeWidth,
-                                                )
-                                                .clip(chrome.elbowBadge.shape)
-                                                .background(chrome.elbowBadge.background, chrome.elbowBadge.shape)
-                                                .padding(horizontal = elbowBadgeHorizontalPadding)
-                                                .clearAndSetSemantics {
-                                                    testTag = "floater_elbow_badge_$panelId"
-                                                    this[LcarsDecorativeLabelKey] = chrome.elbowBadge.label
-                                                },
-                                            contentAlignment = Alignment.Center,
-                                        ) {
-                                            LcarsDecorativeText(
-                                                text = chrome.elbowBadge.label,
-                                                style = elbowBadgeLayout.labelStyle,
-                                                color = chrome.elbowBadge.foreground,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                overflow = TextOverflow.Ellipsis,
-                                            )
-                                        }
-                                        if (elbowBadgeLayout.hasSeparator) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .fillMaxHeight()
-                                                    .width(chrome.elbowBadge.separatorWidth)
-                                                    .background(chrome.elbowBadge.separatorColor)
-                                                    .testTag("floater_elbow_separator_$panelId"),
-                                            )
-                                        }
-                                    }
+                                    FloaterTitleBarElbowBadge(
+                                        panelId = panelId,
+                                        chrome = chrome,
+                                        elbowBadgeLayout = elbowBadgeLayout,
+                                        elbowBadgeHorizontalPadding = elbowBadgeHorizontalPadding,
+                                        onMeasuredWidthChange = { measured ->
+                                            if (measuredElbowBadgeWidthDp != measured) {
+                                                measuredElbowBadgeWidthDp = measured
+                                            }
+                                        },
+                                    )
                                 }
                                 if (isMacAqua && !useTrafficLightControls) {
                                     MacAquaTrafficLights()
                                 }
-                                if (chrome.headerStyle == DesktopHeaderStyle.STARGATE_TACTICAL) {
-                                    val badgeColor = if (chrome.stargateChevronLockColor != Color.Unspecified) {
-                                        chrome.stargateChevronLockColor
-                                    } else {
-                                        chrome.headerAccentRuleColor
-                                    }
-                                    StargateFloaterChevronBadge(
-                                        panelId = panelId,
-                                        chevronColor = badgeColor,
-                                        isFocused = isFocused,
-                                        highContrast = look.highContrast,
-                                    )
-                                }
-                                if (chrome.isOrbitalHudChrome && chrome.orbitalBeaconColor != Color.Unspecified) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(ORBITAL_BEACON_DIAMETER)
-                                            .clip(look.badgeShape)
-                                            .background(chrome.orbitalBeaconColor)
-                                            .clearAndSetSemantics {
-                                                testTag = "floater_orbital_beacon_$panelId"
-                                            },
-                                    )
-                                }
-                                Text(
-                                    text = renderedTitle,
-                                    style = titleTextStyle,
-                                    color = titleBarForeground,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis,
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .linkpointHeading()
-                                        .then(
-                                            if (renderedTitle != displayTitle) {
-                                                Modifier.semantics { contentDescription = displayTitle }
-                                            } else {
-                                                Modifier
-                                            },
-                                        )
-                                        .testTag("floater_title_$panelId"),
+                                FloaterTitleBarDecoratedTitle(
+                                    panelId = panelId,
+                                    chrome = chrome,
+                                    look = look,
+                                    isFocused = isFocused,
+                                    renderedTitle = renderedTitle,
+                                    displayTitle = displayTitle,
+                                    titleTextStyle = titleTextStyle,
+                                    titleBarForeground = titleBarForeground,
+                                    modifier = Modifier.weight(1f),
                                 )
                             }
                             if (titleBarExtraAction != null && !wrapExtraActionToSecondRow) {
@@ -1023,38 +955,20 @@ internal fun FloaterWindowFrame(
                             )
                         }
                         if (titleBarExtraAction != null && wrapExtraActionToSecondRow) {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .then(
-                                        if (win95TitlebarGradient != null) {
-                                            Modifier.background(
-                                                Brush.horizontalGradient(
-                                                    listOf(win95TitlebarGradient.start, win95TitlebarGradient.end),
-                                                ),
-                                            )
-                                        } else {
-                                            Modifier.background(titleBarBackground)
-                                        },
-                                    )
-                                    .padding(chrome.titleBarPadding)
-                                    .testTag("floater_extra_action_row_$panelId"),
-                                horizontalArrangement = Arrangement.End,
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Box(
-                                    modifier = Modifier.onSizeChanged { size ->
-                                        if (size.width > 0) {
-                                            val measured = with(density) { size.width.toDp() }
-                                            if (measuredExtraActionWidthDp != measured) {
-                                                measuredExtraActionWidthDp = measured
-                                            }
-                                        }
-                                    },
-                                ) {
-                                    titleBarExtraAction()
-                                }
-                            }
+                            FloaterWrappedExtraActionRow(
+                                panelId = panelId,
+                                titleBarBackground = titleBarBackground,
+                                titleBarBackgroundBrush = win95TitlebarGradient?.let {
+                                    Brush.horizontalGradient(listOf(it.start, it.end))
+                                },
+                                titleBarPadding = chrome.titleBarPadding,
+                                onMeasuredWidthChange = { measured ->
+                                    if (measuredExtraActionWidthDp != measured) {
+                                        measuredExtraActionWidthDp = measured
+                                    }
+                                },
+                                titleBarExtraAction = titleBarExtraAction,
+                            )
                         }
                         if (!shaded) {
                             FloaterExpandedBodySection(
@@ -1097,6 +1011,155 @@ internal fun FloaterWindowFrame(
                     showPrimaryGripIcon = !isGeometricSteppedChrome,
                 )
             }
+        }
+    }
+}
+
+@Composable
+private fun FloaterTitleBarDecoratedTitle(
+    panelId: String,
+    chrome: app.linkpoint.viewer.theme.ResolvedFloaterChrome,
+    look: app.linkpoint.viewer.theme.ResolvedLook,
+    isFocused: Boolean,
+    renderedTitle: String,
+    displayTitle: String,
+    titleTextStyle: androidx.compose.ui.text.TextStyle,
+    titleBarForeground: Color,
+    modifier: Modifier = Modifier,
+) {
+    if (chrome.headerStyle == DesktopHeaderStyle.STARGATE_TACTICAL) {
+        val badgeColor = if (chrome.stargateChevronLockColor != Color.Unspecified) {
+            chrome.stargateChevronLockColor
+        } else {
+            chrome.headerAccentRuleColor
+        }
+        StargateFloaterChevronBadge(
+            panelId = panelId,
+            chevronColor = badgeColor,
+            isFocused = isFocused,
+            highContrast = look.highContrast,
+        )
+    }
+    if (chrome.isOrbitalHudChrome && chrome.orbitalBeaconColor != Color.Unspecified) {
+        Box(
+            modifier = Modifier
+                .size(ORBITAL_BEACON_DIAMETER)
+                .clip(look.badgeShape)
+                .background(chrome.orbitalBeaconColor)
+                .clearAndSetSemantics {
+                    testTag = "floater_orbital_beacon_$panelId"
+                },
+        )
+    }
+    Text(
+        text = renderedTitle,
+        style = titleTextStyle,
+        color = titleBarForeground,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .linkpointHeading()
+            .then(
+                if (renderedTitle != displayTitle) {
+                    Modifier.semantics { contentDescription = displayTitle }
+                } else {
+                    Modifier
+                },
+            )
+            .testTag("floater_title_$panelId"),
+    )
+}
+
+@Composable
+private fun FloaterTitleBarElbowBadge(
+    panelId: String,
+    chrome: app.linkpoint.viewer.theme.ResolvedFloaterChrome,
+    elbowBadgeLayout: FloaterElbowBadgeLayout,
+    elbowBadgeHorizontalPadding: Dp,
+    onMeasuredWidthChange: (Dp) -> Unit,
+) {
+    val elbowBadge = chrome.elbowBadge
+    val density = LocalDensity.current
+    Row(
+        modifier = Modifier
+            .fillMaxHeight()
+            .onSizeChanged { size ->
+                if (size.width > 0) {
+                    onMeasuredWidthChange(with(density) { size.width.toDp() })
+                }
+            },
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxHeight()
+                .widthIn(
+                    min = elbowBadge.elbowWidth,
+                    max = elbowBadgeLayout.maxBadgeWidth,
+                )
+                .clip(elbowBadge.shape)
+                .background(elbowBadge.background, elbowBadge.shape)
+                .padding(horizontal = elbowBadgeHorizontalPadding)
+                .clearAndSetSemantics {
+                    testTag = "floater_elbow_badge_$panelId"
+                    this[LcarsDecorativeLabelKey] = elbowBadge.label
+                },
+            contentAlignment = Alignment.Center,
+        ) {
+            LcarsDecorativeText(
+                text = elbowBadge.label,
+                style = elbowBadgeLayout.labelStyle,
+                color = elbowBadge.foreground,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (elbowBadgeLayout.hasSeparator) {
+            Box(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .width(elbowBadge.separatorWidth)
+                    .background(elbowBadge.separatorColor)
+                    .testTag("floater_elbow_separator_$panelId"),
+            )
+        }
+    }
+}
+
+@Composable
+private fun FloaterWrappedExtraActionRow(
+    panelId: String,
+    titleBarBackground: Color,
+    titleBarBackgroundBrush: Brush?,
+    titleBarPadding: PaddingValues,
+    onMeasuredWidthChange: (Dp) -> Unit,
+    titleBarExtraAction: @Composable () -> Unit,
+) {
+    val density = LocalDensity.current
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (titleBarBackgroundBrush != null) {
+                    Modifier.background(titleBarBackgroundBrush)
+                } else {
+                    Modifier.background(titleBarBackground)
+                },
+            )
+            .padding(titleBarPadding)
+            .testTag("floater_extra_action_row_$panelId"),
+        horizontalArrangement = Arrangement.End,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier.onSizeChanged { size ->
+                if (size.width > 0) {
+                    onMeasuredWidthChange(with(density) { size.width.toDp() })
+                }
+            },
+        ) {
+            titleBarExtraAction()
         }
     }
 }
