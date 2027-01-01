@@ -28,6 +28,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
+import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -136,174 +137,204 @@ fun InviteGroupMemberDialog(
             ) { Text(stringResource(ViewerResourceBridge.stringResByName("action_cancel", "Cancel"))) }
         },
     ) {
-        val contentCs = MaterialTheme.colorScheme
-        Column(
-            modifier = Modifier.fillMaxWidth().compactChromeAdaptiveVerticalScroll(),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            if (!isConnected) {
-                SimulatorReconnectingBanner(testTag = "group_invite_reconnecting_banner")
-            }
-            val stackSearchControls = currentEffectiveFontScale() >= 1.5f
-            val searchFieldBlock: @Composable (Modifier) -> Unit = { fieldModifier ->
-                ThemedSearchTextField(
-                    value = searchQuery,
-                    onValueChange = {
-                        searchQuery = it
-                        submitError = null
-                    },
-                    label = { Text(stringResource(FeatureSocialR.string.group_invite_search_hint)) },
-                    singleLine = true,
-                    modifier = fieldModifier
-                        .worldTextInputFocus(host.worldInput)
-                        .testTag("group_invite_search_input"),
-                )
-            }
-            val searchActionBlock: @Composable (Modifier) -> Unit = { btnModifier ->
-                ThemedButton(
-                    onClick = {
-                        if (searchQuery.trim().length >= 2) {
-                            submitError = null
-                            val _ = runConnectedSessionAction(
-                                session = host.session,
-                                disconnectedMessage = disconnectedMsg,
-                                onDisconnected = { submitError = it },
-                            ) {
-                                host.session.searchPeople(searchQuery.trim())
-                            }
-                        }
-                    },
-                    variant = ThemedButtonVariant.TONAL,
-                    modifier = btnModifier.defaultMinSize(minHeight = 48.dp),
-                ) {
-                    Text(stringResource(FeatureSocialR.string.group_invite_search_action))
-                }
-            }
-            if (stackSearchControls) {
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    searchFieldBlock(Modifier.fillMaxWidth())
-                    searchActionBlock(Modifier.fillMaxWidth())
-                }
-            } else {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    searchFieldBlock(Modifier.weight(1f))
-                    searchActionBlock(Modifier)
-                }
-            }
+        InviteGroupMemberDialogBody(
+            host = host,
+            isConnected = isConnected,
+            roles = roles,
+            candidates = candidates,
+            searchQuery = searchQuery,
+            onSearchQueryChange = {
+                searchQuery = it
+                submitError = null
+            },
+            selectedInvitee = selectedInvitee,
+            onSelectInvitee = {
+                selectedInvitee = it
+                submitError = null
+            },
+            selectedRoleId = selectedRoleId,
+            onSelectRoleId = { selectedRoleId = it },
+            selectedRoleLabel = selectedRoleLabel,
+            roleMenuExpanded = roleMenuExpanded,
+            onRoleMenuExpandedChange = { roleMenuExpanded = it },
+            disconnectedMsg = disconnectedMsg,
+            submitError = submitError,
+            onSubmitErrorChange = { submitError = it },
+        )
+    }
+}
 
-            AdaptiveCompactEntityHeader(
-                title = {
-                    Text(
-                        text = stringResource(FeatureSocialR.string.group_invite_role_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = contentCs.onSurfaceVariant,
-                    )
-                },
-                trailing = {
-                    Box {
-                        ThemedButton(onClick = { roleMenuExpanded = true }, variant = ThemedButtonVariant.OUTLINED) {
-                            Text(selectedRoleLabel)
-                        }
-                        ThemedDropdownMenu(
-                            expanded = roleMenuExpanded,
-                            onDismissRequest = { roleMenuExpanded = false },
+@Composable
+internal fun InviteGroupMemberDialogBody(
+    host: ViewerHost,
+    isConnected: Boolean,
+    roles: List<GroupRoleData>,
+    candidates: List<Pair<UUID, String>>,
+    searchQuery: String,
+    onSearchQueryChange: (String) -> Unit,
+    selectedInvitee: Pair<UUID, String>?,
+    onSelectInvitee: (Pair<UUID, String>) -> Unit,
+    selectedRoleId: UUID,
+    onSelectRoleId: (UUID) -> Unit,
+    selectedRoleLabel: String,
+    roleMenuExpanded: Boolean,
+    onRoleMenuExpandedChange: (Boolean) -> Unit,
+    disconnectedMsg: String,
+    submitError: String?,
+    onSubmitErrorChange: (String?) -> Unit,
+) {
+    val contentCs = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier.fillMaxWidth().compactChromeAdaptiveVerticalScroll(),
+        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    ) {
+        if (!isConnected) {
+            SimulatorReconnectingBanner(testTag = "group_invite_reconnecting_banner")
+        }
+        val stackSearchControls = currentEffectiveFontScale() >= 1.5f
+        val searchFieldBlock: @Composable (Modifier) -> Unit = { fieldModifier ->
+            ThemedSearchTextField(
+                value = searchQuery,
+                onValueChange = onSearchQueryChange,
+                label = { Text(stringResource(FeatureSocialR.string.group_invite_search_hint)) },
+                singleLine = true,
+                modifier = fieldModifier
+                    .worldTextInputFocus(host.worldInput)
+                    .testTag("group_invite_search_input"),
+            )
+        }
+        val searchActionBlock: @Composable (Modifier) -> Unit = { btnModifier ->
+            ThemedButton(
+                onClick = {
+                    if (searchQuery.trim().length >= 2) {
+                        onSubmitErrorChange(null)
+                        val _ = runConnectedSessionAction(
+                            session = host.session,
+                            disconnectedMessage = disconnectedMsg,
+                            onDisconnected = onSubmitErrorChange,
                         ) {
-                            ThemedDropdownMenuItem(
-                                text = { Text(stringResource(ViewerResourceBridge.stringResByName("group_invite_role_everyone", "Everyone"))) },
-                                onClick = {
-                                    selectedRoleId = Messages.NULL_UUID
-                                    roleMenuExpanded = false
-                                },
-                            )
-                            roles.filter { it.roleId != Messages.NULL_UUID }.forEach { role ->
-                                ThemedDropdownMenuItem(
-                                    text = { Text(role.name.ifBlank { role.title }) },
-                                    onClick = {
-                                        selectedRoleId = role.roleId
-                                        roleMenuExpanded = false
-                                    },
-                                )
-                            }
+                            host.session.searchPeople(searchQuery.trim())
                         }
                     }
                 },
-            )
+                variant = ThemedButtonVariant.TONAL,
+                modifier = btnModifier.defaultMinSize(minHeight = 48.dp),
+            ) {
+                Text(stringResource(FeatureSocialR.string.group_invite_search_action))
+            }
+        }
+        val searchControlsSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        MovableReflowRowOrColumn(
+            useRow = !stackSearchControls,
+            horizontalSpacing = searchControlsSpacing,
+            verticalSpacing = searchControlsSpacing,
+            rowVerticalAlignment = Alignment.CenterVertically,
+            primaryContent = searchFieldBlock,
+            secondaryContent = searchActionBlock,
+        )
 
-            if (candidates.isEmpty()) {
+        AdaptiveCompactEntityHeader(
+            title = {
                 Text(
-                    text = stringResource(FeatureSocialR.string.group_invite_candidates_empty),
-                    style = MaterialTheme.typography.bodySmall,
+                    text = stringResource(FeatureSocialR.string.group_invite_role_label),
+                    style = MaterialTheme.typography.labelMedium,
                     color = contentCs.onSurfaceVariant,
                 )
-            } else {
-                Column(
-                    modifier = Modifier.selectableGroup(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
-                ) {
-                    candidates.forEach { (id, name) ->
-                        val isSelected = selectedInvitee?.first == id
-                        val candidateInteractionSource = remember { MutableInteractionSource() }
-                        ThemedSurface(
-                            role = ThemedSurfaceRole.CARD,
-                            shape = LocalLinkpointLook.current.tileShape,
-                            containerColor = if (isSelected) contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY) else contentCs.surfaceContainerLow,
-                            borderColor = if (isSelected) contentCs.primary else null,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .defaultMinSize(minHeight = 48.dp)
-                                .testTag("group_invite_candidate_$id")
-                                .themedInteractiveState(
-                                    interactionSource = candidateInteractionSource,
-                                    shape = MaterialTheme.shapes.small,
-                                )
-                                .audioSelectable(
-                                    selected = isSelected,
-                                    interactionSource = candidateInteractionSource,
-                                    indication = LocalIndication.current,
-                                    role = Role.RadioButton,
-                                    onClick = {
-                                        selectedInvitee = id to name
-                                        submitError = null
-                                    },
-                                ),
+            },
+            trailing = {
+                Box {
+                    ThemedButton(onClick = { onRoleMenuExpandedChange(true) }, variant = ThemedButtonVariant.OUTLINED) {
+                        Text(selectedRoleLabel)
+                    }
+                    ThemedDropdownMenu(
+                        expanded = roleMenuExpanded,
+                        onDismissRequest = { onRoleMenuExpandedChange(false) },
+                    ) {
+                        ThemedDropdownMenuItem(
+                            text = { Text(stringResource(ViewerResourceBridge.stringResByName("group_invite_role_everyone", "Everyone"))) },
+                            onClick = {
+                                onSelectRoleId(Messages.NULL_UUID)
+                                onRoleMenuExpandedChange(false)
+                            },
+                        )
+                        roles.filter { it.roleId != Messages.NULL_UUID }.forEach { role ->
+                            ThemedDropdownMenuItem(
+                                text = { Text(role.name.ifBlank { role.title }) },
+                                onClick = {
+                                    onSelectRoleId(role.roleId)
+                                    onRoleMenuExpandedChange(false)
+                                },
+                            )
+                        }
+                    }
+                }
+            },
+        )
+
+        if (candidates.isEmpty()) {
+            Text(
+                text = stringResource(FeatureSocialR.string.group_invite_candidates_empty),
+                style = MaterialTheme.typography.bodySmall,
+                color = contentCs.onSurfaceVariant,
+            )
+        } else {
+            Column(
+                modifier = Modifier.selectableGroup(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.cardStackSpacing),
+            ) {
+                candidates.forEach { (id, name) ->
+                    val isSelected = selectedInvitee?.first == id
+                    val candidateInteractionSource = remember { MutableInteractionSource() }
+                    ThemedSurface(
+                        role = ThemedSurfaceRole.CARD,
+                        shape = LocalLinkpointLook.current.tileShape,
+                        containerColor = if (isSelected) contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY) else contentCs.surfaceContainerLow,
+                        borderColor = if (isSelected) contentCs.primary else null,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("group_invite_candidate_$id")
+                            .themedInteractiveState(
+                                interactionSource = candidateInteractionSource,
+                                shape = MaterialTheme.shapes.small,
+                            )
+                            .audioSelectable(
+                                selected = isSelected,
+                                interactionSource = candidateInteractionSource,
+                                indication = LocalIndication.current,
+                                role = Role.RadioButton,
+                                onClick = { onSelectInvitee(id to name) },
+                            ),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth().padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                Text(
-                                    text = name,
-                                    style = MaterialTheme.typography.bodyMedium,
-                                    fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                )
-                            }
+                            Text(
+                                text = name,
+                                style = MaterialTheme.typography.bodyMedium,
+                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
+                            )
                         }
                     }
                 }
             }
-            if (submitError != null) {
-                // Mirror c1175 / iOS s2109: group invite
-                // error migrates to ThemedInline banner --
-                // ERROR tone (assertive by default,
-                // explicit here), explicit bodySmall
-                // (footnote analog), no bottom/trailing
-                // action, testTag kept. Success dismisses
-                // the dialog, so no neutral status arm.
-                ThemedInlineStatusBanner(
-                    message = submitError.orEmpty(),
-                    tone = StatusBadgeTone.ERROR,
-                    textStyle = MaterialTheme.typography.bodySmall,
-                    liveRegionMode = LiveRegionMode.Assertive,
-                    modifier = Modifier.testTag("group_invite_error"),
-                )
-            }
+        }
+        if (submitError != null) {
+            // Mirror c1175 / iOS s2109: group invite
+            // error migrates to ThemedInline banner --
+            // ERROR tone (assertive by default,
+            // explicit here), explicit bodySmall
+            // (footnote analog), no bottom/trailing
+            // action, testTag kept. Success dismisses
+            // the dialog, so no neutral status arm.
+            ThemedInlineStatusBanner(
+                message = submitError.orEmpty(),
+                tone = StatusBadgeTone.ERROR,
+                textStyle = MaterialTheme.typography.bodySmall,
+                liveRegionMode = LiveRegionMode.Assertive,
+                modifier = Modifier.testTag("group_invite_error"),
+            )
         }
     }
 }

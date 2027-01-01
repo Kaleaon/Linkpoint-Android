@@ -16,10 +16,13 @@ import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.MainActivity
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
+import app.linkpoint.viewer.data.AppViewerDataHostBridge
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SettingsBackupCodec
 import app.linkpoint.viewer.data.SettingsBackupParseResult
 import app.linkpoint.viewer.data.SettingsCategory
+import app.linkpoint.viewer.data.ViewerDataHostBridge
+import app.linkpoint.viewer.data.ViewerDataStringKey
 import app.linkpoint.viewer.data.appUpdatesChannelRevision
 import app.linkpoint.viewer.data.importSettingsBackup
 import app.linkpoint.viewer.data.resetSettingsCategories
@@ -27,14 +30,22 @@ import app.linkpoint.viewer.data.restoreSettingsRollback
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.mediaaudio.AppMediaAudioHostBridge
+import app.linkpoint.viewer.mediaaudio.MediaAudioHostBridge
+import app.linkpoint.viewer.mediaaudio.MediaAudioPluralsKey
+import app.linkpoint.viewer.mediaaudio.MediaAudioStringKey
 import app.linkpoint.viewer.update.AndroidUpdateNotificationPoster
 import app.linkpoint.viewer.update.ReleaseInfo
 import app.linkpoint.viewer.update.UpdateNotifications
+import app.linkpoint.viewer.world.AppWorldHostBridge
+import app.linkpoint.viewer.world.WorldHostBridge
+import app.linkpoint.viewer.world.WorldStringKey
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -467,6 +478,109 @@ class AppLocaleControllerRobolectricTest {
                     2,
                 ),
             )
+        } finally {
+            AppLocaleController.sdkIntOverrideForTest = null
+            prefs.appLanguageTag = ""
+        }
+    }
+
+    @Test
+    fun hostBridgesWrapUnwrappedApplicationContextAcrossApi29To32AndAreIdempotent() {
+        AppWorldHostBridge.installIfNeeded()
+        AppViewerDataHostBridge.installIfNeeded()
+        AppMediaAudioHostBridge.install()
+
+        prefs.appLanguageTag = "ja"
+        try {
+            val jaContext = AppLocaleController.createTargetLocaleContext(app, "ja")
+            for (sdkInt in Build.VERSION_CODES.Q..Build.VERSION_CODES.S_V2) {
+                AppLocaleController.sdkIntOverrideForTest = sdkInt
+
+                val wrappedOnce = LocalizedContextProvider.wrap(app)
+                val wrappedTwice = LocalizedContextProvider.wrap(wrappedOnce)
+                assertSame("Expected double wrap to be idempotent on API $sdkInt", wrappedOnce, wrappedTwice)
+
+                // MediaAudioHostBridge: getString + getQuantityString with unwrapped Application context
+                val mediaAudioKeys = listOf(
+                    MediaAudioStringKey.MEDIA_DEFAULT_TITLE to R.string.media_default_title,
+                    MediaAudioStringKey.WORLD_SOUND_STREAM_RESOLVING to R.string.world_sound_stream_resolving,
+                    MediaAudioStringKey.WORLD_SOUND_STREAM_UNSUPPORTED_URL to R.string.world_sound_stream_unsupported_url,
+                    MediaAudioStringKey.WORLD_SOUND_STREAM_BLOCKED_NON_PUBLIC to R.string.world_sound_stream_blocked_non_public,
+                    MediaAudioStringKey.WORLD_SOUND_STREAM_BLOCKED_POLICY to R.string.world_sound_stream_blocked_policy,
+                    MediaAudioStringKey.WORLD_SOUND_STREAM_NO_PLAYABLE_URL to R.string.world_sound_stream_no_playable_url,
+                )
+                for ((key, resId) in mediaAudioKeys) {
+                    val expectedJa = jaContext.getString(resId)
+                    assertFalse("Expected Japanese translation to differ from English for $key", expectedJa == app.getString(resId))
+                    assertEquals(
+                        "Expected MediaAudioHostBridge.getString to wrap on API $sdkInt for $key",
+                        expectedJa,
+                        MediaAudioHostBridge.getString(app, key),
+                    )
+                }
+                assertEquals(
+                    "Expected MediaAudioHostBridge.getString with args to wrap on API $sdkInt",
+                    jaContext.getString(R.string.world_sound_media_filter_blocked_status, "radio.example.com"),
+                    MediaAudioHostBridge.getString(app, MediaAudioStringKey.WORLD_SOUND_MEDIA_FILTER_BLOCKED_STATUS, "radio.example.com"),
+                )
+                assertEquals(
+                    "Expected MediaAudioHostBridge.getQuantityString to wrap on API $sdkInt",
+                    jaContext.resources.getQuantityString(R.plurals.auto_media_commute_briefing_ready, 2, 2),
+                    MediaAudioHostBridge.getQuantityString(app, MediaAudioPluralsKey.AUTO_MEDIA_COMMUTE_BRIEFING_READY, 2, 2),
+                )
+
+                // WorldHostBridge: all video recorder error paths with unwrapped Application context
+                val worldVideoNoArgKeys = listOf(
+                    WorldStringKey.WORLD_VIDEO_ERROR_ENCODER_DRAIN_FAILED to R.string.world_video_error_encoder_drain_failed,
+                    WorldStringKey.WORLD_VIDEO_ERROR_ENCODER_FAILED to R.string.world_video_error_encoder_failed,
+                    WorldStringKey.WORLD_VIDEO_ERROR_ENCODER_INIT_FAILED to R.string.world_video_error_encoder_init_failed,
+                    WorldStringKey.WORLD_VIDEO_ERROR_ENCODER_WORKER_UNAVAILABLE to R.string.world_video_error_encoder_worker_unavailable,
+                    WorldStringKey.WORLD_VIDEO_ERROR_FINALIZE_FAILED to R.string.world_video_error_finalize_failed,
+                    WorldStringKey.WORLD_VIDEO_ERROR_REPLAY_ENCODER_INIT_FAILED to R.string.world_video_error_replay_encoder_init_failed,
+                    WorldStringKey.WORLD_VIDEO_ERROR_REPLAY_SAVE_WORKER_UNAVAILABLE to R.string.world_video_error_replay_save_worker_unavailable,
+                    WorldStringKey.WORLD_VIDEO_ERROR_SAVE_FAILED to R.string.world_video_error_save_failed,
+                    WorldStringKey.WORLD_VIDEO_ERROR_SAVE_FAILED_MOVIES to R.string.world_video_error_save_failed_movies,
+                    WorldStringKey.WORLD_VIDEO_ERROR_SAVE_REPLAY_FAILED to R.string.world_video_error_save_replay_failed,
+                    WorldStringKey.WORLD_VIDEO_ERROR_SAVE_REPLAY_FAILED_MOVIES to R.string.world_video_error_save_replay_failed_movies,
+                )
+                for ((key, resId) in worldVideoNoArgKeys) {
+                    val expectedJa = jaContext.getString(resId)
+                    assertFalse("Expected Japanese translation to differ from English for $key", expectedJa == app.getString(resId))
+                    assertEquals(
+                        "Expected WorldHostBridge.getString to wrap on API $sdkInt for $key",
+                        expectedJa,
+                        WorldHostBridge.getString(app, key),
+                    )
+                }
+                assertEquals(
+                    jaContext.getString(R.string.world_video_error_storage_record, 128L),
+                    WorldHostBridge.getString(app, WorldStringKey.WORLD_VIDEO_ERROR_STORAGE_RECORD, 128L),
+                )
+                assertEquals(
+                    jaContext.getString(R.string.world_video_error_storage_save_replay, 64L),
+                    WorldHostBridge.getString(app, WorldStringKey.WORLD_VIDEO_ERROR_STORAGE_SAVE_REPLAY, 64L),
+                )
+
+                // ViewerDataHostBridge: all SAF storage error paths with unwrapped Application context
+                val safErrorKeys = listOf(
+                    ViewerDataStringKey.PICKER_FILE_ERROR_COULD_NOT_BE_READ to R.string.picker_file_error_could_not_be_read,
+                    ViewerDataStringKey.PICKER_FILE_ERROR_INVALID_URI to R.string.picker_file_error_invalid_uri,
+                    ViewerDataStringKey.PICKER_FILE_ERROR_NOT_FOUND_OFFLINE to R.string.picker_file_error_not_found_offline,
+                    ViewerDataStringKey.PICKER_FILE_ERROR_PERMISSION_DENIED to R.string.picker_file_error_permission_denied,
+                    ViewerDataStringKey.PICKER_FILE_ERROR_READ_FAILED to R.string.picker_file_error_read_failed,
+                    ViewerDataStringKey.PICKER_FILE_ERROR_UNABLE_TO_OPEN to R.string.picker_file_error_unable_to_open,
+                    ViewerDataStringKey.SHELL_SAF_OPEN_DESTINATION_FAILED to R.string.shell_saf_open_destination_failed,
+                )
+                for ((key, resId) in safErrorKeys) {
+                    val expectedJa = jaContext.getString(resId)
+                    assertFalse("Expected Japanese translation to differ from English for $key", expectedJa == app.getString(resId))
+                    assertEquals(
+                        "Expected ViewerDataHostBridge.getString to wrap on API $sdkInt for $key",
+                        expectedJa,
+                        ViewerDataHostBridge.getString(app, key),
+                    )
+                }
+            }
         } finally {
             AppLocaleController.sdkIntOverrideForTest = null
             prefs.appLanguageTag = ""

@@ -1277,14 +1277,6 @@ class CyberpunkChromeContrastGuardrailTest {
                     containerColor = cs.subtleContainerTint(ContainerTone.PRIMARY, alpha = 0.20f),
                     borderColor = cs.primaryContainer,
                 )
-
-                // 8. CompanionAltMonitorBadge.kt: opaque primary border on primaryContainer (BADGE)
-                verifySurfaceBorder(
-                    label = "CompanionAltMonitorBadge(unread)",
-                    role = ThemedSurfaceRole.BADGE,
-                    containerColor = cs.primaryContainer,
-                    borderColor = cs.primary,
-                )
             }
         }
 

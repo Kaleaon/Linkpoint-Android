@@ -336,19 +336,19 @@ internal fun RootMainChromeShellHost(
             viewportWidthDp = maxWidth,
             posture = shellWindowClass.posture,
         )
-        val useStartRail = compactPolicy.useStartRail ||
-            shouldUseFloatingBookCompactRail(
-                effectiveNavChrome = effectiveNavChrome,
-                keypadActive = keypadActive,
-                hasBookLeadingPane = bookLeadingPaneWidthDp != null,
-                isCompactHeight = isCompactHeight,
-                compactPolicy = compactPolicy,
-            )
+        val effectiveCompactPolicy = resolveEffectiveShellCompactHeightPolicy(
+            effectiveNavChrome = effectiveNavChrome,
+            keypadActive = keypadActive,
+            hasBookLeadingPane = bookLeadingPaneWidthDp != null,
+            isCompactHeight = isCompactHeight,
+            compactPolicy = compactPolicy,
+        )
+        val useStartRail = effectiveCompactPolicy.useStartRail
         val renderedNavChromeMode = resolveRenderedNavChromeMode(
             effectiveNavChrome = effectiveNavChrome,
             useStartRail = useStartRail,
             isUltraCompact = isUltraCompactWidth || isCompactHeight,
-            suppressPspPivotStrip = compactPolicy.collapseHeaderToSingleLine || shellWindowClass.posture.isTabletop,
+            suppressPspPivotStrip = effectiveCompactPolicy.collapseHeaderToSingleLine || shellWindowClass.posture.isTabletop,
             isDesktopShellActive = isDesktopShellActive,
         )
         val shellVisibleNavDestinations = remember(navLayout, renderedNavChromeMode) {
@@ -467,7 +467,7 @@ internal fun RootMainChromeShellHost(
             LocalShellTopLeadingClearanceReporter provides onSetShellTopLeadingClearance,
             LocalShellSubscreenHeaderController provides if (hostMoreHeaderInShell) subscreenHeaderController else null,
             LocalMoreSubscreenHeaderHost provides moreSubscreenHeaderHost,
-            LocalShellCompactHeightPolicy provides compactPolicy,
+            LocalShellCompactHeightPolicy provides effectiveCompactPolicy,
             LocalRenderedNavChromeMode provides renderedNavChromeMode,
         ) {
             LinkpointNavChromeShell(

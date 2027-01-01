@@ -114,6 +114,7 @@ fun ParcelStatusQuickSheet(
             null
         },
     ) {
+        val sheetCs = MaterialTheme.colorScheme
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -124,7 +125,7 @@ fun ParcelStatusQuickSheet(
                 Text(
                     text = stringResource(R.string.shell_topbar_parcel_location_hidden_note),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = cs.onSurfaceVariant,
+                    color = sheetCs.onSurfaceVariant,
                     modifier = Modifier.testTag("parcel_status_location_hidden_note"),
                 )
             }
@@ -133,13 +134,13 @@ fun ParcelStatusQuickSheet(
                 Text(
                     text = stringResource(R.string.shell_topbar_parcel_restrictions_heading),
                     style = MaterialTheme.typography.titleMedium,
-                    color = cs.onSurface,
+                    color = sheetCs.onSurface,
                 )
                 if (snapshot.activeRestrictions.isEmpty()) {
                     Text(
                         text = stringResource(R.string.shell_topbar_parcel_no_restrictions),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = cs.onSurfaceVariant,
+                        color = sheetCs.onSurfaceVariant,
                         modifier = Modifier.testTag("parcel_status_no_restrictions"),
                     )
                 } else {
@@ -233,7 +234,6 @@ private fun ParcelRestrictionChip(
     val cs = MaterialTheme.colorScheme
     val densityTokens = LocalLinkpointDensity.current
     val label = stringResource(flag.labelRes())
-    val iconTint = if (flag == ParcelRestrictionFlag.DAMAGE) cs.error else cs.onSurfaceVariant
     ThemedSurface(
         role = ThemedSurfaceRole.TILE,
         containerColor = cs.surfaceContainer,
@@ -242,6 +242,8 @@ private fun ParcelRestrictionChip(
             .defaultMinSize(minHeight = 40.dp)
             .testTag("parcel_status_restriction_${flag.name.lowercase()}"),
     ) {
+        val tileCs = MaterialTheme.colorScheme
+        val iconTint = if (flag == ParcelRestrictionFlag.DAMAGE) tileCs.error else tileCs.onSurfaceVariant
         Row(
             modifier = Modifier.padding(
                 horizontal = densityTokens.controlHorizontalPadding,
@@ -259,7 +261,7 @@ private fun ParcelRestrictionChip(
             Text(
                 text = label,
                 style = MaterialTheme.typography.labelLarge,
-                color = cs.onSurface,
+                color = tileCs.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )

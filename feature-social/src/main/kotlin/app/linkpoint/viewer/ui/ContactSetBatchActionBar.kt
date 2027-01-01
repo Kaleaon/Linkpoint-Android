@@ -53,7 +53,7 @@ fun ContactSetBatchActionBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing)
             .testTag("contact_set_batch_bar"),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
     ) {

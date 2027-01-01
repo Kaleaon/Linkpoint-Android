@@ -206,4 +206,128 @@ class FrostedCalibrationGuardrailTest {
         assertTrue(violations.any { it.detail.contains("'confirmButton' slot lambda") })
         assertTrue(violations.any { it.detail.contains("'dismissButton' slot lambda") })
     }
+
+    @Test
+    fun scannerDetectsOuterOnContainerForegroundTokens() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun BadContainerTokens() {
+                val cs = MaterialTheme.colorScheme
+                ThemedSurface(
+                    containerColor = cs.errorContainer,
+                    contentColor = cs.onErrorContainer,
+                ) {
+                    Icon(tint = cs.onPrimaryContainer)
+                    Text("Secondary", color = cs.onSecondaryContainer)
+                    Text("Tertiary", color = cs.onTertiaryContainer)
+                    Text("Error", color = cs.onErrorContainer)
+                }
+            }
+            @Composable
+            fun GoodContainerTokens() {
+                val cs = MaterialTheme.colorScheme
+                ThemedSurface(
+                    containerColor = cs.errorContainer,
+                    contentColor = cs.onErrorContainer,
+                ) {
+                    val surfaceCs = MaterialTheme.colorScheme
+                    Icon(tint = LocalContentColor.current)
+                    Text("Secondary", color = surfaceCs.onSecondaryContainer)
+                }
+            }
+            """.trimIndent()
+
+        val violations = FrostedCalibrationScanner.scanOuterColorSchemeCapturesSource("ContainerTokens.kt", sample)
+        assertEquals(4, violations.size)
+        assertEquals(listOf(9, 10, 11, 12), violations.map { it.lineNumber })
+        assertTrue(violations.all { it.kind == FrostedCalibrationScanner.ViolationKind.OUTER_COLOR_SCHEME_CAPTURE })
+    }
+
+    @Test
+    fun scannerDetectsAliasedOuterColorLocalsAndAllowsHostParamsNamedArgsAndRebinds() {
+        val sample =
+            """
+            package app.linkpoint.viewer.ui
+            @Composable
+            fun BadAliasedBanner(isCritical: Boolean, isWarning: Boolean) {
+                val cs = MaterialTheme.colorScheme
+                val containerColor = if (isCritical) cs.errorContainer else cs.secondaryContainer
+                val contentColor = when {
+                    isCritical -> cs.onErrorContainer
+                    isWarning -> cs.onTertiaryContainer
+                    else -> cs.onSecondaryContainer
+                }
+                var borderColor = when {
+                    isCritical -> cs.error
+                    isWarning -> cs.tertiary
+                    else -> cs.secondary
+                }
+                val directAccent = MaterialTheme.colorScheme.primary
+                ThemedSurface(
+                    containerColor = containerColor,
+                    contentColor = contentColor,
+                    borderColor = borderColor,
+                ) {
+                    Icon(tint = contentColor)
+                    Text(text = "Title", color = contentColor)
+                    ThemedHudChip(accent = borderColor)
+                    Text(text = "Direct", color = directAccent)
+                }
+            }
+            @Composable
+            fun GoodAliasedBanner(isCritical: Boolean) {
+                val cs = MaterialTheme.colorScheme
+                val contentColor = if (isCritical) cs.onErrorContainer else cs.onSecondaryContainer
+                val borderColor = if (isCritical) cs.error else cs.secondary
+                ThemedSurface(
+                    containerColor = cs.errorContainer,
+                    contentColor = contentColor,
+                    borderColor = borderColor,
+                ) {
+                    val contentColor = LocalContentColor.current
+                    val surfaceCs = MaterialTheme.colorScheme
+                    ThemedSurface(contentColor = contentColor) {
+                        Icon(tint = contentColor)
+                        Text(text = "Safe", color = surfaceCs.onSurface)
+                    }
+                }
+            }
+            """.trimIndent()
+
+        val violations = FrostedCalibrationScanner.scanAliasedOuterColorCapturesSource("AliasedBanner.kt", sample)
+        assertEquals(
+            "Expected 4 aliased outer Color local violations, got:\n${violations.joinToString("\n")}",
+            4,
+            violations.size,
+        )
+        assertEquals(listOf(22, 23, 24, 25), violations.map { it.lineNumber })
+        assertTrue(violations.all { it.kind == FrostedCalibrationScanner.ViolationKind.ALIASED_OUTER_COLOR_CAPTURE })
+    }
+
+    @Test
+    fun noAliasedOuterColorCapturesInGuardedVehicleCockpitOverlay() {
+        val mainRoots = FrostedCalibrationScanner.resolveMainKotlinRoots()
+        val guardedTargets = listOf(
+            "app/linkpoint/viewer/ui/VehicleCockpitOverlay.kt" to "VehicleCockpitOverlay",
+            "app/linkpoint/viewer/ui/VehicleCockpitOverlay.kt" to "TelemetryMetricPill",
+            "app/linkpoint/viewer/ui/VehicleCockpitOverlay.kt" to "RegionBorderGuardBanner",
+        )
+        val directViolations = FrostedCalibrationScanner.scanGuardedOuterColorSchemeCaptures(
+            mainRoots = mainRoots,
+            guardedTargets = guardedTargets,
+        )
+        val aliasedViolations = FrostedCalibrationScanner.scanGuardedAliasedOuterColorCaptures(
+            mainRoots = mainRoots,
+            guardedTargets = guardedTargets,
+        )
+        val violations = directViolations + aliasedViolations
+
+        assertTrue(
+            "Outer ColorScheme or aliased Color local captures found inside guarded frosted hosts:\n" +
+                violations.joinToString("\n"),
+            violations.isEmpty(),
+        )
+    }
 }

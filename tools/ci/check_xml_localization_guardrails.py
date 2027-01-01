@@ -75,6 +75,7 @@ PROTOCOL_JARGON_DENYLIST_RE = re.compile(
 # performance-overlay, and expanded technical-detail string resources.
 PROTOCOL_JARGON_KEY_ALLOWLIST: frozenset[str] = frozenset(
     {
+        "core_syschat_updated_pbr_terrain",
         "diagnostics_network_panel_subtitle",
         "diagnostics_udp_inbound_label",
         "diagnostics_udp_outbound_label",
@@ -162,9 +163,26 @@ UNSUPPRESSED_INTEGER_COUNT_PLURAL_RE = re.compile(
 )
 KNOWN_MULTI_COUNT_PLURAL_EXEMPTIONS: frozenset[str] = frozenset(
     {
+        "snapshot_preview_outfit_credits_selected_count",
         "world_build_rez_studio_plan_failed_missing_asset_payload",
         "world_lsl_preproc_diag_output_size_limit_exceeded",
     }
+)
+URI_STRIP_RE = re.compile(r"(?:https?|wss?|secondlife|hop|sl)://\S+|mailto:\S+", re.IGNORECASE)
+EXEMPT_ENGLISH_PHRASES_RE = re.compile(
+    r"\b(?:Bakes on Mesh|Second Life Marketplace|Second Life\s*/\s*OpenSim|"
+    r"Second Life ModifyLand|Second Life Twin-Stick|Lovense Standard API|"
+    r"Lovense Remote\s*/\s*Connect|Lovense Remote|Lovense Connect|Push-to-Talk|"
+    r"Wi-Fi\s*/\s*LAN|OpenGL ES|Filament PBR|Picture-in-Picture|Multi-LOD LLMesh|"
+    r"kHz Mono Ogg Vorbis|Mono Ogg Vorbis|Kaleaon/Linkpoint-Android|YYYY-MM-DD\s+HH:MM)\b",
+    re.IGNORECASE,
+)
+# Kept 1:1 with UiLocalizationCoverageTest.kt.
+NON_LATIN_ENGLISH_UI_LEAK_RE = re.compile(
+    r"(?<![A-Za-z0-9_/-])(?:"
+    r"Active|Enabled|Disabled|Paused|Panic|Saved|Copy|Unpack\s+Box|"
+    r"Settings|Advanced|Safety|Preview|Download|Physics|Server|Saver"
+    r")(?![A-Za-z0-9_/-])"
 )
 PASSTHROUGH_WHITESPACE_RE = re.compile(r"[\s\u00A0]+")
 TIME_12_HOUR_RE = re.compile(r"\b\d{1,2}:\d{2}\s*(?:AM|PM)\b", re.IGNORECASE)
@@ -914,6 +932,30 @@ def check_glossary_and_prefix_violations(
     return found
 
 
+def find_non_latin_english_ui_leak_violations(
+    locale_dir_name: str,
+    location: str,
+    localized_text: str,
+) -> list[LocalizationViolation]:
+    """Flag unexempted common English UI words leaked inside non-Latin Tier-1 strings."""
+    if locale_dir_name not in TARGET_SCRIPT_REGEX_BY_LOCALE:
+        return []
+    without_placeholders = FORMAT_PLACEHOLDER_STRIP_RE.sub(" ", localized_text)
+    without_uris = URI_STRIP_RE.sub(" ", without_placeholders)
+    cleaned = EXEMPT_ENGLISH_PHRASES_RE.sub(" ", without_uris)
+    matches = sorted({m.group(0) for m in NON_LATIN_ENGLISH_UI_LEAK_RE.finditer(cleaned)})
+    if not matches:
+        return []
+    tokens = ", ".join(matches)
+    return [
+        LocalizationViolation(
+            category="non_latin_english_ui_leak",
+            location=location,
+            detail=f'untranslated English UI word(s) ({tokens}) in {locale_dir_name}: "{localized_text}"',
+        )
+    ]
+
+
 def extract_placeholders(text: str) -> dict[int, str]:
     result: dict[int, str] = {}
     for match in POSITIONAL_FORMAT_RE.finditer(text):
@@ -1405,6 +1447,14 @@ def check_xml_localization(
                                 )
                             )
 
+                        violations.extend(
+                            find_non_latin_english_ui_leak_violations(
+                                locale_dir_name=locale_dir_name,
+                                location=f"{locale_dir_name}/{file_name}:string:{name}",
+                                localized_text=text,
+                            )
+                        )
+
                     if has_balanced_parentheses(base_entry.text) and not has_balanced_parentheses(text):
                         violations.append(
                             LocalizationViolation(
@@ -1539,6 +1589,14 @@ def check_xml_localization(
                                         detail=f'missing target script for {locale_dir_name} ("{item_text}")',
                                     )
                                 )
+
+                            violations.extend(
+                                find_non_latin_english_ui_leak_violations(
+                                    locale_dir_name=locale_dir_name,
+                                    location=f"{locale_dir_name}/{file_name}:plurals:{name}[{quantity}]",
+                                    localized_text=item_text,
+                                )
+                            )
 
                         if has_balanced_parentheses(base_plural.other_text) and not has_balanced_parentheses(item_text):
                             violations.append(

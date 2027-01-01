@@ -36,6 +36,7 @@ import app.linkpoint.core.scene.AreaSearchQuery
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundEffect
@@ -230,8 +231,13 @@ internal fun RadarScreenContent(
         val isObjectMode = activeRadarSubView == "object"
         val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
         val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
-        val hideNames = remember(rlvaEnabled, rlvaRestrictions) {
-            rlvaEnabled && !host.session.rlva.canShowNames()
+        val privacyShield by host.privacyShieldState.collectAsStateWithLifecycle()
+        val privacyPolicy = remember(rlvaEnabled, rlvaRestrictions) {
+            RlvaPrivacyRedactor.resolve(rlvaEnabled = rlvaEnabled, rlva = host.session.rlva)
+        }
+        val hideNames = privacyPolicy.hideNames || privacyShield.isActive
+        val canShowNameFor: (UUID?) -> Boolean = remember(privacyPolicy, privacyShield.isActive) {
+            { avatarId -> !privacyShield.isActive && privacyPolicy.canShowNameFor(avatarId) }
         }
         val hideLocation = remember(rlvaEnabled, rlvaRestrictions) {
             rlvaEnabled && !host.session.rlva.canShowLocation()
@@ -735,6 +741,7 @@ internal fun RadarScreenContent(
                             youngAvatarAlertEnabled = radarAlertYoungAvatarEnabled,
                             youngAvatarAlertMaxDays = radarAlertYoungAvatarMaxDays,
                             headerContent = if (scrollableHeader) filterHeader else null,
+                            canShowName = canShowNameFor,
                         )
                     }
                     if (!isObjectMode && conferenceSelectMode) {

@@ -801,7 +801,7 @@ class ViewerHostMcpController(
         host.selectAoSet(snapshot.aoActiveSetId)
         host.setAoEnabled(snapshot.aoEnabled)
         if (snapshot.skyPreset.equals("Region", ignoreCase = true) && snapshot.skyActiveAssetId == null) {
-            host.auroraWeather.useSharedEnvironment()
+            val _ = host.auroraWeather.useSharedEnvironment()
         } else {
             host.auroraWeather.setPhototoolsSkyPreset(
                 preset = snapshot.skyPreset,

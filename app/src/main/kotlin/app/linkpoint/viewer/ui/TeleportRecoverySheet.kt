@@ -310,7 +310,7 @@ internal fun TeleportRecoverySheet(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)
                             .testTag("teleport_recovery_target"),
                     )
                 }

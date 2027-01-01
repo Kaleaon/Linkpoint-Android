@@ -1480,6 +1480,8 @@
     <string name="vehicle_cockpit_return_to_cockpit">操縦席</string>
     <string name="vehicle_cockpit_speed_label">速度</string>
     <string name="vehicle_cockpit_standard_pad">パッド</string>
+    <string name="vehicle_cockpit_steer_left">操舵左</string>
+    <string name="vehicle_cockpit_steer_right">操舵右</string>
     <string name="vehicle_cockpit_throttle_forward">前進</string>
     <string name="vehicle_cockpit_throttle_reverse">後退</string>
     <string name="vehicle_cockpit_throttle_stop">停止</string>
@@ -2310,7 +2312,7 @@
     <string name="world_tools_grief_quarantine_tray">隔離</string>
     <string name="world_tools_kill_switch">キルスイッチ</string>
     <string name="world_tools_lag_meter_on">ラグメーター · オン</string>
-    <string name="world_tools_lovense_paused">Lovense・パユース</string>
+    <string name="world_tools_lovense_paused">Lovense · 一時停止中</string>
     <string name="world_tools_lsl_bridge">LSLブリッジ</string>
     <string name="world_tools_lsl_bridge_active">ブリッジ有効</string>
     <string name="world_tools_minimap_on">ミニマップ・オン</string>

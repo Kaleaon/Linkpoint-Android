@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import android.content.Context
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.viewer.PrivacyShieldPolicy
@@ -33,11 +34,26 @@ fun resolveNotificationCardSubtitle(
     item: NotificationRecord,
     hideNames: Boolean,
     anonymousResidentLabel: String,
-): String = PrivacyShieldPolicy.redactNotificationSubtitle(
-    item = item,
-    hideNames = hideNames,
-    anonymousResidentLabel = anonymousResidentLabel,
-)
+    context: Context? = null,
+): String {
+    val localizedItem = if (context != null && item.payload != null) {
+        item.copy(
+            subtitle = LocalizedNotificationRecord.resolveSubtitle(
+                context = context,
+                record = item,
+                hideNames = hideNames,
+                anonymousResidentLabel = anonymousResidentLabel,
+            ),
+        )
+    } else {
+        item
+    }
+    return PrivacyShieldPolicy.redactNotificationSubtitle(
+        item = localizedItem,
+        hideNames = hideNames,
+        anonymousResidentLabel = anonymousResidentLabel,
+    )
+}
 
 fun resolveNotificationCardBody(
     item: NotificationRecord,
@@ -47,12 +63,27 @@ fun resolveNotificationCardBody(
     lureFallback: String = PrivacyShieldPolicy.DEFAULT_REDACTED_LURE_BODY,
     teleportRequestFallback: String = PrivacyShieldPolicy.DEFAULT_REDACTED_TELEPORT_REQUEST_BODY,
     hiddenLocationLabel: String = PrivacyShieldPolicy.DEFAULT_HIDDEN_LOCATION,
-): String = PrivacyShieldPolicy.redactNotificationBody(
-    item = item,
-    hideNames = hideNames,
-    hideLocation = hideLocation,
-    anonymousResidentLabel = anonymousResidentLabel,
-    lureFallback = lureFallback,
-    teleportRequestFallback = teleportRequestFallback,
-    hiddenLocationLabel = hiddenLocationLabel,
-)
+    context: Context? = null,
+): String {
+    val localizedItem = if (context != null && item.payload != null) {
+        item.copy(
+            body = LocalizedNotificationRecord.resolveBody(
+                context = context,
+                record = item,
+                hideNames = hideNames,
+                anonymousResidentLabel = anonymousResidentLabel,
+            ),
+        )
+    } else {
+        item
+    }
+    return PrivacyShieldPolicy.redactNotificationBody(
+        item = localizedItem,
+        hideNames = hideNames,
+        hideLocation = hideLocation,
+        anonymousResidentLabel = anonymousResidentLabel,
+        lureFallback = lureFallback,
+        teleportRequestFallback = teleportRequestFallback,
+        hiddenLocationLabel = hiddenLocationLabel,
+    )
+}

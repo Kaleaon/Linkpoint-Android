@@ -1707,6 +1707,8 @@
     <string name="world_map_copied_slurl">SLurl kopiert: %1$s</string>
     <string name="world_map_destination_invalid">Geben Sie einen gültigen Regionsnamen, Region/x/y/z oder eine SLurl ein</string>
     <string name="world_map_destination_label">Ziel: %1$s</string>
+    <string name="world_map_double_tap_teleport_summary">Sofort teleportieren, wenn du doppelt auf eine Online-Region tippst</string>
+    <string name="world_map_double_tap_teleport_title">Doppeltippen auf Weltkarte zum Teleportieren</string>
     <string name="world_map_enter_valid_destination">Gültigen Regionsnamen, Region/x/y/z oder SLurl eingeben</string>
     <string name="world_map_find">Finde</string>
     <string name="world_map_friend_dismiss">Entlassung</string>

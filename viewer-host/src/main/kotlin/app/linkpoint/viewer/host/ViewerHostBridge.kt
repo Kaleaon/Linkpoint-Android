@@ -111,8 +111,12 @@ object ViewerHostBridge {
     @Volatile
     private var attachmentPointLabelUiTextImpl: (Int) -> UiText = { pointId -> UiText.DynamicString("Attachment #$pointId") }
 
+    internal const val DEFAULT_USER_FACING_ERROR_FALLBACK = "Something went wrong. Please try again."
+
     @Volatile
-    private var formatExceptionUserFacingImpl: (Context, Exception, String?) -> String = { _, e, fb -> fb ?: e.message ?: e.javaClass.simpleName }
+    private var formatExceptionUserFacingImpl: (Context, Throwable, String?) -> String = { _, _, fb ->
+        fb?.takeIf { it.isNotBlank() } ?: DEFAULT_USER_FACING_ERROR_FALLBACK
+    }
 
     @Volatile
     private var formatAppearanceSyncFailedImpl: (Context, AppearanceSyncState.Failed) -> String = { _, s -> s.toString() }
@@ -189,7 +193,9 @@ object ViewerHostBridge {
         formatSaveOutfitResult: (SaveOutfitResult) -> UiText = { UiText.DynamicString(it.toString()) },
         wearableTypeLabelRes: (WearableType) -> Int = { 0 },
         attachmentPointLabelUiText: (Int) -> UiText = { pointId -> UiText.DynamicString("Attachment #$pointId") },
-        formatExceptionUserFacing: (Context, Exception, String?) -> String = { _, e, fb -> fb ?: e.message ?: e.javaClass.simpleName },
+        formatExceptionUserFacing: (Context, Throwable, String?) -> String = { _, _, fb ->
+            fb?.takeIf { it.isNotBlank() } ?: DEFAULT_USER_FACING_ERROR_FALLBACK
+        },
         formatAppearanceSyncFailed: (Context, AppearanceSyncState.Failed) -> String = { _, s -> s.toString() },
         offlineBuildStudioStorageContributor: (File, () -> DeviceTierDefaults) -> ExternalStorageContributor = offlineBuildStudioStorageContributorImpl,
         flushOfflineBuildStudioAutosave: (ViewerHost) -> Unit = { _ -> },
@@ -455,7 +461,7 @@ object ViewerHostBridge {
 
     fun formatExceptionUserFacing(
         context: Context,
-        error: Exception,
+        error: Throwable,
         fallbackMessage: String? = null,
     ): String {
         ensureDiscovered()

@@ -716,7 +716,7 @@ fun ParcelAudioBarContent(
     val ruleWidth = resolveHighContrastShellRuleWidth(layout.borderWidth, look.controlBorderWidth)
     val barElevation = resolveShellChromeElevation(
         shadowPolicy = look.shadowPolicy,
-        cardElevation = look.cardElevation,
+        cardElevation = look.chromeShadowElevation,
         surfaceTreatment = look.surfaceTreatment,
         glassEnabled = glassEnabled,
     )

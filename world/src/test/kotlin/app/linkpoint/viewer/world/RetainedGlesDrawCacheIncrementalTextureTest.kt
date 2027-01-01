@@ -7,6 +7,8 @@ import app.linkpoint.viewer.world.gles.GlesResolvedTextureBinding
 import app.linkpoint.viewer.world.gles.GlesTextureSlot
 import app.linkpoint.viewer.world.gles.RetainedGlesDrawCache
 import app.linkpoint.viewer.world.gles.applyUploadedTexturesToDrawItems
+import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
+import app.linkpoint.viewer.world.shared.SheenChannelMask
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
@@ -50,14 +52,26 @@ class RetainedGlesDrawCacheIncrementalTextureTest {
         emissiveTexGlId: Int = 0,
         occlusionTexGlId: Int = 0,
         specularTexGlId: Int = 0,
+        clearcoatTexGlId: Int = 0,
+        clearcoatNormalTexGlId: Int = 0,
+        sheenTexGlId: Int = 0,
+        anisotropyTexGlId: Int = 0,
         diffuseTextureId: UUID? = null,
         normalTextureId: UUID? = null,
         mrTextureId: UUID? = null,
         emissiveTextureId: UUID? = null,
         occlusionTextureId: UUID? = null,
         specularTextureId: UUID? = null,
+        clearcoatTextureId: UUID? = null,
+        clearcoatNormalTextureId: UUID? = null,
+        sheenTextureId: UUID? = null,
+        anisotropyTextureId: UUID? = null,
         specularChannelMask: Float = if (specularTexGlId != 0) SpecularChannelMode.MASK_RGBA else SpecularChannelMode.MASK_NONE,
         pendingSpecularChannelMask: Float = specularChannelMask,
+        clearcoatChannelMask: Float = if (clearcoatTexGlId != 0) ClearcoatChannelMask.CLEARCOAT_AND_ROUGHNESS else ClearcoatChannelMask.NONE,
+        pendingClearcoatChannelMask: Float = clearcoatChannelMask,
+        sheenChannelMask: Float = if (sheenTexGlId != 0) SheenChannelMask.SHEEN_COLOR_AND_ROUGHNESS else SheenChannelMask.NONE,
+        pendingSheenChannelMask: Float = sheenChannelMask,
         diffuseAlphaPolicy: GlesDiffuseAlphaPolicy = GlesDiffuseAlphaPolicy.FIXED,
         usesAvatarPlaceholderTint: Boolean = false,
     ): GlesDrawItem<String> = GlesDrawItem(
@@ -79,19 +93,35 @@ class RetainedGlesDrawCacheIncrementalTextureTest {
         emissiveTexGlId = emissiveTexGlId,
         occlusionTexGlId = occlusionTexGlId,
         specularTexGlId = specularTexGlId,
+        clearcoatTexGlId = clearcoatTexGlId,
+        clearcoatNormalTexGlId = clearcoatNormalTexGlId,
+        sheenTexGlId = sheenTexGlId,
+        anisotropyTexGlId = anisotropyTexGlId,
         hasNormalMap = normalTexGlId != 0,
         hasMrMap = mrTexGlId != 0,
         hasEmissiveMap = emissiveTexGlId != 0,
         hasOcclusionMap = occlusionTexGlId != 0,
         hasSpecularMap = specularTexGlId != 0,
+        hasClearcoatMap = clearcoatTexGlId != 0,
+        hasClearcoatNormalMap = clearcoatNormalTexGlId != 0,
+        hasSheenMap = sheenTexGlId != 0,
+        hasAnisotropyMap = anisotropyTexGlId != 0,
         specularChannelMask = specularChannelMask,
         pendingSpecularChannelMask = pendingSpecularChannelMask,
+        clearcoatChannelMask = clearcoatChannelMask,
+        pendingClearcoatChannelMask = pendingClearcoatChannelMask,
+        sheenChannelMask = sheenChannelMask,
+        pendingSheenChannelMask = pendingSheenChannelMask,
         diffuseTextureId = diffuseTextureId,
         normalTextureId = normalTextureId,
         mrTextureId = mrTextureId,
         emissiveTextureId = emissiveTextureId,
         occlusionTextureId = occlusionTextureId,
         specularTextureId = specularTextureId,
+        clearcoatTextureId = clearcoatTextureId,
+        clearcoatNormalTextureId = clearcoatNormalTextureId,
+        sheenTextureId = sheenTextureId,
+        anisotropyTextureId = anisotropyTextureId,
         diffuseAlphaPolicy = diffuseAlphaPolicy,
         usesAvatarPlaceholderTint = usesAvatarPlaceholderTint,
     )
@@ -695,6 +725,181 @@ class RetainedGlesDrawCacheIncrementalTextureTest {
         assertFalse(item.hasSpecularMap)
         assertEquals(SpecularChannelMode.MASK_NONE, item.specularChannelMask, 1e-6f)
         assertFalse(cache.isTextureReferenced(701))
+    }
+
+    @Test
+    fun extendedPbrUuidsAreTrackedAndReboundWithoutBaseTextureUuids() {
+        val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+        val clearcoatUuid = UUID.randomUUID()
+        val clearcoatNormalUuid = UUID.randomUUID()
+        val sheenUuid = UUID.randomUUID()
+        val anisotropyUuid = UUID.randomUUID()
+        val unrelatedUuid = UUID.randomUUID()
+
+        val buckets =
+            cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) {
+                listOf(
+                    drawItem(
+                        localId = 201L,
+                        mesh = "extended_pbr_only_uuids",
+                        isPbr = true,
+                        clearcoatTextureId = clearcoatUuid,
+                        clearcoatNormalTextureId = clearcoatNormalUuid,
+                        sheenTextureId = sheenUuid,
+                        anisotropyTextureId = anisotropyUuid,
+                        clearcoatChannelMask = ClearcoatChannelMask.NONE,
+                        pendingClearcoatChannelMask = ClearcoatChannelMask.CLEARCOAT_AND_ROUGHNESS,
+                        sheenChannelMask = SheenChannelMask.NONE,
+                        pendingSheenChannelMask = SheenChannelMask.SHEEN_COLOR_AND_ROUGHNESS,
+                    ),
+                )
+            }
+
+        assertTrue(cache.isTextureUuidReferenced(clearcoatUuid))
+        assertTrue(cache.isTextureUuidReferenced(clearcoatNormalUuid))
+        assertTrue(cache.isTextureUuidReferenced(sheenUuid))
+        assertTrue(cache.isTextureUuidReferenced(anisotropyUuid))
+        assertFalse(cache.isTextureUuidReferenced(unrelatedUuid))
+
+        val bindings =
+            mapOf(
+                (clearcoatUuid to GlesTextureSlot.CLEARCOAT) to
+                    GlesResolvedTextureBinding(glId = 801, isTopDown = true),
+                (clearcoatNormalUuid to GlesTextureSlot.CLEARCOAT_NORMAL) to
+                    GlesResolvedTextureBinding(glId = 802, isTopDown = false),
+                (sheenUuid to GlesTextureSlot.SHEEN) to
+                    GlesResolvedTextureBinding(glId = 803, isTopDown = true, isSrgb = true),
+                (anisotropyUuid to GlesTextureSlot.ANISOTROPY) to
+                    GlesResolvedTextureBinding(glId = 804, isTopDown = true),
+            )
+
+        val requiresRebuild =
+            cache.rebindPendingResidentTextures(
+                whiteTextureId = WHITE_TEX,
+                resolveBinding = { id, slot -> bindings[id to slot] },
+            )
+        assertFalse("Pending extended PBR maps must bind in place without full rebuild", requiresRebuild)
+        assertFalse(cache.isDirty)
+
+        val boundItem = buckets.opaque.single()
+        assertEquals(801, boundItem.clearcoatTexGlId)
+        assertTrue(boundItem.hasClearcoatMap)
+        assertTrue(boundItem.clearcoatTexFlipY)
+        assertEquals(ClearcoatChannelMask.CLEARCOAT_AND_ROUGHNESS, boundItem.clearcoatChannelMask, 1e-6f)
+        assertEquals(802, boundItem.clearcoatNormalTexGlId)
+        assertTrue(boundItem.hasClearcoatNormalMap)
+        assertFalse(boundItem.clearcoatNormalTexFlipY)
+        assertEquals(803, boundItem.sheenTexGlId)
+        assertTrue(boundItem.hasSheenMap)
+        assertTrue(boundItem.sheenTexFlipY)
+        assertTrue(boundItem.sheenTexIsSrgb)
+        assertEquals(SheenChannelMask.SHEEN_COLOR_AND_ROUGHNESS, boundItem.sheenChannelMask, 1e-6f)
+        assertEquals(804, boundItem.anisotropyTexGlId)
+        assertTrue(boundItem.hasAnisotropyMap)
+        assertTrue(boundItem.anisotropyTexFlipY)
+
+        assertTrue(cache.isTextureReferenced(801))
+        assertTrue(cache.isTextureReferenced(802))
+        assertTrue(cache.isTextureReferenced(803))
+        assertTrue(cache.isTextureReferenced(804))
+
+        // Subsequent promotion and eviction work on the incrementally bound extended PBR handles.
+        cache.onBeforeDestroyTexture(
+            oldGlId = 803,
+            replacementGlId = 903,
+            whiteTextureId = WHITE_TEX,
+            replacementFlipY = false,
+            replacementIsSrgb = false,
+        )
+        assertFalse(cache.isDirty)
+        assertFalse(cache.isTextureReferenced(803))
+        assertTrue(cache.isTextureReferenced(903))
+        assertEquals(903, buckets.opaque.single().sheenTexGlId)
+        assertFalse(buckets.opaque.single().sheenTexFlipY)
+        assertFalse(buckets.opaque.single().sheenTexIsSrgb)
+
+        cache.onBeforeDestroyTexture(oldGlId = 903, replacementGlId = null, whiteTextureId = WHITE_TEX)
+        assertTrue(cache.isDirty)
+        assertFalse(cache.isTextureReferenced(903))
+        assertEquals(0, buckets.opaque.single().sheenTexGlId)
+        assertFalse(buckets.opaque.single().hasSheenMap)
+        assertEquals(SheenChannelMask.NONE, buckets.opaque.single().sheenChannelMask, 1e-6f)
+    }
+
+    @Test
+    fun singleExtendedPbrUuidTriggersRebindPendingResidentTexturesForEachSlot() {
+        val clearcoatUuid = UUID.randomUUID()
+        val clearcoatNormalUuid = UUID.randomUUID()
+        val sheenUuid = UUID.randomUUID()
+        val anisotropyUuid = UUID.randomUUID()
+
+        val cases =
+            listOf(
+                Triple(
+                    drawItem(
+                        localId = 1L,
+                        mesh = "only_clearcoat",
+                        isPbr = true,
+                        clearcoatTextureId = clearcoatUuid,
+                        pendingClearcoatChannelMask = ClearcoatChannelMask.CLEARCOAT,
+                    ),
+                    clearcoatUuid to GlesTextureSlot.CLEARCOAT,
+                    { item: GlesDrawItem<String> -> item.clearcoatTexGlId },
+                ),
+                Triple(
+                    drawItem(
+                        localId = 2L,
+                        mesh = "only_clearcoat_normal",
+                        isPbr = true,
+                        clearcoatNormalTextureId = clearcoatNormalUuid,
+                    ),
+                    clearcoatNormalUuid to GlesTextureSlot.CLEARCOAT_NORMAL,
+                    { item: GlesDrawItem<String> -> item.clearcoatNormalTexGlId },
+                ),
+                Triple(
+                    drawItem(
+                        localId = 3L,
+                        mesh = "only_sheen",
+                        isPbr = true,
+                        sheenTextureId = sheenUuid,
+                        pendingSheenChannelMask = SheenChannelMask.SHEEN_COLOR,
+                    ),
+                    sheenUuid to GlesTextureSlot.SHEEN,
+                    { item: GlesDrawItem<String> -> item.sheenTexGlId },
+                ),
+                Triple(
+                    drawItem(
+                        localId = 4L,
+                        mesh = "only_anisotropy",
+                        isPbr = true,
+                        anisotropyTextureId = anisotropyUuid,
+                    ),
+                    anisotropyUuid to GlesTextureSlot.ANISOTROPY,
+                    { item: GlesDrawItem<String> -> item.anisotropyTexGlId },
+                ),
+            )
+
+        for ((index, testCase) in cases.withIndex()) {
+            val (item, expectedKey, glIdSelector) = testCase
+            val cache = RetainedGlesDrawCache<String>(cameraCellMeters = 1.0f)
+            val buckets = cache.getOrRebuild(1L, true, 0f, 0f, 0f, hasPendingTextures = false) { listOf(item) }
+            assertTrue("UUID for ${expectedKey.second} must be referenced", cache.isTextureUuidReferenced(expectedKey.first))
+            val boundGlId = 950 + index
+            val requiresRebuild =
+                cache.rebindPendingResidentTextures(
+                    whiteTextureId = WHITE_TEX,
+                    resolveBinding = { id, slot ->
+                        if (id == expectedKey.first && slot == expectedKey.second) {
+                            GlesResolvedTextureBinding(glId = boundGlId)
+                        } else {
+                            null
+                        }
+                    },
+                )
+            assertFalse("In-place rebind for ${expectedKey.second} must not require full rebuild", requiresRebuild)
+            assertEquals(boundGlId, glIdSelector(buckets.opaque.single()))
+            assertTrue(cache.isTextureReferenced(boundGlId))
+        }
     }
 
     companion object {

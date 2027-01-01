@@ -835,7 +835,7 @@ fun RoutineBuilderSheet(
                 }
             }
 
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(LocalLinkpointDensity.current.microSpacing))
             val defaultRoutineName = stringResource(UiComponentsR.string.automation_custom_routine_default_name)
             AdaptiveActionButtonGroup(
                 modifier = Modifier.fillMaxWidth(),

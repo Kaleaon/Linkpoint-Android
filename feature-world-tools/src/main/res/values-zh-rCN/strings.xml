@@ -1480,6 +1480,8 @@
     <string name="vehicle_cockpit_return_to_cockpit">驾驶舱</string>
     <string name="vehicle_cockpit_speed_label">速度</string>
     <string name="vehicle_cockpit_standard_pad">摇杆</string>
+    <string name="vehicle_cockpit_steer_left">左转向</string>
+    <string name="vehicle_cockpit_steer_right">右转向</string>
     <string name="vehicle_cockpit_throttle_forward">前进</string>
     <string name="vehicle_cockpit_throttle_reverse">倒车</string>
     <string name="vehicle_cockpit_throttle_stop">停止</string>

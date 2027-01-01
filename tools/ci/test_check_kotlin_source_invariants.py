@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import contextlib
+import io
 import re
 import sys
 import tempfile
@@ -20,6 +22,7 @@ from check_kotlin_source_invariants import (
     MAIN_KOTLIN_REL_PATH,
     MEDIA_AUDIO_MAIN_KOTLIN_REL_PATH,
     NON_COMPOSE_LIBRARY_MAIN_KOTLIN_REL_PATHS,
+    ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH,
     STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS,
     UI_KOTLIN_REL_PATH,
     VIEWER_CONTRACTS_MAIN_KOTLIN_REL_PATH,
@@ -54,6 +57,7 @@ from check_kotlin_source_invariants import (
     find_raw_run_catching_in_ui_coroutines_violations,
     find_robolectric_layout_invariant_native_graphics_violations,
     find_scaffold_insets_violations,
+    find_stale_robolectric_native_graphics_allowlist_notices,
     find_themed_bottom_sheet_archetype_violations,
     find_unguarded_compose_focus_requester_violations,
     find_width_in_before_fractional_fill_max_width,
@@ -61,6 +65,8 @@ from check_kotlin_source_invariants import (
     find_world_hud_pane_window_class_violations,
     is_package_level_wildcard,
     load_icon_registry_material_names,
+    load_robolectric_native_graphics_allowlist,
+    main as check_invariants_main,
     mask_kotlin_strings_and_comments,
     should_enable_strict_manifest_checks,
 )
@@ -3351,6 +3357,7 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 "media-audio/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-contracts/src/main/kotlin/app/linkpoint/viewer/ui",
                 "viewer-data/src/main/kotlin/app/linkpoint/viewer/ui",
+                "wear/src/main/kotlin/app/linkpoint/wear/ui",
             ),
         )
         for rel_root in manifest.ui_kotlin_source_roots:
@@ -3506,21 +3513,56 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
         self.assertEqual(len(find_literal_content_padding_violations(spacing_src, "Sample.kt")), 1)
         self.assertEqual(len(find_literal_spacer_violations(spacing_src, "Sample.kt")), 1)
 
-        # drawRoundRect chamfer guard
+        # drawRoundRect chamfer guard (enclosing when/if-else blocks, >35 lines apart, masked strings/comments)
+        padding_lines = [f"            val spacer{i} = {i}" for i in range(40)]
         drr_src = "\n".join(
             [
                 "Canvas(Modifier) {",
                 "    drawRoundRect(color = cs.primary)",
                 "    when (style) {",
                 "        HudOverlayCornerStyle.CHAMFER -> drawPath(p, cs.primary)",
+                *padding_lines,
                 "        HudOverlayCornerStyle.ROUNDED -> drawRoundRect(color = cs.secondary)",
                 "    }",
+                "    when (trackStyle) {",
+                "        SliderTrackStyle.ROUNDED -> {",
+                "            drawRoundRect(color = cs.primary)",
+                "        }",
+                *padding_lines,
+                "        SliderTrackStyle.CHAMFERED -> {",
+                "            drawPath(p, cs.primary)",
+                "        }",
+                "        SliderTrackStyle.PILL -> {",
+                "            drawRoundRect(color = cs.secondary)",
+                "        }",
+                "    }",
+                "    when (meterStyle) {",
+                "        SegmentedMeterCornerStyle.CHAMFER -> buildChamferedRectPath(p)",
+                *padding_lines,
+                "        SegmentedMeterCornerStyle.ROUNDED -> drawRoundRect(color = cs.tertiary)",
+                "    }",
+                "    when {",
+                "        isCyber -> {",
+                '            val fakeBrace = "}"',
+                "            reusablePath.setChamferedRect(0f, 0f, w, h, 3f)",
+                "            drawPath(reusablePath, cs.primary)",
+                "        }",
+                "        else -> drawRoundRect(color = cs.background)",
+                "    }",
+                "    if (isChamfered) {",
+                "        drawChamferedRect(p)",
+                "    } else {",
+                "        drawRoundRect(color = cs.surface)",
+                "    }",
+                "    // CardStyle.CHAMFER in a comment must not guard an unguarded call",
+                "    drawRoundRect(color = cs.error)",
                 "}",
             ]
         )
         drr_hits = find_unguarded_draw_round_rect_violations(drr_src, "Card.kt")
-        self.assertEqual(len(drr_hits), 1)
+        self.assertEqual(len(drr_hits), 2, f"Expected 2 unguarded drawRoundRect hits, got: {drr_hits}")
         self.assertIn("Card.kt:2:", drr_hits[0])
+        self.assertIn("drawRoundRect(color = cs.error)", drr_hits[1])
 
         # ad-hoc maxWidth breakpoint & fixed height
         layout_src = "\n".join(
@@ -3692,16 +3734,17 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 ),
                 [],
             )
-            growth = check_ui_semantic_token_invariants(
-                root,
-                {"ScreenA.kt": two_pad},
-                minimal_manifest,
-                strict_manifest_checks=False,
-                ratcheted_allowlists=budget_one,
-            )
-            self.assertTrue(
-                any("exceeded legacy_literal_padding_allowlist budget (1 -> 2" in v for v in growth),
-                f"Expected growth violation, got: {growth}",
+            # Listed files are exempt without numeric count ceilings (commit a8f7389877 policy),
+            # while unlisted files fail and cleaned-up allowlist entries fail stale-entry pruning.
+            self.assertEqual(
+                check_ui_semantic_token_invariants(
+                    root,
+                    {"ScreenA.kt": two_pad},
+                    minimal_manifest,
+                    strict_manifest_checks=False,
+                    ratcheted_allowlists=budget_one,
+                ),
+                [],
             )
             slack = check_ui_semantic_token_invariants(
                 root,
@@ -3710,9 +3753,20 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 strict_manifest_checks=True,
                 ratcheted_allowlists=budget_two,
             )
+            self.assertFalse(
+                any("legacy_literal_padding_allowlist" in v or "ScreenA.kt" in v for v in slack),
+                f"Expected no count-ceiling slack violation, got: {slack}",
+            )
+            unlisted_pad = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenB.kt": one_pad},
+                minimal_manifest,
+                strict_manifest_checks=False,
+                ratcheted_allowlists=budget_one,
+            )
             self.assertTrue(
-                any("over-sized legacy_literal_padding_allowlist budget (actual 1 < budget 2" in v for v in slack),
-                f"Expected slack violation, got: {slack}",
+                any("ScreenB.kt:1: literal >= 4.dp .padding(...)" in v for v in unlisted_pad),
+                f"Expected unlisted padding violation, got: {unlisted_pad}",
             )
             stale = check_ui_semantic_token_invariants(
                 root,
@@ -3726,7 +3780,8 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 f"Expected stale violation, got: {stale}",
             )
 
-            # Verify contentPadding, spacer, and inline override allowlists also enforce ceilings & stale pruning.
+            # Verify contentPadding, spacer, and inline override allowlists also enforce file-level
+            # burn-down (no count ceiling) and stale-entry pruning.
             two_content_pad = (
                 "fun A() {\n"
                 "    LazyColumn(contentPadding = PaddingValues(12.dp)) {}\n"
@@ -3744,16 +3799,37 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 legacy_ungated_multi_button_row_allowlist={},
                 inline_spacing_override_allowlist={},
             )
-            cp_growth = check_ui_semantic_token_invariants(
+            self.assertEqual(
+                check_ui_semantic_token_invariants(
+                    root,
+                    {"ScreenA.kt": two_content_pad},
+                    minimal_manifest,
+                    strict_manifest_checks=False,
+                    ratcheted_allowlists=cp_budget,
+                ),
+                [],
+            )
+            cp_unlisted = check_ui_semantic_token_invariants(
                 root,
-                {"ScreenA.kt": two_content_pad},
+                {"ScreenB.kt": two_content_pad},
                 minimal_manifest,
                 strict_manifest_checks=False,
                 ratcheted_allowlists=cp_budget,
             )
             self.assertTrue(
-                any("exceeded legacy_literal_content_padding_allowlist budget (1 -> 2" in v for v in cp_growth),
-                f"Expected contentPadding growth violation, got: {cp_growth}",
+                any("ScreenB.kt:2: literal >= 4.dp contentPadding = PaddingValues(...)" in v for v in cp_unlisted),
+                f"Expected unlisted contentPadding violation, got: {cp_unlisted}",
+            )
+            cp_stale = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": clean_src},
+                minimal_manifest,
+                strict_manifest_checks=True,
+                ratcheted_allowlists=cp_budget,
+            )
+            self.assertTrue(
+                any("stale legacy_literal_content_padding_allowlist entry" in v for v in cp_stale),
+                f"Expected stale contentPadding violation, got: {cp_stale}",
             )
 
             two_spacers = "fun A() { Spacer(Modifier.height(6.dp)); Spacer(Modifier.width(8.dp)) }\n"
@@ -3768,16 +3844,37 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 legacy_ungated_multi_button_row_allowlist={},
                 inline_spacing_override_allowlist={},
             )
-            spacer_growth = check_ui_semantic_token_invariants(
+            self.assertEqual(
+                check_ui_semantic_token_invariants(
+                    root,
+                    {"ScreenA.kt": two_spacers},
+                    minimal_manifest,
+                    strict_manifest_checks=False,
+                    ratcheted_allowlists=spacer_budget,
+                ),
+                [],
+            )
+            spacer_unlisted = check_ui_semantic_token_invariants(
                 root,
-                {"ScreenA.kt": two_spacers},
+                {"ScreenB.kt": two_spacers},
                 minimal_manifest,
                 strict_manifest_checks=False,
                 ratcheted_allowlists=spacer_budget,
             )
             self.assertTrue(
-                any("exceeded legacy_literal_spacer_allowlist budget (1 -> 2" in v for v in spacer_growth),
-                f"Expected spacer growth violation, got: {spacer_growth}",
+                any("ScreenB.kt:1: literal >= 4.dp Spacer(...)" in v for v in spacer_unlisted),
+                f"Expected unlisted spacer violation, got: {spacer_unlisted}",
+            )
+            spacer_stale = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": clean_src},
+                minimal_manifest,
+                strict_manifest_checks=True,
+                ratcheted_allowlists=spacer_budget,
+            )
+            self.assertTrue(
+                any("stale legacy_literal_spacer_allowlist entry" in v for v in spacer_stale),
+                f"Expected stale spacer violation, got: {spacer_stale}",
             )
 
             two_overrides = (
@@ -3797,19 +3894,41 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 legacy_ungated_multi_button_row_allowlist={},
                 inline_spacing_override_allowlist={"ScreenA.kt": 1},
             )
-            override_growth = check_ui_semantic_token_invariants(
+            self.assertEqual(
+                check_ui_semantic_token_invariants(
+                    root,
+                    {"ScreenA.kt": two_overrides},
+                    minimal_manifest,
+                    strict_manifest_checks=False,
+                    ratcheted_allowlists=override_budget,
+                ),
+                [],
+            )
+            override_unlisted = check_ui_semantic_token_invariants(
                 root,
-                {"ScreenA.kt": two_overrides},
+                {"ScreenB.kt": two_overrides},
                 minimal_manifest,
                 strict_manifest_checks=False,
                 ratcheted_allowlists=override_budget,
             )
             self.assertTrue(
-                any("exceeded inline_spacing_override_allowlist budget (1 -> 2" in v for v in override_growth),
-                f"Expected inline override growth violation, got: {override_growth}",
+                any("ScreenB.kt:2: inline spacing override marker" in v for v in override_unlisted),
+                f"Expected unlisted inline override violation, got: {override_unlisted}",
+            )
+            override_stale = check_ui_semantic_token_invariants(
+                root,
+                {"ScreenA.kt": clean_src},
+                minimal_manifest,
+                strict_manifest_checks=True,
+                ratcheted_allowlists=override_budget,
+            )
+            self.assertTrue(
+                any("stale inline_spacing_override_allowlist entry" in v for v in override_stale),
+                f"Expected stale inline override violation, got: {override_stale}",
             )
 
-            # Non-spacing allowlists retain commit a8f7389877 policy (no count ceiling, no stale failure).
+            # draw_round_rect_non_chamfer_allowlist retains commit a8f7389877 no-ceiling policy
+            # for listed files while pruning stale zero-hit entries under strict_manifest_checks.
             two_round_rects = (
                 "fun A() {\n"
                 "    drawRoundRect(color = c)\n"
@@ -3835,13 +3954,15 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
                 ratcheted_allowlists=non_spacing_budget,
             )
             self.assertFalse(
+                any("ScreenA.kt" in v for v in non_spacing_violations),
+                f"Expected allowlisted file to remain uncapped without count ceiling, got: {non_spacing_violations}",
+            )
+            self.assertTrue(
                 any(
-                    "draw_round_rect_non_chamfer_allowlist" in v
-                    or "ScreenA.kt" in v
-                    or "StaleScreen.kt" in v
+                    "StaleScreen.kt" in v and "stale draw_round_rect_non_chamfer_allowlist entry" in v
                     for v in non_spacing_violations
                 ),
-                f"Expected non-spacing allowlist to stay uncapped, got: {non_spacing_violations}",
+                f"Expected stale draw_round_rect_non_chamfer_allowlist entry to be pruned, got: {non_spacing_violations}",
             )
 
     def test_promoted_ungated_multi_button_row_high_risk_and_ratchet(self) -> None:
@@ -6571,7 +6692,10 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
     def test_non_ui_root_composable_guardrail_rejects_unlisted_allows_allowlisted_and_flags_stale_entries(
         self,
     ) -> None:
-        ui_roots = ("app/src/main/kotlin/app/linkpoint/viewer/ui",)
+        ui_roots = (
+            "app/src/main/kotlin/app/linkpoint/viewer/ui",
+            "wear/src/main/kotlin/app/linkpoint/wear/ui",
+        )
         allowlist = frozenset(
             {
                 "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt",
@@ -6585,9 +6709,13 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             "app/src/main/kotlin/app/linkpoint/viewer/ui/update/UpdateGate.kt": (
                 "package app.linkpoint.viewer.ui.update\n@Composable\nfun UpdateGate() {}\n"
             ),
-            # Under wear/ -> always excluded from Material 3 phone UI rules
+            # Inside wear ui_kotlin_source_roots -> audited and allowed
             "wear/src/main/kotlin/app/linkpoint/wear/ui/WearHome.kt": (
                 "package app.linkpoint.wear.ui\n@Composable\nfun WearHome() {}\n"
+            ),
+            # Under wear/ outside ui_kotlin_source_roots -> must fail unless allowlisted
+            "wear/src/main/kotlin/app/linkpoint/wear/tile/RogueTileComposable.kt": (
+                "package app.linkpoint.wear.tile\n@Composable\nfun RogueTileComposable() {}\n"
             ),
             # Allowlisted non-UI-root composable -> allowed
             "app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt": (
@@ -6613,10 +6741,18 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             allowlist,
             check_stale_allowlist=True,
         )
-        self.assertEqual(len(violations), 4)
+        self.assertEqual(len(violations), 5)
         self.assertTrue(
             any(
                 "app/src/main/kotlin/app/linkpoint/viewer/update/RogueDialog.kt:3:" in v
+                and "outside ui_kotlin_source_roots" in v
+                for v in violations
+            ),
+            violations,
+        )
+        self.assertTrue(
+            any(
+                "wear/src/main/kotlin/app/linkpoint/wear/tile/RogueTileComposable.kt:2:" in v
                 and "outside ui_kotlin_source_roots" in v
                 for v in violations
             ),
@@ -6647,11 +6783,14 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             violations,
         )
 
-        # When only active allowlisted files remain and rogue file is removed, zero violations.
+        # When only active allowlisted files remain and rogue files are removed, zero violations.
         clean_sources = {
             k: v
             for k, v in main_sources.items()
-            if k != "app/src/main/kotlin/app/linkpoint/viewer/update/RogueDialog.kt"
+            if k not in {
+                "app/src/main/kotlin/app/linkpoint/viewer/update/RogueDialog.kt",
+                "wear/src/main/kotlin/app/linkpoint/wear/tile/RogueTileComposable.kt",
+            }
         }
         clean_allowlist = frozenset(
             {"app/src/main/kotlin/app/linkpoint/viewer/widgets/PresenceGlanceWidget.kt"}
@@ -6859,6 +6998,233 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ]
             self.assertEqual(len(matching), 1)
             self.assertIn("@GraphicsMode(GraphicsMode.Mode.NATIVE)", matching[0])
+
+    def test_robolectric_native_graphics_enforces_compose_bounds_text_layout_and_font_scale(
+        self,
+    ) -> None:
+        target_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/NewResponsiveComposeTest.kt"
+        for signal in (
+            "val bounds = composeRule.onNodeWithTag(\"row\").getUnclippedBoundsInRoot()",
+            "composeRule.onNodeWithTag(\"btn\").assertWidthIsAtLeast(48.dp)",
+            "val layouts = mutableListOf<TextLayoutResult>()",
+            "assertFalse(layout.hasVisualOverflow)",
+            "Density(density = baseDensity.density, fontScale = 2.0f)",
+            "RuntimeEnvironment.setFontScale(1.5f)",
+        ):
+            with self.subTest(signal=signal):
+                unlisted = (
+                    "package app.linkpoint.viewer.ui\n"
+                    "import org.junit.runner.RunWith\n"
+                    "import org.robolectric.RobolectricTestRunner\n"
+                    "@RunWith(RobolectricTestRunner::class)\n"
+                    "class NewResponsiveComposeTest {\n"
+                    "    val composeRule = createComposeRule()\n"
+                    f"    fun check() {{ {signal} }}\n"
+                    "}\n"
+                )
+                violations = find_robolectric_layout_invariant_native_graphics_violations(
+                    unlisted, target_path
+                )
+                self.assertEqual(len(violations), 1)
+                self.assertIn("@GraphicsMode(GraphicsMode.Mode.NATIVE)", violations[0])
+
+        # Method-level-only NATIVE annotation is still rejected without class-level NATIVE.
+        method_only_native = (
+            "package app.linkpoint.viewer.ui\n"
+            "import org.junit.runner.RunWith\n"
+            "import org.robolectric.RobolectricTestRunner\n"
+            "import org.robolectric.annotation.GraphicsMode\n"
+            "@RunWith(RobolectricTestRunner::class)\n"
+            "class MethodOnlyNativeComposeTest {\n"
+            "    val composeRule = createComposeRule()\n"
+            "    @GraphicsMode(GraphicsMode.Mode.NATIVE)\n"
+            "    fun check() { composeRule.onNodeWithTag(\"a\").getUnclippedBoundsInRoot() }\n"
+            "}\n"
+        )
+        method_only_violations = find_robolectric_layout_invariant_native_graphics_violations(
+            method_only_native, target_path
+        )
+        self.assertEqual(len(method_only_violations), 1)
+        self.assertIn("class-level @GraphicsMode(GraphicsMode.Mode.NATIVE)", method_only_violations[0])
+
+        # Plain Compose Robolectric test without bounds/TextLayoutResult/fontScale stays allowed.
+        plain_compose = (
+            "package app.linkpoint.viewer.ui\n"
+            "import org.junit.runner.RunWith\n"
+            "import org.robolectric.RobolectricTestRunner\n"
+            "@RunWith(RobolectricTestRunner::class)\n"
+            "class PlainClickComposeTest {\n"
+            "    val composeRule = createComposeRule()\n"
+            "    fun check() { composeRule.onNodeWithTag(\"btn\").performClick() }\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_robolectric_layout_invariant_native_graphics_violations(
+                plain_compose, target_path
+            ),
+            [],
+        )
+
+    def test_robolectric_native_graphics_allowlist_exempts_missing_and_legacy_overrides(
+        self,
+    ) -> None:
+        allowlisted_path = "app/src/test/kotlin/app/linkpoint/viewer/ui/LegacyBoundsComposeTest.kt"
+        missing_native = (
+            "package app.linkpoint.viewer.ui\n"
+            "import org.junit.runner.RunWith\n"
+            "import org.robolectric.RobolectricTestRunner\n"
+            "@RunWith(RobolectricTestRunner::class)\n"
+            "class LegacyBoundsComposeTest {\n"
+            "    val composeRule = createComposeRule()\n"
+            "    fun check() { composeRule.onNodeWithTag(\"a\").getUnclippedBoundsInRoot() }\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_robolectric_layout_invariant_native_graphics_violations(
+                missing_native,
+                allowlisted_path,
+                legacy_allowlist={allowlisted_path},
+            ),
+            [],
+        )
+
+        method_legacy = (
+            "package app.linkpoint.viewer.ui\n"
+            "import org.junit.runner.RunWith\n"
+            "import org.robolectric.RobolectricTestRunner\n"
+            "import org.robolectric.annotation.GraphicsMode\n"
+            "@RunWith(RobolectricTestRunner::class)\n"
+            "@GraphicsMode(GraphicsMode.Mode.NATIVE)\n"
+            "class LegacyOverrideComposeTest {\n"
+            "    val composeRule = createComposeRule()\n"
+            "    @GraphicsMode(GraphicsMode.Mode.LEGACY)\n"
+            "    fun check() { composeRule.onNodeWithTag(\"a\").getUnclippedBoundsInRoot() }\n"
+            "}\n"
+        )
+        self.assertEqual(
+            find_robolectric_layout_invariant_native_graphics_violations(
+                method_legacy,
+                allowlisted_path,
+                legacy_allowlist={allowlisted_path},
+            ),
+            [],
+        )
+        self.assertEqual(
+            len(
+                find_robolectric_layout_invariant_native_graphics_violations(
+                    method_legacy,
+                    allowlisted_path,
+                    legacy_allowlist=(),
+                )
+            ),
+            1,
+        )
+
+    def test_load_robolectric_native_graphics_allowlist_enforces_paths_only(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            allowlist_file = Path(tmp) / "allowlist.txt"
+            allowlist_file.write_text(
+                "\n".join(
+                    [
+                        "# comment",
+                        "",
+                        "app/src/test/kotlin/app/linkpoint/viewer/ui/SuiteATest.kt",
+                        "app/src/test/kotlin/app/linkpoint/viewer/ui/SuiteBTest.kt 3",
+                        "app/src/test/kotlin/app/linkpoint/viewer/ui/SuiteATest.kt",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+            entries, errors = load_robolectric_native_graphics_allowlist(allowlist_file)
+            self.assertEqual(
+                entries,
+                frozenset({"app/src/test/kotlin/app/linkpoint/viewer/ui/SuiteATest.kt"}),
+            )
+            self.assertEqual(len(errors), 2)
+            self.assertIn("no numeric count ceilings", errors[0])
+            self.assertIn("duplicate allowlist entry", errors[1])
+
+    def test_robolectric_native_graphics_stale_allowlist_entries_are_informational_only(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / UI_KOTLIN_REL_PATH).mkdir(parents=True, exist_ok=True)
+            migrated_rel = (
+                "app/src/test/kotlin/app/linkpoint/viewer/ui/MigratedNativeComposeTest.kt"
+            )
+            missing_rel = "app/src/test/kotlin/app/linkpoint/viewer/ui/DeletedLegacyTest.kt"
+            active_rel = "app/src/test/kotlin/app/linkpoint/viewer/ui/StillLegacyComposeTest.kt"
+
+            migrated_file = root / migrated_rel
+            migrated_file.parent.mkdir(parents=True, exist_ok=True)
+            migrated_file.write_text(
+                "\n".join(
+                    [
+                        "package app.linkpoint.viewer.ui",
+                        "import org.junit.runner.RunWith",
+                        "import org.robolectric.RobolectricTestRunner",
+                        "import org.robolectric.annotation.GraphicsMode",
+                        "@RunWith(RobolectricTestRunner::class)",
+                        "@GraphicsMode(GraphicsMode.Mode.NATIVE)",
+                        "class MigratedNativeComposeTest {",
+                        "    val composeRule = createComposeRule()",
+                        '    fun check() { composeRule.onNodeWithTag("a").getUnclippedBoundsInRoot() }',
+                        "}",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+            active_file = root / active_rel
+            active_file.write_text(
+                "\n".join(
+                    [
+                        "package app.linkpoint.viewer.ui",
+                        "import org.junit.runner.RunWith",
+                        "import org.robolectric.RobolectricTestRunner",
+                        "@RunWith(RobolectricTestRunner::class)",
+                        "class StillLegacyComposeTest {",
+                        "    val composeRule = createComposeRule()",
+                        '    fun check() { composeRule.onNodeWithTag("a").getUnclippedBoundsInRoot() }',
+                        "}",
+                    ]
+                )
+                + "\n",
+                encoding="utf-8",
+            )
+
+            allowlist_file = root / ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH
+            allowlist_file.parent.mkdir(parents=True, exist_ok=True)
+            allowlist_file.write_text(
+                "\n".join([active_rel, migrated_rel, missing_rel]) + "\n",
+                encoding="utf-8",
+            )
+
+            notices: list[str] = []
+            violations, _, _ = check_repo(
+                root,
+                stale_notices=notices,
+            )
+            self.assertEqual(violations, [])
+            self.assertEqual(len(notices), 2)
+            self.assertTrue(any(missing_rel in n and "no longer exists" in n for n in notices))
+            self.assertTrue(any(migrated_rel in n and "already compliant" in n for n in notices))
+
+            stdout_buf = io.StringIO()
+            stderr_buf = io.StringIO()
+            with contextlib.redirect_stdout(stdout_buf), contextlib.redirect_stderr(stderr_buf):
+                rc = check_invariants_main(["--repo-root", str(root)])
+            self.assertEqual(rc, 0)
+            self.assertEqual(stderr_buf.getvalue(), "")
+            stdout_text = stdout_buf.getvalue()
+            self.assertIn("[check_kotlin_source_invariants] info:", stdout_text)
+            self.assertIn(migrated_rel, stdout_text)
+            self.assertIn(missing_rel, stdout_text)
+            self.assertNotIn("::notice", stdout_text)
+            self.assertNotIn("::warning", stdout_text)
 
     def test_untyped_core_system_chat_literal_violations(self) -> None:
         from check_kotlin_source_invariants import (
@@ -7229,6 +7595,146 @@ class PromotedUiSemanticTokenInvariantsTest(unittest.TestCase):
             ),
             [],
         )
+
+    def test_wear_ui_shared_guardrails_catch_all_8_synthetic_regression_classes_and_stale_exemptions(
+        self,
+    ) -> None:
+        from dataclasses import replace
+        from ui_semantic_token_invariants import (
+            check_ui_semantic_token_invariants,
+            default_ui_ratcheted_token_allowlists,
+            default_ui_token_exemption_manifest,
+            find_density_adoption_violations,
+        )
+
+        wear_root = "wear/src/main/kotlin/app/linkpoint/wear/ui"
+        base_manifest = replace(
+            default_ui_token_exemption_manifest(),
+            ui_kotlin_source_roots=(wear_root,),
+            raw_black_white_exempt_files=frozenset(),
+            raw_dialog_exempt_files=frozenset(),
+            raw_dropdown_menu_exempt_files=frozenset(),
+            raw_material3_control_exempt_files=frozenset({"WearUiAudio.kt"}),
+            unshaped_modal_exempt_files=frozenset({"WearUiAudio.kt"}),
+            raw_snackbar_host_exempt_files=frozenset(),
+            core_chrome_wrapper_files=frozenset(),
+            core_divider_wrapper_files=frozenset(),
+            raw_font_scale_allowed_files=frozenset(),
+            desktop_chrome_adaptive_height_files=(),
+            viewport_overlay_guarded_files=(),
+            circle_shape_exempt_files=frozenset(),
+            motion_guardrail_exempt_files=frozenset(),
+            non_spacing_inline_exemption_allowlists={},
+            non_ui_module_lcars_contract_files=frozenset(),
+            brutalist_ui_wash_exempt_canvas_overlays={},
+            verified_container_alpha_exemption_files=frozenset(),
+            decorative_or_glass_gated_surface_fill_counts={},
+            legacy_unthemed_audio_interactive_files=frozenset(),
+        )
+        empty_ratcheted = replace(
+            default_ui_ratcheted_token_allowlists(),
+            legacy_ungated_multi_button_row_allowlist={},
+        )
+
+        # 1. Verify WearSpacingTokens is accepted in density-adoption check only for wear/ files.
+        spaced_src = (
+            "Column(verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing)) {}\n"
+        )
+        self.assertEqual(
+            find_density_adoption_violations(spaced_src, f"{wear_root}/WearSample.kt"),
+            [],
+        )
+        self.assertNotEqual(
+            find_density_adoption_violations(
+                spaced_src,
+                "app/src/main/kotlin/app/linkpoint/viewer/ui/PhoneSample.kt",
+            ),
+            [],
+        )
+
+        # 2. Verify all 8 previously bypassed non-dp regression classes fail under wear/ui/.
+        synthetic_regressions = {
+            "LiteralSpRegression.kt": (
+                "@Composable fun Bad() { Text(\"hi\", fontSize = 14.sp) }\n",
+                "14.sp",
+            ),
+            "SubOpaqueCopyAlphaRegression.kt": (
+                "@Composable fun Bad() { Box(Modifier.background(palette.cardSurface.copy(alpha = 0.5f))) }\n",
+                "alpha",
+            ),
+            "ModifierAlphaRegression.kt": (
+                "@Composable fun Bad() { Box(Modifier.alpha(0.38f)) }\n",
+                "alpha",
+            ),
+            "BoundedMaxLinesWithoutEllipsisRegression.kt": (
+                "@Composable fun Bad() { Text(text = \"hi\", maxLines = 2) }\n",
+                "maxLines",
+            ),
+            "UngatedMultiButtonRowRegression.kt": (
+                "@Composable fun Bad() {\n"
+                "    Row {\n"
+                "        WearAudioCompactButton(onClick = {}, label = { Text(\"Accept\") })\n"
+                "        WearAudioCompactButton(onClick = {}, label = { Text(\"Decline\") })\n"
+                "    }\n"
+                "}\n",
+                "multi-button Row",
+            ),
+            "PercentRoundedCornerShapeRegression.kt": (
+                "@Composable fun Bad() { Box(Modifier.clip(RoundedCornerShape(50))) }\n",
+                "RoundedCornerShape",
+            ),
+            "RawAnimationSpecRegression.kt": (
+                "@Composable fun Bad(v: Float) { animateFloatAsState(targetValue = v, animationSpec = tween(250)) }\n",
+                "animate*AsState",
+            ),
+            "RawFontScaleRegression.kt": (
+                "@Composable fun Bad() { val scale = LocalDensity.current.fontScale }\n",
+                "fontScale",
+            ),
+        }
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for filename, (src, expected_substr) in synthetic_regressions.items():
+                display_path = f"{wear_root}/{filename}"
+                hits = check_ui_semantic_token_invariants(
+                    root,
+                    {filename: src},
+                    base_manifest,
+                    strict_manifest_checks=False,
+                    ratcheted_allowlists=empty_ratcheted,
+                    ui_display_paths={filename: display_path},
+                )
+                self.assertTrue(
+                    any(display_path in h and expected_substr in h for h in hits),
+                    f"Expected synthetic regression {filename} ({expected_substr}) to fail, got: {hits}",
+                )
+
+            # 3. Verify WearUiAudio.kt exemptions trigger stale-entry errors when calls are removed.
+            wear_audio_clean = "package app.linkpoint.wear.ui\nfun noRawMaterialControls() = Unit\n"
+            wear_audio_display = f"{wear_root}/WearUiAudio.kt"
+            stale_hits = check_ui_semantic_token_invariants(
+                root,
+                {"WearUiAudio.kt": wear_audio_clean},
+                base_manifest,
+                strict_manifest_checks=True,
+                ratcheted_allowlists=empty_ratcheted,
+                ui_display_paths={"WearUiAudio.kt": wear_audio_display},
+            )
+            self.assertTrue(
+                any(
+                    "WearUiAudio.kt:1: stale raw_material3_control_exempt_files entry" in h
+                    for h in stale_hits
+                ),
+                f"Expected stale raw_material3_control_exempt_files violation, got: {stale_hits}",
+            )
+            self.assertTrue(
+                any(
+                    "WearUiAudio.kt:1: stale unshaped_modal_exempt_files entry" in h
+                    for h in stale_hits
+                ),
+                f"Expected stale unshaped_modal_exempt_files violation, got: {stale_hits}",
+            )
 
 
 if __name__ == "__main__":

@@ -31,6 +31,7 @@ data class RlvaPrivacyPolicy(
     val canShowNearby: Boolean = true,
     val canShowHoverTextWorld: Boolean = true,
     val canShowHoverTextHud: Boolean = true,
+    val canShowNameForAvatar: ((UUID?) -> Boolean)? = null,
 ) {
     val hideLocation: Boolean
         get() = !canShowLocation
@@ -49,6 +50,20 @@ data class RlvaPrivacyPolicy(
 
     val isRedacting: Boolean
         get() = hideLocation || hideNames || hideNearby || hideHoverTextWorld || hideHoverTextHud
+
+    /**
+     * Returns `true` when [avatarId]'s name may be shown under this policy.
+     * Always returns `true` when [canShowNames] is `true`; otherwise delegates to
+     * [canShowNameForAvatar] for non-null resident UUIDs.
+     */
+    fun canShowNameFor(avatarId: UUID?): Boolean {
+        if (canShowNames) return true
+        if (avatarId == null) return false
+        return canShowNameForAvatar?.invoke(avatarId) == true
+    }
+
+    /** Returns `true` when [avatarId]'s name must be redacted under this policy. */
+    fun hideNameFor(avatarId: UUID?): Boolean = !canShowNameFor(avatarId)
 
     companion object {
         val UNRESTRICTED = RlvaPrivacyPolicy(
@@ -119,14 +134,23 @@ object RlvaPrivacyRedactor {
     fun resolve(
         rlvaEnabled: Boolean,
         rlva: RlvaEngine,
-    ): RlvaPrivacyPolicy = resolve(
-        rlvaEnabled = rlvaEnabled,
-        canShowLocation = rlva.canShowLocation(),
-        canShowNames = rlva.canShowNames(),
-        canShowNearby = rlva.canShowNearby(),
-        canShowHoverTextWorld = rlva.canShowHoverTextWorld(),
-        canShowHoverTextHud = rlva.canShowHoverTextHud(),
-    )
+    ): RlvaPrivacyPolicy {
+        val globalCanShowNames = !rlvaEnabled || rlva.canShowNames()
+        val perAvatarNameCheck: ((UUID?) -> Boolean)? = if (globalCanShowNames) {
+            null
+        } else {
+            { avatarId -> avatarId != null && rlva.canShowNames(avatarId) }
+        }
+        return resolve(
+            rlvaEnabled = rlvaEnabled,
+            canShowLocation = rlva.canShowLocation(),
+            canShowNames = rlva.canShowNames(),
+            canShowNearby = rlva.canShowNearby(),
+            canShowHoverTextWorld = rlva.canShowHoverTextWorld(),
+            canShowHoverTextHud = rlva.canShowHoverTextHud(),
+            canShowNameForAvatar = perAvatarNameCheck,
+        )
+    }
 
     fun resolve(
         rlvaEnabled: Boolean,
@@ -135,13 +159,18 @@ object RlvaPrivacyRedactor {
         canShowNearby: Boolean = true,
         canShowHoverTextWorld: Boolean = true,
         canShowHoverTextHud: Boolean = true,
-    ): RlvaPrivacyPolicy = RlvaPrivacyPolicy(
-        canShowLocation = !rlvaEnabled || canShowLocation,
-        canShowNames = !rlvaEnabled || canShowNames,
-        canShowNearby = !rlvaEnabled || canShowNearby,
-        canShowHoverTextWorld = !rlvaEnabled || canShowHoverTextWorld,
-        canShowHoverTextHud = !rlvaEnabled || canShowHoverTextHud,
-    )
+        canShowNameForAvatar: ((UUID?) -> Boolean)? = null,
+    ): RlvaPrivacyPolicy {
+        val effectiveCanShowNames = !rlvaEnabled || canShowNames
+        return RlvaPrivacyPolicy(
+            canShowLocation = !rlvaEnabled || canShowLocation,
+            canShowNames = effectiveCanShowNames,
+            canShowNearby = !rlvaEnabled || canShowNearby,
+            canShowHoverTextWorld = !rlvaEnabled || canShowHoverTextWorld,
+            canShowHoverTextHud = !rlvaEnabled || canShowHoverTextHud,
+            canShowNameForAvatar = if (effectiveCanShowNames) null else canShowNameForAvatar,
+        )
+    }
 
     fun redactRegionName(
         rawRegionName: String?,
@@ -216,9 +245,10 @@ object RlvaPrivacyRedactor {
         rawName: String?,
         policy: RlvaPrivacyPolicy,
         fallback: String = REDACTED_RESIDENT_NAME,
+        avatarId: UUID? = null,
     ): String = PrivacyShieldPolicy.redactName(
         rawName = rawName,
-        hideNames = policy.hideNames,
+        hideNames = if (avatarId != null) policy.hideNameFor(avatarId) else policy.hideNames,
         fallback = fallback,
     ) ?: fallback
 
@@ -232,7 +262,17 @@ object RlvaPrivacyRedactor {
         policy: RlvaPrivacyPolicy,
         selfId: UUID? = null,
     ): String {
-        if (!policy.hideNames) return entry.fromName
+        val senderId = if (entry.kind == ChatKind.SYSTEM) {
+            null
+        } else {
+            entry.fromId?.takeUnless { it == app.linkpoint.core.net.Messages.NULL_UUID }
+        }
+        val canShowSender = if (entry.kind == ChatKind.SYSTEM) {
+            policy.canShowNames
+        } else {
+            policy.canShowNameFor(senderId)
+        }
+        if (canShowSender) return entry.fromName
         return NearbyChatNamePolicy.displayChatEntrySender(
             entry = entry,
             selfId = selfId,
@@ -325,15 +365,18 @@ object RlvaPrivacyRedactor {
         avatar: NearbyAvatar,
         selfZ: Float,
         policy: RlvaPrivacyPolicy,
-    ): RedactedNearbyAvatar = RedactedNearbyAvatar(
-        id = if (policy.hideNames) null else avatar.id.toString(),
-        name = redactResidentName(avatar.name, policy),
-        distanceMeters = if (policy.hideLocation) null else (avatar.distance ?: 0.0),
-        x = if (policy.hideLocation) null else avatar.x.toDouble(),
-        y = if (policy.hideLocation) null else avatar.y.toDouble(),
-        z = if (policy.hideLocation) null else avatar.z.toDouble(),
-        altitudeDelta = if (policy.hideLocation) null else (avatar.z.toFloat() - selfZ).toDouble(),
-    )
+    ): RedactedNearbyAvatar {
+        val hideAvatarName = policy.hideNameFor(avatar.id)
+        return RedactedNearbyAvatar(
+            id = if (hideAvatarName) null else avatar.id.toString(),
+            name = redactResidentName(avatar.name, policy, avatarId = avatar.id),
+            distanceMeters = if (policy.hideLocation) null else (avatar.distance ?: 0.0),
+            x = if (policy.hideLocation) null else avatar.x.toDouble(),
+            y = if (policy.hideLocation) null else avatar.y.toDouble(),
+            z = if (policy.hideLocation) null else avatar.z.toDouble(),
+            altitudeDelta = if (policy.hideLocation) null else (avatar.z.toFloat() - selfZ).toDouble(),
+        )
+    }
 
     /**
      * Filters and redacts [RecentPerson] entries according to RLVa [policy] and
@@ -536,13 +579,23 @@ object RlvaPrivacyRedactor {
                     val isOtherAttachment = next.category == SceneObjectCategory.OTHER_ATTACHMENT
                     val isSelfObject = next.category == SceneObjectCategory.SELF_AVATAR ||
                         next.category == SceneObjectCategory.SELF_ATTACHMENT
+                    val otherAvatarUuid = if (isOtherAvatar) {
+                        next.fullId?.let { runCatching { UUID.fromString(it) }.getOrNull() }
+                    } else {
+                        null
+                    }
+                    val hideOtherAvatar = isOtherAvatar && policy.hideNameFor(otherAvatarUuid)
                     next = next.copy(
-                        fullId = if (isOtherAvatar) null else next.fullId,
-                        displayName = if (isOtherAvatar) REDACTED_RESIDENT_NAME else next.displayName,
-                        rawSimName = if (isOtherAvatar) null else next.rawSimName,
-                        ownerName = if (isSelfObject) next.ownerName else next.ownerName?.let { REDACTED_RESIDENT_NAME },
+                        fullId = if (hideOtherAvatar) null else next.fullId,
+                        displayName = if (hideOtherAvatar) REDACTED_RESIDENT_NAME else next.displayName,
+                        rawSimName = if (hideOtherAvatar) null else next.rawSimName,
+                        ownerName = if (isSelfObject || (isOtherAvatar && !hideOtherAvatar)) {
+                            next.ownerName
+                        } else {
+                            next.ownerName?.let { REDACTED_RESIDENT_NAME }
+                        },
                     )
-                    if (isOtherAvatar) {
+                    if (hideOtherAvatar) {
                         recomputeDisplayName = false
                     } else if (isOtherAttachment && obj.ownerName != null) {
                         recomputeDisplayName = true

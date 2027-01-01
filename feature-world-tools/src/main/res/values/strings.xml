@@ -1522,6 +1522,8 @@ Scale: (%2$s, %3$s, %4$s)%5$s</string>
     <string name="vehicle_cockpit_return_to_cockpit">Cockpit</string>
     <string name="vehicle_cockpit_speed_label">SPD</string>
     <string name="vehicle_cockpit_standard_pad">Pad</string>
+    <string name="vehicle_cockpit_steer_left">Steer L</string>
+    <string name="vehicle_cockpit_steer_right">Steer R</string>
     <string name="vehicle_cockpit_throttle_forward">FWD</string>
     <string name="vehicle_cockpit_throttle_reverse">REV</string>
     <string name="vehicle_cockpit_throttle_stop">STOP</string>
