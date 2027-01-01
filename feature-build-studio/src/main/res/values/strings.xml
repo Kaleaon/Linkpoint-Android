@@ -259,12 +259,33 @@
     <string name="world_build_floorplan_clear">Clear</string>
     <string name="world_build_floorplan_dimensions_summary">Footprint: %1$sm × %2$sm · Max span: %3$sm (limit %4$dm)</string>
     <string name="world_build_floorplan_editor_chip">2D Floorplan</string>
+    <string name="world_build_floorplan_export_failed">Failed to export .pfs</string>
     <string name="world_build_floorplan_export_pfs">Export .pfs</string>
+    <plurals name="world_build_floorplan_export_success">
+        <item quantity="one">Exported %1$d prim to .pfs</item>
+        <item quantity="other">Exported %1$d prims to .pfs</item>
+    </plurals>
     <string name="world_build_floorplan_floor_slab">Include Floor Slab</string>
     <string name="world_build_floorplan_grid_badge">Grid %1$sm</string>
     <string name="world_build_floorplan_insert_scene">Insert into Scene</string>
     <string name="world_build_floorplan_new_chain">New Chain</string>
+    <string name="world_build_floorplan_preflight_anchor_unavailable">Rez anchor position unavailable.</string>
+    <string name="world_build_floorplan_preflight_empty">Tap the grid to draw walls or choose Room 8×6m to begin.</string>
+    <plurals name="world_build_floorplan_preflight_linkset_limit_exceeded">
+        <item quantity="one">Exceeds %1$d-prim single linkset limit (%2$d prim). Enable Auto-Split Linksets.</item>
+        <item quantity="other">Exceeds %1$d-prim single linkset limit (%2$d prims). Enable Auto-Split Linksets.</item>
+    </plurals>
+    <string name="world_build_floorplan_preflight_linkset_span_exceeded">Exceeds %1$dm linkset span limit (%2$sm). Enable Auto-Split Linksets.</string>
+    <string name="world_build_floorplan_preflight_not_connected">Not connected to a simulator. Export .pfs to rez later.</string>
+    <string name="world_build_floorplan_preflight_over_budget">Advisory Land Impact (~%1$d) exceeds target parcel budget (%2$d).</string>
+    <plurals name="world_build_floorplan_preflight_parcel_capacity_exceeded">
+        <item quantity="one">Parcel capacity exceeded: needs %1$d prim, only %2$d available.</item>
+        <item quantity="other">Parcel capacity exceeded: needs %1$d prims, only %2$d available.</item>
+    </plurals>
+    <string name="world_build_floorplan_preflight_parcel_create_denied">Parcel permissions do not allow creating objects here.</string>
+    <string name="world_build_floorplan_preflight_parcel_unavailable">Parcel information unavailable for preflight.</string>
     <string name="world_build_floorplan_preflight_ready">Preflight passed — ready to export, insert, or rez.</string>
+    <string name="world_build_floorplan_preflight_rlva_rez_restricted">RLVa restricts rezzing objects.</string>
     <string name="world_build_floorplan_preset_room">Room 8×6m</string>
     <string name="world_build_floorplan_queue_outbox">Queue for Sync</string>
     <string name="world_build_floorplan_redo">Redo</string>

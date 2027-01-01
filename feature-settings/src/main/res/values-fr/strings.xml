@@ -1609,6 +1609,8 @@ Région : %4$s · Thème : %5$s/%6$s · Matériaux : %7$d</string>
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Connectez-vous avec Remember coché pour ajouter des comptes pour une commutation rapide.</string>
     <string name="social_presence_and_logs_switch">Commutateur</string>
     <string name="social_presence_status_section">Statut de présence</string>
+    <string name="social_voice_status_connected">Connecté</string>
+    <string name="social_voice_status_idle">Inactif</string>
     <string name="sound_notif_channel_app_updates_desc">Mises à jour de l\'application téléchargées prêtes à être installées</string>
     <string name="sound_notif_channel_group_chat_desc">Chat et avis de groupe</string>
     <string name="sound_notif_channel_inventory_offers_desc">Offres d\'objets et de repères</string>

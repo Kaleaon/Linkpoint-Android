@@ -269,13 +269,46 @@
     <string name="world_build_floorplan_clear">مسح</string>
     <string name="world_build_floorplan_dimensions_summary">المساحة: %1$sm × %2$sm · أقصى امتداد: %3$sm (الحد %4$dm)</string>
     <string name="world_build_floorplan_editor_chip">مخطط 2D</string>
+    <string name="world_build_floorplan_export_failed">فشل تصدير .pfs</string>
     <string name="world_build_floorplan_export_pfs">تصدير .pfs</string>
+    <plurals name="world_build_floorplan_export_success">
+        <item quantity="zero">تم تصدير %1$d عنصر أولي إلى .pfs</item>
+        <item quantity="one">تم تصدير عنصر أولي واحد (%1$d) إلى .pfs</item>
+        <item quantity="two">تم تصدير عنصرين أوليين (%1$d) إلى .pfs</item>
+        <item quantity="few">تم تصدير %1$d عناصر أولية إلى .pfs</item>
+        <item quantity="many">تم تصدير %1$d عنصرًا أوليًا إلى .pfs</item>
+        <item quantity="other">تم تصدير %1$d عنصر أولي إلى .pfs</item>
+    </plurals>
     <string name="world_build_floorplan_floor_slab">تضمين لوح الأرضية</string>
     <string name="world_build_floorplan_grid_badge">الشبكة %1$sm</string>
     <string name="world_build_floorplan_insert_scene">إدراج في المشهد</string>
     <string name="world_build_floorplan_new_chain">سلسلة جديدة</string>
+    <string name="world_build_floorplan_preflight_anchor_unavailable">موضع ارتكاز الإنشاء غير متاح.</string>
+    <string name="world_build_floorplan_preflight_empty">اضغط على الشبكة لرسم الجدران أو اختر غرفة ⁦8×6m⁩ للبدء.</string>
+    <plurals name="world_build_floorplan_preflight_linkset_limit_exceeded">
+        <item quantity="zero">يتجاوز حد المجموعة المرتبطة الواحدة البالغ %1$d عنصرًا أوليًا (%2$d عنصر). فعّل التقسيم التلقائي للمجموعات المرتبطة.</item>
+        <item quantity="one">يتجاوز حد المجموعة المرتبطة الواحدة البالغ %1$d عنصرًا أوليًا (عنصر واحد %2$d). فعّل التقسيم التلقائي للمجموعات المرتبطة.</item>
+        <item quantity="two">يتجاوز حد المجموعة المرتبطة الواحدة البالغ %1$d عنصرًا أوليًا (عنصران %2$d). فعّل التقسيم التلقائي للمجموعات المرتبطة.</item>
+        <item quantity="few">يتجاوز حد المجموعة المرتبطة الواحدة البالغ %1$d عنصرًا أوليًا (%2$d عناصر). فعّل التقسيم التلقائي للمجموعات المرتبطة.</item>
+        <item quantity="many">يتجاوز حد المجموعة المرتبطة الواحدة البالغ %1$d عنصرًا أوليًا (%2$d عنصرًا). فعّل التقسيم التلقائي للمجموعات المرتبطة.</item>
+        <item quantity="other">يتجاوز حد المجموعة المرتبطة الواحدة البالغ %1$d عنصرًا أوليًا (%2$d عنصر). فعّل التقسيم التلقائي للمجموعات المرتبطة.</item>
+    </plurals>
+    <string name="world_build_floorplan_preflight_linkset_span_exceeded">يتجاوز حد امتداد المجموعة المرتبطة البالغ %1$dm (%2$sm). فعّل التقسيم التلقائي للمجموعات المرتبطة.</string>
+    <string name="world_build_floorplan_preflight_not_connected">غير متصل بمحاكٍ. صدّر ملف .pfs للإنشاء لاحقًا.</string>
+    <string name="world_build_floorplan_preflight_over_budget">تأثير الأرض الإرشادي (~%1$d) يتجاوز ميزانية القطعة المستهدفة (%2$d).</string>
+    <plurals name="world_build_floorplan_preflight_parcel_capacity_exceeded">
+        <item quantity="zero">تم تجاوز سعة القطعة: يحتاج إلى %1$d عنصر أولي، المتاح فقط %2$d.</item>
+        <item quantity="one">تم تجاوز سعة القطعة: يحتاج إلى عنصر أولي واحد (%1$d)، المتاح فقط %2$d.</item>
+        <item quantity="two">تم تجاوز سعة القطعة: يحتاج إلى عنصرين أوليين (%1$d)، المتاح فقط %2$d.</item>
+        <item quantity="few">تم تجاوز سعة القطعة: يحتاج إلى %1$d عناصر أولية، المتاح فقط %2$d.</item>
+        <item quantity="many">تم تجاوز سعة القطعة: يحتاج إلى %1$d عنصرًا أوليًا، المتاح فقط %2$d.</item>
+        <item quantity="other">تم تجاوز سعة القطعة: يحتاج إلى %1$d عنصر أولي، المتاح فقط %2$d.</item>
+    </plurals>
+    <string name="world_build_floorplan_preflight_parcel_create_denied">لا تسمح أذونات القطعة بإنشاء الكائنات هنا.</string>
+    <string name="world_build_floorplan_preflight_parcel_unavailable">معلومات القطعة غير متاحة للفحص المسبق.</string>
     <string name="world_build_floorplan_preflight_ready">نجح الفحص المسبق — جاهز للتصدير أو الإدراج أو الإنشاء.</string>
-    <string name="world_build_floorplan_preset_room">غرفة 8×6m</string>
+    <string name="world_build_floorplan_preflight_rlva_rez_restricted">يقيّد RLVa إنشاء الكائنات.</string>
+    <string name="world_build_floorplan_preset_room">غرفة ⁦8×6m⁩</string>
     <string name="world_build_floorplan_queue_outbox">إضافة للمزامنة</string>
     <string name="world_build_floorplan_redo">إعادة</string>
     <string name="world_build_floorplan_reset_view">ملاءمة</string>

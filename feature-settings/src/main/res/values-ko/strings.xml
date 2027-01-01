@@ -1609,6 +1609,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Quick Switching에 대한 계정을 추가하려면 여기를 클릭하십시오.</string>
     <string name="social_presence_and_logs_switch">기타 제품</string>
     <string name="social_presence_status_section">접속 상태</string>
+    <string name="social_voice_status_connected">연결됨</string>
+    <string name="social_voice_status_idle">대기 중</string>
     <string name="sound_notif_channel_app_updates_desc">설치 준비가 완료된 앱 업데이트 알림</string>
     <string name="sound_notif_channel_group_chat_desc">그룹 채팅 및 공지</string>
     <string name="sound_notif_channel_inventory_offers_desc">항목 및 랜드마크 제안</string>

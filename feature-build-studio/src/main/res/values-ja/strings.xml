@@ -254,12 +254,30 @@
     <string name="world_build_floorplan_clear">クリア</string>
     <string name="world_build_floorplan_dimensions_summary">面積: %1$sm × %2$sm · 最大スパン: %3$sm (上限 %4$dm)</string>
     <string name="world_build_floorplan_editor_chip">2D間取り図</string>
+    <string name="world_build_floorplan_export_failed">.pfs のエクスポートに失敗しました</string>
     <string name="world_build_floorplan_export_pfs">.pfsをエクスポート</string>
+    <plurals name="world_build_floorplan_export_success">
+        <item quantity="other">%1$d プリムを .pfs にエクスポートしました</item>
+    </plurals>
     <string name="world_build_floorplan_floor_slab">床スラブを含める</string>
     <string name="world_build_floorplan_grid_badge">グリッド %1$sm</string>
     <string name="world_build_floorplan_insert_scene">シーンに挿入</string>
     <string name="world_build_floorplan_new_chain">新規チェーン</string>
+    <string name="world_build_floorplan_preflight_anchor_unavailable">レズ基準位置を利用できません。</string>
+    <string name="world_build_floorplan_preflight_empty">グリッドをタップして壁を描くか、「部屋 8×6m」を選択して開始してください。</string>
+    <plurals name="world_build_floorplan_preflight_linkset_limit_exceeded">
+        <item quantity="other">単一リンクセットの上限 %1$d プリムを超えています（%2$d プリム）。リンクセットの自動分割を有効にしてください。</item>
+    </plurals>
+    <string name="world_build_floorplan_preflight_linkset_span_exceeded">リンクセットの最大幅上限 %1$dm を超えています（%2$sm）。リンクセットの自動分割を有効にしてください。</string>
+    <string name="world_build_floorplan_preflight_not_connected">シミュレーターに接続されていません。後でレズするために .pfs をエクスポートしてください。</string>
+    <string name="world_build_floorplan_preflight_over_budget">参考ランドインパクト（約 %1$d）が目標区画予算（%2$d）を超えています。</string>
+    <plurals name="world_build_floorplan_preflight_parcel_capacity_exceeded">
+        <item quantity="other">区画の容量を超えています：%1$d プリム必要ですが、空きは %2$d のみです。</item>
+    </plurals>
+    <string name="world_build_floorplan_preflight_parcel_create_denied">区画の権限により、ここではオブジェクトを作成できません。</string>
+    <string name="world_build_floorplan_preflight_parcel_unavailable">事前確認に必要な区画情報を取得できません。</string>
     <string name="world_build_floorplan_preflight_ready">事前チェック完了 — エクスポート、挿入、またはレズの準備ができました。</string>
+    <string name="world_build_floorplan_preflight_rlva_rez_restricted">RLVa によりオブジェクトのレズが制限されています。</string>
     <string name="world_build_floorplan_preset_room">部屋 8×6m</string>
     <string name="world_build_floorplan_queue_outbox">同期キューに追加</string>
     <string name="world_build_floorplan_redo">やり直す</string>

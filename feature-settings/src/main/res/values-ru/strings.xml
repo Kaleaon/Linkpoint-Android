@@ -1609,6 +1609,8 @@
     <string name="social_presence_and_logs_sign_in_with_remember_checked">Войдите с включённой опцией «Запомнить», чтобы добавить аккаунты для быстрого переключения.</string>
     <string name="social_presence_and_logs_switch">Переключить</string>
     <string name="social_presence_status_section">Статус присутствия</string>
+    <string name="social_voice_status_connected">Подключено</string>
+    <string name="social_voice_status_idle">Ожидание</string>
     <string name="sound_notif_channel_app_updates_desc">Загруженные обновления приложения, готовые к установке</string>
     <string name="sound_notif_channel_group_chat_desc">Групповой чат и объявления</string>
     <string name="sound_notif_channel_inventory_offers_desc">Предложения предметов и закладок</string>
