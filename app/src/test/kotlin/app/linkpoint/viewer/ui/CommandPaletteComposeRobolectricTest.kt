@@ -1,8 +1,11 @@
 package app.linkpoint.viewer.ui
 
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.os.LocaleList
 import android.speech.SpeechRecognizer
+import android.view.View
 import androidx.activity.ComponentDialog
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
@@ -19,12 +22,14 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -39,17 +44,22 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyDescendant
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.width
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.test.core.app.ApplicationProvider
@@ -68,9 +78,11 @@ import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineIcon
 import app.linkpoint.core.mcp.QuickRoutineStatus
 import app.linkpoint.viewer.QuickRoutineStartResult
+import app.linkpoint.viewer.R
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.ui.components.DesktopDropdownMenuItemRow
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
@@ -86,6 +98,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -94,6 +107,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.shadows.ShadowDialog
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * Behavioral Robolectric Compose UI tests for [CommandPaletteSheetContent] and the `Ctrl+K`
@@ -1738,5 +1752,191 @@ class CommandPaletteComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("command_palette_badge_off_tool:rez_prim").assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("command_palette_run_tool:rez_prim").assertIsNotEnabled()
+    }
+
+    @Test
+    fun voiceListeningPulseUsesStaticScaleFallbackWhenDecorativeMotionDisallowed() {
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+        val recognizer = FakeSpeechRecognizerClient()
+        val controller = ChatVoiceDictationController(
+            clientFactory = { recognizer },
+            voiceMicCoordinator = FakeVoiceMicCoordinator(sessionActive = false),
+        )
+        var capturedView: View? = null
+        composeRule.mainClock.autoAdvance = false
+
+        composeRule.setContent {
+            capturedView = LocalView.current
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            val killed by policy.killSwitchEngaged.collectAsStateWithLifecycle()
+            val pending by policy.pendingApprovals.collectAsStateWithLifecycle()
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                CompositionLocalProvider(LocalDecorativeMotionAllowed provides false) {
+                    CommandPaletteSheetContent(
+                        routines = BuiltInRoutines.ALL,
+                        toolPermissions = perms,
+                        killSwitchEngaged = killed,
+                        pendingApprovals = pending,
+                        recentIds = emptyList(),
+                        canUndo = false,
+                        dictationController = controller,
+                        onExecuteTool = { toolName, args -> bridge.executeTool(toolName, args) },
+                        onStartRoutine = { QuickRoutineStartResult.Started },
+                        onDispatchShortcut = {},
+                        onRecordRecent = {},
+                        onResolveApproval = { _, _ -> },
+                        onUndo = {},
+                        onDismissSheet = {},
+                    )
+                }
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+
+        val _ = composeRule.onNodeWithTag("command_palette_voice_button").performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeByFrame()
+        assertTrue("Expected voice capture to start", recognizer.listening)
+
+        val rootView = requireNotNull(capturedView)
+        val initialBitmap = renderNodeBitmap(rootView, "command_palette_voice_button")
+        try {
+            // Advance halfway through the 1200ms micPulse period; static 1f fallback must not shift pixels.
+            composeRule.mainClock.advanceTimeBy(600L)
+            composeRule.mainClock.advanceTimeByFrame()
+            val laterBitmap = renderNodeBitmap(rootView, "command_palette_voice_button")
+            try {
+                assertTrue(
+                    "CommandPaletteSearchBar micPulse must stay static when LocalDecorativeMotionAllowed is false",
+                    initialBitmap.sameAs(laterBitmap),
+                )
+            } finally {
+                laterBitmap.recycle()
+            }
+        } finally {
+            initialBitmap.recycle()
+        }
+    }
+
+    private fun renderNodeBitmap(
+        rootView: View,
+        tag: String,
+    ): Bitmap {
+        val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+        val fullBitmap = Bitmap.createBitmap(
+            rootView.width.coerceAtLeast(1),
+            rootView.height.coerceAtLeast(1),
+            Bitmap.Config.ARGB_8888,
+        )
+        composeRule.runOnUiThread {
+            rootView.draw(Canvas(fullBitmap))
+        }
+        val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+        val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+        val width = bounds.width.roundToInt().coerceIn(1, fullBitmap.width - left)
+        val height = bounds.height.roundToInt().coerceIn(1, fullBitmap.height - top)
+        val cropped = Bitmap.createBitmap(fullBitmap, left, top, width, height)
+        fullBitmap.recycle()
+        return cropped
+    }
+
+    @Test
+    fun sectionHeadingsRenderTerminalChromeWithUppercaseHeadingAndDecorativePrompt() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val policy = McpPolicyController()
+        val bridge = RecordingBridge()
+
+        composeRule.setContent {
+            val perms by policy.permissions.collectAsStateWithLifecycle()
+            val killed by policy.killSwitchEngaged.collectAsStateWithLifecycle()
+            val pending by policy.pendingApprovals.collectAsStateWithLifecycle()
+            LinkpointTheme(
+                palette = Palettes.ALL.first(),
+                layout = LayoutPacks.TERMINAL,
+            ) {
+                CommandPaletteSheetContent(
+                    routines = BuiltInRoutines.ALL,
+                    toolPermissions = perms,
+                    killSwitchEngaged = killed,
+                    pendingApprovals = pending,
+                    recentIds = listOf("tool:set_weather"),
+                    canUndo = false,
+                    dictationController = null,
+                    onExecuteTool = { toolName, args -> bridge.executeTool(toolName, args) },
+                    onStartRoutine = { QuickRoutineStartResult.Started },
+                    onDispatchShortcut = {},
+                    onRecordRecent = {},
+                    onResolveApproval = { _, _ -> },
+                    onUndo = {},
+                    onDismissSheet = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        fun assertTerminalSectionHeading(expectedUpper: String) {
+            val _ = composeRule.onNodeWithTag("command_palette_results_list")
+                .performScrollToNode(hasText(expectedUpper))
+            composeRule.waitForIdle()
+
+            val mergedNode = composeRule.onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and hasText(expectedUpper),
+            ).fetchSemanticsNode()
+            val spokenTexts = mergedNode.config.getOrNull(SemanticsProperties.Text)
+                .orEmpty()
+                .map { it.text }
+            assertEquals(listOf(expectedUpper), spokenTexts)
+            assertFalse(
+                "Decorative Terminal prompt must not leak into TalkBack text for '$expectedUpper'",
+                spokenTexts.any { it.contains(">") },
+            )
+
+            val layouts = mutableListOf<TextLayoutResult>()
+            val layoutAction = mergedNode.config[SemanticsActions.GetTextLayoutResult].action
+            assertTrue("Expected GetTextLayoutResult on '$expectedUpper'", layoutAction?.invoke(layouts) == true)
+            assertTrue("Expected TextLayoutResult on '$expectedUpper'", layouts.isNotEmpty())
+            assertEquals(
+                "Terminal heading '$expectedUpper' must apply 1.2.sp letter spacing",
+                LayoutPacks.TERMINAL.headerLetterSpacing.sp,
+                layouts.first().layoutInput.style.letterSpacing,
+            )
+
+            val unmergedHeading = composeRule.onNode(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                    hasAnyDescendant(hasText(expectedUpper)),
+                useUnmergedTree = true,
+            ).fetchSemanticsNode()
+            val titleChild = unmergedHeading.children.firstOrNull { child ->
+                child.config.getOrNull(SemanticsProperties.Text)?.any { it.text == expectedUpper } == true
+            }
+            val promptChild = unmergedHeading.children.firstOrNull { child ->
+                child.config.getOrNull(SemanticsProperties.Text) == null &&
+                    child.boundsInRoot.width > 0f &&
+                    child.boundsInRoot.height > 0f
+            }
+            assertNotNull("Expected title text child inside ThemedSectionTitle for '$expectedUpper'", titleChild)
+            assertNotNull("Expected decorative '>' prompt child inside ThemedSectionTitle for '$expectedUpper'", promptChild)
+            assertTrue(
+                "Expected decorative '>' prompt to render before title text for '$expectedUpper'",
+                promptChild!!.boundsInRoot.right <= titleChild!!.boundsInRoot.left + 1f,
+            )
+        }
+
+        // Empty query renders Recent, Quick Routines, and More Actions headings.
+        for (resId in listOf(
+            R.string.world_command_palette_section_recent,
+            R.string.world_command_palette_section_quick_routines,
+            R.string.world_command_palette_section_more_actions,
+        )) {
+            assertTerminalSectionHeading(app.getString(resId).uppercase(Locale.getDefault()))
+        }
+
+        // Typing a query renders the Best Match heading.
+        composeRule.onNodeWithTag("command_palette_search_input").performTextInput("set weather")
+        composeRule.waitForIdle()
+        assertTerminalSectionHeading(
+            app.getString(R.string.world_command_palette_section_best_match).uppercase(Locale.getDefault()),
+        )
     }
 }

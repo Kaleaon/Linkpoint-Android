@@ -24,6 +24,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.OutputStream
 
 /**
  * Recreation-safe coordinator for SAF `CreateDocument` flows.
@@ -127,6 +128,29 @@ class SafPendingCreateDocumentLauncher internal constructor(
         onStageFailed: (Throwable) -> Unit = {},
         onUnavailable: (ActivityNotFoundException) -> Unit = {},
     ) {
+        launchWithStagedStream(
+            suggestedFileName = suggestedFileName,
+            metadata = metadata,
+            requireIdle = requireIdle,
+            writer = { out -> out.write(bytes) },
+            onStageFailed = onStageFailed,
+            onUnavailable = onUnavailable,
+        )
+    }
+
+    /**
+     * Streams a large binary payload via [writer] directly into app cache on `Dispatchers.IO`
+     * without buffering it in heap memory, persists the opaque token and compact [metadata] in
+     * `rememberSaveable`, and launches `CreateDocument`.
+     */
+    fun launchWithStagedStream(
+        suggestedFileName: String,
+        metadata: String? = null,
+        requireIdle: Boolean = false,
+        writer: (OutputStream) -> Unit,
+        onStageFailed: (Throwable) -> Unit = {},
+        onUnavailable: (ActivityNotFoundException) -> Unit = {},
+    ) {
         if (requireIdle && hasPending) return
         stagingInFlight = true
         val _ = scope.launch {
@@ -137,7 +161,7 @@ class SafPendingCreateDocumentLauncher internal constructor(
                     if (previousToken != null) {
                         val _ = SafPendingActionStore.discardStagedFile(context.cacheDir, previousToken)
                     }
-                    SafPendingActionStore.stageBytes(context.cacheDir, bytes)
+                    SafPendingActionStore.stageStream(context.cacheDir, writer)
                 }
                 stagedToken = token
                 setPendingToken(token)

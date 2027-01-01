@@ -281,6 +281,7 @@ private fun DigestInteractiveBadgesSection(
                 containerColor = cs.secondaryContainer,
                 contentColor = cs.onSecondaryContainer,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("${testTagPrefix}_mentions_panel"),
@@ -316,6 +317,7 @@ private fun DigestInteractiveBadgesSection(
                 containerColor = cs.tertiaryContainer,
                 contentColor = cs.onTertiaryContainer,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = false,
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag("${testTagPrefix}_slurls_panel"),
@@ -744,9 +746,7 @@ private fun PausedAiThreadsSection(
     if (confirmClearAll && optedOutThreads.size > 1) {
         ThemedAlertDialog(
             onDismissRequest = { confirmClearAll = false },
-            title = {
-                Text(text = stringResource(FeatureSocialR.string.settings_chat_ai_clear_optouts_dialog_title))
-            },
+            title = stringResource(FeatureSocialR.string.settings_chat_ai_clear_optouts_dialog_title),
             text = {
                 Text(
                     text = pluralStringResource(

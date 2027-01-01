@@ -1,0 +1,3 @@
+world_touch_cockpit_drive_deck|overlay_catalog_foldable_book_600dp|horizontal_overflow|tag='world_touch_cockpit_drive_deck'
+world_touch_cockpit_drive_deck|overlay_catalog_font_scale_2.0x|text_visual_overflow|text='Trim L'
+world_touch_cockpit_drive_deck|overlay_catalog_font_scale_2.0x|text_visual_overflow|text='Trim R'

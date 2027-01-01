@@ -9,12 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -36,7 +34,6 @@ import androidx.core.net.toUri
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.Friend
 import app.linkpoint.core.model.GridSearchState
-import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.model.ParcelAccessEntry
 import app.linkpoint.core.model.ParcelExperiencesState
 import app.linkpoint.core.model.ParcelFlags
@@ -56,7 +53,6 @@ import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AsyncActionFeedback
-import app.linkpoint.viewer.ui.components.CapacitySegmentedMeter
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
@@ -78,7 +74,6 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import java.util.UUID
-import kotlin.math.roundToInt
 
 // Uses ResidentPicker.kt helpers (resolveResidentDisplayName falls back to "Loading resident...").
 
@@ -154,225 +149,6 @@ internal fun ParcelAdminScreenState.ParcelExperiencesTabContent(
         },
         worldInput = host.worldInput,
     )
-}
-
-@Composable
-internal fun ParcelAdminScreenState.GeneralTabContent(
-    p: ParcelInfo,
-    activeDraft: ParcelEditDraft,
-    canManage: Boolean,
-    isConnected: Boolean,
-    knownNames: Map<UUID, String>,
-    groups: List<GroupInfo>,
-    landResourcesController: ParcelLandResourcesUiController,
-) {
-    // Visual prim usage meter card (aligned with Stitch Parcel cockpit mockup)
-    val primFraction = computePrimUsageFraction(p.totalPrims, p.maxPrims)
-    val remainingPrims = computeRemainingPrims(p.totalPrims, p.maxPrims)
-    val cs = MaterialTheme.colorScheme
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        containerColor = cs.surfaceContainerLow,
-        modifier =
-        Modifier
-            .fillMaxWidth()
-            .testTag("parcel_prim_usage_card"),
-    ) {
-        val contentCs = MaterialTheme.colorScheme
-        Column(
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .padding(LocalLinkpointDensity.current.cardPadding),
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-        ) {
-            ThemedFlowActionRow(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text =
-                    stringResource(
-                        R.string.parcel_prim_usage_label,
-                        p.totalPrims?.toString() ?: "—",
-                        p.maxPrims?.toString() ?: "—",
-                    ),
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                    color = contentCs.onSurface,
-                )
-                Text(
-                    text = stringResource(R.string.parcel_area_sqm_label, p.areaSqm.toString()),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = contentCs.onSurfaceVariant,
-                )
-            }
-            val hasPrimCounts = p.totalPrims != null && p.maxPrims != null && (p.maxPrims ?: 0) > 0
-            CapacitySegmentedMeter(
-                ratio = if (hasPrimCounts) primFraction else null,
-                segments = 24,
-                isLive = hasPrimCounts,
-                height = 10.dp,
-                contentDescription = stringResource(R.string.parcel_prim_usage_meter_cd),
-                modifier =
-                Modifier
-                    .fillMaxWidth()
-                    .testTag("parcel_prim_usage_meter"),
-            )
-            ThemedFlowActionRow(
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalSpacing = LocalLinkpointLook.current.densityTokens.compactSpacing,
-                itemVerticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = stringResource(
-                        R.string.parcel_prim_remaining_label,
-                        remainingPrims?.toString() ?: "—",
-                    ),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (remainingPrims == 0) contentCs.error else contentCs.onSurfaceVariant,
-                    modifier = Modifier.testTag("parcel_prim_remaining"),
-                )
-                val validDwell = p.dwell?.takeIf { it.isFinite() && it >= 0f }
-                Text(
-                    text = if (validDwell != null) {
-                        stringResource(
-                            R.string.parcel_traffic_label,
-                            LocaleFormatters.formatInteger(validDwell.roundToInt()),
-                        )
-                    } else {
-                        stringResource(R.string.parcel_traffic_loading)
-                    },
-                    style = MaterialTheme.typography.labelMedium,
-                    color = if (validDwell != null) contentCs.onSurface else contentCs.onSurfaceVariant,
-                    modifier = Modifier.testTag("parcel_traffic_value"),
-                )
-            }
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("parcel_prim_breakdown_grid"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ParcelPrimBreakdownTile(
-                        label = stringResource(R.string.parcel_prim_breakdown_owner),
-                        count = p.ownerPrims,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("parcel_prim_breakdown_owner"),
-                    )
-                    ParcelPrimBreakdownTile(
-                        label = stringResource(R.string.parcel_prim_breakdown_group),
-                        count = p.groupPrims,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("parcel_prim_breakdown_group"),
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                ) {
-                    ParcelPrimBreakdownTile(
-                        label = stringResource(R.string.parcel_prim_breakdown_others),
-                        count = p.otherPrims,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("parcel_prim_breakdown_others"),
-                    )
-                    ParcelPrimBreakdownTile(
-                        label = stringResource(R.string.parcel_prim_breakdown_temp),
-                        count = p.tempPrims,
-                        modifier = Modifier
-                            .weight(1f)
-                            .testTag("parcel_prim_breakdown_temp"),
-                    )
-                }
-            }
-            if (canManage) {
-                ThemedButton(
-                    onClick = { pendingReturnType = 8L },
-                    enabled = canManage,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    colors = ButtonDefaults.outlinedButtonColors(
-                        contentColor = contentCs.error,
-                    ),
-                    border = LocalLinkpointLook.current.borderStroke(
-                        color = contentCs.error,
-                        width = LocalLinkpointLook.current.controlBorderWidth.coerceAtLeast(1.dp),
-                    ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("parcel_return_others"),
-                ) {
-                    Text(stringResource(R.string.parcel_action_return_others_prims))
-                }
-            }
-        }
-    }
-
-    ParcelOwnershipAccessCard(
-        parcel = p,
-        knownNames = knownNames,
-        groups = groups,
-        selfId = host.session.selfId,
-    )
-
-    ParcelFlagsSummaryCard(
-        parcelFlags = p.parcelFlags,
-    )
-
-    ThemedButton(
-        onClick = landResourcesController::toggleScriptInfo,
-        variant = ThemedButtonVariant.OUTLINED,
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag("parcel_general_script_info_toggle"),
-    ) {
-        Text(
-            stringResource(
-                if (landResourcesController.showScriptInfo) {
-                    R.string.settings_parcel_script_info_toggle_hide
-                } else {
-                    R.string.settings_parcel_script_info_toggle_show
-                },
-            ),
-        )
-    }
-
-    ParcelGeneralLandWatchdogAction(host = host)
-    if (landResourcesController.showScriptInfo) {
-        ParcelScriptInfoSection(
-            state = landResourcesController.state,
-            onRefresh = landResourcesController.refresh,
-        )
-    }
-
-    if (canManage) {
-        ParcelEditDetailsCard(
-            host = host,
-            activeDraft = activeDraft,
-            showEditDetails = showEditDetails,
-            saving = saving,
-            isSavingGeneral = savingAction == ParcelSaveAction.GENERAL,
-            onToggleExpand = { showEditDetails = !showEditDetails },
-            onDraftChange = { draft = it },
-            onSaveGeneral = {
-                saveParcelProperties(
-                    action = ParcelSaveAction.GENERAL,
-                    updateFlags = ParcelUpdateFlags.GENERAL,
-                    confirmedMessageRes = R.string.settings_parcel_admin_saved_confirmed,
-                )
-            },
-        )
-    }
 }
 
 @Composable
@@ -454,6 +230,7 @@ internal fun ParcelAdminScreenState.MediaTabContent(
                     containerColor = if (isMusicActive) contentCs.primaryContainer else contentCs.surfaceContainerHigh,
                     contentColor = if (isMusicActive) contentCs.onPrimaryContainer else contentCs.onSurfaceVariant,
                     useDefaultBorder = false,
+                    allowBorderlessInBrutalist = false,
                     modifier = Modifier
                         .semantics(mergeDescendants = true) {}
                         .testTag("parcel_audio_status_badge"),
@@ -586,100 +363,120 @@ internal fun ParcelAdminScreenState.MediaTabContent(
         }
     }
 
-    ParcelSharedMediaCard(
-        host = host,
-        parcel = p,
-        activeDraft = activeDraft,
-        canManage = canManage,
-        isMediaObscuredForVisitor = isMediaObscuredForVisitor,
-        canReloadMedia = canReloadMedia,
-        externalMediaUrl = externalMediaUrl,
-        onMediaUrlChange = { draft = activeDraft.withMediaUrl(it) },
-        onReloadMedia = {
-            host.parcelAudio.reloadMedia()
-            if (isConnected) {
-                val bounds = parcelRetryBoundsForPosition(host.session.agentPosition.value)
-                val _ = runCatching {
-                    host.session.requestParcelProperties(
-                        west = bounds.west,
-                        south = bounds.south,
-                        east = bounds.east,
-                        north = bounds.north,
-                        snapSelection = false,
-                        intent = ParcelPropertiesRequestIntent.CURRENT_PARCEL_REFRESH,
-                    )
-                }
-            }
-            retryAction = null
-            actionFeedback = AsyncActionFeedback.Success(
-                ctx.getString(R.string.parcel_media_reloaded_feedback),
-            )
-        },
-        onOpenSharedMedia = {
-            val safeUrl =
-                if (isMediaObscuredForVisitor) {
-                    null
-                } else {
-                    validatedExternalParcelMediaUrl(activeDraft.mediaUrl)
-                }
-            if (safeUrl != null) {
-                val _ =
-                    runCatching {
-                        ctx.startActivity(
-                            Intent(
-                                Intent.ACTION_VIEW,
-                                safeUrl.toUri(),
-                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+    var sharedMediaExpanded by rememberSaveable {
+        mutableStateOf(isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.PARCEL_SHARED_MEDIA))
+    }
+    val hasSharedMediaOverride =
+        activeDraft.mediaUrl.isNotBlank() ||
+            activeDraft.mediaTextureId != null ||
+            activeDraft.obscureMedia ||
+            activeDraft.obscureMusic
+    ThemedAccordionSection(
+        title = stringResource(R.string.parcel_shared_media_title),
+        expanded = sharedMediaExpanded,
+        onToggle = { sharedMediaExpanded = !sharedMediaExpanded },
+        count = if (canManage) 3 else 1,
+        hasActiveOverride = hasSharedMediaOverride,
+        modifier = Modifier.testTag("parcel_shared_media_accordion"),
+        containerModifier = Modifier
+            .fillMaxWidth()
+            .testTag("parcel_shared_media_card"),
+    ) {
+        ParcelSharedMediaCard(
+            host = host,
+            parcel = p,
+            activeDraft = activeDraft,
+            canManage = canManage,
+            isMediaObscuredForVisitor = isMediaObscuredForVisitor,
+            canReloadMedia = canReloadMedia,
+            externalMediaUrl = externalMediaUrl,
+            onMediaUrlChange = { draft = activeDraft.withMediaUrl(it) },
+            onReloadMedia = {
+                host.parcelAudio.reloadMedia()
+                if (isConnected) {
+                    val bounds = parcelRetryBoundsForPosition(host.session.agentPosition.value)
+                    val _ = runCatching {
+                        host.session.requestParcelProperties(
+                            west = bounds.west,
+                            south = bounds.south,
+                            east = bounds.east,
+                            north = bounds.north,
+                            snapSelection = false,
+                            intent = ParcelPropertiesRequestIntent.CURRENT_PARCEL_REFRESH,
                         )
                     }
-            }
-        },
-    )
-
-    if (canManage) {
-        ParcelMediaConfigCard(
-            host = host,
-            draft = activeDraft,
-            canManage = canManage,
-            hasParcelPropertiesUpdateCap = hasParcelPropertiesUpdateCap,
-            onDraftChange = { draft = it },
-            onChooseTexture = { activeTexturePickerTarget = ParcelTexturePickerTarget.MEDIA_TEXTURE },
-        )
-        ParcelAudioPrivacyCard(
-            draft = activeDraft,
-            canManage = canManage,
-            hasParcelPropertiesUpdateCap = hasParcelPropertiesUpdateCap,
-            onDraftChange = { draft = it },
-        )
-        ThemedButton(
-            onClick = {
-                saveParcelProperties(
-                    action = ParcelSaveAction.MEDIA,
-                    updateFlags =
-                    ParcelUpdateFlags.MUSIC_URL or
-                        ParcelUpdateFlags.MEDIA_URL or
-                        ParcelUpdateFlags.MEDIA_ID or
-                        ParcelUpdateFlags.MEDIA_AUTO_SCALE or
-                        ParcelUpdateFlags.PARCEL_FLAGS,
-                    confirmedMessageRes = R.string.settings_parcel_admin_saved_confirmed,
+                }
+                retryAction = null
+                actionFeedback = AsyncActionFeedback.Success(
+                    ctx.getString(R.string.parcel_media_reloaded_feedback),
                 )
             },
-            enabled = !saving,
-            modifier =
-            Modifier
-                .fillMaxWidth()
-                .defaultMinSize(minHeight = 48.dp)
-                .testTag("parcel_save_media"),
-        ) {
-            if (savingAction == ParcelSaveAction.MEDIA) {
-                CrystalLoader(
-                    modifier = Modifier.size(16.dp).testTag("parcel_save_media_progress"),
-                    variant = CrystalLoaderVariant.Inline,
-                    bounded = true,
-                )
-                Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+            onOpenSharedMedia = {
+                val safeUrl =
+                    if (isMediaObscuredForVisitor) {
+                        null
+                    } else {
+                        validatedExternalParcelMediaUrl(activeDraft.mediaUrl)
+                    }
+                if (safeUrl != null) {
+                    val _ =
+                        runCatching {
+                            ctx.startActivity(
+                                Intent(
+                                    Intent.ACTION_VIEW,
+                                    safeUrl.toUri(),
+                                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                            )
+                        }
+                }
+            },
+        )
+
+        if (canManage) {
+            ParcelMediaConfigCard(
+                host = host,
+                draft = activeDraft,
+                canManage = canManage,
+                hasParcelPropertiesUpdateCap = hasParcelPropertiesUpdateCap,
+                onDraftChange = { draft = it },
+                onChooseTexture = { activeTexturePickerTarget = ParcelTexturePickerTarget.MEDIA_TEXTURE },
+            )
+            ParcelAudioPrivacyCard(
+                draft = activeDraft,
+                canManage = canManage,
+                hasParcelPropertiesUpdateCap = hasParcelPropertiesUpdateCap,
+                onDraftChange = { draft = it },
+            )
+            ThemedButton(
+                onClick = {
+                    saveParcelProperties(
+                        action = ParcelSaveAction.MEDIA,
+                        updateFlags =
+                        ParcelUpdateFlags.MUSIC_URL or
+                            ParcelUpdateFlags.MEDIA_URL or
+                            ParcelUpdateFlags.MEDIA_ID or
+                            ParcelUpdateFlags.MEDIA_AUTO_SCALE or
+                            ParcelUpdateFlags.PARCEL_FLAGS,
+                        confirmedMessageRes = R.string.settings_parcel_admin_saved_confirmed,
+                    )
+                },
+                enabled = !saving,
+                modifier =
+                Modifier
+                    .fillMaxWidth()
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("parcel_save_media"),
+            ) {
+                if (savingAction == ParcelSaveAction.MEDIA) {
+                    CrystalLoader(
+                        modifier = Modifier.size(16.dp).testTag("parcel_save_media_progress"),
+                        variant = CrystalLoaderVariant.Inline,
+                        bounded = true,
+                    )
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
+                }
+                Text(stringResource(R.string.settings_parcel_admin_save_parcel_changes))
             }
-            Text(stringResource(R.string.settings_parcel_admin_save_parcel_changes))
         }
     }
 }

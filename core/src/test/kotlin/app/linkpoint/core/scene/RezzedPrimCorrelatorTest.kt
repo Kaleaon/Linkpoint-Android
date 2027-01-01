@@ -31,6 +31,7 @@ class RezzedPrimCorrelatorTest {
         override val objectProperties = MutableStateFlow<Map<UUID, ObjectPropertiesInfo>>(emptyMap())
 
         val sentAddFlags = ArrayList<Long>()
+        val sentFoliageCalls = ArrayList<Triple<Int, Int?, Long>>()
         val inspectedLocalIds = ArrayList<Long>()
         val deselectedLocalIds = ArrayList<Long>()
         var rezTarget: Vec3? = Vec3(130f, 128f, 25f)
@@ -38,6 +39,11 @@ class RezzedPrimCorrelatorTest {
 
         override fun rezPrim(preset: PrimPreset, addFlags: Long): Vec3? {
             sentAddFlags += addFlags
+            return rezTarget
+        }
+
+        override fun rezFoliage(pcode: Int, speciesId: Int?, addFlags: Long): Vec3? {
+            sentFoliageCalls += Triple(pcode, speciesId, addFlags)
             return rezTarget
         }
 
@@ -54,7 +60,9 @@ class RezzedPrimCorrelatorTest {
             localId: Long,
             fullId: UUID = UUID(0x1234, localId),
             parent: Long = 0L,
+            pcode: Int = PCode.PRIM,
             state: Int = 0,
+            treeSpecies: Int? = null,
             updateFlags: Long = SimObject.FLAGS_CREATE_SELECTED,
             position: Vec3 = Vec3(130f, 128f, 25f),
             params: PrimParams = PrimParams(),
@@ -67,10 +75,12 @@ class RezzedPrimCorrelatorTest {
                             localId = localId,
                             fullId = fullId,
                             parent = parent,
+                            pcode = pcode,
                             state = state,
                             updateFlags = updateFlags,
                             position = position,
                             params = params,
+                            treeSpecies = treeSpecies,
                         ),
                     ),
                 ),
@@ -297,5 +307,81 @@ class RezzedPrimCorrelatorTest {
         session.state.value = ConnectionState.DISCONNECTED
         job.join()
         assertNull(matched)
+    }
+
+    @Test
+    fun `foliage correlator matches tree and NEW_TREE by normalized species and ignores wrong kind or species`() = runTest {
+        val session = FakePrimRezSession(selfId = selfId)
+        val correlator = RezzedPrimCorrelator(session, rezObjectTimeoutMs = 5_000L)
+        val target = correlator.rezFoliage(pcode = PCode.NEW_TREE, speciesId = 1)
+        assertNotNull(target)
+        assertEquals(
+            listOf(Triple(PCode.NEW_TREE, 1, SimObject.FLAGS_CREATE_SELECTED)),
+            session.sentFoliageCalls,
+        )
+
+        // Wrong kind (grass) and wrong species (tree species 0) should be ignored.
+        session.emitSimObject(
+            localId = 5001L,
+            pcode = PCode.GRASS,
+            treeSpecies = 1,
+            updateFlags = SimObject.FLAGS_CREATE_SELECTED,
+            position = target!!,
+        )
+        session.emitSimObject(
+            localId = 5002L,
+            pcode = PCode.TREE,
+            treeSpecies = 0,
+            updateFlags = SimObject.FLAGS_CREATE_SELECTED,
+            position = target,
+        )
+        // Matching tree species 1 (Oak) echoed with wire PCode.TREE should correlate.
+        session.emitSimObject(
+            localId = 5003L,
+            pcode = PCode.TREE,
+            treeSpecies = 1,
+            updateFlags = SimObject.FLAGS_CREATE_SELECTED,
+            position = Vec3(target.x + 0.25f, target.y, target.z),
+        )
+
+        val matched = correlator.awaitNextRezzedFoliage(
+            knownLocalIds = emptySet(),
+            rezTarget = target,
+            pcode = PCode.NEW_TREE,
+            speciesId = 1,
+        )
+        assertEquals(MatchedRezzedPrim(localId = 5003L, needsDeselect = true), matched)
+    }
+
+    @Test
+    fun `foliage correlator inspects unknown-owner grass when FLAGS_CREATE_SELECTED is absent`() = runTest {
+        val session = FakePrimRezSession(selfId = selfId)
+        val correlator = RezzedPrimCorrelator(session, rezObjectTimeoutMs = 5_000L)
+        val target = correlator.rezFoliage(pcode = PCode.GRASS, speciesId = 3)!!
+
+        val grassLocalId = 6001L
+        val grassFullId = UUID(0x5555, grassLocalId)
+        session.onInspectObject = { localId ->
+            if (localId == grassLocalId) {
+                session.emitOwnerProperty(grassFullId, selfId)
+            }
+        }
+        session.emitSimObject(
+            localId = grassLocalId,
+            fullId = grassFullId,
+            pcode = PCode.GRASS,
+            treeSpecies = 3,
+            updateFlags = 0L,
+            position = target,
+        )
+
+        val matched = correlator.awaitNextRezzedFoliage(
+            knownLocalIds = emptySet(),
+            rezTarget = target,
+            pcode = PCode.GRASS,
+            speciesId = 3,
+        )
+        assertEquals(MatchedRezzedPrim(localId = grassLocalId, needsDeselect = true), matched)
+        assertEquals(listOf(grassLocalId), session.inspectedLocalIds)
     }
 }

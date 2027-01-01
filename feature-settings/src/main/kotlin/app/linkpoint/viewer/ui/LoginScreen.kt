@@ -29,6 +29,7 @@ import app.linkpoint.viewer.security.LoginCredentialPolicy
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.launch
 
@@ -95,6 +96,7 @@ fun LoginScreen(host: ViewerHost) {
     val passwordFocusRequester = remember { FocusRequester() }
     val mfaFocusRequester = remember { FocusRequester() }
     val customStartFocusRequester = remember { FocusRequester() }
+    val createAccountFocusRequester = remember { FocusRequester() }
     var hasSavedPasswordForAccount by remember { mutableStateOf(prefs.hasSavedPassword(gridKey, name)) }
     var password by remember {
         if (initialDraft != null) {
@@ -171,6 +173,7 @@ fun LoginScreen(host: ViewerHost) {
     var startMenu by remember { mutableStateOf(false) }
     var showAppearance by rememberSaveable { mutableStateOf(false) }
     var showLanguagePicker by rememberSaveable { mutableStateOf(false) }
+    var showJoinAccountSheet by rememberSaveable { mutableStateOf(false) }
     var startupOverlay by rememberSaveable { mutableStateOf(StartupOverlay.NONE) }
     var openedDiagnosticsDirectly by rememberSaveable { mutableStateOf(false) }
     var openedFromDeveloperSettings by rememberSaveable { mutableStateOf(false) }
@@ -186,6 +189,7 @@ fun LoginScreen(host: ViewerHost) {
             pendingRemoveAccount = null
             pendingDeleteGrid = null
             editingCustomGrid = null
+            showJoinAccountSheet = false
         }
     }
     val requestSavedCredentialManagerLogin: (Boolean) -> Unit = { isAutoPrompt ->
@@ -441,6 +445,7 @@ fun LoginScreen(host: ViewerHost) {
         passwordFocusRequester = passwordFocusRequester,
         mfaFocusRequester = mfaFocusRequester,
         customStartFocusRequester = customStartFocusRequester,
+        createAccountFocusRequester = createAccountFocusRequester,
         hasOfflineData = hasOfflineData,
         gridHealthByKey = gridHealthByKey,
         gridHealthRefreshing = gridHealthRefreshing,
@@ -586,27 +591,12 @@ fun LoginScreen(host: ViewerHost) {
         },
         onSaveProfile = {
             if (!working) {
-                val saved = host.saveAccountProfile(
-                    grid = grid,
-                    residentName = name,
-                    startLocation = start,
-                )
-                if (saved != null) {
-                    name = saved.residentName
-                    saveProfileFeedbackMessage = UiText.StringResource(
-                        ViewerResourceBridge.stringResByName("shell_login_save_profile_saved", "Saved profile for %1\$s on %2\$s."),
-                        saved.residentName,
-                        grid.label,
-                    )
-                    saveProfileFeedbackIsError = false
-                    saveProfileFeedbackToken += 1L
-                } else {
-                    saveProfileFeedbackMessage = UiText.StringResource(
-                        ViewerResourceBridge.stringResByName("shell_login_save_profile_name_required", "Enter a resident name before saving a profile."),
-                    )
-                    saveProfileFeedbackIsError = true
-                    saveProfileFeedbackToken += 1L
-                }
+                val saved = host.saveAccountProfile(grid = grid, residentName = name, startLocation = start)
+                if (saved != null) name = saved.residentName
+                val (msg, isError) = buildSaveProfileFeedback(saved?.residentName, grid.label)
+                saveProfileFeedbackMessage = msg
+                saveProfileFeedbackIsError = isError
+                saveProfileFeedbackToken += 1L
             }
         },
         onOpenOfflineHub = { startupOverlay = StartupOverlay.OFFLINE_HUB },
@@ -614,6 +604,11 @@ fun LoginScreen(host: ViewerHost) {
         onRefreshGridHealth = {
             credentialScope.launch {
                 val _ = host.probeAllSavedOnlineGrids(forceRefresh = true)
+            }
+        },
+        onRequestCreateAccount = {
+            if (!working && LoginRecoveryUiLogic.shouldShowCreateAccount(grid)) {
+                showJoinAccountSheet = true
             }
         },
     )
@@ -649,6 +644,15 @@ fun LoginScreen(host: ViewerHost) {
             startupOverlay = StartupOverlay.DIAGNOSTICS
         },
     )
+    val completeAddedCustomGrid: (String) -> Unit = { addedKey ->
+        gridKey = addedKey
+        selectedDest = null
+        if (start.startsWith("uri:")) start = "last"
+        showAddGridDialog = false
+        scannedCustomGridUri = ""
+        scannedCustomGridLabel = ""
+        scannedCustomGridTlsFingerprint = null
+    }
     LoginModalDialogs(
         host = host, pendingCrash = pendingCrash, working = working, startupOverlay = startupOverlay,
         showAppearance = showAppearance, onDismissAppearance = { showAppearance = false },
@@ -667,45 +671,15 @@ fun LoginScreen(host: ViewerHost) {
             scannedCustomGridTlsFingerprint = null
         },
         onAddGrid = { rawUri, nickname ->
-            val added = host.addCustomGrid(rawUri, nickname)
-            gridKey = added.key
-            selectedDest = null
-            if (start.startsWith("uri:")) start = "last"
-            showAddGridDialog = false
-            scannedCustomGridUri = ""
-            scannedCustomGridLabel = ""
-            scannedCustomGridTlsFingerprint = null
+            completeAddedCustomGrid(addCustomGridKey(host, rawUri, nickname))
         },
         onAddGridWithTransport = { rawUri, nickname, allowCleartextCaps, allowInsecureTls ->
-            val added = host.addCustomGrid(
-                rawUri,
-                nickname,
-                allowCleartextCaps = allowCleartextCaps,
-                allowInsecureTls = allowInsecureTls,
-            )
-            gridKey = added.key
-            selectedDest = null
-            if (start.startsWith("uri:")) start = "last"
-            showAddGridDialog = false
-            scannedCustomGridUri = ""
-            scannedCustomGridLabel = ""
-            scannedCustomGridTlsFingerprint = null
+            completeAddedCustomGrid(addCustomGridKey(host, rawUri, nickname, allowCleartextCaps, allowInsecureTls))
         },
         onAddGridWithTlsPin = { rawUri, nickname, allowCleartextCaps, allowInsecureTls, tlsFingerprintSha256 ->
-            val added = host.addCustomGrid(
-                rawUri,
-                nickname,
-                allowCleartextCaps = allowCleartextCaps,
-                allowInsecureTls = allowInsecureTls,
-                tlsFingerprintSha256 = tlsFingerprintSha256,
+            completeAddedCustomGrid(
+                addCustomGridKey(host, rawUri, nickname, allowCleartextCaps, allowInsecureTls, tlsFingerprintSha256),
             )
-            gridKey = added.key
-            selectedDest = null
-            if (start.startsWith("uri:")) start = "last"
-            showAddGridDialog = false
-            scannedCustomGridUri = ""
-            scannedCustomGridLabel = ""
-            scannedCustomGridTlsFingerprint = null
         },
         editingCustomGrid = editingCustomGrid,
         onDismissEditGrid = { editingCustomGrid = null },
@@ -784,7 +758,55 @@ fun LoginScreen(host: ViewerHost) {
             }
         },
         onDismissDeleteCustomGrid = { pendingDeleteGrid = null },
+        showJoinAccountSheet = showJoinAccountSheet,
+        joinAccountGrid = grid,
+        joinAccountRegisterUrl = remember(grid) { LoginRecoveryUiLogic.registerUrl(grid) },
+        onDismissJoinAccountSheet = {
+            showJoinAccountSheet = false
+            val _ = createAccountFocusRequester.requestFocusSafely()
+        },
+        onJoinAccountComplete = { joinedUsername, joinedPassword ->
+            name = joinedUsername
+            password = joinedPassword
+            passwordEditedManually = true
+            credentialManagerFilledAccountKey = null
+            unlockedAccountKey = null
+            saveProfileFeedbackMessage = null
+            resetBiometricFeedback(BiometricUnlockResetEvent.MANUAL_PASSWORD_EDIT)
+            host.clearLoginPrompt()
+            showJoinAccountSheet = false
+        },
     )
+}
+
+private suspend fun addCustomGridKey(
+    host: ViewerHost,
+    rawUri: String,
+    nickname: String,
+    allowCleartextCaps: Boolean = false,
+    allowInsecureTls: Boolean = false,
+    tlsFingerprintSha256: String? = null,
+): String = host.addCustomGrid(
+    rawUri = rawUri,
+    customLabel = nickname,
+    allowCleartextCaps = allowCleartextCaps,
+    allowInsecureTls = allowInsecureTls,
+    tlsFingerprintSha256 = tlsFingerprintSha256,
+).key
+
+private fun buildSaveProfileFeedback(
+    savedResidentName: String?,
+    gridLabel: String,
+): Pair<UiText, Boolean> = if (savedResidentName != null) {
+    UiText.StringResource(
+        ViewerResourceBridge.stringResByName("shell_login_save_profile_saved", "Saved profile for %1\$s on %2\$s."),
+        savedResidentName,
+        gridLabel,
+    ) to false
+} else {
+    UiText.StringResource(
+        ViewerResourceBridge.stringResByName("shell_login_save_profile_name_required", "Enter a resident name before saving a profile."),
+    ) to true
 }
 
 private sealed interface CustomGridDeletionResult {

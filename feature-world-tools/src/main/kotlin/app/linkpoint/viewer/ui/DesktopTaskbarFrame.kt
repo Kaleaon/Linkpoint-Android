@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.ui.components.ArtDecoRuleHeaderDivider
 import app.linkpoint.viewer.ui.components.LcarsSweepBar
+import app.linkpoint.viewer.ui.components.StargateTacticalRuleDivider
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
@@ -54,9 +55,10 @@ fun DesktopBarViewportDividers(
         )
     }
     if (stargateDividerColor != null) {
-        ThemedHorizontalDivider(
-            thickness = chromeRuleWidth,
-            color = stargateDividerColor,
+        StargateTacticalRuleDivider(
+            surfaceBackground = barContainerColor,
+            accentColor = MaterialTheme.colorScheme.primary,
+            highContrast = state.look.highContrast,
             modifier = Modifier.testTag("${tagPrefix}_stargate_divider"),
         )
     }

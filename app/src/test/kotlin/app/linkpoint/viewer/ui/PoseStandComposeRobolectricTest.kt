@@ -91,11 +91,22 @@ class PoseStandComposeRobolectricTest {
             }
         }
 
+        // Utilities (Pose Stand) are collapsed by default; open via header overflow menu.
+        composeRule.onNodeWithTag("shape_header_overflow_button").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shape_overflow_pose_stand").performClick()
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("shape_studio_list")
+            .performScrollToNode(hasTestTag("shape_studio_pose_stand_card"))
         composeRule.onNodeWithTag("shape_studio_pose_stand_card").assertIsDisplayed()
         composeRule.onNodeWithTag("shape_studio_pose_stand_toggle")
+            .performScrollTo()
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
-        composeRule.onNodeWithTag("shape_studio_pose_stand_auto_stand").assertIsDisplayed()
+        composeRule.onNodeWithTag("shape_studio_pose_stand_auto_stand")
+            .performScrollTo()
+            .assertIsDisplayed()
 
         // Activate Pose Stand -> pauses AO and displays AO Paused badge
         composeRule.onNodeWithTag("shape_studio_pose_stand_toggle").performClick()
@@ -229,7 +240,13 @@ class PoseStandComposeRobolectricTest {
             }
         }
 
-        composeRule.onNodeWithTag("shape_studio_pose_stand_hud_ao_hint").assertIsDisplayed()
+        composeRule.onNodeWithTag("shape_studio_list")
+            .performScrollToNode(hasTestTag("shape_utilities_accordion"))
+        composeRule.onNodeWithTag("shape_utilities_accordion").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("shape_studio_pose_stand_hud_ao_hint")
+            .performScrollTo()
+            .assertIsDisplayed()
     }
 
     @Test

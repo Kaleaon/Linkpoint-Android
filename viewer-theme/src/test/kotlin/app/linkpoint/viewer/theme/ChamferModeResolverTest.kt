@@ -149,12 +149,12 @@ class ChamferModeResolverTest {
             desktopAdaptation = LayoutPacks.CYBERPUNK.desktopAdaptation,
             chamferMode = LayoutPacks.CYBERPUNK.chamferMode,
         )
-        assertEquals(cyberpunkChamferShape(4.dp), cyberMenu.controlShape)
-        assertEquals(cyberpunkChamferShape(6.dp), cyberMenu.dropdownShape)
-        assertEquals(cyberpunkChamferShape(4.dp), cyberTaskbar.buttonShape)
-        assertEquals(cyberpunkChamferShape(4.dp), cyberTaskbar.quickChatShape)
-        assertEquals(cyberpunkChamferShape(6.dp), cyberHud.panelShape)
-        assertEquals(cyberpunkChamferShape(4.dp), cyberHud.buttonShape)
+        assertEquals(RectangleShape, cyberMenu.controlShape)
+        assertEquals(RectangleShape, cyberMenu.dropdownShape)
+        assertEquals(RectangleShape, cyberTaskbar.buttonShape)
+        assertEquals(RectangleShape, cyberTaskbar.quickChatShape)
+        assertEquals(RectangleShape, cyberHud.panelShape)
+        assertEquals(RectangleShape, cyberHud.buttonShape)
 
         val stargateMenu = LookResolver.resolveDesktopMenuBarChrome(
             desktopAdaptation = LayoutPacks.STARGATE.desktopAdaptation,

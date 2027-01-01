@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui.components
 
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.horizontalScroll
@@ -38,6 +39,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.MeasurePolicy
@@ -62,6 +64,7 @@ import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LocalFocusRingShape
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -82,6 +85,56 @@ import app.linkpoint.viewer.ui.rememberCompactNavBarAvailableWidthDp
 import app.linkpoint.viewer.ui.rememberShouldScrollCompactNavBar
 import kotlinx.coroutines.launch
 import java.util.Locale
+
+@Composable
+private fun rememberSegmentedFillColors(
+    animate: Boolean,
+    selected: Boolean,
+    enabled: Boolean,
+    activeContainer: Color,
+    inactiveContainer: Color,
+    activeContent: Color,
+    inactiveContent: Color,
+    frostedPillStyle: FrostedSegmentedPillStyle?,
+    macAquaContentColor: Color?,
+    stateTokens: ThemedControlStateTokens,
+): Pair<Color, Color> {
+    val targetBg = if (selected) {
+        if (enabled) activeContainer else stateTokens.chipDisabledSelectedContainerColor
+    } else {
+        inactiveContainer
+    }
+    val baseFg = if (selected) {
+        frostedPillStyle?.activeContent ?: activeContent
+    } else {
+        frostedPillStyle?.inactiveContent ?: inactiveContent
+    }
+    val targetFg = macAquaContentColor ?: if (enabled) {
+        baseFg
+    } else if (selected) {
+        stateTokens.chipDisabledSelectedContentColor
+    } else {
+        stateTokens.chipDisabledContentColor
+    }
+    if (!animate) return targetBg to targetFg
+    val motion = rememberEffectiveLinkpointMotion()
+    val toggleColorSpec = remember(motion) { motion.toggleSlideSpec<Color>() }
+    val animatedBg by animateColorAsState(
+        targetValue = targetBg,
+        animationSpec = toggleColorSpec,
+        label = "segmented_fill_bg",
+    )
+    val animatedFg by animateColorAsState(
+        targetValue = targetFg,
+        animationSpec = toggleColorSpec,
+        label = "segmented_fill_fg",
+    )
+    return if (motion.isMotionCollapsed) {
+        targetBg to targetFg
+    } else {
+        animatedBg to animatedFg
+    }
+}
 
 /**
  * Reusable theme-driven segmented selector backing [ThemedSegmentedSubViewBar] and inline
@@ -170,6 +223,7 @@ fun <T> ThemedSegmentedSelector(
         segStyle == SegStyle.PIVOT -> densityTokens.controlVerticalPadding / 3
         else -> 0.dp
     }
+    val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
     val bottomHairlineColor = tokens.bottomHairlineColor
     val containerModifier = modifier
         .then(if (fillMaxWidth) Modifier.fillMaxWidth() else Modifier)
@@ -186,7 +240,7 @@ fun <T> ThemedSegmentedSelector(
                     colorScheme = cs,
                     chamferSize = layout.cornerSmall.coerceAtLeast(4.dp),
                     showChevronNotches = false,
-                    highContrast = look.highContrast,
+                    highContrast = effectiveHighContrast,
                 )
 
                 isCyberpunk -> Modifier.cyberpunkTacticalFrameForSurface(
@@ -252,6 +306,8 @@ fun <T> ThemedSegmentedSelector(
         applySurfaceTreatment = applyContainerSurfaceTreatment,
         bevelRaised = false,
     ) {
+        val animateFillSegmentMotion = segStyle == SegStyle.FILL &&
+            !isPipBoy && !isRetroBevel && !isSkeuomorphBevel && !isMacAquaFill && look.navChrome != NavChrome.FRUTIGER_AERO
         val contentCs = MaterialTheme.colorScheme
         val innerPadding = when {
             isPipBoy -> 0.dp
@@ -520,24 +576,18 @@ fun <T> ThemedSegmentedSelector(
                         } else {
                             null
                         }
-                        val segBg = if (selected) {
-                            if (enabled) activeContainer else stateTokens.chipDisabledSelectedContainerColor
-                        } else {
-                            inactiveContainer
-                        }
-                        val baseFg = if (selected) {
-                            frostedPillStyle?.activeContent ?: activeContent
-                        } else {
-                            frostedPillStyle?.inactiveContent ?: inactiveContent
-                        }
-                        val segFg = macAquaTabGel?.contentColor
-                            ?: if (enabled) {
-                                baseFg
-                            } else if (selected) {
-                                stateTokens.chipDisabledSelectedContentColor
-                            } else {
-                                stateTokens.chipDisabledContentColor
-                            }
+                        val (segBg, segFg) = rememberSegmentedFillColors(
+                            animate = animateFillSegmentMotion,
+                            selected = selected,
+                            enabled = enabled,
+                            activeContainer = activeContainer,
+                            inactiveContainer = inactiveContainer,
+                            activeContent = activeContent,
+                            inactiveContent = inactiveContent,
+                            frostedPillStyle = frostedPillStyle,
+                            macAquaContentColor = macAquaTabGel?.contentColor,
+                            stateTokens = stateTokens,
+                        )
                         val underlineColor = if (enabled) activeContent else stateTokens.chipDisabledSelectedBorderColor
                         val minTouchHeight = segmentedTabMinTouchHeight(
                             densityTokens.minTouchTarget,
@@ -946,64 +996,12 @@ fun <T> ThemedSegmentedSelector(
                         }
                     } else if (useFitOrScrollLayout) {
                         val fitOrScrollMeasurePolicy = remember(itemSpacing, innerPadding, scrollable) {
-                            MeasurePolicy { measurables, constraints ->
-                                if (measurables.isEmpty()) {
-                                    return@MeasurePolicy layout(constraints.minWidth, constraints.minHeight) {}
-                                }
-                                val spacingPx = itemSpacing.roundToPx()
-                                val minSegmentWidthPx = 64.dp.roundToPx()
-                                val intrinsicWidthsPx = measurables.map { measurable ->
-                                    measurable.maxIntrinsicWidth(constraints.maxHeight)
-                                        .coerceAtLeast(minSegmentWidthPx)
-                                }
-                                // Explicitly scrollable bars keep intrinsic, density-scaled
-                                // segment widths: fill-distributing leftover width made
-                                // compact tabs wider than standard ones (smaller outer
-                                // padding/spacing left more to distribute), inverting
-                                // density monotonicity. Bars that only scroll because the
-                                // panel is narrow (scrollable=false) are fill bars, so
-                                // when their segments fit they fill the tray width;
-                                // computeSegmentedBarWidthsPx returns intrinsic widths
-                                // unchanged on overflow, preserving scroll behaviour.
-                                val availableInnerWidthPx = measuredWidthPx?.let { widthPx ->
-                                    (widthPx - innerPadding.roundToPx() * 2).coerceAtLeast(0)
-                                }
-                                val targetWidthsPx = if (
-                                    !scrollable && availableInnerWidthPx != null && availableInnerWidthPx > 0
-                                ) {
-                                    computeSegmentedBarWidthsPx(
-                                        intrinsicWidthsPx = intrinsicWidthsPx,
-                                        availableWidthPx = availableInnerWidthPx,
-                                        spacingPx = spacingPx,
-                                    )
-                                } else {
-                                    intrinsicWidthsPx
-                                }
-                                val childConstraintsBase = constraints.copy(minWidth = 0)
-                                val placeables = measurables.mapIndexed { index, measurable ->
-                                    val targetWidth = targetWidthsPx[index]
-                                    measurable.measure(
-                                        childConstraintsBase.copy(
-                                            minWidth = targetWidth,
-                                            maxWidth = targetWidth,
-                                        ),
-                                    )
-                                }
-                                val totalWidth = (
-                                    placeables.sumOf { it.width } +
-                                        spacingPx * (placeables.size - 1).coerceAtLeast(0)
-                                    ).coerceIn(constraints.minWidth, constraints.maxWidth)
-                                val maxHeight = placeables.maxOf { it.height }
-                                    .coerceIn(constraints.minHeight, constraints.maxHeight)
-                                layout(totalWidth, maxHeight) {
-                                    var x = 0
-                                    placeables.forEach { placeable ->
-                                        val y = Alignment.CenterVertically.align(placeable.height, maxHeight)
-                                        placeable.placeRelative(x, y)
-                                        x += placeable.width + spacingPx
-                                    }
-                                }
-                            }
+                            createFitOrScrollSegmentedBarMeasurePolicy(
+                                itemSpacing = itemSpacing,
+                                innerPadding = innerPadding,
+                                scrollable = scrollable,
+                                measuredWidthPxProvider = { measuredWidthPx },
+                            )
                         }
                         Layout(
                             content = { renderSegments(null) },
@@ -1028,6 +1026,70 @@ fun <T> ThemedSegmentedSelector(
                     barContent()
                 }
             }
+        }
+    }
+}
+
+private fun createFitOrScrollSegmentedBarMeasurePolicy(
+    itemSpacing: Dp,
+    innerPadding: Dp,
+    scrollable: Boolean,
+    measuredWidthPxProvider: () -> Int?,
+): MeasurePolicy = MeasurePolicy { measurables, constraints ->
+    if (measurables.isEmpty()) {
+        return@MeasurePolicy layout(constraints.minWidth, constraints.minHeight) {}
+    }
+    val spacingPx = itemSpacing.roundToPx()
+    val minSegmentWidthPx = 64.dp.roundToPx()
+    val intrinsicWidthsPx = measurables.map { measurable ->
+        measurable.maxIntrinsicWidth(constraints.maxHeight)
+            .coerceAtLeast(minSegmentWidthPx)
+    }
+    // Explicitly scrollable bars keep intrinsic, density-scaled
+    // segment widths: fill-distributing leftover width made
+    // compact tabs wider than standard ones (smaller outer
+    // padding/spacing left more to distribute), inverting
+    // density monotonicity. Bars that only scroll because the
+    // panel is narrow (scrollable=false) are fill bars, so
+    // when their segments fit they fill the tray width;
+    // computeSegmentedBarWidthsPx returns intrinsic widths
+    // unchanged on overflow, preserving scroll behaviour.
+    val availableInnerWidthPx = measuredWidthPxProvider()?.let { widthPx ->
+        (widthPx - innerPadding.roundToPx() * 2).coerceAtLeast(0)
+    }
+    val targetWidthsPx = if (
+        !scrollable && availableInnerWidthPx != null && availableInnerWidthPx > 0
+    ) {
+        computeSegmentedBarWidthsPx(
+            intrinsicWidthsPx = intrinsicWidthsPx,
+            availableWidthPx = availableInnerWidthPx,
+            spacingPx = spacingPx,
+        )
+    } else {
+        intrinsicWidthsPx
+    }
+    val childConstraintsBase = constraints.copy(minWidth = 0)
+    val placeables = measurables.mapIndexed { index, measurable ->
+        val targetWidth = targetWidthsPx[index]
+        measurable.measure(
+            childConstraintsBase.copy(
+                minWidth = targetWidth,
+                maxWidth = targetWidth,
+            ),
+        )
+    }
+    val totalWidth = (
+        placeables.sumOf { it.width } +
+            spacingPx * (placeables.size - 1).coerceAtLeast(0)
+        ).coerceIn(constraints.minWidth, constraints.maxWidth)
+    val maxHeight = placeables.maxOf { it.height }
+        .coerceIn(constraints.minHeight, constraints.maxHeight)
+    layout(totalWidth, maxHeight) {
+        var x = 0
+        placeables.forEach { placeable ->
+            val y = Alignment.CenterVertically.align(placeable.height, maxHeight)
+            placeable.placeRelative(x, y)
+            x += placeable.width + spacingPx
         }
     }
 }

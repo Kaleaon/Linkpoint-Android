@@ -1,12 +1,16 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -32,14 +36,18 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.ViewerSession
+import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ObjectPayPrice
 import app.linkpoint.core.model.PaymentSubmissionResult
 import app.linkpoint.core.model.PaymentValidationResult
 import app.linkpoint.core.model.PaymentValidator
+import app.linkpoint.core.model.SpendCategoryClassifier
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.AccountAccentColor
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.SpendGuardrailEvaluation
 import app.linkpoint.viewer.security.BiometricAuthResult
@@ -51,8 +59,11 @@ import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccountRoleBadgePill
 import app.linkpoint.viewer.ui.components.BlockKeypadDialog
 import app.linkpoint.viewer.ui.components.BlockKeypadUnitPosition
+import app.linkpoint.viewer.ui.components.BuyLindenSheet
+import app.linkpoint.viewer.ui.components.BuyLindenSheetLogic
 import app.linkpoint.viewer.ui.components.CommerceLedgerBreakdownCard
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
@@ -70,6 +81,8 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.linkpointFieldError
+import app.linkpoint.viewer.ui.components.rememberResolvedAccountAccentColor
+import app.linkpoint.viewer.ui.components.resolveAccountAccentContainerColor
 import kotlinx.coroutines.CancellationException
 
 internal class LindenPaymentModalState(
@@ -85,9 +98,13 @@ internal class LindenPaymentModalState(
     val payBlockedByRlva: Boolean = false,
     val payBlockedMessage: String? = null,
     val guestHandoffActive: Boolean = false,
+    val payingFromName: String = "",
+    val payingFromAccent: AccountAccentColor = AccountAccentColor.CYAN,
+    val payingFromRoleBadge: String? = null,
     val biometricPaymentEnabled: Boolean,
     val biometricPaymentThreshold: Int,
     val spendGuardrails: LindenSpendGuardrailConfig,
+    val activeGrid: Grid,
     val buyCurrencyUrl: String?,
     val targetKey: String,
     val biometricAttemptGuard: BiometricPaymentAttemptGuard,
@@ -142,6 +159,8 @@ internal class LindenPaymentModalState(
     val setShowDiscardConfirm: (Boolean) -> Unit,
     val getShowCustomAmountKeypad: () -> Boolean,
     val setShowCustomAmountKeypad: (Boolean) -> Unit,
+    val getShowBuyLindenSheet: () -> Boolean,
+    val setShowBuyLindenSheet: (Boolean) -> Unit,
     val getNameLookupTimedOut: () -> Boolean,
     val setNameLookupTimedOut: (Boolean) -> Unit,
 ) {
@@ -179,6 +198,8 @@ internal class LindenPaymentModalState(
         set(v) = setShowDiscardConfirm(v)
     var showCustomAmountKeypad: Boolean get() = getShowCustomAmountKeypad()
         set(v) = setShowCustomAmountKeypad(v)
+    var showBuyLindenSheet: Boolean get() = getShowBuyLindenSheet()
+        set(v) = setShowBuyLindenSheet(v)
     var nameLookupTimedOut: Boolean get() = getNameLookupTimedOut()
         set(v) = setNameLookupTimedOut(v)
 }
@@ -490,10 +511,11 @@ private fun LindenPaymentEntryFooterSection(
             LindenPaymentModalDefaults.shouldOfferBuyLinden(
                 validation = evaluation.validation,
                 buyCurrencyUrl = buyCurrencyUrl,
-            ) && buyCurrencyUrl != null
+                helperUri = activeGrid.helperUri,
+            )
         ) {
             ThemedButton(
-                onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
+                onClick = { showBuyLindenSheet = true },
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -501,12 +523,6 @@ private fun LindenPaymentEntryFooterSection(
                     .testTag("payment_entry_buy_l_button"),
             ) {
                 Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
-                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                Icon(
-                    imageVector = LinkpointIcons.Action.OpenExternal,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
             }
         }
 
@@ -655,13 +671,15 @@ internal fun LindenPaymentConfirmStep(state: LindenPaymentModalState) {
             LindenPaymentModalDefaults.shouldOfferBuyLinden(
                 validation = evaluation.validation,
                 buyCurrencyUrl = buyCurrencyUrl,
+                helperUri = activeGrid.helperUri,
             ) || LindenPaymentModalDefaults.shouldOfferBuyLinden(
                 validation = submitRejectedReason,
                 buyCurrencyUrl = buyCurrencyUrl,
+                helperUri = activeGrid.helperUri,
             )
-        if (offerConfirmBuyLinden && buyCurrencyUrl != null) {
+        if (offerConfirmBuyLinden) {
             ThemedButton(
-                onClick = { launchValidatedHttpsUrl(context, buyCurrencyUrl) },
+                onClick = { showBuyLindenSheet = true },
                 variant = ThemedButtonVariant.OUTLINED,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -669,12 +687,6 @@ internal fun LindenPaymentConfirmStep(state: LindenPaymentModalState) {
                     .testTag("payment_confirm_buy_l_button"),
             ) {
                 Text(stringResource(R.string.commerce_linden_payment_modal_buy_l))
-                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                Icon(
-                    imageVector = LinkpointIcons.Action.OpenExternal,
-                    contentDescription = null,
-                    modifier = Modifier.size(16.dp),
-                )
             }
         }
 
@@ -933,6 +945,22 @@ internal fun LindenPaymentModalOverlays(state: LindenPaymentModalState) {
             },
             onKeepEditing = { showDiscardConfirm = false },
         )
+
+        if (showBuyLindenSheet) {
+            BuyLindenSheet(
+                activeGrid = activeGrid,
+                currentBalance = balance,
+                shortfallAmountLinden = BuyLindenSheetLogic.computeShortfall(effectiveAmount ?: 0, balance),
+                purchaseContextLabel = recipientName.takeIf { it.isNotBlank() && it != "—" },
+                session = session,
+                onDismiss = { showBuyLindenSheet = false },
+                onPurchaseSuccess = {
+                    showBuyLindenSheet = false
+                    submitError = null
+                    submitRejectedReason = null
+                },
+            )
+        }
     }
 }
 
@@ -983,6 +1011,13 @@ internal fun LindenPaymentModalDialogSurface(state: LindenPaymentModalState) {
                         testTag = "payment_rlva_blocked_banner",
                     )
                 }
+                if (payingFromName.isNotBlank()) {
+                    PaymentPayingFromIdentityBanner(
+                        accountName = payingFromName,
+                        accent = payingFromAccent,
+                        roleBadge = payingFromRoleBadge,
+                    )
+                }
                 PaymentTargetSummaryCard(
                     target = target,
                     recipientName = recipientName,
@@ -1029,6 +1064,87 @@ internal fun LindenPaymentModalDialogSurface(state: LindenPaymentModalState) {
                     },
                 )
                 LindenPaymentStepContent(state)
+            }
+        }
+    }
+}
+
+@Composable
+internal fun PaymentPayingFromIdentityBanner(
+    accountName: String,
+    accent: AccountAccentColor,
+    roleBadge: String?,
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    val density = LocalLinkpointLook.current.densityTokens
+    val accentColor = rememberResolvedAccountAccentColor(
+        accent = accent,
+        surfaceColor = cs.surfaceContainerLow,
+    )
+    val bannerContainerColor = resolveAccountAccentContainerColor(
+        accentColor = accentColor,
+        surfaceColor = cs.surfaceContainerLow,
+        alpha = 0.12f,
+    )
+    ThemedSurface(
+        role = ThemedSurfaceRole.CARD,
+        containerColor = bannerContainerColor,
+        borderColor = accentColor,
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag("payment_paying_from_banner"),
+    ) {
+        val contentCs = MaterialTheme.colorScheme
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(4.dp)
+                    .fillMaxHeight()
+                    .background(accentColor),
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = density.listSpacing, vertical = density.compactSpacing),
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+            ) {
+                Text(
+                    text = stringResource(R.string.commerce_linden_payment_paying_from),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = accentColor,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+                ) {
+                    Text(
+                        text = LocaleFormatters.isolateBidi(accountName),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = contentCs.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .testTag("payment_paying_from_name"),
+                    )
+                    if (!roleBadge.isNullOrBlank()) {
+                        AccountRoleBadgePill(
+                            label = roleBadge,
+                            accentColor = accentColor,
+                            surfaceColor = bannerContainerColor,
+                            modifier = Modifier.testTag("payment_paying_from_role_badge"),
+                        )
+                    }
+                }
             }
         }
     }
@@ -1087,9 +1203,19 @@ internal fun rememberLindenPaymentDerivedMetrics(
         evaluation.effectiveAmount,
         target,
         recipientName,
+        paymentNote,
         ledgerNotices,
         spendGuardrails,
     ) {
+        val paymentCategory = if (target.isAssetUploadFeeTarget()) {
+            app.linkpoint.core.model.SpendCategory.UPLOADS_AND_FEES
+        } else {
+            SpendCategoryClassifier.classifyTarget(
+                targetName = recipientName,
+                description = paymentNote,
+                isResident = target.isResident,
+            )
+        }
         app.linkpoint.viewer.data.LindenSpendGuardrailEvaluator.evaluate(
             amount = evaluation.effectiveAmount ?: 0,
             targetId = target.targetId,
@@ -1097,6 +1223,7 @@ internal fun rememberLindenPaymentDerivedMetrics(
             ledger = ledgerNotices,
             config = spendGuardrails,
             checkDuplicate = !target.isAssetUploadFeeTarget(),
+            category = paymentCategory,
         )
     }
     val currentGuardrailKey = "${evaluation.effectiveAmount}:$step"

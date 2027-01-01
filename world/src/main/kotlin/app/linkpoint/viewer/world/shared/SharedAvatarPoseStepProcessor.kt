@@ -218,6 +218,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
     batterySaverEnabled: Boolean = false,
     governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
     maxSkinDistanceMeters: Float = SharedAvatarPoseCoordinator.DEFAULT_MAX_SKIN_DISTANCE_METERS,
+    degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
     nameLookup: ((SimObject) -> String?)? = null,
     effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
     exemptMaxAvatarComplexity: Int = RenderTierPolicy.UNRESTRICTED_EXEMPT_MAX_AVATAR_COMPLEXITY,
@@ -366,10 +367,11 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             0f
         }
         val motionHysteresis = PhysicsLocomotionResolver.RemoteMotionHysteresis()
+        val effectiveCollisionPlane = if (o.parentId != 0L) null else o.collisionPlane
         val rawMotion = PhysicsLocomotionResolver.classifyRemoteMotion(
             activeAnimations = activeAnimIds,
             horizontalSpeedMps = initialSpeed,
-            collisionPlane = o.collisionPlane,
+            collisionPlane = effectiveCollisionPlane,
             avatarWorldPos = pos,
             velocity = o.velocity,
             acceleration = o.acceleration,
@@ -378,7 +380,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             hysteresis = motionHysteresis,
             isInitial = true,
         )
-        val motion = resolveSeatedMotion(o, rawMotion, activeAnimIds)
+        val motion = resolveSeatedMotion(o, rawMotion)
         val vpBytes = appState?.visualParams ?: SharedAvatarPoseCoordinator.EMPTY_BYTES
         val morph = VisualParams.decode(vpBytes)
         val initialCamDistSq = distanceSquared(pos, cameraPos)
@@ -392,12 +394,14 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
         val hoverZ = VisualParams.effectiveHoverHeightZ(appState?.hoverHeight?.z ?: 0f, morph.shapeHoverZ)
         val scaleZ = o.scale.z
         val animEpoch = scene.animationEpoch
+        val localPreviewState = o.fullId?.let(scene::localPreviewAnimationState)
+        val localPreviewRevision = localPreviewState?.transportRevision ?: Long.MIN_VALUE
         val workspace = AvatarPoseWorkspace()
         val useWorkspaceAnim = allowCustomAnims && animFetcher != null &&
             (activeAnimIds.isNotEmpty() || activeAnimSequences.isNotEmpty())
         if (useWorkspaceAnim) {
             AvatarRig.writeProceduralLocalRotationsInto(workspace, motion, 0f)
-            stepAnimationsInto(player, activeAnimSequences, 0f, workspace, animEpoch)
+            stepAnimationsInto(player, activeAnimSequences, 0f, workspace, animEpoch, localPreviewState)
         }
         val pose = AvatarRig.computePoseInto(
             workspace = workspace,
@@ -408,7 +412,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             shapeMorph = morph,
             poserOverrides = poser,
             poserPositionOverrides = poserPos,
-            collisionPlane = o.collisionPlane,
+            collisionPlane = effectiveCollisionPlane,
             avatarWorldPos = pos,
             avatarWorldRot = rot,
             indexedJointPosOverrides = indexedOverrides,
@@ -450,6 +454,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
                 camDistSq = initialCamDistSq,
                 hasCamera = cameraPos != null,
                 deviceTier = deviceTier,
+                degradationPriority = degradationPriority,
             )
         } else {
             0f
@@ -515,7 +520,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             wasInFrustum = inMainFrustum,
             wasBeyondSkinDistance = initialBeyondSkinDistance,
             cachedIsSelf = isSelf,
-            lastCollisionPlane = o.collisionPlane,
+            lastCollisionPlane = effectiveCollisionPlane,
             lastAvatarRot = rot,
             motionHysteresis = motionHysteresis,
             physicsSolver = initialPhysicsSolver,
@@ -523,6 +528,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             wasPhysicsActive = initialPhysicsActive,
             lastPhysicsStepNanos = if (initialPhysicsActive) nowNanos else Long.MIN_VALUE,
             cachedAnimationEpoch = animEpoch,
+            cachedLocalPreviewRevision = localPreviewRevision,
         )
     } else {
         val revealedFromVisibilityFilter = existing.wasHiddenByVisibilityFilter
@@ -681,7 +687,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
 
         val activeAnimIds = appState?.animations.orEmpty()
         val activeAnimSequences = appState?.animationSequences.orEmpty()
-        val plane = o.collisionPlane
+        val plane = if (o.parentId != 0L) null else o.collisionPlane
         val rawMotion = PhysicsLocomotionResolver.classifyRemoteMotion(
             activeAnimations = activeAnimIds,
             horizontalSpeedMps = existing.speedMps,
@@ -694,7 +700,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             hysteresis = existing.motionHysteresis,
             isInitial = false,
         )
-        val motion = resolveSeatedMotion(o, rawMotion, activeAnimIds)
+        val motion = resolveSeatedMotion(o, rawMotion)
         val motionChanged = motion != existing.motion
         val planeChanged = plane != existing.lastCollisionPlane
         val isSlopedPlane = plane != null && (abs(plane.x) > 1e-4f || abs(plane.y) > 1e-4f)
@@ -817,6 +823,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
                 camDistSq = camDistSq,
                 hasCamera = cameraPos != null,
                 deviceTier = deviceTier,
+                degradationPriority = degradationPriority,
             )
         }
         val physicsProfile = existing.shapeMorph.physicsProfile
@@ -831,6 +838,9 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
 
         val animEpoch = scene.animationEpoch
         val animEpochChanged = animEpoch != existing.cachedAnimationEpoch
+        val localPreviewState = o.fullId?.let(scene::localPreviewAnimationState)
+        val localPreviewRevision = localPreviewState?.transportRevision ?: Long.MIN_VALUE
+        val localPreviewDirty = localPreviewRevision != existing.cachedLocalPreviewRevision
         val poserOverridesDirty = isSelf && poserOverridesVer != existing.cachedPoserOverridesVersion
         val avatarPoserDirty = avatarPoserVer != existing.cachedAvatarPoserOverridesVersion &&
             (hasAvatarPoserForAvatar || existing.hadAvatarPoserOverride)
@@ -842,13 +852,14 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             motionChanged || morphChanged || hoverChanged || scaleChanged || planeChanged ||
             rotChangedOnSlope || existing.overridesDirty || poserOverridesDirty ||
             avatarPoserDirty || selfLiveFaceDirty || voiceLipSyncDirty ||
-            physicsNeedsRecompute || animEpochChanged ||
+            physicsNeedsRecompute || animEpochChanged || localPreviewDirty ||
             nowNanos - existing.lastSkinNanos >= cadence
 
         if (shouldRecompute) {
             existing.overridesDirty = false
             existing.cachedPhysicsSettingsVersion = physicsVer
             existing.cachedAnimationEpoch = animEpoch
+            existing.cachedLocalPreviewRevision = localPreviewRevision
             if (physicsActive) {
                 if (reenteredFrustum || reenteredSkinRange || unJellyDolled || revealedFromVisibilityFilter || !existing.wasPhysicsActive) {
                     existing.physicsSolver.reset()
@@ -889,6 +900,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
                     existing.phaseSeconds,
                     existing.poseWorkspace,
                     animEpoch,
+                    localPreviewState,
                 )
             }
             val (poser, poserPos) = resolveEffectiveBoneOverrides(o.fullId, isSelf, voiceOverrideForAvatar)
@@ -901,7 +913,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
                 shapeMorph = existing.shapeMorph,
                 poserOverrides = poser,
                 poserPositionOverrides = poserPos,
-                collisionPlane = o.collisionPlane,
+                collisionPlane = plane,
                 avatarWorldPos = pos,
                 avatarWorldRot = rot,
                 indexedJointPosOverrides = existing.indexedJointPosOverrides,
@@ -920,9 +932,11 @@ internal fun SharedAvatarPoseCoordinator.stepAnimationsInto(
     nowSec: Float,
     workspace: AvatarPoseWorkspace,
     sequenceEpoch: Long,
+    localPreviewState: app.linkpoint.core.scene.LocalPreviewAnimState? = null,
 ) {
     if (animFetcher == null) return
     player.syncActiveSequenced(animSequences, nowSec, sequenceEpoch = sequenceEpoch)
+    player.syncLocalPreviewState(localPreviewState)
     if (!player.hasTracks()) return
     val _ = player.evaluateInto(nowSec, workspace, resolveAnim)
 }

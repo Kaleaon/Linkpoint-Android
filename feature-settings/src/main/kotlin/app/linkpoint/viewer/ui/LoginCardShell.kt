@@ -292,16 +292,19 @@ fun LoginCardShell(
                 )
 
                 layout.navChrome == NavChrome.STARGATE_COMMAND -> {
+                    val effectiveHighContrast = LocalHighContrastEnabled.current || look.highContrast
                     val tactical = stargateTacticalColors(
                         colorScheme = cs,
                         accentColor = cs.primary,
                         surfaceBackground = look.cardSurface,
-                        highContrast = look.highContrast,
+                        highContrast = effectiveHighContrast,
                     )
                     modifier.stargateTacticalFrame(
                         borderColor = tactical.border,
                         chevronColor = tactical.chevronActive,
                         chamferSize = resolveLoginCardShellChamferSize(layout),
+                        sideChevronColor = tactical.chevronSide,
+                        highContrast = effectiveHighContrast,
                     )
                 }
 

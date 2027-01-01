@@ -7,12 +7,18 @@ import app.linkpoint.core.image.TextureMemoryTier
 import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.blurHappySize
+import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.AntiAliasingMode
+import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderBackendStatus
+import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.BudgetTier
+import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
+import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import kotlin.math.roundToInt
 
 /**
@@ -35,6 +41,12 @@ enum class GraphicsCapabilityBadgeKey {
 }
 
 enum class TextureResolutionSummaryKey {
+    CONSTRAINED_TIER,
+    HARDWARE_LIMIT,
+    UNRESTRICTED,
+}
+
+enum class VramBudgetSummaryKey {
     CONSTRAINED_TIER,
     HARDWARE_LIMIT,
     UNRESTRICTED,
@@ -120,6 +132,15 @@ enum class OptionalPostFxSummaryKey {
     AVAILABLE,
 }
 
+enum class AuroraWeatherSummaryKey {
+    BATTERY_SAVER,
+    OS_POWER_SAVER,
+    GAME_MODE_BATTERY,
+    THERMAL_THROTTLING,
+    CONSTRAINED_TIER,
+    AVAILABLE,
+}
+
 enum class PredictivePreloadSummaryKey {
     BATTERY_SAVER,
     THERMAL_THROTTLING,
@@ -166,6 +187,49 @@ enum class PhototoolsQualityNoteKey {
     CONSTRAINED_TIER,
 }
 
+enum class ShadowResolutionCapReason {
+    BATTERY_SAVER,
+    THERMAL_OR_GPU_LIMIT,
+    CONSTRAINED_TIER,
+    DETAIL_LEVEL_CAP,
+}
+
+data class ShadowResolutionState(
+    val requestedScale: Float,
+    val maxShadowMapSize: Int,
+    val effectiveShadowMapSize: Int?,
+    val isCapped: Boolean,
+    val capReason: ShadowResolutionCapReason,
+)
+
+enum class EffectsBudgetSummaryKey {
+    BATTERY_SAVER,
+    THERMAL_THROTTLING,
+    CONSTRAINED_TIER,
+    GOVERNOR_CONSERVE,
+    GOVERNOR_BALANCED,
+    GLES_LIGHT_CAP,
+    UNRESTRICTED,
+}
+
+data class LocalLightsControlState(
+    val requestedMaxLocalLights: Int,
+    val hardwareLocalLightsCeiling: Int,
+    val effectiveMaxLocalLights: Int,
+    val isCapped: Boolean,
+    val badgeKey: GraphicsCapabilityBadgeKey?,
+)
+
+data class EffectsBudgetControlState(
+    val requestedTier: EffectsBudgetTier,
+    val maxAllowedTier: EffectsBudgetTier,
+    val effectiveTier: EffectsBudgetTier,
+    val effectiveMaxLocalLights: Int,
+    val isTierCapped: Boolean,
+    val badgeKey: GraphicsCapabilityBadgeKey?,
+    val summaryKey: EffectsBudgetSummaryKey,
+)
+
 /**
  * Pure-Kotlin policy-driven capability model unifying backend, [RenderTierPolicy],
  * Battery Saver, and thermal protection gating across [GraphicsSettingsPanel] and [PhototoolsDrawer].
@@ -203,6 +267,10 @@ data class GraphicsControlCapabilities(
     val skyAuroraEnabled: Boolean,
     val skyAuroraBadgeKey: GraphicsCapabilityBadgeKey?,
     val skyAuroraSummaryKey: OptionalPostFxSummaryKey,
+    val auroraWeatherEnabled: Boolean = true,
+    val auroraWeatherBadgeKey: GraphicsCapabilityBadgeKey? = null,
+    val auroraWeatherSummaryKey: AuroraWeatherSummaryKey = AuroraWeatherSummaryKey.AVAILABLE,
+    val auroraWeatherMaxDrops: Int = DeviceTierDefaults.forTier(tierPolicy.tier).maxWeatherDrops,
     val filamentQualityEnabled: Boolean,
     val postProcessingQualityEnabled: Boolean = !backend.isGles2Only,
     val heavyPostAndAaEnabled: Boolean,
@@ -243,6 +311,9 @@ data class GraphicsControlCapabilities(
     val maxAllowedTextureDimension: Int = TextureFetcher.MAX_SUPPORTED_DIMENSION,
     val textureResolutionBadgeKey: GraphicsCapabilityBadgeKey? = null,
     val textureResolutionSummaryKey: TextureResolutionSummaryKey = TextureResolutionSummaryKey.UNRESTRICTED,
+    val maxAllowedVramBudgetMb: Int = RenderMemoryBudget.MAX_VRAM_BUDGET_MB,
+    val vramBudgetBadgeKey: GraphicsCapabilityBadgeKey? = null,
+    val vramBudgetSummaryKey: VramBudgetSummaryKey = VramBudgetSummaryKey.UNRESTRICTED,
     val osPowerSaveMode: Boolean = false,
     val gameModeBattery: Boolean = false,
     val batterySaverEnforcedBySystem: Boolean = osPowerSaveMode || gameModeBattery,
@@ -268,6 +339,155 @@ data class GraphicsControlCapabilities(
 
     fun effectiveMaxTextureDimension(rawDimension: Int): Int = rawDimension.coerceAtMost(maxAllowedTextureDimension)
 
+    fun effectiveVramBudgetMb(rawVramBudgetMb: Int): Int = rawVramBudgetMb
+        .coerceIn(RenderMemoryBudget.MIN_VRAM_BUDGET_MB, RenderMemoryBudget.MAX_VRAM_BUDGET_MB)
+        .coerceAtMost(maxAllowedVramBudgetMb)
+
+    val maxAllowedEffectsBudgetTier: EffectsBudgetTier
+        get() = when {
+            batterySaverEnabled ||
+                thermalProtectionActive ||
+                tierPolicy.tier == DeviceTier.CONSTRAINED ||
+                governorBudgetTier == BudgetTier.CONSERVE -> EffectsBudgetTier.LOW
+
+            governorBudgetTier == BudgetTier.BALANCED -> EffectsBudgetTier.MEDIUM
+
+            else -> EffectsBudgetTier.ULTRA
+        }
+
+    fun isEffectsBudgetTierEnabled(tier: EffectsBudgetTier): Boolean = tier.ordinal <= maxAllowedEffectsBudgetTier.ordinal
+
+    fun effectiveEffectsBudgetTier(rawTier: EffectsBudgetTier): EffectsBudgetTier = if (rawTier.ordinal > maxAllowedEffectsBudgetTier.ordinal) {
+        maxAllowedEffectsBudgetTier
+    } else {
+        rawTier
+    }
+
+    private fun defaultLocalLightScale(): Float = when (governorBudgetTier) {
+        BudgetTier.CONSERVE -> RenderSettingBounds.HARD_THROTTLE_LOCAL_LIGHT_SCALE
+        BudgetTier.BALANCED -> 0.5f
+        BudgetTier.FULL, null -> 1.0f
+    }
+
+    /**
+     * Resolves the active local-light hardware ceiling and effective light cap for [effectsBudgetTier]
+     * and [userMaxLocalLights], matching `SharedEffectsBudgetResolver.resolve` across constrained
+     * device tier, Battery Saver, thermal throttling, governor scale, and Filament vs OpenGL ES.
+     */
+    fun resolveLocalLightsControlState(
+        effectsBudgetTier: EffectsBudgetTier,
+        userMaxLocalLights: Int,
+        localLightScale: Float = defaultLocalLightScale(),
+    ): LocalLightsControlState {
+        val tierDefaults = DeviceTierDefaults.forTier(tierPolicy.tier)
+        val applyTierCeiling = tierPolicy.tier == DeviceTier.CONSTRAINED
+        val requestedTierLights = if (backend.isGlesActive) {
+            effectsBudgetTier.maxGlesLocalLights
+        } else {
+            effectsBudgetTier.maxFilamentLocalLights
+        }
+        val tierLimitLights = if (backend.isGlesActive) {
+            tierDefaults.maxGlesLocalLights
+        } else {
+            tierDefaults.maxFilamentLocalLights
+        }
+        val baseLights = if (applyTierCeiling) {
+            minOf(requestedTierLights, tierLimitLights)
+        } else {
+            requestedTierLights
+        }
+        val safeScale = if (localLightScale.isNaN()) 1.0f else localLightScale
+        val hardThrottle = batterySaverEnabled || thermalProtectionActive
+        val effectiveScale = if (hardThrottle) {
+            minOf(safeScale, RenderSettingBounds.HARD_THROTTLE_LOCAL_LIGHT_SCALE)
+        } else {
+            safeScale
+        }.coerceIn(0f, 1f)
+        val hardwareCeiling = if (baseLights <= 0) {
+            0
+        } else {
+            (baseLights * effectiveScale)
+                .roundToInt()
+                .coerceIn(
+                    RenderSettingBounds.MIN_ACTIVE_LOCAL_LIGHTS,
+                    RenderSettingBounds.MAX_MAX_LOCAL_LIGHTS,
+                )
+        }
+        val clampedUser = RenderSettingBounds.clampMaxLocalLights(userMaxLocalLights)
+        val effectiveLights = when {
+            clampedUser == RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> 0
+            clampedUser > 0 -> minOf(hardwareCeiling, clampedUser)
+            else -> hardwareCeiling
+        }
+        val glesLowerThanFilament = backend.isGlesActive &&
+            effectsBudgetTier.maxGlesLocalLights < effectsBudgetTier.maxFilamentLocalLights
+        val reducedByRuntimePolicy = hardThrottle ||
+            effectiveScale < 0.999f ||
+            (applyTierCeiling && tierLimitLights < requestedTierLights) ||
+            glesLowerThanFilament
+        val isCapped = when {
+            clampedUser == RenderSettingBounds.MAX_LOCAL_LIGHTS_OFF -> false
+            clampedUser > 0 -> effectiveLights < clampedUser
+            else -> reducedByRuntimePolicy
+        }
+        val badgeKey = if (!isCapped) {
+            null
+        } else {
+            when {
+                batterySaverEnabled -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+                thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
+                governorBadgeKey != null && effectiveScale < 0.999f -> governorBadgeKey
+                applyTierCeiling -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+                glesLowerThanFilament -> GraphicsCapabilityBadgeKey.HARDWARE_LIMIT
+                else -> null
+            }
+        }
+        return LocalLightsControlState(
+            requestedMaxLocalLights = clampedUser,
+            hardwareLocalLightsCeiling = hardwareCeiling,
+            effectiveMaxLocalLights = effectiveLights,
+            isCapped = isCapped,
+            badgeKey = badgeKey,
+        )
+    }
+
+    /**
+     * Resolves the effective [EffectsBudgetTier], active local-light ceiling, badge, and summary
+     * key for [requestedTier] without mutating saved user preferences.
+     */
+    fun resolveEffectsBudgetControlState(
+        requestedTier: EffectsBudgetTier,
+        localLightScale: Float = defaultLocalLightScale(),
+    ): EffectsBudgetControlState {
+        val maxTier = maxAllowedEffectsBudgetTier
+        val effectiveTier = effectiveEffectsBudgetTier(requestedTier)
+        val lightsState = resolveLocalLightsControlState(
+            effectsBudgetTier = requestedTier,
+            userMaxLocalLights = RenderSettingBounds.MAX_LOCAL_LIGHTS_AUTO,
+            localLightScale = localLightScale,
+        )
+        val glesLightCapActive = backend.isGlesActive &&
+            requestedTier.maxGlesLocalLights < requestedTier.maxFilamentLocalLights
+        val summaryKey = when {
+            batterySaverEnabled -> EffectsBudgetSummaryKey.BATTERY_SAVER
+            thermalProtectionActive -> EffectsBudgetSummaryKey.THERMAL_THROTTLING
+            tierPolicy.tier == DeviceTier.CONSTRAINED -> EffectsBudgetSummaryKey.CONSTRAINED_TIER
+            governorBudgetTier == BudgetTier.CONSERVE -> EffectsBudgetSummaryKey.GOVERNOR_CONSERVE
+            governorBudgetTier == BudgetTier.BALANCED -> EffectsBudgetSummaryKey.GOVERNOR_BALANCED
+            glesLightCapActive -> EffectsBudgetSummaryKey.GLES_LIGHT_CAP
+            else -> EffectsBudgetSummaryKey.UNRESTRICTED
+        }
+        return EffectsBudgetControlState(
+            requestedTier = requestedTier,
+            maxAllowedTier = maxTier,
+            effectiveTier = effectiveTier,
+            effectiveMaxLocalLights = lightsState.effectiveMaxLocalLights,
+            isTierCapped = effectiveTier != requestedTier,
+            badgeKey = effectsBudgetBadgeKey,
+            summaryKey = summaryKey,
+        )
+    }
+
     fun effectiveBatterySaverChecked(rawEnabled: Boolean): Boolean = batterySaverEnabled || rawEnabled
 
     val isBatterySaverControlEnabled: Boolean
@@ -278,6 +498,65 @@ data class GraphicsControlCapabilities(
         gameModeBattery -> BatterySaverSummaryKey.GAME_MODE_BATTERY
         batterySaverEnabled || rawEnabled -> BatterySaverSummaryKey.APP_ENABLED
         else -> BatterySaverSummaryKey.OFF
+    }
+
+    fun effectiveDrawDistanceMeters(
+        rawDrawDistanceMeters: Float,
+        drawDistanceScale: Float = 1f,
+    ): Float {
+        val clampedUser = RenderSettingBounds.clampDrawDistance(rawDrawDistanceMeters)
+        val tierCapped = if (tierPolicy.tier == DeviceTier.CONSTRAINED) {
+            minOf(clampedUser, DeviceTierDefaults.CONSTRAINED.drawDistanceMeters)
+        } else {
+            clampedUser
+        }
+        val safeScale = if (drawDistanceScale.isNaN()) {
+            1.0f
+        } else {
+            drawDistanceScale.coerceIn(0.1f, 1.0f)
+        }
+        if (safeScale >= 0.999f) return tierCapped
+        val floor = minOf(tierCapped, RenderSettingBounds.MIN_EFFECTIVE_DRAW_DISTANCE_FLOOR_METERS)
+        return (tierCapped * safeScale).coerceAtLeast(floor)
+    }
+
+    fun effectiveMaxDrawnObjects(
+        rawMaxDrawnObjects: Int,
+        drawnObjectsScale: Float = 1f,
+    ): Int {
+        val clampedUser = RenderSettingBounds.clampMaxObjects(rawMaxDrawnObjects)
+        val tierCapped = if (tierPolicy.tier == DeviceTier.CONSTRAINED) {
+            minOf(clampedUser, DeviceTierDefaults.CONSTRAINED.maxDrawnObjects)
+        } else {
+            clampedUser
+        }
+        val safeScale = if (drawnObjectsScale.isNaN()) {
+            1.0f
+        } else {
+            drawnObjectsScale.coerceIn(0.1f, 1.0f)
+        }
+        if (safeScale >= 0.999f) return tierCapped
+        val floor = minOf(tierCapped, RenderSettingBounds.MIN_EFFECTIVE_DRAWN_OBJECTS_FLOOR)
+        return (tierCapped * safeScale).roundToInt().coerceAtLeast(floor)
+    }
+
+    fun effectiveLodFactor(
+        rawLodFactor: Float,
+        lodScaleMultiplier: Float = 1f,
+    ): Float {
+        val clampedUser = RenderSettingBounds.clampLodFactor(rawLodFactor)
+        val tierCapped = if (tierPolicy.tier == DeviceTier.CONSTRAINED) {
+            minOf(clampedUser, DeviceTierDefaults.CONSTRAINED.lodFactor)
+        } else {
+            clampedUser
+        }
+        val safeScale = if (lodScaleMultiplier.isNaN()) {
+            1.0f
+        } else {
+            lodScaleMultiplier.coerceIn(0.1f, 1.0f)
+        }
+        if (safeScale >= 0.999f) return tierCapped
+        return (tierCapped * safeScale).coerceAtLeast(RenderSettingBounds.MIN_EFFECTIVE_LOD_FACTOR_FLOOR)
     }
 
     fun effectiveMaxAvatarComplexity(
@@ -377,6 +656,69 @@ data class GraphicsControlCapabilities(
         else -> rawDetail.coerceIn(0, 2)
     }
 
+    /**
+     * Resolves the runtime shadow-map ceiling and effective pixel size for [shadowDetail] and
+     * [shadowScale] on a viewport of [viewportWidth] × [viewportHeight] pixels, matching
+     * [FilamentRenderPolicy.resolveShadowMapMaxSize], `WorldRendererEnvironmentDelegate`
+     * (Filament), and `resolveGlesSunShadowMapSize` (OpenGL ES).
+     */
+    fun resolveShadowResolution(
+        shadowDetail: Int,
+        shadowScale: Float,
+        viewportWidth: Int,
+        viewportHeight: Int,
+        gpuOverloaded: Boolean = false,
+    ): ShadowResolutionState {
+        val effectiveGpuOverloaded = gpuOverloaded || thermalProtectionActive
+        val rawMaxSize = FilamentRenderPolicy.resolveShadowMapMaxSize(
+            shadowDetail = shadowDetail,
+            gpuOverloaded = effectiveGpuOverloaded,
+            batterySaver = batterySaverEnabled,
+            deviceTier = tierPolicy.tier,
+        )
+        val maxShadowMapSize = if (backend.isGlesActive) {
+            rawMaxSize.coerceAtLeast(256)
+        } else {
+            rawMaxSize.coerceAtLeast(512)
+        }
+        val capReason = when {
+            batterySaverEnabled -> ShadowResolutionCapReason.BATTERY_SAVER
+            effectiveGpuOverloaded -> ShadowResolutionCapReason.THERMAL_OR_GPU_LIMIT
+            tierPolicy.tier == DeviceTier.CONSTRAINED -> ShadowResolutionCapReason.CONSTRAINED_TIER
+            else -> ShadowResolutionCapReason.DETAIL_LEVEL_CAP
+        }
+        val safeScale = if (shadowScale.isFinite()) {
+            shadowScale.coerceIn(0.5f, 1.5f)
+        } else {
+            1.0f
+        }
+        val longestEdge = maxOf(viewportWidth, viewportHeight)
+        if (longestEdge <= 0) {
+            return ShadowResolutionState(
+                requestedScale = safeScale,
+                maxShadowMapSize = maxShadowMapSize,
+                effectiveShadowMapSize = null,
+                isCapped = false,
+                capReason = capReason,
+            )
+        }
+        val (scaledSize, effectiveSize) = if (backend.isGlesActive) {
+            val baseDim = longestEdge.coerceIn(minOf(512, maxShadowMapSize), maxShadowMapSize)
+            val scaled = blurHappySize(baseDim, safeScale)
+            scaled to scaled.coerceIn(256, maxShadowMapSize)
+        } else {
+            val scaled = blurHappySize(longestEdge, safeScale)
+            scaled to scaled.coerceIn(minOf(512, maxShadowMapSize), maxShadowMapSize)
+        }
+        return ShadowResolutionState(
+            requestedScale = safeScale,
+            maxShadowMapSize = maxShadowMapSize,
+            effectiveShadowMapSize = effectiveSize,
+            isCapped = scaledSize > maxShadowMapSize,
+            capReason = capReason,
+        )
+    }
+
     fun effectiveGlowBloomChecked(rawGlowOn: Boolean): Boolean = glowBloomEnabled && rawGlowOn
 
     fun glowBloomSummaryKey(rawGlowOn: Boolean): GlowBloomSummaryKey = when {
@@ -416,9 +758,8 @@ data class GraphicsControlCapabilities(
 
     fun effectiveSkyAuroraChecked(rawEnabled: Boolean): Boolean = skyAuroraEnabled && rawEnabled
 
-    fun isAntiAliasingModeEnabled(mode: AntiAliasingMode): Boolean {
-        if (!filamentQualityEnabled) return false
-        return when (mode) {
+    fun isAntiAliasingModeEnabled(mode: AntiAliasingMode): Boolean = when {
+        filamentQualityEnabled -> when (mode) {
             AntiAliasingMode.TAA,
             AntiAliasingMode.MSAA_4X,
             -> heavyPostAndAaEnabled
@@ -427,11 +768,38 @@ data class GraphicsControlCapabilities(
             AntiAliasingMode.FXAA,
             -> true
         }
+
+        backend.isGles2Only -> when (mode) {
+            AntiAliasingMode.NONE -> true
+
+            AntiAliasingMode.MSAA_4X ->
+                !batterySaverEnabled &&
+                    !thermalProtectionActive &&
+                    tierPolicy.tier != DeviceTier.CONSTRAINED
+
+            AntiAliasingMode.FXAA,
+            AntiAliasingMode.TAA,
+            -> false
+        }
+
+        else -> when (mode) {
+            AntiAliasingMode.NONE -> true
+            AntiAliasingMode.FXAA -> optionalPostFxEnabled
+            AntiAliasingMode.MSAA_4X -> heavyPostAndAaEnabled
+            AntiAliasingMode.TAA -> false
+        }
     }
 
     fun effectiveAntiAliasingMode(rawMode: AntiAliasingMode): AntiAliasingMode = when {
-        !filamentQualityEnabled -> AntiAliasingMode.NONE
+        !filamentQualityEnabled && !backend.isGles2Only && rawMode == AntiAliasingMode.TAA ->
+            if (isAntiAliasingModeEnabled(AntiAliasingMode.FXAA)) {
+                AntiAliasingMode.FXAA
+            } else {
+                AntiAliasingMode.NONE
+            }
+
         !isAntiAliasingModeEnabled(rawMode) -> AntiAliasingMode.NONE
+
         else -> rawMode
     }
 
@@ -496,6 +864,15 @@ fun resolveGraphicsControlCapabilities(
     osPowerSaveMode: Boolean = false,
     gameModeBattery: Boolean = false,
     maxAllowedTextureDimension: Int = TextureMemoryTier.fromDeviceTier(deviceTier).maxAllowedDimension,
+    maxAllowedVramBudgetMb: Int = RenderMemoryBudget.effectiveVramBudgetMb(
+        requestedMb = RenderMemoryBudget.MAX_VRAM_BUDGET_MB,
+        memoryProfile = DeviceMemoryProfile(
+            totalPhysicalRamBytes = (RenderMemoryBudget.RAM_CLASS_6GB_MAX_MB + 1L) * RenderMemoryBudget.BYTES_PER_MIB,
+            isLowRamDevice = false,
+            maxJavaHeapBytes = MemoryBudgetProfile.HIGH_END_HEAP_THRESHOLD_BYTES,
+        ),
+        deviceTier = deviceTier,
+    ),
 ): GraphicsControlCapabilities {
     val backend = resolveRenderBackendCapabilities(status, labels)
     val tierPolicy = RenderTierPolicy.forTier(deviceTier)
@@ -518,6 +895,24 @@ fun resolveGraphicsControlCapabilities(
         textureCappedByConstrainedTier -> TextureResolutionSummaryKey.CONSTRAINED_TIER
         textureCappedByHardware -> TextureResolutionSummaryKey.HARDWARE_LIMIT
         else -> TextureResolutionSummaryKey.UNRESTRICTED
+    }
+    val resolvedMaxVramMb = maxAllowedVramBudgetMb.coerceIn(
+        RenderMemoryBudget.MIN_VRAM_BUDGET_MB,
+        RenderMemoryBudget.MAX_VRAM_BUDGET_MB,
+    )
+    val vramCappedByConstrainedTier = isConstrainedTier &&
+        resolvedMaxVramMb < RenderMemoryBudget.MAX_VRAM_BUDGET_MB
+    val vramCappedByHardware = !vramCappedByConstrainedTier &&
+        resolvedMaxVramMb < RenderMemoryBudget.MAX_VRAM_BUDGET_MB
+    val vramBudgetBadgeKey = when {
+        vramCappedByConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        vramCappedByHardware -> GraphicsCapabilityBadgeKey.HARDWARE_LIMIT
+        else -> null
+    }
+    val vramBudgetSummaryKey = when {
+        vramCappedByConstrainedTier -> VramBudgetSummaryKey.CONSTRAINED_TIER
+        vramCappedByHardware -> VramBudgetSummaryKey.HARDWARE_LIMIT
+        else -> VramBudgetSummaryKey.UNRESTRICTED
     }
     val batterySaverEnforcedBySystem = osPowerSaveMode || gameModeBattery
     val batterySaverBadgeKey = when {
@@ -611,6 +1006,25 @@ fun resolveGraphicsControlCapabilities(
         else -> null
     }
 
+    val auroraWeatherEnabled = !effectiveBatterySaver && !thermalProtectionActive
+    val auroraWeatherBadgeKey = when {
+        osPowerSaveMode -> GraphicsCapabilityBadgeKey.OS_POWER_SAVER
+        gameModeBattery -> GraphicsCapabilityBadgeKey.GAME_MODE_BATTERY
+        effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
+        isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        else -> null
+    }
+    val auroraWeatherSummaryKey = when {
+        osPowerSaveMode -> AuroraWeatherSummaryKey.OS_POWER_SAVER
+        gameModeBattery -> AuroraWeatherSummaryKey.GAME_MODE_BATTERY
+        effectiveBatterySaver -> AuroraWeatherSummaryKey.BATTERY_SAVER
+        thermalProtectionActive -> AuroraWeatherSummaryKey.THERMAL_THROTTLING
+        isConstrainedTier -> AuroraWeatherSummaryKey.CONSTRAINED_TIER
+        else -> AuroraWeatherSummaryKey.AVAILABLE
+    }
+    val auroraWeatherMaxDrops = DeviceTierDefaults.forTier(deviceTier).maxWeatherDrops
+
     val filamentQualityEnabled = !backend.isGlesActive
     val postProcessingQualityEnabled = !backend.isGles2Only
     val filamentBloomOptionsBadgeKey = when {
@@ -625,7 +1039,6 @@ fun resolveGraphicsControlCapabilities(
         !thermalProtectionActive &&
         tierPolicy.allowHeavyPostAndAa
     val antiAliasingBadgeKey = when {
-        !filamentQualityEnabled -> GraphicsCapabilityBadgeKey.FILAMENT_ONLY
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
@@ -639,10 +1052,10 @@ fun resolveGraphicsControlCapabilities(
         else -> null
     }
     val antiAliasingSummaryKey = when {
-        !filamentQualityEnabled -> AntiAliasingSummaryKey.GLES
         effectiveBatterySaver -> AntiAliasingSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> AntiAliasingSummaryKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> AntiAliasingSummaryKey.CONSTRAINED_TIER
+        !filamentQualityEnabled -> AntiAliasingSummaryKey.GLES
         else -> AntiAliasingSummaryKey.AVAILABLE
     }
     val ssaoSummaryKey = when {
@@ -684,7 +1097,13 @@ fun resolveGraphicsControlCapabilities(
         !thermalProtectionActive &&
         tierPolicy.allowHeavyPostAndAa
     val volumetricCloudsEnabled = filamentHeavyFeatureEnabled
-    val volumetricCloudsBadgeKey = antiAliasingBadgeKey
+    val volumetricCloudsBadgeKey = when {
+        !filamentQualityEnabled -> GraphicsCapabilityBadgeKey.FILAMENT_ONLY
+        effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
+        !tierPolicy.allowHeavyPostAndAa -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        else -> null
+    }
     val softShadowPcssEnabled = filamentHeavyFeatureEnabled &&
         tierPolicy.maxShadowType == app.linkpoint.core.scene.FilamentShadowType.PCSS
     val softShadowPcssBadgeKey = when {
@@ -701,10 +1120,16 @@ fun resolveGraphicsControlCapabilities(
 
         else -> null
     }
+    val effectiveGovernorTier = when {
+        effectiveBatterySaver || thermalProtectionActive -> BudgetTier.CONSERVE
+        else -> governorBudgetTier
+    }
     val effectsBudgetBadgeKey = when {
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         isConstrainedTier -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        effectiveGovernorTier == BudgetTier.CONSERVE -> GraphicsCapabilityBadgeKey.GOVERNOR_CONSERVE
+        effectiveGovernorTier == BudgetTier.BALANCED -> GraphicsCapabilityBadgeKey.GOVERNOR_BALANCED
         else -> null
     }
 
@@ -722,10 +1147,6 @@ fun resolveGraphicsControlCapabilities(
         optionalPostFxBadgeKey
     }
 
-    val effectiveGovernorTier = when {
-        effectiveBatterySaver || thermalProtectionActive -> BudgetTier.CONSERVE
-        else -> governorBudgetTier
-    }
     val governorBadgeKey = when {
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
@@ -764,6 +1185,10 @@ fun resolveGraphicsControlCapabilities(
         skyAuroraEnabled = optionalPostFxEnabled,
         skyAuroraBadgeKey = optionalPostFxBadgeKey,
         skyAuroraSummaryKey = optionalPostFxSummaryKey,
+        auroraWeatherEnabled = auroraWeatherEnabled,
+        auroraWeatherBadgeKey = auroraWeatherBadgeKey,
+        auroraWeatherSummaryKey = auroraWeatherSummaryKey,
+        auroraWeatherMaxDrops = auroraWeatherMaxDrops,
         filamentQualityEnabled = filamentQualityEnabled,
         postProcessingQualityEnabled = postProcessingQualityEnabled,
         heavyPostAndAaEnabled = heavyPostAndAaEnabled,
@@ -794,6 +1219,9 @@ fun resolveGraphicsControlCapabilities(
         maxAllowedTextureDimension = resolvedMaxTextureDim,
         textureResolutionBadgeKey = textureResolutionBadgeKey,
         textureResolutionSummaryKey = textureResolutionSummaryKey,
+        maxAllowedVramBudgetMb = resolvedMaxVramMb,
+        vramBudgetBadgeKey = vramBudgetBadgeKey,
+        vramBudgetSummaryKey = vramBudgetSummaryKey,
         osPowerSaveMode = osPowerSaveMode,
         gameModeBattery = gameModeBattery,
         batterySaverEnforcedBySystem = batterySaverEnforcedBySystem,

@@ -1,16 +1,16 @@
 package app.linkpoint.viewer.ui
 
 import androidx.annotation.StringRes
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -35,10 +36,14 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionStrategy
 import app.linkpoint.viewer.ui.components.AdaptiveCardButtonAction
+import app.linkpoint.viewer.ui.components.LinkpointHorizontalScrollStrip
+import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -47,6 +52,7 @@ import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSlider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
+import app.linkpoint.viewer.ui.components.isCompactActionBarSpace
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
 import kotlin.math.roundToInt
@@ -82,9 +88,9 @@ fun BodyShapeHeightCalibrationCard(
     )
     val calibrationStateDesc = "$metricText, $imperialText, $headsText"
 
-    ThemedSurface(
-        role = ThemedSurfaceRole.CARD,
-        contentPadding = PaddingValues(
+    ThemedAccordionBodyContainer(
+        containerColor = look.cardSurface,
+        boxedContentPadding = PaddingValues(
             horizontal = density.menuItemHorizontalPadding,
             vertical = density.listSpacing,
         ),
@@ -92,9 +98,11 @@ fun BodyShapeHeightCalibrationCard(
             .fillMaxWidth()
             .semantics(mergeDescendants = true) { stateDescription = calibrationStateDesc }
             .testTag("shape_height_calibration_card"),
-    ) {
+    ) { contentPadding ->
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(contentPadding),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -171,10 +179,9 @@ fun BodyShapePresetChipsRow(
     modifier: Modifier = Modifier,
 ) {
     val look = LocalLinkpointLook.current
-    Row(
+    LinkpointHorizontalScrollStrip(
         modifier = modifier
             .fillMaxWidth()
-            .horizontalScroll(rememberScrollState())
             .testTag("shape_preset_row"),
         horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
@@ -413,46 +420,64 @@ fun BodyShapeMorphBlenderCard(
             }
 
             // 0-100% Morph Blend slider
+            val morphBlendLabel = stringResource(UiComponentsR.string.settings_outfits_appearance_morph_blend_label)
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = stringResource(UiComponentsR.string.settings_outfits_appearance_morph_blend_label),
-                        style = MaterialTheme.typography.labelMedium,
-                        color = cs.onSurface,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
+                BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+                    val useRow = !isCompactActionBarSpace(
+                        maxWidth = maxWidth,
+                        fontScale = currentEffectiveFontScale(),
                     )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        if (morph.isReady) {
+                    MovableReflowRowOrColumn(
+                        useRow = useRow,
+                        horizontalSpacing = look.densityTokens.compactSpacing,
+                        verticalSpacing = look.densityTokens.microSpacing,
+                        primaryRowModifier = { Modifier.weight(1f) },
+                        secondaryRowModifier = { Modifier },
+                        primaryColumnModifier = { Modifier.fillMaxWidth() },
+                        secondaryColumnModifier = { Modifier.fillMaxWidth() },
+                        primaryContent = { slotModifier ->
                             Text(
-                                text = deltaText,
+                                text = morphBlendLabel,
                                 style = MaterialTheme.typography.labelMedium,
-                                color = cs.primary,
-                                maxLines = 1,
+                                color = cs.onSurface,
+                                maxLines = if (useRow) 1 else 2,
                                 overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.testTag("shape_morph_delta"),
+                                modifier = slotModifier,
                             )
-                        }
-                        Text(
-                            text = "$percentInt%",
-                            style = MaterialTheme.typography.titleSmall,
-                            fontWeight = FontWeight.SemiBold,
-                            color = cs.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.testTag("shape_morph_percent"),
-                        )
-                    }
+                        },
+                        secondaryContent = { slotModifier ->
+                            ThemedFlowActionRow(
+                                modifier = slotModifier,
+                                fillMaxWidth = !useRow,
+                                horizontalSpacing = look.densityTokens.compactSpacing,
+                                verticalSpacing = look.densityTokens.microSpacing,
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                if (morph.isReady) {
+                                    Text(
+                                        text = deltaText,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = cs.primary,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.testTag("shape_morph_delta"),
+                                    )
+                                }
+                                Text(
+                                    text = "$percentInt%",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = cs.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.testTag("shape_morph_percent"),
+                                )
+                            }
+                        },
+                    )
                 }
                 ThemedSlider(
                     value = morph.blendFactor,
@@ -462,7 +487,10 @@ fun BodyShapeMorphBlenderCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .semantics { stateDescription = "$percentInt%" }
+                        .semantics {
+                            contentDescription = morphBlendLabel
+                            stateDescription = "$percentInt%"
+                        }
                         .testTag("shape_morph_slider"),
                 )
             }

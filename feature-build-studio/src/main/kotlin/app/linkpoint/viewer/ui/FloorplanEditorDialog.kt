@@ -1,7 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -44,6 +42,8 @@ import app.linkpoint.core.scene.StudioPlanPreflightBlocker
 import app.linkpoint.core.scene.StudioPlanPreflightResult
 import app.linkpoint.core.sim.PrimforgeProject
 import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.viewer.data.SafPendingActionStore
+import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
@@ -55,9 +55,11 @@ import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDialog
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
+import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.UUID
@@ -140,31 +142,56 @@ fun FloorplanEditorDialog(
         )
     }
 
-    val savePfsLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
-    ) { uri ->
-        if (uri == null) return@rememberLauncherForActivityResult
-        val projectToWrite = compilation.project
+    val savePfsLauncher = rememberSafPendingCreateDocumentLauncher(
+        mimeType = "application/octet-stream",
+    ) { uri, token, metadata ->
+        val exportedPrimCount = metadata?.toIntOrNull() ?: compilation.project.prims.size
         val _ = scope.launch {
+            var completed = false
             try {
-                val summary = withContext(Dispatchers.IO) {
-                    context.contentResolver.openOutputStream(uri)?.use { out ->
-                        PrimforgeProjectCodec.write(projectToWrite, out)
-                    } ?: error("Unable to open output stream")
+                val writeResult = withContext(Dispatchers.IO) {
+                    SafPendingActionStore.writeStagedPayloadToUri(
+                        context = context,
+                        uri = uri,
+                        token = token,
+                    )
                 }
-                val msg = "Exported ${summary.primCount} prims to .pfs"
-                exportStatus = msg to false
-                onStatus(msg, false)
-            } catch (ce: CancellationException) {
-                throw ce
-            } catch (e: Exception) {
-                val msg = e.toUserFacingError(
-                    context = context,
-                    fallbackMessage = "Failed to export .pfs",
-                    logTag = "FloorplanEditorDialog",
+                writeResult.fold(
+                    onSuccess = {
+                        completed = true
+                        val msg = ViewerResourceBridge.getQuantityStringByName(
+                            context = context,
+                            name = "world_build_floorplan_export_success",
+                            fallbackOne = "Exported %1\$d prim to .pfs",
+                            fallbackOther = "Exported %1\$d prims to .pfs",
+                            quantity = exportedPrimCount,
+                            exportedPrimCount,
+                        )
+                        exportStatus = msg to false
+                        onStatus(msg, false)
+                    },
+                    onFailure = { err ->
+                        val fallbackMessage = ViewerResourceBridge.getStringByName(
+                            context = context,
+                            name = "world_build_floorplan_export_failed",
+                            fallbackText = "Failed to export .pfs",
+                        )
+                        val msg = err.toUserFacingError(
+                            context = context,
+                            fallbackMessage = fallbackMessage,
+                            logTag = "FloorplanEditorDialog",
+                        )
+                        exportStatus = msg to true
+                        onStatus(msg, true)
+                    },
                 )
-                exportStatus = msg to true
-                onStatus(msg, true)
+            } catch (ce: CancellationException) {
+                if (!completed) {
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        val _ = SafPendingActionStore.deleteOrphanDocument(context, uri)
+                    }
+                }
+                throw ce
             }
         }
     }
@@ -286,47 +313,10 @@ fun FloorplanEditorDialog(
                 )
             }
 
-            // Tool selector chips (48dp minimum touch targets).
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                verticalArrangement = Arrangement.spacedBy(density.listSpacing),
-            ) {
-                FloorplanToolChip(
-                    label = viewerStringResource("world_build_floorplan_tool_wall", "Wall"),
-                    icon = LinkpointIcons.Action.Edit,
-                    selected = activeTool == FloorplanEditorTool.DRAW_WALL,
-                    tag = "floorplan_tool_draw_wall",
-                    onClick = { activeTool = FloorplanEditorTool.DRAW_WALL },
-                )
-                FloorplanToolChip(
-                    label = viewerStringResource("world_build_floorplan_tool_door", "Doorway"),
-                    icon = LinkpointIcons.Action.AddBox,
-                    selected = activeTool == FloorplanEditorTool.ADD_DOORWAY,
-                    tag = "floorplan_tool_add_doorway",
-                    onClick = { activeTool = FloorplanEditorTool.ADD_DOORWAY },
-                )
-                FloorplanToolChip(
-                    label = viewerStringResource("world_build_floorplan_tool_window", "Window"),
-                    icon = LinkpointIcons.Layout.Layers,
-                    selected = activeTool == FloorplanEditorTool.ADD_WINDOW,
-                    tag = "floorplan_tool_add_window",
-                    onClick = { activeTool = FloorplanEditorTool.ADD_WINDOW },
-                )
-                FloorplanToolChip(
-                    label = viewerStringResource("world_build_floorplan_tool_erase", "Erase"),
-                    icon = LinkpointIcons.Action.DeleteOutline,
-                    selected = activeTool == FloorplanEditorTool.ERASE,
-                    tag = "floorplan_tool_erase",
-                    onClick = { activeTool = FloorplanEditorTool.ERASE },
-                )
-                FloorplanToolChip(
-                    label = viewerStringResource("world_build_floorplan_tool_pan", "Pan"),
-                    icon = LinkpointIcons.Action.MoveObject,
-                    selected = activeTool == FloorplanEditorTool.PAN,
-                    tag = "floorplan_tool_pan",
-                    onClick = { activeTool = FloorplanEditorTool.PAN },
-                )
-            }
+            FloorplanToolSelector(
+                activeTool = activeTool,
+                onToolSelected = { activeTool = it },
+            )
 
             // Undo, Redo, New Chain, Room Preset, Clear.
             FlowRow(
@@ -512,7 +502,41 @@ fun FloorplanEditorDialog(
                     label = viewerStringResource("world_build_floorplan_export_pfs", "Export .pfs"),
                     icon = LinkpointIcons.Action.UploadFile,
                     enabled = compilation.totalPrimCount > 0,
-                    onClick = { savePfsLauncher.launch("${document.name.ifBlank { "floorplan" }}.pfs") },
+                    onClick = {
+                        val projectToWrite = compilation.project
+                        val suggestedFileName = "${document.name.ifBlank { "floorplan" }}.pfs"
+                        savePfsLauncher.launchWithStagedStream(
+                            suggestedFileName = suggestedFileName,
+                            metadata = projectToWrite.prims.size.toString(),
+                            requireIdle = true,
+                            writer = { out ->
+                                val _ = PrimforgeProjectCodec.write(projectToWrite, out)
+                            },
+                            onStageFailed = { err ->
+                                val fallbackMessage = ViewerResourceBridge.getStringByName(
+                                    context = context,
+                                    name = "world_build_floorplan_export_failed",
+                                    fallbackText = "Failed to export .pfs",
+                                )
+                                val msg = err.toUserFacingError(
+                                    context = context,
+                                    fallbackMessage = fallbackMessage,
+                                    logTag = "FloorplanEditorDialog",
+                                )
+                                exportStatus = msg to true
+                                onStatus(msg, true)
+                            },
+                            onUnavailable = {
+                                val msg = ViewerResourceBridge.getStringByName(
+                                    context = context,
+                                    name = "picker_file_unavailable",
+                                    fallbackText = "No file picker app is available on this device.",
+                                )
+                                exportStatus = msg to true
+                                onStatus(msg, true)
+                            },
+                        )
+                    },
                     modifier = Modifier
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("floorplan_export_pfs"),
@@ -539,6 +563,56 @@ fun FloorplanEditorDialog(
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun FloorplanToolSelector(
+    activeTool: FloorplanEditorTool,
+    onToolSelected: (FloorplanEditorTool) -> Unit,
+) {
+    val density = LocalLinkpointLook.current.densityTokens
+
+    // Tool selector chips (48dp minimum touch targets).
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+        verticalArrangement = Arrangement.spacedBy(density.listSpacing),
+    ) {
+        FloorplanToolChip(
+            label = viewerStringResource("world_build_floorplan_tool_wall", "Wall"),
+            icon = LinkpointIcons.Action.Edit,
+            selected = activeTool == FloorplanEditorTool.DRAW_WALL,
+            tag = "floorplan_tool_draw_wall",
+            onClick = { onToolSelected(FloorplanEditorTool.DRAW_WALL) },
+        )
+        FloorplanToolChip(
+            label = viewerStringResource("world_build_floorplan_tool_door", "Doorway"),
+            icon = LinkpointIcons.Action.AddBox,
+            selected = activeTool == FloorplanEditorTool.ADD_DOORWAY,
+            tag = "floorplan_tool_add_doorway",
+            onClick = { onToolSelected(FloorplanEditorTool.ADD_DOORWAY) },
+        )
+        FloorplanToolChip(
+            label = viewerStringResource("world_build_floorplan_tool_window", "Window"),
+            icon = LinkpointIcons.Layout.Layers,
+            selected = activeTool == FloorplanEditorTool.ADD_WINDOW,
+            tag = "floorplan_tool_add_window",
+            onClick = { onToolSelected(FloorplanEditorTool.ADD_WINDOW) },
+        )
+        FloorplanToolChip(
+            label = viewerStringResource("world_build_floorplan_tool_erase", "Erase"),
+            icon = LinkpointIcons.Action.DeleteOutline,
+            selected = activeTool == FloorplanEditorTool.ERASE,
+            tag = "floorplan_tool_erase",
+            onClick = { onToolSelected(FloorplanEditorTool.ERASE) },
+        )
+        FloorplanToolChip(
+            label = viewerStringResource("world_build_floorplan_tool_pan", "Pan"),
+            icon = LinkpointIcons.Action.MoveObject,
+            selected = activeTool == FloorplanEditorTool.PAN,
+            tag = "floorplan_tool_pan",
+            onClick = { onToolSelected(FloorplanEditorTool.PAN) },
+        )
     }
 }
 
@@ -676,6 +750,7 @@ internal fun StudioPlanPreflightResult.hasStructuralBlockers(): Boolean = blocke
         it is StudioPlanPreflightBlocker.LinksetDistanceExceeded
 }
 
+@Composable
 private fun buildPreflightMessages(
     mode: FloorplanEditorMode,
     compilation: FloorplanCompilationResult,
@@ -684,7 +759,10 @@ private fun buildPreflightMessages(
     val messages = ArrayList<Pair<String, StatusBadgeTone>>()
     if (compilation.totalPrimCount == 0) {
         val _ = messages.add(
-            "Tap the grid to draw walls or choose Room 8×6m to begin." to StatusBadgeTone.NEUTRAL,
+            viewerStringResource(
+                "world_build_floorplan_preflight_empty",
+                "Tap the grid to draw walls or choose Room 8×6m to begin.",
+            ) to StatusBadgeTone.NEUTRAL,
         )
         return messages
     }
@@ -692,20 +770,39 @@ private fun buildPreflightMessages(
         when (blocker) {
             is StudioPlanPreflightBlocker.LinksetLimitExceeded -> {
                 val _ = messages.add(
-                    "Exceeds ${blocker.maxPrims}-prim single linkset limit (${blocker.primCount} prims). Enable Auto-Split Linksets." to StatusBadgeTone.ERROR,
+                    viewerPluralStringResource(
+                        "world_build_floorplan_preflight_linkset_limit_exceeded",
+                        "Exceeds %1\$d-prim single linkset limit (%2\$d prim). Enable Auto-Split Linksets.",
+                        "Exceeds %1\$d-prim single linkset limit (%2\$d prims). Enable Auto-Split Linksets.",
+                        blocker.primCount,
+                        blocker.maxPrims,
+                        blocker.primCount,
+                    ) to StatusBadgeTone.ERROR,
                 )
             }
 
             is StudioPlanPreflightBlocker.LinksetDistanceExceeded -> {
                 val _ = messages.add(
-                    "Exceeds ${blocker.maxAllowedMeters.toInt()}m linkset span limit (${LocaleFormatters.formatTrimmedDecimal(blocker.maxDistanceMeters.toDouble(), 1)}m). Enable Auto-Split Linksets." to StatusBadgeTone.ERROR,
+                    viewerStringResource(
+                        "world_build_floorplan_preflight_linkset_span_exceeded",
+                        "Exceeds %1\$dm linkset span limit (%2\$sm). Enable Auto-Split Linksets.",
+                        blocker.maxAllowedMeters.toInt(),
+                        LocaleFormatters.formatTrimmedDecimal(blocker.maxDistanceMeters.toDouble(), 1),
+                    ) to StatusBadgeTone.ERROR,
                 )
             }
 
             is StudioPlanPreflightBlocker.InsufficientPrimCapacity -> {
                 if (mode == FloorplanEditorMode.LIVE) {
                     val _ = messages.add(
-                        "Parcel capacity exceeded: needs ${blocker.required} prims, only ${blocker.available} available." to StatusBadgeTone.ERROR,
+                        viewerPluralStringResource(
+                            "world_build_floorplan_preflight_parcel_capacity_exceeded",
+                            "Parcel capacity exceeded: needs %1\$d prim, only %2\$d available.",
+                            "Parcel capacity exceeded: needs %1\$d prims, only %2\$d available.",
+                            blocker.required,
+                            blocker.required,
+                            blocker.available,
+                        ) to StatusBadgeTone.ERROR,
                     )
                 }
             }
@@ -713,7 +810,10 @@ private fun buildPreflightMessages(
             StudioPlanPreflightBlocker.ParcelCreateDenied -> {
                 if (mode == FloorplanEditorMode.LIVE) {
                     val _ = messages.add(
-                        "Parcel permissions do not allow creating objects here." to StatusBadgeTone.ERROR,
+                        viewerStringResource(
+                            "world_build_floorplan_preflight_parcel_create_denied",
+                            "Parcel permissions do not allow creating objects here.",
+                        ) to StatusBadgeTone.ERROR,
                     )
                 }
             }
@@ -721,7 +821,10 @@ private fun buildPreflightMessages(
             StudioPlanPreflightBlocker.RlvaRezRestricted -> {
                 if (mode == FloorplanEditorMode.LIVE) {
                     val _ = messages.add(
-                        "RLVa restricts rezzing objects." to StatusBadgeTone.WARNING,
+                        viewerStringResource(
+                            "world_build_floorplan_preflight_rlva_rez_restricted",
+                            "RLVa restricts rezzing objects.",
+                        ) to StatusBadgeTone.WARNING,
                     )
                 }
             }
@@ -729,7 +832,10 @@ private fun buildPreflightMessages(
             StudioPlanPreflightBlocker.NotConnected -> {
                 if (mode == FloorplanEditorMode.LIVE) {
                     val _ = messages.add(
-                        "Not connected to a simulator. Export .pfs to rez later." to StatusBadgeTone.WARNING,
+                        viewerStringResource(
+                            "world_build_floorplan_preflight_not_connected",
+                            "Not connected to a simulator. Export .pfs to rez later.",
+                        ) to StatusBadgeTone.WARNING,
                     )
                 }
             }
@@ -737,7 +843,10 @@ private fun buildPreflightMessages(
             StudioPlanPreflightBlocker.ParcelUnavailable -> {
                 if (mode == FloorplanEditorMode.LIVE) {
                     val _ = messages.add(
-                        "Parcel information unavailable for preflight." to StatusBadgeTone.WARNING,
+                        viewerStringResource(
+                            "world_build_floorplan_preflight_parcel_unavailable",
+                            "Parcel information unavailable for preflight.",
+                        ) to StatusBadgeTone.WARNING,
                     )
                 }
             }
@@ -745,7 +854,10 @@ private fun buildPreflightMessages(
             StudioPlanPreflightBlocker.AnchorUnavailable -> {
                 if (mode == FloorplanEditorMode.LIVE) {
                     val _ = messages.add(
-                        "Rez anchor position unavailable." to StatusBadgeTone.WARNING,
+                        viewerStringResource(
+                            "world_build_floorplan_preflight_anchor_unavailable",
+                            "Rez anchor position unavailable.",
+                        ) to StatusBadgeTone.WARNING,
                     )
                 }
             }
@@ -760,9 +872,16 @@ private fun buildPreflightMessages(
     }
     if (preflight.offlineBudgetEvaluation?.isOverBudget == true) {
         val budget = preflight.offlineBudgetEvaluation?.targetBudget
-        val _ = messages.add(
-            "Advisory Land Impact (~${compilation.advisoryLandImpact.landImpact}) exceeds target parcel budget ($budget)." to StatusBadgeTone.WARNING,
-        )
+        if (budget != null) {
+            val _ = messages.add(
+                viewerStringResource(
+                    "world_build_floorplan_preflight_over_budget",
+                    "Advisory Land Impact (~%1\$d) exceeds target parcel budget (%2\$d).",
+                    compilation.advisoryLandImpact.landImpact,
+                    budget,
+                ) to StatusBadgeTone.WARNING,
+            )
+        }
     }
     return messages
 }

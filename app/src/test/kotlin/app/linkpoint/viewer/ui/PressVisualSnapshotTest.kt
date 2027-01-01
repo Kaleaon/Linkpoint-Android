@@ -1,17 +1,27 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
@@ -26,13 +36,34 @@ import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PaletteDef
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
+import app.linkpoint.viewer.ui.components.AdaptiveDialogSpec
+import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
+import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
+import app.linkpoint.viewer.ui.components.SkinSlider
+import app.linkpoint.viewer.ui.components.ThemedAccordionBodyContainer
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
+import app.linkpoint.viewer.ui.components.ThemedBottomSheet
+import app.linkpoint.viewer.ui.components.ThemedButton
+import app.linkpoint.viewer.ui.components.ThemedButtonVariant
+import app.linkpoint.viewer.ui.components.ThemedCheckbox
+import app.linkpoint.viewer.ui.components.ThemedCircularProgressIndicator
+import app.linkpoint.viewer.ui.components.ThemedDialog
+import app.linkpoint.viewer.ui.components.ThemedLinearProgressIndicator
+import app.linkpoint.viewer.ui.components.ThemedRadioRow
+import app.linkpoint.viewer.ui.components.ThemedSwitch
+import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -48,14 +79,31 @@ import java.util.UUID
 object PressVisualSnapshotSpec : DefaultRoborazziVisualSnapshotSpec(
     suiteClassName = "PressVisualSnapshotTest",
     testMethodNames = listOf(
+        "compactPhone360dpPressAccordionSections",
+        "compactPhone360dpPressAccordionSectionsHighContrast",
+        "compactPhone360dpPressAccordionSectionsLight",
         "compactPhone360dpPressEditorialShell",
+        "compactPhone360dpPressEditorialShellFontScale150",
+        "compactPhone360dpPressEditorialShellFontScale200",
         "compactPhone360dpPressEditorialShellHighContrast",
         "compactPhone360dpPressEditorialShellLight",
+        "compactPhone360dpPressNativeControls",
+        "compactPhone360dpPressNativeControlsHighContrast",
+        "compactPhone360dpPressNativeControlsLight",
+        "compactPhone360dpPressThemedBottomSheet",
+        "compactPhone360dpPressThemedBottomSheetHighContrast",
+        "compactPhone360dpPressThemedBottomSheetLight",
+        "compactPhone360dpPressThemedDialog",
+        "compactPhone360dpPressThemedDialogHighContrast",
+        "compactPhone360dpPressThemedDialogLight",
         "standardPhone412dpPressChatScreen",
         "standardPhone412dpPressChatScreenHighContrast",
         "standardPhone412dpPressChatScreenLight",
         "standardPhone412dpPressProfileScreen",
         "tablet1024dpPressChatScreen",
+        "tablet1024dpPressCreativeStudioDialog",
+        "tablet1024dpPressCreativeStudioDialogHighContrast",
+        "tablet1024dpPressCreativeStudioDialogLight",
         "tablet1024dpPressEditorialShell",
         "tablet1024dpPressEditorialShellHighContrast",
         "tablet1024dpPressEditorialShellLight",
@@ -123,6 +171,7 @@ class PressVisualSnapshotTest {
     private fun captureRootSnapshot(
         frameCount: Int = 4,
         settleTimeMs: Long = 0L,
+        fontScale: Float? = null,
     ) {
         advanceDeterministicFrames(frameCount = frameCount, settleTimeMs = settleTimeMs)
         val configName = PressVisualSnapshotSpec.invariantConfigNameForTest(testName.methodName)
@@ -131,6 +180,7 @@ class PressVisualSnapshotTest {
             surfaceId = configName,
             configName = configName,
             useDialogRootIfPresent = true,
+            fontScale = fontScale,
         )
     }
 
@@ -173,42 +223,449 @@ class PressVisualSnapshotTest {
     private fun renderCompactPressEditorialShell(
         palette: PaletteDef = Palettes.ALL.first(),
         highContrastOverride: Boolean? = null,
+        fontScale: Float? = null,
     ) {
         val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
         composeRule.mainClock.autoAdvance = false
         composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            val effectiveDensity = if (fontScale != null) {
+                Density(density = baseDensity.density, fontScale = fontScale)
+            } else {
+                baseDensity
+            }
+            CompositionLocalProvider(
+                LocalDensity provides effectiveDensity,
+                LocalReduceMotionPreference provides true,
+                LocalDecorativeMotionAllowed provides false,
+            ) {
+                LinkpointTheme(
+                    palette = palette,
+                    layout = pressPack,
+                    highContrastOverride = highContrastOverride,
+                ) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.BOTTOM_EDITORIAL,
+                        state = makePressShellState(
+                            host = app.host,
+                            isWide = false,
+                            selected = NavDestination.CHAT,
+                        ),
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "Morning Dispatch",
+                                style = MaterialTheme.typography.headlineSmall,
+                            )
+                            Text(
+                                text = "Press editorial shell chrome on compact phone width with serif masthead, double editorial rule, and bottom index strip.",
+                                style = MaterialTheme.typography.bodyMedium,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(fontScale = fontScale)
+    }
+
+    @Composable
+    private fun PressDeterministicOverlayFixture(
+        palette: PaletteDef = Palettes.ALL.first(),
+        highContrastOverride: Boolean? = null,
+        content: @Composable () -> Unit,
+    ) {
+        CompositionLocalProvider(
+            LocalReduceMotionPreference provides true,
+            LocalDecorativeMotionAllowed provides false,
+        ) {
             LinkpointTheme(
                 palette = palette,
                 layout = pressPack,
                 highContrastOverride = highContrastOverride,
             ) {
-                LinkpointNavChromeShell(
-                    navChrome = NavChrome.BOTTOM_EDITORIAL,
-                    state = makePressShellState(
-                        host = app.host,
-                        isWide = false,
-                        selected = NavDestination.CHAT,
-                    ),
+                content()
+            }
+        }
+    }
+
+    private fun renderPressThemedDialog(
+        palette: PaletteDef = Palettes.ALL.first(),
+        highContrastOverride: Boolean? = null,
+    ) {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PressDeterministicOverlayFixture(
+                palette = palette,
+                highContrastOverride = highContrastOverride,
+            ) {
+                ThemedDialog(
+                    title = "Edition Settings",
+                    subtitle = "Sandbox Cordova · Editorial Notice",
+                    onDismissRequest = {},
+                    playTransitionSound = false,
+                    dismissButton = {
+                        ThemedButton(
+                            onClick = {},
+                            variant = ThemedButtonVariant.OUTLINED,
+                            playInteractionSound = false,
+                        ) {
+                            Text("Cancel")
+                        }
+                    },
+                    confirmButton = {
+                        ThemedButton(
+                            onClick = {},
+                            variant = ThemedButtonVariant.PRIMARY,
+                            playInteractionSound = false,
+                        ) {
+                            Text("Publish")
+                        }
+                    },
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    Text(
+                        text = "Confirm serif masthead hierarchy and editorial footer rule dividers across Press dialogs.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6, settleTimeMs = 300L)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    private fun renderPressThemedBottomSheet(
+        palette: PaletteDef = Palettes.ALL.first(),
+        highContrastOverride: Boolean? = null,
+    ) {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PressDeterministicOverlayFixture(
+                palette = palette,
+                highContrastOverride = highContrastOverride,
+            ) {
+                val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.background,
+                ) {
+                    ThemedBottomSheet(
+                        onDismissRequest = {},
+                        title = "Region Dispatch",
+                        subtitle = "Sandbox Cordova · Editorial Sheet",
+                        sheetState = sheetState,
+                        playTransitionSound = false,
+                        archetype = AdaptiveSheetArchetype.WORLD_HUD_DRAWER,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            Text(
+                                text = "Parcel Bulletin · 128, 128",
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface,
+                            )
+                            Text(
+                                text = "Press compact bottom sheet frames reading notices with crisp hairline rules and serif headers.",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6, settleTimeMs = 1000L)
+    }
+
+    private fun renderPressNativeControls(
+        palette: PaletteDef = Palettes.ALL.first(),
+        highContrastOverride: Boolean? = null,
+    ) {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PressDeterministicOverlayFixture(
+                palette = palette,
+                highContrastOverride = highContrastOverride,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(16.dp),
+                ) {
+                    ThemedToolPanel(
+                        title = "Press Editorial Controls",
+                        subtitle = "EDITORIAL_RULE · SQUARE · MARKER · HAIRLINE",
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ThemedSwitch(checked = true, onCheckedChange = {})
+                                ThemedSwitch(checked = false, onCheckedChange = {})
+                                ThemedCheckbox(checked = true, onCheckedChange = {})
+                                ThemedCheckbox(checked = false, onCheckedChange = {})
+                            }
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .selectableGroup(),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                ThemedRadioRow(
+                                    title = "Editorial hairline rules",
+                                    selected = true,
+                                    onClick = {},
+                                )
+                                ThemedRadioRow(
+                                    title = "Quiet archival margins",
+                                    selected = false,
+                                    onClick = {},
+                                )
+                            }
+                            SkinSlider(
+                                value = 0.65f,
+                                onValueChange = {},
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(16.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ThemedLinearProgressIndicator(
+                                    progress = { 0.65f },
+                                    modifier = Modifier.weight(1f),
+                                )
+                                ThemedCircularProgressIndicator(
+                                    progress = { 0.65f },
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    private fun renderPressAccordionSections(
+        palette: PaletteDef = Palettes.ALL.first(),
+        highContrastOverride: Boolean? = null,
+    ) {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PressDeterministicOverlayFixture(
+                palette = palette,
+                highContrastOverride = highContrastOverride,
+            ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .background(MaterialTheme.colorScheme.background)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    ThemedAccordionSection(
+                        title = "Region Visibility",
+                        summary = "Draw distance and avatar impostor budget",
+                        count = 4,
+                        expanded = false,
+                        onToggle = {},
                     ) {
                         Text(
-                            text = "Morning Dispatch",
-                            style = MaterialTheme.typography.headlineSmall,
-                        )
-                        Text(
-                            text = "Press editorial shell chrome on compact phone width with serif masthead, double editorial rule, and bottom index strip.",
+                            text = "Collapsed section body",
                             style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    ThemedAccordionSection(
+                        title = "Atmosphere & Lighting",
+                        summary = "Parcel sky preset and shadow bias",
+                        count = 3,
+                        expanded = true,
+                        onToggle = {},
+                    ) {
+                        ThemedAccordionBodyContainer { contentPadding ->
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(contentPadding),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "Flat unruled Press accordion body aligned flush with the editorial column.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                ThemedRadioRow(
+                                    title = "Use parcel environment",
+                                    selected = true,
+                                    onClick = {},
+                                )
+                            }
+                        }
+                    }
+                    ThemedAccordionSection(
+                        title = "Phototools Overrides",
+                        summary = "Custom lens and exposure calibration",
+                        count = 5,
+                        activeCount = 2,
+                        hasActiveOverride = true,
+                        expanded = false,
+                        onToggle = {},
+                    ) {
+                        Text(
+                            text = "Active override section body",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    ThemedAccordionSection(
+                        title = "Parcel Reset & Purge",
+                        summary = "Clear local cache and return scripted objects",
+                        count = 2,
+                        isDanger = true,
+                        expanded = false,
+                        onToggle = {},
+                    ) {
+                        Text(
+                            text = "Danger section body",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
                         )
                     }
                 }
             }
         }
-        captureRootSnapshot()
+        captureRootSnapshot(frameCount = 6)
+    }
+
+    private fun renderTabletPressCreativeStudioDialog(
+        palette: PaletteDef = Palettes.ALL.first(),
+        highContrastOverride: Boolean? = null,
+    ) {
+        var observedSpec: AdaptiveDialogSpec? = null
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            PressDeterministicOverlayFixture(
+                palette = palette,
+                highContrastOverride = highContrastOverride,
+            ) {
+                ThemedDialog(
+                    title = "Object Backup Studio",
+                    subtitle = "Sandbox Cordova · Creative Studio Export",
+                    onDismissRequest = {},
+                    archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
+                    playTransitionSound = false,
+                    dismissButton = {
+                        ThemedButton(
+                            onClick = {},
+                            variant = ThemedButtonVariant.OUTLINED,
+                            playInteractionSound = false,
+                        ) {
+                            Text("Cancel")
+                        }
+                    },
+                    confirmButton = {
+                        ThemedButton(
+                            onClick = {},
+                            variant = ThemedButtonVariant.PRIMARY,
+                            playInteractionSound = false,
+                        ) {
+                            Text("Export Archive")
+                        }
+                    },
+                ) {
+                    observedSpec = LocalAdaptiveDialogSpec.current
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(16.dp),
+                    ) {
+                        ThemedToolPanel(
+                            title = "Export Controls",
+                            subtitle = "OXP · Mesh & Textures",
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = "Include inventory contents",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    ThemedSwitch(checked = true, onCheckedChange = {})
+                                }
+                                SkinSlider(
+                                    value = 0.72f,
+                                    onValueChange = {},
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                                Text(
+                                    text = "Two-pane studio layout bypasses Press's 520dp reading measure on tablet widths.",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        ThemedToolPanel(
+                            title = "Archive Preview",
+                            subtitle = "Courtyard Pavilion · 24 prims",
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Column(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(
+                                    text = "Linkset Audit: 24/24 exportable",
+                                    style = MaterialTheme.typography.titleSmall,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "Textures: 18 PBR & diffuse maps verified.",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                )
+                                Text(
+                                    text = "Estimated bundle size: 4.8 MB (.oxp)",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        captureRootSnapshot(frameCount = 6, settleTimeMs = 300L)
+        val spec = requireNotNull(observedSpec) { "Expected LocalAdaptiveDialogSpec to be observed inside CREATIVE_STUDIO dialog" }
+        assertTrue("Expected twoColumn=true for Press CREATIVE_STUDIO dialog on 1024dp", spec.twoColumn)
+        assertFalse("Expected applyReadingMeasure=false for Press CREATIVE_STUDIO dialog", spec.applyReadingMeasure)
     }
 
     private fun renderWidePressEditorialShell(
@@ -327,6 +784,108 @@ class PressVisualSnapshotTest {
     @Config(qualifiers = "w360dp-h800dp")
     fun compactPhone360dpPressEditorialShellHighContrast() {
         renderCompactPressEditorialShell(highContrastOverride = true)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressEditorialShellFontScale150() {
+        renderCompactPressEditorialShell(fontScale = 1.5f)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressEditorialShellFontScale200() {
+        renderCompactPressEditorialShell(fontScale = 2.0f)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressThemedDialog() {
+        renderPressThemedDialog()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressThemedDialogLight() {
+        renderPressThemedDialog(palette = Palettes.byKey("paper"))
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressThemedDialogHighContrast() {
+        renderPressThemedDialog(highContrastOverride = true)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressThemedBottomSheet() {
+        renderPressThemedBottomSheet()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressThemedBottomSheetLight() {
+        renderPressThemedBottomSheet(palette = Palettes.byKey("paper"))
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressThemedBottomSheetHighContrast() {
+        renderPressThemedBottomSheet(highContrastOverride = true)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressNativeControls() {
+        renderPressNativeControls()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressNativeControlsLight() {
+        renderPressNativeControls(palette = Palettes.byKey("paper"))
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressNativeControlsHighContrast() {
+        renderPressNativeControls(highContrastOverride = true)
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressAccordionSections() {
+        renderPressAccordionSections()
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressAccordionSectionsLight() {
+        renderPressAccordionSections(palette = Palettes.byKey("paper"))
+    }
+
+    @Test
+    @Config(qualifiers = "w360dp-h800dp")
+    fun compactPhone360dpPressAccordionSectionsHighContrast() {
+        renderPressAccordionSections(highContrastOverride = true)
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpPressCreativeStudioDialog() {
+        renderTabletPressCreativeStudioDialog()
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpPressCreativeStudioDialogLight() {
+        renderTabletPressCreativeStudioDialog(palette = Palettes.byKey("paper"))
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun tablet1024dpPressCreativeStudioDialogHighContrast() {
+        renderTabletPressCreativeStudioDialog(highContrastOverride = true)
     }
 
     @Test

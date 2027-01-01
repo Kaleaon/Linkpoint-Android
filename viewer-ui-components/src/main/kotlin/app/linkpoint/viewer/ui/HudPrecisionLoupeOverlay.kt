@@ -64,11 +64,10 @@ import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
-import app.linkpoint.viewer.theme.RadialHudStyle
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.hudOverlayBorderColor
 import app.linkpoint.viewer.theme.hudOverlaySurface
-import app.linkpoint.viewer.theme.resolveHighContrastHairlineWidth
+import app.linkpoint.viewer.theme.resolveTacticalStrokeTokens
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -103,9 +102,9 @@ data class HudLoupeCrosshairStyle(
 /**
  * Pure resolver for [HudPrecisionLoupeOverlay]'s projected crosshair lines.
  *
- * In Cyberpunk mode (`RadialHudStyle.CYBERPUNK_OCTAGON`), the crosshair uses an opaque primary
+ * In Cyberpunk mode (`radialHudChrome.useOctagonGeometry`), the crosshair uses an opaque primary
  * foreground stroke backed by a WCAG-verified contrast halo (`>= look.chromeFloor`) and honors the
- * `2.dp` High Contrast hairline floor via [resolveHighContrastHairlineWidth]. Non-Cyberpunk themes
+ * `2.dp` High Contrast hairline floor via [resolveTacticalStrokeTokens]. Non-Cyberpunk themes
  * retain the existing unbacked `1.dp` translucent primary crosshair.
  */
 fun resolveHudLoupeCrosshairStyle(
@@ -113,7 +112,7 @@ fun resolveHudLoupeCrosshairStyle(
     colorScheme: ColorScheme,
     extra: LinkpointColors,
 ): HudLoupeCrosshairStyle {
-    if (look.radialHudStyle != RadialHudStyle.CYBERPUNK_OCTAGON) {
+    if (!look.radialHudChrome.useOctagonGeometry) {
         return HudLoupeCrosshairStyle(
             strokeColor = colorScheme.primary.copy(alpha = 0.78f),
             haloColor = null,
@@ -131,10 +130,7 @@ fun resolveHudLoupeCrosshairStyle(
     return HudLoupeCrosshairStyle(
         strokeColor = strokeColor,
         haloColor = haloColor,
-        strokeWidth = resolveHighContrastHairlineWidth(
-            highContrast = look.highContrast,
-            baseWidth = 1.dp,
-        ),
+        strokeWidth = resolveTacticalStrokeTokens(look.highContrast).loupeCrosshair,
         haloPad = HUD_LOUPE_CYBERPUNK_CROSSHAIR_HALO_PAD_DP,
     )
 }
@@ -433,7 +429,7 @@ fun HudPrecisionLoupeOverlay(
         )
 
         val lp = LocalLinkpoint.current
-        val isCyberpunk = look.radialHudStyle == RadialHudStyle.CYBERPUNK_OCTAGON
+        val isCyberpunk = look.radialHudChrome.useOctagonGeometry
         val fingerRingRadiusPx = with(density) { 14.dp.toPx() }
         val fingerRingStrokeWidthPx = with(density) { 2.dp.toPx() }
         val fingerRingHaloPadPx = with(density) { 2.dp.toPx() }
@@ -516,6 +512,7 @@ fun HudPrecisionLoupeOverlay(
             baseColor = cs.surfaceContainerLowest,
             glassEnabled = glassEnabled,
         )
+        val tacticalStrokes = remember(look.highContrast) { resolveTacticalStrokeTokens(look.highContrast) }
         val crosshairStyle = resolveHudLoupeCrosshairStyle(
             look = look,
             colorScheme = cs,
@@ -527,7 +524,7 @@ fun HudPrecisionLoupeOverlay(
         val reticleFillColor = cs.primary.copy(alpha = 0.22f)
         val reticleStrokeColor = cs.primary
         val reticleRadiusPx = with(density) { 6.dp.toPx() }
-        val reticleStrokeWidthPx = with(density) { 1.5.dp.toPx() }
+        val reticleStrokeWidthPx = with(density) { tacticalStrokes.loupeInnerReticle.toPx() }
         val reticleStroke = remember(reticleStrokeWidthPx) { Stroke(width = reticleStrokeWidthPx) }
         val outerRingColor = cs.hudOverlayBorderColor(
             look = look,
@@ -796,7 +793,7 @@ fun HudTapMacroNameDialog(
     val densityTokens = LocalLinkpointLook.current.densityTokens
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(title) },
+        title = title,
         text = {
             Column(
                 modifier = Modifier.fillMaxWidth(),

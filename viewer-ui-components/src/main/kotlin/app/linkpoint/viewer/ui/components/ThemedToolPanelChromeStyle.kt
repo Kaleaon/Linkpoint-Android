@@ -92,6 +92,7 @@ data class PanelChromeStyle(
     val leadingBadge: PanelLeadingBadge = PanelLeadingBadge.NONE,
     val leadingBadgeColor: Color,
     val headerBackground: Color = Color.Transparent,
+    val headerGradientEnd: Color? = null,
     val useMacAquaPinstripeHeader: Boolean = false,
     val headerPadding: PaddingValues,
     val headerSpacing: Dp = 0.dp,
@@ -228,7 +229,19 @@ fun panelChromeStyle(
     } else {
         emptyList()
     }
+    val win95TitlebarGradient = if (pack.navChrome == NavChrome.WIN95_CLASSIC) {
+        resolveWin95TitlebarGradientColors(
+            colorScheme = colorScheme,
+            highContrast = resolved.highContrast,
+            startColor = accentColor,
+            preferredContent = headerFg,
+        )
+    } else {
+        null
+    }
     val headerBackground = when {
+        win95TitlebarGradient != null -> win95TitlebarGradient.start
+
         (look.head == HeadStyle.SWEEP && look.card != CardStyle.CHAMFER) ||
             look.head == HeadStyle.TITLEBAR -> accentColor
 
@@ -238,7 +251,11 @@ fun panelChromeStyle(
             accentColor.copy(alpha = 0.14f)
         }
 
-        chromeProfile == ChromeProfile.TERMINAL_CRT -> accentColor.copy(alpha = 0.14f)
+        chromeProfile == ChromeProfile.TERMINAL_CRT -> if (resolved.highContrast) {
+            Color.Transparent
+        } else {
+            accentColor.copy(alpha = 0.14f)
+        }
 
         pack.navChrome == NavChrome.WINAMP_CLASSIC -> colorScheme.surfaceContainerHighest
 
@@ -289,7 +306,7 @@ fun panelChromeStyle(
         emptyList()
     }
     val translucentHeaderEnvelope = if (
-        (look.card == CardStyle.CHAMFER || look.card == CardStyle.RULE) &&
+        (look.card == CardStyle.CHAMFER || look.card == CardStyle.RULE || chromeProfile == ChromeProfile.TERMINAL_CRT) &&
         containerColor.alpha < 1f &&
         headerBackground.alpha < 1f
     ) {
@@ -304,6 +321,8 @@ fun panelChromeStyle(
         emptyList()
     }
     val titleColor = when {
+        win95TitlebarGradient != null -> win95TitlebarGradient.content
+
         isOrbitalFrosted -> ColorContrast.ensureMinContrastAgainstAll(
             headerFg,
             orbitalHeaderEnvelope,
@@ -359,7 +378,7 @@ fun panelChromeStyle(
             resolved.textFloor,
         )
 
-        look.head == HeadStyle.TITLEBAR -> headerFg
+        look.head == HeadStyle.TITLEBAR -> win95TitlebarGradient?.content ?: headerFg
 
         pack.navChrome == NavChrome.ORBITAL_HUD -> if (isOrbitalFrosted) {
             ColorContrast.ensureMinContrastAgainstAll(
@@ -398,7 +417,11 @@ fun panelChromeStyle(
         isBeveled -> colorScheme.onSurface
 
         translucentHeaderEnvelope.isNotEmpty() -> {
-            val baseTint = if (look.card == CardStyle.CHAMFER) headerFg else colorScheme.onSurfaceVariant
+            val baseTint = if (look.card == CardStyle.CHAMFER || chromeProfile == ChromeProfile.TERMINAL_CRT) {
+                headerFg
+            } else {
+                colorScheme.onSurfaceVariant
+            }
             ColorContrast.ensureMinContrastAgainstAll(
                 baseTint,
                 translucentHeaderEnvelope,
@@ -462,12 +485,13 @@ fun panelChromeStyle(
         elevatedChrome = elevatedChrome,
         flatOverlayChrome = resolved.flatOverlayChrome,
         suppressTonalElevation = resolved.look.card == CardStyle.TONAL,
-        outerPadding = if (pack.navChrome == NavChrome.WIN95_CLASSIC) 3.dp else 0.dp,
+        outerPadding = resolveSharpBevelFrameInset(look = resolved, layout = pack),
         topStripHeight = topStripHeight,
         spine = spine,
         leadingBadge = leadingBadge,
         leadingBadgeColor = leadingBadgeColor,
         headerBackground = headerBackground,
+        headerGradientEnd = win95TitlebarGradient?.end,
         useMacAquaPinstripeHeader = pack.navChrome == NavChrome.MAC_AQUA,
         headerPadding = resolved.overlayHeaderPadding.toPaddingValues(),
         headerSpacing = if (leadingBadge != PanelLeadingBadge.NONE || pack.navChrome == NavChrome.WIN95_CLASSIC) 8.dp else 0.dp,

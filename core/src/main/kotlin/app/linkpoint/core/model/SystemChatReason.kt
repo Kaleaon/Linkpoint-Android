@@ -788,6 +788,14 @@ sealed interface SystemChatReason {
         }
     }
 
+    data class ResetEepEnvironment(val fromParcel: Boolean) : SystemChatReason {
+        override fun toDiagnosticEnglish(): String = if (fromParcel) {
+            "Reset parcel EEP environment to region environment"
+        } else {
+            "Reset region EEP environment to default"
+        }
+    }
+
     data class RequestedSimWideObjectReturn(val targetId: UUID) : SystemChatReason {
         override fun toDiagnosticEnglish(): String = "Requested sim-wide object return for $targetId"
     }

@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
   "id": "linkpoint-navigation-taxonomy-v1",
-  "description": "Shared navigation taxonomy contract governing primary wide-rail items (5), compact bottom tabs (5), compact Metro pivot sections (4), canonical More hub categories (3), and all 31 combined More hub destinations with explicit platform visibility flags and zero overlap with wideRailIds.",
-  "sourceCommit": "9cf18d0abf2ef1679e576851eabb21c51fae8f07",
-  "contentHash": "sha256:01525d215a177bc0763e93f84719c7b32db906be442087459e1ef660a8c8e2a1",
-  "sourceContentHash": "sha256:01525d215a177bc0763e93f84719c7b32db906be442087459e1ef660a8c8e2a1",
+  "description": "Shared navigation taxonomy contract governing primary wide-rail items (5 design, 12 Android), compact bottom tabs (5 design, 6 Android), compact Metro pivot sections (4), canonical More hub categories (3), and all 31 combined More hub destinations with explicit audited platform visibility flags (26 shared across Android, Apple, and design; 3 Android-only; 1 Android+Apple; Login is design-only) and zero overlap with wideRailIds.",
+  "sourceCommit": "431edaedf55365dc3923621a734b3defd9deec73",
+  "contentHash": "sha256:55a4f0a3732a259dec7175fdbb7a75d2ffe7e4b7e5b1efc4c55fa939cc022ca6",
+  "sourceContentHash": "sha256:55a4f0a3732a259dec7175fdbb7a75d2ffe7e4b7e5b1efc4c55fa939cc022ca6",
   "wideRailIds": [
     "Chat",
     "Friends",
@@ -17,6 +17,28 @@
     "Friends",
     "Map",
     "3D View",
+    "More"
+  ],
+  "androidWideRailIds": [
+    "Chat",
+    "Friends",
+    "Groups",
+    "Map",
+    "3D View",
+    "Inventory",
+    "Outfits",
+    "Objects",
+    "Parcel",
+    "Transactions",
+    "Mute List",
+    "More"
+  ],
+  "androidCompactTabIds": [
+    "Chat",
+    "Friends",
+    "Map",
+    "3D View",
+    "Inventory",
     "More"
   ],
   "compactPivotSections": [
@@ -69,6 +91,7 @@
       "category": "World and Assets",
       "platforms": [
         "android",
+        "apple",
         "design"
       ],
       "requiresDeveloperMode": false
@@ -112,6 +135,7 @@
       "category": "Social and Grid",
       "platforms": [
         "android",
+        "apple",
         "design"
       ],
       "requiresDeveloperMode": false
@@ -133,6 +157,7 @@
       "category": "Social and Grid",
       "platforms": [
         "android",
+        "apple",
         "design"
       ],
       "requiresDeveloperMode": false
@@ -143,6 +168,7 @@
       "category": "Social and Grid",
       "platforms": [
         "android",
+        "apple",
         "design"
       ],
       "requiresDeveloperMode": false
@@ -186,6 +212,7 @@
       "category": "System and Account",
       "platforms": [
         "android",
+        "apple",
         "design"
       ],
       "requiresDeveloperMode": false
@@ -207,6 +234,7 @@
       "category": "System and Account",
       "platforms": [
         "android",
+        "apple",
         "design"
       ],
       "requiresDeveloperMode": false
@@ -217,6 +245,7 @@
       "category": "System and Account",
       "platforms": [
         "android",
+        "apple",
         "design"
       ],
       "requiresDeveloperMode": true
@@ -277,7 +306,7 @@
     {
       "id": "PERFORMANCE_DECK",
       "label": "Performance Deck",
-      "category": "World and Assets",
+      "category": "System and Account",
       "platforms": [
         "android"
       ],

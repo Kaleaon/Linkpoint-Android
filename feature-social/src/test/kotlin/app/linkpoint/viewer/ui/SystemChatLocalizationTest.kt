@@ -169,6 +169,7 @@ class SystemChatLocalizationTest {
         SystemChatReason.TeleportingTo("Ahern", 128, 128, 25),
         SystemChatReason.UpdatedRegionCombatSettings,
         SystemChatReason.AppliedEepEnvironment(toParcel = true),
+        SystemChatReason.ResetEepEnvironment(fromParcel = true),
         SystemChatReason.RequestedSimWideObjectReturn(sampleId),
         SystemChatReason.UpdatedEstateSettings,
         SystemChatReason.RequestedEstateObjectReturnById(sampleId),

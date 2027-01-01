@@ -65,6 +65,7 @@ import app.linkpoint.viewer.theme.icons.automirrored.filled.SpeakerNotes
 import app.linkpoint.viewer.theme.icons.automirrored.filled.Undo
 import app.linkpoint.viewer.theme.icons.automirrored.filled.ViewList
 import app.linkpoint.viewer.theme.icons.automirrored.filled.ViewQuilt
+import app.linkpoint.viewer.theme.icons.automirrored.filled.VolumeDown
 import app.linkpoint.viewer.theme.icons.automirrored.filled.VolumeOff
 import app.linkpoint.viewer.theme.icons.automirrored.filled.VolumeUp
 import app.linkpoint.viewer.theme.icons.filled.AcUnit
@@ -320,7 +321,7 @@ import app.linkpoint.viewer.theme.icons.filled.ZoomOut
 
 /** Immutable canonical icon registry generated from linkpoint-design icon-registry.v1.json. */
 object LinkpointIcons {
-    const val ICON_COUNT: Int = 323
+    const val ICON_COUNT: Int = 327
 
     object Action {
         val Add: ImageVector
@@ -549,6 +550,8 @@ object LinkpointIcons {
             get() = Icons.Filled.NotificationsOff
         val Outbox: ImageVector
             get() = Icons.Filled.Outbox
+        val QuickReply: ImageVector
+            get() = Icons.AutoMirrored.Filled.Reply
         val ReadReceipt: ImageVector
             get() = Icons.Filled.DoneAll
         val Reply: ImageVector
@@ -588,6 +591,8 @@ object LinkpointIcons {
             get() = Icons.Filled.FolderOpen
         val LabelOff: ImageVector
             get() = Icons.AutoMirrored.Filled.LabelOff
+        val LeafDot: ImageVector
+            get() = Icons.Filled.FiberManualRecord
         val LslScript: ImageVector
             get() = Icons.Filled.Code
         val NoteAdd: ImageVector
@@ -710,6 +715,8 @@ object LinkpointIcons {
             get() = Icons.Filled.Mic
         val VoiceMicOff: ImageVector
             get() = Icons.Filled.MicOff
+        val VolumeLow: ImageVector
+            get() = Icons.AutoMirrored.Filled.VolumeDown
         val VolumeMuted: ImageVector
             get() = Icons.AutoMirrored.Filled.VolumeOff
         val VolumeOn: ImageVector
@@ -814,6 +821,8 @@ object LinkpointIcons {
             get() = Icons.Filled.GppMaybe
         val SecurityFailed: ImageVector
             get() = Icons.Filled.GppBad
+        val SuccessCircle: ImageVector
+            get() = Icons.Filled.CheckCircle
         val SyncProblem: ImageVector
             get() = Icons.Filled.SyncProblem
         val Warning: ImageVector

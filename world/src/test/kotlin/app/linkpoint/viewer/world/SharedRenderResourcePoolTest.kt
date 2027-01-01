@@ -495,7 +495,7 @@ class SharedRenderResourcePoolTest {
         )
         assertTrue(
             "Filament GpuTextures must evict uploaded full-res textures",
-            gpuTex.contains("consumeAfterGpuUpload(id)"),
+            gpuTex.contains("consumeAfterGpuUpload(id, d.usage)"),
         )
         assertFalse(
             "Filament GpuTextures must not retain permanent filamentTopDownLevel0 slabs",
@@ -517,7 +517,7 @@ class SharedRenderResourcePoolTest {
         )
         assertTrue(
             "GlesTextureCache must evict uploaded full-res textures",
-            glesTex.contains("consumeAfterGpuUpload(id)"),
+            glesTex.contains("consumeAfterGpuUpload(id, d.usage)"),
         )
         assertTrue(
             "GlesGeometryCache must expose uploadPacked for pooled slabs",

@@ -8,7 +8,6 @@ import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -38,7 +37,11 @@ fun resolveThemedSurfaceContainerColor(
             look.tileSurface
         }
 
-        ThemedSurfaceRole.BADGE -> look.sectionSurface
+        ThemedSurfaceRole.BADGE -> if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+            resolveSteppedTonalBadgeContainerColor(look, colorScheme, parentTonalTier)
+        } else {
+            look.sectionSurface
+        }
 
         ThemedSurfaceRole.PANEL -> look.panelSurface
 
@@ -47,7 +50,7 @@ fun resolveThemedSurfaceContainerColor(
     if (containerColor == null) return defaultContainer
     if (
         allowNeutralCardFillNormalization &&
-        (role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) &&
+        (role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE || role == ThemedSurfaceRole.BADGE) &&
         containerColor.alpha == 1f &&
         isNeutralSurfaceRoleColor(containerColor, colorScheme) &&
         !isSemanticContainerRoleColor(containerColor, colorScheme)
@@ -79,7 +82,7 @@ fun resolveThemedSurfaceContainerColor(
         }
     }
     if (
-        look.chromeProfile == ChromeProfile.BRUTALIST &&
+        look.usesWireframeChromePolicy &&
         containerColor != Color.Transparent &&
         containerColor != Color.Unspecified &&
         containerColor.alpha > 0f &&

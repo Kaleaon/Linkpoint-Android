@@ -212,6 +212,7 @@ object PrefsKeyRegistry {
         Prefs.KEY_UI_SOUND_IM_SPLIT_MIGRATED,
         Prefs.KEY_NOTIFY_RADAR_IMPORTANCE_MIGRATED,
         Prefs.KEY_RETIRED_NOTIFICATION_CHANNELS,
+        Prefs.KEY_RETIRED_NOTIFICATION_CHANNEL_GROUPS,
         Prefs.KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE,
         Prefs.KEY_DND_OVERRIDE_LOST_CHANNELS,
         Prefs.KEY_APP_LOCALE_MIGRATED_TO_PLATFORM,
@@ -229,6 +230,7 @@ object PrefsKeyRegistry {
         ExcludedPrefixSpec("cached_favorites_", PrefKeyScope.ACCOUNT),
         ExcludedPrefixSpec(Prefs.KEY_OUTFIT_METADATA_PREFIX, PrefKeyScope.ACCOUNT),
         ExcludedPrefixSpec(Prefs.KEY_NOTIFY_REVISION_PREFIX, PrefKeyScope.UNSCOPED),
+        ExcludedPrefixSpec(Prefs.KEY_ACCOUNT_NOTIFY_REVISION_PREFIX, PrefKeyScope.ACCOUNT),
         ExcludedPrefixSpec(Prefs.KEY_LAST_LOGOFF_EPOCH_SEC_V1_PREFIX, PrefKeyScope.ACCOUNT),
         ExcludedPrefixSpec(Prefs.KEY_RLVA_TRUSTED_OWNERS_V2_PREFIX, PrefKeyScope.GRID),
         ExcludedPrefixSpec(Prefs.KEY_RLVA_ENABLED_V1_PREFIX, PrefKeyScope.ACCOUNT),
@@ -279,6 +281,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_DESKTOP_FLOATERS_ENABLED, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_GESTURES_ENABLED, SettingsCategory.SOCIAL_AO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("reduce_motion_enabled", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(KEY_TELEMETRY_PAUSED_OVERRIDE, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("visual_comfort_mode", SettingsCategory.APPEARANCE_UI, PrefValueType.STRING))
         add(ExactPrefKeySpec("visual_comfort_strobe_cap", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("visual_comfort_glare_ceiling", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
@@ -287,6 +290,8 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("show_favorites_bar", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("show_favorites_bar_on_chat", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("minimap_visible", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec("minimap_span_meters", SettingsCategory.APPEARANCE_UI, PrefValueType.FLOAT))
+        add(ExactPrefKeySpec("minimap_rotate_with_camera", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("minimap_auto_center", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("minimap_show_chat_rings", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("minimap_show_whisper_ring", SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
@@ -310,6 +315,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec(Prefs.KEY_SHOW_SELECTION_BEAM, SettingsCategory.APPEARANCE_UI, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_SYSTEM_SEARCH_INDEXING_ENABLED, SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec(Prefs.KEY_AUTO_BACKUP_SETTINGS_ENABLED, SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
+        add(ExactPrefKeySpec(Prefs.KEY_AUTO_BACKUP_RESIDENT_STORES_ENABLED, SettingsCategory.ADVANCED_STORAGE, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("hud_global_scale", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("hud_padding_horizontal", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
         add(ExactPrefKeySpec("hud_padding_top", SettingsCategory.CONTROLS_AUDIO, PrefValueType.FLOAT))
@@ -469,6 +475,7 @@ object PrefsKeyRegistry {
         add(ExactPrefKeySpec("joystick_horizontal_mode", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("thumbstick_placement", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
         add(ExactPrefKeySpec("double_tap_land_action", SettingsCategory.CONTROLS_AUDIO, PrefValueType.STRING))
+        add(ExactPrefKeySpec("always_fly_after_teleport", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("world_map_double_tap_teleport", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("quick_touch_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))
         add(ExactPrefKeySpec("radial_pie_menu_enabled", SettingsCategory.CONTROLS_AUDIO, PrefValueType.BOOLEAN))

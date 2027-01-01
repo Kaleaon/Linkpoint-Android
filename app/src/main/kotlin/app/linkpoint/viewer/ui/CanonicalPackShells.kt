@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ColorScheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,10 +30,16 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,19 +47,25 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.linkpoint.viewer.theme.ColorContrast
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.CyberpunkTelemetryHeaderRule
+import app.linkpoint.viewer.ui.components.LocalTelemetryPauseController
+import app.linkpoint.viewer.ui.components.TelemetryPausedBadge
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedVerticalDivider
 import app.linkpoint.viewer.ui.components.rememberSkeuomorphBevelRaised
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
 import app.linkpoint.viewer.ui.components.sheetTopShapeFor
 import kotlin.math.ceil
+import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /** Resolved surface, foreground, and indicator colors for a [SwissGridShell] navigation tab. */
 @Immutable
@@ -482,17 +496,18 @@ internal fun BrutalistShell(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
+                val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
                 ShellTopBarFrame(
                     host = state.host,
                     modifier = Modifier.background(cs.surface),
                 ) {
                     ShellHeaderWithBottomRule(
-                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        overlayRule = collapseHeader,
                         rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth, color = cs.outline) },
                     ) {
                         ShellHeaderRow(
                             state = state,
-                            modifier = if (compactPolicy.collapseHeaderToSingleLine) {
+                            modifier = if (collapseHeader) {
                                 Modifier.padding(horizontal = spacingUnit, vertical = 0.dp)
                             } else {
                                 Modifier.padding(horizontal = spacingUnit, vertical = spacingUnit)
@@ -502,6 +517,7 @@ internal fun BrutalistShell(
                             titleStyle = MaterialTheme.typography.titleMedium,
                             titleColor = cs.onSurface,
                             titleFontWeight = FontWeight.Bold,
+                            collapseToSingleLine = collapseHeader,
                         )
                     }
                 }
@@ -698,6 +714,7 @@ internal fun SkeuomorphShell(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
+                val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
                 ShellTopBarFrame(
                     host = state.host,
                     applySurfaceTreatment = true,
@@ -711,11 +728,12 @@ internal fun SkeuomorphShell(
                         state = state,
                         modifier = Modifier.padding(
                             horizontal = LocalLinkpointDensity.current.screenPadding,
-                            vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
+                            vertical = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
                         ),
                         titleStyle = MaterialTheme.typography.titleMedium,
                         titleColor = cs.onSurface,
                         titleFontWeight = FontWeight.SemiBold,
+                        collapseToSingleLine = collapseHeader,
                     )
                 }
             },
@@ -935,6 +953,9 @@ internal fun resolveCyberpunkShellChromeColors(
 private val CYBERPUNK_RAIL_TOP_ACCENT_HEIGHT = 3.dp
 private val CYBERPUNK_RAIL_TELEMETRY_BAR_HEIGHT = 2.dp
 private val CYBERPUNK_RAIL_TELEMETRY_STRIP_CHROME_HEIGHT = 20.dp
+private val CYBERPUNK_RAIL_TELEMETRY_PAUSE_BUTTON_HEIGHT = 48.dp
+private val CYBERPUNK_RAIL_TELEMETRY_PAUSED_BADGE_VERTICAL_PADDING = 6.dp
+private val CYBERPUNK_RAIL_TELEMETRY_OUTER_ITEM_GAP = 2.dp
 private const val CYBERPUNK_RAIL_TELEMETRY_ROW_COUNT = 3
 private const val CYBERPUNK_RAIL_TELEMETRY_WRAPPED_LINES_PER_ROW = 2
 private val CYBERPUNK_RAIL_BASE_ITEM_HEIGHT = 66.dp
@@ -943,14 +964,17 @@ private val CYBERPUNK_RAIL_BASE_ITEM_HEIGHT = 66.dp
  * Fixed vertical chrome budget passed from [CyberpunkShell] to [ScrollableShellRail] so
  * [computeFitRailMetrics] accounts for the 3dp top accent bar, typography-driven
  * [CyberpunkRailTelemetryStrip] height (3 `labelSmall` rows, wrapping up to 2 lines per row when
- * `fontScale > 1f`, plus non-text strip chrome), extra `Column` gaps, and conditional 48dp
- * [ShellCompactRailHeaderSection] + divider.
+ * `fontScale > 1f`, non-text strip chrome, the 48dp [CyberpunkTelemetryPauseToggleButton],
+ * conditional [TelemetryPausedBadge] when [isTelemetryPaused] is true, and [outerItemGap] spacing),
+ * extra `Column` gaps, and conditional 48dp [ShellCompactRailHeaderSection] + divider.
  *
  * Unit contract:
  * - [labelLineHeight] is the unscaled `Dp` equivalent of the active `labelSmall.lineHeight`
  *   (for example `22.dp` for `22.sp`), scaled once by [fontScale].
  * - [stripChromeHeight] is the unscaled non-text vertical chrome inside
  *   [CyberpunkRailTelemetryStrip] (vertical content padding, 2dp accent bar, and inter-row gaps).
+ * - [outerItemGap] is the vertical gap between sibling items inside [CyberpunkRailTelemetryStrip]
+ *   (telemetry card, optional paused badge, and pause toggle button).
  *
  * Negative, unspecified, or non-finite [Dp] inputs are clamped to `0.dp`, and non-finite or `< 1f`
  * [fontScale] values are clamped to `1f`.
@@ -969,17 +993,27 @@ internal fun resolveCyberpunkRailChromeBudget(
     fontScale: Float = 1f,
     labelLineHeight: Dp = SHELL_FIT_RAIL_SINGLE_LINE_TEXT_HEIGHT,
     stripChromeHeight: Dp = CYBERPUNK_RAIL_TELEMETRY_STRIP_CHROME_HEIGHT,
+    isTelemetryPaused: Boolean = false,
+    outerItemGap: Dp = CYBERPUNK_RAIL_TELEMETRY_OUTER_ITEM_GAP,
 ): CyberpunkRailChromeBudget {
     val safeGap = sanitizeShellRailBudgetDp(baseGap)
     val safeDivider = sanitizeShellRailBudgetDp(dividerThickness)
     val safeFontScale = if (fontScale.isFinite()) fontScale.coerceAtLeast(1f) else 1f
     val safeLabelLineHeight = sanitizeShellRailBudgetDp(labelLineHeight)
     val safeStripChromeHeight = sanitizeShellRailBudgetDp(stripChromeHeight)
+    val safeOuterItemGap = sanitizeShellRailBudgetDp(outerItemGap)
     val linesPerRow = if (safeFontScale > 1f) CYBERPUNK_RAIL_TELEMETRY_WRAPPED_LINES_PER_ROW else 1
     val telemetryTextHeight = ceil(
         (safeLabelLineHeight.value * CYBERPUNK_RAIL_TELEMETRY_ROW_COUNT * linesPerRow * safeFontScale).toDouble(),
     ).toFloat().dp
-    val telemetryStripHeight = safeStripChromeHeight + telemetryTextHeight
+    val pauseToggleHeight = CYBERPUNK_RAIL_TELEMETRY_PAUSE_BUTTON_HEIGHT + safeOuterItemGap
+    val pausedBadgeHeight = if (isTelemetryPaused) {
+        val badgeTextHeight = ceil((safeLabelLineHeight.value * safeFontScale).toDouble()).toFloat().dp
+        CYBERPUNK_RAIL_TELEMETRY_PAUSED_BADGE_VERTICAL_PADDING + badgeTextHeight + safeOuterItemGap
+    } else {
+        0.dp
+    }
+    val telemetryStripHeight = safeStripChromeHeight + telemetryTextHeight + pauseToggleHeight + pausedBadgeHeight
     val baseExtraFixed = CYBERPUNK_RAIL_TOP_ACCENT_HEIGHT +
         telemetryStripHeight +
         safeGap * 2
@@ -1018,12 +1052,17 @@ internal fun CyberpunkShell(
     val panelGap = packGeometry.panelGapDp.dp
     val dockBarHeight = packGeometry.dockBarHeightDp.dp
     val chromeBorder = state.look.panelBorder
-    val chromeRuleWidth = resolveShellRuleWidth(state.layout.borderWidth)
+    val chromeRuleWidth = resolveHighContrastShellRuleWidth(
+        layoutBorderWidth = state.layout.borderWidth,
+        controlBorderWidth = state.look.controlBorderWidth,
+    )
     val chromeElevation = resolveShellChromeElevation(state.look.shadowPolicy, state.look.cardElevation)
     val compactPolicy = rememberShellCompactHeightPolicy(state)
     val effectiveFontScale = currentEffectiveFontScale().coerceAtLeast(1f)
     val railLabelLineHeight = resolveUnscaledRailLabelLineHeightDp(MaterialTheme.typography.labelSmall.lineHeight)
-    val telemetryStripChromeHeight = LocalLinkpointDensity.current.compactSpacing * 2 +
+    val density = LocalLinkpointDensity.current
+    val isTelemetryPaused = LocalTelemetryPauseController.current.isPaused
+    val telemetryStripChromeHeight = density.compactSpacing * 2 +
         CYBERPUNK_RAIL_TELEMETRY_BAR_HEIGHT +
         LocalLinkpointLook.current.densityTokens.microSpacing * CYBERPUNK_RAIL_TELEMETRY_ROW_COUNT
     val railBaseGap = panelGap.coerceIn(4.dp, 8.dp)
@@ -1034,6 +1073,8 @@ internal fun CyberpunkShell(
         fontScale = effectiveFontScale,
         labelLineHeight = railLabelLineHeight,
         stripChromeHeight = telemetryStripChromeHeight,
+        isTelemetryPaused = isTelemetryPaused,
+        outerItemGap = density.microSpacing,
     )
 
     Row(
@@ -1166,14 +1207,15 @@ internal fun CyberpunkShell(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
-                val showCompactTopBarTelemetry = !compactPolicy.useStartRail && !compactPolicy.collapseHeaderToSingleLine
+                val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
+                val showCompactTopBarTelemetry = !compactPolicy.useStartRail && !collapseHeader
                 val headerRuleFillFraction = resolveCyberpunkHeaderRuleFillFraction(state.telemetry)
                 ShellTopBarFrame(
                     host = state.host,
                     modifier = Modifier.background(cs.surfaceContainerLow),
                 ) {
                     ShellHeaderWithBottomRule(
-                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        overlayRule = collapseHeader,
                         rule = {
                             CyberpunkTelemetryHeaderRule(
                                 activeIndex = state.selectedDestination.ordinal,
@@ -1192,7 +1234,7 @@ internal fun CyberpunkShell(
                                 state = state,
                                 modifier = Modifier.padding(
                                     horizontal = LocalLinkpointDensity.current.screenPadding,
-                                    vertical = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
+                                    vertical = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.menuItemVerticalPadding,
                                 ),
                                 titleText = state.title.uppercase(),
                                 subtitleText = state.subtitle.uppercase(),
@@ -1201,6 +1243,7 @@ internal fun CyberpunkShell(
                                 titleFontWeight = FontWeight.Bold,
                                 titleLetterSpacing = state.layout.headerLetterSpacing.sp,
                                 subtitleColor = cyberpunkChrome.headerSubtitle,
+                                collapseToSingleLine = collapseHeader,
                             )
                             if (showCompactTopBarTelemetry) {
                                 CyberpunkCompactTopBarTelemetryTicker(
@@ -1291,6 +1334,67 @@ internal fun CyberpunkShell(
 }
 
 @Composable
+private fun CyberpunkTelemetryPauseToggleButton(
+    isPaused: Boolean,
+    onToggle: () -> Unit,
+    containerColor: Color,
+    borderColor: Color,
+    activeTint: Color,
+    inactiveTint: Color,
+    testTag: String,
+    modifier: Modifier = Modifier,
+) {
+    val look = LocalLinkpointLook.current
+    val density = LocalLinkpointDensity.current
+    val contentDesc = stringResource(
+        if (isPaused) {
+            UiComponentsR.string.telemetry_resume_live_cd
+        } else {
+            UiComponentsR.string.telemetry_pause_live_cd
+        },
+    )
+    val stateDesc = stringResource(
+        if (isPaused) {
+            UiComponentsR.string.telemetry_state_paused
+        } else {
+            UiComponentsR.string.telemetry_state_live
+        },
+    )
+    ThemedClickableSurface(
+        onClick = onToggle,
+        enabled = true,
+        role = ThemedSurfaceRole.TILE,
+        shape = look.buttonShape,
+        color = containerColor,
+        borderColor = borderColor,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        contentPadding = PaddingValues(density.microSpacing),
+        modifier = modifier
+            .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+            .testTag(testTag)
+            .semantics {
+                role = Role.Button
+                contentDescription = contentDesc
+                toggleableState = ToggleableState(isPaused)
+                stateDescription = stateDesc
+            },
+    ) {
+        Box(
+            modifier = Modifier.defaultMinSize(minWidth = 40.dp, minHeight = 40.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = if (isPaused) LinkpointIcons.Media.Play else LinkpointIcons.Media.Pause,
+                contentDescription = null,
+                tint = if (isPaused) activeTint else inactiveTint,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@Composable
 private fun CyberpunkCompactTopBarTelemetryTicker(
     state: ShellChromeState,
     allowStackedLayout: Boolean,
@@ -1298,9 +1402,19 @@ private fun CyberpunkCompactTopBarTelemetryTicker(
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
     val density = LocalLinkpointDensity.current
+    val telemetryPause = LocalTelemetryPauseController.current
+    val isPaused = telemetryPause.isPaused
     val display = formatCyberpunkRailTelemetry(state.telemetry)
-    val telemetryDescription = formatCyberpunkRailTelemetryContentDescription(state.telemetry)
+    val telemetryDescription = formatCyberpunkRailTelemetryContentDescription(
+        telemetry = state.telemetry,
+        paused = isPaused,
+    )
     val containerColor = cs.surfaceContainerLow
+    val borderColor = ColorContrast.ensureMinContrast(
+        cs.primary,
+        containerColor,
+        state.look.chromeFloor,
+    )
     val fpsColor = ColorContrast.ensureMinContrast(
         cs.primary,
         containerColor,
@@ -1324,23 +1438,72 @@ private fun CyberpunkCompactTopBarTelemetryTicker(
     val monoStyle = MaterialTheme.typography.labelSmall.copy(
         fontFamily = state.look.monoFontFamily,
     )
-    val containerModifier = Modifier
-        .fillMaxWidth()
-        .padding(
-            start = density.screenPadding,
-            end = density.screenPadding,
-            bottom = density.microSpacing,
-        )
-        .testTag("shell_cyberpunk_topbar_telemetry")
-        .clearAndSetSemantics { contentDescription = telemetryDescription }
 
-    if (allowStackedLayout) {
-        Column(
-            modifier = containerModifier,
-            verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-        ) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(
+                start = density.screenPadding,
+                end = density.screenPadding,
+                bottom = density.microSpacing,
+            ),
+        horizontalArrangement = Arrangement.spacedBy(density.compactSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        val readoutModifier = Modifier
+            .weight(1f)
+            .testTag("shell_cyberpunk_topbar_telemetry")
+            .clearAndSetSemantics { contentDescription = telemetryDescription }
+
+        if (allowStackedLayout) {
+            Column(
+                modifier = readoutModifier,
+                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = display.fpsLabel,
+                        style = monoStyle,
+                        color = fpsColor,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.testTag("shell_cyberpunk_topbar_telemetry_fps"),
+                    )
+                    Text(
+                        text = display.statusLabel,
+                        style = monoStyle,
+                        color = statusColor,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 2,
+                        softWrap = true,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .testTag("shell_cyberpunk_topbar_telemetry_status"),
+                    )
+                }
+                Text(
+                    text = display.regionLabel,
+                    style = monoStyle,
+                    color = regionColor,
+                    textAlign = TextAlign.Start,
+                    maxLines = 2,
+                    softWrap = true,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("shell_cyberpunk_topbar_telemetry_region"),
+                )
+            }
+        } else {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = readoutModifier,
                 horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -1359,66 +1522,40 @@ private fun CyberpunkCompactTopBarTelemetryTicker(
                     style = monoStyle,
                     color = statusColor,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 2,
-                    softWrap = true,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.testTag("shell_cyberpunk_topbar_telemetry_status"),
+                )
+                Text(
+                    text = display.regionLabel,
+                    style = monoStyle,
+                    color = regionColor,
+                    textAlign = TextAlign.End,
+                    maxLines = 1,
+                    softWrap = false,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier
-                        .weight(1f, fill = false)
-                        .testTag("shell_cyberpunk_topbar_telemetry_status"),
+                        .weight(1f)
+                        .testTag("shell_cyberpunk_topbar_telemetry_region"),
                 )
             }
-            Text(
-                text = display.regionLabel,
-                style = monoStyle,
-                color = regionColor,
-                textAlign = TextAlign.Start,
-                maxLines = 2,
-                softWrap = true,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("shell_cyberpunk_topbar_telemetry_region"),
+        }
+        if (isPaused) {
+            TelemetryPausedBadge(
+                compact = true,
+                modifier = Modifier.testTag("shell_cyberpunk_topbar_telemetry_paused_badge"),
             )
         }
-    } else {
-        Row(
-            modifier = containerModifier,
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = display.fpsLabel,
-                style = monoStyle,
-                color = fpsColor,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("shell_cyberpunk_topbar_telemetry_fps"),
-            )
-            Text(
-                text = display.statusLabel,
-                style = monoStyle,
-                color = statusColor,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.testTag("shell_cyberpunk_topbar_telemetry_status"),
-            )
-            Text(
-                text = display.regionLabel,
-                style = monoStyle,
-                color = regionColor,
-                textAlign = TextAlign.End,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("shell_cyberpunk_topbar_telemetry_region"),
-            )
-        }
+        CyberpunkTelemetryPauseToggleButton(
+            isPaused = isPaused,
+            onToggle = { telemetryPause.toggle() },
+            containerColor = containerColor,
+            borderColor = borderColor,
+            activeTint = fpsColor,
+            inactiveTint = regionColor,
+            testTag = "shell_cyberpunk_topbar_telemetry_pause_toggle",
+        )
     }
 }
 
@@ -1429,8 +1566,14 @@ private fun CyberpunkRailTelemetryStrip(
 ) {
     val cs = MaterialTheme.colorScheme
     val extra = LocalLinkpoint.current
+    val density = LocalLinkpointDensity.current
+    val telemetryPause = LocalTelemetryPauseController.current
+    val isPaused = telemetryPause.isPaused
     val display = formatCyberpunkRailTelemetry(state.telemetry)
-    val telemetryDescription = formatCyberpunkRailTelemetryContentDescription(state.telemetry)
+    val telemetryDescription = formatCyberpunkRailTelemetryContentDescription(
+        telemetry = state.telemetry,
+        paused = isPaused,
+    )
     val containerColor = cs.surfaceContainer
     val borderColor = ColorContrast.ensureMinContrast(
         cs.primary,
@@ -1461,68 +1604,90 @@ private fun CyberpunkRailTelemetryStrip(
         fontFamily = state.look.monoFontFamily,
     )
 
-    ThemedSurface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("shell_cyberpunk_rail_telemetry")
-            .clearAndSetSemantics { contentDescription = telemetryDescription },
-        shape = state.look.cardShape,
-        containerColor = containerColor,
-        borderColor = borderColor,
-        contentPadding = PaddingValues(
-            horizontal = LocalLinkpointDensity.current.microSpacing,
-            vertical = LocalLinkpointDensity.current.compactSpacing,
-        ),
+    Column(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(density.microSpacing),
     ) {
-        Column(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+        ThemedSurface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .testTag("shell_cyberpunk_rail_telemetry")
+                .clearAndSetSemantics { contentDescription = telemetryDescription },
+            shape = state.look.cardShape,
+            containerColor = containerColor,
+            borderColor = borderColor,
+            contentPadding = PaddingValues(
+                horizontal = density.microSpacing,
+                vertical = density.compactSpacing,
+            ),
         ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(CYBERPUNK_RAIL_TELEMETRY_BAR_HEIGHT)
-                    .background(borderColor),
-            )
-            Text(
-                text = display.fpsLabel,
-                style = monoStyle,
-                color = fpsColor,
-                fontWeight = FontWeight.Bold,
-                textAlign = TextAlign.Center,
-                softWrap = allowWrappedRows,
-                maxLines = if (allowWrappedRows) 2 else 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("shell_cyberpunk_telemetry_fps"),
-            )
-            Text(
-                text = display.statusLabel,
-                style = monoStyle,
-                color = statusColor,
-                fontWeight = FontWeight.SemiBold,
-                textAlign = TextAlign.Center,
-                softWrap = allowWrappedRows,
-                maxLines = if (allowWrappedRows) 2 else 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("shell_cyberpunk_telemetry_status"),
-            )
-            Text(
-                text = display.regionLabel,
-                style = monoStyle,
-                color = regionColor,
-                textAlign = TextAlign.Center,
-                softWrap = allowWrappedRows,
-                maxLines = if (allowWrappedRows) 2 else 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("shell_cyberpunk_telemetry_region"),
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(CYBERPUNK_RAIL_TELEMETRY_BAR_HEIGHT)
+                        .background(borderColor),
+                )
+                Text(
+                    text = display.fpsLabel,
+                    style = monoStyle,
+                    color = fpsColor,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center,
+                    softWrap = allowWrappedRows,
+                    maxLines = if (allowWrappedRows) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("shell_cyberpunk_telemetry_fps"),
+                )
+                Text(
+                    text = display.statusLabel,
+                    style = monoStyle,
+                    color = statusColor,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                    softWrap = allowWrappedRows,
+                    maxLines = if (allowWrappedRows) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("shell_cyberpunk_telemetry_status"),
+                )
+                Text(
+                    text = display.regionLabel,
+                    style = monoStyle,
+                    color = regionColor,
+                    textAlign = TextAlign.Center,
+                    softWrap = allowWrappedRows,
+                    maxLines = if (allowWrappedRows) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("shell_cyberpunk_telemetry_region"),
+                )
+            }
+        }
+        if (isPaused) {
+            TelemetryPausedBadge(
+                compact = true,
+                modifier = Modifier.testTag("shell_cyberpunk_rail_telemetry_paused_badge"),
             )
         }
+        CyberpunkTelemetryPauseToggleButton(
+            isPaused = isPaused,
+            onToggle = { telemetryPause.toggle() },
+            containerColor = containerColor,
+            borderColor = borderColor,
+            activeTint = fpsColor,
+            inactiveTint = regionColor,
+            testTag = "shell_cyberpunk_rail_telemetry_pause_toggle",
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }

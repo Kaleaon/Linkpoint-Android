@@ -630,22 +630,24 @@ internal fun GlesWorldRenderer.buildDrawItemsForObject(
                         localBomOverride = ownerBomOverride,
                     )
                 if (!pbr.unlit) {
-                    transmissionId =
-                        AvatarAppearanceResolver.resolveSecondaryTexture(
-                            id = pbr.transmissionTextureId,
-                            hasOwnerAvatar = ownerAv != null,
-                            state = ownerAppState,
-                            avatarObjectTextures = ownerAv?.textures,
-                            localBomOverride = ownerBomOverride,
-                        )
-                    thicknessId =
-                        AvatarAppearanceResolver.resolveSecondaryTexture(
-                            id = pbr.thicknessTextureId,
-                            hasOwnerAvatar = ownerAv != null,
-                            state = ownerAppState,
-                            avatarObjectTextures = ownerAv?.textures,
-                            localBomOverride = ownerBomOverride,
-                        )
+                    if (isGlesRefractionMapsAllowedForFace(pbr = pbr, budget = budget)) {
+                        transmissionId =
+                            AvatarAppearanceResolver.resolveSecondaryTexture(
+                                id = pbr.transmissionTextureId,
+                                hasOwnerAvatar = ownerAv != null,
+                                state = ownerAppState,
+                                avatarObjectTextures = ownerAv?.textures,
+                                localBomOverride = ownerBomOverride,
+                            )
+                        thicknessId =
+                            AvatarAppearanceResolver.resolveSecondaryTexture(
+                                id = pbr.thicknessTextureId,
+                                hasOwnerAvatar = ownerAv != null,
+                                state = ownerAppState,
+                                avatarObjectTextures = ownerAv?.textures,
+                                localBomOverride = ownerBomOverride,
+                            )
+                    }
                     if (allowExtendedPbrMaps) {
                         val extTextures = resolveGlesExtendedPbrTextures(
                             isEs3 = es3Pipeline,
@@ -1963,19 +1965,13 @@ internal fun GlesWorldRenderer.uploadKhrUniform(
     rLoc: Int,
     khr: TextureTransform?,
 ) {
-    val ou = khr?.offsetU ?: 0f
-    val ov = khr?.offsetV ?: 0f
-    val su = khr?.scaleU ?: 1f
-    val sv = khr?.scaleV ?: 1f
-    if (drawShadowState.shouldUploadKhrXform(slot, xLoc, ou, ov, su, sv)) {
-        GLES20.glUniform4f(xLoc, ou, ov, su, sv)
-    }
-    val rot = khr?.rotation ?: 0f
-    if (drawShadowState.shouldUploadKhrRot(slot, rLoc, rot)) {
-        if (rot != 0f) {
-            GLES20.glUniform2f(rLoc, cos(rot), sin(rot))
-        } else {
-            GLES20.glUniform2f(rLoc, 1f, 0f)
-        }
-    }
+    uploadKhrUniformWithShadowState(
+        shadowState = drawShadowState,
+        slot = slot,
+        xLoc = xLoc,
+        rLoc = rLoc,
+        khr = khr,
+        uploadXform = { loc, ou, ov, su, sv -> GLES20.glUniform4f(loc, ou, ov, su, sv) },
+        uploadRot = { loc, cosR, sinR -> GLES20.glUniform2f(loc, cosR, sinR) },
+    )
 }

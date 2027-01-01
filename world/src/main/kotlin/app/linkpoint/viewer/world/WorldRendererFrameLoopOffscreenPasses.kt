@@ -396,6 +396,10 @@ internal fun WorldRendererFrameLoopDelegate.prepareOffscreenPassFrame(
             hasActiveParticles = hasActiveParticlesThisFrame,
             effectiveBatterySaver = effectiveBatterySaver || powerPolicy.batterySaverEnabled,
             conserveBudget = currentBudget.tier == AdaptiveFrameGovernor.BudgetTier.CONSERVE || powerPolicy.conserveMode,
+            gpuOverloaded = powerPolicy.gpuOverloaded,
+            thermalThrottling = powerPolicy.thermalThrottling,
+            allowOptionalPostFx = currentBudget.allowOptionalPostFx && powerPolicy.allowOptionalPostFx,
+            allowDedicatedSceneDepthPass = currentBudget.allowWaterRefraction,
         )
         // Reserve no duplicate depth pass when refraction can redraw. If its optional
         // budget is deferred, the main-view binding below rejects incompatible cached depth.
@@ -816,7 +820,7 @@ internal fun WorldRendererFrameLoopDelegate.renderMonoOffscreenPassesAndMainView
                     planarMirrorLastLocalId = null
                     planarMirrorFramesSinceRedraw = 0
                     if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(
-                            shadowDetail = shadowDetail,
+                            shadowDetail = effectiveShadowDetail,
                             deviceTier = deviceTier,
                             powerPolicy = powerPolicy,
                             allowPlanarMirrors = currentBudget.allowPlanarMirrors,
@@ -912,6 +916,10 @@ internal fun WorldRendererFrameLoopDelegate.renderMonoOffscreenPassesAndMainView
                         FilamentRenderPolicy.isParticleDepthPoseCompatible(sceneDepthLastPose, lastCameraPose),
                     hasActiveGodRays = environmentRenderer.isGodRaysActive,
                     hasActiveVisionSphere = visionSphereOverlay.isActive,
+                    gpuOverloaded = powerPolicy.gpuOverloaded,
+                    thermalThrottling = powerPolicy.thermalThrottling,
+                    allowOptionalPostFx = currentBudget.allowOptionalPostFx && powerPolicy.allowOptionalPostFx,
+                    allowDedicatedSceneDepthPass = currentBudget.allowWaterRefraction,
                 )
                 if (particleDepthDecision.shouldReleaseSceneDepthTarget) {
                     releaseSceneDepthTarget()
@@ -1204,6 +1212,10 @@ internal fun WorldRendererFrameLoopDelegate.refreshOffscreenPassesForSnapshotAsp
                     hasValidSceneDepthTexture = false,
                     hasActiveGodRays = environmentRenderer.isGodRaysActive,
                     hasActiveVisionSphere = visionSphereOverlay.isActive,
+                    gpuOverloaded = powerPolicy.gpuOverloaded,
+                    thermalThrottling = powerPolicy.thermalThrottling,
+                    allowOptionalPostFx = currentBudget.allowOptionalPostFx && powerPolicy.allowOptionalPostFx,
+                    allowDedicatedSceneDepthPass = currentBudget.allowWaterRefraction,
                 )
                 if (particleDepthDecision.shouldRunSceneDepthPass) {
                     visionSphereOverlay.unbindAllSceneDepthConsumers(host)

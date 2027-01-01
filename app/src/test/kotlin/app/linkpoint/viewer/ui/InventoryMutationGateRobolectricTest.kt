@@ -414,18 +414,20 @@ class InventoryMutationGateRobolectricTest {
             uiState.sharingTarget = InventoryTarget.Item(sampleItem)
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("inventory_share_search_input").assertIsDisplayed()
-        composeRule.onNodeWithTag("inventory_share_recipient_$friendId").assertIsNotEnabled()
+        composeRule.onNodeWithTag("gift_bundle_recipient_search").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithTag("gift_bundle_recipient_row_$friendId").performScrollTo().assertIsNotEnabled()
         composeRule.onNodeWithTag("inventory_mutation_gate_notice")
             .assertIsDisplayed()
             .assertTextContains(app.getString(R.string.inventory_mutation_busy_notice), substring = true)
 
-        // Clear busy -> recipient re-enables and selecting friend routes through runMutation.
+        // Clear busy -> recipient re-enables and sending routes through runMutation.
         composeRule.runOnIdle {
             uiState.mutationBusy = false
         }
         composeRule.waitForIdle()
-        composeRule.onNodeWithTag("inventory_share_recipient_$friendId").assertIsEnabled().performClick()
+        composeRule.onNodeWithTag("gift_bundle_recipient_row_$friendId").performScrollTo().assertIsEnabled().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("gift_bundle_send").assertIsEnabled().performClick()
         composeRule.waitForIdle()
         assertEquals(listOf("apply parcel settings", "share item"), recordedLabels)
     }

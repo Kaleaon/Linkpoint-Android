@@ -136,6 +136,7 @@ internal class WorldRendererDiagnosticsDelegate(
             riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
             val _ = sharedAvatarMorphTargetBufferCache.sweepPending(activeMorphBuffers) { engine.destroyMorphTargetBuffer(it) }
             sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+            val _ = sweepRetiredJellyDollSilhouetteFaces(activeFaces)
             if (aggressive) {
                 val recorder = videoRecorder
                 if (recorder != null) {
@@ -376,6 +377,12 @@ internal class WorldRendererDiagnosticsDelegate(
                         splitTransmissionThicknessGpuCache.clear()
                     }
                 },
+                flushSpecularRepackCaches = {
+                    splitSpecularPackCache.clear()
+                    if (splitSpecularGpuCacheLazy.isInitialized()) {
+                        splitSpecularGpuCache.clear()
+                    }
+                },
             )
             lightSyncGate.invalidate()
             forceSync = true
@@ -383,7 +390,13 @@ internal class WorldRendererDiagnosticsDelegate(
             if (FilamentRenderPolicy.shouldReleaseRefractionTarget(effectiveShadowDetail, powerPolicy, nextTier)) {
                 releaseRefractionTargets()
             }
-            if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(effectiveDynamicSkyIbl, nextTier, powerPolicy)) {
+            if (FilamentRenderPolicy.shouldReleaseLocalProbeTargets(
+                    dynamicSkyIbl = effectiveDynamicSkyIbl,
+                    deviceTier = nextTier,
+                    powerPolicy = powerPolicy,
+                    allowLocalProbeCapture = currentBudget.allowLocalProbeCapture,
+                )
+            ) {
                 materials.unbindLocalBoxProbeToWhiteCubemap()
                 detachLocalProbeFromIbl()
                 if (localProbeCapturePass.hasAllocatedTargets) {
@@ -392,7 +405,13 @@ internal class WorldRendererDiagnosticsDelegate(
                     )
                 }
             }
-            if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(effectiveShadowDetail, nextTier, powerPolicy)) {
+            if (FilamentRenderPolicy.shouldReleasePlanarMirrorTarget(
+                    shadowDetail = effectiveShadowDetail,
+                    deviceTier = nextTier,
+                    powerPolicy = powerPolicy,
+                    allowPlanarMirrors = currentBudget.allowPlanarMirrors,
+                )
+            ) {
                 materials.bindPlanarMirrorMap(null, null)
                 planarMirrorWasActive = false
                 planarMirrorLastLocalId = null
@@ -407,6 +426,7 @@ internal class WorldRendererDiagnosticsDelegate(
                     shadowDetail = effectiveShadowDetail,
                     deviceTier = nextTier,
                     powerPolicy = powerPolicy,
+                    allowWaterPlanarReflection = currentBudget.allowPlanarMirrors,
                     pictureInPictureMode = pictureInPictureMode,
                 )
             ) {
@@ -769,6 +789,7 @@ internal class WorldRendererDiagnosticsDelegate(
             riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
             val _ = sharedAvatarMorphTargetBufferCache.sweepPending(activeMorphBuffers) { engine.destroyMorphTargetBuffer(it) }
             sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+            val _ = sweepRetiredJellyDollSilhouetteFaces(activeFaces)
             pickingSupport.clearSculptFaceCache()
         }
     }
@@ -853,7 +874,8 @@ internal class WorldRendererDiagnosticsDelegate(
                 meshCache.pendingRetirementCount == 0 &&
                 riggedMeshCache.pendingRetirementCount == 0 &&
                 sharedAvatarMorphTargetBufferCache.pendingRetirementCount == 0 &&
-                sculptCache.pendingRetirementCount == 0
+                sculptCache.pendingRetirementCount == 0 &&
+                pendingRetiredJellyDollSilhouetteFaces.isEmpty()
             ) {
                 return
             }
@@ -865,6 +887,7 @@ internal class WorldRendererDiagnosticsDelegate(
             riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
             val _ = sharedAvatarMorphTargetBufferCache.sweepPending(activeMorphBuffers) { engine.destroyMorphTargetBuffer(it) }
             sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+            val _ = sweepRetiredJellyDollSilhouetteFaces(activeFaces)
         }
     }
 

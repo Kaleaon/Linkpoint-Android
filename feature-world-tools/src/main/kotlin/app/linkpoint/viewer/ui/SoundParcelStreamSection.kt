@@ -56,6 +56,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.SleepTimerChip
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -67,7 +68,6 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
-import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -359,69 +359,78 @@ fun ParcelMusicStreamPanel(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         ThemedHorizontalDivider()
-        val isInvalidUrl =
-            customUrlDraft.isNotBlank() && !StreamUrlResolver.isPlayableHttpUrl(customUrlDraft)
-        val customStreamError =
-            if (isInvalidUrl) {
-                stringResource(FeatureWorldToolsR.string.world_sound_enter_an_http_or_https)
-            } else {
-                null
-            }
-        ThemedTextField(
-            value = customUrlDraft,
-            onValueChange = onCustomUrlDraftChange,
-            label = { Text(stringResource(FeatureWorldToolsR.string.world_sound_custom_stream_url_override_optional)) },
-            placeholder = { Text(stringResource(FeatureWorldToolsR.string.world_sound_https_stream_example_com_listen)) },
-            singleLine = true,
-            isError = isInvalidUrl,
-            errorMessage = customStreamError,
-            supportingText = {
-                if (customStreamError != null) {
-                    Text(
-                        text = customStreamError,
-                        modifier = Modifier.linkpointPoliteStatus(),
-                    )
+        var customStreamExpanded by rememberSaveable { mutableStateOf(false) }
+        ThemedAccordionSection(
+            title = stringResource(FeatureWorldToolsR.string.world_sound_custom_stream_url_override_optional),
+            expanded = customStreamExpanded,
+            onToggle = { customStreamExpanded = !customStreamExpanded },
+            hasActiveOverride = audio.customMusicUrl.isNotBlank(),
+            modifier = Modifier.testTag("sound_custom_stream_accordion"),
+        ) {
+            val isInvalidUrl =
+                customUrlDraft.isNotBlank() && !StreamUrlResolver.isPlayableHttpUrl(customUrlDraft)
+            val customStreamError =
+                if (isInvalidUrl) {
+                    stringResource(FeatureWorldToolsR.string.world_sound_enter_an_http_or_https)
+                } else {
+                    null
                 }
-            },
-            modifier = Modifier.fillMaxWidth().testTag("sound_custom_stream_input"),
-        )
-        ThemedFlowActionRow {
-            ThemedButton(
-                enabled =
-                customUrlDraft.isNotBlank() &&
-                    StreamUrlResolver.isPlayableHttpUrl(customUrlDraft),
-                onClick = { host.parcelAudio.setCustomMusicUrl(customUrlDraft) },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_custom_stream_play"),
-            ) {
-                Icon(LinkpointIcons.Media.Play, contentDescription = null)
-                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                Text(stringResource(FeatureWorldToolsR.string.world_sound_play_stream))
-            }
-            ThemedButton(
-                enabled =
-                customUrlDraft.isNotBlank() &&
-                    StreamUrlResolver.isPlayableHttpUrl(customUrlDraft),
-                onClick = { onRequestBookmarkAdd("", customUrlDraft.trim()) },
-                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_custom_stream_bookmark"),
-                variant = ThemedButtonVariant.OUTLINED,
-            ) {
-                Icon(LinkpointIcons.World.Bookmark, contentDescription = null)
-                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                Text(stringResource(FeatureWorldToolsR.string.world_sound_save_bookmark))
-            }
-            if (audio.customMusicUrl.isNotBlank()) {
+            ThemedTextField(
+                value = customUrlDraft,
+                onValueChange = onCustomUrlDraftChange,
+                label = { Text(stringResource(FeatureWorldToolsR.string.world_sound_custom_stream_url_override_optional)) },
+                placeholder = { Text(stringResource(FeatureWorldToolsR.string.world_sound_https_stream_example_com_listen)) },
+                singleLine = true,
+                isError = isInvalidUrl,
+                errorMessage = customStreamError,
+                supportingText = {
+                    if (customStreamError != null) {
+                        Text(
+                            text = customStreamError,
+                            modifier = Modifier.linkpointPoliteStatus(),
+                        )
+                    }
+                },
+                modifier = Modifier.fillMaxWidth().testTag("sound_custom_stream_input"),
+            )
+            ThemedFlowActionRow {
                 ThemedButton(
-                    onClick = {
-                        onCustomUrlDraftChange("")
-                        host.parcelAudio.setCustomMusicUrl("")
-                    },
-                    modifier =
-                    Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("sound_custom_stream_clear"),
+                    enabled =
+                    customUrlDraft.isNotBlank() &&
+                        StreamUrlResolver.isPlayableHttpUrl(customUrlDraft),
+                    onClick = { host.parcelAudio.setCustomMusicUrl(customUrlDraft) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_custom_stream_play"),
+                ) {
+                    Icon(LinkpointIcons.Media.Play, contentDescription = null)
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                    Text(stringResource(FeatureWorldToolsR.string.world_sound_play_stream))
+                }
+                ThemedButton(
+                    enabled =
+                    customUrlDraft.isNotBlank() &&
+                        StreamUrlResolver.isPlayableHttpUrl(customUrlDraft),
+                    onClick = { onRequestBookmarkAdd("", customUrlDraft.trim()) },
+                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("sound_custom_stream_bookmark"),
                     variant = ThemedButtonVariant.OUTLINED,
                 ) {
-                    Text(stringResource(FeatureWorldToolsR.string.world_sound_use_parcel_stream))
+                    Icon(LinkpointIcons.World.Bookmark, contentDescription = null)
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                    Text(stringResource(FeatureWorldToolsR.string.world_sound_save_bookmark))
+                }
+                if (audio.customMusicUrl.isNotBlank()) {
+                    ThemedButton(
+                        onClick = {
+                            onCustomUrlDraftChange("")
+                            host.parcelAudio.setCustomMusicUrl("")
+                        },
+                        modifier =
+                        Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("sound_custom_stream_clear"),
+                        variant = ThemedButtonVariant.OUTLINED,
+                    ) {
+                        Text(stringResource(FeatureWorldToolsR.string.world_sound_use_parcel_stream))
+                    }
                 }
             }
         }
@@ -566,13 +575,15 @@ private fun StreamBookmarksSection(
     onRename: (StreamBookmark) -> Unit,
     onDelete: (StreamBookmark) -> Unit,
 ) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("sound_bookmarks_section"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    ThemedAccordionSection(
+        title = stringResource(FeatureWorldToolsR.string.world_sound_bookmarks_title),
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        count = bookmarks.size,
+        modifier = Modifier.testTag("sound_bookmarks_accordion"),
+        containerModifier = Modifier.testTag("sound_bookmarks_section"),
     ) {
-        ThemedSectionTitle(stringResource(FeatureWorldToolsR.string.world_sound_bookmarks_title))
         if (bookmarks.isEmpty()) {
             Text(
                 text = stringResource(FeatureWorldToolsR.string.world_sound_bookmarks_empty),
@@ -677,31 +688,24 @@ private fun RecentTracksSection(
     onRequestClear: () -> Unit,
 ) {
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("sound_recent_tracks_section"),
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+    var expanded by rememberSaveable { mutableStateOf(false) }
+    ThemedAccordionSection(
+        title = stringResource(FeatureWorldToolsR.string.world_sound_recent_tracks_title),
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        count = tracks.size,
+        modifier = Modifier.testTag("sound_recent_tracks_accordion"),
+        containerModifier = Modifier.testTag("sound_recent_tracks_section"),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            ThemedSectionTitle(
-                title = stringResource(FeatureWorldToolsR.string.world_sound_recent_tracks_title),
-                modifier = Modifier.weight(1f),
-            )
-            if (tracks.isNotEmpty()) {
-                ThemedButton(
-                    onClick = onRequestClear,
-                    variant = ThemedButtonVariant.TEXT,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("sound_recent_tracks_clear"),
-                ) {
-                    Text(stringResource(FeatureWorldToolsR.string.world_sound_recent_tracks_clear))
-                }
+        if (tracks.isNotEmpty()) {
+            ThemedButton(
+                onClick = onRequestClear,
+                variant = ThemedButtonVariant.TEXT,
+                modifier = Modifier
+                    .defaultMinSize(minHeight = 48.dp)
+                    .testTag("sound_recent_tracks_clear"),
+            ) {
+                Text(stringResource(FeatureWorldToolsR.string.world_sound_recent_tracks_clear))
             }
         }
         if (tracks.isEmpty()) {

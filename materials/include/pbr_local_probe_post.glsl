@@ -96,9 +96,9 @@
                 probeContribution *= material.baseColor.a;
 #endif
 #ifdef PBR_LIT_ALPHA_SCALE_POST_ADD
-                vec3 probeDiffuseColor = c.rgb * (1.0 - material.metallic);
+                vec3 probeDiffuseColor = c.rgb * (1.0 - material.metallic) * postDiffuseTransmissionScale;
 #else
-                vec3 probeDiffuseColor = material.baseColor.rgb * (1.0 - material.metallic);
+                vec3 probeDiffuseColor = material.baseColor.rgb * (1.0 - material.metallic) * postDiffuseTransmissionScale;
 #endif
                 vec3 probeDiffuseSh = (probeDiffuseColor / 3.14159265) * evalShDiffuse(worldNormal) * pbrGtaoMultiBounce(surfaceAo, probeDiffuseColor) * probeBlend;
 #ifdef PBR_LIT_ALPHA_SCALE_POST_ADD

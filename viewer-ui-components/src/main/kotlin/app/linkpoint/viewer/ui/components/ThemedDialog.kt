@@ -89,6 +89,7 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.SyncDialogWindowDimBehind
 import app.linkpoint.viewer.theme.SyncDialogWindowSystemBars
+import app.linkpoint.viewer.theme.TonalSurfaceTier
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.resolveTonalSurfaceTier
 import app.linkpoint.viewer.ui.COMPACT_HEIGHT_MIN_DP
@@ -204,7 +205,7 @@ fun resolveThemedDialogFooterChrome(
             isTerminal -> THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG
             else -> null
         },
-        backgroundColor = if (isBrutalist || isTerminal) {
+        backgroundColor = if (isEditorial || isBrutalist || isTerminal) {
             Color.Transparent
         } else {
             colorScheme.surfaceDim.copy(alpha = 0.22f)
@@ -419,7 +420,6 @@ fun modalChromeTokens(
         )
     }
     val effectiveHeaderBgRef = if (
-        pack.navChrome == NavChrome.ORBITAL_HUD &&
         !isFrostedGlass &&
         headerBackground != Color.Transparent &&
         headerBackground.alpha < 1f
@@ -428,7 +428,14 @@ fun modalChromeTokens(
     } else {
         headerBgRef
     }
+    val headerGradientEnd = style.headerGradientEnd?.takeIf { headerBackground != Color.Transparent }
     val headerForeground = when {
+        headerGradientEnd != null -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.titleColor,
+            backgrounds = listOf(effectiveHeaderBgRef, headerGradientEnd).distinct(),
+            minRatio = textFloor,
+        )
+
         isFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
             fg = headerFg,
             backgrounds = frostedHeaderEnvelope,
@@ -484,6 +491,13 @@ fun modalChromeTokens(
                 minRatio = textFloor,
             )
 
+        headerGradientEnd != null && style.subtitlePlacement != PanelSubtitlePlacement.BELOW_HEADER ->
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = style.subtitleColor,
+                backgrounds = listOf(effectiveHeaderBgRef, headerGradientEnd).distinct(),
+                minRatio = textFloor,
+            )
+
         else -> ColorContrast.ensureMinContrast(
             fg = style.subtitleColor,
             bg = subtitleBgRef,
@@ -529,6 +543,12 @@ fun modalChromeTokens(
         headerBackground != Color.Transparent && headerBackground != headerSubtitleBgRef -> ColorContrast.ensureMinContrastAgainstAll(
             fg = style.headerSubtitleColor,
             backgrounds = listOf(headerBackground, headerSubtitleBgRef),
+            minRatio = textFloor,
+        )
+
+        headerGradientEnd != null -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.headerSubtitleColor,
+            backgrounds = listOf(headerSubtitleBgRef, headerGradientEnd).distinct(),
             minRatio = textFloor,
         )
 
@@ -675,6 +695,7 @@ fun modalChromeTokens(
     return ModalChromeTokens(
         panelStyle = style.copy(
             headerBackground = headerBackground,
+            headerGradientEnd = headerGradientEnd,
             titleColor = headerForeground,
             subtitleColor = subtitleColor,
             headerSubtitleColor = headerSubtitleColor,
@@ -1088,6 +1109,39 @@ fun resolveThemedDialogMaxWidth(
 }
 
 /**
+ * Pure, JVM-testable resolver computing the effective maximum height for [ThemedDialog].
+ *
+ * Computes `availableHeightDp * heightFraction` (using [safePaneHeightDp] when constrained on a
+ * separating foldable or [windowHeightDp] otherwise) and caps it at [dialogMaxHeight] when
+ * specified. Applying `Modifier.heightIn(max = resolvedMaxHeight)` preserves vertical scrim
+ * margin on landscape tablets, split-screen windows, and foldable panes while letting tall
+ * viewports use the full [dialogMaxHeight] budget.
+ */
+fun resolveThemedDialogMaxHeight(
+    windowHeightDp: Dp,
+    dialogMaxHeight: Dp,
+    heightFraction: Float = 0.85f,
+    safePaneHeightDp: Dp = Dp.Unspecified,
+): Dp {
+    val availableHeightDp = if (safePaneHeightDp != Dp.Unspecified && safePaneHeightDp > 0.dp) {
+        safePaneHeightDp
+    } else {
+        windowHeightDp
+    }
+    val clampedFraction = heightFraction.coerceIn(0f, 1f)
+    val fractionalHeight = if (availableHeightDp != Dp.Unspecified && availableHeightDp > 0.dp) {
+        availableHeightDp * clampedFraction
+    } else {
+        Dp.Unspecified
+    }
+    return when {
+        fractionalHeight == Dp.Unspecified -> dialogMaxHeight
+        dialogMaxHeight == Dp.Unspecified -> fractionalHeight
+        else -> fractionalHeight.coerceAtMost(dialogMaxHeight)
+    }
+}
+
+/**
  * Shared layout-pack-native modal dialog replacing raw Material 3 `AlertDialog` across Linkpoint.
  *
  * Applies [LocalLinkpointLook] and [panelChromeStyle] (shape, contrast-verified border, pack
@@ -1120,6 +1174,7 @@ fun ThemedDialog(
     maxWidth: Dp? = null,
     maxHeight: Dp? = null,
     widthFraction: Float = 0.92f,
+    heightFraction: Float = 0.85f,
     applyReadingMeasure: Boolean? = null,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
@@ -1170,6 +1225,7 @@ fun ThemedDialog(
                 onClose = if (showCloseButton) handleDismiss else null,
                 closeTestTag = closeTestTag,
                 closeContentDescription = resolvedCloseCd,
+                closeEnabled = canDismiss || onDismissBlocked != null,
                 playCloseSound = !playTransitionSound,
                 showDividerAndBelowSubtitle = true,
                 headerActions = effectiveHeaderActions,
@@ -1189,6 +1245,7 @@ fun ThemedDialog(
         maxWidth = maxWidth,
         maxHeight = maxHeight,
         widthFraction = widthFraction,
+        heightFraction = heightFraction,
         applyReadingMeasure = applyReadingMeasure,
         bodyHorizontalPadding = bodyHorizontalPadding,
         fillMaxHeight = fillMaxHeight,
@@ -1247,6 +1304,7 @@ fun ThemedDialog(
     maxWidth: Dp? = null,
     maxHeight: Dp? = null,
     widthFraction: Float = 0.92f,
+    heightFraction: Float = 0.85f,
     applyReadingMeasure: Boolean? = null,
     bodyHorizontalPadding: Dp = Dp.Unspecified,
     fillMaxHeight: Boolean = false,
@@ -1342,6 +1400,7 @@ fun ThemedDialog(
             LocalEmbeddedInPanelSpine provides false,
             LocalPanelSpineHeaderHeightReporter provides null,
             LocalFrostedBackdropHost provides false,
+            LocalAeroGlossHost provides false,
         ) {
             ProvideModalTransitionAudioScope(transitionAudio) {
                 var panelHasFocus by remember { mutableStateOf(false) }
@@ -1351,7 +1410,6 @@ fun ThemedDialog(
                     focusKey = focusKey,
                     panelHasFocus = { panelHasFocus },
                 )
-
                 HingeSafeModalFrame(
                     paneContentAlignment = Alignment.Center,
                     fillWindowWhenUnconstrained = false,
@@ -1372,36 +1430,19 @@ fun ThemedDialog(
                         windowHeightDp = windowHeightDp,
                         safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
                     )
-                    val effectiveMaxHeight = maxHeight ?: adaptiveDialogSpec.maxHeight
-                    val baseMaxWidth = resolveThemedDialogBaseMaxWidth(
+                    // Clamp both width and height against the active viewport or foldable safe pane
+                    // so tall modals preserve scrim margin unless fillMaxHeight = true.
+                    val (resolvedMaxWidth, resolvedMaxHeight) = resolveThemedDialogViewportBounds(
                         adaptiveDialogSpec = adaptiveDialogSpec,
+                        windowWidthDp = windowWidthDp,
+                        windowHeightDp = windowHeightDp,
                         maxWidth = maxWidth,
+                        maxHeight = maxHeight,
+                        widthFraction = widthFraction,
+                        heightFraction = heightFraction,
                         applyReadingMeasure = applyReadingMeasure,
                         lookMeasure = resolvedLook.measure,
-                    )
-                    val dialogMaxWidth = if (safePane.isConstrained && safePane.paneWidthDp > 0.dp) {
-                        if (baseMaxWidth != Dp.Unspecified) {
-                            baseMaxWidth.coerceAtMost(safePane.paneWidthDp)
-                        } else {
-                            safePane.paneWidthDp
-                        }
-                    } else {
-                        baseMaxWidth
-                    }
-                    val dialogMaxHeight = if (safePane.isConstrained && safePane.paneHeightDp > 0.dp) {
-                        if (effectiveMaxHeight != Dp.Unspecified) {
-                            effectiveMaxHeight.coerceAtMost(safePane.paneHeightDp)
-                        } else {
-                            safePane.paneHeightDp
-                        }
-                    } else {
-                        effectiveMaxHeight
-                    }
-                    val resolvedMaxWidth = resolveThemedDialogMaxWidth(
-                        windowWidthDp = windowWidthDp,
-                        dialogMaxWidth = dialogMaxWidth,
-                        widthFraction = widthFraction,
-                        safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
+                        safePane = safePane,
                     )
                     val dialogPad = pack.spacingUnit.coerceIn(12.dp, 20.dp)
                     val dialogView = LocalView.current
@@ -1414,7 +1455,7 @@ fun ThemedDialog(
                         .then(
                             when {
                                 fillMaxHeight -> Modifier.fillMaxHeight()
-                                dialogMaxHeight != Dp.Unspecified -> Modifier.heightIn(max = dialogMaxHeight)
+                                resolvedMaxHeight != Dp.Unspecified -> Modifier.heightIn(max = resolvedMaxHeight)
                                 else -> Modifier
                             },
                         )
@@ -1570,6 +1611,22 @@ fun ThemedDialog(
                                     )
                                     if (footerChrome.showDivider) {
                                         when (resolvedLook.dialogFooterChrome.dividerKind) {
+                                            DialogFooterDividerKind.EDITORIAL -> {
+                                                val footerRule = resolveThemedDividerStyle(
+                                                    look = resolvedLook,
+                                                    style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                                                    surfaceColor = tokens.opaqueSurfaceRef,
+                                                    highContrast = resolvedLook.highContrast,
+                                                )
+                                                ThemedHorizontalDivider(
+                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                                                    thickness = footerRule.thickness,
+                                                    color = footerRule.color,
+                                                    style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                                                    surfaceColor = tokens.opaqueSurfaceRef,
+                                                )
+                                            }
+
                                             DialogFooterDividerKind.ART_DECO_RULE -> {
                                                 ArtDecoRuleHeaderDivider(
                                                     modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
@@ -1749,43 +1806,79 @@ fun ThemedDialog(
                         colorScheme = cs,
                         fallback = LocalTonalContainerTier.current,
                     )
-                    Surface(
-                        modifier = decoratedModifier,
+                    ThemedDialogDecoratedSurface(
+                        modifier = decoratedModifier.applyDialogOverlayEntryMotion(rememberThemedDialogOverlayEntryMotion()),
                         shape = resolvedShape,
-                        color = if (porcelainOwnsFill) Color.Transparent else resolvedSurfaceColor,
-                        contentColor = resolvedContentColor,
+                        porcelainOwnsFill = porcelainOwnsFill,
+                        resolvedSurfaceColor = resolvedSurfaceColor,
+                        resolvedContentColor = resolvedContentColor,
                         border = tokens.border,
-                        tonalElevation = if (porcelainOwnsFill) 0.dp else resolvedTonalElevation,
-                        shadowElevation = if (porcelainOwnsFill) 0.dp else elevation.shadow,
-                    ) {
-                        val glossContainerColor = resolvedSurfaceColor.takeIf { it != Color.Transparent }
-                            ?: cs.surfaceContainerHigh
-                        CompositionLocalProvider(
-                            LocalTonalContainerTier provides dialogTonalTier,
-                            LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS),
-                        ) {
-                            FrostedBackdropScope(
-                                active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,
-                                containerTint = cs.surfaceContainerHigh,
-                                rawContentColor = resolvedContentColor,
-                                glassAlpha = 0.88f,
-                                refractionStrength = 0.95f,
-                            ) {
-                                GlossedBackdropScope(
-                                    active = decorationKind == ChromeSurfaceDecorationKind.GLOSS,
-                                    containerColor = glossContainerColor,
-                                    rawContentColor = resolvedContentColor,
-                                    containerAlpha = glossContainerColor.alpha,
-                                ) {
-                                    PanelSpineContainer(
-                                        spine = style.spine,
-                                        accentColor = accentColor,
-                                        content = dialogColumn,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                        resolvedTonalElevation = resolvedTonalElevation,
+                        shadowElevation = elevation.shadow,
+                        dialogTonalTier = dialogTonalTier,
+                        decorationKind = decorationKind,
+                        glassEnabled = glassEnabled,
+                        spine = style.spine,
+                        accentColor = accentColor,
+                        content = dialogColumn,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ThemedDialogDecoratedSurface(
+    modifier: Modifier,
+    shape: Shape,
+    porcelainOwnsFill: Boolean,
+    resolvedSurfaceColor: Color,
+    resolvedContentColor: Color,
+    border: BorderStroke?,
+    resolvedTonalElevation: Dp,
+    shadowElevation: Dp,
+    dialogTonalTier: TonalSurfaceTier,
+    decorationKind: ChromeSurfaceDecorationKind,
+    glassEnabled: Boolean,
+    spine: PanelSpineStyle,
+    accentColor: Color,
+    content: @Composable (Modifier) -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    Surface(
+        modifier = modifier,
+        shape = shape,
+        color = if (porcelainOwnsFill) Color.Transparent else resolvedSurfaceColor,
+        contentColor = resolvedContentColor,
+        border = border,
+        tonalElevation = if (porcelainOwnsFill) 0.dp else resolvedTonalElevation,
+        shadowElevation = if (porcelainOwnsFill) 0.dp else shadowElevation,
+    ) {
+        val glossContainerColor = resolvedSurfaceColor.takeIf { it != Color.Transparent }
+            ?: cs.surfaceContainerHigh
+        CompositionLocalProvider(
+            LocalTonalContainerTier provides dialogTonalTier,
+            LocalAeroGlossHost provides (decorationKind == ChromeSurfaceDecorationKind.GLOSS && glassEnabled),
+        ) {
+            FrostedBackdropScope(
+                active = decorationKind == ChromeSurfaceDecorationKind.FROSTED,
+                containerTint = cs.surfaceContainerHigh,
+                rawContentColor = resolvedContentColor,
+                glassAlpha = 0.88f,
+                refractionStrength = 0.95f,
+            ) {
+                GlossedBackdropScope(
+                    active = decorationKind == ChromeSurfaceDecorationKind.GLOSS,
+                    containerColor = glossContainerColor,
+                    rawContentColor = resolvedContentColor,
+                    containerAlpha = glossContainerColor.alpha,
+                ) {
+                    PanelSpineContainer(
+                        spine = spine,
+                        accentColor = accentColor,
+                        content = content,
+                    )
                 }
             }
         }

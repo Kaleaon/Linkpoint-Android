@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.audio.MediaFilterRules
+import app.linkpoint.core.chat.DefaultAutoReplaceLists
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.OutfitActionResult
@@ -24,8 +25,11 @@ import app.linkpoint.viewer.data.OfflineOutboxSyncException
 import app.linkpoint.viewer.data.OfflineOutboxSyncFailureCode
 import app.linkpoint.viewer.data.OfflineOutboxSyncGateway
 import app.linkpoint.viewer.data.OfflineOutboxSyncReport
+import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.StudioBuildSyncGatewayResult
+import app.linkpoint.viewer.data.accountNotificationChannelRevision
+import app.linkpoint.viewer.data.accountNotificationChannelRevisions
 import app.linkpoint.viewer.data.clearMfaHash
 import app.linkpoint.viewer.data.clearRecentPeople
 import app.linkpoint.viewer.data.clearSavedPassword
@@ -34,7 +38,9 @@ import app.linkpoint.viewer.data.mfaHash
 import app.linkpoint.viewer.data.removeSavedAccount
 import app.linkpoint.viewer.data.savedPassword
 import app.linkpoint.viewer.data.savedPasswordCount
+import app.linkpoint.viewer.data.setAccountNotificationChannelRevision
 import app.linkpoint.viewer.data.tosAccepted
+import app.linkpoint.viewer.data.updateSavedAccountIdentity
 import app.linkpoint.viewer.data.upsertSavedAccount
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostPluralKey
@@ -63,18 +69,104 @@ internal fun ViewerHost.saveAccountProfileImpl(
         gridLabel = grid.label,
         residentName = cleanName,
     ).normalizedIdentity()
-    val existingLastLoginMs = prefs.loadSavedAccounts()
+    val existing = prefs.loadSavedAccounts()
         .firstOrNull { it.normalizedIdentity() == targetIdentity }
-        ?.lastLoginMs ?: 0L
     val profile = SavedAccountProfile(
         gridKey = grid.key,
         gridLabel = grid.label,
         residentName = cleanName,
         startLocation = normalizedStart,
-        lastLoginMs = existingLastLoginMs,
+        lastLoginMs = existing?.lastLoginMs ?: 0L,
+        accentColorKey = existing?.accentColorKey,
+        roleBadge = existing?.roleBadge,
+        notificationToneUri = existing?.notificationToneUri,
+        useDistinctNotificationGroup = existing?.useDistinctNotificationGroup ?: true,
     )
     savedAccounts.value = prefs.upsertSavedAccount(profile)
+    syncAccountNotificationGroupsImpl()
     return profile
+}
+
+internal fun buildAccountNotificationGroupSpecs(
+    prefs: Prefs,
+    profiles: List<SavedAccountProfile> = prefs.loadSavedAccounts(),
+): List<AccountNotificationGroupSpec> = profiles.map { profile ->
+    val scope = prefs.canonicalAccountScope(profile.gridKey, profile.residentName)
+    val badge = profile.sanitizedRoleBadge()
+    val displayName = if (badge != null) "${profile.residentName} ($badge)" else profile.residentName
+    val storedRevisions = prefs.accountNotificationChannelRevisions(scope)
+    val channelRevisions = BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS.associateWith { ch ->
+        storedRevisions[ch.channelId] ?: 1
+    }
+    AccountNotificationGroupSpec(
+        accountScope = scope,
+        displayName = displayName,
+        toneUri = profile.notificationToneUri,
+        useDistinctGroup = profile.useDistinctNotificationGroup,
+        channelRevisions = channelRevisions,
+    )
+}
+
+internal fun ViewerHost.syncAccountNotificationGroupsImpl() {
+    backgroundNotifications.syncAccountNotificationGroups(
+        buildAccountNotificationGroupSpecs(prefs, savedAccounts.value),
+    )
+}
+
+internal fun ViewerHost.updateSavedAccountIdentityImpl(
+    profile: SavedAccountProfile,
+    accentColorKey: String? = profile.accentColorKey,
+    roleBadge: String? = profile.roleBadge,
+    notificationToneUri: String? = profile.notificationToneUri,
+    useDistinctNotificationGroup: Boolean = profile.useDistinctNotificationGroup,
+) {
+    val targetIdentity = profile.normalizedIdentity()
+    val previous = savedAccounts.value.firstOrNull { it.normalizedIdentity() == targetIdentity } ?: profile
+    val normalizedTone = normalizeNotificationToneUri(notificationToneUri)
+    val updatedList = prefs.updateSavedAccountIdentity(
+        gridKey = profile.gridKey,
+        residentName = profile.residentName,
+        accentColorKey = accentColorKey,
+        roleBadge = roleBadge,
+        notificationToneUri = normalizedTone,
+        useDistinctNotificationGroup = useDistinctNotificationGroup,
+    )
+    savedAccounts.value = updatedList
+    val updatedProfile = updatedList.firstOrNull { it.normalizedIdentity() == targetIdentity } ?: return
+    val accountScope = prefs.canonicalAccountScope(updatedProfile.gridKey, updatedProfile.residentName)
+    val badge = updatedProfile.sanitizedRoleBadge()
+    val displayName = if (badge != null) "${updatedProfile.residentName} ($badge)" else updatedProfile.residentName
+    val toneChanged = previous.notificationToneUri != updatedProfile.notificationToneUri
+    if (updatedProfile.useDistinctNotificationGroup && toneChanged) {
+        for (channel in BackgroundNotificationChannel.ACCOUNT_SCOPED_CHANNELS) {
+            val prevRevision = prefs.accountNotificationChannelRevision(accountScope, channel.channelId)
+            val _ = NotificationChannelRotationCoordinator.rotateAccountBackgroundChannel(
+                context = app,
+                prefs = prefs,
+                accountScope = accountScope,
+                channel = channel,
+                previousRevision = prevRevision,
+                toneUri = updatedProfile.notificationToneUri,
+                rotateChannel = { scopeKey, ch, prevRev, nextRev, uri ->
+                    backgroundNotifications.rotateAccountChannelTone(
+                        accountScope = scopeKey,
+                        channel = ch,
+                        previousRevision = prevRev,
+                        newRevision = nextRev,
+                        toneUri = uri,
+                        displayName = displayName,
+                    )
+                },
+                persistRevision = { nextRev ->
+                    prefs.setAccountNotificationChannelRevision(accountScope, channel.channelId, nextRev)
+                },
+                onDndOverrideLost = { lost ->
+                    val _ = NotificationChannelRotationCoordinator.mergeDndOverrideLostChannelIds(prefs, lost)
+                },
+            )
+        }
+    }
+    syncAccountNotificationGroupsImpl()
 }
 
 internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, alsoClearPassword: Boolean = true) {
@@ -97,7 +189,9 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     }
     cancelPendingLookbookWritesForAccount(removedScope)
     val _ = snapshotJournalStore.clearAccount(removedScope)
+    val _ = explorationPassportStore.clearAccount(removedScope)
     val _ = spatialPinStore.clearAccount(removedScope)
+    val _ = incidentEvidenceLockerStore.clearAccount(removedScope)
     val _ = scriptDialogShortcutsStore.clearAccount(removedScope)
     val _ = gestureSoundboardStore.clearAccount(removedScope)
     val _ = trackJournalStore.clearAccount(removedScope)
@@ -125,6 +219,7 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
     scheduleAppSearchClearAccount(removedScope)
     prefs.clearRecentPeople(removedScope)
     savedAccounts.value = prefs.removeSavedAccount(profile.gridKey, profile.residentName)
+    backgroundNotifications.retireAccountNotificationGroup(removedScope)
     companionAlertFilterPolicy.invalidateVipFriends(profile.normalizedIdentity())
     companionAlertFilterPolicy.invalidateKeywordMatcher(profile.normalizedIdentity())
     cachedFavoritesRevision.value += 1L
@@ -175,6 +270,10 @@ internal fun ViewerHost.removeSavedAccountImpl(profile: SavedAccountProfile, als
             clearSession = false,
         )
         roleplayController.resetSessionState()
+        keywordAlertConfig.value = KeywordAlertConfig()
+        companionAlertFilterPolicy.invalidateKeywordMatcher()
+        chatAutoReplaceEnabled.value = false
+        chatAutoReplaceLists.value = DefaultAutoReplaceLists.defaults()
     }
 }
 

@@ -223,9 +223,6 @@ class UiSemanticTokenGuardrailTest {
         val legacyLiteralContentPaddingAllowlist: Map<String, Int>,
         val legacyLiteralSpacerAllowlist: Map<String, Int>,
         val drawRoundRectNonChamferAllowlist: Map<String, Int>,
-        val legacyAdHocMaxWidthBreakpointAllowlist: Map<String, Int>,
-        val legacyFixedHeightContainerAllowlist: Map<String, Int>,
-        val legacyUngatedMultiButtonRowAllowlist: Map<String, Int>,
         val inlineSpacingOverrideAllowlist: Map<String, Int>,
     )
 
@@ -239,9 +236,6 @@ class UiSemanticTokenGuardrailTest {
             legacyLiteralContentPaddingAllowlist = root.requireIntMap("legacy_literal_content_padding_allowlist"),
             legacyLiteralSpacerAllowlist = root.requireIntMap("legacy_literal_spacer_allowlist"),
             drawRoundRectNonChamferAllowlist = root.requireIntMap("draw_round_rect_non_chamfer_allowlist"),
-            legacyAdHocMaxWidthBreakpointAllowlist = root.requireIntMap("legacy_ad_hoc_max_width_breakpoint_allowlist"),
-            legacyFixedHeightContainerAllowlist = root.requireIntMap("legacy_fixed_height_container_allowlist"),
-            legacyUngatedMultiButtonRowAllowlist = root.requireIntMap("legacy_ungated_multi_button_row_allowlist"),
             inlineSpacingOverrideAllowlist = root.requireIntMap("inline_spacing_override_allowlist"),
         )
     }
@@ -3316,13 +3310,10 @@ class UiSemanticTokenGuardrailTest {
 
     /**
      * Ratcheted allowlist for pre-existing non-disabled layout/state fades that use
-     * conditional `Modifier.alpha(if (...) ...)` (HUD edit-mode layout dimming, mini-feed
-     * expanded dimming, QuickPrefs hidden-section dimming, and skipped wishlist card
-     * dimming). Do not add disabled controls or increase counts here.
+     * conditional `Modifier.alpha(if (...) ...)` (HUD edit-mode layout dimming).
+     * Do not add disabled controls or increase counts here.
      */
     private val nonDisabledConditionalModifierAlphaAllowlist = mapOf(
-        "QuickPrefsEditMode.kt" to 1,
-        "ShoppingWishlistComparisonCards.kt" to 1,
         "WorldCamFlyActionCluster.kt" to 1,
     )
 
@@ -4039,20 +4030,6 @@ class UiSemanticTokenGuardrailTest {
         """\.height\s*\(\s*(\d+(?:\.\d+)?)\.dp\s*\)""",
     )
 
-    /**
-     * Ratcheted per-file ceiling allowlist for legacy ad-hoc `maxWidth <op> <N>.dp` breakpoint
-     * checks under `viewer/ui/` (sourced from `tools/ci/ui_ratcheted_token_allowlists.json`).
-     */
-    private val legacyAdHocMaxWidthBreakpointAllowlist: Map<String, Int>
-        get() = sharedRatchetedAllowlists.legacyAdHocMaxWidthBreakpointAllowlist
-
-    /**
-     * Ratcheted per-file ceiling allowlist for legacy fixed `.height(>= 40.dp)` container
-     * modifiers under `viewer/ui/` (sourced from `tools/ci/ui_ratcheted_token_allowlists.json`).
-     */
-    private val legacyFixedHeightContainerAllowlist: Map<String, Int>
-        get() = sharedRatchetedAllowlists.legacyFixedHeightContainerAllowlist
-
     private fun computeLineStartOffsets(lines: List<String>): IntArray {
         val offsets = IntArray(lines.size)
         var offset = 0
@@ -4326,13 +4303,13 @@ class UiSemanticTokenGuardrailTest {
         }
         val violations = evaluateRatchetedAllowlist(
             observedHitsByFile = observed,
-            allowlist = legacyAdHocMaxWidthBreakpointAllowlist,
+            allowlist = emptyMap(),
             allowlistName = "legacyAdHocMaxWidthBreakpointAllowlist",
             label = "ad-hoc maxWidth breakpoint",
         )
         assertTrue(
             "Ad-hoc `maxWidth` breakpoint guardrail violations under viewer/ui/ " +
-                "(use shared font-scale-aware helpers in WindowPosture.kt instead of literal maxWidth dp checks):\n" +
+                "(zero-allowlist; use shared font-scale-aware helpers in WindowPosture.kt instead of literal maxWidth dp checks):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -4408,13 +4385,13 @@ class UiSemanticTokenGuardrailTest {
         }
         val violations = evaluateRatchetedAllowlist(
             observedHitsByFile = observed,
-            allowlist = legacyFixedHeightContainerAllowlist,
+            allowlist = emptyMap(),
             allowlistName = "legacyFixedHeightContainerAllowlist",
             label = "fixed .height(>=40.dp) container",
         )
         assertTrue(
             "Fixed `.height(>= 40.dp)` container guardrail violations under viewer/ui/ " +
-                "(use `.heightIn(min = ...)` or `.defaultMinSize(minHeight = ...)` so text expands cleanly):\n" +
+                "(zero-allowlist; use `.heightIn(min = ...)` or `.defaultMinSize(minHeight = ...)` so text expands cleanly):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -4565,13 +4542,6 @@ class UiSemanticTokenGuardrailTest {
         )
         assertEquals(1, ratchetViolations.size) // only unlisted NewScreen; listed/stale ignored (no ceiling)
     }
-
-    /**
-     * Ratcheted legacy allowlist of remaining unclamped equal-width multi-button `Row` sites under
-     * `viewer/ui/` (sourced from `tools/ci/ui_ratcheted_token_allowlists.json`).
-     */
-    private val legacyUngatedMultiButtonRowAllowlist: Map<String, Int>
-        get() = sharedRatchetedAllowlists.legacyUngatedMultiButtonRowAllowlist
 
     private data class UngatedMultiButtonRowHit(
         val line: Int,
@@ -4823,13 +4793,13 @@ class UiSemanticTokenGuardrailTest {
 
         val ratchetViolations = evaluateRatchetedAllowlist(
             observedHitsByFile = observedLegacy,
-            allowlist = legacyUngatedMultiButtonRowAllowlist,
+            allowlist = emptyMap(),
             allowlistName = "legacyUngatedMultiButtonRowAllowlist",
             label = "un-gated multi-button Row",
         )
         assertTrue(
             "Un-gated multi-button Row guardrail violations under viewer/ui/ " +
-                "(use AdaptiveCardActionBar(..., strategy = AdaptiveCardActionStrategy.STACKED_ROWS) " +
+                "(zero-allowlist; use AdaptiveCardActionBar(..., strategy = AdaptiveCardActionStrategy.STACKED_ROWS) " +
                 "instead of adding new un-gated multi-button Rows):\n" +
                 ratchetViolations.joinToString("\n"),
             ratchetViolations.isEmpty(),
@@ -6169,28 +6139,53 @@ class UiSemanticTokenGuardrailTest {
     @Test
     fun noRawTopAppBarOutsideUiComponentsAndAllLayoutPacksResolveHeadStyle() {
         val legacyRawTopAppBarAllowlist = emptyMap<String, Int>()
+        val legacyEditorialHeadStyleAllowlist = emptyMap<String, Int>()
         val rawTopAppBarRegex = Regex("""(?<![A-Za-z0-9_])TopAppBar\s*\(""")
+        val editorialHeadStyleRegex = Regex("""(?<![A-Za-z0-9_])HeadStyle\.EDITORIAL(?![A-Za-z0-9_])""")
         val uiDir = resolveUiDir()
+        val repoRootPath = resolveRepoRoot().canonicalFile.toPath()
         val violations = mutableListOf<String>()
+        val editorialViolations = mutableListOf<String>()
 
         for ((relPath, file) in listUiKotlinFiles(uiDir)) {
-            if (relPath.startsWith("components/")) continue
+            val repoRelPath = repoRootPath.relativize(file.canonicalFile.toPath()).toString().replace('\\', '/')
+            val isThemeOrUiComponents = repoRelPath.startsWith("viewer-theme/") ||
+                repoRelPath.startsWith("viewer-ui-components/")
+            val skipRawTopAppBar = relPath.startsWith("components/") || isThemeOrUiComponents
+            if (skipRawTopAppBar && isThemeOrUiComponents) continue
+
             val lines = readSourceLines(file)
-            var count = 0
+            var rawTopAppBarCount = 0
+            var editorialHeadStyleCount = 0
             for (line in lines) {
                 val code = line.substringBefore("//")
-                if (rawTopAppBarRegex.containsMatchIn(code)) {
-                    count += 1
+                if (!skipRawTopAppBar && rawTopAppBarRegex.containsMatchIn(code)) {
+                    rawTopAppBarCount += 1
+                }
+                if (!isThemeOrUiComponents && editorialHeadStyleRegex.containsMatchIn(code)) {
+                    editorialHeadStyleCount += 1
                 }
             }
-            val allowed = legacyRawTopAppBarAllowlist[relPath] ?: 0
-            if (count > allowed) {
-                violations += "$relPath: $count raw TopAppBar( call(s) (allowed=$allowed); use ThemedScreenHeader instead"
+            if (!skipRawTopAppBar) {
+                val allowed = legacyRawTopAppBarAllowlist[relPath] ?: 0
+                if (rawTopAppBarCount > allowed) {
+                    violations += "$repoRelPath: $rawTopAppBarCount raw TopAppBar( call(s) (allowed=$allowed); use ThemedScreenHeader instead"
+                }
+            }
+            if (!isThemeOrUiComponents) {
+                val allowedEditorial = legacyEditorialHeadStyleAllowlist[repoRelPath] ?: 0
+                if (editorialHeadStyleCount > allowedEditorial) {
+                    editorialViolations += "$repoRelPath: $editorialHeadStyleCount HeadStyle.EDITORIAL check(s) (allowed=$allowedEditorial); use ThemedScreenHeader or LookResolver.resolveScreenHeaderStyle instead"
+                }
             }
         }
         assertTrue(
             "Raw Material 3 TopAppBar( calls found outside ui/components/:\n${violations.joinToString("\n")}",
             violations.isEmpty(),
+        )
+        assertTrue(
+            "Raw HeadStyle.EDITORIAL checks found outside viewer-theme/ and viewer-ui-components/:\n${editorialViolations.joinToString("\n")}",
+            editorialViolations.isEmpty(),
         )
 
         val typography = androidx.compose.material3.Typography()

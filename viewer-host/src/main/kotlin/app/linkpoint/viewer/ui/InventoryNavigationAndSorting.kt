@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import app.linkpoint.core.model.InventoryCrawlProgress
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
+import app.linkpoint.core.model.InventorySearchScope
 import app.linkpoint.core.model.InventorySortOrder
 import app.linkpoint.core.model.InventoryState
 import app.linkpoint.core.model.PreparedInventoryQuery
@@ -977,6 +978,7 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                                 includeTrash = filter.includeTrash,
                                 sortOrder = activeSortOrder,
                                 knownNames = knownNames,
+                                scope = filter.searchScope,
                             )
                             val filteredSearched = if (
                                 filter.permissionFilters.isEmpty() &&
@@ -1046,7 +1048,7 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                         }
                     } else if (preparedQuery.isNotEmpty && !hasAnyItemFilter) {
                         val predicate = createEmptyFolderVisibilityPredicate(state, filter.emptyFolderVisibility)
-                        state.searchFolders(trimmed, includeTrash = filter.includeTrash)
+                        state.searchFolders(trimmed, includeTrash = filter.includeTrash, scope = filter.searchScope)
                             .filter(predicate)
                             .sortedWith(
                                 folderComparator(
@@ -1196,8 +1198,26 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                             alwaysSortFoldersByName = alwaysSortFoldersByName,
                             emptyFolderVisibility = filter.emptyFolderVisibility,
                         ).filter { f ->
-                            (trimmed.isEmpty() || f.name.contains(trimmed, ignoreCase = true)) &&
-                                (!filter.demosOnly || isDemoFolder(f))
+                            val matchesFolderQuery =
+                                if (trimmed.isEmpty()) {
+                                    true
+                                } else {
+                                    when (filter.searchScope) {
+                                        InventorySearchScope.ALL ->
+                                            f.name.contains(trimmed, ignoreCase = true) ||
+                                                (preparedQuery.canMatchUuid && preparedQuery.matchesUuid(f.id))
+
+                                        InventorySearchScope.NAME -> f.name.contains(trimmed, ignoreCase = true)
+
+                                        InventorySearchScope.UUID ->
+                                            preparedQuery.canMatchUuid && preparedQuery.matchesUuid(f.id)
+
+                                        InventorySearchScope.DESCRIPTION,
+                                        InventorySearchScope.CREATOR,
+                                        -> false
+                                    }
+                                }
+                            matchesFolderQuery && (!filter.demosOnly || isDemoFolder(f))
                         }
                     } else {
                         retainFilteredInboxFolders(
@@ -1317,7 +1337,7 @@ internal fun InventoryActionLogic.resolveVisibleEntriesInternalImpl(
                     val matchedFolders =
                         if (preparedQuery.isNotEmpty && !hasAnyItemFilter) {
                             val predicate = createEmptyFolderVisibilityPredicate(state, filter.emptyFolderVisibility)
-                            state.searchLibraryFolders(trimmed)
+                            state.searchLibraryFolders(trimmed, scope = filter.searchScope)
                                 .filter(predicate)
                                 .sortedWith(
                                     folderComparator(

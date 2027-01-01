@@ -67,8 +67,10 @@ import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.PrivacyShieldPolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ScreenSubViewRegistry
+import app.linkpoint.viewer.SubViewBarWidthPolicy
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.data.AccountAccentColor
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.hasSavedPassword
 import app.linkpoint.viewer.data.inventoryLayoutModeOverride
@@ -92,6 +94,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.hudOverlaySurface
+import app.linkpoint.viewer.ui.components.AccountRoleBadgePill
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HeaderSoundState
@@ -113,6 +116,7 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.UnifiedSoundSheetDialog
+import app.linkpoint.viewer.ui.components.rememberResolvedAccountAccentColor
 import app.linkpoint.viewer.ui.components.rememberRetroBevelPolarity
 import app.linkpoint.viewer.ui.components.resolveHeaderSoundIndicator
 import app.linkpoint.viewer.ui.components.resolvePanelReadingMeasure
@@ -313,6 +317,17 @@ internal fun HeaderActionIcons(
         } else {
             emptyList()
         }
+    val savedAccounts =
+        if (host != null) {
+            host.savedAccounts.collectAsStateWithLifecycle().value
+        } else {
+            emptyList()
+        }
+    val headerIdentity = rememberHeaderAccountIdentity(host = host, savedAccounts = savedAccounts, surfaceColor = cs.surface)
+    val activeResidentLabel = headerIdentity.residentLabel
+    val activeAccountAccentPreset = headerIdentity.accentPreset
+    val activeAccountRoleBadge = headerIdentity.roleBadge
+    val activeAccountAccentColor = headerIdentity.accentColor
     val showAltMonitor =
         if (host != null) {
             host.altMonitorSheetOpen.collectAsStateWithLifecycle().value
@@ -543,7 +558,7 @@ internal fun HeaderActionIcons(
                                     cornerRadius = layout.cornerSmall.coerceAtLeast(8.dp),
                                     raised = !(soundIndicator.isActiveSunken || isSkeuomorphPressed),
                                     drawRim = true,
-                                    rimColor = soundBorderColor,
+                                    rimColor = if (soundIndicator.state == HeaderSoundState.IDLE) null else soundBorderColor,
                                 )
 
                                 else -> Modifier.themedBorder(
@@ -576,37 +591,17 @@ internal fun HeaderActionIcons(
 
         // Slot 3: Unified Account & Overflow Hub (Balance, Appearance, Profile, Presence, TP History, Alts, Settings, Log Out)
         if (!guestHandoffActive && slotVisibility.showAccountHubButton) {
-            ThemedIconButton(
-                onClick = { setShowAccountHub(true) },
-                colors = retroActionColors,
-                minSize = actionMinSize,
-                playInteractionSound = false,
-                modifier =
-                Modifier
-                    .testTag("topbar_account_hub_button")
-                    .minimumInteractiveComponentSize(),
-            ) {
-                Box(contentAlignment = Alignment.BottomEnd) {
-                    Icon(
-                        imageVector = LinkpointIcons.Avatar.AccountCircle,
-                        contentDescription = stringResource(R.string.shell_root_account_menu, presenceStatusLabel),
-                    )
-                    val presenceDotShape = LocalLinkpointLook.current.badgeShape
-                    Box(
-                        modifier =
-                        Modifier
-                            .size(9.dp)
-                            .clip(presenceDotShape)
-                            .background(presenceDotColor)
-                            .themedBorder(
-                                color = cs.surface,
-                                width = LocalLinkpointLook.current.emphasisBorderWidth(1.5.dp),
-                                shape = presenceDotShape,
-                                allowOnTonal = true,
-                            ),
-                    )
-                }
-            }
+            HeaderAccountHubSlot(
+                compactStatusPills = compactStatusPills,
+                activeResidentLabel = activeResidentLabel,
+                activeAccountRoleBadge = activeAccountRoleBadge,
+                activeAccountAccentColor = activeAccountAccentColor,
+                presenceDotColor = presenceDotColor,
+                presenceStatusLabel = presenceStatusLabel,
+                actionMinSize = actionMinSize,
+                retroActionColors = retroActionColors,
+                onOpenAccountHub = { setShowAccountHub(true) },
+            )
         }
     }
 
@@ -623,30 +618,24 @@ internal fun HeaderActionIcons(
         ThemedBottomSheet(
             onDismissRequest = { setShowAccountHub(false) },
             title = residentName,
-            subtitle = "$gridLabel · $presenceStatusLabel · $balance",
+            subtitle = if (activeAccountRoleBadge != null) {
+                "$activeAccountRoleBadge · $gridLabel · $presenceStatusLabel · $balance"
+            } else {
+                "$gridLabel · $presenceStatusLabel · $balance"
+            },
             leadingHeaderContent = {
-                Box(contentAlignment = Alignment.BottomEnd) {
-                    Icon(
-                        imageVector = LinkpointIcons.Avatar.AccountCircle,
-                        contentDescription = null,
-                        tint = cs.primary,
-                        modifier = Modifier.size(38.dp),
-                    )
-                    val sheetDotShape = LocalLinkpointLook.current.badgeShape
-                    Box(
-                        modifier =
-                        Modifier
-                            .size(11.dp)
-                            .clip(sheetDotShape)
-                            .background(presenceDotColor)
-                            .themedBorder(
-                                color = cs.surfaceContainerLow,
-                                width = LocalLinkpointLook.current.emphasisBorderWidth(1.5.dp),
-                                shape = sheetDotShape,
-                                allowOnTonal = true,
-                            ),
-                    )
+                val sheetAccentColor = activeAccountAccentPreset?.let { preset ->
+                    rememberResolvedAccountAccentColor(accent = preset, surfaceColor = cs.surfaceContainerLow)
                 }
+                AccountAvatarWithPresenceDot(
+                    accentColor = sheetAccentColor,
+                    defaultIconTint = cs.primary,
+                    presenceDotColor = presenceDotColor,
+                    presenceDotBorderColor = cs.surfaceContainerLow,
+                    presenceDotSize = 11.dp,
+                    iconSize = 38.dp,
+                    contentDescription = null,
+                )
             },
             headerActions = {
                 ThemedButton(
@@ -888,7 +877,6 @@ internal fun HeaderActionIcons(
                     }
 
                     // Switch Alt & Quick Actions
-                    val savedAccounts by host.savedAccounts.collectAsStateWithLifecycle()
                     ThemedSurface(
                         containerColor = contentCs.hudOverlaySurface(LocalLinkpointLook.current),
                         modifier = Modifier.fillMaxWidth(),
@@ -937,6 +925,13 @@ internal fun HeaderActionIcons(
                                     supportingContent = {
                                         Text(
                                             stringResource(R.string.alt_monitor_topbar_badge_cd),
+                                        )
+                                    },
+                                    trailingContent = {
+                                        CompanionAltAccentDotsRow(
+                                            companionAlts = companionAlts,
+                                            savedAccounts = savedAccounts,
+                                            surfaceColor = contentCs.surfaceContainerLow,
                                         )
                                     },
                                     modifier = Modifier.testTag("account_hub_alt_monitor_button"),
@@ -1324,6 +1319,12 @@ internal fun rememberSubViewBarBookMaxWidthDp(
     )
 }
 
+internal fun SubViewBarWidthPolicy.toPanelContentWidthPolicy(): PanelContentWidthPolicy = when (this) {
+    SubViewBarWidthPolicy.READING -> PanelContentWidthPolicy.READING
+    SubViewBarWidthPolicy.WIDE_GRID -> PanelContentWidthPolicy.WIDE_GRID
+    SubViewBarWidthPolicy.FULL_WORKSPACE -> PanelContentWidthPolicy.FULL_WORKSPACE
+}
+
 /**
  * Resolves the [PanelContentWidthPolicy] for shell-hosted [SubViewBarHost] chrome so reading-mode
  * screens align their tab strip to `LocalLinkpointLook.current.measure` (e.g. Press `520.dp`),
@@ -1488,17 +1489,24 @@ internal fun SubViewBarHost(
     } else {
         false
     }
-    val widthPolicy = resolveSubViewBarWidthPolicy(
-        screenKey = screenKey,
-        activeSubView = resolved.selectedId,
-        isInventoryGridMode = isInventoryGridMode,
-        hasInventoryContent = hasInventoryContent,
-        isParcelTerraformBoundsActive = isParcelTerraformBoundsActive,
-        hasSearchDestinationsUrl = hasSearchDestinationsUrl,
-        isOutfitsGridMode = isOutfitsGridMode,
-        isRadarTwoPaneActive = isRadarTwoPaneActive,
-        isFriendsTwoPaneActive = isFriendsTwoPaneActive,
-    )
+    val reportedWidthPolicyFlow = remember(host.subViews, screenKey) {
+        host.subViews.activeWidthPolicyFlow(screenKey)
+    }
+    val reportedWidthPolicy = reportedWidthPolicyFlow.collectAsStateWithLifecycle(
+        initialValue = host.subViews.activeWidthPolicy(screenKey),
+    ).value
+    val widthPolicy = reportedWidthPolicy?.toPanelContentWidthPolicy()
+        ?: resolveSubViewBarWidthPolicy(
+            screenKey = screenKey,
+            activeSubView = resolved.selectedId,
+            isInventoryGridMode = isInventoryGridMode,
+            hasInventoryContent = hasInventoryContent,
+            isParcelTerraformBoundsActive = isParcelTerraformBoundsActive,
+            hasSearchDestinationsUrl = hasSearchDestinationsUrl,
+            isOutfitsGridMode = isOutfitsGridMode,
+            isRadarTwoPaneActive = isRadarTwoPaneActive,
+            isFriendsTwoPaneActive = isFriendsTwoPaneActive,
+        )
     val readingMeasureMaxWidthDp = resolvePanelReadingMeasure(
         lookMeasure = LocalLinkpointLook.current.measure,
         widthPolicy = widthPolicy,
@@ -1713,5 +1721,180 @@ internal fun resolveSubViewKey(
         "ASSET_BLACKLIST" -> ScreenSubViewRegistry.SCREEN_ASSET_BLACKLIST
         "DESTINATIONS" -> ScreenSubViewRegistry.SCREEN_DESTINATIONS
         else -> null
+    }
+}
+
+private data class HeaderAccountIdentity(
+    val residentLabel: String,
+    val accentPreset: AccountAccentColor?,
+    val roleBadge: String?,
+    val accentColor: Color?,
+)
+
+@Composable
+private fun rememberHeaderAccountIdentity(
+    host: ViewerHost?,
+    savedAccounts: List<app.linkpoint.viewer.data.SavedAccountProfile>,
+    surfaceColor: Color,
+): HeaderAccountIdentity {
+    val activeResidentLabel = host?.activeAccountLabel().orEmpty()
+    val activeAccountProfile = remember(savedAccounts, host?.prefs?.gridKey, activeResidentLabel) {
+        if (host == null || activeResidentLabel.isBlank()) {
+            null
+        } else {
+            savedAccounts.firstOrNull { account ->
+                account.gridKey == host.prefs.gridKey &&
+                    account.residentName.equals(activeResidentLabel, ignoreCase = true)
+            }
+        }
+    }
+    val accentPreset = remember(activeAccountProfile, host?.prefs?.gridKey, activeResidentLabel) {
+        activeAccountProfile?.resolvedAccentColor()
+            ?: if (host != null && activeResidentLabel.isNotBlank()) {
+                AccountAccentColor.defaultForIdentity(host.prefs.gridKey, activeResidentLabel)
+            } else {
+                null
+            }
+    }
+    val accentColor = accentPreset?.let { preset ->
+        rememberResolvedAccountAccentColor(accent = preset, surfaceColor = surfaceColor)
+    }
+    return HeaderAccountIdentity(
+        residentLabel = activeResidentLabel,
+        accentPreset = accentPreset,
+        roleBadge = activeAccountProfile?.sanitizedRoleBadge(),
+        accentColor = accentColor,
+    )
+}
+
+@Composable
+private fun HeaderAccountHubSlot(
+    compactStatusPills: Boolean,
+    activeResidentLabel: String,
+    activeAccountRoleBadge: String?,
+    activeAccountAccentColor: Color?,
+    presenceDotColor: Color,
+    presenceStatusLabel: String,
+    actionMinSize: Dp,
+    retroActionColors: androidx.compose.material3.IconButtonColors?,
+    onOpenAccountHub: () -> Unit,
+) {
+    val cs = MaterialTheme.colorScheme
+    if (!compactStatusPills && activeAccountRoleBadge != null && activeAccountAccentColor != null) {
+        AccountRoleBadgePill(
+            label = activeAccountRoleBadge,
+            accentColor = activeAccountAccentColor,
+            surfaceColor = cs.surface,
+            modifier = Modifier
+                .padding(end = LocalLinkpointDensity.current.microSpacing)
+                .testTag("topbar_account_identity_badge"),
+        )
+    }
+    ThemedIconButton(
+        onClick = onOpenAccountHub,
+        colors = retroActionColors,
+        minSize = actionMinSize,
+        playInteractionSound = false,
+        modifier = Modifier
+            .testTag("topbar_account_hub_button")
+            .minimumInteractiveComponentSize(),
+    ) {
+        AccountAvatarWithPresenceDot(
+            accentColor = activeAccountAccentColor,
+            defaultIconTint = cs.onSurface,
+            presenceDotColor = presenceDotColor,
+            presenceDotBorderColor = cs.surface,
+            presenceDotSize = 9.dp,
+            contentDescription = if (activeAccountRoleBadge != null && activeResidentLabel.isNotBlank()) {
+                stringResource(
+                    R.string.topbar_account_identity_cd,
+                    activeResidentLabel,
+                    activeAccountRoleBadge,
+                )
+            } else {
+                stringResource(R.string.shell_root_account_menu, presenceStatusLabel)
+            },
+        )
+    }
+}
+
+@Composable
+private fun AccountAvatarWithPresenceDot(
+    accentColor: Color?,
+    defaultIconTint: Color,
+    presenceDotColor: Color,
+    presenceDotBorderColor: Color,
+    presenceDotSize: Dp,
+    contentDescription: String?,
+    iconSize: Dp? = null,
+) {
+    val ringShape = LocalLinkpointLook.current.badgeShape
+    Box(contentAlignment = Alignment.BottomEnd) {
+        Box(
+            modifier = Modifier.then(
+                if (accentColor != null) {
+                    Modifier
+                        .clip(ringShape)
+                        .themedBorder(
+                            color = accentColor,
+                            width = LocalLinkpointLook.current.emphasisBorderWidth(2.dp),
+                            shape = ringShape,
+                            allowOnTonal = true,
+                        )
+                        .padding(2.dp)
+                } else {
+                    Modifier
+                },
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = LinkpointIcons.Avatar.AccountCircle,
+                contentDescription = contentDescription,
+                tint = accentColor ?: defaultIconTint,
+                modifier = if (iconSize != null) Modifier.size(iconSize) else Modifier,
+            )
+        }
+        Box(
+            modifier = Modifier
+                .size(presenceDotSize)
+                .clip(ringShape)
+                .background(presenceDotColor)
+                .themedBorder(
+                    color = presenceDotBorderColor,
+                    width = LocalLinkpointLook.current.emphasisBorderWidth(1.5.dp),
+                    shape = ringShape,
+                    allowOnTonal = true,
+                ),
+        )
+    }
+}
+
+@Composable
+private fun CompanionAltAccentDotsRow(
+    companionAlts: List<app.linkpoint.viewer.CompanionAltState>,
+    savedAccounts: List<app.linkpoint.viewer.data.SavedAccountProfile>,
+    surfaceColor: Color,
+) {
+    val altDotShape = LocalLinkpointLook.current.badgeShape
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        companionAlts.take(4).forEach { alt ->
+            val altProfile = savedAccounts.firstOrNull {
+                it.normalizedIdentity() == alt.accountScope
+            } ?: alt.profile
+            val altDotColor = rememberResolvedAccountAccentColor(
+                accent = altProfile.resolvedAccentColor(),
+                surfaceColor = surfaceColor,
+            )
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(altDotShape)
+                    .background(altDotColor, altDotShape),
+            )
+        }
     }
 }

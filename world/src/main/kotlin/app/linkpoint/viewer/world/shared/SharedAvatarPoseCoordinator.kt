@@ -77,6 +77,7 @@ class SharedAvatarPoseCoordinator(
         var wasPhysicsActive: Boolean = false,
         var lastPhysicsStepNanos: Long = Long.MIN_VALUE,
         var cachedAnimationEpoch: Long = Long.MIN_VALUE,
+        var cachedLocalPreviewRevision: Long = Long.MIN_VALUE,
     ) {
         /** Active vertex morph weights applied to [cachedBodyCompactedMesh] after tier and visibility gating. */
         val effectiveVertexMorphs: ClassicVertexMorphWeights
@@ -588,6 +589,7 @@ class SharedAvatarPoseCoordinator(
         frustumCuller: FrustumCuller? = null,
         batterySaverEnabled: Boolean = false,
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
         maxSkinDistanceMeters: Float = DEFAULT_MAX_SKIN_DISTANCE_METERS,
         nameLookup: ((SimObject) -> String?)? = null,
         effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
@@ -605,6 +607,7 @@ class SharedAvatarPoseCoordinator(
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
         avatarVisibilityFilter: AvatarVisibilityFilter? = null,
+        worldDrawDistanceMeters: Float? = null,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -648,6 +651,9 @@ class SharedAvatarPoseCoordinator(
             maxAvatarDistanceMeters = effectiveVisibilityFilter.normalizedMaxAvatarDistanceMeters,
             isolatedLocalId = effectiveVisibilityFilter.isolatedLocalId,
             visibilityFilter = effectiveVisibilityFilter,
+            frustumCuller = frustumCuller,
+            secondaryVisibility = secondaryVisibility,
+            worldDrawDistanceMeters = worldDrawDistanceMeters,
         )
         resolveMorphCapDemotedAvatars(
             avatars = avatarObjects,
@@ -686,6 +692,7 @@ class SharedAvatarPoseCoordinator(
                 frustumCuller = frustumCuller,
                 batterySaverEnabled = batterySaverEnabled,
                 governorTier = governorTier,
+                degradationPriority = degradationPriority,
                 maxSkinDistanceMeters = maxSkinDistanceMeters,
                 nameLookup = nameLookup,
                 effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
@@ -710,6 +717,10 @@ class SharedAvatarPoseCoordinator(
             nowNanos = nowNanos,
             cameraPos = cameraPos,
             maxActiveWorldAnimesh = maxActiveWorldAnimesh,
+            frustumCuller = frustumCuller,
+            secondaryVisibility = secondaryVisibility,
+            worldDrawDistanceMeters = worldDrawDistanceMeters,
+            animeshCullRadiusLookup = animeshCullRadiusLookup,
         )
         for (o in animeshRoots) {
             seenAnimesh += o.localId
@@ -758,6 +769,7 @@ class SharedAvatarPoseCoordinator(
         frustumCuller: FrustumCuller? = null,
         batterySaverEnabled: Boolean = false,
         governorTier: AdaptiveFrameGovernor.BudgetTier = AdaptiveFrameGovernor.BudgetTier.FULL,
+        degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
         maxSkinDistanceMeters: Float = DEFAULT_MAX_SKIN_DISTANCE_METERS,
         nameLookup: ((SimObject) -> String?)? = null,
         effectiveMaxAvatarComplexity: Int = maxAvatarComplexity,
@@ -775,6 +787,7 @@ class SharedAvatarPoseCoordinator(
         maxAvatarDistanceMeters: Float? = null,
         isolatedLocalId: Long? = null,
         avatarVisibilityFilter: AvatarVisibilityFilter? = null,
+        worldDrawDistanceMeters: Float? = null,
     ) {
         consumePendingSkeletonReset(ownAvatarId)
         seen.clear()
@@ -799,6 +812,9 @@ class SharedAvatarPoseCoordinator(
             maxAvatarDistanceMeters = effectiveVisibilityFilter.normalizedMaxAvatarDistanceMeters,
             isolatedLocalId = effectiveVisibilityFilter.isolatedLocalId,
             visibilityFilter = effectiveVisibilityFilter,
+            frustumCuller = frustumCuller,
+            secondaryVisibility = secondaryVisibility,
+            worldDrawDistanceMeters = worldDrawDistanceMeters,
         )
         resolveMorphCapDemotedAvatars(
             avatars = avatarObjects,
@@ -837,6 +853,7 @@ class SharedAvatarPoseCoordinator(
                 frustumCuller = frustumCuller,
                 batterySaverEnabled = batterySaverEnabled,
                 governorTier = governorTier,
+                degradationPriority = degradationPriority,
                 maxSkinDistanceMeters = maxSkinDistanceMeters,
                 nameLookup = nameLookup,
                 effectiveMaxAvatarComplexity = effectiveMaxAvatarComplexity,
@@ -867,6 +884,10 @@ class SharedAvatarPoseCoordinator(
             nowNanos = nowNanos,
             cameraPos = cameraPos,
             maxActiveWorldAnimesh = maxActiveWorldAnimesh,
+            frustumCuller = frustumCuller,
+            secondaryVisibility = secondaryVisibility,
+            worldDrawDistanceMeters = worldDrawDistanceMeters,
+            animeshCullRadiusLookup = animeshCullRadiusLookup,
         )
         for (o in animeshRoots) {
             seenAnimesh += o.localId
@@ -1362,6 +1383,7 @@ class SharedAvatarPoseCoordinator(
             camDistSq: Float,
             hasCamera: Boolean,
             deviceTier: DeviceTier = DeviceTier.STANDARD,
+            degradationPriority: GovernorDegradationPriority = GovernorDegradationPriority.BALANCED,
         ): Float = resolveEffectiveAvatarPhysicsDetailImpl(
             baseDetail = baseDetail,
             isSelf = isSelf,
@@ -1370,6 +1392,7 @@ class SharedAvatarPoseCoordinator(
             camDistSq = camDistSq,
             hasCamera = hasCamera,
             deviceTier = deviceTier,
+            degradationPriority = degradationPriority,
         )
 
         /** Distance hysteresis (meters) preventing boundary oscillation for crowd-capped avatars & world Animesh. */

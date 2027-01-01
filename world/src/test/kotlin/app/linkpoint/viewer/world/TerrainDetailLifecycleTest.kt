@@ -1893,7 +1893,7 @@ class TerrainDetailLifecycleTest {
                     "uEmissiveArray" -> boundEmissive = tex
                 }
             },
-            uploadSlice = { _, _, _, _, exec, cb -> exec.execute(cb) },
+            uploadSlice = { _, _, _, _, _, _, exec, cb -> exec.execute(cb) },
             generateMipmaps = {},
             destroyTexture = {},
         )
@@ -2138,12 +2138,12 @@ class TerrainDetailLifecycleTest {
             },
         )
         assertEquals(TexturePixelFormat.ASTC_4X4, astc.srgbFormat)
-        assertEquals(TexturePixelFormat.ASTC_4X4, astc.normalFormat)
+        assertEquals(TexturePixelFormat.RGBA8, astc.normalFormat)
         assertEquals(TexturePixelFormat.ASTC_4X4, astc.mrFormat)
         assertTrue(astc.srgbHardwareDecode)
         assertTrue(astc.isAnyCompressed)
 
-        // 2. ETC2-only GPU with normal ETC2 enabled -> all four arrays use 4-channel ETC2 EAC.
+        // 2. ETC2-only GPU -> sRGB/MR use 4-channel ETC2 EAC while normal stays uncompressed RGBA8.
         val etc2All = selectTerrainPbrArrayFormatProfile(
             compressorAvailable = true,
             isSupported = { fmt ->
@@ -2153,11 +2153,11 @@ class TerrainDetailLifecycleTest {
             allowEtc2NormalCompression = true,
         )
         assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2All.srgbFormat)
-        assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2All.normalFormat)
+        assertEquals(TexturePixelFormat.RGBA8, etc2All.normalFormat)
         assertEquals(TexturePixelFormat.ETC2_EAC_RGBA8, etc2All.mrFormat)
         assertTrue(etc2All.srgbHardwareDecode)
 
-        // 3. ETC2-only GPU with normal ETC2 disabled -> normal falls back to RGBA8 while sRGB/MR stay ETC2 EAC.
+        // 3. ETC2-only GPU with normal ETC2 disabled -> normal remains uncompressed RGBA8 while sRGB/MR stay ETC2 EAC.
         val etc2UncompressedNormal = selectTerrainPbrArrayFormatProfile(
             compressorAvailable = true,
             isSupported = { fmt ->
@@ -2246,9 +2246,9 @@ class TerrainDetailLifecycleTest {
             createTexture = { _, _ -> "uncompressed-${nextId.incrementAndGet()}" },
             createCompressedTexture = { _, _, _, _, _ -> "compressed-${nextId.incrementAndGet()}" },
             bindTexture = { _, _ -> },
-            uploadSlice = { _, _, _, _, _, onComplete -> onComplete.run() },
+            uploadSlice = { _, _, _, _, _, _, _, onComplete -> onComplete.run() },
             uploadCompressedSlice = { _, _, _, _, _, _, _, _, _, _, _, onComplete -> onComplete.run() },
-            generateMipmaps = { error("generateMipmaps must not be called for compressed arrays") },
+            generateMipmaps = { error("generateMipmaps must not be called for compressed or explicit-mip arrays") },
             destroyTexture = {},
         )
         val pool = NativeBufferPool(minSlabBytes = 64, maxRetainedSlabBytes = 1024 * 1024, maxTotalRetainedBytes = 4 * 1024 * 1024)
@@ -2267,17 +2267,34 @@ class TerrainDetailLifecycleTest {
                 mipLevels = listOf(dummyMip),
             ),
         )
+        val dummyNormalMip = PooledMipBuffer(
+            level = 0,
+            width = 512,
+            height = 512,
+            sizeInBytes = 16,
+            buffer = pool.acquire(16),
+            pool = pool,
+        )
+        val uncompressedNormalMipSlice = TerrainPreparedSlice.UncompressedMipChain(
+            CompressedTerrainSlice(
+                dim = 512,
+                format = TexturePixelFormat.RGBA8,
+                mipLevels = listOf(dummyNormalMip),
+            ),
+        )
         try {
             uploader.uploadDetailPreparedSlice(0, compressedSlice)
             assertEquals(astcOneArray, uploader.estimatedGpuBytes)
-            uploader.uploadNormalPreparedSlice(0, compressedSlice)
-            assertEquals(astcOneArray * 2L, uploader.estimatedGpuBytes)
+            uploader.uploadNormalPreparedSlice(0, uncompressedNormalMipSlice)
+            assertEquals(astcOneArray + uncompressedOneArray, uploader.estimatedGpuBytes)
             uploader.uploadMrPreparedSlice(0, compressedSlice)
-            assertEquals(astcOneArray * 3L, uploader.estimatedGpuBytes)
+            assertEquals(astcOneArray * 2L + uncompressedOneArray, uploader.estimatedGpuBytes)
             uploader.uploadEmissivePreparedSlice(0, compressedSlice)
-            assertEquals(astcOneArray * 4L, uploader.estimatedGpuBytes)
+            assertEquals(astcOneArray * 3L + uncompressedOneArray, uploader.estimatedGpuBytes)
+            uploader.flushDirtyMipmaps()
         } finally {
             compressedSlice.slice.releaseAll()
+            uncompressedNormalMipSlice.slice.releaseAll()
             uploader.destroy()
             pool.clear()
         }
@@ -2413,7 +2430,7 @@ class TerrainDetailLifecycleTest {
                 "tex-${createdCompressed.size}"
             },
             bindTexture = { _, _ -> },
-            uploadSlice = { _, _, _, _, _, _ -> error("Uncompressed uploadSlice must not be called") },
+            uploadSlice = { _, _, _, _, _, _, _, _ -> error("Uncompressed uploadSlice must not be called") },
             uploadCompressedSlice = { tex, layer, level, w, h, _, format, srgb, _, byteSize, _, onComplete ->
                 compressedCalls.add(CompressedUploadCall(tex, level, layer, w, h, format, srgb, byteSize))
                 pendingCallbacks.add(onComplete)
@@ -2484,7 +2501,7 @@ class TerrainDetailLifecycleTest {
             formatProfile = TerrainPbrArrayFormatProfile.uncompressed(supportsSrgb8A8 = true),
             createTexture = { _, _ -> "rgba8-detail" },
             bindTexture = { _, _ -> },
-            uploadSlice = { _, layer, _, _, _, onComplete ->
+            uploadSlice = { _, layer, _, _, _, _, _, onComplete ->
                 uncompressedUploads.add(layer)
                 onComplete.run()
             },

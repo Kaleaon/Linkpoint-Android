@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.Context
 import android.os.Looper
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.login.LoginClient
+import app.linkpoint.core.login.ProbedGridInfo
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.tools.PairingPayload
 import app.linkpoint.viewer.DiscoveredLanGrid
@@ -50,6 +52,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.MovableReflowRowOrColumn
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
@@ -61,9 +64,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointFieldError
-import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
@@ -119,6 +120,14 @@ fun AddCustomGridDialog(
             allowInsecureTls: Boolean,
         ) -> Grid
     )? = null,
+    onProbeGridInfo: (
+        suspend (
+            rawUri: String,
+            allowCleartextCaps: Boolean,
+            allowInsecureTls: Boolean,
+            tlsFingerprintSha256: String?,
+        ) -> ProbedGridInfo
+    )? = null,
 ) {
     val look = LocalLinkpointLook.current
     val densityTokens = look.densityTokens
@@ -146,6 +155,7 @@ fun AddCustomGridDialog(
         mutableStateOf(editingGrid?.tlsFingerprintSha256 ?: initialTlsFingerprintSha256)
     }
     var resolvedGrid by remember(editingGridKey) { mutableStateOf(editingGrid) }
+    var probedGridInfo by remember(editingGridKey) { mutableStateOf<ProbedGridInfo?>(null) }
     var pendingLocalRegionConfirm by remember { mutableStateOf<PairingPayload.LocalRegion?>(null) }
     var discoveredGrids by remember { mutableStateOf<List<DiscoveredLanGrid>>(emptyList()) }
     var scanningNearby by remember { mutableStateOf(false) }
@@ -207,8 +217,10 @@ fun AddCustomGridDialog(
                 uriText = scanned.loginUrl
                 nicknameText = scanned.label ?: context.getString(ViewerResourceBridge.stringResByName("shell_local_region_default_name", "Local Region"))
                 tlsFingerprintSha256 = scanned.tlsFingerprintSha256
+                probedGridInfo = null
                 onApplyScannedInviteCode(scanned.inviteCode)
                 errorMessage = null
+                refreshStatusMessage = null
                 pendingLocalRegionConfirm = null
             },
             onDismiss = { pendingLocalRegionConfirm = null },
@@ -313,6 +325,82 @@ fun AddCustomGridDialog(
         val _ = job.start()
     }
 
+    val fetchOrRefreshGridInfo: () -> Unit = fetchOrRefresh@{
+        if (probing || uriText.isBlank()) return@fetchOrRefresh
+        val validationError = validateCurrentUri()
+        if (validationError != null) {
+            errorMessage = validationError.toUserFacingError(
+                context = context,
+                fallbackMessage = context.getString(FeatureSettingsR.string.shell_login_invalid_uri_error),
+            )
+            refreshStatusMessage = null
+            return@fetchOrRefresh
+        }
+        val targetEdit = editingGrid
+        val refreshHandler = onRefreshGridInfo
+        val probeHandler = onProbeGridInfo
+        if (targetEdit != null && refreshHandler == null) return@fetchOrRefresh
+        if (targetEdit == null && probeHandler == null) return@fetchOrRefresh
+        probeJob?.cancel()
+        probing = true
+        errorMessage = null
+        refreshStatusMessage = null
+        val job = scope.launch(start = CoroutineStart.LAZY) {
+            try {
+                if (targetEdit != null && refreshHandler != null) {
+                    val refreshed = refreshHandler(
+                        targetEdit.key,
+                        uriText,
+                        nicknameText,
+                        allowCleartextCaps,
+                        allowInsecureTls,
+                    )
+                    resolvedGrid = refreshed
+                    uriText = refreshed.loginUrl
+                    if (nicknameText.isBlank()) {
+                        nicknameText = refreshed.label
+                    }
+                    refreshStatusMessage = context.getString(FeatureSettingsR.string.custom_grid_refresh_success)
+                } else if (probeHandler != null) {
+                    val probed = probeHandler(
+                        uriText,
+                        allowCleartextCaps,
+                        allowInsecureTls,
+                        tlsFingerprintSha256,
+                    )
+                    probedGridInfo = probed
+                    if (probed.loginUrl.isNotBlank()) {
+                        uriText = probed.loginUrl
+                    }
+                    if (nicknameText.isBlank()) {
+                        val autoLabel = probed.gridName.trim().ifEmpty { probed.gridNick.trim() }
+                        if (autoLabel.isNotEmpty()) {
+                            nicknameText = autoLabel
+                        }
+                    }
+                    refreshStatusMessage = context.getString(FeatureSettingsR.string.custom_grid_probe_success)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (targetEdit == null) {
+                    probedGridInfo = null
+                }
+                errorMessage = e.toUserFacingError(
+                    context = context,
+                    fallbackMessage = context.getString(FeatureSettingsR.string.custom_grid_refresh_failed_error),
+                )
+            } finally {
+                if (probeJob === coroutineContext[Job]) {
+                    probeJob = null
+                    probing = false
+                }
+            }
+        }
+        probeJob = job
+        val _ = job.start()
+    }
+
     ThemedDialog(
         title = stringResource(
             if (isEditMode) ViewerResourceBridge.stringResByName("custom_grid_edit_title", "Edit Custom Grid") else ViewerResourceBridge.stringResByName("shell_login_add_custom_grid_2", "Add Custom Grid"),
@@ -350,6 +438,261 @@ fun AddCustomGridDialog(
             ),
             style = MaterialTheme.typography.bodySmall,
             color = contentCs.onSurfaceVariant,
+        )
+        val canFetchGridInfo = if (isEditMode) onRefreshGridInfo != null else onProbeGridInfo != null
+        val fetchButtonLabel = stringResource(
+            if (isEditMode) FeatureSettingsR.string.custom_grid_refresh_info else FeatureSettingsR.string.custom_grid_fetch_info,
+        )
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
+            val inlineFetchRow = canFetchGridInfo && rememberShouldUseExpandedInlineRow(containerWidth = maxWidth)
+            MovableReflowRowOrColumn(
+                useRow = inlineFetchRow,
+                modifier = Modifier.fillMaxWidth(),
+                horizontalSpacing = densityTokens.listSpacing,
+                verticalSpacing = densityTokens.listSpacing,
+                rowVerticalAlignment = Alignment.CenterVertically,
+                primaryRowModifier = { Modifier.weight(1f) },
+                secondaryRowModifier = { Modifier },
+                primaryColumnModifier = { Modifier.fillMaxWidth() },
+                secondaryColumnModifier = { Modifier.fillMaxWidth() },
+                primaryContent = { fieldModifier ->
+                    ThemedTextField(
+                        value = uriText,
+                        onValueChange = {
+                            if (it != uriText) {
+                                tlsFingerprintSha256 = null
+                                probedGridInfo = null
+                            }
+                            uriText = it
+                            errorMessage = null
+                            refreshStatusMessage = null
+                        },
+                        label = { Text(stringResource(FeatureSettingsR.string.shell_login_login_uri)) },
+                        placeholder = { Text(stringResource(FeatureSettingsR.string.shell_login_http_grid_example_org_8002)) },
+                        singleLine = true,
+                        enabled = !probing,
+                        isError = errorMessage != null,
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Uri,
+                            imeAction = ImeAction.Next,
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onNext = {
+                                val _ = labelFocusRequester.requestFocusSafely()
+                            },
+                        ),
+                        modifier = fieldModifier
+                            .linkpointFieldError(errorMessage)
+                            .testTag("custom_grid_uri_input"),
+                    )
+                },
+                secondaryContent = { buttonModifier ->
+                    if (canFetchGridInfo) {
+                        ThemedButton(
+                            onClick = fetchOrRefreshGridInfo,
+                            enabled = !probing && uriText.isNotBlank(),
+                            variant = ThemedButtonVariant.OUTLINED,
+                            modifier = buttonModifier
+                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
+                                .testTag("custom_grid_refresh_button"),
+                        ) {
+                            Icon(
+                                imageVector = LinkpointIcons.Action.Refresh,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(densityTokens.listSpacing))
+                            Text(
+                                text = fetchButtonLabel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                },
+            )
+        }
+        when {
+            probing -> {
+                val checkingLabel = stringResource(FeatureSettingsR.string.shell_login_checking_grid_info)
+                ThemedInlineStatusBanner(
+                    message = checkingLabel,
+                    tone = StatusBadgeTone.NEUTRAL,
+                    leadingContent = {
+                        CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
+                    },
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("custom_grid_probing_status"),
+                )
+            }
+
+            errorMessage != null -> {
+                ThemedInlineStatusBanner(
+                    message = errorMessage.orEmpty(),
+                    tone = StatusBadgeTone.ERROR,
+                    icon = LinkpointIcons.Status.ErrorOutline,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Assertive,
+                    messageModifier = Modifier.testTag("custom_grid_error"),
+                )
+            }
+
+            refreshStatusMessage != null -> {
+                ThemedInlineStatusBanner(
+                    message = refreshStatusMessage.orEmpty(),
+                    tone = StatusBadgeTone.PRIMARY,
+                    icon = LinkpointIcons.Status.CheckCircle,
+                    textStyle = MaterialTheme.typography.bodySmall,
+                    liveRegionMode = LiveRegionMode.Polite,
+                    modifier = Modifier.testTag("custom_grid_refresh_status"),
+                )
+            }
+        }
+        val summaryGrid = resolvedGrid ?: editingGrid
+        val summaryProbe = probedGridInfo
+        if (summaryGrid != null || summaryProbe != null) {
+            val resolvedNick = summaryProbe?.gridNick.orEmpty()
+            val resolvedWelcome = summaryProbe?.splashUrl ?: summaryGrid?.splashUrl.orEmpty()
+            val resolvedDestinations = summaryProbe?.destinationsUrl ?: summaryGrid?.destinationsUrl.orEmpty()
+            val resolvedRegister = summaryProbe?.registerUrl ?: summaryGrid?.registerUrl.orEmpty()
+            val resolvedHelp = summaryProbe?.helpUrl ?: summaryGrid?.helpUrl.orEmpty()
+            val resolvedPassword = summaryProbe?.passwordUrl ?: summaryGrid?.passwordUrl.orEmpty()
+            val resolvedEconomy = summaryProbe?.economyUrl ?: summaryGrid?.helperUri.orEmpty()
+            ThemedCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("custom_grid_resolved_info_card"),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Text(
+                        text = stringResource(FeatureSettingsR.string.custom_grid_resolved_info_title),
+                        style = MaterialTheme.typography.labelLarge,
+                        color = contentCs.onSurface,
+                    )
+                    if (resolvedNick.isNotBlank()) {
+                        ResolvedGridInfoUrlRow(
+                            label = stringResource(FeatureSettingsR.string.custom_grid_info_nick_label),
+                            url = resolvedNick,
+                            valueTestTag = "custom_grid_info_nick",
+                        )
+                    }
+                    if (resolvedWelcome.isNotBlank()) {
+                        ResolvedGridInfoUrlRow(
+                            label = stringResource(FeatureSettingsR.string.custom_grid_info_splash_label),
+                            url = resolvedWelcome,
+                            valueTestTag = "custom_grid_info_splash",
+                        )
+                    }
+                    if (resolvedDestinations.isNotBlank()) {
+                        ResolvedGridInfoUrlRow(
+                            label = viewerStringResource("custom_grid_info_destinations_label", "Destinations:"),
+                            url = resolvedDestinations,
+                            valueTestTag = "custom_grid_info_destinations",
+                        )
+                    }
+                    if (resolvedRegister.isNotBlank()) {
+                        ResolvedGridInfoUrlRow(
+                            label = stringResource(FeatureSettingsR.string.custom_grid_info_register_label),
+                            url = resolvedRegister,
+                            valueTestTag = "custom_grid_info_register",
+                        )
+                    }
+                    if (resolvedHelp.isNotBlank()) {
+                        ResolvedGridInfoUrlRow(
+                            label = stringResource(FeatureSettingsR.string.custom_grid_info_help_label),
+                            url = resolvedHelp,
+                            valueTestTag = "custom_grid_info_help",
+                        )
+                    }
+                    if (resolvedPassword.isNotBlank()) {
+                        ResolvedGridInfoUrlRow(
+                            label = stringResource(FeatureSettingsR.string.custom_grid_info_password_label),
+                            url = resolvedPassword,
+                            valueTestTag = "custom_grid_info_password",
+                        )
+                    }
+                    if (resolvedEconomy.isNotBlank()) {
+                        ResolvedGridInfoUrlRow(
+                            label = stringResource(FeatureSettingsR.string.custom_grid_info_economy_label),
+                            url = resolvedEconomy,
+                            valueTestTag = "custom_grid_info_economy",
+                        )
+                    }
+                    if (isEditMode) {
+                        Text(
+                            text = stringResource(
+                                if (endpointChangesCacheNamespace) {
+                                    ViewerResourceBridge.stringResByName("custom_grid_cache_namespace_notice", "Saved accounts stay linked. Changing the endpoint host or port uses a fresh cache namespace.")
+                                } else {
+                                    ViewerResourceBridge.stringResByName("custom_grid_accounts_intact_note", "Saved accounts and caches stay intact.")
+                                },
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (endpointChangesCacheNamespace) contentCs.tertiary else contentCs.onSurfaceVariant,
+                            modifier = Modifier.testTag(
+                                if (endpointChangesCacheNamespace) {
+                                    "custom_grid_cache_namespace_notice"
+                                } else {
+                                    "custom_grid_accounts_intact_note"
+                                },
+                            ),
+                        )
+                    }
+                }
+            }
+        }
+        ThemedTextField(
+            value = nicknameText,
+            onValueChange = { nicknameText = it },
+            label = { Text(stringResource(FeatureSettingsR.string.shell_login_grid_label_optional)) },
+            supportingText = {
+                Text(
+                    text = stringResource(FeatureSettingsR.string.custom_grid_label_helper),
+                    modifier = Modifier.testTag("custom_grid_label_helper"),
+                )
+            },
+            singleLine = true,
+            enabled = !probing,
+            keyboardOptions = KeyboardOptions(
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    if (!probing && uriText.isNotBlank()) {
+                        submitGrid()
+                    }
+                },
+            ),
+            modifier = Modifier
+                .fillMaxWidth()
+                .focusRequester(labelFocusRequester)
+                .testTag("custom_grid_label_input"),
+        )
+        ThemedSwitchRow(
+            title = viewerStringResource("custom_grid_allow_cleartext_title", "Allow cleartext http:// for this grid"),
+            summary = viewerStringResource("custom_grid_allow_cleartext_detail", "OpenSim grids commonly serve login and capability URLs over plain http://. Enable only for a grid you trust; Second Life always stays HTTPS."),
+            checked = allowCleartextCaps,
+            onCheckedChange = {
+                allowCleartextCaps = it
+                errorMessage = null
+            },
+            enabled = !probing,
+            modifier = Modifier.testTag("custom_grid_allow_cleartext_switch"),
+        )
+        ThemedSwitchRow(
+            title = viewerStringResource("custom_grid_allow_insecure_tls_title", "Allow unverified TLS for this grid"),
+            summary = viewerStringResource("custom_grid_allow_insecure_tls_detail", "For self-signed https:// OpenSim servers: skip certificate and hostname verification for this grid only."),
+            checked = allowInsecureTls,
+            onCheckedChange = {
+                allowInsecureTls = it
+                errorMessage = null
+            },
+            enabled = !probing,
+            modifier = Modifier.testTag("custom_grid_allow_insecure_tls_switch"),
         )
         if (!isEditMode && (scanningNearby || discoveredGrids.isNotEmpty())) {
             ThemedSurface(
@@ -398,7 +741,9 @@ fun AddCustomGridDialog(
                                     nicknameText = grid.displayName
                                     // NSD is unauthenticated. Trust a self-signed pin only from confirmed pairing.
                                     tlsFingerprintSha256 = null
+                                    probedGridInfo = null
                                     errorMessage = null
+                                    refreshStatusMessage = null
                                 },
                                 enabled = !probing,
                                 role = ThemedSurfaceRole.CARD,
@@ -450,253 +795,6 @@ fun AddCustomGridDialog(
                 )
                 Spacer(Modifier.width(LocalLinkpointDensity.current.itemSpacing))
                 Text(viewerStringResource("qr_action_scan", "Scan QR"))
-            }
-        }
-        ThemedTextField(
-            value = uriText,
-            onValueChange = {
-                if (it != uriText) {
-                    tlsFingerprintSha256 = null
-                }
-                uriText = it
-                errorMessage = null
-                refreshStatusMessage = null
-            },
-            label = { Text(stringResource(FeatureSettingsR.string.shell_login_login_uri)) },
-            placeholder = { Text(stringResource(FeatureSettingsR.string.shell_login_http_grid_example_org_8002)) },
-            singleLine = true,
-            enabled = !probing,
-            isError = errorMessage != null,
-            supportingText = errorMessage?.let { msg ->
-                {
-                    Text(
-                        text = msg,
-                        modifier = Modifier
-                            .testTag("custom_grid_error")
-                            .linkpointAssertiveAlert(),
-                    )
-                }
-            },
-            keyboardOptions = KeyboardOptions(
-                keyboardType = KeyboardType.Uri,
-                imeAction = ImeAction.Next,
-            ),
-            keyboardActions = KeyboardActions(
-                onNext = {
-                    val _ = labelFocusRequester.requestFocusSafely()
-                },
-            ),
-            modifier = Modifier
-                .fillMaxWidth()
-                .linkpointFieldError(errorMessage)
-                .testTag("custom_grid_uri_input"),
-        )
-        if (isEditMode) {
-            ThemedTextField(
-                value = nicknameText,
-                onValueChange = { nicknameText = it },
-                label = { Text(stringResource(FeatureSettingsR.string.shell_login_grid_label_optional)) },
-                singleLine = true,
-                enabled = !probing,
-                keyboardOptions = KeyboardOptions(
-                    imeAction = ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        if (!probing && uriText.isNotBlank()) {
-                            submitGrid()
-                        }
-                    },
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(labelFocusRequester)
-                    .testTag("custom_grid_label_input"),
-            )
-        }
-        ThemedSwitchRow(
-            title = viewerStringResource("custom_grid_allow_cleartext_title", "Allow cleartext http:// for this grid"),
-            summary = viewerStringResource("custom_grid_allow_cleartext_detail", "OpenSim grids commonly serve login and capability URLs over plain http://. Enable only for a grid you trust; Second Life always stays HTTPS."),
-            checked = allowCleartextCaps,
-            onCheckedChange = { allowCleartextCaps = it },
-            enabled = !probing,
-            modifier = Modifier.testTag("custom_grid_allow_cleartext_switch"),
-        )
-        ThemedSwitchRow(
-            title = viewerStringResource("custom_grid_allow_insecure_tls_title", "Allow unverified TLS for this grid"),
-            summary = viewerStringResource("custom_grid_allow_insecure_tls_detail", "For self-signed https:// OpenSim servers: skip certificate and hostname verification for this grid only."),
-            checked = allowInsecureTls,
-            onCheckedChange = { allowInsecureTls = it },
-            enabled = !probing,
-            modifier = Modifier.testTag("custom_grid_allow_insecure_tls_switch"),
-        )
-        if (!isEditMode) {
-            ThemedTextField(
-                value = nicknameText,
-                onValueChange = { nicknameText = it },
-                label = { Text(stringResource(FeatureSettingsR.string.shell_login_grid_label_optional)) },
-                singleLine = true,
-                enabled = !probing,
-                keyboardOptions = KeyboardOptions(
-                    imeAction = ImeAction.Done,
-                ),
-                keyboardActions = KeyboardActions(
-                    onDone = {
-                        if (!probing && uriText.isNotBlank()) {
-                            submitGrid()
-                        }
-                    },
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .focusRequester(labelFocusRequester)
-                    .testTag("custom_grid_label_input"),
-            )
-        }
-        if (editingGrid != null) {
-            val refreshHandler = onRefreshGridInfo
-            if (refreshHandler != null) {
-                ThemedButton(
-                    onClick = {
-                        val validationError = validateCurrentUri()
-                        if (validationError != null) {
-                            errorMessage = validationError.toUserFacingError(
-                                context = context,
-                                fallbackMessage = context.getString(FeatureSettingsR.string.shell_login_invalid_uri_error),
-                            )
-                            return@ThemedButton
-                        }
-                        probeJob?.cancel()
-                        probing = true
-                        errorMessage = null
-                        refreshStatusMessage = null
-                        val job = scope.launch(start = CoroutineStart.LAZY) {
-                            try {
-                                val refreshed = refreshHandler(
-                                    editingGrid.key,
-                                    uriText,
-                                    nicknameText,
-                                    allowCleartextCaps,
-                                    allowInsecureTls,
-                                )
-                                resolvedGrid = refreshed
-                                uriText = refreshed.loginUrl
-                                if (nicknameText.isBlank()) {
-                                    nicknameText = refreshed.label
-                                }
-                                refreshStatusMessage = context.getString(FeatureSettingsR.string.custom_grid_refresh_success)
-                            } catch (e: CancellationException) {
-                                throw e
-                            } catch (e: Exception) {
-                                errorMessage = e.toUserFacingError(
-                                    context = context,
-                                    fallbackMessage = context.getString(FeatureSettingsR.string.custom_grid_refresh_failed_error),
-                                )
-                            } finally {
-                                if (probeJob === coroutineContext[Job]) {
-                                    probeJob = null
-                                    probing = false
-                                }
-                            }
-                        }
-                        probeJob = job
-                        val _ = job.start()
-                    },
-                    enabled = !probing && uriText.isNotBlank(),
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                        .testTag("custom_grid_refresh_button"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Refresh,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Spacer(Modifier.width(densityTokens.listSpacing))
-                    Text(stringResource(FeatureSettingsR.string.custom_grid_refresh_info))
-                }
-            }
-            val summaryGrid = resolvedGrid ?: editingGrid
-            ThemedCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("custom_grid_resolved_info_card"),
-            ) {
-                Column(
-                    verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Text(
-                        text = stringResource(FeatureSettingsR.string.custom_grid_resolved_info_title),
-                        style = MaterialTheme.typography.labelLarge,
-                        color = contentCs.onSurface,
-                    )
-                    ResolvedGridInfoUrlRow(
-                        label = stringResource(FeatureSettingsR.string.custom_grid_info_splash_label),
-                        url = summaryGrid.splashUrl,
-                        valueTestTag = "custom_grid_info_splash",
-                    )
-                    ResolvedGridInfoUrlRow(
-                        label = viewerStringResource("custom_grid_info_destinations_label", "Destinations:"),
-                        url = summaryGrid.destinationsUrl,
-                        valueTestTag = "custom_grid_info_destinations",
-                    )
-                    ResolvedGridInfoUrlRow(
-                        label = stringResource(FeatureSettingsR.string.custom_grid_info_register_label),
-                        url = summaryGrid.registerUrl,
-                        valueTestTag = "custom_grid_info_register",
-                    )
-                    ResolvedGridInfoUrlRow(
-                        label = stringResource(FeatureSettingsR.string.custom_grid_info_password_label),
-                        url = summaryGrid.passwordUrl,
-                        valueTestTag = "custom_grid_info_password",
-                    )
-                    ResolvedGridInfoUrlRow(
-                        label = stringResource(FeatureSettingsR.string.custom_grid_info_help_label),
-                        url = summaryGrid.helpUrl,
-                        valueTestTag = "custom_grid_info_help",
-                    )
-                    refreshStatusMessage?.let { status ->
-                        ThemedInlineStatusBanner(
-                            message = status,
-                            tone = StatusBadgeTone.PRIMARY,
-                            textStyle = MaterialTheme.typography.bodySmall,
-                            liveRegionMode = LiveRegionMode.Polite,
-                            modifier = Modifier.testTag("custom_grid_refresh_status"),
-                        )
-                    }
-                    Text(
-                        text = stringResource(
-                            if (endpointChangesCacheNamespace) {
-                                ViewerResourceBridge.stringResByName("custom_grid_cache_namespace_notice", "Saved accounts stay linked. Changing the endpoint host or port uses a fresh cache namespace.")
-                            } else {
-                                ViewerResourceBridge.stringResByName("custom_grid_accounts_intact_note", "Saved accounts and caches stay intact.")
-                            },
-                        ),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (endpointChangesCacheNamespace) contentCs.tertiary else contentCs.onSurfaceVariant,
-                        modifier = Modifier.testTag(
-                            if (endpointChangesCacheNamespace) {
-                                "custom_grid_cache_namespace_notice"
-                            } else {
-                                "custom_grid_accounts_intact_note"
-                            },
-                        ),
-                    )
-                }
-            }
-        }
-        if (probing) {
-            val checkingLabel = stringResource(FeatureSettingsR.string.shell_login_checking_grid_info)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-                modifier = Modifier.linkpointPoliteStatus(checkingLabel, mergeDescendants = true),
-            ) {
-                CrystalLoader(modifier = Modifier.size(16.dp), variant = CrystalLoaderVariant.Inline)
-                Text(checkingLabel, style = MaterialTheme.typography.labelMedium)
             }
         }
     }

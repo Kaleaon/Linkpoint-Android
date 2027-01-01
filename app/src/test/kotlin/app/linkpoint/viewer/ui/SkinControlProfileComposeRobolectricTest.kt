@@ -107,6 +107,8 @@ import app.linkpoint.viewer.ui.components.SKEUOMORPH_CIRCULAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.SKEUOMORPH_LINEAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.SOFT_ROUNDED_CIRCULAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.SOFT_ROUNDED_LINEAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.STARGATE_CHEVRONS_CIRCULAR_PROGRESS_TAG
+import app.linkpoint.viewer.ui.components.STARGATE_CHEVRONS_LINEAR_PROGRESS_TAG
 import app.linkpoint.viewer.ui.components.SheetDragHandleStyle
 import app.linkpoint.viewer.ui.components.SkeuomorphRecessedLighting
 import app.linkpoint.viewer.ui.components.SkinCheckboxIndicator
@@ -239,8 +241,10 @@ class SkinControlProfileComposeRobolectricTest {
             SEGMENTED_BLOCKS_CIRCULAR_PROGRESS_TAG to 2,
             SEGMENTED_PILLS_LINEAR_PROGRESS_TAG to 1,
             SEGMENTED_PILLS_CIRCULAR_PROGRESS_TAG to 1,
-            CHAMFERED_HUD_LINEAR_PROGRESS_TAG to 2,
-            CHAMFERED_HUD_CIRCULAR_PROGRESS_TAG to 2,
+            CHAMFERED_HUD_LINEAR_PROGRESS_TAG to 1,
+            CHAMFERED_HUD_CIRCULAR_PROGRESS_TAG to 1,
+            STARGATE_CHEVRONS_LINEAR_PROGRESS_TAG to 1,
+            STARGATE_CHEVRONS_CIRCULAR_PROGRESS_TAG to 1,
             HAIRLINE_RULE_LINEAR_PROGRESS_TAG to 3,
             HAIRLINE_RULE_CIRCULAR_PROGRESS_TAG to 3,
             SHARP_BLOCK_LINEAR_PROGRESS_TAG to 2,
@@ -3771,6 +3775,7 @@ class SkinControlProfileComposeRobolectricTest {
         var activeHighContrast by mutableStateOf(false)
         var activeChecked by mutableStateOf(true)
         var activeEnabled by mutableStateOf(true)
+        var activePressed by mutableStateOf(false)
         var capturedBorderWidth by mutableStateOf(0.dp)
         var capturedHudChipIconGap by mutableStateOf(0.dp)
 
@@ -3790,6 +3795,7 @@ class SkinControlProfileComposeRobolectricTest {
                             SkinSwitchIndicator(
                                 checked = activeChecked,
                                 enabled = activeEnabled,
+                                pressed = activePressed,
                             )
                         }
                         ThemedSwitch(
@@ -3803,8 +3809,9 @@ class SkinControlProfileComposeRobolectricTest {
             }
         }
 
-        // 1. Verify standard M3 geometry (52dp x 32dp track, 24dp checked / 16dp unchecked thumb)
-        //    and fixed 4dp inset invariant across COMPACT (3dp gap), STANDARD (4dp), and COMFORTABLE (5dp).
+        // 1. Verify concentric M3 cap geometry (52dp x 32dp track; 16dp unchecked, 24dp checked,
+        //    and 28dp pressed-when-enabled thumbs centered on (16dp, 16dp) / (36dp, 16dp))
+        //    across COMPACT (3dp gap), STANDARD (4dp), and COMFORTABLE (5dp).
         val expectedHudChipGaps = mapOf(
             DensityProfile.COMPACT to 3.dp,
             DensityProfile.STANDARD to 4.dp,
@@ -3813,90 +3820,109 @@ class SkinControlProfileComposeRobolectricTest {
         for (profile in DensityProfile.entries) {
             for (checked in listOf(true, false)) {
                 for (enabled in listOf(true, false)) {
-                    composeRule.runOnUiThread {
-                        activePack = LayoutPacks.M3_EXPRESSIVE
-                        activeDensityProfile = profile
-                        activeHighContrast = false
-                        activeChecked = checked
-                        activeEnabled = enabled
-                    }
-                    composeRule.waitForIdle()
+                    for (pressed in listOf(false, true)) {
+                        composeRule.runOnUiThread {
+                            activePack = LayoutPacks.M3_EXPRESSIVE
+                            activeDensityProfile = profile
+                            activeHighContrast = false
+                            activeChecked = checked
+                            activeEnabled = enabled
+                            activePressed = pressed
+                        }
+                        composeRule.waitForIdle()
 
-                    val ctx = "M3_EXPRESSIVE(density=$profile, checked=$checked, enabled=$enabled)"
-                    assertEquals(
-                        "$ctx expected density token hudChipIconGap to vary across profiles",
-                        expectedHudChipGaps.getValue(profile),
-                        capturedHudChipIconGap,
-                    )
+                        val ctx = "M3_EXPRESSIVE(density=$profile, checked=$checked, enabled=$enabled, pressed=$pressed)"
+                        assertEquals(
+                            "$ctx expected density token hudChipIconGap to vary across profiles",
+                            expectedHudChipGaps.getValue(profile),
+                            capturedHudChipIconGap,
+                        )
 
-                    val trackNode = composeRule.onNodeWithTag("m3_switch_host", useUnmergedTree = true)
-                        .assertIsDisplayed()
-                    val trackBounds = trackNode.getBoundsInRoot()
-                    val trackWidth = trackBounds.right - trackBounds.left
-                    val trackHeight = trackBounds.bottom - trackBounds.top
-                    assertEquals("$ctx track width must be 52.dp", 52.dp.value, trackWidth.value, 0.5f)
-                    assertEquals("$ctx track height must be 32.dp", 32.dp.value, trackHeight.value, 0.5f)
+                        val trackNode = composeRule.onNodeWithTag("m3_switch_host", useUnmergedTree = true)
+                            .assertIsDisplayed()
+                        val trackBounds = trackNode.getBoundsInRoot()
+                        val trackWidth = trackBounds.right - trackBounds.left
+                        val trackHeight = trackBounds.bottom - trackBounds.top
+                        assertEquals("$ctx track width must be 52.dp", 52.dp.value, trackWidth.value, 0.5f)
+                        assertEquals("$ctx track height must be 32.dp", 32.dp.value, trackHeight.value, 0.5f)
 
-                    val thumbNode = composeRule.onAllNodesWithTag(
-                        "skin_switch_m3_expressive_thumb",
-                        useUnmergedTree = true,
-                    )[0].assertIsDisplayed()
-                    val thumbBounds = thumbNode.getBoundsInRoot()
-                    val expectedThumbSize = if (checked) 24.dp else 16.dp
-                    val thumbWidth = thumbBounds.right - thumbBounds.left
-                    val thumbHeight = thumbBounds.bottom - thumbBounds.top
-                    assertEquals(
-                        "$ctx thumb width must be $expectedThumbSize",
-                        expectedThumbSize.value,
-                        thumbWidth.value,
-                        0.5f,
-                    )
-                    assertEquals(
-                        "$ctx thumb height must be $expectedThumbSize",
-                        expectedThumbSize.value,
-                        thumbHeight.value,
-                        0.5f,
-                    )
+                        val thumbNode = composeRule.onAllNodesWithTag(
+                            "skin_switch_m3_expressive_thumb",
+                            useUnmergedTree = true,
+                        )[0].assertIsDisplayed()
+                        val thumbBounds = thumbNode.getBoundsInRoot()
+                        val expectedThumbSize = when {
+                            pressed && enabled -> 28.dp
+                            checked -> 24.dp
+                            else -> 16.dp
+                        }
+                        val thumbWidth = thumbBounds.right - thumbBounds.left
+                        val thumbHeight = thumbBounds.bottom - thumbBounds.top
+                        assertEquals(
+                            "$ctx thumb width must be $expectedThumbSize",
+                            expectedThumbSize.value,
+                            thumbWidth.value,
+                            0.5f,
+                        )
+                        assertEquals(
+                            "$ctx thumb height must be $expectedThumbSize",
+                            expectedThumbSize.value,
+                            thumbHeight.value,
+                            0.5f,
+                        )
 
-                    val horizontalInset = if (checked) {
-                        trackBounds.right - thumbBounds.right
-                    } else {
-                        thumbBounds.left - trackBounds.left
-                    }
-                    assertEquals(
-                        "$ctx thumb horizontal inset must remain fixed at 4.dp regardless of density profile",
-                        4.dp.value,
-                        horizontalInset.value,
-                        0.5f,
-                    )
+                        val expectedConcentricInset = (32.dp - expectedThumbSize) / 2f
+                        val horizontalInset = if (checked) {
+                            trackBounds.right - thumbBounds.right
+                        } else {
+                            thumbBounds.left - trackBounds.left
+                        }
+                        assertEquals(
+                            "$ctx thumb horizontal inset must be concentric ($expectedConcentricInset) regardless of density profile",
+                            expectedConcentricInset.value,
+                            horizontalInset.value,
+                            0.5f,
+                        )
 
-                    val expectedVerticalInset = (32.dp - expectedThumbSize) / 2f
-                    val topInset = thumbBounds.top - trackBounds.top
-                    val bottomInset = trackBounds.bottom - thumbBounds.bottom
-                    assertEquals("$ctx thumb top inset", expectedVerticalInset.value, topInset.value, 0.5f)
-                    assertEquals("$ctx thumb bottom inset", expectedVerticalInset.value, bottomInset.value, 0.5f)
+                        val topInset = thumbBounds.top - trackBounds.top
+                        val bottomInset = trackBounds.bottom - thumbBounds.bottom
+                        assertEquals("$ctx thumb top inset", expectedConcentricInset.value, topInset.value, 0.5f)
+                        assertEquals("$ctx thumb bottom inset", expectedConcentricInset.value, bottomInset.value, 0.5f)
 
-                    // Verify ThemedSwitch preserves >= 48.dp accessible touch target around the 32.dp track.
-                    val themedSwitchNode = composeRule.onNodeWithTag("m3_themed_switch", useUnmergedTree = true)
-                        .assertIsDisplayed()
-                    val themedSwitchBounds = themedSwitchNode.getBoundsInRoot()
-                    assertTrue(
-                        "$ctx ThemedSwitch width (${themedSwitchBounds.right - themedSwitchBounds.left}) must be >= 52.dp",
-                        (themedSwitchBounds.right - themedSwitchBounds.left) >= 51.5.dp,
-                    )
-                    assertTrue(
-                        "$ctx ThemedSwitch height (${themedSwitchBounds.bottom - themedSwitchBounds.top}) must be >= 48.dp",
-                        (themedSwitchBounds.bottom - themedSwitchBounds.top) >= 47.5.dp,
-                    )
-                    if (!enabled) {
-                        val _ = themedSwitchNode.assertIsNotEnabled()
+                        val thumbCenterX = (thumbBounds.left + thumbBounds.right) / 2f
+                        val thumbCenterY = (thumbBounds.top + thumbBounds.bottom) / 2f
+                        val expectedCenterX = if (checked) {
+                            trackBounds.right - 16.dp
+                        } else {
+                            trackBounds.left + 16.dp
+                        }
+                        val expectedCenterY = trackBounds.top + 16.dp
+                        assertEquals("$ctx thumb center X must match pill endcap center", expectedCenterX.value, thumbCenterX.value, 0.5f)
+                        assertEquals("$ctx thumb center Y must match pill endcap center", expectedCenterY.value, thumbCenterY.value, 0.5f)
+
+                        // Verify ThemedSwitch preserves >= 48.dp accessible touch target around the 32.dp track.
+                        val themedSwitchNode = composeRule.onNodeWithTag("m3_themed_switch", useUnmergedTree = true)
+                            .assertIsDisplayed()
+                        val themedSwitchBounds = themedSwitchNode.getBoundsInRoot()
+                        assertTrue(
+                            "$ctx ThemedSwitch width (${themedSwitchBounds.right - themedSwitchBounds.left}) must be >= 52.dp",
+                            (themedSwitchBounds.right - themedSwitchBounds.left) >= 51.5.dp,
+                        )
+                        assertTrue(
+                            "$ctx ThemedSwitch height (${themedSwitchBounds.bottom - themedSwitchBounds.top}) must be >= 48.dp",
+                            (themedSwitchBounds.bottom - themedSwitchBounds.top) >= 47.5.dp,
+                        )
+                        if (!enabled) {
+                            val _ = themedSwitchNode.assertIsNotEnabled()
+                        }
                     }
                 }
             }
         }
 
-        // 2. Verify border width equals resolved.controlBorderWidth consistently across checked and unchecked
-        //    states under normal, high-contrast, and custom 3.dp border configurations without clipping thumb.
+        // 2. Verify border width equals resolved.controlBorderWidth consistently across checked, unchecked,
+        //    and pressed states under normal, high-contrast, and custom 3.dp border configurations without
+        //    overlapping the border.
         val borderConfigs = listOf(
             Triple(LayoutPacks.M3_EXPRESSIVE, false, "normal"),
             Triple(LayoutPacks.M3_EXPRESSIVE, true, "high_contrast"),
@@ -3904,53 +3930,81 @@ class SkinControlProfileComposeRobolectricTest {
         )
         for ((pack, highContrast, label) in borderConfigs) {
             for (checked in listOf(true, false)) {
-                composeRule.runOnUiThread {
-                    activePack = pack
-                    activeDensityProfile = DensityProfile.STANDARD
-                    activeHighContrast = highContrast
-                    activeChecked = checked
-                    activeEnabled = true
-                }
-                composeRule.waitForIdle()
+                for (pressed in listOf(false, true)) {
+                    composeRule.runOnUiThread {
+                        activePack = pack
+                        activeDensityProfile = DensityProfile.STANDARD
+                        activeHighContrast = highContrast
+                        activeChecked = checked
+                        activeEnabled = true
+                        activePressed = pressed
+                    }
+                    composeRule.waitForIdle()
 
-                val ctx = "M3_EXPRESSIVE($label, checked=$checked)"
-                if (highContrast) {
+                    val ctx = "M3_EXPRESSIVE($label, checked=$checked, pressed=$pressed)"
+                    if (highContrast) {
+                        assertTrue(
+                            "$ctx high-contrast controlBorderWidth ($capturedBorderWidth) must be >= 2.dp",
+                            capturedBorderWidth >= 2.dp,
+                        )
+                    }
+                    if (label == "custom_3dp") {
+                        assertEquals("$ctx custom controlBorderWidth must be 3.dp", 3.dp, capturedBorderWidth)
+                    }
+
+                    val trackNode = composeRule.onNodeWithTag("m3_switch_host", useUnmergedTree = true)
+                        .assertIsDisplayed()
+                    val observedWidths = extractSubtreeBorderWidthsDp(trackNode.fetchSemanticsNode().layoutInfo)
                     assertTrue(
-                        "$ctx high-contrast controlBorderWidth ($capturedBorderWidth) must be >= 2.dp",
-                        capturedBorderWidth >= 2.dp,
+                        "$ctx expected at least one Modifier.border width on M3_EXPRESSIVE_PILL",
+                        observedWidths.isNotEmpty(),
                     )
-                }
-                if (label == "custom_3dp") {
-                    assertEquals("$ctx custom controlBorderWidth must be 3.dp", 3.dp, capturedBorderWidth)
-                }
+                    for (width in observedWidths) {
+                        assertEquals(
+                            "$ctx border width must match resolved.controlBorderWidth ($capturedBorderWidth), got $observedWidths",
+                            capturedBorderWidth,
+                            width,
+                        )
+                    }
 
-                val trackNode = composeRule.onNodeWithTag("m3_switch_host", useUnmergedTree = true)
-                    .assertIsDisplayed()
-                val observedWidths = extractSubtreeBorderWidthsDp(trackNode.fetchSemanticsNode().layoutInfo)
-                assertTrue(
-                    "$ctx expected at least one Modifier.border width on M3_EXPRESSIVE_PILL",
-                    observedWidths.isNotEmpty(),
-                )
-                for (width in observedWidths) {
+                    val trackBounds = trackNode.getBoundsInRoot()
+                    val thumbBounds = composeRule.onAllNodesWithTag(
+                        "skin_switch_m3_expressive_thumb",
+                        useUnmergedTree = true,
+                    )[0].assertIsDisplayed().getBoundsInRoot()
+                    val maxThumbForBorder = (32.dp - capturedBorderWidth * 2f).coerceAtLeast(0.dp)
+                    val expectedThumbSize = when {
+                        pressed -> 28.dp.coerceAtMost(maxThumbForBorder)
+                        checked -> 24.dp.coerceAtMost(maxThumbForBorder)
+                        else -> 16.dp.coerceAtMost(maxThumbForBorder)
+                    }
                     assertEquals(
-                        "$ctx border width must match resolved.controlBorderWidth ($capturedBorderWidth), got $observedWidths",
-                        capturedBorderWidth,
-                        width,
+                        "$ctx thumb width must be $expectedThumbSize",
+                        expectedThumbSize.value,
+                        (thumbBounds.right - thumbBounds.left).value,
+                        0.5f,
                     )
+                    assertEquals(
+                        "$ctx thumb height must be $expectedThumbSize",
+                        expectedThumbSize.value,
+                        (thumbBounds.bottom - thumbBounds.top).value,
+                        0.5f,
+                    )
+                    val minBorderClearance = capturedBorderWidth - 0.5.dp
+                    assertTrue(
+                        "$ctx thumb ($thumbBounds) must not overlap $capturedBorderWidth border inside track ($trackBounds)",
+                        thumbBounds.left >= trackBounds.left + minBorderClearance &&
+                            thumbBounds.right <= trackBounds.right - minBorderClearance &&
+                            thumbBounds.top >= trackBounds.top + minBorderClearance &&
+                            thumbBounds.bottom <= trackBounds.bottom - minBorderClearance,
+                    )
+                    val thumbCenterX = (thumbBounds.left + thumbBounds.right) / 2f
+                    val thumbCenterY = (thumbBounds.top + thumbBounds.bottom) / 2f
+                    val expectedCenterX = if (checked) trackBounds.right - 16.dp else trackBounds.left + 16.dp
+                    val expectedCenterY = trackBounds.top + 16.dp
+                    assertEquals("$ctx thumb center X must stay concentric", expectedCenterX.value, thumbCenterX.value, 0.5f)
+                    assertEquals("$ctx thumb center Y must stay concentric", expectedCenterY.value, thumbCenterY.value, 0.5f)
                 }
-
-                val trackBounds = trackNode.getBoundsInRoot()
-                val thumbBounds = composeRule.onAllNodesWithTag(
-                    "skin_switch_m3_expressive_thumb",
-                    useUnmergedTree = true,
-                )[0].assertIsDisplayed().getBoundsInRoot()
-                assertTrue(
-                    "$ctx thumb ($thumbBounds) must stay strictly inside track ($trackBounds)",
-                    thumbBounds.left >= trackBounds.left + 3.5.dp &&
-                        thumbBounds.right <= trackBounds.right - 3.5.dp &&
-                        thumbBounds.top >= trackBounds.top + 3.5.dp &&
-                        thumbBounds.bottom <= trackBounds.bottom - 3.5.dp,
-                )
             }
         }
     }

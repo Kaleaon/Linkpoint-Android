@@ -5,8 +5,9 @@
 
 `tests-only` contains isolated unit/instrumentation/benchmark/live tests, `:mockgrid`,
 `:macrobenchmark`, `app/src/benchmark/`, `app/src/main/design-tokens/`,
-`core/src/testFixtures/`, `world/src/testFixtures/`, `build-logic/src/test/`,
-`test-vectors/`,
+`core/src/testFixtures/`, `world/src/testFixtures/`, `viewer-data/src/testFixtures/`,
+`viewer-host/src/testFixtures/`, `viewer-ui-state/src/testFixtures/`,
+`build-logic/src/test/`, `test-vectors/`,
 `tools/opensim/`, and `tools/j2k/`, plus a deterministic `SYNC_MANIFEST.json` recording
 the exact source `main` commit SHA.
 """
@@ -115,10 +116,12 @@ TESTS_ONLY_DIR_PREFIXES: tuple[str, ...] = (
     "world/src/testFixtures/",
     "world/src/benchmarkTest/",
     "viewer-data/src/test/",
+    "viewer-data/src/testFixtures/",
     "viewer-data/src/benchmarkTest/",
     "media-audio/src/test/",
     "media-audio/src/benchmarkTest/",
     "viewer-host/src/test/",
+    "viewer-host/src/testFixtures/",
     "viewer-theme/src/test/",
     "viewer-ui-state/src/test/",
     "viewer-ui-components/src/test/",
@@ -386,7 +389,7 @@ def tune_import_build_gradle_properties(text: str) -> str:
 
     `main` keeps `-Xmx5120m` so Android Lint (`lintAnalyzeDebug` / `lintVitalAnalyzeRelease`)
     does not OOM in CI. Because `import-build` skips Android Lint, lowering the Gradle daemon
-    heap while preserving `kotlin.daemon.jvmargs` (`-Xmx4g`) and capping concurrent workers
+    heap while preserving `kotlin.daemon.jvmargs` (`-Xmx6g`) and capping concurrent workers
     leaves headroom for parallel native CMake/clang and AAPT2 builds.
     """
     updated_lines: list[str] = []

@@ -32,7 +32,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
@@ -74,7 +73,6 @@ import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
-import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -191,6 +189,8 @@ fun EepEditorDialog(
     embeddedInSheet: Boolean = false,
     collapsedOverride: Boolean? = null,
     onToggleCollapsedOverride: (() -> Unit)? = null,
+    scopedApplyTarget: EepAdminScope? = null,
+    onDismissGuardStateChange: ((canDismiss: Boolean, isWorking: Boolean) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val parcel by host.session.parcel.collectAsStateWithLifecycle()
@@ -602,6 +602,9 @@ fun EepEditorDialog(
         }
     }
     RegisterDockedToolDismissGuard(canDismissNow)
+    LaunchedEffect(working, isDirty, onDismissGuardStateChange) {
+        onDismissGuardStateChange?.invoke(!working && !isDirty, working)
+    }
 
     val subtitle = parcel?.name?.takeIf { it.isNotBlank() }?.let {
         stringResource(FeatureWorldToolsR.string.world_eep_subtitle_parcel, it)
@@ -816,7 +819,7 @@ fun EepEditorDialog(
             ThemedHorizontalDivider()
             EepEditorPinnedFooter(
                 working = working,
-                canApplyParcel = parcel != null,
+                canApplyParcel = parcel != null && scopedApplyTarget != EepAdminScope.REGION,
                 onRequestApplyParcel = { pendingGridApply = GridApplyScope.PARCEL },
                 onRequestApplyRegion = { pendingGridApply = GridApplyScope.REGION },
                 onLoadInventory = { inventoryPickerMode = EepInventoryPickerMode.REPLACE_EDITOR },
@@ -969,57 +972,20 @@ fun EepEditorDialog(
             GridApplyScope.REGION -> region?.name?.takeIf { it.isNotBlank() }
                 ?: stringResource(FeatureWorldToolsR.string.world_current_region_fallback)
         }
-        ThemedDialog(
-            title = stringResource(
-                if (confirmScope == GridApplyScope.PARCEL) {
-                    FeatureWorldToolsR.string.world_eep_editor_confirm_parcel_title
-                } else {
-                    FeatureWorldToolsR.string.world_eep_editor_confirm_region_title
-                },
-            ),
-            onDismissRequest = { pendingGridApply = null },
-            dismissButton = {
-                ThemedButton(
-                    onClick = { pendingGridApply = null },
-                    variant = ThemedButtonVariant.OUTLINED,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("eep_confirm_cancel"),
-                ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("world_eep_editor_confirm_cancel", "Cancel")))
-                }
+        EepGridApplyConfirmDialog(
+            confirmScope = confirmScope,
+            targetName = targetName,
+            working = working,
+            onDismiss = { pendingGridApply = null },
+            onConfirm = {
+                pendingGridApply = null
+                executeGridApply(confirmScope)
             },
-            confirmButton = {
-                ThemedButton(
-                    onClick = {
-                        pendingGridApply = null
-                        executeGridApply(confirmScope)
-                    },
-                    enabled = !working,
-                    variant = ThemedButtonVariant.PRIMARY,
-                    modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("eep_confirm_apply"),
-                ) {
-                    Text(stringResource(ViewerResourceBridge.stringResByName("world_eep_editor_confirm_apply", "Apply")))
-                }
-            },
-        ) {
-            Text(
-                stringResource(
-                    if (confirmScope == GridApplyScope.PARCEL) {
-                        FeatureWorldToolsR.string.world_eep_editor_confirm_parcel_body
-                    } else {
-                        FeatureWorldToolsR.string.world_eep_editor_confirm_region_body
-                    },
-                    targetName,
-                ),
-            )
-        }
+        )
     }
 
     if (showDiscardConfirm) {
-        ConfirmDestructiveDialog(
-            title = stringResource(ViewerResourceBridge.stringResByName("world_studio_discard_edits_title", "Discard unsaved edits?")),
-            message = stringResource(FeatureWorldToolsR.string.world_eep_editor_discard_body),
-            confirmLabel = stringResource(ViewerResourceBridge.stringResByName("world_lsl_script_editor_discard_confirm", "Discard")),
-            dismissLabel = stringResource(ViewerResourceBridge.stringResByName("world_lsl_script_editor_discard_keep", "Keep editing")),
+        EepDiscardConfirmDialog(
             onConfirm = {
                 showDiscardConfirm = false
                 isTimelinePlaying = false
@@ -1028,8 +994,73 @@ fun EepEditorDialog(
                 onDismiss()
             },
             onDismiss = { showDiscardConfirm = false },
-            confirmTestTag = "eep_discard_confirm",
-            dismissTestTag = "eep_discard_cancel",
+        )
+    }
+}
+
+@Composable
+private fun EepDiscardConfirmDialog(
+    onConfirm: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    ConfirmDestructiveDialog(
+        title = stringResource(ViewerResourceBridge.stringResByName("world_studio_discard_edits_title", "Discard unsaved edits?")),
+        message = stringResource(FeatureWorldToolsR.string.world_eep_editor_discard_body),
+        confirmLabel = stringResource(ViewerResourceBridge.stringResByName("world_lsl_script_editor_discard_confirm", "Discard")),
+        dismissLabel = stringResource(ViewerResourceBridge.stringResByName("world_lsl_script_editor_discard_keep", "Keep editing")),
+        onConfirm = onConfirm,
+        onDismiss = onDismiss,
+        confirmTestTag = "eep_discard_confirm",
+        dismissTestTag = "eep_discard_cancel",
+    )
+}
+
+@Composable
+private fun EepGridApplyConfirmDialog(
+    confirmScope: GridApplyScope,
+    targetName: String,
+    working: Boolean,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
+    ThemedDialog(
+        title = stringResource(
+            if (confirmScope == GridApplyScope.PARCEL) {
+                FeatureWorldToolsR.string.world_eep_editor_confirm_parcel_title
+            } else {
+                FeatureWorldToolsR.string.world_eep_editor_confirm_region_title
+            },
+        ),
+        onDismissRequest = onDismiss,
+        dismissButton = {
+            ThemedButton(
+                onClick = onDismiss,
+                variant = ThemedButtonVariant.OUTLINED,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("eep_confirm_cancel"),
+            ) {
+                Text(stringResource(ViewerResourceBridge.stringResByName("world_eep_editor_confirm_cancel", "Cancel")))
+            }
+        },
+        confirmButton = {
+            ThemedButton(
+                onClick = onConfirm,
+                enabled = !working,
+                variant = ThemedButtonVariant.PRIMARY,
+                modifier = Modifier.defaultMinSize(minHeight = 48.dp).testTag("eep_confirm_apply"),
+            ) {
+                Text(stringResource(ViewerResourceBridge.stringResByName("world_eep_editor_confirm_apply", "Apply")))
+            }
+        },
+    ) {
+        Text(
+            stringResource(
+                if (confirmScope == GridApplyScope.PARCEL) {
+                    FeatureWorldToolsR.string.world_eep_editor_confirm_parcel_body
+                } else {
+                    FeatureWorldToolsR.string.world_eep_editor_confirm_region_body
+                },
+                targetName,
+            ),
         )
     }
 }
@@ -1405,103 +1436,6 @@ private fun resolveTextureSlotLabel(
 }
 
 @Composable
-private fun EepTexturePickerRow(
-    slotLabel: String,
-    currentLabel: String,
-    icon: ImageVector,
-    tagPrefix: String,
-    enabled: Boolean,
-    onPick: () -> Unit,
-    onReset: () -> Unit,
-) {
-    val cs = MaterialTheme.colorScheme
-    val density = LocalLinkpointDensity.current
-    ThemedSurface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .defaultMinSize(minHeight = 48.dp)
-            .testTag(tagPrefix),
-        containerColor = cs.surfaceContainerLow,
-        contentPadding = density.rowContentPadding,
-    ) {
-        val rowCs = MaterialTheme.colorScheme
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-        ) {
-            ThemedSurface(
-                modifier = Modifier.size(36.dp),
-                containerColor = rowCs.surfaceContainerHighest,
-            ) {
-                Box(contentAlignment = Alignment.Center) {
-                    Icon(
-                        imageVector = icon,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(density.microSpacing),
-            ) {
-                Text(
-                    text = slotLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = rowCs.onSurface,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = currentLabel,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = rowCs.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.testTag("${tagPrefix}_value"),
-                )
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(density.microSpacing),
-            ) {
-                ThemedButton(
-                    onClick = onPick,
-                    enabled = enabled,
-                    variant = ThemedButtonVariant.OUTLINED,
-                    contentPadding = density.textButtonContentPadding,
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("${tagPrefix}_pick"),
-                ) {
-                    Text(
-                        text = stringResource(FeatureWorldToolsR.string.world_eep_texture_pick),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
-                ThemedIconButton(
-                    onClick = onReset,
-                    enabled = enabled,
-                    modifier = Modifier.testTag("${tagPrefix}_reset"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Restart,
-                        contentDescription = stringResource(
-                            FeatureWorldToolsR.string.world_eep_texture_reset_cd,
-                            slotLabel,
-                        ),
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
 private fun EepDayCycleTabContent(
     draft: EepDraftState,
     isPlaying: Boolean,
@@ -1579,7 +1513,6 @@ private fun EepDayCycleTabContent(
             enabled = !working && draft.canCloneSelectedTrack(),
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier
-                .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("eep_track_clone"),
         ) {
@@ -1594,7 +1527,6 @@ private fun EepDayCycleTabContent(
             enabled = !working && !envLockedByRlva,
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier
-                .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("eep_track_load"),
         ) {
@@ -1609,7 +1541,6 @@ private fun EepDayCycleTabContent(
             enabled = !working && draft.canClearSelectedTrack(),
             variant = ThemedButtonVariant.OUTLINED,
             modifier = Modifier
-                .weight(1f)
                 .defaultMinSize(minHeight = 48.dp)
                 .testTag("eep_track_clear"),
         ) {

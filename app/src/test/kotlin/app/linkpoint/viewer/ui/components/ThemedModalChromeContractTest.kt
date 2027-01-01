@@ -13,6 +13,9 @@ import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopShadowSpec
+import app.linkpoint.viewer.theme.DialogFooterBackgroundRole
+import app.linkpoint.viewer.theme.DialogFooterDividerKind
+import app.linkpoint.viewer.theme.HeadStyle
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
@@ -1539,7 +1542,7 @@ class ThemedModalChromeContractTest {
                 val expectedSubtitle = if (pack == LayoutPacks.TERMINAL) "> Region status" else "// Region status"
                 assertEquals(expectedSubtitle, panel.formatSubtitle("Region status"))
                 assertEquals(PanelSubtitlePlacement.BELOW_HEADER, panel.subtitlePlacement)
-                assertEquals(look.headerForeground, panel.closeIconTint)
+                assertEquals(panel.titleColor, panel.closeIconTint)
                 assertEquals(
                     ColorContrast.ensureMinContrast(cs.primary, modal.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME),
                     modal.borderColor,
@@ -2324,6 +2327,92 @@ class ThemedModalChromeContractTest {
                     "$tag nested modal chrome inset border must meet 3.0:1 contrast (worst=%.2f)".format(worstChromeContrast),
                     worstChromeContrast >= ColorContrast.WCAG_AA_CHROME - 0.01,
                 )
+            }
+        }
+    }
+
+    @Test
+    fun pressDialogFooterChromeUsesTransparentGroundAndContrastCheckedDoubleEditorialRule() {
+        val typography = Typography()
+        val pressFooterTokens = LookResolver.dialogFooterChromeFor(LayoutPacks.PRESS)
+        assertTrue(pressFooterTokens.showDivider)
+        assertEquals(DialogFooterDividerKind.EDITORIAL, pressFooterTokens.dividerKind)
+        assertEquals(DialogFooterBackgroundRole.TRANSPARENT, pressFooterTokens.backgroundRole)
+        assertEquals(2.dp, pressFooterTokens.horizontalInsetOffset)
+
+        val palettes = listOf(
+            Palettes.byKey("material_design_light"),
+            Palettes.byKey("material_design_dark"),
+        )
+        for (palette in palettes) {
+            for (highContrast in listOf(false, true)) {
+                val cs = buildLinkpointColorScheme(palette, LayoutPacks.PRESS, highContrast = highContrast)
+                val extra = buildLinkpointExtraColors(palette, LayoutPacks.PRESS, cs, highContrast = highContrast)
+                val look = LookResolver.resolve(LayoutPacks.PRESS, cs, extra, highContrast = highContrast)
+
+                val tokenizedFooter = resolveThemedDialogFooterChrome(
+                    tokens = look.dialogFooterChrome,
+                    colorScheme = cs,
+                    chromeProfile = look.chromeProfile,
+                )
+                assertTrue(tokenizedFooter.showDivider)
+                assertEquals(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG, tokenizedFooter.dividerTestTag)
+                assertEquals(Color.Transparent, tokenizedFooter.backgroundColor)
+                assertEquals(2.dp, tokenizedFooter.horizontalInsetOffset)
+
+                val legacyFooter = resolveThemedDialogFooterChrome(
+                    headStyle = HeadStyle.EDITORIAL,
+                    chromeProfile = look.chromeProfile,
+                    colorScheme = cs,
+                )
+                assertTrue(legacyFooter.showDivider)
+                assertEquals(THEMED_DIALOG_EDITORIAL_FOOTER_DIVIDER_TAG, legacyFooter.dividerTestTag)
+                assertEquals(Color.Transparent, legacyFooter.backgroundColor)
+                assertEquals(2.dp, legacyFooter.horizontalInsetOffset)
+
+                val modalTokens = modalChromeTokens(
+                    pack = LayoutPacks.PRESS,
+                    accentColor = cs.primary,
+                    colorScheme = cs,
+                    typography = typography,
+                    extra = extra,
+                    resolvedLook = look,
+                )
+                val divider = resolveThemedDividerStyle(
+                    look = look,
+                    style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                    surfaceColor = modalTokens.opaqueSurfaceRef,
+                    highContrast = highContrast,
+                )
+                val expectedFloor = if (highContrast) 4.5 else ColorContrast.WCAG_AA_CHROME
+                assertMinContrast(
+                    "Press (${palette.key}, hc=$highContrast) dialog footer primary editorial rule",
+                    divider.color,
+                    modalTokens.opaqueSurfaceRef,
+                    expectedFloor,
+                )
+                assertMinContrast(
+                    "Press (${palette.key}, hc=$highContrast) dialog footer secondary editorial rule",
+                    divider.secondaryColor,
+                    modalTokens.opaqueSurfaceRef,
+                    expectedFloor,
+                )
+                if (highContrast) {
+                    assertTrue(
+                        "High-contrast Press dialog footer primary rule must be >= 2.dp, got ${divider.thickness}",
+                        divider.thickness >= 2.dp,
+                    )
+                    assertTrue(
+                        "High-contrast Press dialog footer secondary rule must be >= 2.dp, got ${divider.secondaryThickness}",
+                        divider.secondaryThickness >= 2.dp,
+                    )
+                } else {
+                    val totalHeight = divider.thickness + divider.doubleRuleGap + divider.secondaryThickness
+                    assertTrue(
+                        "Standard Press dialog footer double rule height must be >= 3.5.dp, got $totalHeight",
+                        totalHeight >= 3.5.dp,
+                    )
+                }
             }
         }
     }

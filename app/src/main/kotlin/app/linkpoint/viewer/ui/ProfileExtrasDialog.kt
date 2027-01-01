@@ -544,7 +544,6 @@ fun ProfileExtrasDialog(
             val imeVisible = rememberImeVisible()
             val unifiedScroll = LocalCompactChromeUnifiedScroll.current
             val isBookPosture = LocalWindowPosture.current.kind == DevicePostureKind.BOOK
-            val foldQuickActionsIntoBody = unifiedScroll || imeVisible || isBookPosture || currentEffectiveFontScale() >= 1.5f
             val quickActionsBarContent: @Composable () -> Unit = {
                 QuickActionsBar(
                     host = host,
@@ -565,82 +564,97 @@ fun ProfileExtrasDialog(
             val movableQuickActionsBar = remember {
                 movableContentOf { latestQuickActionsBar() }
             }
-            // Scrollable body
-            Column(
+            BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .then(
-                        if (unifiedScroll) {
-                            Modifier
-                        } else {
-                            Modifier
-                                .weight(1f, fill = false)
-                                .verticalScroll(rememberScrollState())
-                        },
-                    ),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    .then(if (unifiedScroll) Modifier else Modifier.weight(1f, fill = false)),
             ) {
-                when (tab) {
-                    ProfileTab.ABOUT -> {
-                        AboutTabContent(
-                            host = host,
-                            id = id,
-                            isOwnProfile = isOwnProfile,
-                            resolvedTitle = resolvedTitle,
-                            knownNames = knownNames,
-                            loadingLabel = loadingLabel,
-                            profileLoadFailedMsg = profileLoadFailedMsg,
-                        )
+                val foldQuickActionsIntoBody = shouldFoldProfileQuickActionsIntoBody(
+                    containerWidth = maxWidth,
+                    imeVisible = imeVisible,
+                    unifiedScroll = unifiedScroll,
+                    effectiveFontScale = currentEffectiveFontScale(),
+                    isBookPosture = isBookPosture,
+                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    // Scrollable body
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (unifiedScroll) {
+                                    Modifier
+                                } else {
+                                    Modifier
+                                        .weight(1f, fill = false)
+                                        .verticalScroll(rememberScrollState())
+                                },
+                            ),
+                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    ) {
+                        when (tab) {
+                            ProfileTab.ABOUT -> {
+                                AboutTabContent(
+                                    host = host,
+                                    id = id,
+                                    isOwnProfile = isOwnProfile,
+                                    resolvedTitle = resolvedTitle,
+                                    knownNames = knownNames,
+                                    loadingLabel = loadingLabel,
+                                    profileLoadFailedMsg = profileLoadFailedMsg,
+                                )
+                            }
+
+                            ProfileTab.GROUPS -> {
+                                GroupsTabContent(
+                                    host = host,
+                                    id = id,
+                                    isOwnProfile = isOwnProfile,
+                                    isConnected = isConnected,
+                                    publicGroups = publicGroups,
+                                    loadingLabel = loadingLabel,
+                                )
+                            }
+
+                            ProfileTab.PICKS -> {
+                                PicksTabContent(
+                                    host = host,
+                                    id = id,
+                                    isOwnProfile = isOwnProfile,
+                                    currentRegion = currentRegion,
+                                    picksLoadFailedMsg = picksLoadFailedMsg,
+                                    onDismiss = dismissDialog,
+                                )
+                            }
+
+                            ProfileTab.CLASSIFIEDS -> {
+                                ClassifiedsTabContent(
+                                    host = host,
+                                    id = id,
+                                    isOwnProfile = isOwnProfile,
+                                    currentRegion = currentRegion,
+                                    classifiedsLoadFailedMsg = classifiedsLoadFailedMsg,
+                                    onDismiss = dismissDialog,
+                                )
+                            }
+
+                            ProfileTab.NOTES -> {
+                                NotesTabContent(
+                                    host = host,
+                                    id = id,
+                                    notesLoadFailedMsg = notesLoadFailedMsg,
+                                )
+                            }
+                        }
+                        if (foldQuickActionsIntoBody) {
+                            movableQuickActionsBar()
+                        }
                     }
 
-                    ProfileTab.GROUPS -> {
-                        GroupsTabContent(
-                            host = host,
-                            id = id,
-                            isOwnProfile = isOwnProfile,
-                            isConnected = isConnected,
-                            publicGroups = publicGroups,
-                            loadingLabel = loadingLabel,
-                        )
-                    }
-
-                    ProfileTab.PICKS -> {
-                        PicksTabContent(
-                            host = host,
-                            id = id,
-                            isOwnProfile = isOwnProfile,
-                            currentRegion = currentRegion,
-                            picksLoadFailedMsg = picksLoadFailedMsg,
-                            onDismiss = dismissDialog,
-                        )
-                    }
-
-                    ProfileTab.CLASSIFIEDS -> {
-                        ClassifiedsTabContent(
-                            host = host,
-                            id = id,
-                            isOwnProfile = isOwnProfile,
-                            currentRegion = currentRegion,
-                            classifiedsLoadFailedMsg = classifiedsLoadFailedMsg,
-                            onDismiss = dismissDialog,
-                        )
-                    }
-
-                    ProfileTab.NOTES -> {
-                        NotesTabContent(
-                            host = host,
-                            id = id,
-                            notesLoadFailedMsg = notesLoadFailedMsg,
-                        )
+                    if (!foldQuickActionsIntoBody) {
+                        movableQuickActionsBar()
                     }
                 }
-                if (foldQuickActionsIntoBody) {
-                    movableQuickActionsBar()
-                }
-            }
-
-            if (!foldQuickActionsIntoBody) {
-                movableQuickActionsBar()
             }
         }
 
@@ -790,36 +804,52 @@ fun ProfileExtrasDialog(
         }
 
         pendingDeleteClassified?.let { ad ->
-            val adLabel = ad.name.trim().ifBlank { stringResource(ViewerResourceBridge.stringResByName("social_profile_untitled_ad", "Untitled Ad")) }
-            val loadedFee = selectedClassified?.takeIf { it.classifiedId == ad.classifiedId }?.priceForListing
-            val confirmMessage = if (loadedFee != null) {
-                stringResource(ViewerResourceBridge.stringResByName("social_profile_delete_classified_message_with_fee", "Permanently delete classified \\\"%1\$s\\\" (L\$%2\$d/week)? This removes the listing from your profile and search. Weekly L\$ listing fees are not refunded."), adLabel, loadedFee)
-            } else {
-                stringResource(ViewerResourceBridge.stringResByName("social_profile_delete_classified_message", "Permanently delete classified \\\"%1\$s\\\"? This removes the listing from your profile and search. Weekly L\$ listing fees are not refunded."), adLabel)
-            }
-            ConfirmDestructiveDialog(
-                title = stringResource(R.string.social_profile_delete_classified_title),
-                message = confirmMessage,
-                confirmLabel = stringResource(FeatureSocialR.string.social_profile_delete_classified_confirm),
-                confirmTestTag = "profile_classified_delete_confirm",
-                dismissTestTag = "profile_classified_delete_dismiss",
-                onConfirm = {
-                    pendingDeleteClassified = null
-                    val del = runCatching { host.session.deleteClassified(ad.classifiedId) }
-                    if (del.isSuccess) {
-                        classifieds = classifieds.filterNot { it.classifiedId == ad.classifiedId }
-                        classifiedsState = if (classifieds.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(classifieds)
-                        if (selectedClassified?.classifiedId == ad.classifiedId) selectedClassified = null
-                        setStatus(context.getString(ViewerResourceBridge.stringResByName("social_profile_status_deleted_classified", "Deleted classified.")))
-                    } else {
-                        setStatus(
-                            del.toProfileUserFacingError(context, fallbackResId = FeatureSocialR.string.social_profile_error_delete_classified),
-                            isError = true,
-                        )
-                    }
-                },
-                onDismiss = { pendingDeleteClassified = null },
+            ProfileDeleteClassifiedConfirmDialog(
+                host = host,
+                state = state,
+                ad = ad,
+                onStatus = { message, isError -> setStatus(message, isError = isError) },
             )
         }
     }
+}
+
+@Composable
+private fun ProfileDeleteClassifiedConfirmDialog(
+    host: ViewerHost,
+    state: ProfileExtrasDialogState,
+    ad: AvatarClassifiedSummary,
+    onStatus: (String, Boolean) -> Unit,
+) {
+    val context = LocalContext.current
+    val adLabel = ad.name.trim().ifBlank { stringResource(ViewerResourceBridge.stringResByName("social_profile_untitled_ad", "Untitled Ad")) }
+    val loadedFee = state.selectedClassified?.takeIf { it.classifiedId == ad.classifiedId }?.priceForListing
+    val confirmMessage = if (loadedFee != null) {
+        stringResource(ViewerResourceBridge.stringResByName("social_profile_delete_classified_message_with_fee", "Permanently delete classified \\\"%1\$s\\\" (L\$%2\$d/week)? This removes the listing from your profile and search. Weekly L\$ listing fees are not refunded."), adLabel, loadedFee)
+    } else {
+        stringResource(ViewerResourceBridge.stringResByName("social_profile_delete_classified_message", "Permanently delete classified \\\"%1\$s\\\"? This removes the listing from your profile and search. Weekly L\$ listing fees are not refunded."), adLabel)
+    }
+    ConfirmDestructiveDialog(
+        title = stringResource(R.string.social_profile_delete_classified_title),
+        message = confirmMessage,
+        confirmLabel = stringResource(FeatureSocialR.string.social_profile_delete_classified_confirm),
+        confirmTestTag = "profile_classified_delete_confirm",
+        dismissTestTag = "profile_classified_delete_dismiss",
+        onConfirm = {
+            state.pendingDeleteClassified = null
+            val del = runCatching { host.session.deleteClassified(ad.classifiedId) }
+            if (del.isSuccess) {
+                state.classifieds = state.classifieds.filterNot { it.classifiedId == ad.classifiedId }
+                state.classifiedsState = if (state.classifieds.isEmpty()) AsyncLoadState.Empty() else AsyncLoadState.Loaded(state.classifieds)
+                if (state.selectedClassified?.classifiedId == ad.classifiedId) state.selectedClassified = null
+                onStatus(context.getString(ViewerResourceBridge.stringResByName("social_profile_status_deleted_classified", "Deleted classified.")), false)
+            } else {
+                onStatus(
+                    del.toProfileUserFacingError(context, fallbackResId = FeatureSocialR.string.social_profile_error_delete_classified),
+                    true,
+                )
+            }
+        },
+        onDismiss = { state.pendingDeleteClassified = null },
+    )
 }

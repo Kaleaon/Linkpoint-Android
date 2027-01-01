@@ -888,7 +888,9 @@ def apply_ci_ratchets(
                 r'^if os\.environ\.get\("JVM_BENCHMARK_STRICT"\) == "1" or baseline_has_calibrated_metadata\(\n'
                 r'\s+"tools/ci/benchmark_baseline\.json", "jvm"\n'
                 r'\):\n'
-                r'\s+jvm_args\.append\("--require-run-provenance"\)$'
+                r'\s+jvm_args\.append\("--require-run-provenance"\)'
+                r'(?:\nelse:\n(?:    .*\n)*?    \))?'
+                r'$'
             ),
             'jvm_args.append("--require-run-provenance")',
         ):

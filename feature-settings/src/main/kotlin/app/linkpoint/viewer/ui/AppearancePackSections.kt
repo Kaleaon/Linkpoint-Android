@@ -357,6 +357,7 @@ fun AppearanceLayoutPackSection(
             containerColor = pickerContainerColor,
             border = pickerContainerBorder,
             useDefaultBorder = false,
+            bevelRaised = resolveLayoutPackPickerContainerBevelRaised(activeLayout),
             modifier = Modifier
                 .fillMaxWidth()
                 .testTag("appearance_layout_packs_recessed_container"),
@@ -700,11 +701,22 @@ fun resolveLayoutPackTileTypography(
 fun resolveLayoutPackPickerContainerColor(
     activeLayout: LayoutPack,
     colorScheme: ColorScheme,
-): Color = if (activeLayout.navChrome == NavChrome.BRUTALIST) {
+): Color = if (
+    activeLayout.navChrome == NavChrome.BRUTALIST ||
+    activeLayout.navChrome == NavChrome.SKEUOMORPH
+) {
     colorScheme.surfaceContainer
 } else {
     colorScheme.surfaceDim.copy(alpha = 0.45f)
 }
+
+fun resolveLayoutPackPickerContainerBevelRaised(
+    activeLayout: LayoutPack,
+): Boolean = activeLayout.navChrome != NavChrome.SKEUOMORPH
+
+fun resolveLayoutPackTileBevelRaised(
+    selected: Boolean,
+): Boolean = !selected
 
 fun resolveLayoutPackPickerContainerBorder(
     activeLayout: LayoutPack,
@@ -832,6 +844,7 @@ private fun LayoutPackTile(
             .testTag("layout_pack_${pack.key}"),
         containerColor = containerColor,
         contentColor = cs.onSurface,
+        bevelRaised = resolveLayoutPackTileBevelRaised(selected),
         border = resolveLayoutPackTileBorder(
             activeLayout = activeLayout,
             look = tileLook,
