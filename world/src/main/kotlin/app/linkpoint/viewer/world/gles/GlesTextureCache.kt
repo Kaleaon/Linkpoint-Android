@@ -484,7 +484,11 @@ class GlesTextureCache(
         protectActiveFrame: Boolean = true,
     ) {
         coordinator.trimMemory(tier, protectActiveFrame = protectActiveFrame)
-        releaseOversizedPbos()
+        if (tier.isAggressive || !protectActiveFrame) {
+            destroyPbos()
+        } else {
+            releaseOversizedPbos()
+        }
         if (tier.isAggressive && sharedPool == null) {
             uploadPool.clear()
         }
