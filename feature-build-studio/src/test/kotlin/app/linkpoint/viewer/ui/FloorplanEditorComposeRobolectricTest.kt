@@ -1,6 +1,19 @@
 package app.linkpoint.viewer.ui
 
+import android.content.ActivityNotFoundException
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.content.pm.ProviderInfo
+import android.database.Cursor
+import android.net.Uri
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
 import android.view.View
+import androidx.activity.compose.LocalActivityResultRegistryOwner
+import androidx.activity.result.ActivityResultRegistry
+import androidx.activity.result.ActivityResultRegistryOwner
+import androidx.activity.result.contract.ActivityResultContract
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -15,6 +28,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -25,6 +39,7 @@ import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.core.app.ActivityOptionsCompat
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.ParcelFlags
@@ -37,6 +52,8 @@ import app.linkpoint.core.scene.FloorplanPoint
 import app.linkpoint.core.scene.FloorplanSlabOptions
 import app.linkpoint.core.scene.FloorplanWallSegment
 import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.core.sim.PrimforgeProjectCodec
+import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
@@ -48,8 +65,11 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
+import java.io.File
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.abs
 import kotlin.math.min
 
@@ -537,5 +557,171 @@ class FloorplanEditorComposeRobolectricTest {
             "Dismissed floorplan canvas must clear systemGestureExclusion rects, found ${view.systemGestureExclusionRects}",
             view.systemGestureExclusionRects.isEmpty(),
         )
+    }
+
+    private class FakeFloorplanSafProvider : ContentProvider() {
+        val deleteDocumentCalls = AtomicInteger(0)
+        val openedModes = mutableListOf<String>()
+        var openFileBehavior: (Uri, String) -> ParcelFileDescriptor? = { _, _ -> null }
+
+        override fun onCreate(): Boolean = true
+
+        override fun openFile(
+            uri: Uri,
+            mode: String,
+        ): ParcelFileDescriptor? {
+            val _ = openedModes.add(mode)
+            return openFileBehavior(uri, mode)
+        }
+
+        override fun call(
+            method: String,
+            arg: String?,
+            extras: Bundle?,
+        ): Bundle? {
+            if (method == "android:deleteDocument") {
+                val _ = deleteDocumentCalls.incrementAndGet()
+                return Bundle()
+            }
+            return super.call(method, arg, extras)
+        }
+
+        override fun query(
+            uri: Uri,
+            projection: Array<out String>?,
+            selection: String?,
+            selectionArgs: Array<out String>?,
+            sortOrder: String?,
+        ): Cursor? = null
+
+        override fun getType(uri: Uri): String? = "application/octet-stream"
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, selectionArgs: Array<out String>?): Int = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionArgs: Array<out String>?): Int = 0
+    }
+
+    @Test
+    fun floorplanEditorSafPfsExportSurvivesRecreationAndTruncatesExistingFile() {
+        val authority = "app.linkpoint.test.floorplan.saf.export"
+        val info = ProviderInfo().apply { this.authority = authority }
+        val provider = Robolectric.buildContentProvider(FakeFloorplanSafProvider::class.java)
+            .create(info)
+            .get()
+        val backingFile = File.createTempFile("floorplan_pfs_export_", ".pfs")
+        // Seed with trailing junk larger than a small .pfs archive to verify "wt" truncation.
+        backingFile.writeBytes(ByteArray(128 * 1024) { 0x5A })
+        provider.openFileBehavior = { _, mode ->
+            val flags = if (mode == SafDocumentWriter.WRITE_TRUNCATE_MODE) {
+                ParcelFileDescriptor.MODE_WRITE_ONLY or ParcelFileDescriptor.MODE_TRUNCATE
+            } else {
+                ParcelFileDescriptor.parseMode(mode)
+            }
+            ParcelFileDescriptor.open(backingFile, flags)
+        }
+
+        var lastRequestCode: Int? = null
+        val registry = object : ActivityResultRegistry() {
+            override fun <I, O> onLaunch(
+                requestCode: Int,
+                contract: ActivityResultContract<I, O>,
+                input: I,
+                options: ActivityOptionsCompat?,
+            ) {
+                lastRequestCode = requestCode
+            }
+        }
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry: ActivityResultRegistry = registry
+        }
+        val statuses = mutableListOf<Pair<String, Boolean>>()
+        val documentUri = DocumentsContract.buildDocumentUri(authority, "floorplan.pfs")
+
+        try {
+            val restorationTester = StateRestorationTester(composeRule)
+            restorationTester.setContent {
+                CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                    LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                        FloorplanEditorDialog(
+                            mode = FloorplanEditorMode.OFFLINE,
+                            gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                            onDismiss = {},
+                            onStatus = { msg, isError -> val _ = statuses.add(msg to isError) },
+                        )
+                    }
+                }
+            }
+
+            // Add starter room preset so compiled project has 5 prims (4 walls + floor slab).
+            val _ = composeRule.onNodeWithTag("floorplan_preset_room").performClick()
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("floorplan_export_pfs")
+                .performScrollTo()
+                .performClick()
+            composeRule.waitUntil(timeoutMillis = 5_000L) { lastRequestCode != null }
+
+            // Emulate Activity recreation while the SAF CreateDocument picker is open.
+            restorationTester.emulateSavedInstanceStateRestore()
+            composeRule.waitForIdle()
+
+            composeRule.runOnIdle {
+                val _ = registry.dispatchResult(requireNotNull(lastRequestCode), documentUri)
+            }
+
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                statuses.any { !it.second }
+            }
+            assertEquals(listOf(SafDocumentWriter.WRITE_TRUNCATE_MODE), provider.openedModes)
+            assertEquals(0, provider.deleteDocumentCalls.get())
+            assertTrue(
+                "Expected truncated file smaller than 128 KiB seed, got ${backingFile.length()}",
+                backingFile.length() < 128 * 1024L,
+            )
+            val parsed = backingFile.inputStream().use { PrimforgeProjectCodec.read(it) }
+            assertEquals(5, parsed.project.prims.size)
+        } finally {
+            val _ = backingFile.delete()
+        }
+    }
+
+    @Test
+    fun floorplanEditorSafPfsExportReportsErrorWhenNoPickerAppIsAvailable() {
+        val registryOwner = object : ActivityResultRegistryOwner {
+            override val activityResultRegistry = object : ActivityResultRegistry() {
+                override fun <I, O> onLaunch(
+                    requestCode: Int,
+                    contract: ActivityResultContract<I, O>,
+                    input: I,
+                    options: ActivityOptionsCompat?,
+                ): Unit = throw ActivityNotFoundException("No SAF picker")
+            }
+        }
+        val statuses = mutableListOf<Pair<String, Boolean>>()
+
+        composeRule.setContent {
+            CompositionLocalProvider(LocalActivityResultRegistryOwner provides registryOwner) {
+                LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                    FloorplanEditorDialog(
+                        mode = FloorplanEditorMode.OFFLINE,
+                        gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                        onDismiss = {},
+                        onStatus = { msg, isError -> val _ = statuses.add(msg to isError) },
+                    )
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("floorplan_preset_room").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("floorplan_export_pfs")
+            .performScrollTo()
+            .performClick()
+
+        composeRule.waitUntil(timeoutMillis = 5_000L) { statuses.any { it.second } }
+        val _ = composeRule.onNodeWithTag("floorplan_export_status")
+            .performScrollTo()
+            .assertIsDisplayed()
+        assertTrue(statuses.last().second)
     }
 }
