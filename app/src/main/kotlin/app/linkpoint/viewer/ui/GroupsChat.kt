@@ -39,12 +39,12 @@ import app.linkpoint.viewer.data.GroupChatSilenceState
 import app.linkpoint.viewer.data.GroupNotificationDeliveryMode
 import app.linkpoint.viewer.data.GroupSilenceRule
 import app.linkpoint.viewer.data.PersistedGroupSilence
-import app.linkpoint.viewer.theme.HeadStyle
-import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.ui.components.AdaptiveActionItem
 import app.linkpoint.viewer.ui.components.AdaptiveHeaderActionBar
 import app.linkpoint.viewer.ui.components.InlineTranscriptSearchBar
@@ -66,7 +66,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.TranscriptSearchHeaderButton
 import app.linkpoint.viewer.ui.components.chatAnnouncementLabels
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
-import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.linkpointHeaderTitleSemantics
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
 import app.linkpoint.viewer.ui.components.rememberPersistedTranscriptSearchState
 import app.linkpoint.viewer.ui.components.transcriptSearchKeyShortcuts
@@ -895,6 +895,7 @@ internal fun GroupsChat(
                                 modifier = Modifier.testTag("group_thread_header"),
                                 contentPadding = PaddingValues(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
                                 horizontalSpacing = 4.dp,
+                                applyHeaderChrome = true,
                                 leadingAction = {
                                     ThemedIconButton(
                                         onClick = { chatNavigationState.clearActiveGroup() },
@@ -904,24 +905,31 @@ internal fun GroupsChat(
                                     }
                                 },
                                 title = {
-                                    val groupHeaderLayout = LocalLinkpointLayout.current
-                                    val groupHeaderTitleStyle = if (LocalLinkpointLook.current.look.head == HeadStyle.EDITORIAL) {
-                                        LayoutPacks.editorialMastheadTitleStyle(groupHeaderLayout, MaterialTheme.typography)
-                                    } else {
-                                        MaterialTheme.typography.titleMedium
-                                    }
+                                    val cs = MaterialTheme.colorScheme
+                                    val groupHeaderStyle = LookResolver.resolveScreenHeaderStyle(
+                                        layout = LocalLinkpointLayout.current,
+                                        colorScheme = cs,
+                                        typography = MaterialTheme.typography,
+                                        accentColor = cs.primary,
+                                        extra = LocalLinkpoint.current,
+                                        highContrast = LocalLinkpointLook.current.highContrast,
+                                    )
+                                    val formattedGroupName = groupHeaderStyle.formatTitle(resolvedGroupName)
                                     Column {
                                         Text(
-                                            text = resolvedGroupName,
-                                            style = groupHeaderTitleStyle,
+                                            text = formattedGroupName,
+                                            style = groupHeaderStyle.titleStyle,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier.linkpointHeading(),
+                                            modifier = Modifier.linkpointHeaderTitleSemantics(
+                                                rawTitle = resolvedGroupName,
+                                                formattedTitle = formattedGroupName,
+                                            ),
                                         )
                                         Text(
                                             text = groupSessionStatus,
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            style = groupHeaderStyle.subtitleStyle,
+                                            color = groupHeaderStyle.subtitleColor,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.linkpointPoliteStatus(),

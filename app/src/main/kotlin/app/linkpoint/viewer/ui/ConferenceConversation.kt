@@ -40,12 +40,9 @@ import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
-import app.linkpoint.viewer.theme.HeadStyle
-import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalDyslexiaReadingModeEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
@@ -69,8 +66,8 @@ import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenu
 import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
-import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedScreenHeader
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomOverlay
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
@@ -420,49 +417,31 @@ internal fun ConferenceConversationView(
     ) {
         if (!hostHeaderInShell) {
             ResponsiveReadingChromeContainer {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(end = LocalLinkpointDensity.current.textButtonHorizontalPadding)
-                        .testTag("conference_thread_header"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                ) {
-                    ThemedIconButton(
-                        onClick = onBack,
-                        modifier = Modifier.defaultMinSize(minWidth = 48.dp, minHeight = 48.dp),
-                    ) {
-                        Icon(LinkpointIcons.Nav.Back, conferenceBackCd)
-                    }
-                    Column(Modifier.weight(1f)) {
-                        val confTitleStyle = if (look.look.head == HeadStyle.EDITORIAL) {
-                            LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
-                        } else {
-                            MaterialTheme.typography.titleMedium
+                ThemedScreenHeader(
+                    title = conference.title,
+                    subtitle = conferenceSubtitle,
+                    onBack = onBack,
+                    backContentDescription = conferenceBackCd,
+                    modifier = Modifier.testTag("conference_thread_header"),
+                    contentPadding = PaddingValues(end = LocalLinkpointDensity.current.textButtonHorizontalPadding),
+                    applyDefaultContentPadding = false,
+                    minHeight = 48.dp,
+                    compactOnNarrowOrLargeFont = false,
+                    trailingActions = {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                        ) {
+                            TranscriptSearchHeaderButton(
+                                isOpen = confSearchState.isOpen,
+                                onClick = { confSearchState.toggle() },
+                                testTag = "conference_search_button",
+                            )
+                            conferenceOverflowMenuButton()
                         }
-                        Text(
-                            text = conference.title,
-                            style = confTitleStyle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = conferenceSubtitle,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    TranscriptSearchHeaderButton(
-                        isOpen = confSearchState.isOpen,
-                        onClick = { confSearchState.toggle() },
-                        testTag = "conference_search_button",
-                    )
-                    conferenceOverflowMenuButton()
-                }
+                    },
+                )
             }
-            ThemedHorizontalDivider()
         }
         ResponsiveReadingChromeContainer {
             LinkpointInlineStatusBanner(

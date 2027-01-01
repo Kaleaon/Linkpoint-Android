@@ -488,8 +488,32 @@ private fun ThemedScreenHeaderTitleText(
     )
 }
 
+/**
+ * Marks a screen or subscreen header title as a programmatic TalkBack heading and preserves the
+ * original [rawTitle] in semantics whenever a casing transform (such as `ScreenHeaderCasing.UPPERCASE`)
+ * alters [formattedTitle], matching [ThemedScreenHeader].
+ */
+fun Modifier.linkpointHeaderTitleSemantics(
+    rawTitle: String,
+    formattedTitle: String,
+    isHeading: Boolean = true,
+): Modifier = if (formattedTitle != rawTitle) {
+    clearAndSetSemantics {
+        if (isHeading) {
+            heading()
+        }
+        this.text = AnnotatedString(rawTitle)
+    }
+} else if (isHeading) {
+    semantics {
+        heading()
+    }
+} else {
+    this
+}
+
 @Composable
-private fun ThemedScreenHeaderTopRule(
+internal fun ThemedScreenHeaderTopRule(
     color: Color,
     thickness: Dp,
 ) {
@@ -505,7 +529,7 @@ private fun ThemedScreenHeaderTopRule(
 }
 
 @Composable
-private fun ThemedScreenHeaderDivider(
+internal fun ThemedScreenHeaderDivider(
     style: ScreenHeaderStyle,
     dividerTestTag: String?,
     editorialDividerTestTag: String?,

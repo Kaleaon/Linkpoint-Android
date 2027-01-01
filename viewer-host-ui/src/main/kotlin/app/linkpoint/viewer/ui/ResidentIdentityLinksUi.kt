@@ -44,11 +44,11 @@ import app.linkpoint.viewer.linkContactAlt
 import app.linkpoint.viewer.restoreContactAltGroup
 import app.linkpoint.viewer.setContactNote
 import app.linkpoint.viewer.theme.ContainerTone
-import app.linkpoint.viewer.theme.HeadStyle
-import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpoint
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.themedSubtleContainerTint
 import app.linkpoint.viewer.ui.components.LocalInsideModalWindow
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
@@ -64,7 +64,7 @@ import app.linkpoint.viewer.ui.components.ThemedSearchTextField
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.linkpointHeaderTitleSemantics
 import app.linkpoint.viewer.ui.components.showUndoSnackbar
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
@@ -243,22 +243,28 @@ fun ImHeaderTitleWithContactContext(
     val cs = MaterialTheme.colorScheme
     val layout = LocalLinkpointLayout.current
     val look = LocalLinkpointLook.current
-    val titleStyle = if (look.look.head == HeadStyle.EDITORIAL) {
-        LayoutPacks.editorialMastheadTitleStyle(layout, MaterialTheme.typography)
-    } else {
-        MaterialTheme.typography.titleMedium
-    }
+    val headerStyle = LookResolver.resolveScreenHeaderStyle(
+        layout = layout,
+        colorScheme = cs,
+        typography = MaterialTheme.typography,
+        accentColor = cs.primary,
+        extra = LocalLinkpoint.current,
+        highContrast = look.highContrast,
+    )
+    val formattedDisplayName = headerStyle.formatTitle(displayName)
     Column(verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing)) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(look.densityTokens.compactSpacing),
         ) {
             Text(
-                text = displayName,
-                style = titleStyle,
+                text = formattedDisplayName,
+                style = headerStyle.titleStyle,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f, fill = false).linkpointHeading(),
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .linkpointHeaderTitleSemantics(rawTitle = displayName, formattedTitle = formattedDisplayName),
             )
             if (resolved.hasLinkedAlts) {
                 LinkedAltBadge(
@@ -273,8 +279,8 @@ fun ImHeaderTitleWithContactContext(
         if (notePreview != null) {
             Text(
                 text = notePreview,
-                style = MaterialTheme.typography.labelSmall,
-                color = cs.onSurfaceVariant,
+                style = headerStyle.subtitleStyle,
+                color = headerStyle.subtitleColor,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.testTagForPersonId("im_header_note_preview", peerId),
