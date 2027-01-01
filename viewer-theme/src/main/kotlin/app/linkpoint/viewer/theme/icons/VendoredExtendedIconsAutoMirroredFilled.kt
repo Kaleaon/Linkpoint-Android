@@ -428,6 +428,17 @@ val Icons.AutoMirrored.Filled.ViewQuilt: ImageVector
                 "Z M8.33,19 V5 H3 v14 H8.33 Z",
         ).also { _viewQuilt = it }
 
+private var _volumeDown: ImageVector? = null
+val Icons.AutoMirrored.Filled.VolumeDown: ImageVector
+    get() =
+        _volumeDown ?: vendoredMaterialIcon(
+            name = "AutoMirrored.Filled.VolumeDown",
+            autoMirror = true,
+            pathData =
+            "M18.5,12 c0,-1.77 -1.02,-3.29 -2.5,-4.03 v8.05 c1.48,-0.73 2.5,-2.25 2.5,-4.02 Z M5,9 v6 h4 " +
+                "l5,5 V4 L9,9 H5 Z",
+        ).also { _volumeDown = it }
+
 private var _volumeOff: ImageVector? = null
 val Icons.AutoMirrored.Filled.VolumeOff: ImageVector
     get() =
