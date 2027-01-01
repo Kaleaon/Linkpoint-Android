@@ -16,6 +16,7 @@ import java.io.File
 object UiSourceRootManifest {
 
     const val MANIFEST_REL_PATH: String = "tools/ci/ui_token_exemption_manifest.json"
+    const val WEAR_UI_SOURCE_ROOT_REL_PATH: String = "wear/src/main/kotlin/app/linkpoint/wear/ui"
     private const val UI_KOTLIN_SOURCE_ROOTS_KEY: String = "ui_kotlin_source_roots"
     private const val MAIN_KOTLIN_MARKER: String = "/src/main/kotlin"
 
@@ -49,11 +50,39 @@ object UiSourceRootManifest {
         return relPaths
     }
 
+    /**
+     * Read `ui_kotlin_source_roots` excluding Wear OS UI roots (`wear/src/main/kotlin/app/linkpoint/wear/ui`),
+     * so viewer screen and overlay completeness suites remain scoped to viewer modules while token
+     * guardrails continue scanning all `ui_kotlin_source_roots`.
+     */
+    fun loadViewerUiKotlinSourceRootRelPaths(repoRoot: File = resolveRepoRoot()): List<String> {
+        val viewerRelPaths = loadUiKotlinSourceRootRelPaths(repoRoot)
+            .filterNot { it == WEAR_UI_SOURCE_ROOT_REL_PATH || it.startsWith("wear/") }
+        check(viewerRelPaths.isNotEmpty()) {
+            "Manifest '$UI_KOTLIN_SOURCE_ROOTS_KEY' in $MANIFEST_REL_PATH must declare at least one viewer UI root"
+        }
+        return viewerRelPaths
+    }
+
     /** Resolve all UI Kotlin source directories declared in `ui_kotlin_source_roots`. */
-    fun resolveUiDirs(repoRoot: File = resolveRepoRoot()): List<File> {
+    fun resolveUiDirs(repoRoot: File = resolveRepoRoot()): List<File> = resolveDirsFromRelPaths(
+        relPaths = loadUiKotlinSourceRootRelPaths(repoRoot),
+        repoRoot = repoRoot,
+    )
+
+    /** Resolve viewer-only UI Kotlin source directories (excluding Wear OS UI roots). */
+    fun resolveViewerUiDirs(repoRoot: File = resolveRepoRoot()): List<File> = resolveDirsFromRelPaths(
+        relPaths = loadViewerUiKotlinSourceRootRelPaths(repoRoot),
+        repoRoot = repoRoot,
+    )
+
+    private fun resolveDirsFromRelPaths(
+        relPaths: List<String>,
+        repoRoot: File,
+    ): List<File> {
         val seen = LinkedHashSet<String>()
         val dirs = mutableListOf<File>()
-        for (relRoot in loadUiKotlinSourceRootRelPaths(repoRoot)) {
+        for (relRoot in relPaths) {
             val dir = File(repoRoot, relRoot)
             check(dir.isDirectory) {
                 "UI Kotlin source root '$relRoot' declared in $MANIFEST_REL_PATH does not exist under ${repoRoot.absolutePath}"

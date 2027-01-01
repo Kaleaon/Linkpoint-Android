@@ -157,6 +157,7 @@
     <string name="commerce_texture_uuid_clip_label">UUID الملمس</string>
     <string name="commerce_upload_copied">تم النسخ</string>
     <string name="commerce_wishlist_all_category">الكل (%1$d)</string>
+    <string name="commerce_wishlist_budget_hard_block_hint">الحظر الصارم لحد الإنفاق نشط عند الدفع.</string>
     <string name="commerce_wishlist_buy_tour_started">بدأت جولة الشراء بـ %1$d محطات</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_close_cd">إغلاق قائمة أمنيات التسوق</string>
@@ -179,11 +180,30 @@
     <string name="commerce_wishlist_mark_purchased_body">لقد اشتريت للتو \"%1$s\". هل تريد تحديده كتم الشراء في قائمة أمنيات التسوق؟</string>
     <string name="commerce_wishlist_mark_purchased_confirm">تحديد كتم الشراء</string>
     <string name="commerce_wishlist_mark_purchased_title">تحديد كتم الشراء؟</string>
+    <string name="commerce_wishlist_monthly_cap_left">متبقي %1$s من الحد الشهري %2$s</string>
+    <string name="commerce_wishlist_monthly_cap_over">تجاوز بمقدار %1$s عن الحد الشهري %2$s</string>
+    <string name="commerce_wishlist_monthly_spent">الإنفاق الشهري: %1$s</string>
     <string name="commerce_wishlist_no_daily_cap">لم يتم تعيين حد إنفاق يومي</string>
     <string name="commerce_wishlist_planned_total">المخطط: %1$s</string>
     <string name="commerce_wishlist_price_less">أقل بـ %1$s</string>
     <string name="commerce_wishlist_price_more">&#x2066;+%1$s&#x2069;</string>
     <string name="commerce_wishlist_remove_item_cd">إزالة %1$s من قائمة الأمنيات</string>
+    <plurals name="commerce_wishlist_runway_days">
+        <item quantity="zero">مدة كفاية الرصيد التقديرية: %1$d يوم</item>
+        <item quantity="one">مدة كفاية الرصيد التقديرية: يوم واحد (%1$d)</item>
+        <item quantity="two">مدة كفاية الرصيد التقديرية: يومان (%1$d)</item>
+        <item quantity="few">مدة كفاية الرصيد التقديرية: %1$d أيام</item>
+        <item quantity="many">مدة كفاية الرصيد التقديرية: %1$d يوماً</item>
+        <item quantity="other">مدة كفاية الرصيد التقديرية: %1$d يوم</item>
+    </plurals>
+    <plurals name="commerce_wishlist_runway_impact">
+        <item quantity="zero">يقلل مدة كفاية الرصيد بمقدار %1$d يوم (المتبقي %2$d)</item>
+        <item quantity="one">يقلل مدة كفاية الرصيد بمقدار يوم واحد %1$d (المتبقي %2$d)</item>
+        <item quantity="two">يقلل مدة كفاية الرصيد بمقدار يومين %1$d (المتبقي %2$d)</item>
+        <item quantity="few">يقلل مدة كفاية الرصيد بمقدار %1$d أيام (المتبقي %2$d)</item>
+        <item quantity="many">يقلل مدة كفاية الرصيد بمقدار %1$d يوماً (المتبقي %2$d)</item>
+        <item quantity="other">يقلل مدة كفاية الرصيد بمقدار %1$d يوم (المتبقي %2$d)</item>
+    </plurals>
     <string name="commerce_wishlist_teleport_cd">الانتقال إلى %1$s</string>
     <string name="commerce_wishlist_title">قائمة أمنيات التسوق</string>
     <string name="commerce_wishlist_today_spent">اليوم: %1$s</string>

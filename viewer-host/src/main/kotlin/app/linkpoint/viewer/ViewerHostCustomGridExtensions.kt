@@ -28,6 +28,7 @@ import app.linkpoint.viewer.data.addCustomGrid
 import app.linkpoint.viewer.data.addPendingGridStoragePurge
 import app.linkpoint.viewer.data.loadCustomGrids
 import app.linkpoint.viewer.data.loadSavedAccounts
+import app.linkpoint.viewer.data.purgeGridScopedPrefsAndBlobs
 import app.linkpoint.viewer.data.removeCustomGrid
 import app.linkpoint.viewer.data.savedPasswordCount
 import app.linkpoint.viewer.data.updateCustomGrid
@@ -425,6 +426,7 @@ internal suspend fun ViewerHost.purgeUnusedGridStorageLocked(
         webViewStorage.deleteGridStorage(gridCacheKey)
     }
     val _ = runCatching { clearDiskCache() }
+    prefs.purgeGridScopedPrefsAndBlobs(gridCacheKey)
     val _ = appSearchIndexManager.clearGrid(gridCacheKey)
     for (accountScope in exclusiveScopesToPurge) {
         if (!AppSearchNamespaces.matchesGridCacheKey(accountScope, gridCacheKey)) {

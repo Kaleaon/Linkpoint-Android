@@ -254,12 +254,13 @@ internal fun MacAquaShell(
             modifier = Modifier.weight(1f),
             containerColor = cs.background,
             topBar = {
+                val collapseHeader = rememberShouldCollapseShellHeader(compactPolicy, state)
                 ShellTopBarFrame(
                     host = state.host,
                     modifier = Modifier.macAquaPinstripe(base = cs.surfaceContainerHigh, stripeColor = cs.onSurface),
                 ) {
                     ShellHeaderWithBottomRule(
-                        overlayRule = compactPolicy.collapseHeaderToSingleLine,
+                        overlayRule = collapseHeader,
                         rule = { ThemedHorizontalDivider(thickness = chromeRuleWidth) },
                     ) {
                         ShellHeaderRow(
@@ -273,11 +274,12 @@ internal fun MacAquaShell(
                                     MacAquaTrafficLights()
                                 }
                             },
+                            collapseToSingleLine = collapseHeader,
                             modifier = Modifier.padding(
                                 start = LocalLinkpointDensity.current.screenPadding,
                                 end = LocalLinkpointDensity.current.compactSpacing,
-                                top = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.compactSpacing,
-                                bottom = if (compactPolicy.collapseHeaderToSingleLine) 0.dp else LocalLinkpointDensity.current.compactSpacing,
+                                top = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.compactSpacing,
+                                bottom = if (collapseHeader) 0.dp else LocalLinkpointDensity.current.compactSpacing,
                             ),
                         )
                     }

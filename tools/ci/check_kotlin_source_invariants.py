@@ -126,6 +126,11 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
  29. Untyped system chat string literals under core/src/main/kotlin/:
      rejects system("..."), onSystemMessage("..."), and logSystem("...") calls
      so all :core system chat emissions use typed SystemChatReason values.
+ 30. LocalFrostedBackdropHost / LocalAeroGlossHost boundary-reset parity across
+     configured UI Kotlin source roots: every CompositionLocalProvider(...) that
+     resets LocalFrostedBackdropHost provides false must also reset
+     LocalAeroGlossHost provides false so standalone popups, dialogs, sheets,
+     and previews do not inherit nested Aero gloss suppression.
 """
 
 from __future__ import annotations
@@ -2529,6 +2534,9 @@ def check_repo(
         violations.extend(find_material_icon_family_and_direction_violations(source, rel_ui))
         violations.extend(find_local_config_screen_dimension_violations(source, rel_ui))
         violations.extend(find_unconfigured_search_text_field_violations(source, rel_repo))
+        violations.extend(
+            find_frosted_host_reset_missing_aero_gloss_reset_violations(source, rel_repo)
+        )
         violations.extend(find_double_scaled_compact_header_reserve_violations(source, rel_repo))
         violations.extend(find_unguarded_sheet_state_with_can_dismiss_violations(source, rel_repo))
         violations.extend(find_adaptive_dialog_list_without_reserve_violations(source, rel_repo))
@@ -2697,7 +2705,7 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file()
     )
     print(
-        f"[check_kotlin_source_invariants] OK: all 29 static Kotlin source invariant groups passed "
+        f"[check_kotlin_source_invariants] OK: all 30 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0
@@ -3243,6 +3251,45 @@ def find_raw_run_catching_in_ui_coroutines_violations(
                 f"{rel_repo}:{line_no}: raw runCatching inside coroutine launch/withContext block "
                 "swallows CancellationException (use app.linkpoint.core.util.runCatchingCancellable instead)"
             )
+    return violations
+
+
+_COMPOSITION_LOCAL_PROVIDER_CALL_RE = re.compile(
+    r"(?<!fun )(?<![A-Za-z0-9_])CompositionLocalProvider\s*\("
+)
+_FROSTED_HOST_RESET_RE = re.compile(r"\bLocalFrostedBackdropHost\s+provides\s+false\b")
+_AERO_GLOSS_HOST_RESET_RE = re.compile(r"\bLocalAeroGlossHost\s+provides\s+false\b")
+
+
+def find_frosted_host_reset_missing_aero_gloss_reset_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Flag CompositionLocalProvider calls that reset LocalFrostedBackdropHost without LocalAeroGlossHost."""
+    if "LocalFrostedBackdropHost" not in source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if not _FROSTED_HOST_RESET_RE.search(masked):
+        return []
+    violations: list[str] = []
+    for match in _COMPOSITION_LOCAL_PROVIDER_CALL_RE.finditer(masked):
+        open_idx = masked.find("(", match.start())
+        if open_idx < 0:
+            continue
+        end_idx = _skip_balanced_parens(masked, open_idx)
+        if end_idx < 0:
+            continue
+        call_args = masked[open_idx:end_idx]
+        if not _FROSTED_HOST_RESET_RE.search(call_args):
+            continue
+        if _AERO_GLOSS_HOST_RESET_RE.search(call_args):
+            continue
+        line_no = source.count("\n", 0, match.start()) + 1
+        violations.append(
+            f"{rel_repo}:{line_no}: CompositionLocalProvider resets "
+            "LocalFrostedBackdropHost provides false without also resetting "
+            "LocalAeroGlossHost provides false"
+        )
     return violations
 
 

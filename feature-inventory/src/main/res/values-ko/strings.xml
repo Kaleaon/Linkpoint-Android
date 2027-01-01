@@ -132,6 +132,7 @@
     <string name="commerce_texture_uuid_clip_label">텍스처 UUID</string>
     <string name="commerce_upload_copied">복사됨</string>
     <string name="commerce_wishlist_all_category">전체 (%1$d)</string>
+    <string name="commerce_wishlist_budget_hard_block_hint">결제 시 지출 한도 강력 차단이 활성화되어 있습니다.</string>
     <string name="commerce_wishlist_buy_tour_started">%1$d개 경유지로 구매 투어를 시작했습니다</string>
     <string name="commerce_wishlist_category_count">%1$s (%2$d)</string>
     <string name="commerce_wishlist_close_cd">쇼핑 위시리스트 닫기</string>
@@ -154,11 +155,20 @@
     <string name="commerce_wishlist_mark_purchased_body">\"%1$s\"을(를) 구매했습니다. 쇼핑 위시리스트에서 구매 완료로 표시할까요?</string>
     <string name="commerce_wishlist_mark_purchased_confirm">구매 완료 표시</string>
     <string name="commerce_wishlist_mark_purchased_title">구매 완료로 표시할까요?</string>
+    <string name="commerce_wishlist_monthly_cap_left">월간 한도 %2$s 중 %1$s 남음</string>
+    <string name="commerce_wishlist_monthly_cap_over">월간 한도 %2$s %1$s 초과</string>
+    <string name="commerce_wishlist_monthly_spent">이번 달 지출: %1$s</string>
     <string name="commerce_wishlist_no_daily_cap">일일 지출 한도가 설정되지 않음</string>
     <string name="commerce_wishlist_planned_total">예정 %1$s</string>
     <string name="commerce_wishlist_price_less">%1$s 저렴</string>
     <string name="commerce_wishlist_price_more">+%1$s</string>
     <string name="commerce_wishlist_remove_item_cd">위시리스트에서 %1$s 제거</string>
+    <plurals name="commerce_wishlist_runway_days">
+        <item quantity="other">예상 잔액 유지 기간: %1$d일</item>
+    </plurals>
+    <plurals name="commerce_wishlist_runway_impact">
+        <item quantity="other">잔액 유지 기간 %1$d일 감소 (%2$d일 남음)</item>
+    </plurals>
     <string name="commerce_wishlist_teleport_cd">%1$s(으)로 텔레포트</string>
     <string name="commerce_wishlist_title">쇼핑 위시리스트</string>
     <string name="commerce_wishlist_today_spent">오늘: %1$s</string>

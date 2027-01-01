@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LocalAeroGlossHost
 import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpoint
@@ -62,6 +63,7 @@ fun resolveHudSurfaceBorderPolicy(
     glassEnabled: Boolean = true,
     highContrast: Boolean = false,
     inFrostedHost: Boolean = false,
+    inAeroGlossHost: Boolean = false,
 ): HudSurfaceBorderPolicy {
     val usesFrostedShader = resolveChromeSurfaceDecorationKind(
         pack = pack,
@@ -69,6 +71,7 @@ fun resolveHudSurfaceBorderPolicy(
         glassEnabled = glassEnabled,
         highContrast = highContrast,
         inFrostedHost = inFrostedHost,
+        inAeroGlossHost = inAeroGlossHost,
     ) == ChromeSurfaceDecorationKind.FROSTED
     if (usesFrostedShader) {
         val overrideSolidColor = (borderOverride?.brush as? SolidColor)?.value
@@ -127,7 +130,7 @@ fun resolveHudSurfaceBorderPolicy(
         ?: if (
             needsLcarsFrame ||
             (baseTreatment == SurfaceTreatment.FROSTED && (hasContainerColorOverride || !glassEnabled || highContrast || inFrostedHost)) ||
-            (baseTreatment == SurfaceTreatment.GLOSS && highContrast)
+            (baseTreatment == SurfaceTreatment.GLOSS && (highContrast || inAeroGlossHost))
         ) {
             fallbackBorder
         } else {
@@ -262,6 +265,7 @@ fun Modifier.rememberThemedChromeSurfaceDecoration(
 ): Modifier {
     val highContrast = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast
     val inFrostedHost = !allowFrostedBackdropInHost && LocalFrostedBackdropHost.current
+    val inAeroGlossHost = !allowFrostedBackdropInHost && LocalAeroGlossHost.current
     val artDecoMetallicStyle = rememberChromeArtDecoMetallicStyle(
         pack = pack,
         accentColor = accentColor,
@@ -289,6 +293,7 @@ fun Modifier.rememberThemedChromeSurfaceDecoration(
         artDecoSurfaceBackground = frameSurfaceBackground,
         paintPorcelainBaseFill = paintPorcelainBaseFill,
         inFrostedHost = inFrostedHost,
+        inAeroGlossHost = inAeroGlossHost,
     )
 }
 
@@ -313,6 +318,7 @@ fun Modifier.themedChromeSurfaceDecoration(
     artDecoSurfaceBackground: Color? = null,
     paintPorcelainBaseFill: Boolean = false,
     inFrostedHost: Boolean = false,
+    inAeroGlossHost: Boolean = false,
 ): Modifier {
     val treatmentModifier = when (
         resolveChromeSurfaceDecorationKind(
@@ -321,6 +327,7 @@ fun Modifier.themedChromeSurfaceDecoration(
             glassEnabled = glassEnabled,
             highContrast = highContrast,
             inFrostedHost = inFrostedHost,
+            inAeroGlossHost = inAeroGlossHost,
         )
     ) {
         ChromeSurfaceDecorationKind.FROSTED -> {

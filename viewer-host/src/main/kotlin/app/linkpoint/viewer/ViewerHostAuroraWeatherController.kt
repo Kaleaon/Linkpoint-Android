@@ -1,10 +1,10 @@
 package app.linkpoint.viewer
 
 import app.linkpoint.core.env.AuroraRenderSettings
-import app.linkpoint.core.env.Env
 import app.linkpoint.core.env.EnvironmentSerializer
 import app.linkpoint.core.env.ParsedEnvironmentSettings
 import app.linkpoint.core.env.PhototoolsSkyPresets
+import app.linkpoint.core.env.PhototoolsWaterPresets
 import app.linkpoint.core.env.WeatherPreset
 import app.linkpoint.core.env.WeatherSettings
 import app.linkpoint.core.model.InventoryItem
@@ -132,6 +132,19 @@ class ViewerHostAuroraWeatherController(
         }
     }
 
+    override fun setPhototoolsWaterPreset(preset: String) {
+        if (host.rlvaEnabled.value && !host.session.rlva.canSetEnvironment()) return
+        var nextState = PhototoolsSkyState()
+        host.phototoolsSkyState.update { current ->
+            PhototoolsSkyStateCodec.sanitizeSkyState(
+                current.copy(activeWaterPreset = preset),
+            ).also { nextState = it }
+        }
+        if (nextState.activeAssetId == null) {
+            host.prefs.savePhototoolsSkyState(nextState)
+        }
+    }
+
     override suspend fun applyInventorySettingsLocally(item: InventoryItem): ParsedEnvironmentSettings? {
         val resolved = host.session.inventory.value.resolveItem(item)
         val assetId = resolved.assetId?.takeUnless { it.mostSignificantBits == 0L && it.leastSignificantBits == 0L }
@@ -150,6 +163,7 @@ class ViewerHostAuroraWeatherController(
 
     override fun useSharedEnvironment(): Boolean {
         if (!host.session.clearFixedEnvironment()) return false
+        setPhototoolsWaterPreset(PhototoolsWaterPresets.REGION)
         setPhototoolsSkyPreset(preset = "Region", activeAssetId = null)
         return true
     }
@@ -362,7 +376,10 @@ class ViewerHostAuroraWeatherController(
                     if (resolvedSky == null) {
                         val _ = useSharedEnvironment()
                     } else {
-                        host.session.setFixedEnvironment(resolvedSky, Env.DEFAULT_WATER)
+                        val preservedWater = PhototoolsWaterPresets.resolveWaterForPreset(
+                            host.phototoolsSkyState.value.activeWaterPreset,
+                        ) ?: host.session.environment.value.sample(System.currentTimeMillis() / 1000.0).water
+                        host.session.setFixedEnvironment(resolvedSky, preservedWater)
                         setPhototoolsSkyPreset(
                             preset = skySnapshot.activePreset,
                             azimuthDeg = skySnapshot.sunAzimuthDeg,

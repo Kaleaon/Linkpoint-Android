@@ -653,4 +653,91 @@ class OfflineGridCacheComposeRobolectricTest {
             host.subViews.reset()
         }
     }
+
+    @Test
+    fun offlineGridCacheDisablesPerGridClearWhenReclaimableBytesAreZeroAndKeepsPreservedOnlyRowVisible() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val originalOverview = host.cacheOverview.value
+        val mib = AssetCacheManager.BYTES_PER_MIB
+
+        val overview = CacheOverview(
+            totalBytesUsed = 0L,
+            totalLimitBytes = 256L * mib,
+            freeDiskBytes = 4L * AssetCacheManager.BYTES_PER_GIB,
+            externalLocation = false,
+            rootPath = "/tmp/test-cache",
+            buckets = emptyList(),
+            activeGridKey = "local",
+            allGridsBytesUsed = 9L * mib,
+            cachedGridCount = 2,
+            gridEntries = listOf(
+                GridCacheSummary(
+                    gridKey = "local",
+                    bytesUsed = 0L,
+                    isActive = true,
+                    reclaimableBytes = 0L,
+                    preservedBytes = 0L,
+                ),
+                GridCacheSummary(
+                    gridKey = "osgrid",
+                    bytesUsed = 3L * mib,
+                    isActive = false,
+                    reclaimableBytes = 0L,
+                    preservedBytes = 3L * mib,
+                ),
+                GridCacheSummary(
+                    gridKey = "agni",
+                    bytesUsed = 6L * mib,
+                    isActive = false,
+                    reclaimableBytes = 6L * mib,
+                    preservedBytes = 0L,
+                ),
+            ),
+            activeGridBytesUsed = 0L,
+            activeGridReclaimableBytes = 0L,
+            allGridsReclaimableBytes = 6L * mib,
+            allGridsPreservedBytes = 3L * mib,
+        )
+
+        host.subViews.select(ScreenSubViewRegistry.SCREEN_OFFLINE_GRID, "cache")
+        host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
+
+        try {
+            composeRule.setContent {
+                CompositionLocalProvider(LocalReduceMotionPreference provides true) {
+                    LinkpointTheme(palette = Palettes.ALL.first()) {
+                        OfflineGridScreen(host = host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+            composeRule.waitUntil(timeoutMillis = 5_000L) {
+                host.lastCacheOverviewRefreshJob?.isCompleted == true
+            }
+            composeRule.runOnUiThread {
+                host.setCacheOverviewForTest(overview)
+                host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
+            }
+            composeRule.waitForIdle()
+
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_grid_local")
+                .performScrollTo()
+                .assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("offline_grid_cached_grid_preserved_osgrid")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertTextContains("3.0 MB preserved", substring = true)
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_grid_osgrid")
+                .performScrollTo()
+                .assertIsNotEnabled()
+            val _ = composeRule.onNodeWithTag("offline_grid_clear_grid_agni")
+                .performScrollTo()
+                .assertIsEnabled()
+        } finally {
+            host.setCacheOverviewForTest(originalOverview)
+            host.cacheOperationCoordinator.setStateForTest(CacheOperationState.Idle)
+            host.subViews.reset()
+        }
+    }
 }
