@@ -1411,6 +1411,60 @@ internal fun shouldThrottleEnvironmentSync(
     nowNanos - lastEnvNanos < intervalNanos
 
 /**
+ * Immutable snapshot of the active rendering viewport dimensions and aspect ratio used during
+ * scene update, culling, environment, and sun-shadow synchronization.
+ */
+internal data class ActiveViewportContext(
+    val width: Int,
+    val height: Int,
+    val aspect: Double,
+)
+
+/**
+ * Resolves the active viewport context for a frame without mutating primary screen dimensions.
+ * In external-display-only mode with valid positive external dimensions, resolves the external
+ * viewport; otherwise preserves the primary viewport.
+ */
+internal fun resolveActiveViewportContext(
+    externalDisplayOnlyMode: Boolean,
+    primaryWidth: Int,
+    primaryHeight: Int,
+    primaryAspect: Double,
+    externalWidth: Int,
+    externalHeight: Int,
+): ActiveViewportContext {
+    if (externalDisplayOnlyMode && externalWidth > 0 && externalHeight > 0) {
+        return ActiveViewportContext(
+            width = externalWidth,
+            height = externalHeight,
+            aspect = externalWidth.toDouble() / externalHeight.coerceAtLeast(1),
+        )
+    }
+    return ActiveViewportContext(
+        width = primaryWidth,
+        height = primaryHeight,
+        aspect = primaryAspect,
+    )
+}
+
+/** Clamps an active viewport aspect ratio to the safe minimum used by frustum and occlusion math. */
+internal fun resolveSafeViewportAspect(activeAspect: Double): Float = activeAspect.toFloat().coerceAtLeast(0.2f)
+
+/** Computes the per-eye stereo aspect ratio from active viewport dimensions. */
+internal fun resolveActiveStereoAspect(activeWidth: Int, activeHeight: Int): Float = (activeWidth / 2).toFloat() / activeHeight.coerceAtLeast(1)
+
+/** Computes the vertical sky/water pixel angle (radians per pixel) for the active viewport height. */
+internal fun resolveSkyPixelAngleRadians(activeHeight: Int): Float = (Math.toRadians(60.0) / activeHeight.coerceAtLeast(1)).toFloat()
+
+/** Returns true when a viewport resize changes width or height and should invalidate sun shadows and environment sync throttling. */
+internal fun shouldInvalidateViewportEnvironmentAndShadows(
+    previousWidth: Int,
+    previousHeight: Int,
+    nextWidth: Int,
+    nextHeight: Int,
+): Boolean = previousWidth != nextWidth || previousHeight != nextHeight
+
+/**
  * Pure-Kotlin lifecycle stop dispatcher executed by [WorldRenderer.stop] when the renderer is
  * backgrounded. Stops active manual recordings, disarms armed Instant Replay buffers without
  * saving a clip, and cleans up any pending encoder fault on the Filament thread.
