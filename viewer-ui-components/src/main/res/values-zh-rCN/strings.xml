@@ -2524,6 +2524,8 @@
     <string name="settings_graphics_ssr_summary_needs_ibl">启用上方的大气/ 动态天光来激活 SSR</string>
     <string name="settings_graphics_ssr_summary_off">关闭 – 只使用天空 IBL 反射( 在移动 GPU 上更快)</string>
     <string name="settings_graphics_ssr_summary_on">活性——在光滑的PBR地上和地上反映附近的地表</string>
+    <string name="settings_graphics_vram_budget_summary_constrained">在受限设备上上限为 %1$d MB 以保护纹理内存。已保存的偏好设置会保留。</string>
+    <string name="settings_graphics_vram_budget_summary_hardware">受设备内存和堆上限限制，当前上限为 %1$d MB。已保存的偏好设置会保留。</string>
     <string name="settings_graphics_vsync_live_target_compact">实时目标：%1$s（%2$s）</string>
     <string name="settings_lovense_active_objects_header">活动脚本对象( %1$d)</string>
     <string name="settings_lovense_consent_allow_session">允许会话</string>

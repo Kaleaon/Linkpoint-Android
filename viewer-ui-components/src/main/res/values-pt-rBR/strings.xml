@@ -2720,6 +2720,8 @@
     <string name="settings_graphics_ssr_summary_needs_ibl">Activar iluminação atmosférica/dinâmica do céu acima para activar a RCE.</string>
     <string name="settings_graphics_ssr_summary_off">Desativado — usa apenas reflexos IBL do céu (mais rápido em GPUs móveis)</string>
     <string name="settings_graphics_ssr_summary_on">Ativo — reflete superfícies próximas sobre pisos lustrosos PBR e água</string>
+    <string name="settings_graphics_vram_budget_summary_constrained">Limitado a %1$d MB em dispositivos limitados para proteger a memória de texturas. A preferência salva é preservada.</string>
+    <string name="settings_graphics_vram_budget_summary_hardware">Limitado a %1$d MB pelos limites de RAM e heap do dispositivo. A preferência salva é preservada.</string>
     <string name="settings_graphics_vsync_live_target_compact">Meta ativa: %1$s (%2$s)</string>
     <string name="settings_lovense_active_objects_header">Objetos Ativos Roteiros (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Permitir sessão</string>

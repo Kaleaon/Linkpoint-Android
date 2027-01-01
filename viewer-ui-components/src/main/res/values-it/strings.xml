@@ -2720,6 +2720,8 @@
     <string name="settings_graphics_ssr_summary_needs_ibl">Attiva Illuminazione cielo atmosferico / dinamico sopra per abilitare SSR</string>
     <string name="settings_graphics_ssr_summary_off">Spento — usa solo riflessi IBL del cielo (più veloce su GPU mobili)</string>
     <string name="settings_graphics_ssr_summary_on">Attivo — riflette le superfici vicine su pavimenti PBR lucidi e acqua</string>
+    <string name="settings_graphics_vram_budget_summary_constrained">Limitato a %1$d MB sui dispositivi con risorse limitate per proteggere la memoria delle texture. La preferenza salvata viene mantenuta.</string>
+    <string name="settings_graphics_vram_budget_summary_hardware">Limitato a %1$d MB dai limiti di RAM e heap del dispositivo. La preferenza salvata viene mantenuta.</string>
     <string name="settings_graphics_vsync_live_target_compact">Obiettivo attivo: %1$s (%2$s)</string>
     <string name="settings_lovense_active_objects_header">Oggetti con script attivi (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Consenti sessione</string>

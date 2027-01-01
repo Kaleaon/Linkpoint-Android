@@ -1147,7 +1147,7 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                                     showRenderStats = showRenderStats,
                                     latestWorldStatsFlow = host.latestWorldStats,
                                     preloadTelemetryFlow = host.predictivePreloadTelemetry,
-                                    vramBudgetMb = vramBudgetMb,
+                                    vramBudgetMb = effectiveVramBudgetMb,
                                     developerMode = developerMode,
                                     onDisablePerfMonitor = { host.setPerformanceMonitorEnabled(false) },
                                     maxOverlayWidth = effectiveAvailableWidth,
