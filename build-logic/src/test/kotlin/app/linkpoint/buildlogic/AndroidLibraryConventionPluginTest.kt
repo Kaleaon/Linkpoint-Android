@@ -47,6 +47,7 @@ class AndroidLibraryConventionPluginTest {
         assertEquals("false", pureJvm["hasRobolectricOfflineProvider"])
         assertEquals("false", pureJvm["hasSharedRobolectricConfig"])
         assertEquals("false", pureJvm["hasRobolectricLimiterPlugin"])
+        assertEquals("false", pureJvm["hasPureJvmTask"])
 
         val robolectric = parseReport(File(fixture, "robolectric-lib/build/probe.txt"))
         assertEquals("true", robolectric["includeAndroidResources"])
@@ -57,6 +58,19 @@ class AndroidLibraryConventionPluginTest {
         assertEquals("true", robolectric["hasRobolectricOfflineProvider"])
         assertEquals("true", robolectric["hasSharedRobolectricConfig"])
         assertEquals("true", robolectric["hasRobolectricLimiterPlugin"])
+        assertEquals("true", robolectric["hasPureJvmTask"])
+        assertEquals("512m", robolectric["pureJvmMaxHeapSize"])
+        assertEquals("150", robolectric["pureJvmForkEvery"])
+        assertTrue(
+            "Expected 512m metaspace on pure-JVM task in ${robolectric["pureJvmJvmArgs"]}",
+            robolectric["pureJvmJvmArgs"].orEmpty().contains("-XX:MaxMetaspaceSize=512m"),
+        )
+        assertFalse(
+            "Unexpected 1024m metaspace on pure-JVM task in ${robolectric["pureJvmJvmArgs"]}",
+            robolectric["pureJvmJvmArgs"].orEmpty().contains("-XX:MaxMetaspaceSize=1024m"),
+        )
+        assertEquals("false", robolectric["pureJvmHasRobolectricOfflineProvider"])
+        assertEquals("true", robolectric["debugTestDependsOnPureJvmTask"])
 
         val pureJvmCompose = parseReport(File(fixture, "pure-jvm-compose-lib/build/probe.txt"))
         assertEquals("true", pureJvmCompose["composeEnabled"])
@@ -76,6 +90,7 @@ class AndroidLibraryConventionPluginTest {
         assertEquals("false", pureJvmCompose["hasRobolectricOfflineProvider"])
         assertEquals("false", pureJvmCompose["hasSharedRobolectricConfig"])
         assertEquals("false", pureJvmCompose["hasRobolectricLimiterPlugin"])
+        assertEquals("false", pureJvmCompose["hasPureJvmTask"])
         assertEquals("core.conf,viewer-data.conf", pureJvmCompose["stabilityConfigFiles"])
 
         val robolectricCompose = parseReport(File(fixture, "robolectric-compose-lib/build/probe.txt"))
@@ -96,6 +111,15 @@ class AndroidLibraryConventionPluginTest {
         assertEquals("true", robolectricCompose["hasRobolectricOfflineProvider"])
         assertEquals("true", robolectricCompose["hasSharedRobolectricConfig"])
         assertEquals("true", robolectricCompose["hasRobolectricLimiterPlugin"])
+        assertEquals("true", robolectricCompose["hasPureJvmTask"])
+        assertEquals("512m", robolectricCompose["pureJvmMaxHeapSize"])
+        assertEquals("150", robolectricCompose["pureJvmForkEvery"])
+        assertTrue(
+            "Expected 512m metaspace on pure-JVM task in ${robolectricCompose["pureJvmJvmArgs"]}",
+            robolectricCompose["pureJvmJvmArgs"].orEmpty().contains("-XX:MaxMetaspaceSize=512m"),
+        )
+        assertEquals("false", robolectricCompose["pureJvmHasRobolectricOfflineProvider"])
+        assertEquals("true", robolectricCompose["debugTestDependsOnPureJvmTask"])
         assertEquals("core.conf,world.conf", robolectricCompose["stabilityConfigFiles"])
     }
 
@@ -262,6 +286,7 @@ class AndroidLibraryConventionPluginTest {
             ${depsBlock}tasks.register('probeConfig') {
                 def outFile = layout.buildDirectory.file('probe.txt')
                 def testTask = tasks.named('testDebugUnitTest', Test)
+                def pureJvmTask = tasks.names.contains('testDebugJvmUnitTest') ? tasks.named('testDebugJvmUnitTest', Test) : null
                 def fakeState = project.extensions.getByName('fakeAndroidLibraryState')
                 def includeRes = fakeState.includeAndroidResources
                 def composeEnabled = fakeState.composeEnabled
@@ -276,6 +301,7 @@ class AndroidLibraryConventionPluginTest {
                 doLast {
                     def t = testTask.get()
                     def providers = t.jvmArgumentProviders.collect { it.class.simpleName }
+                    def depNames = t.taskDependencies.getDependencies(t).collect { it.name }
                     def lines = [
                         "composeEnabled=" + composeEnabled.get(),
                         "hasComposePlugin=" + hasComposePlugin,
@@ -288,7 +314,19 @@ class AndroidLibraryConventionPluginTest {
                         "hasSharedRobolectricConfig=" + hasSharedConfig,
                         "hasRobolectricLimiterPlugin=" + hasLimiterPlugin,
                         "stabilityConfigFiles=" + stabilityConfigFiles,
+                        "hasPureJvmTask=" + (pureJvmTask != null),
+                        "debugTestDependsOnPureJvmTask=" + depNames.contains('testDebugJvmUnitTest'),
                     ]
+                    if (pureJvmTask != null) {
+                        def jt = pureJvmTask.get()
+                        def jProviders = jt.jvmArgumentProviders.collect { it.class.simpleName }
+                        lines += [
+                            "pureJvmMaxHeapSize=" + jt.maxHeapSize,
+                            "pureJvmForkEvery=" + jt.forkEvery,
+                            "pureJvmJvmArgs=" + jt.jvmArgs.join(','),
+                            "pureJvmHasRobolectricOfflineProvider=" + jProviders.contains('RobolectricOfflineArgProvider'),
+                        ]
+                    }
                     def target = outFile.get().asFile
                     target.parentFile.mkdirs()
                     target.text = lines.join('\n') + '\n'

@@ -331,4 +331,118 @@ class RlvaVisionSphereTest {
             engine.processCommand(hoodId, "Hood", "@setsphere=y").isEmpty(),
         )
     }
+
+    @Test
+    fun bareSetSphereReassertionPreservesForcedDistanceBounds() {
+        val engine = RlvaEngine().apply { enabled = true }
+        val hoodId = UUID.fromString("00000000-0000-0000-0000-000000000041")
+
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere=n")
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere_distmin:1.25=force,setsphere_distmax:3.5=force")
+        val afterForce = engine.visionSphereState()
+        assertTrue(afterForce.active)
+        assertEquals(1.25f, afterForce.distMinMeters, 1e-5f)
+        assertEquals(3.5f, afterForce.distMaxMeters, 1e-5f)
+
+        // Re-sending bare @setsphere=n and @setsphere=add must preserve active =force bounds.
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere=n")
+        val afterBareN = engine.visionSphereState()
+        assertTrue(afterBareN.active)
+        assertEquals(1.25f, afterBareN.distMinMeters, 1e-5f)
+        assertEquals(3.5f, afterBareN.distMaxMeters, 1e-5f)
+
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere=add")
+        val afterBareAdd = engine.visionSphereState()
+        assertTrue(afterBareAdd.active)
+        assertEquals(1.25f, afterBareAdd.distMinMeters, 1e-5f)
+        assertEquals(3.5f, afterBareAdd.distMaxMeters, 1e-5f)
+
+        // A second =force updates the forced bounds (both tightening and widening when no tighter =n lock exists).
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere_distmin:0.5=force,setsphere_distmax:6.0=force")
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere=n")
+        val afterSecondForce = engine.visionSphereState()
+        assertEquals(0.5f, afterSecondForce.distMinMeters, 1e-5f)
+        assertEquals(6.0f, afterSecondForce.distMaxMeters, 1e-5f)
+
+        // Legacy camdrawmin/camdrawmax =force bounds also survive bare @setsphere=n.
+        val _ = engine.processCommand(hoodId, "Hood", "@camdrawmin:0.75=force,camdrawmax:4.25=force")
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere=n")
+        val afterCamForce = engine.visionSphereState()
+        assertEquals(0.75f, afterCamForce.distMinMeters, 1e-5f)
+        assertEquals(4.25f, afterCamForce.distMaxMeters, 1e-5f)
+    }
+
+    @Test
+    fun tighterInlineAndLockBoundsWinOverLooserForcedBoundsAndReleaseCleanly() {
+        val engine = RlvaEngine().apply { enabled = true }
+        val hoodId = UUID.fromString("00000000-0000-0000-0000-000000000042")
+
+        // Active =n lock at 2.0m must not be widened by a looser 5.0m =force.
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere=n,setsphere_distmax:2.0=n")
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere_distmax:5.0=force")
+        assertEquals(2.0f, engine.visionSphereState().distMaxMeters, 1e-5f)
+
+        // Bare @setsphere=n keeps the tighter 2.0m lock.
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere=n")
+        assertEquals(2.0f, engine.visionSphereState().distMaxMeters, 1e-5f)
+
+        // Releasing the 2.0m =n lock falls back to the still-active 5.0m forced bound.
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere_distmax:2.0=y")
+        assertEquals(5.0f, engine.visionSphereState().distMaxMeters, 1e-5f)
+
+        // Tighter inline @setsphere:<min>/<max>=n wins over looser forced bounds.
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere_distmin:3.0=force")
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere:1.0/2.5=n")
+        val afterInline = engine.visionSphereState()
+        assertEquals(1.0f, afterInline.distMinMeters, 1e-5f)
+        assertEquals(2.5f, afterInline.distMaxMeters, 1e-5f)
+
+        // Releasing @setsphere_distmin=y and @setsphere_distmax=y clears forced bounds while keeping inline bounds.
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere_distmin=y,setsphere_distmax=y")
+        val afterParamRelease = engine.visionSphereState()
+        assertEquals(1.0f, afterParamRelease.distMinMeters, 1e-5f)
+        assertEquals(2.5f, afterParamRelease.distMaxMeters, 1e-5f)
+
+        // Releasing @setsphere=y removes all sphere state so a subsequent @setsphere=n restores defaults.
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere=y")
+        assertFalse(engine.visionSphereState().active)
+
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere=n")
+        val afterFreshActivate = engine.visionSphereState()
+        assertTrue(afterFreshActivate.active)
+        assertEquals(RlvaVisionSphereState.DEFAULT_DIST_MIN, afterFreshActivate.distMinMeters, 1e-5f)
+        assertEquals(RlvaVisionSphereState.DEFAULT_DIST_MAX, afterFreshActivate.distMaxMeters, 1e-5f)
+    }
+
+    @Test
+    fun parameterReleaseAndObjectDetachClearForcedDistanceBounds() {
+        val engine = RlvaEngine().apply { enabled = true }
+        val hoodId = UUID.fromString("00000000-0000-0000-0000-000000000043")
+
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere=n,setsphere_distmin:1.5=force,setsphere_distmax:4.0=force")
+        assertEquals(1.5f, engine.visionSphereState().distMinMeters, 1e-5f)
+        assertEquals(4.0f, engine.visionSphereState().distMaxMeters, 1e-5f)
+
+        // Releasing parameter by matching option or bare =y restores defaults.
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere_distmax:4.0=y")
+        assertEquals(1.5f, engine.visionSphereState().distMinMeters, 1e-5f)
+        assertEquals(RlvaVisionSphereState.DEFAULT_DIST_MAX, engine.visionSphereState().distMaxMeters, 1e-5f)
+
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere_distmin=rem")
+        assertEquals(RlvaVisionSphereState.DEFAULT_DIST_MIN, engine.visionSphereState().distMinMeters, 1e-5f)
+
+        // Object detach (releaseObject) drops all forced bounds cleanly.
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere_distmin:0.8=force,setsphere_distmax:2.2=force")
+        assertEquals(0.8f, engine.visionSphereState().distMinMeters, 1e-5f)
+        assertEquals(2.2f, engine.visionSphereState().distMaxMeters, 1e-5f)
+
+        engine.releaseObject(hoodId)
+        assertFalse(engine.visionSphereState().active)
+
+        val _ = engine.processCommand(hoodId, "Hood", "@setsphere=n")
+        val afterReattach = engine.visionSphereState()
+        assertTrue(afterReattach.active)
+        assertEquals(RlvaVisionSphereState.DEFAULT_DIST_MIN, afterReattach.distMinMeters, 1e-5f)
+        assertEquals(RlvaVisionSphereState.DEFAULT_DIST_MAX, afterReattach.distMaxMeters, 1e-5f)
+    }
 }

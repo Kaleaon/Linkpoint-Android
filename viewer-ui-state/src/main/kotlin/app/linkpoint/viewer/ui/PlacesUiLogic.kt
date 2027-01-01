@@ -145,7 +145,30 @@ object PlacesUiLogic {
     fun canSaveLandmarkHere(
         isConnected: Boolean,
         regionName: String?,
-    ): Boolean = isConnected && !regionName.isNullOrBlank()
+        hideLocation: Boolean = false,
+    ): Boolean = isConnected && !hideLocation && !regionName.isNullOrBlank()
+
+    fun canShareCurrentLocationQr(
+        regionName: String?,
+        hideLocation: Boolean = false,
+    ): Boolean = !hideLocation && !regionName.isNullOrBlank()
+
+    fun formatCurrentLocationLabel(
+        regionName: String?,
+        x: Int?,
+        y: Int?,
+        z: Int?,
+        hideLocation: Boolean,
+        hiddenLabel: String,
+    ): String? {
+        val cleanRegion = regionName?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+        if (hideLocation) return hiddenLabel
+        return if (x != null && y != null && z != null) {
+            "$cleanRegion ($x, $y, $z)"
+        } else {
+            cleanRegion
+        }
+    }
 
     fun hasTrashFolder(inv: InventoryState): Boolean = inv.trashFolderId() != null
 

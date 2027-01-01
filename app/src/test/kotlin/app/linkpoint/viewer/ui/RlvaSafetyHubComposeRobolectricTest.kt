@@ -496,4 +496,211 @@ class RlvaSafetyHubComposeRobolectricTest {
         )
         assertTrue(host.session.rlvaRestrictions.value.isEmpty())
     }
+
+    @Test
+    fun activeLocksTabShowsChatImAndNametagSummaryFlagsWithoutDuplication() {
+        val host = createHost("rlva_hub_chat_im_nametag_prefs")
+        host.setRlvaEnabled(true)
+        val lockId = UUID.fromString("70000000-0000-4000-8000-000000000001")
+
+        fun summaryText(): String = composeRule
+            .onNodeWithTag("rlva_active_guards_summary")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.Text]
+            .joinToString(" ") { it.text }
+
+        val _ = host.session.rlva.processCommand(
+            lockId,
+            "Chat Controller",
+            "@sendchat=n,recvchat=n,sendim=n,recvim=n,startim=n,emote=n,recvemote=n," +
+                "sendgesture=n,chatshout=n,chatnormal=n,chatwhisper=n,redirchat:1234=n,rediremote:5678=n",
+        )
+        host.session.setRlvaEnabled(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RlvaAuditSheet(
+                    host = host,
+                    onClose = {},
+                    embeddedInSheet = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val chatSummary = summaryText()
+        assertTrue(chatSummary.contains("Chat send locked"))
+        assertTrue(chatSummary.contains("Chat receive locked"))
+        assertTrue(chatSummary.contains("IM send locked"))
+        assertTrue(chatSummary.contains("IM receive locked"))
+        assertTrue(chatSummary.contains("Start IM locked"))
+        assertTrue(chatSummary.contains("Emotes locked"))
+        assertTrue(chatSummary.contains("Emote receive locked"))
+        assertTrue(chatSummary.contains("Gestures locked"))
+        assertTrue(chatSummary.contains("Shout locked"))
+        assertTrue(chatSummary.contains("Normal chat locked"))
+        assertTrue(chatSummary.contains("Whisper locked"))
+        assertTrue(chatSummary.contains("Chat redirected"))
+        assertTrue(chatSummary.contains("Emotes redirected"))
+
+        // @shownametags=n alone renders Nametags hidden.
+        val _ = host.session.rlva.processCommand(lockId, "Chat Controller", "@clear")
+        val _ = host.session.rlva.processCommand(lockId, "Chat Controller", "@shownametags=n")
+        host.session.setRlvaEnabled(true)
+        composeRule.waitForIdle()
+
+        val nametagOnlySummary = summaryText()
+        assertTrue(nametagOnlySummary.contains("Nametags hidden"))
+        assertFalse(nametagOnlySummary.contains("Names hidden"))
+
+        // @shownames=n implies @shownametags=n and must not duplicate Nametags hidden.
+        val _ = host.session.rlva.processCommand(lockId, "Chat Controller", "@shownames=n")
+        host.session.setRlvaEnabled(true)
+        composeRule.waitForIdle()
+
+        val namesSummary = summaryText()
+        assertTrue(namesSummary.contains("Names hidden"))
+        assertFalse(namesSummary.contains("Nametags hidden"))
+    }
+
+    @Test
+    fun activeLocksTabShowsTeleportOutfitAndAttachmentSummaryFlags() {
+        val host = createHost("rlva_hub_tp_outfit_attach_prefs")
+        host.setRlvaEnabled(true)
+        val lockId = UUID.fromString("70000000-0000-4000-8000-000000000002")
+
+        fun summaryText(): String = composeRule
+            .onNodeWithTag("rlva_active_guards_summary")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.Text]
+            .joinToString(" ") { it.text }
+
+        val _ = host.session.rlva.processCommand(
+            lockId,
+            "Travel Controller",
+            "@tplm=n,tploc=n,tprequest=n,standtp=n",
+        )
+        host.session.setRlvaEnabled(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RlvaAuditSheet(
+                    host = host,
+                    onClose = {},
+                    embeddedInSheet = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val tpSummary = summaryText()
+        assertTrue(tpSummary.contains("Landmark TP locked"))
+        assertTrue(tpSummary.contains("Location TP locked"))
+        assertTrue(tpSummary.contains("TP requests blocked"))
+        assertTrue(tpSummary.contains("Return on stand"))
+
+        // Outfit and attachment locks alone must render the active-guards summary banner.
+        val _ = host.session.rlva.processCommand(lockId, "Travel Controller", "@clear")
+        val _ = host.session.rlva.processCommand(
+            lockId,
+            "Wardrobe Controller",
+            "@detach=n,remattach=n,addattach=n,addoutfit=n,remoutfit=n",
+        )
+        host.session.setRlvaEnabled(true)
+        composeRule.waitForIdle()
+
+        val outfitSummary = summaryText()
+        assertTrue(outfitSummary.contains("Detach locked"))
+        assertTrue(outfitSummary.contains("Remove attach locked"))
+        assertTrue(outfitSummary.contains("Add attach locked"))
+        assertTrue(outfitSummary.contains("Add outfit locked"))
+        assertTrue(outfitSummary.contains("Remove outfit locked"))
+    }
+
+    @Test
+    fun activeLocksTabShowsScopedTouchEditCameraAndFallbackSummaryFlags() {
+        val host = createHost("rlva_hub_scoped_touch_edit_camera_prefs")
+        host.setRlvaEnabled(true)
+        val lockId = UUID.fromString("70000000-0000-4000-8000-000000000003")
+        val targetId = UUID.fromString("70000000-0000-4000-8000-000000000099")
+
+        fun summaryText(): String = composeRule
+            .onNodeWithTag("rlva_active_guards_summary")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .config[SemanticsProperties.Text]
+            .joinToString(" ") { it.text }
+
+        val _ = host.session.rlva.processCommand(
+            lockId,
+            "Interaction Controller",
+            "@touchworld=n,touchattachself=n,touchattachother=n,touchthis:$targetId=n,editworld=n,editattach=n,editobj:$targetId=n",
+        )
+        host.session.setRlvaEnabled(true)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RlvaAuditSheet(
+                    host = host,
+                    onClose = {},
+                    embeddedInSheet = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val scopedSummary = summaryText()
+        assertTrue(scopedSummary.contains("World touch locked"))
+        assertTrue(scopedSummary.contains("Self attach touch locked"))
+        assertTrue(scopedSummary.contains("Other attach touch locked"))
+        assertTrue(scopedSummary.contains("Object touch locked"))
+        assertTrue(scopedSummary.contains("World edit locked"))
+        assertTrue(scopedSummary.contains("Attach edit locked"))
+        assertTrue(scopedSummary.contains("Object edit locked"))
+
+        // Broad @edit=n and @touchattach=n must not duplicate narrower scoped flags.
+        val _ = host.session.rlva.processCommand(lockId, "Interaction Controller", "@edit=n,touchattach=n")
+        host.session.setRlvaEnabled(true)
+        composeRule.waitForIdle()
+
+        val broadSummary = summaryText()
+        assertTrue(broadSummary.contains("Editing locked"))
+        assertFalse(broadSummary.contains("World edit locked"))
+        assertFalse(broadSummary.contains("Attach edit locked"))
+        assertTrue(broadSummary.contains("Attach touch locked"))
+        assertFalse(broadSummary.contains("Self attach touch locked"))
+        assertFalse(broadSummary.contains("Other attach touch locked"))
+
+        // Camera zoom, FOV, avatar distance, and texture override locks.
+        val _ = host.session.rlva.processCommand(lockId, "Interaction Controller", "@clear")
+        val _ = host.session.rlva.processCommand(
+            lockId,
+            "Camera Controller",
+            "@camzoommin:1.5=n,camzoommax:2.5=n,setcam_fovmin:0.5236=n,setcam_fovmax:1.0472=n,camavdist:5=n,camtextures=n",
+        )
+        host.session.setRlvaEnabled(true)
+        composeRule.waitForIdle()
+
+        val cameraSummary = summaryText()
+        assertTrue(cameraSummary.contains("Zoom ≥ 1.50x"))
+        assertTrue(cameraSummary.contains("Zoom ≤ 2.50x"))
+        assertTrue(cameraSummary.contains("FOV ≥ 30°"))
+        assertTrue(cameraSummary.contains("FOV ≤ 60°"))
+        assertTrue(cameraSummary.contains("Avatars ≤ 5.0 m"))
+        assertTrue(cameraSummary.contains("Cam textures overridden"))
+
+        // Directional restriction without a dedicated global query still shows the fallback banner.
+        val _ = host.session.rlva.processCommand(lockId, "Camera Controller", "@clear")
+        val _ = host.session.rlva.processCommand(lockId, "Directional Controller", "@recvchatfrom:$targetId=n")
+        host.session.setRlvaEnabled(true)
+        composeRule.waitForIdle()
+
+        val fallbackSummary = summaryText()
+        assertTrue(fallbackSummary.contains("Restriction active"))
+    }
 }

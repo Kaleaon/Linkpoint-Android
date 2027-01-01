@@ -19,4 +19,3 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/OfflineCompanionHubScreen.kt 1
 app/src/main/kotlin/app/linkpoint/viewer/ui/PostDisconnectChatSheet.kt 2
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt 1
-feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SettingsScreenPanels.kt 1

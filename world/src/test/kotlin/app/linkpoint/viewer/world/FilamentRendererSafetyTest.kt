@@ -1120,4 +1120,97 @@ class FilamentRendererSafetyTest {
         assertTrue("SOFT_SLATE linear G must be darker than raw sRGB", softSlate[1] < StudioBackdropMode.SOFT_SLATE.clearG)
         assertTrue("SOFT_SLATE linear B must be darker than raw sRGB", softSlate[2] < StudioBackdropMode.SOFT_SLATE.clearB)
     }
+
+    @Test
+    fun `offline build studio single-prim rebuilds reclaim retired materials and refresh stage anchor`() {
+        val studioRendererSrc = loadPackage("world", "app.linkpoint.viewer.world", "OfflineBuildStudioRenderer")
+        val dirtyBranchStart = studioRendererSrc.indexOf("if (dirtyPrimGeometryIds.isNotEmpty()) {")
+        val transformsBranchStart = studioRendererSrc.indexOf("if (sceneTransformsDirty) {", startIndex = dirtyBranchStart)
+        val stageAnchorBranchStart = studioRendererSrc.indexOf("if (stageAnchorDirty) {", startIndex = transformsBranchStart)
+        assertTrue(
+            "dirtyPrimGeometryIds, sceneTransformsDirty, and stageAnchorDirty branches located",
+            dirtyBranchStart in 0 until transformsBranchStart && transformsBranchStart < stageAnchorBranchStart,
+        )
+        val dirtyBranchBody = studioRendererSrc.substring(dirtyBranchStart, transformsBranchStart)
+        assertTrue(
+            "dirtyPrimGeometryIds branch must rebuild via ::rebuildSinglePrim",
+            dirtyBranchBody.contains("rebuildSinglePrim = ::rebuildSinglePrim"),
+        )
+        assertTrue(
+            "dirtyPrimGeometryIds branch must reclaim retired materials via ::reclaimUnusedRetiredMaterials",
+            dirtyBranchBody.contains("reclaimRetiredMaterials = ::reclaimUnusedRetiredMaterials"),
+        )
+        assertTrue(
+            "dirtyPrimGeometryIds branch must mark stageAnchorDirty = true",
+            dirtyBranchBody.contains("stageAnchorDirty = true"),
+        )
+        val stageAnchorBranchEnd = studioRendererSrc.indexOf("}", startIndex = stageAnchorBranchStart)
+        val stageAnchorBranchBody = studioRendererSrc.substring(stageAnchorBranchStart, stageAnchorBranchEnd)
+        assertTrue(
+            "stageAnchorDirty branch must invoke syncStageAnchorInPlace(updateLightingRig = true)",
+            stageAnchorBranchBody.contains("syncStageAnchorInPlace(updateLightingRig = true)"),
+        )
+
+        val uploaderSrc = loadPackage("world", "app.linkpoint.viewer.world", "OfflineBuildStudioRenderer.syncPrimTransformsInPlace")
+        val syncStart = uploaderSrc.indexOf("internal fun OfflineBuildStudioRenderer.syncPrimTransformsInPlace() {")
+        val buildMatStart = uploaderSrc.indexOf("internal fun OfflineBuildStudioRenderer.buildMaterialInstance(", startIndex = syncStart)
+        assertTrue("syncPrimTransformsInPlace located", syncStart in 0 until buildMatStart)
+        val syncBody = uploaderSrc.substring(syncStart, buildMatStart)
+        val rebuildFlagAt = syncBody.indexOf("rebuiltAnyPrim = true")
+        val reclaimAfterSyncAt = syncBody.indexOf("reclaimUnusedRetiredMaterials()")
+        assertTrue(
+            "syncPrimTransformsInPlace must track fallback single-prim rebuilds and call reclaimUnusedRetiredMaterials() afterward",
+            rebuildFlagAt in 0 until reclaimAfterSyncAt,
+        )
+
+        // Behavioral check: replacing a single prim's entity detaches its retired material so reclamation
+        // frees it immediately while preserving another live prim and the floor grid.
+        val replacedPrimRetired = FakeMaterialInstance("single_prim_old", nativeHandle = 0xE001L)
+        val untouchedPrimRetired = FakeMaterialInstance("other_prim_live", nativeHandle = 0xE002L)
+        val gridRetired = FakeMaterialInstance("grid_live", nativeHandle = 0xE003L)
+        val retired = mutableListOf(replacedPrimRetired, untouchedPrimRetired, gridRetired)
+        val destroyed = mutableListOf<FakeMaterialInstance>()
+
+        val uploadedEntities = mutableListOf(10, 20) // entity 10 rebuilt -> replaced by 11; entity 20 untouched
+        val gridEntities = listOf(30)
+        val handleByEntity = mapOf(
+            10 to longArrayOf(replacedPrimRetired.nativeHandle),
+            11 to longArrayOf(0xE011L),
+            20 to longArrayOf(untouchedPrimRetired.nativeHandle),
+            30 to longArrayOf(gridRetired.nativeHandle),
+        )
+
+        // Simulate single-prim rebuild swapping entity 10 -> 11.
+        uploadedEntities.remove(10)
+        uploadedEntities.add(11)
+
+        val activeHandles = HashSet<Long>()
+        collectActiveRenderableMaterialHandles(
+            entities = uploadedEntities,
+            out = activeHandles,
+            instanceOf = { it },
+            primitiveCountOf = { ri -> handleByEntity[ri]?.size ?: 0 },
+            materialHandleAt = { ri, idx -> handleByEntity[ri]?.get(idx) ?: 0L },
+        )
+        collectActiveRenderableMaterialHandles(
+            entities = gridEntities,
+            out = activeHandles,
+            instanceOf = { it },
+            primitiveCountOf = { ri -> handleByEntity[ri]?.size ?: 0 },
+            materialHandleAt = { ri, idx -> handleByEntity[ri]?.get(idx) ?: 0L },
+        )
+
+        val reclaimed = MaterialRetirementLogic.reclaimUnused(
+            retired = retired,
+            activeNativeObjects = activeHandles,
+            nativeObjectOf = { it.nativeHandle },
+            onDestroy = {
+                destroyed += it
+                true
+            },
+        )
+        assertEquals(1, reclaimed)
+        assertEquals(listOf(replacedPrimRetired), destroyed)
+        assertEquals(listOf(untouchedPrimRetired, gridRetired), retired)
+    }
 }

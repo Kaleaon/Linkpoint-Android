@@ -81,7 +81,7 @@ fun InventoryUnpackStatusBanner(
         border = look.borderStroke(color = MaterialTheme.colorScheme.themedBorderTint(border, alpha = 0.65f)),
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing)
             .linkpointPoliteStatus()
             .testTag("inventory_unpack_banner"),
     ) {
@@ -261,7 +261,7 @@ fun InventoryUnpackStatusBanner(
                         (lastTriageResult?.failedCount ?: 0) > 0 ||
                         lastTriageResult?.failureDetails?.isNotEmpty() == true
                     FlowRow(
-                        modifier = Modifier.padding(top = 6.dp),
+                        modifier = Modifier.padding(top = LocalLinkpointDensity.current.compactSpacing),
                         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {

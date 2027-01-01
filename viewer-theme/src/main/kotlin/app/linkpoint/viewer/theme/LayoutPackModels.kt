@@ -337,7 +337,7 @@ data class LayoutPack(
         chamferMode == ChamferMode.SYMMETRIC_FOUR_CORNER ->
             CutCornerShape(cameraHud.buttonRadius.coerceAtLeast(2.dp))
 
-        cameraHud.buttonRadius <= 0.dp -> RoundedCornerShape(0.dp)
+        collapsesToZeroCornerRadius || cameraHud.buttonRadius <= 0.dp -> RoundedCornerShape(0.dp)
 
         else -> RoundedCornerShape(cameraHud.buttonRadius)
     }
@@ -350,7 +350,7 @@ data class LayoutPack(
         chamferMode == ChamferMode.SYMMETRIC_FOUR_CORNER ->
             CutCornerShape(cameraHudTokens.buttonRadius.coerceAtLeast(2.dp))
 
-        cameraHudTokens.buttonRadius <= 0.dp -> RoundedCornerShape(0.dp)
+        collapsesToZeroCornerRadius || cameraHudTokens.buttonRadius <= 0.dp -> RoundedCornerShape(0.dp)
 
         else -> RoundedCornerShape(cameraHudTokens.buttonRadius)
     }

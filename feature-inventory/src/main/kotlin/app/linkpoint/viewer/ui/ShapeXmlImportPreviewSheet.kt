@@ -520,7 +520,7 @@ fun ShapeXmlImportPreviewSheet(
                                         .fillMaxWidth()
                                         .background(LocalLinkpointLook.current.sectionSurface)
                                         .defaultMinSize(minHeight = 48.dp)
-                                        .padding(horizontal = 4.dp, vertical = 2.dp),
+                                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     ThemedCheckbox(

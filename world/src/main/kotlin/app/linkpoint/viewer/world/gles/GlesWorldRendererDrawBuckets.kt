@@ -8,6 +8,7 @@ import app.linkpoint.viewer.world.LitMaterial
 import app.linkpoint.viewer.world.LocalBoxProbeBindingLogic
 import app.linkpoint.viewer.world.ThermalHeadroomTier
 import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
+import app.linkpoint.viewer.world.shared.DiffuseTransmissionChannelMask
 import app.linkpoint.viewer.world.shared.SharedAvatarRevealCoordinator
 import app.linkpoint.viewer.world.shared.SheenChannelMask
 import app.linkpoint.viewer.world.shared.TransmissionThicknessChannelMask
@@ -328,9 +329,14 @@ internal fun GlesWorldRenderer.bindBucketItemMaterial(
             val ccMask = if (useClearcoatMap) item.clearcoatChannelMask else ClearcoatChannelMask.NONE
             val shMask = if (useSheenMap) item.sheenChannelMask else SheenChannelMask.NONE
             val ccNormScale = if (allowLayeredPbr) item.clearcoatNormalScale else 1f
+            val dtMask = if (useSheenMap && !item.isTransparent && shMask <= 0.5f) {
+                item.diffuseTransmissionChannelMask
+            } else {
+                DiffuseTransmissionChannelMask.NONE
+            }
             val extChanLoc = prog.uExtChannelParamsLoc
-            if (drawShadowState.shouldUploadExtChannelParams(extChanLoc, ccMask, shMask, ccNormScale)) {
-                GLES20.glUniform4f(extChanLoc, ccMask, shMask, ccNormScale, 0f)
+            if (drawShadowState.shouldUploadExtChannelParams(extChanLoc, ccMask, shMask, ccNormScale, dtMask)) {
+                GLES20.glUniform4f(extChanLoc, ccMask, shMask, ccNormScale, dtMask)
             }
             val effAnisoStrength = if (allowLayeredPbr && !item.legacySpecularMode) item.anisotropyStrength else 0f
             val cosAniso = if (effAnisoStrength > 0f && item.anisotropyRotation != 0f) cos(item.anisotropyRotation) else 1f

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.wear
 
 import android.content.Context
+import android.util.Log
 import app.linkpoint.core.acceptOfferResult
 import app.linkpoint.core.mcp.QuickRoutine
 import app.linkpoint.core.mcp.QuickRoutineStatus
@@ -15,6 +16,7 @@ import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
+import app.linkpoint.core.wear.WearOpaquePeerToken
 import app.linkpoint.viewer.LocalizedContextProvider
 import app.linkpoint.viewer.SessionPresenceSnapshot
 import app.linkpoint.viewer.SessionPresenceStore
@@ -60,23 +62,39 @@ fun handleWearImReply(
     peerName: String?,
     sendIm: ((UUID, String, String?) -> Unit)? = null,
 ): Boolean {
-    val targetUuid = runCatching { UUID.fromString(peerId) }.getOrNull() ?: return false
     if (host.session.state.value != ConnectionState.CONNECTED) return false
+    val privacyPolicy = host.currentWearCompanionPrivacyPolicy()
+    val isOpaqueToken = WearOpaquePeerToken.isValidToken(peerId)
+    val targetUuid = if (isOpaqueToken) {
+        if (privacyPolicy.privacyShieldActive || !privacyPolicy.hideNames) return false
+        WearOpaqueImTokenStore.resolvePeerUuid(peerId) ?: return false
+    } else {
+        runCatching { UUID.fromString(peerId) }.getOrNull() ?: return false
+    }
+    val effectivePeerName = if (isOpaqueToken) {
+        host.session.knownName(targetUuid)?.trim()?.takeIf { it.isNotEmpty() } ?: peerName
+    } else {
+        peerName
+    }
     if (!canSendWearImReply(
-            privacyShieldActive = host.privacyShieldState.value.isActive,
+            privacyShieldActive = privacyPolicy.privacyShieldActive,
             rlvaEnabled = host.rlvaEnabled.value,
-            canSendIm = host.canSendImTo(targetUuid, peerName),
+            canSendIm = host.canSendImTo(targetUuid, effectivePeerName),
         )
     ) {
         return false
     }
     return if (sendIm != null) {
         runCatching {
-            sendIm(targetUuid, message, peerName)
+            sendIm(targetUuid, message, effectivePeerName)
         }.isSuccess
     } else {
         runCatching {
-            host.session.sendInstantMessageResult(toId = targetUuid, text = message, peerName = peerName).isExecuted
+            host.session.sendInstantMessageResult(
+                toId = targetUuid,
+                text = message,
+                peerName = effectivePeerName,
+            ).isExecuted
         }.getOrDefault(false)
     }
 }
@@ -640,10 +658,13 @@ internal suspend fun executeRemoteSnapshotCapture(
     } catch (cancelled: CancellationException) {
         throw cancelled
     } catch (error: Throwable) {
+        val _ = runCatching {
+            Log.w("LinkpointWearable", "Remote camera snapshot failed (${error::class.java.simpleName}): ${error.message}", error)
+        }
         publishCameraStatus(
             WearCameraStatusSnapshot(
                 state = WearCameraCaptureState.ERROR,
-                errorMessage = error.message ?: snapshotSaveFailedError,
+                errorMessage = snapshotSaveFailedError,
             ),
         )
     }

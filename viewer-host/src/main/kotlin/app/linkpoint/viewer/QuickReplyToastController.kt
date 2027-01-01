@@ -161,8 +161,39 @@ class QuickReplyToastController(
     val items: StateFlow<List<QuickReplyToastItem>> = _items.asStateFlow()
 
     private val lastShownAtByCoalesceKey = HashMap<String, Long>()
+    private val pendingDraftSyncByKey = HashMap<ChatDraftKey, ArrayDeque<String>>()
+    private var externalDraftSyncCount = 0
+    private val _hasExternalDraftSync = MutableStateFlow(false)
+    val hasExternalDraftSync: StateFlow<Boolean> = _hasExternalDraftSync.asStateFlow()
     private var toastTtlMs: Long = toastTtlMs.coerceAtLeast(0L)
     private var unfocusGraceMs: Long = unfocusGraceMs.coerceAtLeast(0L)
+
+    /**
+     * Claims external [ChatDraftStore] observation ownership (for example, by
+     * [QuickReplyToastWiring]) so Compose hosts do not attach duplicate `draftFlow`
+     * collectors for the same visible toasts. Returns an idempotent release callback
+     * that must be invoked when observation stops.
+     */
+    fun acquireExternalDraftSync(): () -> Unit {
+        var released = false
+        synchronized(lock) {
+            externalDraftSyncCount++
+            if (externalDraftSyncCount == 1) {
+                _hasExternalDraftSync.value = true
+            }
+        }
+        return {
+            synchronized(lock) {
+                if (!released) {
+                    released = true
+                    externalDraftSyncCount = (externalDraftSyncCount - 1).coerceAtLeast(0)
+                    if (externalDraftSyncCount == 0) {
+                        _hasExternalDraftSync.value = false
+                    }
+                }
+            }
+        }
+    }
 
     /**
      * Updates the accessibility-resolved TTL and unfocus grace durations and adjusts
@@ -311,6 +342,7 @@ class QuickReplyToastController(
             false
         } else {
             _items.value = updated
+            prunePendingDraftSyncsLocked(updated)
             true
         }
     }
@@ -320,6 +352,7 @@ class QuickReplyToastController(
         synchronized(lock) {
             _items.value = emptyList()
             lastShownAtByCoalesceKey.clear()
+            pendingDraftSyncByKey.clear()
         }
     }
 
@@ -373,15 +406,18 @@ class QuickReplyToastController(
     ) {
         synchronized(lock) {
             var targetDraftKey: ChatDraftKey? = null
+            var previousDraft = ""
             _items.value = _items.value.map { item ->
                 if (item.coalesceKey == coalesceKey) {
                     targetDraftKey = item.draftKey()
+                    previousDraft = item.draft
                     item.copy(draft = draft, sendError = null)
                 } else {
                     item
                 }
             }
             targetDraftKey?.let { key ->
+                recordPendingDraftSyncLocked(key, previousDraft = previousDraft, nextDraft = draft)
                 draftStore?.setDraft(key, draft)
             }
         }
@@ -391,15 +427,18 @@ class QuickReplyToastController(
     fun clearDraft(coalesceKey: String) {
         synchronized(lock) {
             var targetDraftKey: ChatDraftKey? = null
+            var previousDraft = ""
             _items.value = _items.value.map { item ->
                 if (item.coalesceKey == coalesceKey) {
                     targetDraftKey = item.draftKey()
+                    previousDraft = item.draft
                     item.copy(draft = "", sendError = null)
                 } else {
                     item
                 }
             }
             targetDraftKey?.let { key ->
+                recordPendingDraftSyncLocked(key, previousDraft = previousDraft, nextDraft = "")
                 draftStore?.clear(key)
             }
         }
@@ -433,11 +472,14 @@ class QuickReplyToastController(
             val updated = current.map { item ->
                 if (item.draftKey() != key) {
                     item
-                } else if (draft == item.draft || (draft.isEmpty() && item.draft.isBlank())) {
-                    item
                 } else {
-                    changed = true
-                    item.copy(draft = draft)
+                    val accepted = reconcileSyncedDraftLocked(item, key, draft)
+                    if (accepted == null) {
+                        item
+                    } else {
+                        changed = true
+                        item.copy(draft = accepted)
+                    }
                 }
             }
             if (changed) {
@@ -458,11 +500,12 @@ class QuickReplyToastController(
             val updated = current.map { item ->
                 val key = item.draftKey() ?: return@map item
                 val storeDraft = drafts[key].orEmpty()
-                if (storeDraft == item.draft || (storeDraft.isEmpty() && item.draft.isBlank())) {
+                val accepted = reconcileSyncedDraftLocked(item, key, storeDraft)
+                if (accepted == null) {
                     item
                 } else {
                     changed = true
-                    item.copy(draft = storeDraft)
+                    item.copy(draft = accepted)
                 }
             }
             if (changed) {
@@ -486,6 +529,7 @@ class QuickReplyToastController(
         }
         if (expired.isNotEmpty()) {
             _items.value = kept
+            prunePendingDraftSyncsLocked(kept)
         }
         val visibleKeys = kept.mapTo(mutableSetOf()) { it.coalesceKey }
         val iter = lastShownAtByCoalesceKey.entries.iterator()
@@ -520,8 +564,80 @@ class QuickReplyToastController(
         return if (storeDraft.isEmpty() && item.draft.isBlank()) item.draft else storeDraft
     }
 
+    private fun recordPendingDraftSyncLocked(
+        key: ChatDraftKey,
+        previousDraft: String,
+        nextDraft: String,
+    ) {
+        if (nextDraft.isBlank()) {
+            // ChatDraftStore prunes blank drafts to "". Only expect an async "" emission when
+            // transitioning away from a non-blank draft.
+            if (previousDraft.isBlank()) return
+            enqueuePendingDraftSyncLocked(key, "")
+        } else {
+            enqueuePendingDraftSyncLocked(key, nextDraft)
+        }
+    }
+
+    private fun enqueuePendingDraftSyncLocked(
+        key: ChatDraftKey,
+        expectedEmission: String,
+    ) {
+        val queue = pendingDraftSyncByKey.getOrPut(key) { ArrayDeque() }
+        if (queue.lastOrNull() != expectedEmission) {
+            if (queue.size >= MAX_PENDING_DRAFT_SYNCS) {
+                val _ = queue.removeFirst()
+            }
+            queue.addLast(expectedEmission)
+        }
+    }
+
+    private fun consumePendingDraftSyncLocked(
+        key: ChatDraftKey,
+        incomingDraft: String,
+    ): Boolean {
+        val queue = pendingDraftSyncByKey[key] ?: return false
+        val matchIndex = queue.indexOf(incomingDraft)
+        if (matchIndex < 0) return false
+        repeat(matchIndex + 1) {
+            val _ = queue.removeFirst()
+        }
+        if (queue.isEmpty()) {
+            val _ = pendingDraftSyncByKey.remove(key)
+        }
+        return true
+    }
+
+    private fun reconcileSyncedDraftLocked(
+        item: QuickReplyToastItem,
+        key: ChatDraftKey,
+        incomingDraft: String,
+    ): String? {
+        if (incomingDraft == item.draft || (incomingDraft.isEmpty() && item.draft.isBlank())) {
+            val _ = consumePendingDraftSyncLocked(key, incomingDraft)
+            return null
+        }
+        if (consumePendingDraftSyncLocked(key, incomingDraft)) {
+            return null
+        }
+        val _ = pendingDraftSyncByKey.remove(key)
+        return incomingDraft
+    }
+
+    private fun prunePendingDraftSyncsLocked(kept: List<QuickReplyToastItem>) {
+        if (pendingDraftSyncByKey.isEmpty()) return
+        val visibleDraftKeys = kept.mapNotNullTo(HashSet()) { it.draftKey() }
+        val iter = pendingDraftSyncByKey.keys.iterator()
+        while (iter.hasNext()) {
+            if (iter.next() !in visibleDraftKeys) {
+                iter.remove()
+            }
+        }
+    }
+
     companion object {
         /** Grace after leaving an empty reply field before expiry bites. */
         const val UNFOCUS_GRACE_MS = 3_000L
+        private const val MAX_PENDING_DRAFT_SYNCS = 32
     }
 }

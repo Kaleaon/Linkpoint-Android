@@ -88,7 +88,7 @@ fun MediaFilterConsentDialog(
                 modifier = Modifier
                     .clip(LocalLinkpointLook.current.tileShape)
                     .background(contentCs.surfaceContainerHighest)
-                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)
                     .testTag("media_filter_source_badge"),
             ) {
                 Icon(
@@ -139,7 +139,7 @@ fun MediaFilterConsentDialog(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp),
+                    .padding(top = LocalLinkpointDensity.current.microSpacing),
                 verticalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
             ) {
                 ThemedButton(
@@ -309,7 +309,7 @@ fun ManageMediaSitesDialog(
                     onClick = { submitDomain() },
                     variant = ThemedButtonVariant.PRIMARY,
                     modifier = Modifier
-                        .padding(top = 4.dp)
+                        .padding(top = LocalLinkpointDensity.current.microSpacing)
                         .defaultMinSize(minHeight = 48.dp)
                         .testTag("media_filter_add_domain_button"),
                 ) {
@@ -318,7 +318,7 @@ fun ManageMediaSitesDialog(
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(4.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                     Text(stringResource(FeatureWorldToolsR.string.world_media_filter_action_add))
                 }
             }
@@ -350,7 +350,7 @@ fun ManageMediaSitesDialog(
                                 .fillMaxWidth()
                                 .clip(LocalLinkpointLook.current.tileShape)
                                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
-                                .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp, top = 4.dp, bottom = 4.dp)
+                                .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing, top = LocalLinkpointDensity.current.microSpacing, bottom = LocalLinkpointDensity.current.microSpacing)
                                 .testTag("media_filter_row_$domain"),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween,

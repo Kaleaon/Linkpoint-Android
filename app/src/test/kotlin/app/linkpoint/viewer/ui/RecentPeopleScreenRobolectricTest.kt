@@ -19,6 +19,8 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionContains
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
@@ -26,21 +28,26 @@ import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.RecentInteractionSource
 import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.liveIoTestScope
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.tools.ContactSets
 import app.linkpoint.viewer.CacheOperationState
 import app.linkpoint.viewer.R
+import app.linkpoint.viewer.RlvaPrivacyRedactor
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.Prefs
@@ -55,6 +62,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -460,6 +468,178 @@ class RecentPeopleScreenRobolectricTest {
             "Expected side-by-side detail pane (${detailBounds.left}) beside list (${listBounds.right}) on 915x700dp tablet",
             detailBounds.left >= listBounds.right - 1.dp,
         )
+    }
+
+    @Test
+    fun peopleHubRecentBadgeExcludesNearbyAndLeftRegionUnderShowNearbyAndRestoresOnLift() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val collarId = UUID.randomUUID()
+        val now = System.currentTimeMillis()
+        val vexId = UUID.fromString("00000000-0000-0000-0000-000000000104")
+        host.session.hydrateRecentPeople(
+            listOf(
+                RecentPerson(kiraId, "Kira Vance", RecentInteractionSource.LOCAL_CHAT, now - 60_000L),
+                RecentPerson(daxId, "Dax Thorne", RecentInteractionSource.NEARBY, now - 120_000L),
+                RecentPerson(soraId, "Sora Lin", RecentInteractionSource.LEFT_REGION, now - 180_000L),
+                RecentPerson(vexId, "Vex Arden", RecentInteractionSource.IM, now - 240_000L),
+            ),
+        )
+        applyRlvaCommand(host, collarId, "@shownearby=n")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                PeopleHubScreen(host)
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("people_hub_tab_recent")
+            .assertExists()
+            .assertTextContains("Recent (2)", substring = true)
+
+        val _ = composeRule.onNodeWithTag("people_hub_tab_recent").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("recent_person_row_$kiraId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("recent_person_row_$vexId").assertIsDisplayed()
+        composeRule.onNodeWithTag("recent_person_row_$daxId").assertDoesNotExist()
+        composeRule.onNodeWithTag("recent_person_row_$soraId").assertDoesNotExist()
+
+        applyRlvaCommand(host, collarId, "@shownearby=y")
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("people_hub_tab_recent")
+            .assertTextContains("Recent (4)", substring = true)
+        val _ = composeRule.onNodeWithTag("recent_person_row_$daxId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("recent_person_row_$soraId").assertIsDisplayed()
+    }
+
+    @Test
+    fun recentPeopleScreenAndDetailPanelRedactIdentityAndLocationUnderRlvaAndPrivacyShield() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val host = app.host
+        val collarId = UUID.randomUUID()
+        val altId = UUID.fromString("00000000-0000-0000-0000-000000000105")
+        val now = System.currentTimeMillis()
+        host.session.hydrateRecentPeople(
+            listOf(
+                RecentPerson(
+                    id = kiraId,
+                    name = "Kira Vance",
+                    source = RecentInteractionSource.LOCAL_CHAT,
+                    lastSeenAtMs = now - 60_000L,
+                    lastRegionName = "Secret Sanctuary",
+                    lastParcelName = "Hidden Garden",
+                    encounterCount = 3,
+                ),
+            ),
+        )
+        setSessionFlow(
+            host.session,
+            "_knownNames",
+            mapOf(kiraId to "Kira Vance", altId to "Nyx Mirror"),
+        )
+        var sets = host.contactSetState.value
+        sets = ContactSets.setAlias(sets, kiraId, "SecretAlias")
+        sets = ContactSets.setNote(sets, kiraId, "Confidential note")
+        sets = ContactSets.linkAlt(sets, residentId = kiraId, altId = altId, label = "ShadowGroup")
+        host.contactSetState.value = sets
+
+        applyRlvaCommand(host, collarId, "@shownames=n")
+        applyRlvaCommand(host, collarId, "@showloc=n")
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                RecentPeopleScreen(host)
+            }
+        }
+
+        // Real name, alias, note, alt badge, and encounter location must not be shown.
+        val _ = composeRule.onNodeWithTag("recent_person_row_$kiraId")
+            .assertIsDisplayed()
+            .assertTextContains(RlvaPrivacyRedactor.REDACTED_RESIDENT_NAME, substring = true)
+        assertTrue(composeRule.onAllNodesWithText("Kira", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("SecretAlias", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Secret Sanctuary", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Hidden Garden", substring = true).fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("recent_person_encounter_$kiraId").assertDoesNotExist()
+        composeRule.onNodeWithTag("linked_alt_badge_$kiraId").assertDoesNotExist()
+
+        // Row IM and Profile buttons are disabled while names are hidden.
+        val _ = composeRule.onNodeWithTag("recent_person_im_$kiraId").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("recent_person_profile_$kiraId").assertIsNotEnabled()
+
+        // Searching hidden name, alt, or region returns zero matches.
+        val searchNode = composeRule.onNodeWithTag("recent_people_search_input")
+        searchNode.performTextInput("Kira")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("recent_person_row_$kiraId").assertDoesNotExist()
+
+        searchNode.performTextClearance()
+        searchNode.performTextInput("Secret Sanctuary")
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("recent_person_row_$kiraId").assertDoesNotExist()
+
+        searchNode.performTextClearance()
+        composeRule.waitForIdle()
+
+        // Open detail panel and verify redaction, omitted encounter summary, and disabled actions.
+        val _ = composeRule.onNodeWithTag("recent_person_row_$kiraId").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("recent_person_detail_sheet").assertIsDisplayed()
+        assertTrue(composeRule.onAllNodesWithText("Kira", substring = true).fetchSemanticsNodes().isEmpty())
+        assertTrue(composeRule.onAllNodesWithText("Secret Sanctuary", substring = true).fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("recent_detail_encounter_$kiraId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("recent_detail_im_$kiraId").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("recent_detail_profile_$kiraId").assertIsNotEnabled()
+        assertEquals(null, host.imTarget.value)
+
+        // Lift RLVa locks and enable Privacy Shield: redaction remains enforced.
+        applyRlvaCommand(host, collarId, "@shownames=y")
+        applyRlvaCommand(host, collarId, "@showloc=y")
+        host.setPrivacyShieldManualEnabled(true)
+        composeRule.waitForIdle()
+
+        assertTrue(composeRule.onAllNodesWithText("Kira", substring = true).fetchSemanticsNodes().isEmpty())
+        composeRule.onNodeWithTag("recent_detail_encounter_$kiraId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("recent_detail_im_$kiraId").assertIsNotEnabled()
+
+        // Disabling Privacy Shield restores unredacted name, location, and actions cleanly.
+        host.setPrivacyShieldManualEnabled(false)
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("recent_detail_encounter_$kiraId").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("recent_detail_im_$kiraId").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("recent_detail_profile_$kiraId").assertIsEnabled()
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun <T> setSessionFlow(session: ViewerSession, fieldName: String, value: T) {
+        val (owner, field) = try {
+            session to ViewerSession::class.java.getDeclaredField(fieldName)
+        } catch (_: NoSuchFieldException) {
+            ViewerSession::class.java.declaredFields.filter { it.name.endsWith("State") }
+                .firstNotNullOf { delegateField ->
+                    delegateField.isAccessible = true
+                    val delegate = delegateField.get(session) ?: return@firstNotNullOf null
+                    try {
+                        delegate to delegate.javaClass.getDeclaredField(fieldName)
+                    } catch (_: NoSuchFieldException) {
+                        null
+                    }
+                }
+        }
+        field.isAccessible = true
+        val flow = field.get(owner) as MutableStateFlow<T>
+        flow.value = value
+    }
+
+    private fun applyRlvaCommand(host: ViewerHost, objectId: UUID, command: String) {
+        host.setRlvaEnabled(true)
+        host.session.rlva.enabled = true
+        val _ = host.session.rlva.processCommand(objectId, "RlvaCollar", command)
+        setSessionFlow(host.session, "_rlvaRestrictions", host.session.rlva.activeRestrictions())
     }
 
     private fun collectTestTags(node: SemanticsNode): Set<String> {
