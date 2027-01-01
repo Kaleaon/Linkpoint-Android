@@ -2635,6 +2635,16 @@
     <string name="settings_auto_replace_import_malformed_generic">Файл автозамены не является корректным XML.</string>
     <string name="settings_auto_replace_import_no_lists">В выбранном файле не найдено корректных списков автозамены.</string>
     <string name="settings_automation_default_rule_name">Автоправило</string>
+    <string name="settings_cellular_data_saver_breakdown_materials">Материалы</string>
+    <string name="settings_cellular_data_saver_breakdown_meshes">Меши</string>
+    <string name="settings_cellular_data_saver_breakdown_other">Прочее</string>
+    <string name="settings_cellular_data_saver_breakdown_parcel_audio">Аудио участка</string>
+    <string name="settings_cellular_data_saver_breakdown_sculpts">Скульпты</string>
+    <string name="settings_cellular_data_saver_breakdown_textures">Текстуры</string>
+    <string name="settings_cellular_data_saver_breakdown_udp">UDP-трафик</string>
+    <string name="settings_cellular_data_saver_breakdown_voice">Голос</string>
+    <string name="settings_cellular_data_saver_forecast_rate_mb_hr">%1$s МБ/ч</string>
+    <string name="settings_cellular_data_saver_usage_label">Трафик за сессию: %1$s MB</string>
     <string name="settings_graphics_aa_summary">Сглаживает неровные края с помощью FXAA, временного TAA или 4x MSAA в Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">TAA и MSAA приостановлены в режиме экономии заряда</string>
     <string name="settings_graphics_aa_summary_constrained">TAA и 4x MSAA отключены на ограниченных устройствах; Без сглаживания и FXAA остаются доступны</string>

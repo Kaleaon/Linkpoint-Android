@@ -136,6 +136,9 @@ object AppViewerHostBridge {
             )
             AppFeatureBuildStudioHostBridge.install()
             AppFeatureSettingsHostBridge.install()
+            AppFeatureInventoryHostBridge.install()
+            AppFeatureSocialHostBridge.install()
+            AppFeatureWorldToolsHostBridge.install()
             installed = true
         }
     }

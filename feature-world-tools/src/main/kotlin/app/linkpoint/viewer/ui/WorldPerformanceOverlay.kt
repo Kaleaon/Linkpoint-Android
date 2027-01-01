@@ -82,8 +82,8 @@ import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.withTelemetryTabularMono
 import app.linkpoint.viewer.world.WorldStats
 import kotlin.math.roundToInt
-import app.linkpoint.feature.settings.R as FeatureSettingsR
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
+import app.linkpoint.viewer.uicomponents.R as ViewerUiComponentsR
 
 /**
  * Resident-facing Mobile Health summary state rendered inside [WorldPerformanceMonitorOverlay].
@@ -1310,24 +1310,24 @@ private fun PerfOverlayMobileHealthCard(
         ThermalHealthLevel.UNKNOWN -> "—"
     }
     val topSubsystemLabel = when (state.topSubsystem) {
-        MeteredTrafficSubsystem.TEXTURES -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_textures)
-        MeteredTrafficSubsystem.MESHES -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_meshes)
-        MeteredTrafficSubsystem.MATERIALS -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_materials)
-        MeteredTrafficSubsystem.SCULPTS -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_sculpts)
-        MeteredTrafficSubsystem.UDP -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_udp)
-        MeteredTrafficSubsystem.PARCEL_AUDIO -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_parcel_audio)
-        MeteredTrafficSubsystem.VOICE -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_voice)
-        MeteredTrafficSubsystem.OTHER -> stringResource(FeatureSettingsR.string.settings_cellular_data_saver_breakdown_other)
+        MeteredTrafficSubsystem.TEXTURES -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_textures)
+        MeteredTrafficSubsystem.MESHES -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_meshes)
+        MeteredTrafficSubsystem.MATERIALS -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_materials)
+        MeteredTrafficSubsystem.SCULPTS -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_sculpts)
+        MeteredTrafficSubsystem.UDP -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_udp)
+        MeteredTrafficSubsystem.PARCEL_AUDIO -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_parcel_audio)
+        MeteredTrafficSubsystem.VOICE -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_voice)
+        MeteredTrafficSubsystem.OTHER -> stringResource(ViewerUiComponentsR.string.settings_cellular_data_saver_breakdown_other)
         null -> "—"
     }
     val dataRateText = when {
         state.hourlyForecastMbPerHour != null -> stringResource(
-            FeatureSettingsR.string.settings_cellular_data_saver_forecast_rate_mb_hr,
+            ViewerUiComponentsR.string.settings_cellular_data_saver_forecast_rate_mb_hr,
             LocaleFormatters.formatDecimal(state.hourlyForecastMbPerHour, decimals = 1),
         )
 
         state.meteredSessionBytes > 0L -> stringResource(
-            FeatureSettingsR.string.settings_cellular_data_saver_usage_label,
+            ViewerUiComponentsR.string.settings_cellular_data_saver_usage_label,
             LocaleFormatters.formatDecimal(
                 CellularDataSaverPolicy.bytesToMegabytes(state.meteredSessionBytes),
                 decimals = 1,

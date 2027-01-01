@@ -2347,6 +2347,16 @@
     <string name="settings_auto_replace_import_malformed_generic">自动替换文件不是有效的 XML。</string>
     <string name="settings_auto_replace_import_no_lists">在所选文件中未找到有效的替换列表。</string>
     <string name="settings_automation_default_rule_name">自动规则</string>
+    <string name="settings_cellular_data_saver_breakdown_materials">材质</string>
+    <string name="settings_cellular_data_saver_breakdown_meshes">网格</string>
+    <string name="settings_cellular_data_saver_breakdown_other">其他</string>
+    <string name="settings_cellular_data_saver_breakdown_parcel_audio">地块音频</string>
+    <string name="settings_cellular_data_saver_breakdown_sculpts">雕塑</string>
+    <string name="settings_cellular_data_saver_breakdown_textures">纹理</string>
+    <string name="settings_cellular_data_saver_breakdown_udp">UDP 流量</string>
+    <string name="settings_cellular_data_saver_breakdown_voice">语音</string>
+    <string name="settings_cellular_data_saver_forecast_rate_mb_hr">%1$s MB/小时</string>
+    <string name="settings_cellular_data_saver_usage_label">本次会话计费流量：%1$s MB</string>
     <string name="settings_graphics_aa_summary">使用 FXAA 、 时用 TAA 或 Filament 上的 4x MSAA 的平滑相接边</string>
     <string name="settings_graphics_aa_summary_battery_saver">在电池保护程序启动时, TAA 和 MSAA 暂停</string>
     <string name="settings_graphics_aa_summary_constrained">受限设备已禁用 TAA 与 4x MSAA；无抗锯齿和 FXAA 仍可使用</string>

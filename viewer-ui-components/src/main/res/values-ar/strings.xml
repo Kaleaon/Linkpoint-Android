@@ -2827,6 +2827,16 @@
     <string name="settings_auto_replace_import_malformed_generic">ملف الاستبدال التلقائي ليس بتنسيق XML صالح.</string>
     <string name="settings_auto_replace_import_no_lists">لم يتم العثور على قوائم استبدال صالحة في الملف المحدد.</string>
     <string name="settings_automation_default_rule_name">قاعدة تلقائية</string>
+    <string name="settings_cellular_data_saver_breakdown_materials">المواد</string>
+    <string name="settings_cellular_data_saver_breakdown_meshes">المجسمات الشبكية</string>
+    <string name="settings_cellular_data_saver_breakdown_other">أخرى</string>
+    <string name="settings_cellular_data_saver_breakdown_parcel_audio">صوت القطعة</string>
+    <string name="settings_cellular_data_saver_breakdown_sculpts">المنحوتات</string>
+    <string name="settings_cellular_data_saver_breakdown_textures">الإكساءات</string>
+    <string name="settings_cellular_data_saver_breakdown_udp">حركة UDP</string>
+    <string name="settings_cellular_data_saver_breakdown_voice">الصوت</string>
+    <string name="settings_cellular_data_saver_forecast_rate_mb_hr">%1$s ميغابايت/س</string>
+    <string name="settings_cellular_data_saver_usage_label">استخدام الجلسة المحدود: %1$s MB</string>
     <string name="settings_graphics_aa_summary">ينعّم الحواف المتعرجة باستخدام FXAA أو TAA الزمني أو 4x MSAA على Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">يتوقف TAA وMSAA مؤقتاً أثناء تفعيل موفر البطارية</string>
     <string name="settings_graphics_aa_summary_constrained">يتم تعطيل TAA وMSAA 4x على الأجهزة المحدودة؛ بينما يظل خيار بلا وFXAA متاحين</string>

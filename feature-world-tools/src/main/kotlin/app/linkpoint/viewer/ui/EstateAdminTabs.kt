@@ -667,7 +667,7 @@ fun EstateAdminTabs(
                 }
             }
 
-            EstateAdminTab.TERRAIN -> EstateTerrainTabContent(
+            EstateAdminTab.TERRAIN -> FeatureWorldToolsHostBridge.modals.EstateTerrainTabContent(
                 host = host,
                 isConnected = isConnected,
                 canEdit = canEdit,

@@ -138,21 +138,6 @@ private val SKETCHPAD_SWATCHES: List<SketchpadSwatch> = listOf(
 )
 
 /**
- * Compute the default power-of-two sketchpad canvas resolution bounded by [maxDimension].
- * Constrained devices (`maxDimension == 256`) stay at 256 px; standard/high-end devices
- * default to 512 px (capped at `maxDimension`, never exceeding [LocalTextureRegistry.MAX_DIMENSION]).
- */
-fun resolveSketchpadCanvasDimension(maxDimension: Int): Int {
-    val capped = maxDimension.coerceIn(64, LocalTextureRegistry.MAX_DIMENSION)
-    val preferred = minOf(512, capped)
-    var pot = 64
-    while (pot * 2 <= preferred) {
-        pot *= 2
-    }
-    return pot
-}
-
-/**
  * In-viewer pressure- and tilt-sensitive 2D UV sketchpad dialog with:
  * - Android `MotionEvent` `AXIS_PRESSURE`, `AXIS_TILT`, `AXIS_ORIENTATION`, `TOOL_TYPE_ERASER`,
  *   and `BUTTON_STYLUS_PRIMARY` support plus palm rejection for finger touches.

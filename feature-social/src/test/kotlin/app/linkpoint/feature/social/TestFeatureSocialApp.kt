@@ -4,9 +4,6 @@ import android.app.Application
 import app.linkpoint.core.TestResetRegistry
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderDefaults
 import app.linkpoint.viewer.voice.VoiceCallNotifications
-import app.linkpoint.viewer.world.MobileMaterialCompiler
-import app.linkpoint.viewer.world.NativeJ2kDecoder
-import app.linkpoint.viewer.world.RenderBackendProbe
 
 /**
  * Robolectric test [Application] for `:feature-social` unit tests.
@@ -17,10 +14,7 @@ class TestFeatureSocialApp : Application() {
     }
 
     override fun onTerminate() {
-        runBestEffortTeardown { RenderBackendProbe.resetGpuRendererCacheForTests() }
         runBestEffortTeardown { VoiceCallNotifications.clearTrackedNotificationsForTest() }
-        runBestEffortTeardown { MobileMaterialCompiler.resetForTests() }
-        runBestEffortTeardown { NativeJ2kDecoder.resetTelemetry() }
         runBestEffortTeardown { TestResetRegistry.drain() }
         super.onTerminate()
     }

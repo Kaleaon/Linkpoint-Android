@@ -4,9 +4,9 @@ import kotlin.math.abs
 
 /**
  * Full-field and scoped matching/scoring helpers for [GraphicsPreset] against
- * [GraphicsQualitySnapshot]. Delegated to from [WorldRenderOptimization].
+ * [GraphicsQualitySnapshot]. Shared by `:world` and UI feature modules via `:viewer-contracts`.
  */
-internal object GraphicsPresetMatching {
+object GraphicsPresetMatching {
     fun matchingPreset(
         snapshot: GraphicsQualitySnapshot,
         scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
@@ -19,6 +19,15 @@ internal object GraphicsPresetMatching {
         )
     }
 
+    fun matchingWorldPreset(
+        snapshot: GraphicsQualitySnapshot,
+        activeBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
+    ): GraphicsPreset? = matchingPreset(
+        snapshot = snapshot,
+        scope = GraphicsPresetApplyScope.WORLD_ONLY,
+        excludeAntiAliasing = activeBackend == RenderEngineBackend.OPENGL_ES,
+    )
+
     private const val UNLIMITED_AVATAR_COMPLEXITY_SCORE_VALUE: Float =
         RenderSettingBounds.MAX_MAX_AVATAR_COMPLEXITY + 50_000f
     private const val AUTO_MAX_ATTACHMENTS_SCORE_VALUE: Float = 40f
@@ -26,7 +35,7 @@ internal object GraphicsPresetMatching {
         RenderSettingBounds.MAX_MAX_ATTACHMENTS_PER_AVATAR + 8f
     private const val SENTINEL_MISMATCH_PENALTY: Float = 0.02f
 
-    internal fun distanceScore(
+    fun distanceScore(
         preset: GraphicsPreset,
         snapshot: GraphicsQualitySnapshot,
         scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,

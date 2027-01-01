@@ -284,13 +284,6 @@ fun RenameOutfitDialog(
     }
 }
 
-enum class AttachmentPointFilter {
-    ALL,
-    FREE_ONLY,
-    OCCUPIED,
-    HUD,
-}
-
 /**
  * Shared attachment-point picker dialog with an Add vs Replace mode toggle, occupancy filter chips,
  * live occupancy badges showing worn item names, and a displacement preview bar in Replace mode.

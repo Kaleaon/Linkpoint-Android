@@ -532,7 +532,7 @@ fun WorldChatBar(
     }
 
     if (showReplyLanguagePicker) {
-        TranslationTargetLanguageSheet(
+        FeatureSocialHostBridge.modals.TranslationTargetLanguageSheet(
             selectedCode = effectiveReplyLanguage,
             onSelect = { code ->
                 selectedReplyLanguage = code

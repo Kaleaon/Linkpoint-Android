@@ -629,7 +629,7 @@ fun InspectAvatarAttachmentsSheet(
     }
 
     localMeshAttachmentTargetId?.let { attachmentLocalId ->
-        LocalMeshManagerSheet(
+        FeatureInventoryHostBridge.modals.LocalMeshManagerSheet(
             host = host,
             onDismiss = { localMeshAttachmentTargetId = null },
             initialTargetMode = LocalMeshTargetMode.WORN_ATTACHMENT,

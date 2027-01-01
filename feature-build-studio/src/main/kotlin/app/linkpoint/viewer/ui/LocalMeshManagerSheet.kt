@@ -89,12 +89,6 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 import app.linkpoint.feature.buildstudio.R as BuildStudioR
 
-/** Target category for applying a client-only Local Mesh override. */
-enum class LocalMeshTargetMode {
-    SELECTED_PRIM,
-    WORN_ATTACHMENT,
-}
-
 /** Display descriptor for a prim or worn attachment target in [LocalMeshManagerSheet]. */
 data class LocalMeshTargetOption(
     val localId: Long,
