@@ -53,6 +53,8 @@ data class WorldMapOverlayLayers(
     val showModerateEvents: Boolean = true,
     val showAdultEvents: Boolean = false,
     val showPhotoMemories: Boolean = true,
+    val showVisitedRegions: Boolean = true,
+    val showActiveRoute: Boolean = true,
 ) {
     fun activeMapItemTypes(): List<Int> = MapItemType.activeItemTypesForLayers(
         showPeople = showPeople,
@@ -84,6 +86,8 @@ data class WorldMapOverlayLayers(
             showModerateEvents = prefs.worldMapShowModerateEvents,
             showAdultEvents = prefs.worldMapShowAdultEvents,
             showPhotoMemories = prefs.worldMapShowPhotoMemories,
+            showVisitedRegions = prefs.worldMapShowVisitedRegions,
+            showActiveRoute = prefs.worldMapShowActiveRoute,
         )
 
         fun saveToPrefs(prefs: Prefs, layers: WorldMapOverlayLayers) {
@@ -94,6 +98,8 @@ data class WorldMapOverlayLayers(
             prefs.worldMapShowModerateEvents = layers.showModerateEvents
             prefs.worldMapShowAdultEvents = layers.showAdultEvents
             prefs.worldMapShowPhotoMemories = layers.showPhotoMemories
+            prefs.worldMapShowVisitedRegions = layers.showVisitedRegions
+            prefs.worldMapShowActiveRoute = layers.showActiveRoute
         }
     }
 }
@@ -117,6 +123,8 @@ data class WorldMapPinPalette(
     val moderateEvent: Color,
     val adultEvent: Color,
     val photoMemory: Color,
+    val visitedRegion: Color,
+    val activeRoute: Color,
     val halo: Color,
 )
 
@@ -132,6 +140,8 @@ fun rememberWorldMapPinPalette(): WorldMapPinPalette {
         moderateEvent = cs.tertiary,
         adultEvent = cs.error,
         photoMemory = cs.secondary,
+        visitedRegion = lp.warn,
+        activeRoute = cs.primary,
         halo = cs.surface,
     )
 }
@@ -312,6 +322,24 @@ fun WorldMapLegendSheet(
                 checked = layers.showPhotoMemories,
                 onCheckedChange = { checked -> onUpdateLayers { it.copy(showPhotoMemories = checked) } },
                 testTag = "world_map_legend_toggle_photo_memories",
+            )
+            WorldMapLegendToggleRow(
+                label = stringResource(FeatureWorldToolsR.string.world_map_legend_layer_visited_regions),
+                shape = WorldMapPinShape.SQUARE,
+                fillColor = palette.visitedRegion,
+                haloColor = palette.halo,
+                checked = layers.showVisitedRegions,
+                onCheckedChange = { checked -> onUpdateLayers { it.copy(showVisitedRegions = checked) } },
+                testTag = "world_map_legend_toggle_visited_regions",
+            )
+            WorldMapLegendToggleRow(
+                label = stringResource(FeatureWorldToolsR.string.world_map_legend_layer_active_route),
+                shape = WorldMapPinShape.DIAMOND,
+                fillColor = palette.activeRoute,
+                haloColor = palette.halo,
+                checked = layers.showActiveRoute,
+                onCheckedChange = { checked -> onUpdateLayers { it.copy(showActiveRoute = checked) } },
+                testTag = "world_map_legend_toggle_active_route",
             )
 
             Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))

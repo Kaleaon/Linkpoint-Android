@@ -58,6 +58,7 @@ import app.linkpoint.wear.tile.mapWearTileModel
 import app.linkpoint.wear.tile.resolveTileCommand
 import app.linkpoint.wear.ui.WearDestination
 import app.linkpoint.wear.ui.WearMainActivity
+import app.linkpoint.wear.ui.WearSnapshotFreshnessTier
 import app.linkpoint.wear.ui.isolateWearDynamicName
 import com.google.android.gms.wearable.DataMap
 import org.json.JSONObject
@@ -954,6 +955,60 @@ class WearTileAndComplicationTest {
             dir = dir.parentFile
         }
         error("Could not locate repository root from user.dir=${System.getProperty("user.dir")}")
+    }
+
+    @Test
+    fun `tile surfaces EMPTY, FRESH, AGING, and STALE freshness tiers and empty-state CTA`() {
+        val roundParams = DeviceParametersBuilders.DeviceParameters.Builder()
+            .setScreenWidthDp(227)
+            .setScreenHeightDp(227)
+            .setScreenDensity(2.0f)
+            .setScreenShape(DeviceParametersBuilders.SCREEN_SHAPE_ROUND)
+            .build()
+        val nowMs = 1_000_000L
+
+        // EMPTY state: disconnected with updatedAtMs == 0L
+        val emptyModel = mapWearTileModel(WearPresenceSnapshot.OFFLINE, nowMs = nowMs)
+        assertEquals(WearSnapshotFreshnessTier.EMPTY, emptyModel.freshness.tier)
+        val emptyLayout = buildLinkpointTileLayout(context, emptyModel, roundParams)
+        val emptyTexts = collectTexts(emptyLayout)
+        val emptyClickables = collectClickableIds(emptyLayout)
+        assertTrue("Expected 'Sync pending' in empty tile, got $emptyTexts", emptyTexts.contains("Sync pending"))
+        assertTrue(
+            "Expected 'Open Linkpoint on phone' in empty tile, got $emptyTexts",
+            emptyTexts.contains("Open Linkpoint on phone"),
+        )
+        assertTrue("Expected 'Open companion' CTA in empty tile, got $emptyTexts", emptyTexts.contains("Open companion"))
+        assertTrue("Expected ACTION_OPEN_COMPANION in empty tile, got $emptyClickables", ACTION_OPEN_COMPANION in emptyClickables)
+
+        // FRESH state: 30s ago
+        val freshSnapshot = WearPresenceSnapshot(
+            connected = true,
+            regionName = "Ahern",
+            onlineFriendsCount = 3,
+            updatedAtMs = nowMs - 30_000L,
+        )
+        val freshModel = mapWearTileModel(freshSnapshot, nowMs = nowMs)
+        assertEquals(WearSnapshotFreshnessTier.FRESH, freshModel.freshness.tier)
+        val freshTexts = collectTexts(buildLinkpointTileLayout(context, freshModel, roundParams))
+        assertTrue("Expected 'Updated just now' in fresh tile, got $freshTexts", freshTexts.contains("Updated just now"))
+
+        // AGING state: 2m ago
+        val agingSnapshot = freshSnapshot.copy(updatedAtMs = nowMs - 120_000L)
+        val agingModel = mapWearTileModel(agingSnapshot, nowMs = nowMs)
+        assertEquals(WearSnapshotFreshnessTier.AGING, agingModel.freshness.tier)
+        val agingTexts = collectTexts(buildLinkpointTileLayout(context, agingModel, roundParams))
+        assertTrue("Expected 'Updated 2m ago' in aging tile, got $agingTexts", agingTexts.contains("Updated 2m ago"))
+
+        // STALE state: 12m ago
+        val staleSnapshot = freshSnapshot.copy(updatedAtMs = nowMs - 720_000L)
+        val staleModel = mapWearTileModel(staleSnapshot, nowMs = nowMs)
+        assertEquals(WearSnapshotFreshnessTier.STALE, staleModel.freshness.tier)
+        val staleTexts = collectTexts(buildLinkpointTileLayout(context, staleModel, roundParams))
+        assertTrue(
+            "Expected 'Stale · Updated 12m ago' in stale tile, got $staleTexts",
+            staleTexts.contains("Stale · Updated 12m ago"),
+        )
     }
 
     private fun toTestDataMap(snapshot: WearImUnreadSnapshot): DataMap = snapshot.normalized().let { toCompanionDataMap(it.toJsonString(), it.updatedAtMs) }

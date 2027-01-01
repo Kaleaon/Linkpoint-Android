@@ -32,8 +32,12 @@ import app.linkpoint.wear.data.WearCommandSender
 import app.linkpoint.wear.data.WearPresenceStore
 import app.linkpoint.wear.locale.WearLocaleHelper
 import app.linkpoint.wear.ui.WearMainActivity
+import app.linkpoint.wear.ui.WearSnapshotFreshness
+import app.linkpoint.wear.ui.WearSnapshotFreshnessTier
 import app.linkpoint.wear.ui.WearSpacingTokens
 import app.linkpoint.wear.ui.WearStatusPalette
+import app.linkpoint.wear.ui.evaluateWearSnapshotFreshness
+import app.linkpoint.wear.ui.formatWearSnapshotFreshnessCue
 import app.linkpoint.wear.ui.isolateWearDynamicName
 import app.linkpoint.wear.ui.wearProtoLayoutColorScheme
 import com.google.common.util.concurrent.ListenableFuture
@@ -70,15 +74,21 @@ internal data class WearTileUiModel(
     @param:StringRes val feedbackMessageRes: Int? = null,
     val feedbackIsError: Boolean = false,
     val paletteKey: String = "",
+    val freshness: WearSnapshotFreshness = WearSnapshotFreshness(
+        tier = WearSnapshotFreshnessTier.EMPTY,
+        ageMs = 0L,
+    ),
 )
 
 internal fun mapWearTileModel(
     snapshot: WearPresenceSnapshot,
     commandResult: WearCommandResult? = null,
     pendingOffersCount: Int = 0,
+    nowMs: Long = System.currentTimeMillis(),
 ): WearTileUiModel {
     val norm = snapshot.normalized()
     val palette = WearStatusPalette.resolve(norm.paletteKey)
+    val freshness = evaluateWearSnapshotFreshness(updatedAtMs = norm.updatedAtMs, nowMs = nowMs)
     val (feedbackMessageRes, feedbackIsError) = when (commandResult) {
         null -> null to false
         WearCommandResult.Sent -> R.string.wear_command_sent to false
@@ -103,6 +113,7 @@ internal fun mapWearTileModel(
             feedbackMessageRes = feedbackMessageRes,
             feedbackIsError = feedbackIsError,
             paletteKey = norm.paletteKey,
+            freshness = freshness,
         )
     }
     val statusRes = when (norm.presenceStatus) {
@@ -132,6 +143,7 @@ internal fun mapWearTileModel(
         feedbackMessageRes = feedbackMessageRes,
         feedbackIsError = feedbackIsError,
         paletteKey = norm.paletteKey,
+        freshness = freshness,
     )
 }
 
@@ -149,12 +161,15 @@ internal fun buildLinkpointTileLayout(
     deviceParameters: DeviceParametersBuilders.DeviceParameters,
 ): LayoutElementBuilders.LayoutElement {
     val palette = WearStatusPalette.resolve(model.paletteKey)
+    val isEmptyState = !model.connected && model.freshness.tier == WearSnapshotFreshnessTier.EMPTY
     val statusText = context.getString(model.statusLabelRes)
-    val regionTitle = if (model.connected) {
-        model.regionName?.let { isolateWearDynamicName(it) }
+    val regionTitle = when {
+        model.connected -> model.regionName?.let { isolateWearDynamicName(it) }
             ?: context.getString(R.string.wear_region_unknown)
-    } else {
-        context.getString(R.string.wear_presence_offline)
+
+        isEmptyState -> context.getString(R.string.wear_tile_empty_headline)
+
+        else -> context.getString(R.string.wear_presence_offline)
     }
 
     val statusColor = model.statusColorArgb
@@ -167,7 +182,7 @@ internal fun buildLinkpointTileLayout(
         metricsColor = if (model.feedbackIsError) {
             palette.errorArgb
         } else {
-            palette.onlineArgb
+            palette.positiveArgb
         }
     } else if (model.connected) {
         val friends = context.resources.getQuantityString(
@@ -195,6 +210,9 @@ internal fun buildLinkpointTileLayout(
             )
         }
         metricsLine = parts.joinToString(" · ")
+        metricsColor = palette.textSecondaryArgb
+    } else if (isEmptyState) {
+        metricsLine = context.getString(R.string.wear_tile_empty_body)
         metricsColor = palette.textSecondaryArgb
     } else {
         metricsLine = context.getString(R.string.wear_status_disconnected_hint)
@@ -256,6 +274,60 @@ internal fun buildLinkpointTileLayout(
                     maxLines = 2,
                 ),
             )
+
+        val freshnessCue = formatWearSnapshotFreshnessCue(context, model.freshness)
+        if (freshnessCue != null) {
+            val freshnessElement: LayoutElementBuilders.LayoutElement =
+                if (model.freshness.tier == WearSnapshotFreshnessTier.STALE) {
+                    LayoutElementBuilders.Box.Builder()
+                        .setVerticalAlignment(LayoutElementBuilders.VERTICAL_ALIGN_CENTER)
+                        .setHorizontalAlignment(LayoutElementBuilders.HORIZONTAL_ALIGN_CENTER)
+                        .setModifiers(
+                            ModifiersBuilders.Modifiers.Builder()
+                                .setBackground(
+                                    ModifiersBuilders.Background.Builder()
+                                        .setColor(ColorBuilders.argb(palette.dangerArgb))
+                                        .setCorner(
+                                            ModifiersBuilders.Corner.Builder()
+                                                .setRadius(WearSpacingTokens.TilePillCornerRadius)
+                                                .build(),
+                                        )
+                                        .build(),
+                                )
+                                .setPadding(
+                                    ModifiersBuilders.Padding.Builder()
+                                        .setStart(WearSpacingTokens.TilePillHorizontalPadding)
+                                        .setEnd(WearSpacingTokens.TilePillHorizontalPadding)
+                                        .setTop(WearSpacingTokens.TilePillVerticalPadding)
+                                        .setBottom(WearSpacingTokens.TilePillVerticalPadding)
+                                        .build(),
+                                )
+                                .build(),
+                        )
+                        .addContent(
+                            text(
+                                text = LayoutString(freshnessCue),
+                                typography = Typography.LABEL_SMALL,
+                                color = LayoutColor(palette.onDangerArgb),
+                                maxLines = 1,
+                            ),
+                        )
+                        .build()
+                } else {
+                    val freshnessColor = if (model.freshness.tier == WearSnapshotFreshnessTier.AGING) {
+                        palette.awayArgb
+                    } else {
+                        palette.positiveArgb
+                    }
+                    text(
+                        text = LayoutString(freshnessCue),
+                        typography = Typography.LABEL_SMALL,
+                        color = LayoutColor(freshnessColor),
+                        maxLines = 1,
+                    )
+                }
+            val _ = bodyColumn.addContent(freshnessElement)
+        }
 
         if (model.connected) {
             val voiceElement: LayoutElementBuilders.LayoutElement = if (model.voiceActive) {
@@ -407,15 +479,31 @@ internal fun buildLinkpointTileLayout(
         primaryLayout(
             mainSlot = { bodyColumn.build() },
             bottomSlot = {
-                val (bottomClickableId, bottomLabelRes, bottomIconId) = if (model.connected) {
-                    Triple(ACTION_CAPTURE_SNAPSHOT, R.string.wear_action_shutter, TILE_ICON_CAMERA_ID)
-                } else {
-                    Triple(ACTION_REQUEST_SYNC, R.string.wear_action_sync, TILE_ICON_SYNC_ID)
+                val (bottomClickable, bottomLabelRes, bottomIconId) = when {
+                    model.connected -> Triple(
+                        ModifiersBuilders.Clickable.Builder()
+                            .setId(ACTION_CAPTURE_SNAPSHOT)
+                            .setOnClick(ActionBuilders.LoadAction.Builder().build())
+                            .build(),
+                        R.string.wear_action_shutter,
+                        TILE_ICON_CAMERA_ID,
+                    )
+
+                    isEmptyState -> Triple(
+                        openCompanionClickable,
+                        R.string.wear_tile_action_open_companion,
+                        TILE_ICON_SYNC_ID,
+                    )
+
+                    else -> Triple(
+                        ModifiersBuilders.Clickable.Builder()
+                            .setId(ACTION_REQUEST_SYNC)
+                            .setOnClick(ActionBuilders.LoadAction.Builder().build())
+                            .build(),
+                        R.string.wear_action_sync,
+                        TILE_ICON_SYNC_ID,
+                    )
                 }
-                val bottomClickable = ModifiersBuilders.Clickable.Builder()
-                    .setId(bottomClickableId)
-                    .setOnClick(ActionBuilders.LoadAction.Builder().build())
-                    .build()
                 textEdgeButton(
                     onClick = bottomClickable,
                     colors = ButtonColors(

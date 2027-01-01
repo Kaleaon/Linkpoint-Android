@@ -618,8 +618,13 @@ fun SoundScreen(host: ViewerHost) {
                                             }
                                             if (parcelVideoState.isActive) {
                                                 ThemedButton(
-                                                    onClick = { host.parcelVideo.toggleMute() },
+                                                    onClick = {
+                                                        val wasMuted = parcelVideoState.isMuted
+                                                        host.parcelVideo.toggleMute()
+                                                        LinkpointUiAudio.performToggle(performUiAudio, wasMuted)
+                                                    },
                                                     variant = ThemedButtonVariant.OUTLINED,
+                                                    playInteractionSound = false,
                                                     modifier =
                                                     Modifier
                                                         .defaultMinSize(

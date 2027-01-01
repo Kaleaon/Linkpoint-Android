@@ -29,6 +29,8 @@ _shared = _load_shared_reporter()
 MAX_TRACE_CHARS = _shared.MAX_TRACE_CHARS
 MAX_LOG_LINES = _shared.MAX_LOG_LINES
 MAX_LOG_CHARS = _shared.MAX_LOG_CHARS
+MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = _shared.MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS
+MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS = _shared.MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS
 
 escape_annotation_value = _shared.escape_annotation_value
 escape_annotation_property = _shared.escape_annotation_property
