@@ -67,7 +67,6 @@ const val SETTINGS_ADVANCED_PANEL_KEY = "settings_advanced_panel"
 const val SETTINGS_LOCAL_REGION_PANEL_KEY = "settings_local_region_panel"
 const val SETTINGS_ACCOUNT_PRIVACY_PANEL_KEY = "settings_account_privacy_panel"
 const val SETTINGS_SECURITY_PANEL_KEY = "settings_security_panel"
-const val SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY = "settings_firebase_account_panel"
 const val SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY = "settings_backup_restore_reset_panel"
 const val SETTINGS_DIAGNOSTICS_PANEL_KEY = "settings_diagnostics_panel"
 
@@ -665,15 +664,6 @@ fun SettingsScreen(
                                         )
                                     }
 
-                                    SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY -> item(key = SETTINGS_FIREBASE_ACCOUNT_PANEL_KEY) {
-                                        FeatureSettingsHostBridge.host.FirebaseAccountSettingsPanel(
-                                            accentColor = SettingsThemeStyle.sectionAccent(SettingsSectionRole.ADVANCED, activeGroup, cs, lp),
-                                            collapsible = descriptor.collapsible,
-                                            expanded = panelExpanded,
-                                            onToggleExpanded = togglePanel,
-                                            collapseToggleTestTag = headerTag,
-                                        )
-                                    }
 
                                     SETTINGS_BACKUP_RESTORE_RESET_PANEL_KEY -> item(key = "settings_backup_restore_reset_panel") {
                                         BackupRestoreResetSection(

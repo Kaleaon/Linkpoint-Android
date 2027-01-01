@@ -1241,7 +1241,6 @@
     <string name="settings_search_keywords_diagnostics">разработчик диагностика ошибка отчёт журналы сбой производительность монитор</string>
     <string name="settings_search_keywords_display_accessibility">экран доступность спецвозможности плотность компактный крупный шрифт плавающие окна рабочий стол уменьшение движения размер текста</string>
     <string name="settings_search_keywords_display_name">отображаемое имя логин старое аватар формат</string>
-    <string name="settings_search_keywords_firebase_account">firebase account email google sign in cloud profile firestore аккаунт почта вход</string>
     <string name="settings_search_keywords_graphics">графика качество кадры дальность прорисовки тени детализация экономия батареи память сглаживание аватар сложность импостор пресет термо avatar complexity impostor preset thermal</string>
     <string name="settings_search_keywords_hud_overlay_layout">интерфейс наложение макет масштаб отступы безопасная зона</string>
     <string name="settings_search_keywords_keyword_alerts">ключевые слова оповещения чат подсветка упоминание сигнал</string>
