@@ -419,8 +419,11 @@ fun MeshAssetIntegrityScannerPanelContent(
                 }?.also { capturedScanReport = it }
 
             fun reportFailureNotice(t: Throwable) {
-                val detail = t.message?.takeIf { it.isNotBlank() }
-                    ?: ctx.getString(FeatureWorldToolsR.string.shell_bug_report_mesh_upload_error_unknown)
+                val detail = t.toUserFacingError(
+                    context = ctx,
+                    fallbackResId = FeatureWorldToolsR.string.shell_bug_report_mesh_upload_error_unknown,
+                    logTag = "MeshAssetIntegrityScanner",
+                )
                 onStatusNotice(
                     ctx.getString(FeatureWorldToolsR.string.shell_bug_report_mesh_upload_failed_fallback, detail),
                 )

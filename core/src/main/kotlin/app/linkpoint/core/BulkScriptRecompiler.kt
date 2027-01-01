@@ -262,7 +262,13 @@ internal object BulkScriptRecompiler {
                 }
 
                 currentCoroutineContext().ensureActive()
-                val effectiveSource = if (target.language == ScriptLanguage.LSL) {
+                val preprocessorConfig = if (target.language == ScriptLanguage.LSL) {
+                    session.lslPreprocessorConfigProvider().sanitized()
+                } else {
+                    null
+                }
+                val shouldPreprocessLsl = preprocessorConfig?.enabled == true
+                val effectiveSource = if (shouldPreprocessLsl) {
                     LslUnprocessedBlockCodec.decode(source).unprocessedSource
                 } else {
                     source
@@ -294,7 +300,8 @@ internal object BulkScriptRecompiler {
                         target = target,
                         running = preserveRunning,
                         scriptName = script.name,
-                        preprocess = target.language == ScriptLanguage.LSL,
+                        preprocess = shouldPreprocessLsl,
+                        preprocessorConfig = preprocessorConfig,
                         experienceId = boundExperienceId,
                     )
                     if (compileResult.compiled) {

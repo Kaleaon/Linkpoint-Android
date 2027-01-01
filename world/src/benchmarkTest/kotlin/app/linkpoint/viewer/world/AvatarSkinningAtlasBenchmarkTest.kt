@@ -242,6 +242,16 @@ class AvatarSkinningAtlasBenchmarkTest {
             assertTrue("Expected blackhole consumption", blackhole.consumedCount >= sampleCount * 2L)
             assertNotEquals("Blackhole accumulator should advance", initialBlackholeState, flushed)
 
+            BenchmarkReporter.recordAllocations(
+                suite = "AvatarSkinningAtlasBenchmarkTest",
+                metric = "mark_dirty_and_flush_6_avatars_24_slices_alloc_bytes",
+                sampleCount = sampleCount,
+                warmupPasses = 4,
+                maxAllowedBytes = 1_024L,
+            ) {
+                blackhole.consume(runMarkDirtyAndFlushBatch(ticks = 1))
+            }
+
             BenchmarkReporter.recordNanos(
                 suite = "AvatarSkinningAtlasBenchmarkTest",
                 metric = "acquire_dedup_and_release_24_attachments",

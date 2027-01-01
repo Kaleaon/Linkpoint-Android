@@ -180,6 +180,10 @@ class PhototoolsTurnaroundComposeTest {
             }
             composeRule.waitForIdle()
 
+            val expectedConstrainedCapDescription = app.getString(R.string.phototools_turnaround_constrained_cap)
+            val hasSelectableGroupAncestor = hasAnyAncestor(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.SelectableGroup),
+            )
             val _ = composeRule.onNodeWithTag("phototools_turnaround_constrained_cap")
                 .performScrollTo()
                 .assertIsDisplayed()
@@ -188,14 +192,40 @@ class PhototoolsTurnaroundComposeTest {
                 .assertIsDisplayed()
                 .assertIsEnabled()
                 .assertIsSelected()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(hasSelectableGroupAncestor)
             val _ = composeRule.onNodeWithTag("phototools_turnaround_preset_vendor_6")
                 .performScrollTo()
                 .assertIsDisplayed()
                 .assertIsNotEnabled()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(hasSelectableGroupAncestor)
+                .assert(
+                    SemanticsMatcher.expectValue(
+                        SemanticsProperties.StateDescription,
+                        expectedConstrainedCapDescription,
+                    ),
+                )
             val _ = composeRule.onNodeWithTag("phototools_turnaround_preset_orbit_360_8")
                 .performScrollTo()
                 .assertIsDisplayed()
                 .assertIsNotEnabled()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(hasSelectableGroupAncestor)
+                .assert(
+                    SemanticsMatcher.expectValue(
+                        SemanticsProperties.StateDescription,
+                        expectedConstrainedCapDescription,
+                    ),
+                )
+            val _ = composeRule.onNodeWithTag("phototools_turnaround_backdrop_world")
+                .performScrollTo()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(hasSelectableGroupAncestor)
+            val _ = composeRule.onNodeWithTag("phototools_turnaround_format_png")
+                .performScrollTo()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+                .assert(hasSelectableGroupAncestor)
         } finally {
             host._deviceTier.value = previousTier
         }
