@@ -142,7 +142,7 @@ fun GridSearchScreenState.ResultsAndPaginationSection(
                     ThemedFlowActionRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(top = 4.dp)
+                            .padding(top = LocalLinkpointDensity.current.microSpacing)
                             .testTag("grid_search_pagination_bar"),
                         horizontalSpacing = 8.dp,
                         verticalSpacing = 8.dp,

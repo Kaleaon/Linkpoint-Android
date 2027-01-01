@@ -34,6 +34,7 @@ import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
+import app.linkpoint.viewer.ui.components.HingeSafeOverlayFrame
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.world.PointerCaptureStateTracker
@@ -273,6 +274,8 @@ internal fun WorldScreenState.WorldViewportSurface(
                                     sv.setViewportPointerSuppressed(
                                         !latestIsActive || latestIsInPip || currentAnyOverlayOpen || (hud2dEditLayoutMode && !zenMode),
                                     )
+                                    renderer.antiAliasingMode = host.antiAliasingMode.value
+                                    renderer.batterySaverEnabled = host.batterySaverEnabled.value
                                     renderer.attach(sv)
                                     if (isActive && !anyOverlayOpen && !desktopFloaterFocused) {
                                         sv.post {
@@ -354,8 +357,9 @@ internal fun shouldShowWorldRadialPieMenu(
 internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
     boxScope: BoxScope,
     shellOverlayInsets: PaddingValues = LocalShellOverlayInsets.current,
+    dockedTrailingDrawerActive: Boolean = false,
 ) {
-    val cs = MaterialTheme.colorScheme
+    val actionWheelHorizontalAnchor = resolveWorldOverlayHorizontalAnchor(dockedTrailingDrawerActive)
     with(boxScope) {
         val radialPick = selectedPick
         if (
@@ -410,53 +414,76 @@ internal fun WorldScreenState.WorldRadialAndCaptureOverlays(
                 host = host,
                 renderer = renderer,
                 onToggleTool = { tool -> toggleTool(tool) },
+                horizontalAnchor = actionWheelHorizontalAnchor,
                 modifier = Modifier.fillMaxSize(),
             )
         }
 
         // Static opaque scrim during 6-face 360° panorama capture so 6 rapid camera flips never flash (WCAG 2.3.1).
         if (capturing360) {
-            ThemedSurface(
-                role = ThemedSurfaceRole.PANEL,
-                shape = RectangleShape,
-                containerColor = cs.background,
-                contentColor = cs.onBackground,
-                useDefaultBorder = false,
-                allowBorderlessInBrutalist = true,
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-                allowSurfaceTreatment = false,
+            WorldPanoramaCaptureScrim(modifier = Modifier.fillMaxSize())
+        }
+    }
+}
+
+@Composable
+internal fun WorldPanoramaCaptureScrim(
+    modifier: Modifier = Modifier,
+) {
+    val cs = MaterialTheme.colorScheme
+    ThemedSurface(
+        role = ThemedSurfaceRole.PANEL,
+        shape = RectangleShape,
+        containerColor = cs.background,
+        contentColor = cs.onBackground,
+        useDefaultBorder = false,
+        allowBorderlessInBrutalist = true,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+        allowSurfaceTreatment = false,
+        modifier = modifier
+            .fillMaxSize()
+            .testTag("world_panorama_capture_scrim"),
+    ) {
+        val contentCs = MaterialTheme.colorScheme
+        HingeSafeOverlayFrame(
+            verticalAnchor = HingeSafeOverlayVerticalAnchor.TOP,
+            paneContentAlignment = Alignment.Center,
+            paneTestTag = "world_panorama_capture_hinge_pane",
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            Column(
                 modifier = Modifier
                     .fillMaxSize()
-                    .testTag("world_panorama_capture_scrim"),
+                    .padding(LocalLinkpointDensity.current.controlHorizontalPadding)
+                    .testTag("world_panorama_capture_status"),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
             ) {
-                val contentCs = MaterialTheme.colorScheme
-                Column(
+                Icon(
+                    imageVector = LinkpointIcons.World.PublicGlobe,
+                    contentDescription = null,
+                    tint = contentCs.primary,
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(LocalLinkpointDensity.current.controlHorizontalPadding),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.Center,
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.World.PublicGlobe,
-                        contentDescription = null,
-                        tint = contentCs.primary,
-                        modifier = Modifier.size(40.dp),
-                    )
-                    Text(
-                        text = stringResource(R.string.world_world_capturing_360_panorama),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(top = LocalLinkpointDensity.current.cardPadding),
-                    )
-                    Text(
-                        text = stringResource(R.string.world_world_holding_steady_display_while_6),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = contentCs.onSurfaceVariant,
-                        modifier = Modifier.padding(top = LocalLinkpointDensity.current.microSpacing),
-                    )
-                }
+                        .size(40.dp)
+                        .testTag("world_panorama_capture_icon"),
+                )
+                Text(
+                    text = stringResource(R.string.world_world_capturing_360_panorama),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier
+                        .padding(top = LocalLinkpointDensity.current.cardPadding)
+                        .testTag("world_panorama_capture_title"),
+                )
+                Text(
+                    text = stringResource(R.string.world_world_holding_steady_display_while_6),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = contentCs.onSurfaceVariant,
+                    modifier = Modifier
+                        .padding(top = LocalLinkpointDensity.current.microSpacing)
+                        .testTag("world_panorama_capture_subtitle"),
+                )
             }
         }
     }

@@ -56,6 +56,7 @@ import app.linkpoint.core.model.NearbyAvatar
 import app.linkpoint.core.scene.Vec3
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
@@ -103,6 +104,34 @@ internal const val PERSISTENT_BOTH_HORIZONTAL_MIN_WIDTH_DP = 520f
 internal const val PERSISTENT_WIDE_HEADER_MIN_WIDTH_DP = 600f
 internal const val PERSISTENT_BOTH_VERTICAL_RADAR_MIN_HEIGHT_DP = 180f
 internal const val PERSISTENT_BOTH_VERTICAL_SCROLL_THRESHOLD_DP = 360f
+
+private val RULED_CARD_DETAIL_INSPECTOR_DESTINATIONS: Set<NavDestination> = setOf(
+    NavDestination.CHAT,
+    NavDestination.INVENTORY,
+    NavDestination.OUTFITS,
+    NavDestination.OBJECTS,
+    NavDestination.PARCEL,
+    NavDestination.TRANSACTIONS,
+    NavDestination.MUTE_LIST,
+)
+
+/**
+ * Returns whether the split-host summary bar should emit its own [ThemedHorizontalDivider].
+ *
+ * Packs using [CardStyle.RULE] or [CardStyle.QUIET] omit the host divider when the active detail
+ * inspector opens with a ruled [ThemedCard] (so the summary bar and first card do not stack two
+ * adjacent horizontal rules). Non-rule/non-quiet packs, hydrating skeleton states, and non-card
+ * fallback destinations keep the host divider.
+ */
+internal fun shouldShowNonWorldDetailSummaryDivider(
+    cardStyle: CardStyle,
+    destination: NavDestination,
+    isDetailHydrating: Boolean,
+): Boolean {
+    if (cardStyle != CardStyle.RULE && cardStyle != CardStyle.QUIET) return true
+    if (isDetailHydrating) return true
+    return destination !in RULED_CARD_DETAIL_INSPECTOR_DESTINATIONS
+}
 
 internal fun resolveNonWorldSplitHingeChevronIndex(destination: NavDestination): Int = StargateChevronSector.forDestination(destination).chevronIndex
 
@@ -1374,7 +1403,17 @@ internal fun NonWorldDetailSidePane(
                                 nearbyFlow = if (usesNearbySummary) host.visibleNearby else null,
                                 canShowNearbyFlow = if (usesNearbySummary) host.canShowNearby else null,
                             )
-                            ThemedHorizontalDivider()
+                            if (
+                                shouldShowNonWorldDetailSummaryDivider(
+                                    cardStyle = LocalLinkpointLook.current.look.card,
+                                    destination = destination,
+                                    isDetailHydrating = isDetailHydrating,
+                                )
+                            ) {
+                                ThemedHorizontalDivider(
+                                    modifier = Modifier.testTag("non_world_detail_summary_divider"),
+                                )
+                            }
                         }
                         DetailInspectorStatusBannerHost(
                             coordinator = actionCoordinator,
@@ -1755,7 +1794,7 @@ internal fun PersistentRadarMapPane(
                                 )
                                 MovableTwoPaneContainer(
                                     useTwoPane = stackHorizontally,
-                                    layoutKey = stackHorizontally,
+                                    layoutKey = Pair(stackHorizontally, useScrollableBoth),
                                     twoPaneModifier = Modifier.fillMaxSize(),
                                     stackedModifier = Modifier
                                         .fillMaxSize()

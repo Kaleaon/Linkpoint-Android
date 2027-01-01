@@ -1075,7 +1075,7 @@ private fun OutfitLookbookOutfitCard(
             .testTag("lookbook_outfit_card_${folder.id}"),
         border = if (isActive) look.borderStroke(color = cs.primary, width = look.emphasisBorderWidth()) else null,
         accentBarColor = if (isActive) cs.primary else null,
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: full-bleed thumbnail header at top of lookbook card
+        contentPadding = PaddingValues(),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(

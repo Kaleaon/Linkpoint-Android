@@ -1,5 +1,7 @@
 package app.linkpoint.viewer
 
+import android.app.Application
+import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.login.Grid
@@ -9,6 +11,7 @@ import app.linkpoint.core.model.ChatKind
 import app.linkpoint.core.model.ConferenceChatEntry
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.GroupChatEntry
+import app.linkpoint.core.model.GroupInfo
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
@@ -188,6 +191,65 @@ class RlvaImHostEnforcementTest {
             )
         } finally {
             scope.cancel()
+        }
+    }
+
+    @Test
+    fun hostCanSendImToAndEnqueueGroupChatHonorAllGroupsAndGroupNameRules() {
+        val app = ApplicationProvider.getApplicationContext<Application>()
+        val host = ViewerHost(app)
+        try {
+            val collarId = UUID.randomUUID()
+            val buildersId = UUID.randomUUID()
+            val rpId = UUID.randomUUID()
+            val peerId = UUID.randomUUID()
+            val confId = UUID.randomUUID()
+
+            setSessionFlow(
+                host.session,
+                "_groups",
+                listOf(
+                    GroupInfo(id = buildersId, name = "Builders Brewery", acceptNotices = true),
+                    GroupInfo(id = rpId, name = "Roleplay Guild", acceptNotices = true),
+                ),
+            )
+            host.setRlvaEnabled(true)
+
+            // 1. @sendim=n + @sendim:allgroups=add allows groups, blocks 1:1 IM and conference.
+            val _ = host.session.rlva.processCommand(collarId, "Collar", "@sendim=n,sendim:allgroups=add")
+            assertTrue(host.canSendImTo(buildersId, isGroup = true))
+            assertTrue(host.canSendImTo(rpId, isGroup = true))
+            assertFalse(host.canSendImTo(peerId, "Peer Resident"))
+            assertFalse(host.canSendImTo(confId))
+
+            // 2. @sendim=n + @sendim:Builders Brewery=add resolves group name from session.groups or explicit groupName.
+            host.session.rlva.clearAll()
+            val _ = host.session.rlva.processCommand(collarId, "Collar", "@sendim=n,sendim:Builders Brewery=add")
+            assertTrue(host.canSendImTo(buildersId, isGroup = true))
+            assertTrue(host.canSendImTo(UUID.randomUUID(), isGroup = true, groupName = "builders brewery"))
+            assertFalse(host.canSendImTo(rpId, isGroup = true))
+
+            // 3. @sendimto:allgroups=n and @sendimto:Roleplay Guild=n block matching groups while keeping 1:1 and conference open.
+            host.session.rlva.clearAll()
+            val _ = host.session.rlva.processCommand(collarId, "Collar", "@sendimto:Roleplay Guild=n")
+            assertFalse(host.canSendImTo(rpId, isGroup = true))
+            assertTrue(host.canSendImTo(buildersId, isGroup = true))
+            assertTrue(host.canSendImTo(peerId, "Peer Resident"))
+            assertTrue(host.canSendImTo(confId))
+
+            // 4. enqueueGroupChat honors group-name exception and directional denial when reconnecting.
+            setSessionFlow(host.session, "_state", ConnectionState.RECONNECTING)
+            val accountId = UUID.randomUUID()
+            val agentIdField = ViewerSession::class.java.getDeclaredField("agentIdBacking")
+            agentIdField.isAccessible = true
+            agentIdField.set(host.session, accountId)
+
+            val blockedQueue = host.enqueueGroupChat(rpId, "blocked rp", groupName = "Roleplay Guild")
+            assertEquals(null, blockedQueue)
+            val allowedQueue = host.enqueueGroupChat(buildersId, "allowed builders", groupName = "Builders Brewery")
+            assertTrue("Expected non-denied group chat to enqueue", allowedQueue != null)
+        } finally {
+            host.close()
         }
     }
 }

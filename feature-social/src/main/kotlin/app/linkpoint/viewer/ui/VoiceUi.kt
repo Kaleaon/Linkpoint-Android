@@ -682,7 +682,7 @@ fun IncomingVoiceCallBanner(
                         .testTag("voice_incoming_accept_button"),
                 ) {
                     Icon(LinkpointIcons.Comms.VoiceCall, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(ViewerResourceBridge.stringResByName("social_voice_call_accept", "Accept")), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 ThemedButton(
@@ -697,7 +697,7 @@ fun IncomingVoiceCallBanner(
                         .testTag("voice_incoming_decline_button"),
                 ) {
                     Icon(LinkpointIcons.Comms.VoiceCallEnd, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(ViewerResourceBridge.stringResByName("social_voice_call_decline", "Decline")), maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (isRinging && onSilence != null) {
@@ -714,7 +714,7 @@ fun IncomingVoiceCallBanner(
                             contentDescription = null,
                             modifier = Modifier.size(18.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             stringResource(ViewerResourceBridge.stringResByName("social_voice_call_silence", "Silence")),
                             maxLines = 1,

@@ -1149,6 +1149,8 @@ class WorkflowCacheContractsTest(unittest.TestCase):
         host_native_tasks = (
             ":app:compileNativeOpenJpegHost",
             ":app:compileNativeVorbisHost",
+        )
+        removed_benchmark_compile_tasks = (
             ":app:compileNativeOpenJpegHostBenchmark",
             ":app:compileNativeVorbisHostBenchmark",
         )
@@ -1177,6 +1179,9 @@ class WorkflowCacheContractsTest(unittest.TestCase):
         for task in host_native_tasks:
             self.assertIn(task, task_signature)
             self.assertIn(task, compile_run)
+        for removed_task in removed_benchmark_compile_tasks:
+            self.assertNotIn(removed_task, task_signature)
+            self.assertNotIn(removed_task, compile_run)
 
         benchmark_record_steps = loaded["benchmark-record.yml"]["jobs"]["record-benchmark"]["steps"]
         build_cache_restores = [

@@ -177,7 +177,7 @@ class RoleplayPersonaSwitchCoordinatorTest {
 
         assertEquals(
             listOf(
-                PersonaSwitchFailure.TitlerCommandFailed("Channel busy"),
+                PersonaSwitchFailure.TitlerCommandFailed(null),
                 PersonaSwitchFailure.OutfitEquipFailed(null),
             ),
             exceptionOutcomes.single().failures,

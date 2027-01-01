@@ -5,8 +5,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -19,8 +26,10 @@ import app.linkpoint.core.scene.PCode
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SimObject
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import app.linkpoint.viewer.theme.SegStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -365,5 +374,54 @@ class WorldTargetPickerSheetTest {
         assertEquals("Object #51", blockedEntry.displayName)
         assertTrue(allowedEntry.hasHoverText)
         assertEquals("Visible Signpost", allowedEntry.displayName)
+    }
+
+    @Test
+    fun swissGridTargetPickerFilterStripRendersSegmentedTabsAndRespectsRlvaShowNearby() {
+        var activeFilter by mutableStateOf(TargetPickerFilter.ALL)
+        assertEquals(SegStyle.TEXT, LayoutPacks.SWISS.look.seg)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.light },
+                layout = LayoutPacks.SWISS,
+            ) {
+                WorldTargetPickerSheetContent(
+                    entries = emptyList(),
+                    selectedFilter = activeFilter,
+                    onSelectFilter = { activeFilter = it },
+                    onSelectEntry = {},
+                    onOpenAreaSearch = {},
+                    onClose = {},
+                    embeddedInSheet = true,
+                    canShowNearby = false,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("world_target_picker_filters").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("world_target_picker_filter_all")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .assertIsSelected()
+        val _ = composeRule.onNodeWithTag("world_target_picker_filter_avatars")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .assertIsNotEnabled()
+            .assertIsNotSelected()
+        val _ = composeRule.onNodeWithTag("world_target_picker_filter_objects")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .assertIsNotSelected()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertEquals(TargetPickerFilter.OBJECTS, activeFilter)
+        val _ = composeRule.onNodeWithTag("world_target_picker_filter_objects").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("world_target_picker_filter_all").assertIsNotSelected()
     }
 }

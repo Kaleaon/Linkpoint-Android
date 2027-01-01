@@ -397,6 +397,7 @@ internal fun OfflineBuildStudioRenderer.syncPrimTransformsInPlace() {
     val sc = scene
     val mats = materials
     val lighting = if (sc != null && mats != null) currentLighting() else null
+    var rebuiltAnyPrim = false
     val _ = syncUploadedStudioPrimsInPlace(
         uploadedPrimsByLocalId = uploadedPrimsByLocalId,
         getObject = session.scene::get,
@@ -421,11 +422,15 @@ internal fun OfflineBuildStudioRenderer.syncPrimTransformsInPlace() {
                     worldPos = worldPos,
                     worldRot = worldRot,
                 )
+                rebuiltAnyPrim = true
             } else {
                 sceneGeometryDirty = true
             }
         },
     )
+    if (rebuiltAnyPrim) {
+        reclaimUnusedRetiredMaterials()
+    }
     for ((localId, lightEntity) in primLightEntitiesByLocalId) {
         val obj = session.scene.get(localId) ?: continue
         val (worldPos, worldRot) = session.scene.worldTransform(obj) ?: (obj.position to obj.rotation)
@@ -890,39 +895,29 @@ internal fun OfflineBuildStudioRenderer.launchNextTextureLoadBatch() {
     textureLoadJob = loadScope.launch {
         var batchCompleted = false
         try {
-            val decodedMap = LinkedHashMap<UUID, TextureData>()
-            val missedIds = ArrayList<UUID>()
             val targetMax = budget.maxTextureDim.coerceAtLeast(64)
-            var plannedSlots = 0
-            var decodedBytes = 0L
-            for (id in batch.ids) {
-                if (plannedSlots >= remainingSlots || decodedBytes >= remainingBytes) break
-                val decoded = decodeBuildStudioTexture(
+            val maxSourcePixels = budget.maxSourcePixels.coerceAtLeast(1L)
+            val decodeResult = decodeBuildStudioTextureLoadBatch(
+                batchIds = batch.ids,
+                batchRequiredColorSpaces = batchRequiredColorSpaces,
+                remainingSlots = remainingSlots,
+                remainingBytes = remainingBytes,
+            ) { id ->
+                decodeBuildStudioTexture(
                     id = id,
                     targetMax = targetMax,
-                    maxSourcePixels = budget.maxSourcePixels.coerceAtLeast(1L),
+                    maxSourcePixels = maxSourcePixels,
                     localAssetStore = localStore,
                     assetCacheManager = cache,
                     effectiveGrid = effectiveGrid,
                 )
-                if (decoded == null) {
-                    val _ = missedIds.add(id)
-                    continue
-                }
-                val texBytes = decoded.levels.sumOf { it.size.toLong() }
-                val spaces = batchRequiredColorSpaces[id].orEmpty().ifEmpty { setOf(TextureColorSpace.SRGB) }
-                val neededCopies = spaces.size.coerceAtLeast(1)
-                if (decodedBytes + texBytes > remainingBytes) break
-                decodedMap[id] = decoded
-                plannedSlots += neededCopies
-                decodedBytes += texBytes * neededCopies.toLong()
             }
             withContext(Dispatchers.Main) {
                 if (destroyed || !textureLoadQueue.isActiveBatch(batch)) return@withContext
                 val commitResult = finishBuildStudioTextureLoadBatch(
                     batch = batch,
-                    decodedMap = decodedMap,
-                    missedIds = missedIds,
+                    decodedMap = decodeResult.decodedMap,
+                    missedIds = decodeResult.missedIds,
                     activeRequiredColorSpaces = activeRequiredColorSpaces,
                     initialMaxSlots = initialMaxSlots,
                     initialMaxBytes = initialMaxBytes,

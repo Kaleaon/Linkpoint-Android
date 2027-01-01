@@ -41,6 +41,7 @@ import app.linkpoint.viewer.data.QuickPrefsLayoutSettings
 import app.linkpoint.viewer.data.QuickPrefsPinnedControl
 import app.linkpoint.viewer.data.SettingsCategory
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
@@ -118,7 +119,7 @@ internal fun QuickPrefsEditModeContent(
             trailing = {
                 ThemedSurface(
                     role = ThemedSurfaceRole.BADGE,
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
                     modifier =
                     Modifier
                         .semantics(mergeDescendants = true) {}
@@ -179,7 +180,7 @@ internal fun QuickPrefsEditModeContent(
                 contentDescription = null,
                 modifier = Modifier.size(18.dp),
             )
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(stringResource(R.string.world_quick_prefs_edit_add_setting))
         }
 
@@ -225,7 +226,7 @@ private fun QuickPrefsEditPinnedRow(
 ) {
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 4.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
         modifier = Modifier
             .fillMaxWidth()
             .testTag("quick_prefs_edit_pinned_row_${pinned.prefKey}"),
@@ -261,7 +262,7 @@ private fun QuickPrefsEditPinnedRow(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .padding(horizontal = 4.dp),
+                        .padding(horizontal = LocalLinkpointDensity.current.microSpacing),
                 ) {
                     Text(
                         text = title,
@@ -320,7 +321,7 @@ private fun QuickPrefsEditSectionRow(
 ) {
     ThemedSurface(
         role = ThemedSurfaceRole.CARD,
-        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 2.dp),
+        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
         modifier = Modifier
             .fillMaxWidth()
             .alpha(if (isHidden) 0.55f else 1f)
@@ -364,7 +365,7 @@ private fun QuickPrefsEditSectionRow(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier
                     .weight(1f)
-                    .padding(horizontal = 4.dp),
+                    .padding(horizontal = LocalLinkpointDensity.current.microSpacing),
             )
             ThemedIconButton(
                 onClick = onToggleHidden,
@@ -682,7 +683,7 @@ internal fun QuickPrefsAddSettingSheet(
                     style = MaterialTheme.typography.bodyMedium,
                     color = contentCs.onSurfaceVariant,
                     modifier = Modifier
-                        .padding(vertical = 12.dp)
+                        .padding(vertical = LocalLinkpointDensity.current.cardPadding)
                         .testTag("quick_prefs_catalog_empty"),
                 )
             } else {
@@ -712,7 +713,7 @@ internal fun QuickPrefsAddSettingSheet(
 
                     ThemedSurface(
                         role = ThemedSurfaceRole.CARD,
-                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                        contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.cardPadding, vertical = LocalLinkpointDensity.current.menuItemVerticalPadding),
                         modifier = Modifier
                             .fillMaxWidth()
                             .testTag("quick_prefs_catalog_row_${entry.prefKey}"),

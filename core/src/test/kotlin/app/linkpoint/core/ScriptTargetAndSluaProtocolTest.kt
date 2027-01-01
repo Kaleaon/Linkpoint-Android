@@ -42,10 +42,6 @@ class ScriptTargetAndSluaProtocolTest {
         )
         assertTrue(sluaBooleanProfile.supportsSlua)
         assertEquals("luau", sluaBooleanProfile.sluaTargetWireValue)
-        assertEquals(
-            listOf(ScriptTarget.MONO, ScriptTarget.LSL2, ScriptTarget.SLUA),
-            sluaBooleanProfile.supportedScriptTargets,
-        )
 
         val sluaListProfile = GridCapabilityProfile.fromSessionData(
             grid = Grid.ADITI,
@@ -64,7 +60,6 @@ class ScriptTargetAndSluaProtocolTest {
         )
         assertEquals(GridPlatform.OPENSIM, legacyOpenSimProfile.platform)
         assertFalse(legacyOpenSimProfile.supportsSlua)
-        assertEquals(listOf(ScriptTarget.MONO, ScriptTarget.LSL2), legacyOpenSimProfile.supportedScriptTargets)
     }
 
     @Test

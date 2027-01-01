@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
 import app.linkpoint.viewer.ui.components.LocalAdaptiveDialogSpec
@@ -275,11 +276,11 @@ fun EepCameraLightingCaptureDialog(
                         variant = CrystalLoaderVariant.Inline,
                         modifier = Modifier.testTag("eep_camera_match_busy"),
                     )
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(FeatureWorldToolsR.string.world_eep_match_analyzing))
                 } else {
                     Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(FeatureWorldToolsR.string.world_eep_match_camera_capture))
                 }
             }
@@ -299,6 +300,7 @@ fun EepCameraLightingCaptureDialog(
         ) {
             MovableTwoPaneContainer(
                 useTwoPane = twoColumn,
+                layoutKey = Pair(twoColumn, isUnifiedScroll),
                 twoPaneModifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false),
@@ -374,7 +376,7 @@ fun EepCameraLightingCaptureDialog(
                                     .testTag("eep_camera_match_flip_btn"),
                             ) {
                                 Icon(LinkpointIcons.Media.CameraSwitch, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                 Text(stringResource(ViewerResourceBridge.stringResByName("upload_camera_flip", "Flip Camera")))
                             }
                         }
@@ -404,7 +406,7 @@ fun EepCameraLightingCaptureDialog(
                                         .testTag("eep_camera_match_retry_btn"),
                                 ) {
                                     Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
+                                    Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                                     Text(stringResource(ViewerResourceBridge.stringResByName("upload_camera_retry", "Retry")))
                                 }
                             }

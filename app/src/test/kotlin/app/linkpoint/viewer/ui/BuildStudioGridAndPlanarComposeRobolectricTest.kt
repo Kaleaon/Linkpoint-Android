@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -38,6 +39,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -682,6 +684,81 @@ class BuildStudioGridAndPlanarComposeRobolectricTest {
             assertTrue(reloaded.showHiddenSelection)
             assertTrue(app.host.renderDebugFilter.value.showLightRadius)
             assertTrue(app.host.renderDebugFilter.value.showHiddenSelection)
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
+    }
+
+    @Test
+    fun editAxisAtRootSwitchTogglesPersistsAndDisablesWhenLocked() {
+        val previousLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ENGLISH)
+            val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+            configureConnectedSession(app.host.session)
+            app.host.updateBuildGridSettings { BuildGridSettings() }
+            val obj = samplePrim(localId = 711L)
+            app.host.session.scene.putForTest(obj)
+
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BuildStudioSheet(
+                        host = app.host,
+                        selectedObject = obj,
+                        initialTab = BuildStudioTab.OBJECT,
+                        onClose = {},
+                    )
+                }
+            }
+
+            assertFalse(app.host.prefs.loadBuildGridSettings().editAxisAtRoot)
+
+            val _ = composeRule.onNodeWithTag("build_grid_edit_axis_at_root")
+                .performScrollTo()
+                .assertIsDisplayed()
+                .assertIsEnabled()
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
+
+            assertTrue(app.host.buildGridSettings.value.editAxisAtRoot)
+            assertTrue(app.host.prefs.loadBuildGridSettings().editAxisAtRoot)
+
+            // Toggling back off persists false.
+            val _ = composeRule.onNodeWithTag("build_grid_edit_axis_at_root").performClick()
+            composeRule.waitForIdle()
+            assertFalse(app.host.buildGridSettings.value.editAxisAtRoot)
+            assertFalse(app.host.prefs.loadBuildGridSettings().editAxisAtRoot)
+        } finally {
+            Locale.setDefault(previousLocale)
+        }
+    }
+
+    @Test
+    fun editAxisAtRootSwitchIsDisabledWhenGridBarDisabled() {
+        val previousLocale = Locale.getDefault()
+        try {
+            Locale.setDefault(Locale.ENGLISH)
+            composeRule.setContent {
+                LinkpointTheme(palette = Palettes.ALL.first()) {
+                    BuildStudioGridFrameBar(
+                        settings = BuildGridSettings(editAxisAtRoot = true),
+                        referenceCandidates = emptyList(),
+                        selectedReferenceLocalId = null,
+                        enabled = false,
+                        onSelectFrame = {},
+                        onToggleSnap = {},
+                        onToggleEditAxisAtRoot = {},
+                        onSelectReferenceLocalId = {},
+                        onOpenGridOptions = {},
+                    )
+                }
+            }
+
+            val _ = composeRule.onNodeWithTag("build_grid_edit_axis_at_root")
+                .assertIsDisplayed()
+                .assertIsNotEnabled()
+                .assertHeightIsAtLeast(48.dp)
         } finally {
             Locale.setDefault(previousLocale)
         }

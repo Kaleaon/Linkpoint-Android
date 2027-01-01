@@ -327,7 +327,7 @@ class LcarsSubViewBarVisibilityRobolectricTest {
 
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("themed_segmented_subview_bar").assertIsDisplayed()
-        assertEquals(8, BuildStudioTab.entries.size)
+        assertEquals(10, BuildStudioTab.entries.size)
         for (tab in BuildStudioTab.entries) {
             val tag = "build_tab_${tab.name.lowercase()}"
             val node = composeRule.onNodeWithTag(tag)
