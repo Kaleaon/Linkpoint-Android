@@ -257,6 +257,18 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             (root / "app/src/main/kotlin/app/linkpoint/viewer/ui").mkdir(
                 parents=True, exist_ok=True
             )
+            host_dir = root / "app/src/main/kotlin/app/linkpoint/viewer/host"
+            host_dir.mkdir(parents=True, exist_ok=True)
+            (host_dir / "AppViewerUiNamedResources.kt").write_text(
+                "package app.linkpoint.viewer.host\n"
+                "\n"
+                "// Stub named viewer resource table for guardrail fixture tests.\n"
+                "internal object AppViewerUiNamedResources {\n"
+                "    fun resolveStringRes(name: String): Int? = null\n"
+                "    fun resolvePluralRes(name: String): Int? = null\n"
+                "}\n",
+                encoding="utf-8",
+            )
             (root / "world/src/main/kotlin").mkdir(
                 parents=True, exist_ok=True
             )
@@ -275,6 +287,14 @@ class CheckRepoGuardrailsTest(unittest.TestCase):
             ime_branch_swaps_allowlist_path = root / "tools/ci/ime_branch_swaps_allowlist.txt"
             ime_branch_swaps_allowlist_path.write_text(
                 "# Stub IME branch swaps allowlist for fixture tests.\n",
+                encoding="utf-8",
+            )
+
+            composable_size_allowlist_path = (
+                root / "tools/ci/composable_function_size_allowlist.txt"
+            )
+            composable_size_allowlist_path.write_text(
+                "# Stub composable function size allowlist for fixture tests.\n",
                 encoding="utf-8",
             )
 

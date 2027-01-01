@@ -336,7 +336,9 @@ class WearCompanionScreenComposeTest {
             updatedAtMs = 6_000L,
         )
 
+        var backDispatcher: OnBackPressedDispatcher? = null
         composeRule.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             WearCompanionScreen(
                 snapshot = snapshot,
                 nearbyRadar = radar,
@@ -355,9 +357,7 @@ class WearCompanionScreenComposeTest {
         composeRule.onNodeWithText("Alice Resident").assertIsDisplayed()
         composeRule.onNodeWithText("5 m").assertIsDisplayed()
 
-        composeRule.onNode(hasScrollAction())
-            .performScrollToKey(WearCompanionTestTags.BACK_CHIP)
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(WearCompanionTestTags.CONTROLS_LIST).assertIsDisplayed()
         composeRule.onNode(hasScrollAction())
@@ -934,7 +934,9 @@ class WearCompanionScreenComposeTest {
             updatedAtMs = 5_000L,
         )
 
+        var backDispatcher: OnBackPressedDispatcher? = null
         restorationTester.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             WearCompanionScreen(
                 snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern", unreadImCount = 2),
                 unreadIms = unreadIms,
@@ -963,17 +965,13 @@ class WearCompanionScreenComposeTest {
             .performScrollToNode(hasTestTag(WearCompanionTestTags.IM_DICTATE_CHIP))
         composeRule.onNodeWithTag(WearCompanionTestTags.IM_DICTATE_CHIP).assertIsDisplayed()
 
-        // BACK_CHIP pops back to IM list, then back to OVERVIEW.
-        composeRule.onNode(hasScrollAction())
-            .performScrollToKey(WearCompanionTestTags.BACK_CHIP)
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        // System back / swipe-to-dismiss pops back to IM list, then back to OVERVIEW.
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
         composeRule.waitForIdle()
         composeRule.onNode(hasScrollAction()).performScrollToNode(hasTestTag(threadTag))
         composeRule.onNodeWithTag(threadTag).assertIsDisplayed()
 
-        composeRule.onNode(hasScrollAction())
-            .performScrollToKey(WearCompanionTestTags.BACK_CHIP)
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(WearCompanionTestTags.CONTROLS_LIST).assertIsDisplayed()
     }
@@ -981,8 +979,10 @@ class WearCompanionScreenComposeTest {
     @Test
     fun `initialDestination does not re-navigate after returning to overview and restoring state`() {
         val restorationTester = StateRestorationTester(composeRule)
+        var backDispatcher: OnBackPressedDispatcher? = null
 
         restorationTester.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             WearCompanionScreen(
                 snapshot = WearPresenceSnapshot(connected = true, regionName = "Ahern"),
                 initialDestination = WearDestination.ROUTINES,
@@ -991,9 +991,7 @@ class WearCompanionScreenComposeTest {
         }
 
         composeRule.onNodeWithTag(WearCompanionTestTags.ROUTINES_LIST).assertIsDisplayed()
-        composeRule.onNode(hasScrollAction())
-            .performScrollToKey(WearCompanionTestTags.BACK_CHIP)
-        composeRule.onNodeWithTag(WearCompanionTestTags.BACK_CHIP).performClick()
+        composeRule.runOnUiThread { backDispatcher!!.onBackPressed() }
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(WearCompanionTestTags.CONTROLS_LIST).assertIsDisplayed()
 

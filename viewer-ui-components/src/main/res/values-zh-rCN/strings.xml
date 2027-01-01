@@ -1325,6 +1325,8 @@
     <string name="core_syschat_requested_parcel_object_return">已请求退回地块上的对象</string>
     <string name="core_syschat_requested_sim_wide_return">已请求为 %1$s 退回全区对象</string>
     <string name="core_syschat_requested_terrain_undo">已请求撤销上次地形编辑</string>
+    <string name="core_syschat_reset_eep_parcel">已将地块 EEP 环境重置为区域默认值</string>
+    <string name="core_syschat_reset_eep_region">已将区域 EEP 环境重置为模拟器默认值</string>
     <string name="core_syschat_reset_script">已重置脚本</string>
     <string name="core_syschat_restored_item_last_pos">已将 %1$s 恢复到上次位置</string>
     <string name="core_syschat_restoring_item_last_pos">正在将 %1$s 恢复到上次位置…</string>
@@ -2146,7 +2148,14 @@
     <string name="notecard_copying_item">正在复制…</string>
     <string name="notecard_embedded_slurls_header">内嵌 SLurl 目的地</string>
     <string name="notecard_empty_body">此记事卡为空。</string>
+    <string name="notecard_find_match_case_cd">区分大小写</string>
+    <string name="notecard_find_open_cd">在记事卡中查找</string>
+    <string name="notecard_find_placeholder">查找</string>
+    <string name="notecard_find_replace_open_cd">查找和替换</string>
     <string name="notecard_loading">正在加载记事卡…</string>
+    <string name="notecard_replace_action">替换</string>
+    <string name="notecard_replace_all_action">全部替换</string>
+    <string name="notecard_replace_placeholder">替换为</string>
     <string name="outfits_action_add_count">添加 (%1$d)</string>
     <string name="outfits_action_more">更多</string>
     <string name="outfits_action_wear_count">穿戴 (%1$d)</string>

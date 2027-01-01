@@ -719,19 +719,26 @@ fun ThemedDropdownMenu(
                         glassAlpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
                         refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .sharpBevelFrameInset(look = look, layout = layout)
-                                .popupOverlayPreviewKeyEvent(
-                                    softKeyRegistry = softKeyRegistry,
-                                    focusedView = popupView,
-                                    isImeVisible = imeVisible,
-                                    dpadCaptureCoordinator = dpadCaptureCoordinator,
-                                    canDismiss = properties.dismissOnBackPress,
-                                    onDismiss = handleDismissRequest,
-                                ),
+                        GlossedBackdropScope(
+                            active = isAeroGlossHost,
+                            containerColor = containerColor,
+                            rawContentColor = MaterialTheme.colorScheme.onSurface,
+                            containerAlpha = containerColor.alpha,
                         ) {
-                            content()
+                            Column(
+                                modifier = Modifier
+                                    .sharpBevelFrameInset(look = look, layout = layout)
+                                    .popupOverlayPreviewKeyEvent(
+                                        softKeyRegistry = softKeyRegistry,
+                                        focusedView = popupView,
+                                        isImeVisible = imeVisible,
+                                        dpadCaptureCoordinator = dpadCaptureCoordinator,
+                                        canDismiss = properties.dismissOnBackPress,
+                                        onDismiss = handleDismissRequest,
+                                    ),
+                            ) {
+                                content()
+                            }
                         }
                     }
                 }
@@ -965,19 +972,26 @@ fun ExposedDropdownMenuBoxScope.ThemedExposedDropdownMenu(
                         glassAlpha = ColorContrast.LIQUID_GLASS_CARD_ALPHA,
                         refractionStrength = ColorContrast.LIQUID_GLASS_CARD_REFRACTION,
                     ) {
-                        Column(
-                            modifier = Modifier
-                                .sharpBevelFrameInset(look = look, layout = layout)
-                                .popupOverlayPreviewKeyEvent(
-                                    softKeyRegistry = softKeyRegistry,
-                                    focusedView = popupView,
-                                    isImeVisible = imeVisible,
-                                    dpadCaptureCoordinator = dpadCaptureCoordinator,
-                                    canDismiss = true,
-                                    onDismiss = handleDismissRequest,
-                                ),
+                        GlossedBackdropScope(
+                            active = isAeroGlossHost,
+                            containerColor = containerColor,
+                            rawContentColor = MaterialTheme.colorScheme.onSurface,
+                            containerAlpha = containerColor.alpha,
                         ) {
-                            content()
+                            Column(
+                                modifier = Modifier
+                                    .sharpBevelFrameInset(look = look, layout = layout)
+                                    .popupOverlayPreviewKeyEvent(
+                                        softKeyRegistry = softKeyRegistry,
+                                        focusedView = popupView,
+                                        isImeVisible = imeVisible,
+                                        dpadCaptureCoordinator = dpadCaptureCoordinator,
+                                        canDismiss = true,
+                                        onDismiss = handleDismissRequest,
+                                    ),
+                            ) {
+                                content()
+                            }
                         }
                     }
                 }

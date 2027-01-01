@@ -1403,6 +1403,8 @@
     <string name="core_syschat_requested_parcel_object_return">Renvoi des objets sur la parcelle demandé</string>
     <string name="core_syschat_requested_sim_wide_return">Renvoi d\'objets sur toute la région demandé pour %1$s</string>
     <string name="core_syschat_requested_terrain_undo">Annulation de la dernière modification du terrain demandée</string>
+    <string name="core_syschat_reset_eep_parcel">Environnement EEP de la parcelle réinitialisé sur la région</string>
+    <string name="core_syschat_reset_eep_region">Environnement EEP de la région réinitialisé sur le simulateur</string>
     <string name="core_syschat_reset_script">Script réinitialisé</string>
     <string name="core_syschat_restored_item_last_pos">%1$s restauré à sa dernière position</string>
     <string name="core_syschat_restoring_item_last_pos">Restauration de %1$s à sa dernière position…</string>
@@ -2308,7 +2310,14 @@
     <string name="notecard_copying_item">Copie…</string>
     <string name="notecard_embedded_slurls_header">Destinations SLurl intégrées</string>
     <string name="notecard_empty_body">Cette note est vide.</string>
+    <string name="notecard_find_match_case_cd">Respecter la casse</string>
+    <string name="notecard_find_open_cd">Rechercher dans la note</string>
+    <string name="notecard_find_placeholder">Rechercher</string>
+    <string name="notecard_find_replace_open_cd">Rechercher et remplacer</string>
     <string name="notecard_loading">Chargement de la note…</string>
+    <string name="notecard_replace_action">Remplacer</string>
+    <string name="notecard_replace_all_action">Tout remplacer</string>
+    <string name="notecard_replace_placeholder">Remplacer par</string>
     <string name="outfits_action_add_count">Ajouter (%1$d)</string>
     <string name="outfits_action_more">Plus</string>
     <string name="outfits_action_wear_count">Porter (%1$d)</string>

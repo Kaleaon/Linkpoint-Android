@@ -169,6 +169,7 @@
     <string name="enum_palette_family_metal_jewel">Metallo e gioiello</string>
     <string name="enum_palette_family_terminal_neon">Terminale e neon</string>
     <string name="enum_parcel_admin_tab_access">Accesso e restituzione</string>
+    <string name="enum_parcel_admin_tab_environment">Ambiente</string>
     <string name="enum_parcel_admin_tab_estate">Terreno ed estate</string>
     <string name="enum_parcel_admin_tab_experiences">Esperienze</string>
     <string name="enum_parcel_admin_tab_general">Generale</string>

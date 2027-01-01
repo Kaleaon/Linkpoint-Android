@@ -13,15 +13,26 @@ import java.util.UUID
 class SoundSceneTest {
     private class Call(val op: String, val channel: Int, val soundId: UUID? = null, val loop: Boolean = false, val left: Float = 0f, val right: Float = 0f)
 
-    private class FakeBackend(var supportsSetLoop: Boolean = true) : SoundBackend {
+    private class FakeBackend(
+        var supportsSetLoop: Boolean = true,
+        var supportsLoopWrap: Boolean = true,
+    ) : SoundBackend {
         val calls = ArrayList<Call>()
         val sourcePoses = ArrayList<Pair<Int, SpatialSourcePose>>()
+        var loopWrapListener: ((Int) -> Unit)? = null
         override fun play(channel: Int, soundId: UUID, loop: Boolean, left: Float, right: Float) {
             calls += Call("play", channel, soundId, loop, left, right)
         }
         override fun setLoop(channel: Int, loop: Boolean): Boolean {
             calls += Call("setLoop", channel, loop = loop)
             return supportsSetLoop
+        }
+        override fun setOnLoopWrapped(listener: (Int) -> Unit): Boolean {
+            loopWrapListener = listener
+            return supportsLoopWrap
+        }
+        fun notifyLoopWrapped(channel: Int) {
+            loopWrapListener?.invoke(channel)
         }
         override fun setVolume(channel: Int, left: Float, right: Float) {
             calls += Call("vol", channel, left = left, right = right)
@@ -1923,6 +1934,245 @@ class SoundSceneTest {
         assertTrue(backend.plays().isEmpty())
         assertTrue(backend.stops().isEmpty())
         assertEquals(1, sounds.activeChannels)
+    }
+
+    @Test fun objectSoundExposesSyncFlagHelpers() {
+        val master = ObjectSound(a, 1f, SoundFlags.LOOP or SoundFlags.SYNC_MASTER, 0f)
+        assertTrue(master.loops)
+        assertTrue(master.isSyncMaster)
+        assertFalse(master.isSyncSlave)
+        assertFalse(master.isSyncPending)
+
+        val slavePending = ObjectSound(b, 1f, SoundFlags.LOOP or SoundFlags.SYNC_SLAVE or SoundFlags.SYNC_PENDING, 0f)
+        assertTrue(slavePending.loops)
+        assertFalse(slavePending.isSyncMaster)
+        assertTrue(slavePending.isSyncSlave)
+        assertTrue(slavePending.isSyncPending)
+
+        val plain = ObjectSound(c, 1f, SoundFlags.LOOP, 0f)
+        assertFalse(plain.isSyncMaster)
+        assertFalse(plain.isSyncSlave)
+        assertFalse(plain.isSyncPending)
+    }
+
+    @Test fun syncSlaveAndPendingSoundsWaitForActiveMasterAndStartOnMasterLoopWrap() {
+        assets.ready += listOf(a, b, c)
+        put(ObjectSpec(1, position = Vec3(102f, 100f, 30f)))
+        put(ObjectSpec(2, position = Vec3(103f, 100f, 30f)))
+        put(ObjectSpec(3, position = Vec3(104f, 100f, 30f)))
+        val masterId = fullId(1)
+        val loopSlaveId = fullId(2)
+        val oneShotSlaveId = fullId(3)
+
+        // Without an active SYNC_MASTER, SYNC_SLAVE and SYNC_PENDING must not play.
+        sounds.onEvent(SoundEvent.Attached(b, loopSlaveId, 1f, SoundFlags.LOOP or SoundFlags.SYNC_SLAVE or SoundFlags.SYNC_PENDING))
+        sounds.onEvent(SoundEvent.Attached(c, oneShotSlaveId, 1f, SoundFlags.SYNC_SLAVE))
+        sounds.tick(here, world)
+        assertTrue("slaves must not play without a master", backend.plays().isEmpty())
+        assertEquals(0, sounds.activeChannels)
+
+        // Starting SYNC_MASTER starts only the master; slaves wait for the master's loop wrap.
+        sounds.onEvent(SoundEvent.Attached(a, masterId, 1f, SoundFlags.LOOP or SoundFlags.SYNC_MASTER))
+        sounds.tick(here, world)
+        val masterPlay = backend.plays().single()
+        assertEquals(a, masterPlay.soundId)
+        assertTrue(masterPlay.loop)
+        assertEquals(1, sounds.activeChannels)
+
+        // Additional ticks before a loop wrap keep slaves pending; unrelated channel wraps are ignored.
+        backend.clear()
+        sounds.onChannelLoopWrapped(masterPlay.channel + 99)
+        sounds.tick(here, world)
+        assertTrue("slaves must stay pending until the active master wraps", backend.plays().isEmpty())
+        assertEquals(1, sounds.activeChannels)
+
+        // Reporting a loop wrap on the active master channel releases both looping and one-shot slaves.
+        backend.notifyLoopWrapped(masterPlay.channel)
+        sounds.tick(here, world)
+        val releasedPlays = backend.plays()
+        assertEquals(2, releasedPlays.size)
+        val loopSlavePlay = releasedPlays.single { it.soundId == b }
+        val oneShotSlavePlay = releasedPlays.single { it.soundId == c }
+        assertTrue(loopSlavePlay.loop)
+        assertFalse(oneShotSlavePlay.loop)
+        assertEquals(3, sounds.activeChannels)
+
+        // Once the one-shot slave finishes, subsequent master wraps must not replay it while the looping slave continues.
+        backend.clear()
+        sounds.onChannelFinished(oneShotSlavePlay.channel)
+        backend.notifyLoopWrapped(masterPlay.channel)
+        sounds.tick(here, world)
+        assertTrue("finished one-shot slave must not replay on later wraps", backend.plays().isEmpty())
+        assertTrue(backend.stops().isEmpty())
+        assertEquals(2, sounds.activeChannels)
+    }
+
+    @Test fun syncMasterReplacementRePendsActiveSlavesUntilNewMasterWraps() {
+        assets.ready += listOf(a, b, c)
+        put(ObjectSpec(1, position = Vec3(102f, 100f, 30f)))
+        put(ObjectSpec(2, position = Vec3(103f, 100f, 30f)))
+        put(ObjectSpec(3, position = Vec3(104f, 100f, 30f)))
+        val master1Id = fullId(1)
+        val master2Id = fullId(2)
+        val slaveId = fullId(3)
+
+        // Start master1 and release slave on master1's wrap.
+        sounds.onEvent(SoundEvent.Attached(a, master1Id, 1f, SoundFlags.LOOP or SoundFlags.SYNC_MASTER))
+        sounds.onEvent(SoundEvent.Attached(c, slaveId, 1f, SoundFlags.LOOP or SoundFlags.SYNC_SLAVE))
+        sounds.tick(here, world)
+        val master1Play = backend.plays().single()
+        backend.clear()
+        sounds.onChannelLoopWrapped(master1Play.channel)
+        sounds.tick(here, world)
+        val slavePlay1 = backend.plays().single()
+        assertEquals(c, slavePlay1.soundId)
+
+        // Replacing active master with master2 stops the slave and holds it pending until master2 wraps.
+        backend.clear()
+        sounds.onEvent(SoundEvent.Attached(b, master2Id, 1f, SoundFlags.LOOP or SoundFlags.SYNC_MASTER))
+        sounds.tick(here, world)
+        val master2Play = backend.plays().single()
+        assertEquals(b, master2Play.soundId)
+        assertEquals(listOf(slavePlay1.channel), backend.stops().map { it.channel })
+
+        // Wraps from the old master1 channel must NOT release the slave.
+        backend.clear()
+        sounds.onChannelLoopWrapped(master1Play.channel)
+        sounds.tick(here, world)
+        assertTrue("old master wrap must not release slaves after master replacement", backend.plays().isEmpty())
+
+        // Wrapping the new master2 channel releases the slave cleanly.
+        sounds.onChannelLoopWrapped(master2Play.channel)
+        sounds.tick(here, world)
+        val slavePlay2 = backend.plays().single()
+        assertEquals(c, slavePlay2.soundId)
+        assertTrue(slavePlay2.loop)
+    }
+
+    @Test fun syncMasterStopMuteOrChannelEvictionStopsSlavesUntilMasterResumes() {
+        val d = UUID.fromString("5a5a5a5a-0000-4000-8000-00000000000d")
+        val muted = HashSet<UUID>()
+        val localBackend = FakeBackend(supportsLoopWrap = true)
+        val localScene = SoundScene(localBackend, assets, { now }, maxChannels = 2, mutedIds = { muted })
+        assets.ready += listOf(a, b, c, d)
+
+        put(ObjectSpec(1, position = Vec3(105f, 100f, 30f)))
+        put(ObjectSpec(2, position = Vec3(104f, 100f, 30f)))
+        val masterId = fullId(1)
+        val slaveId = fullId(2)
+
+        // Start master and release slave via SimObject.sound sync flags.
+        emitter(1, 105f, 100f, ObjectSound(a, 1f, SoundFlags.LOOP or SoundFlags.SYNC_MASTER, 0f))
+        emitter(2, 104f, 100f, ObjectSound(b, 1f, SoundFlags.LOOP or SoundFlags.SYNC_SLAVE, 0f))
+        localScene.tick(here, world)
+        val masterCh1 = localBackend.plays().single().channel
+        localBackend.clear()
+        localScene.onChannelLoopWrapped(masterCh1)
+        localScene.tick(here, world)
+        val slaveCh1 = localBackend.plays().single().channel
+        assertEquals(2, localScene.activeChannels)
+
+        // 1) Muting the master stops both master and slave; unmuting resumes master and re-syncs slave on wrap.
+        localBackend.clear()
+        val _ = muted.add(masterId)
+        localScene.tick(here, world)
+        assertEquals(setOf(masterCh1, slaveCh1), localBackend.stops().map { it.channel }.toSet())
+        assertEquals(0, localScene.activeChannels)
+
+        localBackend.clear()
+        val _ = muted.remove(masterId)
+        localScene.tick(here, world)
+        val masterCh2 = localBackend.plays().single { it.soundId == a }.channel
+        assertEquals("slave must wait for resumed master wrap", 1, localBackend.plays().size)
+
+        localBackend.clear()
+        localScene.onChannelLoopWrapped(masterCh2)
+        localScene.tick(here, world)
+        val slaveCh2 = localBackend.plays().single { it.soundId == b }.channel
+        assertEquals(2, localScene.activeChannels)
+
+        // 2) Evicting the master from maxChannels=2 with two louder non-sync sounds stops both master and slave.
+        localBackend.clear()
+        emitter(3, 101f, 100f, loop(c))
+        emitter(4, 101.5f, 100f, loop(d))
+        localScene.tick(here, world)
+        assertEquals(setOf(masterCh2, slaveCh2), localBackend.stops().map { it.channel }.toSet())
+        assertEquals(setOf(c, d), localBackend.plays().mapNotNull { it.soundId }.toSet())
+
+        // Removing the louder sounds lets master resume and re-sync slave on wrap.
+        localBackend.clear()
+        emitter(3, 101f, 100f, ObjectSound(c, 0f, SoundFlags.STOP, 0f))
+        emitter(4, 101.5f, 100f, ObjectSound(d, 0f, SoundFlags.STOP, 0f))
+        localScene.tick(here, world)
+        val masterCh3 = localBackend.plays().single { it.soundId == a }.channel
+        assertEquals(1, localScene.activeChannels)
+        localBackend.clear()
+        localScene.onChannelLoopWrapped(masterCh3)
+        localScene.tick(here, world)
+        val slaveCh3 = localBackend.plays().single { it.soundId == b }.channel
+        assertEquals(2, localScene.activeChannels)
+
+        // 3) SoundFlags.STOP on master stops both master and slave.
+        localBackend.clear()
+        localScene.onEvent(SoundEvent.Attached(a, masterId, 0f, SoundFlags.STOP))
+        localScene.tick(here, world)
+        assertEquals(setOf(masterCh3, slaveCh3), localBackend.stops().map { it.channel }.toSet())
+        assertEquals(0, localScene.activeChannels)
+        assertFalse(slaveId in muted)
+    }
+
+    @Test fun syncFlagsHandleQueueAndStopTransitionsCleanly() {
+        assets.ready += listOf(a, b, c)
+        put(ObjectSpec(1, position = Vec3(102f, 100f, 30f)))
+        put(ObjectSpec(2, position = Vec3(103f, 100f, 30f)))
+        val masterId = fullId(1)
+        val slaveId = fullId(2)
+
+        // Start master and release slave.
+        sounds.onEvent(SoundEvent.Attached(a, masterId, 1f, SoundFlags.LOOP or SoundFlags.SYNC_MASTER))
+        sounds.onEvent(SoundEvent.Attached(b, slaveId, 1f, SoundFlags.LOOP or SoundFlags.SYNC_SLAVE))
+        sounds.tick(here, world)
+        val masterPlay = backend.plays().single()
+        backend.clear()
+        sounds.onChannelLoopWrapped(masterPlay.channel)
+        sounds.tick(here, world)
+        val slavePlay = backend.plays().single()
+        assertEquals(b, slavePlay.soundId)
+
+        // Queueing a non-sync clip behind the master unloops the master; once master finishes and transitions
+        // to the non-sync queued clip, the slave stops because no SYNC_MASTER remains.
+        backend.clear()
+        sounds.onEvent(SoundEvent.Attached(c, masterId, 1f, SoundFlags.QUEUE))
+        sounds.tick(here, world)
+        assertEquals(masterPlay.channel, backend.setLoops().single().channel)
+        assertFalse(backend.setLoops().single().loop)
+
+        backend.clear()
+        sounds.onChannelFinished(masterPlay.channel)
+        sounds.tick(here, world)
+        assertEquals(c, backend.plays().single().soundId)
+        assertEquals(listOf(slavePlay.channel), backend.stops().map { it.channel })
+    }
+
+    @Test fun backendWithoutLoopWrapSupportFallsBackToStartingPendingSlavesWithMaster() {
+        val noWrapBackend = FakeBackend(supportsLoopWrap = false)
+        val localScene = SoundScene(noWrapBackend, assets, { now })
+        assets.ready += listOf(a, b)
+        put(ObjectSpec(1, position = Vec3(102f, 100f, 30f)))
+        put(ObjectSpec(2, position = Vec3(103f, 100f, 30f)))
+        val masterId = fullId(1)
+        val slaveId = fullId(2)
+
+        // Still blocked when no master is present.
+        localScene.onEvent(SoundEvent.Attached(b, slaveId, 1f, SoundFlags.LOOP or SoundFlags.SYNC_SLAVE or SoundFlags.SYNC_PENDING))
+        localScene.tick(here, world)
+        assertTrue("slave must still wait when no master exists", noWrapBackend.plays().isEmpty())
+
+        // Once master starts, backend without loop-wrap reporting releases pending slaves immediately.
+        localScene.onEvent(SoundEvent.Attached(a, masterId, 1f, SoundFlags.LOOP or SoundFlags.SYNC_MASTER))
+        localScene.tick(here, world)
+        assertEquals(setOf(a, b), noWrapBackend.plays().mapNotNull { it.soundId }.toSet())
+        assertEquals(2, localScene.activeChannels)
     }
 
     // ---- per-source session gain & session mute overrides --------------------------------------

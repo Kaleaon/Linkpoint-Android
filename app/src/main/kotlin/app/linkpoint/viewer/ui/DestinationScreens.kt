@@ -179,9 +179,19 @@ internal fun rememberReceiptLabels(): ReceiptLabels = ReceiptLabels(
     statusFailed = stringResource(R.string.commerce_payment_status_failed),
 )
 
+internal data class TransactionsPortalUrls(
+    val buyCurrencyUrl: String?,
+    val transactionHistoryUrl: String?,
+) {
+    val hasAnyPortal: Boolean
+        get() = buyCurrencyUrl != null || transactionHistoryUrl != null
+}
+
 internal object TransactionsLogic {
-    const val LINDEX_BUY_URL = "https://secondlife.com/my/lindex/buy.php"
-    val LINDEX_BUY_PRESETS: List<Int> = listOf(500, 1000, 2500, 5000)
+    fun resolvePortalUrls(grid: Grid): TransactionsPortalUrls = TransactionsPortalUrls(
+        buyCurrencyUrl = BuyLandModalDefaults.validatedHttpsUrl(grid.buyCurrencyUrl),
+        transactionHistoryUrl = BuyLandModalDefaults.validatedHttpsUrl(grid.transactionHistoryUrl),
+    )
 
     private val csvFileDateFmt: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyy-MM-dd", Locale.ROOT)
@@ -519,9 +529,10 @@ internal object TransactionsLogic {
 }
 
 /**
- * Dedicated resident-facing L$ Transactions screen showing live L$ balance, `Send L$` / `Buy L$`
- * actions, `All`/`Payments`/`Receipts` sub-view filtering, session inflow/outflow summary,
- * search filtering, and itemized transaction receipt inspection.
+ * Dedicated resident-facing L$ Transactions screen showing live L$ balance, `Send L$` and
+ * grid-scoped web portal actions (`Buy L$` / `Web History`), `All`/`Payments`/`Receipts`
+ * sub-view filtering, session inflow/outflow summary, search filtering, and itemized
+ * transaction receipt inspection.
  */
 @Composable
 fun TransactionsScreen(
@@ -545,6 +556,9 @@ fun TransactionsScreen(
     val notices by rememberHydratedLindenLedgerEntries(host.lindenLedger)
     val sessionNoticeIds by host.lindenLedger.currentSessionNoticeIds.collectAsStateWithLifecycle()
     val spendGuardrails by host.lindenLedger.spendGuardrails.collectAsStateWithLifecycle()
+    val portalUrls = remember(activeGrid) {
+        TransactionsLogic.resolvePortalUrls(activeGrid)
+    }
     val subViewSelections by host.subViews.activeSubViews.collectAsStateWithLifecycle()
     val activeSubView = subViewSelections[ScreenSubViewRegistry.SCREEN_TRANSACTIONS] ?: "all"
     var activeWindow by remember { mutableStateOf(TransactionsTimeWindow.ALL) }
@@ -607,9 +621,30 @@ fun TransactionsScreen(
     )
     val summaryCopiedText = stringResource(R.string.transactions_summary_copied)
 
+    val buyPortalLaunchedText = stringResource(R.string.transactions_buy_portal_launched, activeGrid.label)
+    val buyPortalErrorText = stringResource(R.string.transactions_buy_portal_error)
+    val webHistoryLaunchedText = stringResource(R.string.transactions_web_history_launched, activeGrid.label)
+    val webHistoryErrorText = stringResource(R.string.transactions_web_history_error)
+    val portalDisclosure = if (portalUrls.hasAnyPortal) {
+        stringResource(R.string.transactions_portal_disclosure_available)
+    } else {
+        stringResource(R.string.transactions_portal_disclosure_unavailable)
+    }
     val receiptCopiedText = stringResource(R.string.transactions_receipt_copied)
     val clearDoneText = stringResource(R.string.transactions_clear_history_done)
     val guardrailsSavedText = stringResource(R.string.transactions_guardrails_saved)
+
+    fun launchPortalUrl(
+        url: String,
+        successMessage: String,
+        errorMessage: String,
+    ) {
+        val opened = launchValidatedHttpsUrl(ctx, url)
+        statusBanner = TransactionsStatusBanner(
+            message = if (opened) successMessage else errorMessage,
+            isError = !opened,
+        )
+    }
 
     val exportCsvLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.CreateDocument("text/csv"),
@@ -723,7 +758,18 @@ fun TransactionsScreen(
                             }
                         },
                         onSendLinden = { showRecipientPicker = true },
-                        onBuyLinden = { showBuyLindenSheet = true },
+                        onBuyLinden = if (activeGrid.helperUri.isNotBlank()) {
+                            { showBuyLindenSheet = true }
+                        } else {
+                            portalUrls.buyCurrencyUrl?.let { url ->
+                                { launchPortalUrl(url, buyPortalLaunchedText, buyPortalErrorText) }
+                            }
+                        },
+                        onWebHistory = portalUrls.transactionHistoryUrl?.let { url ->
+                            { launchPortalUrl(url, webHistoryLaunchedText, webHistoryErrorText) }
+                        },
+                        portalDisclosure = portalDisclosure,
+                        hasWebPortal = portalUrls.hasAnyPortal,
                         onExportCsv = {
                             val _ = exportCsvLauncher.safeLaunch(TransactionsLogic.defaultCsvFilename()) {
                                 statusBanner = TransactionsStatusBanner(

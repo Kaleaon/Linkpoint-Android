@@ -1641,7 +1641,6 @@
     <string name="thumbnail_upload_confirm_btn_free">업로드 (무료)</string>
     <string name="thumbnail_upload_confirm_insufficient">L$ 잔액이 부족합니다(L$%1$d 부족).</string>
     <string name="transactions_buy_linden">L$ 구매</string>
-    <string name="transactions_buy_lindex_error">LindeX 결제 페이지를 열 수 없습니다.</string>
     <string name="transactions_no_matches">현재 필터와 일치하는 거래가 없습니다.</string>
     <string name="transactions_receipt_amount">금액: %1$s</string>
     <string name="transactions_receipt_balance_after">거래 후 잔액: %1$s</string>

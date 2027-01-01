@@ -62,19 +62,19 @@ internal fun WearImReplyScreen(
     isSending: Boolean,
     feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)?,
     onSelectThread: (String) -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val threads = unreadIms.normalized().threads
     val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
+    val contentPadding = WearSpacingTokens.rememberScreenContentPadding()
 
     TransformingLazyColumn(
         modifier = modifier
             .fillMaxSize()
             .testTag(WearCompanionTestTags.IM_LIST),
         state = listState,
-        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
@@ -167,26 +167,6 @@ internal fun WearImReplyScreen(
                 }
             }
         }
-
-        item(key = WearCompanionTestTags.BACK_CHIP) {
-            WearAudioCompactButton(
-                onClick = onBack,
-                colors = ButtonDefaults.filledTonalButtonColors(),
-                transformation = SurfaceTransformation(transformationSpec),
-                audioCue = null,
-                label = {
-                    Text(
-                        text = stringResource(R.string.wear_action_back),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .transformedHeight(this, transformationSpec)
-                    .testTag(WearCompanionTestTags.BACK_CHIP),
-            )
-        }
     }
 }
 
@@ -199,13 +179,13 @@ internal fun WearImThreadScreen(
     isSending: Boolean,
     feedbackBanner: (@Composable (Modifier, SurfaceTransformation?) -> Unit)?,
     onSendReply: (WearCommand.SendImReply) -> Unit,
-    onBack: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val canMutate = isConnected && !isSending
     var dictateUnavailable by remember { mutableStateOf(false) }
     val palette = LocalWearStatusColors.current
     val transformationSpec = rememberTransformationSpec()
+    val contentPadding = WearSpacingTokens.rememberScreenContentPadding()
 
     val selectedThread: WearImPreview? = unreadIms.normalized().threads
         .firstOrNull { it.peerId == peerId }
@@ -236,7 +216,7 @@ internal fun WearImThreadScreen(
             .fillMaxSize()
             .testTag(WearCompanionTestTags.IM_LIST),
         state = listState,
-        contentPadding = WearSpacingTokens.ScreenContentPadding,
+        contentPadding = contentPadding,
         verticalArrangement = Arrangement.spacedBy(WearSpacingTokens.ListItemSpacing),
     ) {
         item {
@@ -385,26 +365,6 @@ internal fun WearImThreadScreen(
                         .testTag(WearCompanionTestTags.IM_EMPTY_TEXT),
                 )
             }
-        }
-
-        item(key = WearCompanionTestTags.BACK_CHIP) {
-            WearAudioCompactButton(
-                onClick = onBack,
-                colors = ButtonDefaults.filledTonalButtonColors(),
-                transformation = SurfaceTransformation(transformationSpec),
-                audioCue = null,
-                label = {
-                    Text(
-                        text = stringResource(R.string.wear_action_back),
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .transformedHeight(this, transformationSpec)
-                    .testTag(WearCompanionTestTags.BACK_CHIP),
-            )
         }
     }
 }
