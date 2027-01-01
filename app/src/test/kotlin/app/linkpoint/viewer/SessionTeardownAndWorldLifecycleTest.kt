@@ -81,6 +81,7 @@ class SessionTeardownAndWorldLifecycleTest {
                 "if (clearTransientUserStores)",
                 "chatDrafts.clearAll()",
                 "scriptEditorDrafts.clear()",
+                "notecardEditorSessions.clear()",
                 "chatSentHistory.clearAll()",
                 "dismissedImThreads.clearAll()",
                 "chatNavigationState.clearAll()",
