@@ -232,31 +232,65 @@
     <string name="inventory_marketplace_check_empty_stock_title">A pasta Stock está vazia</string>
     <string name="inventory_marketplace_check_empty_version_detail">Adicione pelo menos um item entregável na pasta de versão.</string>
     <string name="inventory_marketplace_check_empty_version_title">A pasta de versão está vazia</string>
-    <string name="inventory_marketplace_check_fetch_failed_detail">Falha ao carregar %1$d pasta(s); tente verificar novamente quando conectado.</string>
+    <plurals name="inventory_marketplace_check_fetch_failed_detail">
+        <item quantity="one">Falha ao carregar %1$d pasta; tente verificar novamente quando conectado.</item>
+        <item quantity="many">Falha ao carregar %1$d pastas; tente verificar novamente quando conectado.</item>
+        <item quantity="other">Falha ao carregar %1$d pastas; tente verificar novamente quando conectado.</item>
+    </plurals>
     <string name="inventory_marketplace_check_fetch_failed_title">Algumas pastas não puderam ser carregadas</string>
     <string name="inventory_marketplace_check_folder_missing_detail">Atualize o inventário para carregar esta pasta de anúncio.</string>
     <string name="inventory_marketplace_check_folder_missing_title">Pasta do anúncio não encontrada</string>
-    <string name="inventory_marketplace_check_forbidden_links_detail">%1$d link(s) de inventário encontrados (%2$s); substitua por itens reais.</string>
+    <plurals name="inventory_marketplace_check_forbidden_links_detail">
+        <item quantity="one">%1$d link de inventário encontrado (%2$s); substitua por itens reais.</item>
+        <item quantity="many">%1$d links de inventário encontrados (%2$s); substitua por itens reais.</item>
+        <item quantity="other">%1$d links de inventário encontrados (%2$s); substitua por itens reais.</item>
+    </plurals>
     <string name="inventory_marketplace_check_forbidden_links_title">Links de inventário não permitidos</string>
     <string name="inventory_marketplace_check_invalid_stock_detail">Coloque uma única pasta Stock diretamente na pasta de versão sem subpastas.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Posição inválida da pasta Stock</string>
     <string name="inventory_marketplace_check_loading">Verificando pasta do anúncio…</string>
     <string name="inventory_marketplace_check_max_depth_detail">Verificação interrompida após %1$d níveis de pastas; reduza o aninhamento.</string>
     <string name="inventory_marketplace_check_max_depth_title">Limite de profundidade atingido</string>
-    <string name="inventory_marketplace_check_misplaced_nocopy_detail">%1$d item(ns) sem cópia fora da pasta Stock (%2$s); mova para a pasta Stock.</string>
+    <plurals name="inventory_marketplace_check_misplaced_nocopy_detail">
+        <item quantity="one">%1$d item sem cópia fora da pasta Stock (%2$s); mova para a pasta Stock.</item>
+        <item quantity="many">%1$d itens sem cópia fora da pasta Stock (%2$s); mova para a pasta Stock.</item>
+        <item quantity="other">%1$d itens sem cópia fora da pasta Stock (%2$s); mova para a pasta Stock.</item>
+    </plurals>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">Verificação de estoque sem cópia</string>
     <string name="inventory_marketplace_check_missing_version_detail">Adicione pelo menos uma subpasta de versão dentro desta pasta de anúncio.</string>
     <string name="inventory_marketplace_check_missing_version_title">Pasta de versão ausente</string>
-    <string name="inventory_marketplace_check_multiple_versions_detail">%1$d pastas de versão encontradas; apenas a versão ativa será entregue.</string>
+    <plurals name="inventory_marketplace_check_multiple_versions_detail">
+        <item quantity="one">%1$d pasta de versão encontrada; apenas a versão ativa será entregue.</item>
+        <item quantity="many">%1$d pastas de versão encontradas; apenas a versão ativa será entregue.</item>
+        <item quantity="other">%1$d pastas de versão encontradas; apenas a versão ativa será entregue.</item>
+    </plurals>
     <string name="inventory_marketplace_check_multiple_versions_title">Múltiplas pastas de versão</string>
-    <string name="inventory_marketplace_check_non_transfer_detail">%1$d item(ns) sem permissão de transferência (%2$s).</string>
+    <plurals name="inventory_marketplace_check_non_transfer_detail">
+        <item quantity="one">%1$d item sem permissão de transferência (%2$s).</item>
+        <item quantity="many">%1$d itens sem permissão de transferência (%2$s).</item>
+        <item quantity="other">%1$d itens sem permissão de transferência (%2$s).</item>
+    </plurals>
     <string name="inventory_marketplace_check_non_transfer_title">Itens não transferíveis encontrados</string>
     <string name="inventory_marketplace_check_sheet_title">Verificar anúncio: %1$s</string>
-    <string name="inventory_marketplace_check_stock_ready_detail">%1$d item(ns) de estoque finito prontos para entrega.</string>
+    <plurals name="inventory_marketplace_check_stock_ready_detail">
+        <item quantity="one">%1$d item de estoque finito pronto para entrega.</item>
+        <item quantity="many">%1$d itens de estoque finito prontos para entrega.</item>
+        <item quantity="other">%1$d itens de estoque finito prontos para entrega.</item>
+    </plurals>
     <string name="inventory_marketplace_check_stock_ready_title">Pasta Stock pronta</string>
     <string name="inventory_marketplace_check_transfer_valid_detail">Todos os itens são transferíveis para entrega</string>
     <string name="inventory_marketplace_check_transfer_valid_title">Permissões de transferência válidas</string>
-    <string name="inventory_marketplace_check_version_ready_detail">%1$d pasta(s) de versão com %2$d item(ns)</string>
+    <plurals name="inventory_marketplace_check_version_folders_count">
+        <item quantity="one">%1$d pasta de versão</item>
+        <item quantity="many">%1$d pastas de versão</item>
+        <item quantity="other">%1$d pastas de versão</item>
+    </plurals>
+    <plurals name="inventory_marketplace_check_version_items_count">
+        <item quantity="one">%1$d objeto</item>
+        <item quantity="many">%1$d objetos</item>
+        <item quantity="other">%1$d objetos</item>
+    </plurals>
+    <string name="inventory_marketplace_check_version_ready_detail">%1$s com %2$s</string>
     <string name="inventory_marketplace_check_version_ready_title">Pasta de versão pronta</string>
     <string name="inventory_marketplace_created_notice">Anúncio do Marketplace \"%1$s\" criado (ID #%2$d).</string>
     <string name="inventory_marketplace_disassociate_confirm_body">Desvincular \"%1$s\" (ID #%2$d) do Second Life Marketplace? Suas pastas e itens locais não serão excluídos.</string>

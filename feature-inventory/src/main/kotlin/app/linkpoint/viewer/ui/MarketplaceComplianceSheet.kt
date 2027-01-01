@@ -18,6 +18,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -219,8 +220,16 @@ private fun localizedValidationFindingCopy(
             stringResource(FeatureInventoryR.string.inventory_marketplace_check_version_ready_title) to
                 stringResource(
                     FeatureInventoryR.string.inventory_marketplace_check_version_ready_detail,
-                    finding.count,
-                    finding.secondaryCount,
+                    pluralStringResource(
+                        FeatureInventoryR.plurals.inventory_marketplace_check_version_folders_count,
+                        finding.count,
+                        finding.count,
+                    ),
+                    pluralStringResource(
+                        FeatureInventoryR.plurals.inventory_marketplace_check_version_items_count,
+                        finding.secondaryCount,
+                        finding.secondaryCount,
+                    ),
                 )
 
         MarketplaceValidationCode.MISSING_VERSION_FOLDER ->
@@ -229,7 +238,11 @@ private fun localizedValidationFindingCopy(
 
         MarketplaceValidationCode.MULTIPLE_VERSION_FOLDERS ->
             stringResource(FeatureInventoryR.string.inventory_marketplace_check_multiple_versions_title) to
-                stringResource(FeatureInventoryR.string.inventory_marketplace_check_multiple_versions_detail, finding.count)
+                pluralStringResource(
+                    FeatureInventoryR.plurals.inventory_marketplace_check_multiple_versions_detail,
+                    finding.count,
+                    finding.count,
+                )
 
         MarketplaceValidationCode.EMPTY_VERSION_FOLDER ->
             stringResource(FeatureInventoryR.string.inventory_marketplace_check_empty_version_title) to
@@ -241,11 +254,21 @@ private fun localizedValidationFindingCopy(
 
         MarketplaceValidationCode.NON_TRANSFERABLE_ITEMS ->
             stringResource(FeatureInventoryR.string.inventory_marketplace_check_non_transfer_title) to
-                stringResource(FeatureInventoryR.string.inventory_marketplace_check_non_transfer_detail, finding.count, samples)
+                pluralStringResource(
+                    FeatureInventoryR.plurals.inventory_marketplace_check_non_transfer_detail,
+                    finding.count,
+                    finding.count,
+                    samples,
+                )
 
         MarketplaceValidationCode.FORBIDDEN_INVENTORY_LINKS ->
             stringResource(FeatureInventoryR.string.inventory_marketplace_check_forbidden_links_title) to
-                stringResource(FeatureInventoryR.string.inventory_marketplace_check_forbidden_links_detail, finding.count, samples)
+                pluralStringResource(
+                    FeatureInventoryR.plurals.inventory_marketplace_check_forbidden_links_detail,
+                    finding.count,
+                    finding.count,
+                    samples,
+                )
 
         MarketplaceValidationCode.INVALID_STOCK_FOLDER_PLACEMENT ->
             stringResource(FeatureInventoryR.string.inventory_marketplace_check_invalid_stock_title) to
@@ -253,11 +276,20 @@ private fun localizedValidationFindingCopy(
 
         MarketplaceValidationCode.MISPLACED_NO_COPY_ITEMS ->
             stringResource(FeatureInventoryR.string.inventory_marketplace_check_misplaced_nocopy_title) to
-                stringResource(FeatureInventoryR.string.inventory_marketplace_check_misplaced_nocopy_detail, finding.count, samples)
+                pluralStringResource(
+                    FeatureInventoryR.plurals.inventory_marketplace_check_misplaced_nocopy_detail,
+                    finding.count,
+                    finding.count,
+                    samples,
+                )
 
         MarketplaceValidationCode.NO_COPY_STOCK_READY ->
             stringResource(FeatureInventoryR.string.inventory_marketplace_check_stock_ready_title) to
-                stringResource(FeatureInventoryR.string.inventory_marketplace_check_stock_ready_detail, finding.count)
+                pluralStringResource(
+                    FeatureInventoryR.plurals.inventory_marketplace_check_stock_ready_detail,
+                    finding.count,
+                    finding.count,
+                )
 
         MarketplaceValidationCode.EMPTY_STOCK_FOLDER ->
             stringResource(FeatureInventoryR.string.inventory_marketplace_check_empty_stock_title) to
@@ -269,7 +301,11 @@ private fun localizedValidationFindingCopy(
 
         MarketplaceValidationCode.FOLDER_FETCH_FAILED ->
             stringResource(FeatureInventoryR.string.inventory_marketplace_check_fetch_failed_title) to
-                stringResource(FeatureInventoryR.string.inventory_marketplace_check_fetch_failed_detail, finding.count)
+                pluralStringResource(
+                    FeatureInventoryR.plurals.inventory_marketplace_check_fetch_failed_detail,
+                    finding.count,
+                    finding.count,
+                )
 
         MarketplaceValidationCode.LISTING_FOLDER_MISSING ->
             stringResource(FeatureInventoryR.string.inventory_marketplace_check_folder_missing_title) to

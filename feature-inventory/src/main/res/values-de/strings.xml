@@ -227,31 +227,57 @@
     <string name="inventory_marketplace_check_empty_stock_title">Bestandsordner ist leer</string>
     <string name="inventory_marketplace_check_empty_version_detail">Füge mindestens ein lieferbares Objekt im Versionsordner hinzu.</string>
     <string name="inventory_marketplace_check_empty_version_title">Versionsordner ist leer</string>
-    <string name="inventory_marketplace_check_fetch_failed_detail">%1$d Ordner konnten nicht geladen werden; bei Verbindung erneut prüfen.</string>
+    <plurals name="inventory_marketplace_check_fetch_failed_detail">
+        <item quantity="one">%1$d Ordner konnte nicht geladen werden; bei Verbindung erneut prüfen.</item>
+        <item quantity="other">%1$d Ordner konnten nicht geladen werden; bei Verbindung erneut prüfen.</item>
+    </plurals>
     <string name="inventory_marketplace_check_fetch_failed_title">Einige Ordner konnten nicht geladen werden</string>
     <string name="inventory_marketplace_check_folder_missing_detail">Aktualisiere das Inventar, um diesen Angebotsordner zu laden.</string>
     <string name="inventory_marketplace_check_folder_missing_title">Angebotsordner nicht gefunden</string>
-    <string name="inventory_marketplace_check_forbidden_links_detail">%1$d Inventarverknüpfung(en) gefunden (%2$s); durch echte Objekte ersetzen.</string>
+    <plurals name="inventory_marketplace_check_forbidden_links_detail">
+        <item quantity="one">%1$d Inventarverknüpfung gefunden (%2$s); durch echte Objekte ersetzen.</item>
+        <item quantity="other">%1$d Inventarverknüpfungen gefunden (%2$s); durch echte Objekte ersetzen.</item>
+    </plurals>
     <string name="inventory_marketplace_check_forbidden_links_title">Inventarverknüpfungen nicht erlaubt</string>
     <string name="inventory_marketplace_check_invalid_stock_detail">Platziere einen einzelnen Bestandsordner ohne Unterordner direkt im Versionsordner.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Ungültige Platzierung des Bestandsordners</string>
     <string name="inventory_marketplace_check_loading">Angebotsordner wird geprüft…</string>
     <string name="inventory_marketplace_check_max_depth_detail">Prüfung nach %1$d Ordnerebenen beendet; tief verschachtelte Ordner abflachen.</string>
     <string name="inventory_marketplace_check_max_depth_title">Maximale Ordnertiefe erreicht</string>
-    <string name="inventory_marketplace_check_misplaced_nocopy_detail">%1$d No-Copy-Objekt(e) außerhalb des Bestandsordners (%2$s); in den Bestandsordner verschieben.</string>
+    <plurals name="inventory_marketplace_check_misplaced_nocopy_detail">
+        <item quantity="one">%1$d No-Copy-Objekt außerhalb des Bestandsordners (%2$s); in den Bestandsordner verschieben.</item>
+        <item quantity="other">%1$d No-Copy-Objekte außerhalb des Bestandsordners (%2$s); in den Bestandsordner verschieben.</item>
+    </plurals>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">No-Copy-Bestandsprüfung</string>
     <string name="inventory_marketplace_check_missing_version_detail">Füge mindestens einen Versions-Unterordner in diesem Angebotsordner hinzu.</string>
     <string name="inventory_marketplace_check_missing_version_title">Versionsordner fehlt</string>
-    <string name="inventory_marketplace_check_multiple_versions_detail">%1$d Versionsordner gefunden; nur der aktive Versionsordner wird geliefert.</string>
+    <plurals name="inventory_marketplace_check_multiple_versions_detail">
+        <item quantity="one">Ein Versionsordner (%1$d) gefunden; nur der aktive Versionsordner wird geliefert.</item>
+        <item quantity="other">%1$d Versionsordner gefunden; nur der aktive Versionsordner wird geliefert.</item>
+    </plurals>
     <string name="inventory_marketplace_check_multiple_versions_title">Mehrere Versionsordner</string>
-    <string name="inventory_marketplace_check_non_transfer_detail">%1$d Objekt(e) ohne Transfer-Berechtigung (%2$s).</string>
+    <plurals name="inventory_marketplace_check_non_transfer_detail">
+        <item quantity="one">%1$d Objekt ohne Transfer-Berechtigung (%2$s).</item>
+        <item quantity="other">%1$d Objekte ohne Transfer-Berechtigung (%2$s).</item>
+    </plurals>
     <string name="inventory_marketplace_check_non_transfer_title">Nicht übertragbare Objekte gefunden</string>
     <string name="inventory_marketplace_check_sheet_title">Angebot prüfen: %1$s</string>
-    <string name="inventory_marketplace_check_stock_ready_detail">%1$d begrenzte Bestandsobjekte lieferbereit.</string>
+    <plurals name="inventory_marketplace_check_stock_ready_detail">
+        <item quantity="one">%1$d begrenztes Bestandsobjekt lieferbereit.</item>
+        <item quantity="other">%1$d begrenzte Bestandsobjekte lieferbereit.</item>
+    </plurals>
     <string name="inventory_marketplace_check_stock_ready_title">Bestandsordner bereit</string>
     <string name="inventory_marketplace_check_transfer_valid_detail">Alle Objekte sind für die Lieferung übertragbar</string>
     <string name="inventory_marketplace_check_transfer_valid_title">Transfer-Berechtigungen gültig</string>
-    <string name="inventory_marketplace_check_version_ready_detail">%1$d Versionsordner mit %2$d Objekt(en)</string>
+    <plurals name="inventory_marketplace_check_version_folders_count">
+        <item quantity="one">Ein Versionsordner (%1$d)</item>
+        <item quantity="other">%1$d Versionsordner</item>
+    </plurals>
+    <plurals name="inventory_marketplace_check_version_items_count">
+        <item quantity="one">%1$d Objekt</item>
+        <item quantity="other">%1$d Objekte</item>
+    </plurals>
+    <string name="inventory_marketplace_check_version_ready_detail">%1$s mit %2$s</string>
     <string name="inventory_marketplace_check_version_ready_title">Versionsordner bereit</string>
     <string name="inventory_marketplace_created_notice">Marketplace-Angebot \"%1$s\" erstellt (ID #%2$d).</string>
     <string name="inventory_marketplace_disassociate_confirm_body">Verknüpfung von \"%1$s\" (ID #%2$d) mit dem Second Life Marketplace trennen? Lokale Inventarordner und -objekte bleiben erhalten.</string>

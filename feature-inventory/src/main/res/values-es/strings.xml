@@ -232,31 +232,65 @@
     <string name="inventory_marketplace_check_empty_stock_title">La carpeta Stock está vacía</string>
     <string name="inventory_marketplace_check_empty_version_detail">Agrega al menos un artículo entregable dentro de la carpeta de versión.</string>
     <string name="inventory_marketplace_check_empty_version_title">La carpeta de versión está vacía</string>
-    <string name="inventory_marketplace_check_fetch_failed_detail">No se pudieron cargar %1$d carpeta(s); vuelve a revisar cuando estés conectado.</string>
+    <plurals name="inventory_marketplace_check_fetch_failed_detail">
+        <item quantity="one">No se pudo cargar %1$d carpeta; vuelve a revisar cuando estés conectado.</item>
+        <item quantity="many">No se pudieron cargar %1$d carpetas; vuelve a revisar cuando estés conectado.</item>
+        <item quantity="other">No se pudieron cargar %1$d carpetas; vuelve a revisar cuando estés conectado.</item>
+    </plurals>
     <string name="inventory_marketplace_check_fetch_failed_title">No se pudieron cargar algunas carpetas</string>
     <string name="inventory_marketplace_check_folder_missing_detail">Actualiza el inventario para cargar esta carpeta de listado.</string>
     <string name="inventory_marketplace_check_folder_missing_title">Carpeta de listado no encontrada</string>
-    <string name="inventory_marketplace_check_forbidden_links_detail">Se encontraron %1$d enlace(s) de inventario (%2$s); reemplázalos por artículos reales.</string>
+    <plurals name="inventory_marketplace_check_forbidden_links_detail">
+        <item quantity="one">Se encontró %1$d enlace de inventario (%2$s); reemplázalo por artículos reales.</item>
+        <item quantity="many">Se encontraron %1$d enlaces de inventario (%2$s); reemplázalos por artículos reales.</item>
+        <item quantity="other">Se encontraron %1$d enlaces de inventario (%2$s); reemplázalos por artículos reales.</item>
+    </plurals>
     <string name="inventory_marketplace_check_forbidden_links_title">No se permiten enlaces de inventario</string>
     <string name="inventory_marketplace_check_invalid_stock_detail">Coloca una sola carpeta Stock directamente dentro de la carpeta de versión sin subcarpetas.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Ubicación de carpeta Stock no válida</string>
     <string name="inventory_marketplace_check_loading">Revisando carpeta del listado…</string>
     <string name="inventory_marketplace_check_max_depth_detail">Se detuvo el análisis tras %1$d niveles de carpetas; reduce la anidación.</string>
     <string name="inventory_marketplace_check_max_depth_title">Se alcanzó el límite de profundidad</string>
-    <string name="inventory_marketplace_check_misplaced_nocopy_detail">%1$d artículo(s) sin copia fuera de la carpeta Stock (%2$s); colócalos en Stock.</string>
+    <plurals name="inventory_marketplace_check_misplaced_nocopy_detail">
+        <item quantity="one">%1$d artículo sin copia fuera de la carpeta Stock (%2$s); colócalo en Stock.</item>
+        <item quantity="many">%1$d artículos sin copia fuera de la carpeta Stock (%2$s); colócalos en Stock.</item>
+        <item quantity="other">%1$d artículos sin copia fuera de la carpeta Stock (%2$s); colócalos en Stock.</item>
+    </plurals>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">Revisión de artículos sin copia</string>
     <string name="inventory_marketplace_check_missing_version_detail">Agrega al menos una subcarpeta de versión dentro de esta carpeta de listado.</string>
     <string name="inventory_marketplace_check_missing_version_title">Falta carpeta de versión</string>
-    <string name="inventory_marketplace_check_multiple_versions_detail">Se encontraron %1$d carpetas de versión; solo se entregará la versión activa.</string>
+    <plurals name="inventory_marketplace_check_multiple_versions_detail">
+        <item quantity="one">Se encontró %1$d carpeta de versión; solo se entregará la versión activa.</item>
+        <item quantity="many">Se encontraron %1$d carpetas de versión; solo se entregará la versión activa.</item>
+        <item quantity="other">Se encontraron %1$d carpetas de versión; solo se entregará la versión activa.</item>
+    </plurals>
     <string name="inventory_marketplace_check_multiple_versions_title">Múltiples carpetas de versión</string>
-    <string name="inventory_marketplace_check_non_transfer_detail">%1$d artículo(s) no tienen permiso de transferencia (%2$s).</string>
+    <plurals name="inventory_marketplace_check_non_transfer_detail">
+        <item quantity="one">%1$d artículo no tiene permiso de transferencia (%2$s).</item>
+        <item quantity="many">%1$d artículos no tienen permiso de transferencia (%2$s).</item>
+        <item quantity="other">%1$d artículos no tienen permiso de transferencia (%2$s).</item>
+    </plurals>
     <string name="inventory_marketplace_check_non_transfer_title">Artículos no transferibles encontrados</string>
     <string name="inventory_marketplace_check_sheet_title">Revisar listado: %1$s</string>
-    <string name="inventory_marketplace_check_stock_ready_detail">%1$d artículo(s) de stock finito listos para entrega.</string>
+    <plurals name="inventory_marketplace_check_stock_ready_detail">
+        <item quantity="one">%1$d artículo de stock finito listo para entrega.</item>
+        <item quantity="many">%1$d artículos de stock finito listos para entrega.</item>
+        <item quantity="other">%1$d artículos de stock finito listos para entrega.</item>
+    </plurals>
     <string name="inventory_marketplace_check_stock_ready_title">Carpeta Stock lista</string>
     <string name="inventory_marketplace_check_transfer_valid_detail">Todos los artículos son transferibles para entrega</string>
     <string name="inventory_marketplace_check_transfer_valid_title">Permisos de transferencia válidos</string>
-    <string name="inventory_marketplace_check_version_ready_detail">%1$d carpeta(s) de versión con %2$d artículo(s)</string>
+    <plurals name="inventory_marketplace_check_version_folders_count">
+        <item quantity="one">%1$d carpeta de versión</item>
+        <item quantity="many">%1$d carpetas de versión</item>
+        <item quantity="other">%1$d carpetas de versión</item>
+    </plurals>
+    <plurals name="inventory_marketplace_check_version_items_count">
+        <item quantity="one">%1$d artículo</item>
+        <item quantity="many">%1$d artículos</item>
+        <item quantity="other">%1$d artículos</item>
+    </plurals>
+    <string name="inventory_marketplace_check_version_ready_detail">%1$s con %2$s</string>
     <string name="inventory_marketplace_check_version_ready_title">Carpeta de versión lista</string>
     <string name="inventory_marketplace_created_notice">Se creó el listado \"%1$s\" (ID #%2$d).</string>
     <string name="inventory_marketplace_disassociate_confirm_body">¿Desvincular \"%1$s\" (ID #%2$d) de Second Life Marketplace? Tus carpetas y artículos locales no se eliminarán.</string>

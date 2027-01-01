@@ -415,8 +415,8 @@
     <string name="group_titles_filter_assigned_count">معيّنة (%1$d)</string>
     <plurals name="group_titles_hydrating_hint">
         <item quantity="zero">جارٍ تحميل ألقاب الأدوار لـ %1$d مجموعة متبقية…</item>
-        <item quantity="one">جارٍ تحميل ألقاب الأدوار لمجموعة واحدة متبقية…</item>
-        <item quantity="two">جارٍ تحميل ألقاب الأدوار لمجموعتين متبقيتين…</item>
+        <item quantity="one">جارٍ تحميل ألقاب الأدوار لـ %1$d مجموعة متبقية…</item>
+        <item quantity="two">جارٍ تحميل ألقاب الأدوار لـ %1$d مجموعتين متبقيتين…</item>
         <item quantity="few">جارٍ تحميل ألقاب الأدوار لـ %1$d مجموعات متبقية…</item>
         <item quantity="many">جارٍ تحميل ألقاب الأدوار لـ %1$d مجموعة متبقية…</item>
         <item quantity="other">جارٍ تحميل ألقاب الأدوار لـ %1$d مجموعة متبقية…</item>
