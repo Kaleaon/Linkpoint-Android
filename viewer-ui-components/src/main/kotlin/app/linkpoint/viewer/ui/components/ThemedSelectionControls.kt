@@ -1008,12 +1008,14 @@ fun ThemedHorizontalDivider(
     thickness: Dp = Dp.Unspecified,
     color: Color = Color.Unspecified,
     style: ThemedDividerStyle = ThemedDividerStyle.SINGLE,
+    surfaceColor: Color = Color.Unspecified,
 ) {
     val look = LocalLinkpointLook.current
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val resolvedStyle = resolveThemedDividerStyle(
         look = look,
         style = style,
+        surfaceColor = if (surfaceColor != Color.Unspecified) surfaceColor else look.cardSurface,
         highContrast = highContrast,
     )
     val effectiveThickness = if (thickness != Dp.Unspecified) thickness else resolvedStyle.thickness
