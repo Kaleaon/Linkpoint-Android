@@ -1097,24 +1097,15 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
             baseFilter
         }
         val avatarQuality = resolveAvatarQualityPolicy()
-        bgPrepWorker.scheduleIfStale(
+        scheduleBackgroundCullingIfStale(
             cullingParams = cullingParams,
-            scene = session.scene,
             drawDistanceMeters = effectiveDrawDistanceMeters(),
             culler = frustumCuller,
             filter = filter,
             selfLocalId = selfLocalId,
             isMouselook = cameraRig.mode == CameraMode.MOUSELOOK,
-            waterHiddenLocalIds = emptySet(),
-            isAvatarJellyDolled = avatarRenderer::isJellyDolled,
-            derenderedIds = assetBlacklist.objectAndAvatarIds,
-            selfAvatarId = me,
-            blacklistVersion = blacklistVersion.get(),
             minScreenSizePx = WorldRenderOptimization.resolveScreenSizeCullMinPx(deviceTier, appliedThermalTier, effectiveBatterySaver),
             exemptLocalIds = selectedLocalIds,
-            priorVisibleLocalIds = lastVisibleCandidateIds,
-            meshDecodeVersion = meshes.decodeCompletionVersion,
-            isHeadRiggedMesh = meshes::peekIsHeadRigged,
             jellyDollStateVersion = avatarRenderer.jellyDollStateVersion,
             crowdBudget = SharedCrowdBudgetPolicy.resolve(
                 tierPolicy = RenderTierPolicy.forTier(deviceTier),
@@ -1128,15 +1119,12 @@ private fun WorldRendererSceneSyncDelegate.scheduleBackgroundCullingIfStale() {
                 batterySaverEnabled = effectiveBatterySaver,
                 budgetTier = currentBudget.tier,
             ),
-            friendAvatarIds = friendAvatarIds,
-            friendIdsVersion = friendIdsVersion.get(),
             maxAvatarDistanceMeters = avatarQuality.effectiveAvatarDrawDistanceMeters,
             maxAttachmentsPerAvatar = avatarQuality.maxAttachmentsPerAvatar,
-            isRiggedMesh = meshes::peekIsRigged,
             alwaysShowFriends = avatarRenderer.alwaysShowFriends,
-            retainMouselookSelfForReflections = secondaryPassVisibility.hasAnyReflectionOrProbeVolume,
             avatarOverrides = avatarRenderer.avatarOverrides,
             avatarOverridesVersion = avatarRenderer.avatarOverridesVersion,
+            retainMouselookSelfForReflections = secondaryPassVisibility.hasAnyReflectionOrProbeVolume,
         )
     }
 }
