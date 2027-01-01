@@ -44,6 +44,7 @@ val SHELL_PACK_RAIL_MAX_BASE_WIDTH: Dp = 120.dp
 val SHELL_RULE_RAIL_BASE_WIDTH: Dp = 104.dp
 val SHELL_NARROW_SPLIT_SCREEN_WIDTH_THRESHOLD: Dp = 320.dp
 val ORBITAL_WIDE_CANOPY_MAX_WIDTH: Dp = 360.dp
+val LIQUID_GLASS_WIDE_CANOPY_MAX_WIDTH: Dp = 400.dp
 val SHELL_TEXT_RAIL_MIN_WIDTH: Dp = 148.dp
 val SHELL_TEXT_RAIL_MAX_BASE_WIDTH: Dp = 180.dp
 val SHELL_TEXT_RAIL_MAX_WIDTH: Dp = 220.dp
@@ -246,6 +247,198 @@ val LocalShellTopLeadingClearance = compositionLocalOf { ShellTopLeadingClearanc
  * horizontal bounds intersect.
  */
 val LocalShellTopLeadingClearanceReporter = staticCompositionLocalOf<((ShellTopLeadingClearance) -> Unit)?> { null }
+
+/**
+ * Region-scoped top-center clearance published by floating overlay shells whose top chrome
+ * (such as wide non-split [LiquidGlassShell] canopy and centered [ParcelAudioBar]) occupies only
+ * a bounded centered span rather than the full viewport width.
+ *
+ * All horizontal measurements are expressed relative to the logical start edge so RTL layouts
+ * mirror automatically:
+ * - [heightDp]: total vertical depth from the top of the root window (including top safe-area
+ *   insets such as the status bar or display cutout when [includesTopSafeArea] is `true`).
+ * - [occupiedWidthDp]: horizontal width of the centered top chrome capsule.
+ * - [contentStartOffsetDp]: leading start inset already applied to the destination content
+ *   container (such as the floating start rail width), defining the `[contentStartOffsetDp, W]`
+ *   region in which the top-center chrome is horizontally centered.
+ */
+@Immutable
+data class ShellTopCenterClearance(
+    val heightDp: Dp = 0.dp,
+    val occupiedWidthDp: Dp = 0.dp,
+    val contentStartOffsetDp: Dp = 0.dp,
+    val includesTopSafeArea: Boolean = true,
+) {
+    val isActive: Boolean
+        get() = heightDp > 0.dp && occupiedWidthDp > 0.dp
+
+    companion object {
+        val Zero: ShellTopCenterClearance = ShellTopCenterClearance()
+    }
+}
+
+/**
+ * Resolves the additional top padding needed inside a container that already applies top
+ * safe-area padding (such as `WorldStandardHudOverlayHost` via [worldHudOverlayInsetPadding]
+ * when [LocalShellOverlayInsets] top is `0.dp`).
+ *
+ * Subtracts [topSafeAreaInsetDp] when [ShellTopCenterClearance.includesTopSafeArea] is `true`
+ * so status bar and display cutout insets are never double-counted.
+ */
+fun ShellTopCenterClearance.resolveUnconsumedTopClearanceDp(
+    topSafeAreaInsetDp: Dp,
+): Dp {
+    if (!isActive) return 0.dp
+    val safeTop = if (topSafeAreaInsetDp.value.isFinite()) topSafeAreaInsetDp.coerceAtLeast(0.dp) else 0.dp
+    return if (includesTopSafeArea) {
+        (heightDp - safeTop).coerceAtLeast(0.dp)
+    } else {
+        heightDp.coerceAtLeast(0.dp)
+    }
+}
+
+/**
+ * Returns `true` when a horizontally centered overlay of [centeredWidthDp] inside a container
+ * of [containerWidthDp] (with optional [startPaddingDp] and [endPaddingDp] shifting its
+ * centering box) intersects the top-center clearance span of width [occupiedCenterWidthDp]
+ * centered inside `[contentStartOffsetDp, containerWidthDp]`.
+ *
+ * All coordinates are measured from the logical start edge so RTL layouts mirror automatically.
+ */
+fun doesCenteredOverlayIntersectCenterClearance(
+    containerWidthDp: Dp,
+    centeredWidthDp: Dp,
+    occupiedCenterWidthDp: Dp,
+    contentStartOffsetDp: Dp = 0.dp,
+    startPaddingDp: Dp = 0.dp,
+    endPaddingDp: Dp = 0.dp,
+): Boolean {
+    if (occupiedCenterWidthDp <= 0.dp || containerWidthDp <= 0.dp) return false
+    val safeStartPad = if (startPaddingDp.value.isFinite()) startPaddingDp.coerceAtLeast(0.dp) else 0.dp
+    val safeEndPad = if (endPaddingDp.value.isFinite()) endPaddingDp.coerceAtLeast(0.dp) else 0.dp
+    val availableWidth = (containerWidthDp - safeStartPad - safeEndPad).coerceAtLeast(0.dp)
+    val safeCenteredWidth = if (centeredWidthDp.value.isFinite()) centeredWidthDp.coerceIn(0.dp, availableWidth) else availableWidth
+    val overlayStart = safeStartPad + (availableWidth - safeCenteredWidth) / 2f
+    val overlayEnd = overlayStart + safeCenteredWidth
+
+    val safeContentStart = if (contentStartOffsetDp.value.isFinite()) {
+        contentStartOffsetDp.coerceIn(0.dp, containerWidthDp)
+    } else {
+        0.dp
+    }
+    val centerAvailableWidth = (containerWidthDp - safeContentStart).coerceAtLeast(0.dp)
+    val clampedOccupiedWidth = occupiedCenterWidthDp.coerceAtMost(centerAvailableWidth)
+    val clearanceStart = safeContentStart + (centerAvailableWidth - clampedOccupiedWidth) / 2f
+    val clearanceEnd = clearanceStart + clampedOccupiedWidth
+
+    return overlayStart < clearanceEnd && overlayEnd > clearanceStart
+}
+
+/**
+ * Resolves the effective top clearance in [Dp] for a horizontally centered overlay of
+ * [centeredWidthDp] inside a container of [containerWidthDp].
+ *
+ * When this [ShellTopCenterClearance] is active and the centered overlay's horizontal span
+ * intersects the top-center clearance span (with [contentStartOffsetDp] omitted when
+ * [useContentRelativeWidth] is `true` for containers already offset by [contentStartOffsetDp]),
+ * returns at least `resolveUnconsumedTopClearanceDp(topSafeAreaInsetDp) + clearanceGapDp`.
+ * Otherwise returns [baseTopClearanceDp] unchanged.
+ */
+fun ShellTopCenterClearance.resolveCenteredOverlayTopClearanceDp(
+    baseTopClearanceDp: Dp,
+    topSafeAreaInsetDp: Dp,
+    containerWidthDp: Dp,
+    centeredWidthDp: Dp,
+    startPaddingDp: Dp = 0.dp,
+    endPaddingDp: Dp = 0.dp,
+    clearanceGapDp: Dp = 0.dp,
+    useContentRelativeWidth: Boolean = false,
+): Dp {
+    val safeBase = if (baseTopClearanceDp.value.isFinite()) baseTopClearanceDp.coerceAtLeast(0.dp) else 0.dp
+    if (!isActive) return safeBase
+    val unconsumedTop = resolveUnconsumedTopClearanceDp(topSafeAreaInsetDp)
+    if (unconsumedTop <= 0.dp) return safeBase
+    val intersects = doesCenteredOverlayIntersectCenterClearance(
+        containerWidthDp = containerWidthDp,
+        centeredWidthDp = centeredWidthDp,
+        occupiedCenterWidthDp = occupiedWidthDp,
+        contentStartOffsetDp = if (useContentRelativeWidth) 0.dp else contentStartOffsetDp,
+        startPaddingDp = startPaddingDp,
+        endPaddingDp = endPaddingDp,
+    )
+    if (!intersects) return safeBase
+    val safeGap = if (clearanceGapDp.value.isFinite()) clearanceGapDp.coerceAtLeast(0.dp) else 0.dp
+    return maxOf(safeBase, unconsumedTop + safeGap)
+}
+
+/**
+ * Computes the effective top clamp in pixels for an overlay rectangle whose horizontal span is
+ * `[overlayLeftPx, overlayRightPx]` inside a container of width [containerWidthPx], accounting
+ * for a region-scoped top-center exclusion box of width [centerOccupiedWidthPx] centered inside
+ * the logical post-rail region `[contentStartOffsetPx, containerWidthPx]` with vertical depth
+ * [centerClearanceTopPx].
+ *
+ * In [LayoutDirection.Ltr] the logical span maps directly to physical pixels; in
+ * [LayoutDirection.Rtl] it mirrors around `containerWidthPx`. When the overlay's horizontal
+ * span intersects the exclusion box, returns `maxOf(baseSafeTopPx, centerClearanceTopPx)`;
+ * otherwise returns [baseSafeTopPx].
+ */
+fun resolveRegionalTopCenterExclusionClampPx(
+    baseSafeTopPx: Float,
+    overlayLeftPx: Float,
+    overlayRightPx: Float,
+    containerWidthPx: Float,
+    centerOccupiedWidthPx: Float,
+    centerClearanceTopPx: Float,
+    contentStartOffsetPx: Float = 0f,
+    layoutDirection: LayoutDirection = LayoutDirection.Ltr,
+): Float {
+    val safeBaseTop = if (baseSafeTopPx.isFinite()) baseSafeTopPx.coerceAtLeast(0f) else 0f
+    if (!containerWidthPx.isFinite() || containerWidthPx <= 0f) return safeBaseTop
+    if (!centerOccupiedWidthPx.isFinite() || centerOccupiedWidthPx <= 0f) return safeBaseTop
+    if (!centerClearanceTopPx.isFinite() || centerClearanceTopPx <= 0f) return safeBaseTop
+    if (!overlayLeftPx.isFinite() || !overlayRightPx.isFinite()) return safeBaseTop
+    val spanLeft = minOf(overlayLeftPx, overlayRightPx)
+    val spanRight = maxOf(overlayLeftPx, overlayRightPx)
+    val clampedStartOffset = if (contentStartOffsetPx.isFinite()) {
+        contentStartOffsetPx.coerceIn(0f, containerWidthPx)
+    } else {
+        0f
+    }
+    val availableWidth = (containerWidthPx - clampedStartOffset).coerceAtLeast(0f)
+    val clampedOccupiedWidth = centerOccupiedWidthPx.coerceAtMost(availableWidth)
+    val logicalStart = clampedStartOffset + (availableWidth - clampedOccupiedWidth) * 0.5f
+    val logicalEnd = logicalStart + clampedOccupiedWidth
+    val exclusionLeft = when (layoutDirection) {
+        LayoutDirection.Ltr -> logicalStart
+        LayoutDirection.Rtl -> containerWidthPx - logicalEnd
+    }
+    val exclusionRight = when (layoutDirection) {
+        LayoutDirection.Ltr -> logicalEnd
+        LayoutDirection.Rtl -> containerWidthPx - logicalStart
+    }
+    val intersects = spanLeft < exclusionRight && spanRight > exclusionLeft
+    return if (intersects) {
+        maxOf(safeBaseTop, centerClearanceTopPx)
+    } else {
+        safeBaseTop
+    }
+}
+
+/**
+ * Active region-scoped top-center clearance for floating overlay shells whose top chrome covers
+ * only a bounded centered span rather than the full viewport width. Defaults to
+ * [ShellTopCenterClearance.Zero].
+ */
+val LocalShellTopCenterClearance = compositionLocalOf { ShellTopCenterClearance.Zero }
+
+/**
+ * Optional callback provided by [Main] so floating overlay shells (and [ShellBodyWithOverlayInsets]
+ * when `ParcelAudioBar` expands the centered column) can report their active
+ * [ShellTopCenterClearance] for positioning [TopOverlayStack] below centered chrome only when
+ * horizontal bounds intersect.
+ */
+val LocalShellTopCenterClearanceReporter = staticCompositionLocalOf<((ShellTopCenterClearance) -> Unit)?> { null }
 
 /**
  * Measured pre-IME bottom chrome height in [Dp] reserved by the active docked navigation shell

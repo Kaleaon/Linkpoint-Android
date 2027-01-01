@@ -23,6 +23,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.linkpoint.core.model.NotificationPayload
 import app.linkpoint.core.model.NotificationRecord
 import app.linkpoint.core.model.RegionRestartState
 import app.linkpoint.viewer.R
@@ -84,13 +85,19 @@ internal fun RegionRestartEvacuationSheet(
     nowMsProvider: () -> Long = System::currentTimeMillis,
 ) {
     val cs = MaterialTheme.colorScheme
+    val resolvedTitle = localizedNotificationTitle(record)
+    val resolvedBody = localizedNotificationBody(record)
     val regionName = restartState?.regionName?.takeIf { it.isNotBlank() }
     val headline = if (regionName != null) {
         stringResource(R.string.region_restart_title_region, regionName)
     } else {
-        record.title.ifBlank { stringResource(R.string.system_dialog_region_restart_fallback) }
+        resolvedTitle.ifBlank { stringResource(R.string.system_dialog_region_restart_fallback) }
     }
-    val bodyText = restartState?.rawMessage?.takeIf { it.isNotBlank() } ?: record.body
+    val bodyText = if (record.payload is NotificationPayload.RegionRestart) {
+        resolvedBody
+    } else {
+        restartState?.rawMessage?.takeIf { it.isNotBlank() } ?: resolvedBody
+    }
     val announcementText = stringResource(R.string.system_dialog_estate_message_announcement, headline, bodyText)
     val remainingSeconds = rememberRestartRemainingSeconds(
         restartAtMs = restartState?.restartAtMs,
@@ -269,6 +276,8 @@ internal fun SimulatorAlertSheetContent(
     modifier: Modifier = Modifier,
 ) {
     val cs = MaterialTheme.colorScheme
+    val resolvedSubtitle = localizedNotificationSubtitle(record)
+    val resolvedBody = localizedNotificationBody(record)
     SystemDialogSheetContainer(
         categoryLabel = if (record.senderIsObject) {
             stringResource(R.string.system_dialog_category_object_alert)
@@ -282,16 +291,16 @@ internal fun SimulatorAlertSheetContent(
         sheetTestTag = "simulator_alert_sheet",
         transitionAudioKey = "simulator_alert:${record.id}",
     ) {
-        if (record.subtitle.isNotBlank()) {
+        if (resolvedSubtitle.isNotBlank()) {
             Text(
-                text = record.subtitle,
+                text = resolvedSubtitle,
                 style = MaterialTheme.typography.titleSmall,
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.linkpointHeading(),
             )
         }
         Text(
-            text = record.body,
+            text = resolvedBody,
             style = MaterialTheme.typography.bodyMedium,
             color = cs.onSurfaceVariant,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },

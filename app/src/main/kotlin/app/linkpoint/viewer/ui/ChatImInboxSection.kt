@@ -92,6 +92,7 @@ internal fun ChatImInboxSection(
     onCloseImThread: (UUID) -> Unit,
     modifier: Modifier = Modifier,
     compactHeaderContent: (@Composable () -> Unit)? = null,
+    canShowName: (UUID?) -> Boolean = { !hideNames },
 ) {
     val look = LocalLinkpointLook.current
     val chatDisplayPrefs = rememberChatDisplayPrefs(host)
@@ -100,10 +101,11 @@ internal fun ChatImInboxSection(
     val filteredConferenceInvites = remember(conferenceInvites, imInboxSearchQuery) {
         conferenceInvites.filter { matchesConferenceInviteInboxQuery(imInboxSearchQuery, it) }
     }
-    val filteredConferences = remember(sortedConferences, conferenceChat, knownNames, imInboxSearchQuery, hideNames, residentFallback, me) {
+    val filteredConferences = remember(sortedConferences, conferenceChat, knownNames, imInboxSearchQuery, hideNames, canShowName, residentFallback, me) {
         sortedConferences.filter { conf ->
             val preview = conferenceChat[conf.sessionId]?.lastOrNull()?.let {
-                formatRedactedChatPreview(it.fromName, it.fromId, it.outgoing, it.text, me, hideNames, residentFallback)
+                val hideSender = hideNames && !canShowName(it.fromId)
+                formatRedactedChatPreview(it.fromName, it.fromId, it.outgoing, it.text, me, hideSender, residentFallback)
             }
             matchesConferenceInboxQuery(imInboxSearchQuery, conf, knownNames, preview)
         }
@@ -189,7 +191,8 @@ internal fun ChatImInboxSection(
                 conf.participantIds.size,
             )
             val previewText = lastLine?.let {
-                formatRedactedChatPreview(it.fromName, it.fromId, it.outgoing, it.text, me, hideNames, residentFallback)
+                val hideSender = hideNames && !canShowName(it.fromId)
+                formatRedactedChatPreview(it.fromName, it.fromId, it.outgoing, it.text, me, hideSender, residentFallback)
             } ?: stringResource(R.string.chat_conference_tap_to_open)
             ThemedCard(
                 modifier = Modifier
@@ -261,7 +264,14 @@ internal fun ChatImInboxSection(
                 knownNames = knownNames,
                 friends = friends,
             ).takeUnless { it == "—" } ?: thread.peerName
-            val visibleName = redactPeerDisplayName(displayName, thread.peerId, me, hideNames, residentFallback)
+            val visibleName = redactPeerDisplayName(
+                name = displayName,
+                peerId = thread.peerId,
+                selfId = me,
+                hideNames = hideNames,
+                residentFallback = residentFallback,
+                canShowName = canShowName,
+            )
             val unreadCount = unreadIms[sessionKey] ?: 0
             val blocked = thread.peerId in mutedIds
             val friend = friendsById[thread.peerId]
