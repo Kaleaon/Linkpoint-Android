@@ -391,4 +391,76 @@ class VehicleCockpitOverlayComposeRobolectricTest {
         assertEquals(296.dp, resolveVehicleCockpitMaxWidthDp(296.dp))
         assertEquals(288.dp, resolveVehicleCockpitMaxWidthDp(288.dp))
     }
+
+    @Test
+    fun vehicleCockpitOverlayEnforcesContractWidthBoundsAndWrapsAtTwoHundredPercentFontScale() {
+        var containerWidth by mutableStateOf(420.dp)
+        composeRule.setContent {
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(density = baseDensity.density, fontScale = 2.0f),
+            ) {
+                LinkpointTheme(palette = Palettes.byKey("ink")) {
+                    Box(modifier = Modifier.width(containerWidth)) {
+                        VehicleCockpitOverlay(
+                            controlState = VehicleCockpitControlState(),
+                            telemetry = VehicleTelemetrySnapshot(),
+                            borderGuard = RegionBorderGuardState.SAFE,
+                            inputEnabled = true,
+                            recessed = false,
+                            onToggleThrottleLatch = {},
+                            onPulseGearStep = {},
+                            onStopThrottle = {},
+                            onToggleThrottleMode = {},
+                            onNudgeSteeringTrim = {},
+                            onCenterSteeringTrim = {},
+                            onToggleAutoSlow = {},
+                            onSwitchToStandardPad = {},
+                            onReleaseScriptControls = {},
+                        )
+                    }
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val wideBounds = composeRule.onNodeWithTag("world_vehicle_cockpit_overlay").getUnclippedBoundsInRoot()
+        val wideWidth = wideBounds.right - wideBounds.left
+        assertTrue(
+            "Overlay width ($wideWidth) must be at least ${VEHICLE_HUD_COMPACT_MIN_WIDTH_DP.dp}",
+            wideWidth >= VEHICLE_HUD_COMPACT_MIN_WIDTH_DP.dp - 1.dp,
+        )
+        assertTrue(
+            "Overlay width ($wideWidth) must not exceed ${VEHICLE_HUD_COMPACT_MAX_WIDTH_DP.dp}",
+            wideWidth <= VEHICLE_HUD_COMPACT_MAX_WIDTH_DP.dp + 1.dp,
+        )
+
+        composeRule.runOnIdle { containerWidth = VEHICLE_HUD_COMPACT_MIN_WIDTH_DP.dp }
+        composeRule.waitForIdle()
+
+        val compactBounds = composeRule.onNodeWithTag("world_vehicle_cockpit_overlay").getUnclippedBoundsInRoot()
+        val compactWidth = compactBounds.right - compactBounds.left
+        assertTrue(
+            "Compact overlay width ($compactWidth) must be at least ${VEHICLE_HUD_COMPACT_MIN_WIDTH_DP.dp}",
+            compactWidth >= VEHICLE_HUD_COMPACT_MIN_WIDTH_DP.dp - 1.dp,
+        )
+
+        listOf(
+            "vehicle_cockpit_throttle_forward",
+            "vehicle_cockpit_throttle_stop",
+            "vehicle_cockpit_throttle_reverse",
+            "vehicle_cockpit_trim_left",
+            "vehicle_cockpit_trim_center",
+            "vehicle_cockpit_trim_right",
+        ).forEach { tag ->
+            val node = composeRule.onNodeWithTag(tag)
+            val _ = node.assertWidthIsAtLeast(VEHICLE_HUD_MIN_TOUCH_TARGET)
+            val _ = node.assertHeightIsAtLeast(VEHICLE_HUD_MIN_TOUCH_TARGET)
+            val bounds = node.getUnclippedBoundsInRoot()
+            assertTrue(
+                "$tag right edge (${bounds.right}) must stay within compact overlay right edge (${compactBounds.right})",
+                bounds.right <= compactBounds.right + 1.dp,
+            )
+        }
+    }
 }

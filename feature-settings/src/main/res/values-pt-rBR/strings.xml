@@ -919,6 +919,13 @@
     <string name="settings_graphics_preset_high_ultra">Alto-Máximo</string>
     <string name="settings_graphics_preset_low_mid">Baixo-Médio</string>
     <string name="settings_graphics_preset_mid_high">Médio-Alto</string>
+    <string name="settings_graphics_preset_scope_all">Tudo</string>
+    <string name="settings_graphics_preset_scope_avatar_only">Somente avatar</string>
+    <string name="settings_graphics_preset_scope_summary_all">O controle deslizante e os chips de predefinição aplicam juntas todas as configurações de mundo, prioridade de carga e avatar.</string>
+    <string name="settings_graphics_preset_scope_summary_avatar_only">O controle deslizante e os chips de predefinição atualizam apenas as configurações de avatar, mantendo inalteradas a qualidade do mundo e a prioridade de carga.</string>
+    <string name="settings_graphics_preset_scope_summary_world_only">O controle deslizante e os chips de predefinição atualizam apenas a qualidade do mundo e a prioridade de carga, mantendo suas configurações personalizadas de avatar.</string>
+    <string name="settings_graphics_preset_scope_title">Escopo da predefinição</string>
+    <string name="settings_graphics_preset_scope_world_only">Somente mundo</string>
     <string name="settings_graphics_preset_texture_cap_notice">As texturas permanecem limitadas a %1$dpx neste dispositivo.</string>
     <string name="settings_graphics_preset_ultra">Máximo</string>
     <string name="settings_graphics_progressive_avatar_summary">Carrega seu avatar, residentes próximos e anexos vestidos antes do cenário</string>
@@ -985,6 +992,8 @@
     <string name="settings_graphics_telemetry_verbosity_title">Detalhamento da telemetria</string>
     <string name="settings_graphics_vram_budget_label">Memória de texturas GPU (Orçamento VRAM)</string>
     <string name="settings_graphics_vram_budget_summary">Limita a memória de texturas GPU decodificadas com descarte LRU para desempenho móvel fluido</string>
+    <string name="settings_graphics_world_differs_from_saved_preset">As configurações do mundo diferem da predefinição %1$s.</string>
+    <string name="settings_graphics_world_differs_from_tier">As configurações do mundo diferem do nível %1$s.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_off">Mantém o Linkpoint bloqueado no Modo convidado sem fixação de tela do Android.</string>
     <string name="settings_guest_handoff_screen_pinning_summary_on">Ativa a fixação de tela do Android ao entrar no Modo convidado e libera após desbloqueio verificado.</string>
     <string name="settings_guest_handoff_screen_pinning_title">Fixar app na tela durante o Modo convidado</string>

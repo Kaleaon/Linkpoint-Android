@@ -102,6 +102,20 @@ class ShadowResolutionCapabilitiesTest {
         assertTrue(constrained.isCapped)
         assertEquals(ShadowResolutionCapReason.CONSTRAINED_TIER, constrained.capReason)
 
+        val gles3ConstrainedCap = resolveGraphicsControlCapabilities(
+            status = glesStatus,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        assertTrue(gles3ConstrainedCap.sunMoonShadowEnabled)
+        assertFalse(gles3ConstrainedCap.projectorsShadowEnabled)
+        assertEquals(1, gles3ConstrainedCap.effectiveShadowDetail(2))
+        assertEquals(1, gles3ConstrainedCap.effectiveShadowDetail(1))
+        val gles3ConstrainedRes = gles3ConstrainedCap.resolveShadowResolution(1, 1.5f, 1080, 1920)
+        assertEquals(1024, gles3ConstrainedRes.maxShadowMapSize)
+        assertEquals(1024, gles3ConstrainedRes.effectiveShadowMapSize)
+        assertTrue(gles3ConstrainedRes.isCapped)
+        assertEquals(ShadowResolutionCapReason.CONSTRAINED_TIER, gles3ConstrainedRes.capReason)
+
         val battery = resolveGraphicsControlCapabilities(
             status = filamentStatus,
             deviceTier = DeviceTier.HIGH_END,

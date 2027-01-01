@@ -54,7 +54,17 @@ import app.linkpoint.viewer.ui.components.rememberHapticPerformer
 import kotlin.math.roundToInt
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
-internal val VEHICLE_COCKPIT_MAX_WIDTH: Dp = 304.dp
+const val VEHICLE_HUD_THROTTLE_ROW_TAG: String = "vehicle_cockpit_throttle_row"
+const val VEHICLE_HUD_TRIM_ROW_TAG: String = "vehicle_cockpit_trim_row"
+const val VEHICLE_HUD_COMPACT_MIN_WIDTH_DP: Int = 216
+const val VEHICLE_HUD_COMPACT_MAX_WIDTH_DP: Int = 304
+val VEHICLE_HUD_MIN_TOUCH_TARGET: Dp = HUD_MIN_TOUCH_TARGET
+val VEHICLE_HUD_WRAPPING_ACTION_ROWS: List<String> = listOf(
+    VEHICLE_HUD_THROTTLE_ROW_TAG,
+    VEHICLE_HUD_TRIM_ROW_TAG,
+)
+
+internal val VEHICLE_COCKPIT_MAX_WIDTH: Dp = VEHICLE_HUD_COMPACT_MAX_WIDTH_DP.dp
 
 internal fun resolveVehicleCockpitMaxWidthDp(
     bookLeadingPaneWidthDp: Dp?,
@@ -142,6 +152,7 @@ fun VehicleCockpitOverlay(
     val windowWidthDp = rememberWindowWidthDp()
     val bookLeadingPaneWidthDp = rememberBookLeadingPaneWidthDp(viewportWidthDp = windowWidthDp)
     val maxOverlayWidthDp = resolveVehicleCockpitMaxWidthDp(bookLeadingPaneWidthDp)
+    val minOverlayWidthDp = minOf(VEHICLE_HUD_COMPACT_MIN_WIDTH_DP.dp, maxOverlayWidthDp)
 
     ThemedSurface(
         role = ThemedSurfaceRole.VIEWPORT_OVERLAY,
@@ -151,7 +162,10 @@ fun VehicleCockpitOverlay(
         borderColor = borderColor,
         contentPadding = PaddingValues(densityTokens.cardPadding),
         modifier = modifier
-            .widthIn(max = maxOverlayWidthDp)
+            .widthIn(
+                min = minOverlayWidthDp,
+                max = maxOverlayWidthDp,
+            )
             .testTag("world_vehicle_cockpit_overlay"),
     ) {
         val surfaceCs = MaterialTheme.colorScheme
@@ -197,7 +211,7 @@ fun VehicleCockpitOverlay(
             ThemedFlowActionRow(
                 horizontalSpacing = itemSpacing,
                 verticalSpacing = itemSpacing,
-                modifier = Modifier.testTag("vehicle_cockpit_throttle_row"),
+                modifier = Modifier.testTag(VEHICLE_HUD_THROTTLE_ROW_TAG),
             ) {
                 if (isLatchMode) {
                     ThemedHudChip(
@@ -334,7 +348,7 @@ fun VehicleCockpitOverlay(
             ThemedFlowActionRow(
                 horizontalSpacing = itemSpacing,
                 verticalSpacing = itemSpacing,
-                modifier = Modifier.testTag("vehicle_cockpit_trim_row"),
+                modifier = Modifier.testTag(VEHICLE_HUD_TRIM_ROW_TAG),
             ) {
                 ThemedHudChip(
                     label = stringResource(FeatureWorldToolsR.string.vehicle_cockpit_trim_left),

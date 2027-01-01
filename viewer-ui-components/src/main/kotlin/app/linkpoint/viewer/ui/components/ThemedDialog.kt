@@ -997,19 +997,27 @@ val LocalAdaptiveDialogSpec = compositionLocalOf {
 
 /**
  * Pure, JVM-testable breakpoint resolver mapping [windowWidthDp], [archetype], [windowHeightDp],
- * and optional foldable [safePaneWidthDp] to an [AdaptiveDialogSpec].
+ * optional foldable [safePaneWidthDp], and optional foldable [safePaneHeightDp] to an
+ * [AdaptiveDialogSpec].
  *
- * Compact-height viewports (`< 480.dp`) and phone widths (`< 600.dp`) keep the narrow `460.dp`
- * width ceiling and `twoColumn = false`. When [safePaneWidthDp] is specified (separating foldable
- * posture), [maxWidth] is clamped to [safePaneWidthDp] and [twoColumn] is clamped to `false` when
- * `safePaneWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP`.
+ * Compact-height viewports (`< 480.dp`, including tabletop foldable panes where
+ * [safePaneHeightDp] is positive and below `480.dp`) and phone widths (`< 600.dp`) keep the narrow
+ * `460.dp` width ceiling and `twoColumn = false`. When [safePaneWidthDp] is specified (separating
+ * foldable posture), [maxWidth] is clamped to [safePaneWidthDp] and [twoColumn] is clamped to
+ * `false` when `safePaneWidthDp < ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP`.
  */
 fun resolveAdaptiveDialogSpec(
     windowWidthDp: Dp,
     archetype: AdaptiveDialogArchetype,
     windowHeightDp: Dp = COMPACT_HEIGHT_MIN_DP.dp,
     safePaneWidthDp: Dp = Dp.Unspecified,
+    safePaneHeightDp: Dp = Dp.Unspecified,
 ): AdaptiveDialogSpec {
+    val effectiveHeightDp = if (safePaneHeightDp != Dp.Unspecified && safePaneHeightDp > 0.dp) {
+        safePaneHeightDp
+    } else {
+        windowHeightDp
+    }
     val baseSpec = when (archetype) {
         AdaptiveDialogArchetype.STANDARD -> AdaptiveDialogSpec(
             maxWidth = ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP,
@@ -1019,7 +1027,7 @@ fun resolveAdaptiveDialogSpec(
         )
 
         AdaptiveDialogArchetype.CREATIVE_STUDIO -> {
-            val isCompactHeight = windowHeightDp < COMPACT_HEIGHT_MIN_DP.dp
+            val isCompactHeight = effectiveHeightDp < COMPACT_HEIGHT_MIN_DP.dp
             val isTabletOrWider = windowWidthDp >= ADAPTIVE_SHEET_TABLET_MIN_WIDTH_DP
             val width = when {
                 isCompactHeight -> ADAPTIVE_DIALOG_STANDARD_MAX_WIDTH_DP
@@ -1429,9 +1437,9 @@ fun ThemedDialog(
                         archetype = archetype,
                         windowHeightDp = windowHeightDp,
                         safePaneWidthDp = if (safePane.isConstrained) safePane.paneWidthDp else Dp.Unspecified,
+                        safePaneHeightDp = if (safePane.isConstrained) safePane.paneHeightDp else Dp.Unspecified,
                     )
-                    // Clamp both width and height against the active viewport or foldable safe pane
-                    // so tall modals preserve scrim margin unless fillMaxHeight = true.
+                    // Clamp width/height to viewport or safe pane so tall modals keep scrim margin.
                     val (resolvedMaxWidth, resolvedMaxHeight) = resolveThemedDialogViewportBounds(
                         adaptiveDialogSpec = adaptiveDialogSpec,
                         windowWidthDp = windowWidthDp,

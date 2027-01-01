@@ -211,7 +211,7 @@ fun LslScriptRevisionHistoryDialog(
         archetype = AdaptiveDialogArchetype.CREATIVE_STUDIO,
         scrollableBody = false,
         compactHeightScrollAdaptive = true,
-        compactBodyHeaderReserve = 180.dp,
+        compactBodyHeaderReserve = 280.dp,
         closeTestTag = "lsl_history_close_button",
         properties = DialogProperties(
             usePlatformDefaultWidth = false,
