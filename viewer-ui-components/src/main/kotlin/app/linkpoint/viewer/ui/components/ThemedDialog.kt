@@ -204,7 +204,7 @@ fun resolveThemedDialogFooterChrome(
             isTerminal -> THEMED_DIALOG_TERMINAL_FOOTER_DIVIDER_TAG
             else -> null
         },
-        backgroundColor = if (isBrutalist || isTerminal) {
+        backgroundColor = if (isEditorial || isBrutalist || isTerminal) {
             Color.Transparent
         } else {
             colorScheme.surfaceDim.copy(alpha = 0.22f)
@@ -1571,6 +1571,22 @@ fun ThemedDialog(
                                     )
                                     if (footerChrome.showDivider) {
                                         when (resolvedLook.dialogFooterChrome.dividerKind) {
+                                            DialogFooterDividerKind.EDITORIAL -> {
+                                                val footerRule = resolveThemedDividerStyle(
+                                                    look = resolvedLook,
+                                                    style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                                                    surfaceColor = tokens.opaqueSurfaceRef,
+                                                    highContrast = resolvedLook.highContrast,
+                                                )
+                                                ThemedHorizontalDivider(
+                                                    modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
+                                                    thickness = footerRule.thickness,
+                                                    color = footerRule.color,
+                                                    style = ThemedDividerStyle.DOUBLE_EDITORIAL,
+                                                    surfaceColor = tokens.opaqueSurfaceRef,
+                                                )
+                                            }
+
                                             DialogFooterDividerKind.ART_DECO_RULE -> {
                                                 ArtDecoRuleHeaderDivider(
                                                     modifier = footerChrome.dividerTestTag?.let { Modifier.testTag(it) } ?: Modifier,
