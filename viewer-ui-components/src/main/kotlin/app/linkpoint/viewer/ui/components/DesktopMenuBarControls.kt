@@ -415,9 +415,7 @@ fun DesktopStatusActionButton(
             .clip(shape)
             .then(
                 if (useRetroBevel) {
-                    Modifier
-                        .background(cs.surface)
-                        .retroBevelChrome(look = look, polarity = bevelPolarity)
+                    Modifier.background(cs.surface)
                 } else {
                     Modifier
                 },
@@ -430,6 +428,13 @@ fun DesktopStatusActionButton(
                 drawBorder = !useRetroBevel,
             )
             .linkpointFocusRingIndicator(interactionSource = interactionSource, shape = shape)
+            .then(
+                if (useRetroBevel) {
+                    Modifier.retroBevelChrome(look = look, polarity = bevelPolarity)
+                } else {
+                    Modifier
+                },
+            )
             .audioClickable(
                 interactionSource = interactionSource,
                 indication = if (useRetroBevel) null else ripple(),

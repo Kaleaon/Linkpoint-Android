@@ -2943,10 +2943,12 @@
     <string name="phototools_avatar_force_rebake">Forcer la recompilation</string>
     <string name="phototools_avatar_rebake_sent">Recompilation des textures de l’avatar demandée.</string>
     <string name="phototools_backend_battery_saver">%1$s · Économie de batterie</string>
+    <string name="phototools_backend_constrained_tier">%1$s · Niveau limité</string>
     <string name="phototools_backend_filament_full">Filament · Parité totale</string>
     <string name="phototools_backend_gles2_direct">%1$s · Mode direct</string>
     <string name="phototools_backend_gles_full">%1$s · Parité totale</string>
     <string name="phototools_backend_thermal_limit">%1$s · Limite thermique</string>
+    <string name="phototools_backend_thermal_pre_throttle">%1$s · Pré-limitation thermique</string>
     <string name="phototools_camera_rail_clear">Effacer</string>
     <string name="phototools_camera_rail_default_name">Rail %1$d (%2$d s)</string>
     <string name="phototools_camera_rail_delete">Supprimer le rail de caméra</string>
@@ -3012,8 +3014,10 @@
     <string name="phototools_mode_turnaround">Tour complet</string>
     <string name="phototools_mode_video">Mode vidéo</string>
     <string name="phototools_offscreen_disabled_battery_saver">Le classement des couleurs et le bokeh sont interrompus pendant que l\'option Batterie Saver est activée. Les fonds de studio, l\'isolement avatar et le temps dynamique restent actifs.</string>
+    <string name="phototools_offscreen_disabled_constrained">L\'étalonnage des couleurs, la profondeur de champ et le vignettage sont en pause sur les appareils limités. Les fonds de studio, l\'isolation de l\'avatar et la météo dynamique restent actifs.</string>
     <string name="phototools_offscreen_disabled_es2">Le classement des couleurs et le bokeh nécessitent OpenGL ES 3.0+. Les fonds de studio, l\'isolation avatar et le temps dynamique restent actifs.</string>
     <string name="phototools_offscreen_disabled_thermal">L\'étalonnage des couleurs et le bokeh sont en pause lorsque la protection thermique est active. Les fonds de studio, l\'isolation de l\'avatar et la météo dynamique restent actifs.</string>
+    <string name="phototools_offscreen_disabled_thermal_pre_throttle">L\'étalonnage des couleurs, la profondeur de champ et le vignettage sont en pause pendant la pré-limitation thermique. Les fonds de studio, l\'isolation de l\'avatar et la météo dynamique restent actifs.</string>
     <string name="phototools_pin_reference_a">Épingler A</string>
     <string name="phototools_pin_reference_a_cd">Épingler le rendu actuel comme référence A pour la comparaison A/B</string>
     <string name="phototools_scene_preset_active_subtitle">Actif : %1$s</string>

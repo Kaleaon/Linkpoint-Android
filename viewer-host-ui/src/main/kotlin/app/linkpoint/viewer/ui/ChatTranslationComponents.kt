@@ -45,6 +45,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.LinkifiedMessageText
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.ThemedAlertDialog
@@ -58,6 +59,7 @@ import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.delay
+import java.util.UUID
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 
 /**
@@ -211,6 +213,9 @@ fun TranslatableTextBlock(
     textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     textColor: Color = MaterialTheme.colorScheme.onSurface,
     selectable: Boolean = false,
+    onLinkClick: ((String) -> Unit)? = null,
+    resolveAgentName: ((UUID) -> String?)? = null,
+    resolveGroupName: ((UUID) -> String?)? = null,
 ) {
     val canTranslate = remember(rawText) {
         !TranslationExclusionPolicy.shouldExclude(rawText, excludeSlashCommands = false)
@@ -229,8 +234,19 @@ fun TranslatableTextBlock(
         modifier = modifier.fillMaxWidth(),
         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
-        if (selectable) {
-            SelectionContainer {
+        val renderBody: @Composable () -> Unit = {
+            if (onLinkClick != null) {
+                LinkifiedMessageText(
+                    messageId = contentKey,
+                    rawText = displayText,
+                    onLinkClick = onLinkClick,
+                    modifier = textModifier,
+                    style = textStyle,
+                    color = textColor,
+                    resolveAgentName = resolveAgentName,
+                    resolveGroupName = resolveGroupName,
+                )
+            } else {
                 Text(
                     text = displayText,
                     style = textStyle,
@@ -238,13 +254,13 @@ fun TranslatableTextBlock(
                     modifier = textModifier,
                 )
             }
+        }
+        if (selectable) {
+            SelectionContainer {
+                renderBody()
+            }
         } else {
-            Text(
-                text = displayText,
-                style = textStyle,
-                color = textColor,
-                modifier = textModifier,
-            )
+            renderBody()
         }
 
         if (canTranslate) {
@@ -294,6 +310,9 @@ fun TranslatableTextBlock(
     textStyle: TextStyle = MaterialTheme.typography.bodyMedium,
     textColor: Color = MaterialTheme.colorScheme.onSurface,
     selectable: Boolean = false,
+    onLinkClick: ((String) -> Unit)? = null,
+    resolveAgentName: ((UUID) -> String?)? = null,
+    resolveGroupName: ((UUID) -> String?)? = null,
 ) {
     val contentStates by controller.contentStates.collectAsStateWithLifecycle()
     TranslatableTextBlock(
@@ -308,6 +327,9 @@ fun TranslatableTextBlock(
         textStyle = textStyle,
         textColor = textColor,
         selectable = selectable,
+        onLinkClick = onLinkClick,
+        resolveAgentName = resolveAgentName,
+        resolveGroupName = resolveGroupName,
     )
 }
 
@@ -580,7 +602,7 @@ fun ModelDownloadConfirmationDialog(
     }
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(titleRes)) },
+        title = stringResource(titleRes),
         text = { Text(body) },
         confirmButton = {
             if (prompt.isLowStorage) {

@@ -3,6 +3,7 @@ package app.linkpoint.viewer.calendar
 import app.linkpoint.core.cache.GridCacheKey
 import java.time.Instant
 import java.time.LocalDate
+import java.time.Period
 import java.time.Year
 import java.time.YearMonth
 import java.time.ZoneId
@@ -44,6 +45,15 @@ data class RezDayDate(
     /** Returns the number of calendar days (`0..366`) from [today] until the next rez day. */
     fun daysUntilNextRezDay(today: LocalDate): Int = ChronoUnit.DAYS.between(today, nextAnniversaryDate(today)).toInt().coerceAtLeast(0)
 }
+
+/**
+ * Calendar account age broken into whole years, remaining months, and remaining days.
+ */
+data class AccountAge(
+    val years: Int,
+    val months: Int,
+    val days: Int,
+)
 
 /**
  * Pure-Kotlin parsing, countdown, and annual [ScheduledEventReminder] adapter for resident rez days.
@@ -102,6 +112,43 @@ object RezDayReminderSupport {
         val maxDay = YearMonth.of(year, month).lengthOfMonth()
         if (day !in 1..maxDay) return null
         return RezDayDate(month = month, dayOfMonth = day, birthYear = year)
+    }
+
+    /**
+     * Computes calendar account age from a raw `bornOn` string relative to [today].
+     * Returns `null` when [bornOn] is blank, unparseable, missing a birth year, or in the future.
+     */
+    fun computeAccountAge(
+        bornOn: String?,
+        today: LocalDate = LocalDate.now(),
+    ): AccountAge? {
+        val parsed = parseBornOn(bornOn) ?: return null
+        val birthYear = parsed.birthYear ?: return null
+        val birthDate = parsed.dateInYear(birthYear)
+        if (birthDate.isAfter(today)) return null
+        val period = Period.between(birthDate, today)
+        return AccountAge(
+            years = period.years.coerceAtLeast(0),
+            months = period.months.coerceAtLeast(0),
+            days = period.days.coerceAtLeast(0),
+        )
+    }
+
+    /**
+     * Formats an [AccountAge] as years and months (when `years > 0` and `months > 0`),
+     * years only, months only, or days only. Label providers allow localized `<plurals>` injection.
+     */
+    fun formatAccountAge(
+        age: AccountAge,
+        yearsLabel: (Int) -> String = { if (it == 1) "1 year" else "$it years" },
+        monthsLabel: (Int) -> String = { if (it == 1) "1 month" else "$it months" },
+        daysLabel: (Int) -> String = { if (it == 1) "1 day" else "$it days" },
+        joiner: String = ", ",
+    ): String = when {
+        age.years > 0 && age.months > 0 -> "${yearsLabel(age.years)}$joiner${monthsLabel(age.months)}"
+        age.years > 0 -> yearsLabel(age.years)
+        age.months > 0 -> monthsLabel(age.months)
+        else -> daysLabel(age.days)
     }
 
     fun normalizeGridScope(gridScope: String): String = gridScope.trim().takeIf { it.isNotEmpty() }?.let(GridCacheKey::sanitize) ?: GridCacheKey.DEFAULT

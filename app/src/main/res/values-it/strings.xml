@@ -2943,10 +2943,12 @@
     <string name="phototools_avatar_force_rebake">Forza rigenerazione texture</string>
     <string name="phototools_avatar_rebake_sent">Rigenerazione delle texture avatar richiesta.</string>
     <string name="phototools_backend_battery_saver">%1$s · Risparmio energetico</string>
+    <string name="phototools_backend_constrained_tier">%1$s · Livello limitato</string>
     <string name="phototools_backend_filament_full">Filament · Parità completa</string>
     <string name="phototools_backend_gles2_direct">%1$s · Modalità diretta</string>
     <string name="phototools_backend_gles_full">%1$s · Parità completa</string>
     <string name="phototools_backend_thermal_limit">%1$s · Limite termico</string>
+    <string name="phototools_backend_thermal_pre_throttle">%1$s · Pre-limitazione termica</string>
     <string name="phototools_camera_rail_clear">Cancella</string>
     <string name="phototools_camera_rail_default_name">Binario %1$d (%2$ds)</string>
     <string name="phototools_camera_rail_delete">Elimina binario camera</string>
@@ -3012,8 +3014,10 @@
     <string name="phototools_mode_turnaround">Rotazione</string>
     <string name="phototools_mode_video">Modalità video</string>
     <string name="phototools_offscreen_disabled_battery_saver">Color grading e bokeh sono in pausa con il Risparmio energetico attivo. Sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
+    <string name="phototools_offscreen_disabled_constrained">Color grading, profondità di campo e vignettatura sono in pausa sui dispositivi limitati. Sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
     <string name="phototools_offscreen_disabled_es2">Color grading e bokeh richiedono OpenGL ES 3.0+. Sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
     <string name="phototools_offscreen_disabled_thermal">Color grading e bokeh sono in pausa mentre la protezione termica è attiva. Sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
+    <string name="phototools_offscreen_disabled_thermal_pre_throttle">Color grading, profondità di campo e vignettatura sono in pausa durante la pre-limitazione termica. Sfondi studio, isolamento avatar e meteo dinamico restano attivi.</string>
     <string name="phototools_pin_reference_a">Fissa A</string>
     <string name="phototools_pin_reference_a_cd">Fissa lo stile attuale come riferimento A per il confronto A/B</string>
     <string name="phototools_scene_preset_active_subtitle">Attivo: %1$s</string>

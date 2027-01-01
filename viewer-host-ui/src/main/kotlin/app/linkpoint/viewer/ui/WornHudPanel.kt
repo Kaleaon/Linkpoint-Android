@@ -1063,7 +1063,7 @@ fun DropHudConfirmDialog(
 ) {
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(UiComponentsR.string.world_hud_drop_confirm_title)) },
+        title = stringResource(UiComponentsR.string.world_hud_drop_confirm_title),
         text = {
             Text(
                 text = stringResource(
@@ -1108,7 +1108,7 @@ fun DetachAllHudsConfirmDialog(
 ) {
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(UiComponentsR.string.world_hud_detach_all_confirm_title)) },
+        title = stringResource(UiComponentsR.string.world_hud_detach_all_confirm_title),
         text = { Text(stringResource(UiComponentsR.string.world_hud_detach_all_confirm_body)) },
         confirmButton = {
             ThemedButton(
@@ -1146,7 +1146,7 @@ fun DeleteHudMacroConfirmDialog(
 ) {
     ThemedAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(UiComponentsR.string.world_hud_macro_delete_confirm_title)) },
+        title = stringResource(UiComponentsR.string.world_hud_macro_delete_confirm_title),
         text = {
             Text(
                 text = stringResource(

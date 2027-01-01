@@ -829,10 +829,12 @@ object WorldRenderOptimization {
         snapshot: GraphicsQualitySnapshot,
         scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
         excludeAntiAliasing: Boolean = false,
+        maxAllowedTextureDimension: Int? = null,
     ): GraphicsPreset? = GraphicsPresetMatching.matchingPreset(
         snapshot,
         scope = scope,
         excludeAntiAliasing = excludeAntiAliasing,
+        maxAllowedTextureDimension = maxAllowedTextureDimension,
     )
 
     /**
@@ -843,10 +845,12 @@ object WorldRenderOptimization {
     fun matchingWorldPreset(
         snapshot: GraphicsQualitySnapshot,
         activeBackend: RenderEngineBackend = RenderEngineBackend.FILAMENT,
+        maxAllowedTextureDimension: Int? = null,
     ): GraphicsPreset? = matchingPreset(
         snapshot,
         scope = GraphicsPresetApplyScope.WORLD_ONLY,
         excludeAntiAliasing = activeBackend == RenderEngineBackend.OPENGL_ES,
+        maxAllowedTextureDimension = maxAllowedTextureDimension,
     )
 
     /**
@@ -856,10 +860,12 @@ object WorldRenderOptimization {
         snapshot: GraphicsQualitySnapshot,
         scope: GraphicsPresetApplyScope = GraphicsPresetApplyScope.ALL,
         excludeAntiAliasing: Boolean = false,
+        maxAllowedTextureDimension: Int? = null,
     ): Int = GraphicsPresetMatching.nearestPresetLevel(
         snapshot,
         scope = scope,
         excludeAntiAliasing = excludeAntiAliasing,
+        maxAllowedTextureDimension = maxAllowedTextureDimension,
     )
 
     /**

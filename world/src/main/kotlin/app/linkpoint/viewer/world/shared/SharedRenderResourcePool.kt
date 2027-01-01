@@ -344,6 +344,31 @@ class SharedRenderResourcePool(
         workerPermitLimiter = splitPackWorkerPermitLimiter,
     )
 
+    @Volatile
+    private var _syntheticPbrCompressionConfig: SyntheticPbrPackCompressionConfig =
+        SyntheticPbrPackCompressionConfig.UNCOMPRESSED
+
+    /** Active compression target configuration for all seven shared synthetic PBR CPU repack caches. */
+    val syntheticPbrCompressionConfig: SyntheticPbrPackCompressionConfig
+        get() = _syntheticPbrCompressionConfig
+
+    /**
+     * Configures hardware block compression targets across all seven shared synthetic PBR CPU
+     * repack caches. Any cache whose effective output pixel format changes immediately clears its
+     * cached entries and cancels stale in-flight jobs so backend swaps between Filament and
+     * OpenGL ES never cross-contaminate compressed and uncompressed entries.
+     */
+    fun configureSyntheticPbrCompression(config: SyntheticPbrPackCompressionConfig) {
+        _syntheticPbrCompressionConfig = config
+        splitSpecularPackCache.configureCompression(config.srgbFormat, config.blockCompressor)
+        splitSheenPackCache.configureCompression(config.srgbFormat, config.blockCompressor)
+        diffuseTransmissionPackCache.configureCompression(config.srgbFormat, config.blockCompressor)
+        ormRepackPackCache.configureCompression(config.linearFormat, config.blockCompressor)
+        splitClearcoatPackCache.configureCompression(config.linearRgFormat, config.blockCompressor)
+        splitTransmissionThicknessPackCache.configureCompression(config.linearRgFormat, config.blockCompressor)
+        clearcoatIridescencePackCache.configureCompression(config.linearFormat, config.blockCompressor)
+    }
+
     internal fun currentTextureEpoch(): Long = textureEpoch.get()
 
     internal fun advanceTextureEpoch(): Long = synchronized(textureLock) {

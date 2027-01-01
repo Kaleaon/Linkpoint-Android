@@ -911,7 +911,7 @@ fun TransactionsScreen(
         ThemedAlertDialog(
             onDismissRequest = { showClearConfirm = false },
             icon = { Icon(LinkpointIcons.Action.ClearList, contentDescription = null, tint = MaterialTheme.colorScheme.error) },
-            title = { Text(stringResource(R.string.transactions_clear_history_title)) },
+            title = stringResource(R.string.transactions_clear_history_title),
             text = { Text(stringResource(R.string.transactions_clear_history_message)) },
             confirmButton = {
                 val contentCs = MaterialTheme.colorScheme
@@ -957,7 +957,7 @@ fun TransactionsScreen(
         ThemedAlertDialog(
             onDismissRequest = { selectedReceipt = null },
             icon = { Icon(LinkpointIcons.World.TransactionReceipt, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
-            title = { Text(stringResource(R.string.transactions_receipt_title)) },
+            title = stringResource(R.string.transactions_receipt_title),
             text = {
                 val frostedCs = MaterialTheme.colorScheme
                 ThemedCard(

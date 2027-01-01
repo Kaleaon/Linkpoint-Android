@@ -37,8 +37,8 @@ import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
 /**
  * Pure, unit-testable rules for resolving per-face Shared Media (MOAP) entries, enforcing
- * `firstClickInteract`, `MediaEntry.controls` (STANDARD vs MINI), `permsControl`, and mapping
- * probed Content-Type headers into [ObjectMediaPlayback.resolvePlugin].
+ * `firstClickInteract`, `MediaEntry.controls` (STANDARD vs MINI), `permsInteract`, `permsControl`,
+ * and mapping probed Content-Type headers into [ObjectMediaPlayback.resolvePlugin].
  */
 object SharedMediaLogic {
     const val CONTROLS_STANDARD: Int = 0
@@ -112,6 +112,38 @@ object SharedMediaLogic {
         return ResolvedMediaFace(
             faceIndex = first.first,
             entry = first.second,
+            isPickedFace = false,
+        )
+    }
+
+    /**
+     * Resolves the best Shared Media face for an explicit `ClickAction.OPEN_MEDIA` request:
+     * prefers [pickedFaceIndex] when that face carries a [MediaEntry]; otherwise prefers the first
+     * face on [obj] that satisfies [canInteractMedia] for ([isOwner], [isGroupMember]), falling
+     * back to the first media face in read-only mode when all faces restrict interaction.
+     */
+    fun resolveMediaFaceForOpenMedia(
+        obj: SimObject,
+        pickedFaceIndex: Int,
+        isOwner: Boolean,
+        isGroupMember: Boolean,
+    ): ResolvedMediaFace? {
+        val pickedEntry = obj.mediaEntries.getOrNull(pickedFaceIndex)
+        if (pickedEntry != null) {
+            return ResolvedMediaFace(
+                faceIndex = pickedFaceIndex,
+                entry = pickedEntry,
+                isPickedFace = true,
+            )
+        }
+        val faces = listMediaFaces(obj)
+        val interactive = faces.firstOrNull { (_, entry) ->
+            canInteractMedia(entry, isOwner, isGroupMember)
+        }
+        val chosen = interactive ?: faces.firstOrNull() ?: return null
+        return ResolvedMediaFace(
+            faceIndex = chosen.first,
+            entry = chosen.second,
             isPickedFace = false,
         )
     }
@@ -226,14 +258,20 @@ object SharedMediaLogic {
         ObjectMediaPlayback.MediaTapDecision.Fallthrough -> SharedMediaTapDecision.Fallthrough
     }
 
+    /** True when the actor satisfies [MediaEntry.permsInteract] for this media face. */
+    fun canInteractMedia(entry: MediaEntry, isOwner: Boolean, isGroupMember: Boolean): Boolean = ObjectMediaPlayback.permitsInteract(entry.permsInteract, isOwner, isGroupMember)
+
     /** True when the actor satisfies [MediaEntry.permsControl] for this media face. */
     fun canControlMedia(entry: MediaEntry, isOwner: Boolean, isGroupMember: Boolean): Boolean = ObjectMediaPlayback.permitsInteract(entry.permsControl, isOwner, isGroupMember)
 
     /**
      * True when URL editing and navigation controls (Back, Forward, Home, Reload) should be
-     * interactive: requires `controls == CONTROLS_STANDARD` AND [canControlMedia].
+     * interactive: requires `controls == CONTROLS_STANDARD`, [canControlMedia], AND
+     * [canInteractMedia].
      */
-    fun canEditUrlOrNavigate(entry: MediaEntry, isOwner: Boolean, isGroupMember: Boolean): Boolean = entry.controls == CONTROLS_STANDARD && canControlMedia(entry, isOwner, isGroupMember)
+    fun canEditUrlOrNavigate(entry: MediaEntry, isOwner: Boolean, isGroupMember: Boolean): Boolean = entry.controls == CONTROLS_STANDARD &&
+        canControlMedia(entry, isOwner, isGroupMember) &&
+        canInteractMedia(entry, isOwner, isGroupMember)
 
     /** Active URL to display/load: live impl URL when present, else [ObjectMediaPlayback.effectiveUrl]. */
     fun activeUrlFor(entry: MediaEntry, mediaImpl: MediaImplState?): String = mediaImpl?.currentUrl?.takeIf { it.isNotBlank() } ?: ObjectMediaPlayback.effectiveUrl(entry)

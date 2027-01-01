@@ -3060,10 +3060,12 @@
     <string name="phototools_avatar_force_rebake">Принудительно перезапечь</string>
     <string name="phototools_avatar_rebake_sent">Запрошено перезапекание текстур аватара.</string>
     <string name="phototools_backend_battery_saver">%1$s · Экономия батареи</string>
+    <string name="phototools_backend_constrained_tier">%1$s · Ограниченный уровень</string>
     <string name="phototools_backend_filament_full">Filament · Полная поддержка</string>
     <string name="phototools_backend_gles2_direct">%1$s · Прямой режим</string>
     <string name="phototools_backend_gles_full">%1$s · Полная поддержка</string>
     <string name="phototools_backend_thermal_limit">%1$s · Тепловой предел</string>
+    <string name="phototools_backend_thermal_pre_throttle">%1$s · Предварительное термоограничение</string>
     <string name="phototools_camera_rail_clear">Очистить</string>
     <string name="phototools_camera_rail_default_name">Рельс %1$d (%2$d с)</string>
     <string name="phototools_camera_rail_delete">Удалить рельс камеры</string>
@@ -3129,8 +3131,10 @@
     <string name="phototools_mode_turnaround">Круговой съём</string>
     <string name="phototools_mode_video">Режим видео</string>
     <string name="phototools_offscreen_disabled_battery_saver">Цветокоррекция и боке приостановлены в режиме экономии батареи. Студийные фоны, изоляция аватара и погода остаются активны.</string>
+    <string name="phototools_offscreen_disabled_constrained">Цветокоррекция, глубина резкости и виньетирование приостановлены на ограниченных устройствах. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
     <string name="phototools_offscreen_disabled_es2">Цветокоррекция и боке требуют OpenGL ES 3.0+. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
     <string name="phototools_offscreen_disabled_thermal">Цветокоррекция и боке приостановлены при активной тепловой защите. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
+    <string name="phototools_offscreen_disabled_thermal_pre_throttle">Цветокоррекция, глубина резкости и виньетирование приостановлены во время предварительного термоограничения. Студийные фоны, изоляция аватара и динамическая погода остаются активны.</string>
     <string name="phototools_pin_reference_a">Закрепить A</string>
     <string name="phototools_pin_reference_a_cd">Закрепить текущий стиль как эталон A для сравнения A/B</string>
     <string name="phototools_scene_preset_active_subtitle">Активно: %1$s</string>

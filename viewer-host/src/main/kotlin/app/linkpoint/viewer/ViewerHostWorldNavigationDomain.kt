@@ -84,6 +84,7 @@ interface ViewerHostWorldNavigationDomain {
     val backgroundWorldTeardownActive: StateFlow<Boolean>
     val parcelBudgetFocusLocalId: StateFlow<Long?>
     fun setParcelBudgetFocusLocalId(localId: Long?)
+    fun clearParcelBudgetFocusLocalId()
     val telemetryVerbosity: MutableStateFlow<app.linkpoint.viewer.data.TelemetryVerbosity>
     val parcelBeatHub: app.linkpoint.viewer.audio.ParcelBeatHub
     val compactDensityEnabled: MutableStateFlow<Boolean>
@@ -599,6 +600,10 @@ internal class ViewerHostWorldNavigationDomainImpl(
         with(host) {
             _parcelBudgetFocusLocalId.value = localId
         }
+    }
+
+    override fun clearParcelBudgetFocusLocalId() {
+        _parcelBudgetFocusLocalId.value = null
     }
 
     /** Controls whether World 3D HUD overlays render plain-language labels or raw technical telemetry. */

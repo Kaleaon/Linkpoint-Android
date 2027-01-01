@@ -9,6 +9,7 @@ import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.LocalReflectionProbeAmbiance
 import app.linkpoint.core.scene.MAX_LOCAL_LIGHT_LUMINANCE
 import app.linkpoint.core.scene.RenderTierPolicy
+import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.localExposureLuminanceProxy
 import app.linkpoint.core.scene.localLightExposureContribution
 import app.linkpoint.viewer.world.AntiAliasingMode
@@ -971,4 +972,43 @@ internal inline fun ensureGlesRefractionSnapshot(
     if (alreadyCapturedThisFrame) return true
     if (offscreenReflectionPassActive || !refractionReady) return false
     return captureSnapshot()
+}
+
+/**
+ * Pure-Kotlin gate for GLES glTF transmission and thickness texture resolution, linear texture
+ * fetches, and split transmission-thickness packing.
+ */
+internal fun isGlesRefractionMapsAllowed(
+    pbr: ResolvedPbr?,
+    deviceTier: DeviceTier,
+    optionalPostAllowed: Boolean,
+    waterRefractionReady: Boolean,
+): Boolean = pbr != null &&
+    !pbr.unlit &&
+    pbr.transmissionFactor.isFinite() &&
+    pbr.transmissionFactor > 0f &&
+    deviceTier != DeviceTier.CONSTRAINED &&
+    optionalPostAllowed &&
+    waterRefractionReady
+
+internal fun GlesWorldRenderer.isGlesRefractionMapsAllowedForFace(
+    pbr: ResolvedPbr?,
+    budget: AdaptiveFrameGovernor.BudgetSnapshot,
+): Boolean {
+    val optionalPostAllowed =
+        softwareRendererCaps.allowOffscreenPostProcessing &&
+            isGlesOptionalPostAllowed(
+                batterySaverEnabled = effectiveBatterySaver,
+                deviceTier = deviceTier,
+                allowOptionalPostFx = budget.allowOptionalPostFx,
+                gpuOverloaded = framePacing.isGpuOverloaded,
+                thermalThrottling = effectiveThermalThrottling,
+            ) &&
+            !pictureInPictureMode
+    return isGlesRefractionMapsAllowed(
+        pbr = pbr,
+        deviceTier = deviceTier,
+        optionalPostAllowed = optionalPostAllowed,
+        waterRefractionReady = postBloomPass?.isWaterRefractionReady == true,
+    )
 }
