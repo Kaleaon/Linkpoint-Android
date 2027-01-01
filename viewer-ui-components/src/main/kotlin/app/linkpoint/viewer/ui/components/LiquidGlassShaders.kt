@@ -226,8 +226,9 @@ fun XmbSilkWaveBackdrop(
  * Uses theme semantic `ok` (bottom), `warn` (mid), `error` (peak), and `onSurface` (peak cap)
  * colors so it stays 100% palette-orthogonal and contrast-safe. Reads the animation phase
  * [State] only inside [Canvas] draw scope to avoid per-frame recompositions, accepts optional
- * live telemetry [levels], and respects [rememberReducedMotionEnabled] and
- * [LocalDecorativeMotionAllowed] by freezing bars and peak caps on the static pattern.
+ * live telemetry [levels], and respects [LocalHighContrastEnabled], [rememberReducedMotionEnabled],
+ * and [LocalDecorativeMotionAllowed] by freezing bars and peak caps on the static pattern with
+ * opaque high-contrast cell colors when High Contrast is enabled.
  */
 @Composable
 fun WinampEqVisualizer(
@@ -238,11 +239,12 @@ fun WinampEqVisualizer(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
+    val highContrast = LocalHighContrastEnabled.current
     val motion = rememberEffectiveLinkpointMotion()
     val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
     val shouldAnimate =
         AccessibleControlsDefaults.shouldRunDecorativeAnimation(
-            requested = active,
+            requested = active && !highContrast,
             reducedMotion = motion.isMotionCollapsed,
             decorativeMotionAllowed = decorativeMotionAllowed,
         )
@@ -262,8 +264,8 @@ fun WinampEqVisualizer(
     }
     val bandCount = WinampEqMath.clampBandCount(bars)
     val peaks = remember(bandCount) { FloatArray(bandCount) }
-    val peakCapColor = cs.onSurface.copy(alpha = 0.88f)
-    val unlitColor = cs.outlineVariant.copy(alpha = 0.22f)
+    val peakCapColor = if (highContrast) cs.onSurface else cs.onSurface.copy(alpha = 0.88f)
+    val unlitColor = if (highContrast) cs.surfaceContainerHighest else cs.outlineVariant.copy(alpha = 0.22f)
 
     Canvas(
         modifier = modifier.testTag("winamp_eq_visualizer"),
