@@ -38,6 +38,7 @@ import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.HapticEffect
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -165,52 +166,60 @@ fun BuildStudioSheet(
             )
         }
 
-        if (adaptiveSheetSpec.twoColumn) {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .testTag("build_studio_two_column"),
-                horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-            ) {
+        val listSpacing = LocalLinkpointLook.current.densityTokens.listSpacing
+        MovableTwoPaneLayout(
+            primaryContent = { headerModifier ->
                 Column(
-                    modifier = Modifier.weight(0.32f),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    modifier = headerModifier,
+                    verticalArrangement = Arrangement.spacedBy(listSpacing),
                 ) {
                     BuildStudioTabHeaderRow(
                         state = state,
                         onSelectTab = onSelectTab,
                     )
-                    state.status?.let { currentStatus ->
-                        BuildStudioStatusBanner(status = currentStatus)
+                    if (adaptiveSheetSpec.twoColumn) {
+                        state.status?.let { currentStatus ->
+                            BuildStudioStatusBanner(status = currentStatus)
+                        }
                     }
                 }
+            },
+            secondaryContent = { bodyModifier ->
                 Column(
-                    modifier = Modifier
-                        .weight(0.68f)
-                        .verticalScroll(state.tabScrollState)
-                        .testTag("build_studio_tab_body"),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                    modifier = bodyModifier.testTag("build_studio_tab_body"),
+                    verticalArrangement = Arrangement.spacedBy(listSpacing),
                     content = tabBodyContent,
                 )
-            }
-        } else {
-            BuildStudioTabHeaderRow(
-                state = state,
-                onSelectTab = onSelectTab,
-            )
+            },
+            layoutKey = adaptiveSheetSpec.twoColumn,
+        ) { headerPane, bodyPane ->
+            if (adaptiveSheetSpec.twoColumn) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false)
+                        .testTag("build_studio_two_column"),
+                    horizontalArrangement = Arrangement.spacedBy(listSpacing),
+                ) {
+                    headerPane(Modifier.weight(0.32f))
+                    bodyPane(
+                        Modifier
+                            .weight(0.68f)
+                            .verticalScroll(state.tabScrollState),
+                    )
+                }
+            } else {
+                headerPane(Modifier.fillMaxWidth())
 
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .compactChromeAdaptiveVerticalScroll(columnScope = this, state = state.tabScrollState)
-                    .testTag("build_studio_tab_body"),
-                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                content = tabBodyContent,
-            )
+                bodyPane(
+                    Modifier
+                        .fillMaxWidth()
+                        .compactChromeAdaptiveVerticalScroll(columnScope = this, state = state.tabScrollState),
+                )
 
-            state.status?.let { currentStatus ->
-                BuildStudioStatusBanner(status = currentStatus)
+                state.status?.let { currentStatus ->
+                    BuildStudioStatusBanner(status = currentStatus)
+                }
             }
         }
     }

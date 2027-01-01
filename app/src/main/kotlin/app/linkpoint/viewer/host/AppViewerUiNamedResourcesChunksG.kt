@@ -228,6 +228,7 @@ internal fun resolveStringResChunk41(name: String): Int = when (name) {
     "settings_graphics_max_local_lights_summary" -> R.string.settings_graphics_max_local_lights_summary
     "settings_graphics_render_attached_lights_summary" -> R.string.settings_graphics_render_attached_lights_summary
     "settings_graphics_render_attached_lights_title" -> R.string.settings_graphics_render_attached_lights_title
+    "social_voice_title" -> R.string.social_voice_title
     "world_build_floorplan_auto_partition" -> FeatureBuildStudioR.string.world_build_floorplan_auto_partition
     "world_build_floorplan_budget_summary" -> FeatureBuildStudioR.string.world_build_floorplan_budget_summary
     "world_build_floorplan_canvas_cd" -> FeatureBuildStudioR.string.world_build_floorplan_canvas_cd

@@ -61,6 +61,7 @@ import app.linkpoint.viewer.ui.components.LinkpointSnackbarHost
 import app.linkpoint.viewer.ui.components.LinkpointStateBlock
 import app.linkpoint.viewer.ui.components.LocalAdaptiveSheetSpec
 import app.linkpoint.viewer.ui.components.LocalSnackbarHostState
+import app.linkpoint.viewer.ui.components.MovableTwoPaneLayout
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderNumericInputConfig
 import app.linkpoint.viewer.ui.components.SliderNumericInputMode
@@ -711,45 +712,53 @@ fun BodyShapeStudioContent(
         }
     }
     Box(modifier = if (unifiedScroll) modifier.fillMaxWidth() else modifier.fillMaxSize()) {
-        if (useTwoColumnLayout) {
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .testTag("body_shape_two_column"),
-                horizontalArrangement = Arrangement.spacedBy(listSpacing),
-            ) {
+        MovableTwoPaneLayout(
+            primaryContent = { controlsModifier ->
                 LazyColumn(
-                    modifier = Modifier
-                        .weight(0.42f)
-                        .fillMaxHeight()
-                        .testTag("shape_studio_controls_column"),
+                    modifier = controlsModifier.testTag("shape_studio_controls_column"),
                     contentPadding = listContentPadding,
                     verticalArrangement = Arrangement.spacedBy(listSpacing),
                 ) {
                     controlsItems()
                 }
+            },
+            secondaryContent = { slidersModifier ->
                 LazyColumn(
                     state = shapeListState,
-                    modifier = Modifier
-                        .weight(0.58f)
-                        .fillMaxHeight()
-                        .testTag("shape_studio_list"),
+                    modifier = slidersModifier.testTag("shape_studio_list"),
                     contentPadding = listContentPadding,
                     verticalArrangement = Arrangement.spacedBy(listSpacing),
                 ) {
+                    if (!useTwoColumnLayout) {
+                        controlsItems()
+                    }
                     sliderItems()
                 }
-            }
-        } else {
-            LazyColumn(
-                state = shapeListState,
-                modifier = (if (unifiedScroll) Modifier.fillMaxWidth().heightIn(max = 360.dp) else Modifier.fillMaxSize())
-                    .testTag("shape_studio_list"),
-                contentPadding = listContentPadding,
-                verticalArrangement = Arrangement.spacedBy(listSpacing),
-            ) {
-                controlsItems()
-                sliderItems()
+            },
+            layoutKey = useTwoColumnLayout,
+        ) { controlsPane, slidersPane ->
+            if (useTwoColumnLayout) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .testTag("body_shape_two_column"),
+                    horizontalArrangement = Arrangement.spacedBy(listSpacing),
+                ) {
+                    controlsPane(
+                        Modifier
+                            .weight(0.42f)
+                            .fillMaxHeight(),
+                    )
+                    slidersPane(
+                        Modifier
+                            .weight(0.58f)
+                            .fillMaxHeight(),
+                    )
+                }
+            } else {
+                slidersPane(
+                    if (unifiedScroll) Modifier.fillMaxWidth().heightIn(max = 360.dp) else Modifier.fillMaxSize(),
+                )
             }
         }
         if (hostSnack == null) {
