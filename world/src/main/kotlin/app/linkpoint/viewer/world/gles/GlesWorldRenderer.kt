@@ -1041,6 +1041,8 @@ class GlesWorldRenderer(
         }
     }
 
+    internal override fun isEffectiveThermalThrottlingActive(): Boolean = effectiveThermalThrottling
+
     protected override fun resolveEffectiveStereoPreviewActive(): Boolean = isEffectiveStereoPreviewActive()
 
     protected override fun avatarPoseFor(localId: Long): AvatarPose? = avatarTracker.poseFor(localId)

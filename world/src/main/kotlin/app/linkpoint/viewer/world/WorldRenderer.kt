@@ -506,6 +506,9 @@ class WorldRenderer(
         forceSync = true
     }
 
+    internal override fun isEffectiveThermalThrottlingActive(): Boolean = appliedThermalTier != ThermalHeadroomTier.NORMAL ||
+        displayPowerMonitor.telemetry.value.powerState.thermalThrottling
+
     protected override fun resolveEffectiveStereoPreviewActive(): Boolean = isEffectiveStereoPreviewActive()
 
     protected override fun avatarPoseFor(localId: Long): AvatarPose? = avatarRenderer.poseFor(localId)
