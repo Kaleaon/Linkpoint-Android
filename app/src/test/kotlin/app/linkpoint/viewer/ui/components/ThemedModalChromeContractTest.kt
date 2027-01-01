@@ -1542,7 +1542,7 @@ class ThemedModalChromeContractTest {
                 val expectedSubtitle = if (pack == LayoutPacks.TERMINAL) "> Region status" else "// Region status"
                 assertEquals(expectedSubtitle, panel.formatSubtitle("Region status"))
                 assertEquals(PanelSubtitlePlacement.BELOW_HEADER, panel.subtitlePlacement)
-                assertEquals(look.headerForeground, panel.closeIconTint)
+                assertEquals(panel.titleColor, panel.closeIconTint)
                 assertEquals(
                     ColorContrast.ensureMinContrast(cs.primary, modal.opaqueSurfaceRef, ColorContrast.WCAG_AA_CHROME),
                     modal.borderColor,

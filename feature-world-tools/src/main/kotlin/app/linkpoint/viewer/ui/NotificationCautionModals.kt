@@ -280,6 +280,7 @@ fun SimulatorAlertModalDialog(
         accentColor = cs.primary,
         onDismissRequest = {},
         showCloseButton = false,
+        canDismiss = false,
         maxWidth = 440.dp,
         properties = DialogProperties(
             dismissOnBackPress = false,
