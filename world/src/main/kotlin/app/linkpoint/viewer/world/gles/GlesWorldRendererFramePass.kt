@@ -646,6 +646,27 @@ internal fun GlesWorldRenderer.renderFrame(frameTimeNanos: Long) {
                 wantFxaaLdrTarget = wantFxaaLdrTarget,
                 needSceneResolveTarget = needSceneResolveTarget,
             ) == true
+        val refractionMapsAllowedNow =
+            deviceTier != DeviceTier.CONSTRAINED &&
+                allowOptionalPost &&
+                post?.isWaterRefractionReady == true
+        when (evaluateGlesRefractionMapTransition(lastGlesRefractionMapsAllowed, refractionMapsAllowedNow)) {
+            GlesRefractionMapTransition.DISABLED -> {
+                splitTransmissionThicknessPackCache.clear()
+                if (splitTransmissionThicknessGpuCache.size > 0) {
+                    splitTransmissionThicknessGpuCache.clear()
+                }
+                retainedDrawCache.invalidate()
+            }
+
+            GlesRefractionMapTransition.ENABLED -> {
+                retainedDrawCache.invalidate()
+                forceSync = true
+            }
+
+            GlesRefractionMapTransition.UNCHANGED -> Unit
+        }
+        lastGlesRefractionMapsAllowed = refractionMapsAllowedNow
         val fixedSurfaceScaled = surfaceScaleState.fixedSizeApplied
         val observedSurfaceScale = surfaceScaleState.observedScale(viewportWidth, viewportHeight)
         val usesFixedSurfaceScaling = fixedSurfaceScaled ||
