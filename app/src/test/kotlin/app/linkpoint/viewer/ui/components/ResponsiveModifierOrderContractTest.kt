@@ -1166,6 +1166,99 @@ class ResponsiveModifierOrderContractTest {
             ),
         )
 
+        // Cmd+Shift+K guards (Meta modifier) and combined-modifier rejections
+        assertTrue(
+            shouldCyclePersistentPaneOnKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = true,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+                isMetaPressed = true,
+            ),
+        )
+        assertFalse(
+            shouldCyclePersistentPaneOnKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = true,
+                isShiftPressed = true,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+                isMetaPressed = true,
+            ),
+        )
+        assertFalse(
+            shouldCyclePersistentPaneOnKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = true,
+                isAltPressed = true,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+                isMetaPressed = true,
+            ),
+        )
+        assertFalse(
+            shouldCyclePersistentPaneOnKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+                isMetaPressed = true,
+            ),
+        )
+        assertFalse(
+            shouldCyclePersistentPaneOnKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = true,
+                isAltPressed = false,
+                textInputFocused = true,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+                isMetaPressed = true,
+            ),
+        )
+        assertFalse(
+            shouldCyclePersistentPaneOnKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = true,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = true,
+                isPersistentRadarMapVisible = true,
+                isMetaPressed = true,
+            ),
+        )
+        assertFalse(
+            shouldCyclePersistentPaneOnKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = true,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = false,
+                isMetaPressed = true,
+            ),
+        )
+
         // All 12 non-world destinations expose the switchable secondary pane for Ctrl+Shift+K when visible
         val nonWorldDestinations = NavDestination.entries.filter { it != NavDestination.WORLD }
         assertEquals(12, nonWorldDestinations.size)

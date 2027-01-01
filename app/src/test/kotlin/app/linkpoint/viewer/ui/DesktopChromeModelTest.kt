@@ -4797,4 +4797,250 @@ class DesktopChromeModelTest {
         assertFalse("FPS should collapse at 1024dp 1.5x when unread trigger is active", largeType.showFps)
         assertFalse("Clock should collapse at 1024dp 1.5x when unread trigger is active", largeType.showClock)
     }
+
+    @Test
+    fun metaKeyShortcutsResolveCmdKAndCmdShiftKAndRespectGuardsAndRejectCombinedModifiers() {
+        val clearGating = DesktopShortcutGatingState(
+            textInputFocused = false,
+            hasOpenShellModal = false,
+            hasOpenWorldOverlay = false,
+        )
+
+        // Cmd+K resolves to OpenCommandPalette across direct, preview, root dispatch, and fallback paths
+        assertEquals(
+            DesktopMenuAction.OpenCommandPalette,
+            resolveDesktopShortcutAction(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isMetaPressed = true,
+            ),
+        )
+        assertEquals(
+            ShellPreviewShortcutOutcome.DispatchDesktopAction(DesktopMenuAction.OpenCommandPalette),
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                gating = clearGating,
+                isPersistentRadarMapVisible = false,
+                isMetaPressed = true,
+            ),
+        )
+
+        val dispatchedActions = mutableListOf<DesktopMenuAction>()
+        val sounds = mutableListOf<UiInteractionSound>()
+        var paneCycles = 0
+        assertTrue(
+            dispatchRootPreviewKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                isMetaPressed = true,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = false,
+                floaters = defaultDesktopFloaters(),
+                isDesktopFloatersMode = false,
+                performUiAudio = { sounds += it },
+                onCyclePersistentPane = { paneCycles++ },
+                onDispatchDesktopMenuAction = { dispatchedActions += it },
+            ),
+        )
+        assertEquals(listOf(DesktopMenuAction.OpenCommandPalette), dispatchedActions)
+        assertEquals(0, paneCycles)
+
+        // Cmd+Shift+K cycles persistent side pane when visible and is ignored when hidden
+        assertEquals(
+            ShellPreviewShortcutOutcome.CyclePersistentSidePane,
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = true,
+                isAltPressed = false,
+                gating = clearGating,
+                isPersistentRadarMapVisible = true,
+                isMetaPressed = true,
+            ),
+        )
+        assertNull(
+            resolveShellPreviewShortcut(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = true,
+                isAltPressed = false,
+                gating = clearGating,
+                isPersistentRadarMapVisible = false,
+                isMetaPressed = true,
+            ),
+        )
+        assertTrue(
+            dispatchRootPreviewKeyEvent(
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = true,
+                isAltPressed = false,
+                isMetaPressed = true,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = true,
+                floaters = defaultDesktopFloaters(),
+                isDesktopFloatersMode = false,
+                performUiAudio = { sounds += it },
+                onCyclePersistentPane = { paneCycles++ },
+                onDispatchDesktopMenuAction = { dispatchedActions += it },
+            ),
+        )
+        assertEquals(1, paneCycles)
+        assertTrue(UiInteractionSound.TAB_SWITCH in sounds)
+
+        // Fallback dropdown resolver dispatches Cmd+K and respects live modal, world overlay, and text input gates
+        var textFocused = false
+        var shellModalOpen = false
+        var worldOverlayOpen = false
+        val fallbackChrome = DesktopChromeState(
+            enabled = true,
+            onPreviewShortcutKeyEvent = null,
+            isTextInputFocused = { textFocused },
+            hasOpenModal = { shellModalOpen },
+            hasOpenWorldOverlay = { worldOverlayOpen },
+        )
+        assertEquals(
+            DesktopMenuAction.OpenCommandPalette,
+            resolveDesktopChromeFallbackShortcutAction(
+                desktopChrome = fallbackChrome,
+                key = Key.K,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                isMetaPressed = true,
+            ),
+        )
+        for ((text, modal, overlay) in listOf(
+            Triple(true, false, false),
+            Triple(false, true, false),
+            Triple(false, false, true),
+        )) {
+            textFocused = text
+            shellModalOpen = modal
+            worldOverlayOpen = overlay
+            assertNull(
+                resolveDesktopChromeFallbackShortcutAction(
+                    desktopChrome = fallbackChrome,
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = false,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    isMetaPressed = true,
+                ),
+            )
+            val blockedGating = DesktopShortcutGatingState(
+                textInputFocused = text,
+                hasOpenShellModal = modal,
+                hasOpenWorldOverlay = overlay,
+            )
+            assertNull(
+                resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = false,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = blockedGating,
+                    isPersistentRadarMapVisible = true,
+                    isMetaPressed = true,
+                ),
+            )
+            assertNull(
+                resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = false,
+                    isShiftPressed = true,
+                    isAltPressed = false,
+                    gating = blockedGating,
+                    isPersistentRadarMapVisible = true,
+                    isMetaPressed = true,
+                ),
+            )
+        }
+
+        // Combined modifiers (Ctrl+Meta, Meta+Alt) must be rejected
+        for ((ctrl, shift, alt) in listOf(
+            Triple(true, false, false),
+            Triple(true, true, false),
+            Triple(false, false, true),
+            Triple(false, true, true),
+        )) {
+            assertNull(
+                "Expected rejected combined modifier ctrl=$ctrl shift=$shift alt=$alt meta=true",
+                resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = ctrl,
+                    isShiftPressed = shift,
+                    isAltPressed = alt,
+                    gating = clearGating,
+                    isPersistentRadarMapVisible = true,
+                    isMetaPressed = true,
+                ),
+            )
+        }
+
+        // Meta+Escape must not dismiss top overlays
+        var overlayDismissed = false
+        assertFalse(
+            dispatchRootPreviewKeyEvent(
+                key = Key.Escape,
+                type = KeyEventType.KeyDown,
+                isCtrlPressed = false,
+                isShiftPressed = false,
+                isAltPressed = false,
+                isMetaPressed = true,
+                textInputFocused = false,
+                hasOpenModal = false,
+                isPersistentRadarMapVisible = false,
+                floaters = defaultDesktopFloaters(),
+                isDesktopFloatersMode = true,
+                performUiAudio = {},
+                onCyclePersistentPane = {},
+                onDispatchDesktopMenuAction = {},
+                hasActiveTopOverlay = true,
+                onDismissTopOverlay = {
+                    overlayDismissed = true
+                    true
+                },
+            ),
+        )
+        assertFalse(overlayDismissed)
+
+        // System Meta+/ and non-aliased Meta chords remain untouched
+        for (unmappedKey in listOf(Key.Slash, Key.I, Key.Q)) {
+            assertNull(
+                resolveShellPreviewShortcut(
+                    key = unmappedKey,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = false,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = clearGating,
+                    isPersistentRadarMapVisible = true,
+                    isMetaPressed = true,
+                ),
+            )
+        }
+    }
 }

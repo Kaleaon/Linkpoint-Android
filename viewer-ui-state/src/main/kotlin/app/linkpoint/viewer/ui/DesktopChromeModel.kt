@@ -1064,6 +1064,7 @@ fun resolveDesktopShortcutAction(
     textInputFocused: Boolean,
     hasOpenModal: Boolean,
     isDesktopModeEnabled: Boolean = true,
+    isMetaPressed: Boolean = false,
 ): DesktopMenuAction? {
     if (type != KeyEventType.KeyDown || textInputFocused || hasOpenModal) return null
     val action = DesktopShortcutCatalog.resolveComposeAction(
@@ -1071,6 +1072,7 @@ fun resolveDesktopShortcutAction(
         isCtrlPressed = isCtrlPressed,
         isShiftPressed = isShiftPressed,
         isAltPressed = isAltPressed,
+        isMetaPressed = isMetaPressed,
     )
     if (action == DesktopMenuAction.FocusMenuBar && !isDesktopModeEnabled) return null
     return action
@@ -1158,6 +1160,7 @@ fun resolveShellPreviewShortcut(
     gating: DesktopShortcutGatingState,
     isPersistentRadarMapVisible: Boolean,
     isDesktopModeEnabled: Boolean = true,
+    isMetaPressed: Boolean = false,
 ): ShellPreviewShortcutOutcome? {
     val hasBlockingOverlay = gating.hasBlockingOverlay
     if (shouldCyclePersistentPaneOnKeyEvent(
@@ -1169,6 +1172,7 @@ fun resolveShellPreviewShortcut(
             textInputFocused = gating.textInputFocused,
             hasOpenModal = hasBlockingOverlay,
             isPersistentRadarMapVisible = isPersistentRadarMapVisible,
+            isMetaPressed = isMetaPressed,
         )
     ) {
         return ShellPreviewShortcutOutcome.CyclePersistentSidePane
@@ -1182,6 +1186,7 @@ fun resolveShellPreviewShortcut(
         textInputFocused = gating.textInputFocused,
         hasOpenModal = hasBlockingOverlay,
         isDesktopModeEnabled = isDesktopModeEnabled,
+        isMetaPressed = isMetaPressed,
     ) ?: return null
     return ShellPreviewShortcutOutcome.DispatchDesktopAction(action)
 }
@@ -1199,6 +1204,7 @@ fun resolveDesktopChromeFallbackShortcutAction(
     isCtrlPressed: Boolean,
     isShiftPressed: Boolean,
     isAltPressed: Boolean,
+    isMetaPressed: Boolean = false,
 ): DesktopMenuAction? = resolveDesktopShortcutAction(
     key = key,
     type = type,
@@ -1211,6 +1217,7 @@ fun resolveDesktopChromeFallbackShortcutAction(
         hasOpenWorldOverlay = desktopChrome.hasOpenWorldOverlay(),
     ),
     isDesktopModeEnabled = desktopChrome.enabled,
+    isMetaPressed = isMetaPressed,
 )
 
 /**

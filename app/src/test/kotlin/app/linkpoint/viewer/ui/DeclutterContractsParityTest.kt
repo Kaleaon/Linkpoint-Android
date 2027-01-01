@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.audio.ParcelAudioState
@@ -220,6 +222,71 @@ class DeclutterContractsParityTest {
             defaultVisible,
             DEFAULT_WORLD_SPLIT_COCKPIT_ENABLED,
         )
+
+        val preservedShortcuts = cfg.getValue("preserveKeyboardShortcutsWhenOpen")
+            .jsonArray
+            .map { it.jsonPrimitive.content }
+        assertEquals(
+            "splitPane.preserveKeyboardShortcutsWhenOpen must match canonical linkpoint-design contract",
+            listOf("Ctrl+Shift+K", "Ctrl+K", "Cmd+K"),
+            preservedShortcuts,
+        )
+
+        val openGating = DesktopShortcutGatingState(
+            textInputFocused = false,
+            hasOpenShellModal = false,
+            hasOpenWorldOverlay = false,
+        )
+        preservedShortcuts.forEach { chord ->
+            val outcome = when (chord) {
+                "Ctrl+Shift+K" -> resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = true,
+                    isAltPressed = false,
+                    gating = openGating,
+                    isPersistentRadarMapVisible = true,
+                )
+
+                "Ctrl+K" -> resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = true,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = openGating,
+                    isPersistentRadarMapVisible = true,
+                )
+
+                "Cmd+K" -> resolveShellPreviewShortcut(
+                    key = Key.K,
+                    type = KeyEventType.KeyDown,
+                    isCtrlPressed = false,
+                    isShiftPressed = false,
+                    isAltPressed = false,
+                    gating = openGating,
+                    isPersistentRadarMapVisible = true,
+                    isMetaPressed = true,
+                )
+
+                else -> error("Unhandled splitPane.preserveKeyboardShortcutsWhenOpen entry: $chord")
+            }
+            val expectedOutcome = when (chord) {
+                "Ctrl+Shift+K" -> ShellPreviewShortcutOutcome.CyclePersistentSidePane
+
+                "Ctrl+K", "Cmd+K" -> ShellPreviewShortcutOutcome.DispatchDesktopAction(
+                    DesktopMenuAction.OpenCommandPalette,
+                )
+
+                else -> error("Unhandled splitPane.preserveKeyboardShortcutsWhenOpen entry: $chord")
+            }
+            assertEquals(
+                "Expected split-pane preserved shortcut $chord to resolve via resolveShellPreviewShortcut",
+                expectedOutcome,
+                outcome,
+            )
+        }
     }
 
     @Test

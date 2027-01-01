@@ -38,6 +38,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
@@ -1083,6 +1084,7 @@ internal fun Main(
             isCtrlPressed = keyEvent.isCtrlPressed,
             isShiftPressed = keyEvent.isShiftPressed,
             isAltPressed = keyEvent.isAltPressed,
+            isMetaPressed = keyEvent.isMetaPressed,
             textInputFocused = host.worldInput.textInputFocused,
             hasOpenModal = hasOpenModalState.value,
             hasOpenWorldOverlay = host.worldInput.overlayOpen,
