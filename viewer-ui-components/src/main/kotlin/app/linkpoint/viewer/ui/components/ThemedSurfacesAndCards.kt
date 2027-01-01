@@ -533,6 +533,7 @@ fun ThemedSurface(
     allowTacticalFrame: Boolean = true,
     showTacticalChevronNotches: Boolean = false,
     frameModifier: Modifier = Modifier,
+    selected: Boolean = false,
     content: @Composable () -> Unit,
 ) {
     ThemedClickableSurface(
@@ -558,6 +559,7 @@ fun ThemedSurface(
         allowTacticalFrame = allowTacticalFrame,
         showTacticalChevronNotches = showTacticalChevronNotches,
         frameModifier = frameModifier,
+        selected = selected,
         content = content,
     )
 }
