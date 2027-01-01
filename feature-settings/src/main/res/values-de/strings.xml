@@ -897,6 +897,7 @@
     <string name="settings_graphics_preset_high_ultra">Hoch-Extrem</string>
     <string name="settings_graphics_preset_low_mid">Niedrig-Mittel</string>
     <string name="settings_graphics_preset_mid_high">Mittel-Hoch</string>
+    <string name="settings_graphics_preset_texture_cap_notice">Texturen bleiben auf diesem Gerät auf %1$dpx begrenzt.</string>
     <string name="settings_graphics_preset_ultra">Extrem</string>
     <string name="settings_graphics_progressive_avatar_summary">Lädt deinen Avatar, nahe Bewohner und getragene Anhänge vor der Umgebung</string>
     <string name="settings_graphics_progressive_avatar_title">Progressives Avatar-Laden</string>

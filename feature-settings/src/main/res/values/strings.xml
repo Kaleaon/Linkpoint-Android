@@ -901,6 +901,7 @@
     <string name="settings_graphics_preset_high_ultra">High-Ultra</string>
     <string name="settings_graphics_preset_low_mid">Low-Mid</string>
     <string name="settings_graphics_preset_mid_high">Mid-High</string>
+    <string name="settings_graphics_preset_texture_cap_notice">Textures remain capped at %1$dpx on this device.</string>
     <string name="settings_graphics_preset_ultra">Ultra</string>
     <string name="settings_graphics_progressive_avatar_summary">Streams your avatar, nearby residents, and worn attachments ahead of world scenery</string>
     <string name="settings_graphics_progressive_avatar_title">Progressive Avatar Load-In</string>

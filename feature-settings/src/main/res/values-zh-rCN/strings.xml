@@ -897,6 +897,7 @@
     <string name="settings_graphics_preset_high_ultra">超高</string>
     <string name="settings_graphics_preset_low_mid">中低</string>
     <string name="settings_graphics_preset_mid_high">中高</string>
+    <string name="settings_graphics_preset_texture_cap_notice">在此设备上，纹理仍会限制在 %1$dpx。</string>
     <string name="settings_graphics_preset_ultra">极致</string>
     <string name="settings_graphics_progressive_avatar_summary">优先于世界场景流式加载您的化身、附近居民及穿戴附件</string>
     <string name="settings_graphics_progressive_avatar_title">渐进式化身加载</string>

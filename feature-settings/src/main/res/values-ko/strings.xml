@@ -897,6 +897,7 @@
     <string name="settings_graphics_preset_high_ultra">높음-최고</string>
     <string name="settings_graphics_preset_low_mid">낮음-보통</string>
     <string name="settings_graphics_preset_mid_high">보통-높음</string>
+    <string name="settings_graphics_preset_texture_cap_notice">이 기기에서는 텍스처가 %1$dpx로 계속 제한됩니다.</string>
     <string name="settings_graphics_preset_ultra">최고</string>
     <string name="settings_graphics_progressive_avatar_summary">월드 배경보다 내 아바타, 주변 주민 및 착용 부착물을 먼저 스트리밍합니다</string>
     <string name="settings_graphics_progressive_avatar_title">점진적 아바타 로딩</string>

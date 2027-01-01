@@ -897,6 +897,7 @@
     <string name="settings_graphics_preset_high_ultra">Élevé-Extrême</string>
     <string name="settings_graphics_preset_low_mid">Bas-Moyen</string>
     <string name="settings_graphics_preset_mid_high">Moyen-Élevé</string>
+    <string name="settings_graphics_preset_texture_cap_notice">Les textures restent plafonnées à %1$dpx sur cet appareil.</string>
     <string name="settings_graphics_preset_ultra">Extrême</string>
     <string name="settings_graphics_progressive_avatar_summary">Charge votre avatar, les résidents proches et les attachements avant le décor</string>
     <string name="settings_graphics_progressive_avatar_title">Chargement progressif des avatars</string>

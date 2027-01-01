@@ -897,6 +897,7 @@
     <string name="settings_graphics_preset_high_ultra">عالٍ-فائق</string>
     <string name="settings_graphics_preset_low_mid">منخفض-متوسط</string>
     <string name="settings_graphics_preset_mid_high">متوسط-عالٍ</string>
+    <string name="settings_graphics_preset_texture_cap_notice">تبقى الأنسجة محدودة عند %1$d بكسل على هذا الجهاز.</string>
     <string name="settings_graphics_preset_ultra">فائق</string>
     <string name="settings_graphics_progressive_avatar_summary">يبث أفاتارك والمقيمين القريبين والمرفقات المرتداة قبل مشاهد العالم</string>
     <string name="settings_graphics_progressive_avatar_title">تحميل تدريجي للأفاتار</string>

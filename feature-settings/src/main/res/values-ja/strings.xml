@@ -897,6 +897,7 @@
     <string name="settings_graphics_preset_high_ultra">高〜最高</string>
     <string name="settings_graphics_preset_low_mid">低〜中</string>
     <string name="settings_graphics_preset_mid_high">中〜高</string>
+    <string name="settings_graphics_preset_texture_cap_notice">このデバイスではテクスチャは %1$dpx に制限されたままになります。</string>
     <string name="settings_graphics_preset_ultra">最高</string>
     <string name="settings_graphics_progressive_avatar_summary">自分のアバター、近くの住民、装着品を周囲の風景より優先して読み込みます</string>
     <string name="settings_graphics_progressive_avatar_title">アバターの段階的読み込み</string>
