@@ -24,15 +24,22 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -84,7 +91,14 @@ import app.linkpoint.viewer.ui.components.linkpointExpandableSemantics
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private const val DRAFT_PERSIST_DEBOUNCE_MS = 400L
+private const val MAX_SUMMARY_CHARS = 254
+private const val MAX_DETAILS_CHARS = 4096
 
 /**
  * Root-mounted Incident Evidence Locker modal sheet.
@@ -103,8 +117,14 @@ fun IncidentEvidenceLockerSheet(
     val revision by host.incidentEvidenceLockerStore.revision.collectAsStateWithLifecycle()
     val initialSelectedId by host.evidenceLockerSelectedDossierId.collectAsStateWithLifecycle()
     val accountScope = host.activeEvidenceAccountScope()
-    val dossiers = remember(revision, accountScope) {
-        host.incidentEvidenceLockerStore.loadDossiers(accountScope)
+    val dossiers by produceState(
+        initialValue = emptyList<IncidentEvidenceDossier>(),
+        key1 = revision,
+        key2 = accountScope,
+    ) {
+        value = withContext(Dispatchers.IO) {
+            host.incidentEvidenceLockerStore.loadDossiers(accountScope)
+        }
     }
     var selectedDossierId by remember(initialSelectedId, accountScope) {
         mutableStateOf(initialSelectedId)
@@ -112,19 +132,150 @@ fun IncidentEvidenceLockerSheet(
     val activeDossier = remember(dossiers, selectedDossierId) {
         dossiers.firstOrNull { it.id == selectedDossierId } ?: dossiers.firstOrNull()
     }
-    val thumbnailBytes = remember(activeDossier?.id, activeDossier?.screenshotThumbFileName, revision, accountScope) {
-        activeDossier?.id?.let { id ->
-            host.incidentEvidenceLockerStore.readScreenshotThumbBytes(accountScope, id)
+    val activeDossierId = activeDossier?.id
+    val decodedThumbnail by produceState<ImageBitmap?>(
+        initialValue = null,
+        key1 = accountScope,
+        key2 = activeDossierId,
+        key3 = activeDossier?.screenshotThumbFileName,
+    ) {
+        value = if (activeDossierId != null && !activeDossier.screenshotThumbFileName.isNullOrBlank()) {
+            withContext(Dispatchers.IO) {
+                host.incidentEvidenceLockerStore.readScreenshotThumbBytes(accountScope, activeDossierId)
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.let { bytes ->
+                        runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
+                    }
+            }
+        } else {
+            null
         }
     }
-    var isSubmitting by remember(activeDossier?.id) { mutableStateOf(false) }
-    var errorMessage by remember(activeDossier?.id) { mutableStateOf<String?>(null) }
+
+    var draftSummary by rememberSaveable(activeDossierId, accountScope) {
+        mutableStateOf(activeDossier?.summary.orEmpty())
+    }
+    var draftDetails by rememberSaveable(activeDossierId, accountScope) {
+        mutableStateOf(activeDossier?.details.orEmpty())
+    }
+    var summaryDirty by rememberSaveable(activeDossierId, accountScope) {
+        mutableStateOf(false)
+    }
+    var detailsDirty by rememberSaveable(activeDossierId, accountScope) {
+        mutableStateOf(false)
+    }
+    var summaryEditVersion by remember(activeDossierId, accountScope) {
+        mutableLongStateOf(0L)
+    }
+    var detailsEditVersion by remember(activeDossierId, accountScope) {
+        mutableLongStateOf(0L)
+    }
+    var lastObservedStoreSummary by remember(activeDossierId, accountScope) {
+        mutableStateOf(activeDossier?.summary)
+    }
+    var lastObservedStoreDetails by remember(activeDossierId, accountScope) {
+        mutableStateOf(activeDossier?.details)
+    }
+
+    LaunchedEffect(activeDossierId, accountScope, activeDossier?.summary, activeDossier?.details) {
+        val current = activeDossier ?: return@LaunchedEffect
+        if (current.summary != lastObservedStoreSummary) {
+            lastObservedStoreSummary = current.summary
+            if (!summaryDirty) {
+                draftSummary = current.summary
+            }
+        }
+        if (current.details != lastObservedStoreDetails) {
+            lastObservedStoreDetails = current.details
+            if (!detailsDirty) {
+                draftDetails = current.details
+            }
+        }
+    }
+
+    LaunchedEffect(activeDossierId, accountScope, summaryEditVersion, detailsEditVersion) {
+        val dId = activeDossierId ?: return@LaunchedEffect
+        if (!summaryDirty && !detailsDirty) return@LaunchedEffect
+        val capturedSummary = draftSummary
+        val capturedDetails = draftDetails
+        val capturedSummaryDirty = summaryDirty
+        val capturedDetailsDirty = detailsDirty
+        val capturedSummaryVersion = summaryEditVersion
+        val capturedDetailsVersion = detailsEditVersion
+        delay(DRAFT_PERSIST_DEBOUNCE_MS)
+        val updated = withContext(Dispatchers.IO) {
+            host.incidentEvidenceLockerStore.updateDraft(accountScope, dId) { d ->
+                d.copy(
+                    summary = if (capturedSummaryDirty) capturedSummary else d.summary,
+                    details = if (capturedDetailsDirty) capturedDetails else d.details,
+                )
+            }
+        }
+        if (updated != null) {
+            if (capturedSummaryDirty && summaryEditVersion == capturedSummaryVersion) {
+                lastObservedStoreSummary = updated.summary
+                summaryDirty = false
+            }
+            if (capturedDetailsDirty && detailsEditVersion == capturedDetailsVersion) {
+                lastObservedStoreDetails = updated.details
+                detailsDirty = false
+            }
+        }
+    }
+
+    val flushActiveDraftOnHostScope: () -> Unit = {
+        val dId = activeDossierId
+        if (dId != null && (summaryDirty || detailsDirty)) {
+            val capturedSummary = draftSummary
+            val capturedDetails = draftDetails
+            val capturedSummaryDirty = summaryDirty
+            val capturedDetailsDirty = detailsDirty
+            summaryDirty = false
+            detailsDirty = false
+            val _ = host.scope.launch(Dispatchers.IO) {
+                val _ = host.incidentEvidenceLockerStore.updateDraft(accountScope, dId) { d ->
+                    d.copy(
+                        summary = if (capturedSummaryDirty) capturedSummary else d.summary,
+                        details = if (capturedDetailsDirty) capturedDetails else d.details,
+                    )
+                }
+            }
+        }
+    }
+
+    val latestSummary by rememberUpdatedState(draftSummary)
+    val latestDetails by rememberUpdatedState(draftDetails)
+    val latestSummaryDirty by rememberUpdatedState(summaryDirty)
+    val latestDetailsDirty by rememberUpdatedState(detailsDirty)
+
+    DisposableEffect(activeDossierId, accountScope) {
+        onDispose {
+            val dId = activeDossierId ?: return@onDispose
+            if (!latestSummaryDirty && !latestDetailsDirty) return@onDispose
+            val sum = latestSummary
+            val det = latestDetails
+            val sumDirty = latestSummaryDirty
+            val detDirty = latestDetailsDirty
+            val _ = host.scope.launch(Dispatchers.IO) {
+                val _ = host.incidentEvidenceLockerStore.updateDraft(accountScope, dId) { d ->
+                    d.copy(
+                        summary = if (sumDirty) sum else d.summary,
+                        details = if (detDirty) det else d.details,
+                    )
+                }
+            }
+        }
+    }
+
+    var isSubmitting by remember(activeDossierId) { mutableStateOf(false) }
+    var errorMessage by remember(activeDossierId) { mutableStateOf<String?>(null) }
     val submitFailedMsg = stringResource(R.string.report_abuse_error_submit_failed)
     val paneTitle = stringResource(R.string.evidence_locker_title)
 
     ThemedModalDialog(
         onDismissRequest = {
             if (!isSubmitting) {
+                flushActiveDraftOnHostScope()
                 onDismiss()
             }
         },
@@ -142,78 +293,206 @@ fun IncidentEvidenceLockerSheet(
         IncidentEvidenceLockerContent(
             dossiers = dossiers,
             activeDossier = activeDossier,
-            thumbnailBytes = thumbnailBytes,
+            thumbnailBytes = null,
+            decodedThumbnail = decodedThumbnail,
+            draftSummary = draftSummary,
+            draftDetails = draftDetails,
             isSubmitting = isSubmitting,
             errorMessage = errorMessage,
             onSelectDossier = { id ->
+                if (id != activeDossierId) {
+                    flushActiveDraftOnHostScope()
+                }
                 selectedDossierId = id
                 errorMessage = null
             },
             onCreateNewDraft = {
+                flushActiveDraftOnHostScope()
                 val region = host.session.region.value
-                val created = host.incidentEvidenceLockerStore.createDossier(
-                    accountScope = accountScope,
-                    source = IncidentEvidenceSource.MANUAL,
-                    regionName = region?.name,
-                    regionId = region?.regionId,
-                    position = host.session.agentPosition.value,
-                )
-                if (created != null) {
-                    selectedDossierId = created.id
+                val position = host.session.agentPosition.value
+                val _ = scope.launch {
+                    val created = withContext(Dispatchers.IO) {
+                        host.incidentEvidenceLockerStore.createDossier(
+                            accountScope = accountScope,
+                            source = IncidentEvidenceSource.MANUAL,
+                            regionName = region?.name,
+                            regionId = region?.regionId,
+                            position = position,
+                        )
+                    }
+                    if (created != null) {
+                        selectedDossierId = created.id
+                    }
                 }
             },
             onDeleteDossier = { dossierId ->
-                val _ = host.incidentEvidenceLockerStore.deleteDossier(accountScope, dossierId)
-                if (selectedDossierId == dossierId) {
-                    selectedDossierId = null
+                if (dossierId == activeDossierId) {
+                    summaryDirty = false
+                    detailsDirty = false
                 }
-                errorMessage = null
+                val _ = scope.launch {
+                    val _ = withContext(Dispatchers.IO) {
+                        host.incidentEvidenceLockerStore.deleteDossier(accountScope, dossierId)
+                    }
+                    if (selectedDossierId == dossierId) {
+                        selectedDossierId = null
+                    }
+                    errorMessage = null
+                }
             },
             onSelectTarget = { dossierId, targetId ->
-                val _ = host.incidentEvidenceLockerStore.updateDraft(accountScope, dossierId) { d ->
-                    d.copy(selectedTargetId = targetId)
+                val isCurrent = dossierId == activeDossierId
+                val capturedSummary = draftSummary
+                val capturedDetails = draftDetails
+                val capturedSummaryDirty = isCurrent && summaryDirty
+                val capturedDetailsDirty = isCurrent && detailsDirty
+                val capturedSummaryVersion = summaryEditVersion
+                val capturedDetailsVersion = detailsEditVersion
+                val _ = scope.launch {
+                    val updated = withContext(Dispatchers.IO) {
+                        host.incidentEvidenceLockerStore.updateDraft(accountScope, dossierId) { d ->
+                            d.copy(
+                                selectedTargetId = targetId,
+                                summary = if (capturedSummaryDirty) capturedSummary else d.summary,
+                                details = if (capturedDetailsDirty) capturedDetails else d.details,
+                            )
+                        }
+                    }
+                    if (updated != null && dossierId == activeDossierId) {
+                        if (capturedSummaryDirty && summaryEditVersion == capturedSummaryVersion) {
+                            lastObservedStoreSummary = updated.summary
+                            summaryDirty = false
+                        }
+                        if (capturedDetailsDirty && detailsEditVersion == capturedDetailsVersion) {
+                            lastObservedStoreDetails = updated.details
+                            detailsDirty = false
+                        }
+                    }
                 }
             },
             onToggleChatClip = { dossierId, clipId, included ->
-                val _ = host.incidentEvidenceLockerStore.updateDraft(accountScope, dossierId) { d ->
-                    val nextClips = d.chatClips.map { c ->
-                        if (c.id == clipId) c.copy(includedInDetails = included) else c
+                val isCurrent = dossierId == activeDossierId
+                val capturedSummary = draftSummary
+                val capturedDetails = draftDetails
+                val capturedSummaryDirty = isCurrent && summaryDirty
+                val capturedDetailsDirty = isCurrent && detailsDirty
+                val capturedSummaryVersion = summaryEditVersion
+                val capturedDetailsVersion = detailsEditVersion
+                val _ = scope.launch {
+                    val updated = withContext(Dispatchers.IO) {
+                        host.incidentEvidenceLockerStore.updateDraft(accountScope, dossierId) { d ->
+                            val baseSummary = if (capturedSummaryDirty) capturedSummary else d.summary
+                            val baseDetails = if (capturedDetailsDirty) capturedDetails else d.details
+                            val nextClips = d.chatClips.map { c ->
+                                if (c.id == clipId) c.copy(includedInDetails = included) else c
+                            }
+                            d.copy(
+                                summary = baseSummary,
+                                chatClips = nextClips,
+                                details = IncidentEvidenceFormatting.syncDetailsWithEvidence(
+                                    currentDetails = baseDetails,
+                                    chatClips = nextClips,
+                                    griefGuardIncidents = d.griefGuardIncidents,
+                                ),
+                            )
+                        }
                     }
-                    d.copy(
-                        chatClips = nextClips,
-                        details = IncidentEvidenceFormatting.syncDetailsWithEvidence(
-                            currentDetails = d.details,
-                            chatClips = nextClips,
-                            griefGuardIncidents = d.griefGuardIncidents,
-                        ),
-                    )
+                    if (updated != null && dossierId == activeDossierId) {
+                        if (capturedSummaryDirty && summaryEditVersion == capturedSummaryVersion) {
+                            lastObservedStoreSummary = updated.summary
+                            summaryDirty = false
+                        }
+                        if (detailsEditVersion == capturedDetailsVersion) {
+                            draftDetails = updated.details
+                            lastObservedStoreDetails = updated.details
+                            detailsDirty = false
+                        }
+                    }
                 }
             },
             onSelectCategory = { dossierId, category ->
                 errorMessage = null
-                val _ = host.incidentEvidenceLockerStore.updateDraft(accountScope, dossierId) { d ->
-                    d.copy(categoryId = category.id)
+                val isCurrent = dossierId == activeDossierId
+                val capturedSummary = draftSummary
+                val capturedDetails = draftDetails
+                val capturedSummaryDirty = isCurrent && summaryDirty
+                val capturedDetailsDirty = isCurrent && detailsDirty
+                val capturedSummaryVersion = summaryEditVersion
+                val capturedDetailsVersion = detailsEditVersion
+                val _ = scope.launch {
+                    val updated = withContext(Dispatchers.IO) {
+                        host.incidentEvidenceLockerStore.updateDraft(accountScope, dossierId) { d ->
+                            d.copy(
+                                categoryId = category.id,
+                                summary = if (capturedSummaryDirty) capturedSummary else d.summary,
+                                details = if (capturedDetailsDirty) capturedDetails else d.details,
+                            )
+                        }
+                    }
+                    if (updated != null && dossierId == activeDossierId) {
+                        if (capturedSummaryDirty && summaryEditVersion == capturedSummaryVersion) {
+                            lastObservedStoreSummary = updated.summary
+                            summaryDirty = false
+                        }
+                        if (capturedDetailsDirty && detailsEditVersion == capturedDetailsVersion) {
+                            lastObservedStoreDetails = updated.details
+                            detailsDirty = false
+                        }
+                    }
                 }
             },
-            onUpdateSummary = { dossierId, value ->
+            onUpdateSummary = { _, value ->
                 errorMessage = null
-                val _ = host.incidentEvidenceLockerStore.updateDraft(accountScope, dossierId) { d ->
-                    d.copy(summary = value.take(254))
+                val bounded = value.take(MAX_SUMMARY_CHARS)
+                if (bounded != draftSummary) {
+                    draftSummary = bounded
+                    summaryDirty = true
+                    summaryEditVersion += 1L
                 }
             },
-            onUpdateDetails = { dossierId, value ->
+            onUpdateDetails = { _, value ->
                 errorMessage = null
-                val _ = host.incidentEvidenceLockerStore.updateDraft(accountScope, dossierId) { d ->
-                    d.copy(details = value.take(4096))
+                val bounded = value.take(MAX_DETAILS_CHARS)
+                if (bounded != draftDetails) {
+                    draftDetails = bounded
+                    detailsDirty = true
+                    detailsEditVersion += 1L
                 }
             },
             onSubmitDossier = { dossierId ->
                 if (!isSubmitting) {
                     isSubmitting = true
                     errorMessage = null
-                    scope.launch {
+                    val isCurrent = dossierId == activeDossierId
+                    val capturedSummary = draftSummary
+                    val capturedDetails = draftDetails
+                    val capturedSummaryDirty = isCurrent && summaryDirty
+                    val capturedDetailsDirty = isCurrent && detailsDirty
+                    val capturedSummaryVersion = summaryEditVersion
+                    val capturedDetailsVersion = detailsEditVersion
+                    val _ = scope.launch {
                         val result: Result<AbuseReportResult> = try {
                             runCatchingCancellable {
+                                if (capturedSummaryDirty || capturedDetailsDirty) {
+                                    val flushed = withContext(Dispatchers.IO) {
+                                        host.incidentEvidenceLockerStore.updateDraft(accountScope, dossierId) { d ->
+                                            d.copy(
+                                                summary = if (capturedSummaryDirty) capturedSummary else d.summary,
+                                                details = if (capturedDetailsDirty) capturedDetails else d.details,
+                                            )
+                                        }
+                                    }
+                                    if (flushed != null && dossierId == activeDossierId) {
+                                        if (capturedSummaryDirty && summaryEditVersion == capturedSummaryVersion) {
+                                            lastObservedStoreSummary = flushed.summary
+                                            summaryDirty = false
+                                        }
+                                        if (capturedDetailsDirty && detailsEditVersion == capturedDetailsVersion) {
+                                            lastObservedStoreDetails = flushed.details
+                                            detailsDirty = false
+                                        }
+                                    }
+                                }
                                 host.submitEvidenceDossier(
                                     dossierId = dossierId,
                                     versionString = "Linkpoint Viewer ${BuildConfig.VERSION_NAME}",
@@ -235,6 +514,7 @@ fun IncidentEvidenceLockerSheet(
             },
             onClose = {
                 if (!isSubmitting) {
+                    flushActiveDraftOnHostScope()
                     dismiss()
                 }
             },
@@ -269,14 +549,23 @@ internal fun IncidentEvidenceLockerContent(
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
     textInputModifier: Modifier = Modifier,
+    decodedThumbnail: ImageBitmap? = null,
+    draftSummary: String = activeDossier?.summary.orEmpty(),
+    draftDetails: String = activeDossier?.details.orEmpty(),
 ) {
     val cs = MaterialTheme.colorScheme
     val density = LocalLinkpointDensity.current
     var categoryMenuOpen by remember(activeDossier?.id) { mutableStateOf(false) }
 
-    val decodedThumbnail = remember(thumbnailBytes) {
-        thumbnailBytes?.takeIf { it.isNotEmpty() }?.let { bytes ->
-            runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
+    val resolvedThumbnail by produceState(
+        initialValue = decodedThumbnail,
+        key1 = decodedThumbnail,
+        key2 = thumbnailBytes,
+    ) {
+        value = decodedThumbnail ?: thumbnailBytes?.takeIf { it.isNotEmpty() }?.let { bytes ->
+            withContext(Dispatchers.IO) {
+                runCatching { BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap() }.getOrNull()
+            }
         }
     }
 
@@ -355,7 +644,7 @@ internal fun IncidentEvidenceLockerContent(
 
                     IncidentEvidenceFrozenSceneCard(
                         activeDossier = activeDossier,
-                        decodedThumbnail = decodedThumbnail,
+                        decodedThumbnail = resolvedThumbnail,
                         badgeBackdrop = badgeBackdrop,
                         scrimBottomColor = scrimBottomColor,
                     )
@@ -385,6 +674,8 @@ internal fun IncidentEvidenceLockerContent(
 
                     IncidentEvidenceDetailsForm(
                         activeDossier = activeDossier,
+                        draftSummary = draftSummary,
+                        draftDetails = draftDetails,
                         isSubmitting = isSubmitting,
                         errorMessage = errorMessage,
                         categoryMenuOpen = categoryMenuOpen,
@@ -400,6 +691,7 @@ internal fun IncidentEvidenceLockerContent(
 
                 IncidentEvidenceBottomBar(
                     activeDossier = activeDossier,
+                    draftSummary = draftSummary,
                     isSubmitting = isSubmitting,
                     onDeleteDossier = onDeleteDossier,
                     onSubmitDossier = onSubmitDossier,
@@ -900,6 +1192,8 @@ private fun IncidentEvidenceGriefGuardSection(
 @Composable
 private fun IncidentEvidenceDetailsForm(
     activeDossier: IncidentEvidenceDossier,
+    draftSummary: String,
+    draftDetails: String,
     isSubmitting: Boolean,
     errorMessage: String?,
     categoryMenuOpen: Boolean,
@@ -984,7 +1278,7 @@ private fun IncidentEvidenceDetailsForm(
         }
 
         ThemedTextField(
-            value = activeDossier.summary,
+            value = draftSummary,
             onValueChange = { onUpdateSummary(activeDossier.id, it) },
             label = { Text(stringResource(R.string.report_abuse_summary_label)) },
             placeholder = { Text(stringResource(R.string.report_abuse_summary_placeholder)) },
@@ -997,7 +1291,7 @@ private fun IncidentEvidenceDetailsForm(
         )
 
         ThemedTextField(
-            value = activeDossier.details,
+            value = draftDetails,
             onValueChange = { onUpdateDetails(activeDossier.id, it) },
             label = { Text(stringResource(R.string.report_abuse_details_label)) },
             placeholder = { Text(stringResource(R.string.report_abuse_details_placeholder)) },
@@ -1032,6 +1326,7 @@ private fun IncidentEvidenceDetailsForm(
 @Composable
 private fun IncidentEvidenceBottomBar(
     activeDossier: IncidentEvidenceDossier,
+    draftSummary: String,
     isSubmitting: Boolean,
     onDeleteDossier: (String) -> Unit,
     onSubmitDossier: (String) -> Unit,
@@ -1084,7 +1379,7 @@ private fun IncidentEvidenceBottomBar(
                 } else {
                     val canSubmit = ReportAbuseValidation.canSubmit(
                         category = activeDossier.selectedCategory,
-                        summary = activeDossier.summary,
+                        summary = draftSummary,
                         isSubmitting = isSubmitting,
                         submitted = activeDossier.isSubmitted,
                     )

@@ -325,4 +325,48 @@ class IncidentEvidenceLockerStoreTest {
         assertEquals(1024, savedParticleLimit)
         assertFalse(savedAudioMuted)
     }
+
+    @Test
+    fun concurrentBackgroundDraftUpdatesEnforceCharCapsAndPreserveThumbnailReads() {
+        val root = tempFolder.newFolder("locker_concurrent_drafts")
+        val store = IncidentEvidenceLockerStore(rootDir = root, clockMs = { 1_700_000_000_000L })
+        val thumbBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0x01, 0x02, 0xFF.toByte(), 0xD9.toByte())
+        val dossier = requireNotNull(
+            store.createDossier(
+                accountScope = "secondlife_alice",
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                j2kBytes = byteArrayOf(0x00, 0x00, 0x00, 0x0C),
+                thumbnailJpegBytes = thumbBytes,
+            ),
+        )
+        val initialRevision = store.revision.value
+        val workerCount = 4
+        val iterationsPerWorker = 10
+        val errors = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+        val threads = (0 until workerCount).map { worker ->
+            Thread {
+                runCatching {
+                    repeat(iterationsPerWorker) { i ->
+                        val longSummary = "W$worker-$i-" + "s".repeat(300)
+                        val longDetails = "W$worker-$i-" + "d".repeat(4200)
+                        val updated = store.updateDraft("secondlife_alice", dossier.id) { current ->
+                            current.copy(summary = longSummary, details = longDetails)
+                        }
+                        assertNotNull(updated)
+                        assertEquals(254, requireNotNull(updated).summary.length)
+                        assertEquals(4096, updated.details.length)
+                        assertArrayEquals(thumbBytes, store.readScreenshotThumbBytes("secondlife_alice", dossier.id))
+                    }
+                }.onFailure { errors.add(it) }
+            }
+        }
+        threads.forEach { it.start() }
+        threads.forEach { it.join(10_000L) }
+        assertTrue("Concurrent draft updates threw: $errors", errors.isEmpty())
+        assertEquals(initialRevision + (workerCount * iterationsPerWorker), store.revision.value)
+        val finalDossier = requireNotNull(store.getDossier("secondlife_alice", dossier.id))
+        assertEquals(254, finalDossier.summary.length)
+        assertEquals(4096, finalDossier.details.length)
+        assertArrayEquals(thumbBytes, store.readScreenshotThumbBytes("secondlife_alice", dossier.id))
+    }
 }

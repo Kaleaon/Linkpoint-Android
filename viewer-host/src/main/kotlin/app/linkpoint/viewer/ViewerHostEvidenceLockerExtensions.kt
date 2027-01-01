@@ -13,6 +13,7 @@ import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.data.defaultAccountScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.UUID
 
 private const val PANIC_RECENT_LOCAL_CHAT_LIMIT = 12
@@ -222,8 +223,9 @@ suspend fun ViewerHost.submitEvidenceDossier(
     versionString: String,
 ): AbuseReportResult {
     val accountScope = activeEvidenceAccountScope()
-    val dossier = incidentEvidenceLockerStore.getDossier(accountScope, dossierId)
-        ?: throw IllegalStateException("Incident dossier not found.")
+    val dossier = withContext(Dispatchers.IO) {
+        incidentEvidenceLockerStore.getDossier(accountScope, dossierId)
+    } ?: throw IllegalStateException("Incident dossier not found.")
     val category = dossier.selectedCategory
         ?: throw IllegalArgumentException("Abuse report category is required.")
     val cleanSummary = dossier.summary.trim()
@@ -232,7 +234,9 @@ suspend fun ViewerHost.submitEvidenceDossier(
     val selectedTarget = dossier.selectedTarget
     val hasScreenshotCap = session.hasAbuseReportScreenshotCapability()
     val j2kBytes = if (dossier.attachScreenshot && hasScreenshotCap) {
-        incidentEvidenceLockerStore.readScreenshotJ2kBytes(accountScope, dossierId)
+        withContext(Dispatchers.IO) {
+            incidentEvidenceLockerStore.readScreenshotJ2kBytes(accountScope, dossierId)
+        }
     } else {
         null
     }
@@ -252,11 +256,13 @@ suspend fun ViewerHost.submitEvidenceDossier(
             versionString = versionString,
         ),
     )
-    val _ = incidentEvidenceLockerStore.markSubmitted(
-        accountScope = accountScope,
-        dossierId = dossierId,
-        result = result,
-    )
+    val _ = withContext(Dispatchers.IO) {
+        incidentEvidenceLockerStore.markSubmitted(
+            accountScope = accountScope,
+            dossierId = dossierId,
+            result = result,
+        )
+    }
     return result
 }
 
