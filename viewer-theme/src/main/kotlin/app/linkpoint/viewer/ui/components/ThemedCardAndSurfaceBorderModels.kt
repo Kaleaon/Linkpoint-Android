@@ -37,7 +37,11 @@ fun resolveThemedSurfaceContainerColor(
             look.tileSurface
         }
 
-        ThemedSurfaceRole.BADGE -> look.sectionSurface
+        ThemedSurfaceRole.BADGE -> if (look.look.card == CardStyle.TONAL && !look.highContrast) {
+            resolveSteppedTonalBadgeContainerColor(look, colorScheme, parentTonalTier)
+        } else {
+            look.sectionSurface
+        }
 
         ThemedSurfaceRole.PANEL -> look.panelSurface
 
@@ -46,7 +50,7 @@ fun resolveThemedSurfaceContainerColor(
     if (containerColor == null) return defaultContainer
     if (
         allowNeutralCardFillNormalization &&
-        (role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE) &&
+        (role == ThemedSurfaceRole.CARD || role == ThemedSurfaceRole.TILE || role == ThemedSurfaceRole.BADGE) &&
         containerColor.alpha == 1f &&
         isNeutralSurfaceRoleColor(containerColor, colorScheme) &&
         !isSemanticContainerRoleColor(containerColor, colorScheme)
