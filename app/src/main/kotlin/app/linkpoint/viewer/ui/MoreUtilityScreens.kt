@@ -303,6 +303,16 @@ internal fun MoreProfileCard(
                 )
             }
 
+            PreviewCardChrome.CRT_TERMINAL -> {
+                Modifier.moreHubCornerFrame(
+                    look = look,
+                    role = MoreHubCornerFrameRole.PROFILE,
+                    accentColor = cs.primary,
+                    surfaceBackground = hubChrome.profileSurfaceColor,
+                    fallbackBackground = cs.background,
+                )
+            }
+
             PreviewCardChrome.METRO_FLAT -> {
                 if (metroAccentBarWidth > 0.dp) {
                     Modifier.drawStartAccentBar(
@@ -318,7 +328,6 @@ internal fun MoreProfileCard(
             PreviewCardChrome.MAC_AQUA_PINSTRIPE,
             PreviewCardChrome.BRUTALIST_FRAME,
             PreviewCardChrome.LCARS_CAP,
-            PreviewCardChrome.CRT_TERMINAL,
             -> Modifier
 
             PreviewCardChrome.STANDARD -> {

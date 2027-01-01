@@ -17,7 +17,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -71,7 +70,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.roundToInt
 
-private const val REPORT_ABUSE_DRAFT_DEBOUNCE_MS = 400L
+private const val REPORT_ABUSE_DRAFT_PERSIST_DEBOUNCE_MS = 300L
 
 /** Pure validation and formatting helpers for [ReportAbuseDialog]. */
 object ReportAbuseValidation {
@@ -128,104 +127,44 @@ fun ReportAbuseDialog(
     var details by rememberSaveable(targetKey) { mutableStateOf(target.initialDetails) }
     var attachScreenshot by rememberSaveable(targetKey, hasScreenshotCap) { mutableStateOf(hasScreenshotCap) }
     var draftDirty by rememberSaveable(targetKey) { mutableStateOf(false) }
-    var draftEditVersion by remember(targetKey) { mutableLongStateOf(0L) }
     var isSubmitting by remember(targetKey) { mutableStateOf(false) }
     var submittedResult by remember(targetKey) { mutableStateOf<AbuseReportResult?>(null) }
     var errorMessage by remember(targetKey) { mutableStateOf<String?>(null) }
     val submitFailedMsg = stringResource(R.string.report_abuse_error_submit_failed)
     var showDiscardConfirm by remember(targetKey) { mutableStateOf(false) }
 
-    LaunchedEffect(target.dossierId, accountScope, draftEditVersion) {
-        val dId = target.dossierId?.takeIf { it.isNotBlank() } ?: return@LaunchedEffect
-        if (!draftDirty) return@LaunchedEffect
-        val capturedCategory = selectedCategory
-        val capturedSummary = summary
-        val capturedDetails = details
-        val capturedAttach = attachScreenshot
-        val capturedVersion = draftEditVersion
-        delay(REPORT_ABUSE_DRAFT_DEBOUNCE_MS)
-        val _ = withContext(Dispatchers.IO) {
-            host.incidentEvidenceLockerStore.updateDraft(accountScope, dId) { existing ->
+    val persistDossierDraft: (AbuseReportCategory?, String, String, Boolean) -> Unit = { cat, sum, det, attach ->
+        val dId = target.dossierId?.takeIf { it.isNotBlank() }
+        if (dId != null) {
+            draftDirty = false
+            val _ = host.incidentEvidenceLockerStore.updateDraft(accountScope, dId) { existing ->
                 existing.copy(
-                    categoryId = capturedCategory?.id,
-                    summary = capturedSummary,
-                    details = capturedDetails,
-                    attachScreenshot = capturedAttach,
+                    categoryId = cat?.id,
+                    summary = sum,
+                    details = det,
+                    attachScreenshot = attach,
                 )
             }
         }
-        if (draftEditVersion == capturedVersion) {
-            draftDirty = false
+    }
+
+    val flushDossierDraft: () -> Unit = {
+        if (draftDirty && isDossierBacked) {
+            persistDossierDraft(selectedCategory, summary, details, attachScreenshot)
+        }
+    }
+    val latestFlushDossierDraft by rememberUpdatedState(flushDossierDraft)
+
+    LaunchedEffect(targetKey, summary, details, draftDirty) {
+        if (draftDirty && isDossierBacked) {
+            delay(REPORT_ABUSE_DRAFT_PERSIST_DEBOUNCE_MS)
+            flushDossierDraft()
         }
     }
 
-    val persistDossierDraftAsync: (AbuseReportCategory?, String, String, Boolean) -> Unit = { cat, sum, det, attach ->
-        val dId = target.dossierId?.takeIf { it.isNotBlank() }
-        if (dId != null) {
-            val capturedVersion = draftEditVersion
-            val _ = scope.launch {
-                val _ = withContext(Dispatchers.IO) {
-                    host.incidentEvidenceLockerStore.updateDraft(accountScope, dId) { existing ->
-                        existing.copy(
-                            categoryId = cat?.id,
-                            summary = sum,
-                            details = det,
-                            attachScreenshot = attach,
-                        )
-                    }
-                }
-                if (draftEditVersion == capturedVersion) {
-                    draftDirty = false
-                }
-            }
-        }
-    }
-
-    val flushDossierDraftOnHostScope: () -> Unit = {
-        val dId = target.dossierId?.takeIf { it.isNotBlank() }
-        if (dId != null && draftDirty) {
-            val cat = selectedCategory
-            val sum = summary
-            val det = details
-            val attach = attachScreenshot
-            draftDirty = false
-            val _ = host.scope.launch(Dispatchers.IO) {
-                val _ = host.incidentEvidenceLockerStore.updateDraft(accountScope, dId) { existing ->
-                    existing.copy(
-                        categoryId = cat?.id,
-                        summary = sum,
-                        details = det,
-                        attachScreenshot = attach,
-                    )
-                }
-            }
-        }
-    }
-
-    val latestCategory by rememberUpdatedState(selectedCategory)
-    val latestSummary by rememberUpdatedState(summary)
-    val latestDetails by rememberUpdatedState(details)
-    val latestAttachScreenshot by rememberUpdatedState(attachScreenshot)
-    val latestDraftDirty by rememberUpdatedState(draftDirty)
-
-    DisposableEffect(target.dossierId, accountScope) {
+    DisposableEffect(targetKey) {
         onDispose {
-            val dId = target.dossierId?.takeIf { it.isNotBlank() } ?: return@onDispose
-            if (!latestDraftDirty) return@onDispose
-            val cat = latestCategory
-            val sum = latestSummary
-            val det = latestDetails
-            val attach = latestAttachScreenshot
-            val _ = host.scope.launch(Dispatchers.IO) {
-                val _ = host.incidentEvidenceLockerStore.updateDraft(accountScope, dId) { existing ->
-                    existing.copy(
-                        categoryId = cat?.id,
-                        summary = sum,
-                        details = det,
-                        attachScreenshot = attach,
-                    )
-                }
-            }
+            latestFlushDossierDraft()
         }
     }
 
@@ -240,7 +179,7 @@ fun ReportAbuseDialog(
             if (hasUnsavedDraft) {
                 showDiscardConfirm = true
             } else {
-                flushDossierDraftOnHostScope()
+                flushDossierDraft()
                 onDismiss()
             }
         }
@@ -278,7 +217,7 @@ fun ReportAbuseDialog(
         title = stringResource(R.string.report_abuse_title),
         subtitle = stringResource(R.string.report_abuse_subtitle),
         onDismissRequest = {
-            flushDossierDraftOnHostScope()
+            flushDossierDraft()
             onDismiss()
         },
         canDismiss = !isSubmitting && !hasUnsavedDraft,
@@ -328,32 +267,15 @@ fun ReportAbuseDialog(
                 ThemedButton(
                     onClick = {
                         val cat = selectedCategory ?: return@ThemedButton
+                        flushDossierDraft()
                         isSubmitting = true
                         errorMessage = null
                         val capturedSummary = summary
                         val capturedDetails = details
                         val capturedAttach = attachScreenshot
-                        val capturedDirty = draftDirty
-                        val capturedVersion = draftEditVersion
                         val _ = scope.launch {
                             val result = try {
                                 runCatchingCancellable {
-                                    val dId = target.dossierId?.takeIf { it.isNotBlank() }
-                                    if (dId != null && capturedDirty) {
-                                        val _ = withContext(Dispatchers.IO) {
-                                            host.incidentEvidenceLockerStore.updateDraft(accountScope, dId) { existing ->
-                                                existing.copy(
-                                                    categoryId = cat.id,
-                                                    summary = capturedSummary,
-                                                    details = capturedDetails,
-                                                    attachScreenshot = capturedAttach,
-                                                )
-                                            }
-                                        }
-                                        if (draftEditVersion == capturedVersion) {
-                                            draftDirty = false
-                                        }
-                                    }
                                     val j2kBytes = if (capturedAttach && hasScreenshotCap) {
                                         target.preCapturedScreenshotJ2kBytes?.takeIf { it.isNotEmpty() }
                                             ?: host.captureAbuseReportScreenshotJ2k()
@@ -524,7 +446,7 @@ fun ReportAbuseDialog(
                                 selectedCategory = cat
                                 categoryMenuOpen = false
                                 errorMessage = null
-                                persistDossierDraftAsync(cat, summary, details, attachScreenshot)
+                                persistDossierDraft(cat, summary, details, attachScreenshot)
                             },
                             modifier = Modifier.testTag("report_abuse_category_${cat.id}"),
                         )
@@ -540,7 +462,6 @@ fun ReportAbuseDialog(
                         summary = bounded
                         if (isDossierBacked) {
                             draftDirty = true
-                            draftEditVersion += 1L
                         }
                     }
                     errorMessage = null
@@ -563,7 +484,6 @@ fun ReportAbuseDialog(
                         details = bounded
                         if (isDossierBacked) {
                             draftDirty = true
-                            draftEditVersion += 1L
                         }
                     }
                     errorMessage = null
@@ -592,7 +512,7 @@ fun ReportAbuseDialog(
                 enabled = hasScreenshotCap && !isSubmitting && submittedResult == null,
                 onCheckedChange = { checked ->
                     attachScreenshot = checked
-                    persistDossierDraftAsync(selectedCategory, summary, details, checked)
+                    persistDossierDraft(selectedCategory, summary, details, checked)
                 },
                 modifier = Modifier.testTag("report_abuse_screenshot_toggle"),
             )

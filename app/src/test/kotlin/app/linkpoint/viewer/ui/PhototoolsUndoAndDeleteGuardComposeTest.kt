@@ -417,6 +417,10 @@ class PhototoolsUndoAndDeleteGuardComposeTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("sound_panel_toggle_parcel_music").performClick()
         composeRule.waitForIdle()
+        val _ = list.performScrollToNode(hasTestTag("sound_bookmarks_accordion"))
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("sound_bookmarks_accordion").performClick()
+        composeRule.waitForIdle()
         val _ = list.performScrollToNode(hasTestTag("sound_bookmark_row_$bookmarkId"))
         composeRule.waitForIdle()
 

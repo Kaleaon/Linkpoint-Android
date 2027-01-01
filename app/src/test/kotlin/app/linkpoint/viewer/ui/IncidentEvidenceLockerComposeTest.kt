@@ -34,6 +34,7 @@ import app.linkpoint.viewer.GriefPanicShieldState
 import app.linkpoint.viewer.IncidentEvidenceChatClip
 import app.linkpoint.viewer.IncidentEvidenceDossier
 import app.linkpoint.viewer.IncidentEvidenceFormatting
+import app.linkpoint.viewer.IncidentEvidenceLockerStore
 import app.linkpoint.viewer.IncidentEvidenceSource
 import app.linkpoint.viewer.IncidentEvidenceSubmissionRecord
 import app.linkpoint.viewer.IncidentEvidenceTarget
@@ -42,15 +43,18 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.activeEvidenceAccountScope
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import kotlinx.coroutines.Dispatchers
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.GraphicsMode
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -60,6 +64,9 @@ class IncidentEvidenceLockerComposeTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @get:Rule
+    val tempFolder = TemporaryFolder()
 
     private fun sampleDossier(
         submitted: Boolean = false,
@@ -419,7 +426,7 @@ class IncidentEvidenceLockerComposeTest {
         )
         assertEquals("", app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary)
 
-        // Advance past the 400 ms debounce window and verify background persistence completes.
+        // Advance past the debounce window and verify background persistence completes.
         composeRule.mainClock.advanceTimeBy(500L)
         composeRule.waitForIdle()
         composeRule.waitUntil(timeoutMillis = 5_000L) {
@@ -468,7 +475,7 @@ class IncidentEvidenceLockerComposeTest {
         summaryField.performTextInput("Flushed right before submit")
         composeRule.waitForIdle()
 
-        // Tap Submit immediately without waiting for the 400 ms debounce timer.
+        // Tap Submit immediately without waiting for the debounce timer.
         val _ = composeRule.onNodeWithTag("evidence_locker_submit_btn").performClick()
         composeRule.waitForIdle()
 
@@ -588,7 +595,7 @@ class IncidentEvidenceLockerComposeTest {
         detailsField.performTextInput("Unsaved resident observation")
         composeRule.waitForIdle()
 
-        // Toggle clip-1 off before the 400 ms debounce fires.
+        // Toggle clip-1 off before the debounce fires.
         val _ = composeRule.onNodeWithTag("evidence_locker_chat_clip_clip-1").performScrollTo().performClick()
         composeRule.waitForIdle()
 
@@ -663,6 +670,104 @@ class IncidentEvidenceLockerComposeTest {
         assertEquals(
             "Updated via abuse dialog",
             app.host.incidentEvidenceLockerStore.getDossier(scope, created.id)?.summary,
+        )
+    }
+
+    @Test
+    fun typingInEvidenceLockerDoesNotReloadThumbnailAndFlushesOnSubmitAndClose() {
+        val root = tempFolder.newFolder("evidence_compose_typing")
+        val accountScope = "secondlife_alice"
+        val store = IncidentEvidenceLockerStore(
+            rootDir = root,
+            clockMs = { 1_700_000_000_000L },
+            ioDispatcher = Dispatchers.Unconfined,
+        )
+        val created = requireNotNull(
+            store.createDossier(
+                accountScope = accountScope,
+                source = IncidentEvidenceSource.PANIC_SHIELD,
+                regionName = "Sandcastle Central",
+                categoryId = AbuseReportCategory.DISTURBING_PEACE_REGION_RESOURCES.id,
+                summary = "Initial",
+                details = "Initial details",
+                j2kBytes = byteArrayOf(0x00, 0x00, 0x00, 0x0C),
+                thumbnailJpegBytes = byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xD9.toByte()),
+            ),
+        )
+        val revisionBeforeTyping = store.revision.value
+        val thumbLoadCount = AtomicInteger(0)
+        var submittedSummarySnapshot: String? = null
+        var closedDetailsSnapshot: String? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first()) {
+                IncidentEvidenceLockerSheetBody(
+                    store = store,
+                    accountScope = accountScope,
+                    initialSelectedId = created.id,
+                    isSubmitting = false,
+                    errorMessage = null,
+                    onClearError = {},
+                    onCreateNewDraft = { null },
+                    onSubmitDossier = { id ->
+                        submittedSummarySnapshot = store.getDossier(accountScope, id)?.summary
+                    },
+                    onClose = {
+                        closedDetailsSnapshot = store.getDossier(accountScope, created.id)?.details
+                    },
+                    readThumbnailBytes = { scope, id ->
+                        val _ = thumbLoadCount.incrementAndGet()
+                        store.readScreenshotThumbBytes(scope, id)
+                    },
+                    draftPersistDebounceMs = 5_000L,
+                )
+            }
+        }
+
+        composeRule.waitForIdle()
+        assertEquals("Thumbnail should load once on initial open", 1, thumbLoadCount.get())
+
+        // Type multiple edits into summary and details without triggering per-keystroke store writes or thumbnail reloads.
+        val summaryField = composeRule.onNodeWithTag("evidence_locker_summary_field").performScrollTo()
+        summaryField.performTextClearance()
+        summaryField.performTextInput("Rapid")
+        summaryField.performTextInput(" typing")
+        summaryField.performTextInput(" test")
+        composeRule.waitForIdle()
+
+        assertEquals(
+            "Debounced typing must not bump store revision per keystroke",
+            revisionBeforeTyping,
+            store.revision.value,
+        )
+        assertEquals(
+            "Typing must not reload thumbnail bytes",
+            1,
+            thumbLoadCount.get(),
+        )
+
+        // Clicking Submit flushes pending draft immediately before onSubmitDossier runs.
+        val _ = composeRule.onNodeWithTag("evidence_locker_submit_btn").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Rapid typing test", submittedSummarySnapshot)
+        assertEquals(
+            "Flushing draft and bumping revision must not reload thumbnail",
+            1,
+            thumbLoadCount.get(),
+        )
+
+        // Edit details and click Close -> flushes pending draft immediately before onClose runs.
+        val detailsField = composeRule.onNodeWithTag("evidence_locker_details_field").performScrollTo()
+        detailsField.performTextClearance()
+        detailsField.performTextInput("Flushed on dismiss")
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("evidence_locker_back_btn").performClick()
+        composeRule.waitForIdle()
+        assertEquals("Flushed on dismiss", closedDetailsSnapshot)
+        assertEquals(
+            "Thumbnail must still have loaded only once",
+            1,
+            thumbLoadCount.get(),
         )
     }
 }
