@@ -1720,21 +1720,17 @@ internal fun WorldScreenState.WorldHudTopOverlay(
                 }
             }
             if (activeTopBanner != null) {
-                val topBannerBoundsDp = if (
-                    activeTopBanner == TopCenterBannerKind.HUD_2D_LAYOUT_EDIT &&
-                    !isOneHandedActive
-                ) {
-                    WorldHudSlotLayout.computeTopBannerBounds(
-                        viewportWidthDp = maxWidth.value,
-                        viewportHeightDp = maxHeight.value,
-                        hudTopClearanceDp = bannerTopClearance.value,
-                        topBannerLayout = topBannerLayout,
-                        measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
-                        edgeMarginDp = topBannerStartPadding.value,
-                    )
-                } else {
-                    null
-                }
+                val topBannerBoundsDp = resolveEditTopBannerBoundsDp(
+                    activeTopBanner = activeTopBanner,
+                    isOneHandedActive = isOneHandedActive,
+                    viewportWidthDp = maxWidth.value,
+                    viewportHeightDp = maxHeight.value,
+                    hudTopClearanceDp = bannerTopClearance.value,
+                    topBannerLayout = topBannerLayout,
+                    measuredBannerHeightDp = with(density) { topBannerHeightPx.toDp().value },
+                    edgeMarginDp = topBannerStartPadding.value,
+                    isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl,
+                )
                 WorldTopCenterBannerSlot(
                     activeTopBanner = activeTopBanner,
                     zenMode = zenMode,
@@ -1806,53 +1802,6 @@ internal fun WorldScreenState.WorldHudTopOverlay(
             }
             LandWatchdogLeasePromptHost(host = host, signal = pendingLeasePrompt)
         }
-    }
-}
-
-@Composable
-private fun WorldScreenState.WorldHudMinimapClusterBox(
-    showMinimap: Boolean,
-    minimapTopClearance: Dp,
-    extraHudPadH: Dp,
-    compact: Boolean,
-    widthOverride: Dp,
-    canvasSizeOverride: Dp,
-    collapsedToPill: Boolean,
-    maxHeightDp: Dp,
-    showHintLine: Boolean,
-) {
-    Box {
-        WorldMinimapHud(
-            host = host,
-            miniMapState = miniMapState,
-            cameraYawFlow = renderer.cameraRig.yawFlow,
-            rlvaEnabled = rlvaEnabled,
-            showMinimap = showMinimap,
-            topClearance = minimapTopClearance,
-            endPadding = 10.dp + extraHudPadH,
-            useExternalPlacement = true,
-            compact = compact,
-            widthOverride = widthOverride,
-            canvasSizeOverride = canvasSizeOverride,
-            collapsedToPill = collapsedToPill,
-            maxHeightDp = maxHeightDp,
-            showHintLine = showHintLine,
-            minimapRestoreFocusRequester = toolsMenuTriggerFocusRequester,
-            onOpenAboutLand = {
-                host.setAboutLandTargetParcel(null)
-                onOpenMoreDestination("PARCEL")
-            },
-            onOpenAboutLandForInspectedParcel = { inspectedParcel ->
-                host.setAboutLandTargetParcel(inspectedParcel)
-                onOpenMoreDestination("PARCEL")
-            },
-            onOpenWorldMap = onOpenWorldMap,
-            onSelectPin = { pin -> openInspectSpatialPin(pin.id) },
-            onLongPressDropPin = { x, y ->
-                val liveZ = host.session.agentPosition.value?.z ?: 25f
-                openDropSpatialPinAt(x = x, y = y, z = liveZ)
-            },
-        )
     }
 }
 
@@ -1983,4 +1932,28 @@ internal fun formatActiveBeaconChipDisplay(
         distanceMeters = resolvedDistance,
         isFallbackLabel = useFallback,
     )
+}
+
+private fun resolveEditTopBannerBoundsDp(
+    activeTopBanner: TopCenterBannerKind,
+    isOneHandedActive: Boolean,
+    viewportWidthDp: Float,
+    viewportHeightDp: Float,
+    hudTopClearanceDp: Float,
+    topBannerLayout: TopBannerSlotLayout,
+    measuredBannerHeightDp: Float,
+    edgeMarginDp: Float,
+    isRtl: Boolean,
+): HudRect? = if (activeTopBanner == TopCenterBannerKind.HUD_2D_LAYOUT_EDIT && !isOneHandedActive) {
+    WorldHudSlotLayout.computeTopBannerBounds(
+        viewportWidthDp = viewportWidthDp,
+        viewportHeightDp = viewportHeightDp,
+        hudTopClearanceDp = hudTopClearanceDp,
+        topBannerLayout = topBannerLayout,
+        measuredBannerHeightDp = measuredBannerHeightDp,
+        edgeMarginDp = edgeMarginDp,
+        isRtl = isRtl,
+    )
+} else {
+    null
 }

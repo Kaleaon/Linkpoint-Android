@@ -62,7 +62,7 @@ app/src/main/kotlin/app/linkpoint/viewer/ui/VoiceControlsSheet.kt::VoiceControls
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldDockedToolHost.kt::WorldDockedToolContent 516
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudBottomControlsOverlay.kt::WorldHudBottomControlsOverlay 780
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt::WorldHudTopEssentialsChips 661
-app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt::WorldHudTopOverlay 885
+app/src/main/kotlin/app/linkpoint/viewer/ui/WorldHudTopOverlay.kt::WorldHudTopOverlay 881
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldInputHandlerEffects.kt::WorldInputHandlerEffects 726
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldMapCanvasAndTiles.kt::WorldMapCanvasPanel 834
 app/src/main/kotlin/app/linkpoint/viewer/ui/WorldRadialPieMenu.kt::WorldRadialPieMenuContent 937
@@ -134,7 +134,7 @@ feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstatePathfindingTab
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/EstateToolsSection.kt::EstateToolsSection 519
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchFiltersSection.kt::FilterControlsSection 550
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/GridSearchResultsSection.kt::ResultsAndPaginationSection 588
-feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/Hud2dClusterSlotBox.kt::Hud2dClusterSlotBox 541
+feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/Hud2dClusterSlotBox.kt::Hud2dClusterSlotBox 531
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MaterialEditorDialog.kt::MaterialEditorContent 550
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/MicSoundRecorderDialog.kt::MicSoundRecorderDialog 565
 feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/OfflineTravelJournalTab.kt::OfflineTravelJournalTab 606

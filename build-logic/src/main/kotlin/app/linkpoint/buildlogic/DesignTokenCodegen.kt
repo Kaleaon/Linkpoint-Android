@@ -888,12 +888,11 @@ object DesignTokenCodegen {
             appendLine("        cornerSmall = $cornerSmall,")
             appendLine("        cornerMedium = $cornerMedium,")
             appendLine("        cornerLarge = $cornerLarge,")
-            appendLine("        navIndicatorRadius = NavIndicatorRadius(")
-            appendLine("            topStart = $navTopStart,")
-            appendLine("            topEnd = $navTopEnd,")
-            appendLine("            bottomEnd = $navBottomEnd,")
-            appendLine("            bottomStart = $navBottomStart,")
-            appendLine("        ),")
+            appendLine(
+                "        navIndicatorRadius = NavIndicatorRadius(" +
+                    "topStart = $navTopStart, topEnd = $navTopEnd, " +
+                    "bottomEnd = $navBottomEnd, bottomStart = $navBottomStart),",
+            )
             appendLine("        borderWidth = $borderWidth,")
             appendLine("        useVoidBackground = $useVoidBackground,")
             appendLine("        uppercaseHeaders = $uppercaseHeaders,")
@@ -915,14 +914,12 @@ object DesignTokenCodegen {
                 appendLine("            measure = $lookMeasure,")
             }
             appendLine("        ),")
-            val layoutDesktopAdaptation = layout["desktopAdaptation"] as? Map<String, Any?>
-            if (layoutDesktopAdaptation != null) {
-                appendLine("        desktopAdaptation = DesktopAdaptation(")
-                appendDesktopAdaptation("            ", layoutDesktopAdaptation, "layouts.$androidKey.desktopAdaptation")
-                appendLine("        ),")
-            } else {
-                appendLine("        desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,")
+            val layoutDesktopAdaptation = requireNotNull(layout["desktopAdaptation"] as? Map<String, Any?>) {
+                "layouts.$androidKey.desktopAdaptation must be defined in canonical-tokens.json"
             }
+            appendLine("        desktopAdaptation = DesktopAdaptation(")
+            appendDesktopAdaptation("            ", layoutDesktopAdaptation, "layouts.$androidKey.desktopAdaptation")
+            appendLine("        ),")
             val layoutStargateTelemetry = layout["stargateTelemetry"] as? Map<String, Any?>
             if (layoutStargateTelemetry != null) {
                 appendLine("        stargateTelemetry = StargateTelemetryTokens(")
