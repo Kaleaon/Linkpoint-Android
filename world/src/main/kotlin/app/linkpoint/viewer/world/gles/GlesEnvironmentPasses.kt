@@ -28,6 +28,7 @@ import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.core.terrain.TerrainComposition
 import app.linkpoint.core.terrain.TerrainRebuildThrottle
 import app.linkpoint.viewer.world.AdjacentTerrainHeights
+import app.linkpoint.viewer.world.CloudShadingTier
 import app.linkpoint.viewer.world.Lighting
 import app.linkpoint.viewer.world.NativeBufferPool
 import app.linkpoint.viewer.world.PreparedTerrainSliceKey
@@ -182,6 +183,7 @@ class GlesEnvironmentPasses(
             supportsSrgb8A8 = supportsSrgb8A8,
             compressionProfile = textures.compressionProfile,
             compressorAvailable = blockCompressor != null,
+            isSrgbSupported = textures::isCompressedSrgbSupported,
         )
     internal val terrainPbrStagingPool: NativeBufferPool = createTerrainPbrStagingPool(deviceTier)
     internal val terrainSliceCache: TerrainPbrSliceCache =
@@ -221,6 +223,7 @@ class GlesEnvironmentPasses(
                         format = pixelFormat,
                         colorSpace = colorSpace,
                         isEs3 = isEs3,
+                        isSrgbSupported = textures::isCompressedSrgbSupported,
                     ),
                 ) { "Missing GLES compressed internal format for $pixelFormat ($colorSpace)" }
                 terrainArrayGlOps.createCompressedArrayTexture(
@@ -246,6 +249,7 @@ class GlesEnvironmentPasses(
                             format = pixelFormat,
                             colorSpace = colorSpace,
                             isEs3 = isEs3,
+                            isSrgbSupported = textures::isCompressedSrgbSupported,
                         ),
                     ) { "Missing GLES compressed internal format for $pixelFormat ($colorSpace)" }
                     terrainArrayGlOps.uploadCompressedSlice(
@@ -817,6 +821,7 @@ class GlesEnvironmentPasses(
         allowAurora: Boolean = true,
         counters: GlesFrameCounters? = null,
         cloudsProgram: GlesProgram? = null,
+        cloudShadingTier: CloudShadingTier = CloudShadingTier.LEGACY_SINGLE_TAP,
     ) = drawSkyImpl(
         program = program,
         viewRotProj = viewRotProj,
@@ -826,6 +831,7 @@ class GlesEnvironmentPasses(
         allowAurora = allowAurora,
         counters = counters,
         cloudsProgram = cloudsProgram,
+        cloudShadingTier = cloudShadingTier,
     )
 
     fun drawSkyClouds(
@@ -833,11 +839,13 @@ class GlesEnvironmentPasses(
         viewRotProj: FloatArray,
         directToneMap: Boolean = true,
         counters: GlesFrameCounters? = null,
+        cloudShadingTier: CloudShadingTier = CloudShadingTier.LEGACY_SINGLE_TAP,
     ) = drawSkyCloudsImpl(
         program = program,
         viewRotProj = viewRotProj,
         directToneMap = directToneMap,
         counters = counters,
+        cloudShadingTier = cloudShadingTier,
     )
 
     fun drawTerrain(

@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import android.opengl.GLES20
 import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.TestTimeoutRule
@@ -17,6 +18,7 @@ import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.TextureSlot
 import app.linkpoint.core.terrain.Heightmap
 import app.linkpoint.viewer.world.gles.GlesAnisotropyPolicy
+import app.linkpoint.viewer.world.gles.GlesCompressedSrgbCaps
 import app.linkpoint.viewer.world.gles.GlesEnvironmentPasses
 import app.linkpoint.viewer.world.gles.GlesShaderCatalog
 import app.linkpoint.viewer.world.gles.GlesShaderLibrary
@@ -27,6 +29,7 @@ import app.linkpoint.viewer.world.gles.GlesTexture
 import app.linkpoint.viewer.world.gles.GlesTextureCache
 import app.linkpoint.viewer.world.gles.GlesTextureCompressionPolicy
 import app.linkpoint.viewer.world.gles.GlesTextureGlOps
+import app.linkpoint.viewer.world.gles.createCheckedImmutableArrayTexture
 import app.linkpoint.viewer.world.gles.ensureDefaultTerrainArrays
 import app.linkpoint.viewer.world.gles.resolveGlesSoftwareRendererCapabilities
 import app.linkpoint.viewer.world.gles.shouldApplyTerrainArrayAnisotropyOnCreate
@@ -214,6 +217,7 @@ class GlesTerrainPbrArraysAndPruningTest {
         maxTextureAnisotropy: Float = GlesAnisotropyPolicy.DEFAULT_MAX_ANISOTROPY,
         compressionProfile: TextureCompressionProfile = TextureCompressionProfile.UNCOMPRESSED,
         blockCompressor: TextureBlockCompressor? = null,
+        compressedSrgbCaps: GlesCompressedSrgbCaps = GlesCompressedSrgbCaps.ALL_ASTC,
     ): CacheHarness {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
         val pool = SharedRenderResourcePool()
@@ -239,6 +243,7 @@ class GlesTerrainPbrArraysAndPruningTest {
             deleteOverride = {},
             clockNs = { 1_000_000L },
             maxTextureAnisotropy = maxTextureAnisotropy,
+            compressedSrgbCaps = compressedSrgbCaps,
         )
         return CacheHarness(scope, pool, fetcher, cache)
     }
@@ -2367,5 +2372,152 @@ class GlesTerrainPbrArraysAndPruningTest {
         } finally {
             harness.close()
         }
+    }
+
+    @Test
+    fun selectGlesTerrainPbrArrayFormatProfileFallsBackToLinearAstcShaderSrgbOnLinearOnlyAstcDriver() {
+        val astcProfile = TextureCompressionProfile(
+            opaqueFormat = TexturePixelFormat.ASTC_4X4,
+            alphaFormat = TexturePixelFormat.ASTC_4X4,
+        )
+        val linearOnlyAstcCaps = GlesCompressedSrgbCaps.NONE
+        val resolved = GlesTextureCompressionPolicy.selectTerrainPbrArrayFormatProfile(
+            isEs3 = true,
+            supportsSrgb8A8 = true,
+            compressionProfile = astcProfile,
+            compressorAvailable = true,
+            isSrgbSupported = { linearOnlyAstcCaps.isSrgbSupported(it, isEs3 = true) },
+        )
+        assertEquals(TexturePixelFormat.ASTC_4X4, resolved.srgbFormat)
+        assertFalse(
+            "Linear-only ASTC driver must set srgbHardwareDecode = false even when supportsSrgb8A8 = true",
+            resolved.srgbHardwareDecode,
+        )
+        assertEquals(TexturePixelFormat.ASTC_4X4, resolved.normalFormat)
+        assertEquals(TexturePixelFormat.ASTC_4X4, resolved.mrFormat)
+        assertEquals(
+            2f,
+            resolveTerrainSrgbUseFlag(applied = true, supportsSrgb8A8 = resolved.srgbHardwareDecode),
+            0.0001f,
+        )
+    }
+
+    @Test
+    fun es3LinearOnlyAstcTerrainPbrArraysUseLinearAstcFormatAndShaderSrgbDecode() {
+        val compressor = FakeTerrainBlockCompressor()
+        val astcProfile = TextureCompressionProfile(
+            opaqueFormat = TexturePixelFormat.ASTC_4X4,
+            alphaFormat = TexturePixelFormat.ASTC_4X4,
+        )
+        val harness = createCacheHarness(
+            isEs3 = true,
+            compressionProfile = astcProfile,
+            blockCompressor = compressor,
+            compressedSrgbCaps = GlesCompressedSrgbCaps.NONE,
+        )
+        val glOps = FakeTerrainArrayGlOps()
+        val detailId = UUID.randomUUID()
+        val emissiveId = UUID.randomUUID()
+        val matId = UUID.randomUUID()
+        val texturesById = mapOf(
+            detailId to solidRgba(4, 200, 100, 50),
+            emissiveId to solidRgba(4, 40, 80, 120),
+        )
+        val stagingPool = createTerrainPbrStagingPool(DeviceTier.STANDARD)
+        val sliceCache = TerrainPbrSliceCache(
+            dim = 256,
+            maxEntries = 8,
+            dispatcher = Dispatchers.Unconfined,
+            fetchTexture = { _, id, _ -> texturesById[id] },
+            blockCompressor = compressor,
+            stagingPool = stagingPool,
+        )
+        val material = GltfMaterial(
+            textures = mapOf(
+                TextureSlot.BASE_COLOR to detailId,
+                TextureSlot.EMISSIVE to emissiveId,
+            ),
+        )
+        try {
+            val env = GlesEnvironmentPasses(
+                textures = harness.cache,
+                isEs3 = true,
+                deviceTier = DeviceTier.STANDARD,
+                supportsSrgb8A8 = true,
+                terrainArrayGlOps = glOps,
+                terrainSliceCacheOverride = sliceCache,
+                maxTerrainArrayDimension = 256,
+                blockCompressor = compressor,
+            )
+            assertEquals(TexturePixelFormat.ASTC_4X4, env.terrainPbrFormatProfile.srgbFormat)
+            assertFalse(env.terrainPbrFormatProfile.srgbHardwareDecode)
+            assertEquals(
+                2f,
+                resolveTerrainSrgbUseFlag(applied = true, supportsSrgb8A8 = env.terrainPbrFormatProfile.srgbHardwareDecode),
+                0.0001f,
+            )
+
+            val region = terrainInfo(materialIds = listOf(matId, null, null, null))
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 1_000_000L, peekMaterial = { id -> if (id == matId) material else null })
+            env.updateTerrain(Heightmap(), region, 1000, 1000, 2_000_000L, peekMaterial = { id -> if (id == matId) material else null })
+
+            assertEquals(
+                listOf(
+                    GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_4x4_KHR,
+                    GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_4x4_KHR,
+                ),
+                glOps.createdCompressed.map { it.internalFormat },
+            )
+            assertTrue(
+                glOps.compressedUploads.all { it.internalFormat == GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_4x4_KHR },
+            )
+        } finally {
+            sliceCache.clear()
+            harness.close()
+        }
+    }
+
+    @Test
+    fun createCheckedImmutableArrayTextureDrainsStaleErrorsAndDeletesHandleOnTexStorageError() {
+        val staleErrors = ArrayDeque(listOf(GLES20.GL_INVALID_OPERATION))
+        var storageError = GLES20.GL_INVALID_ENUM
+        val boundIds = ArrayList<Int>()
+        val deletedIds = ArrayList<Int>()
+        var configuredParams = false
+
+        val failedId = createCheckedImmutableArrayTexture(
+            genTexture = { 901 },
+            bindTexture = { boundIds += it },
+            drainErrors = {
+                staleErrors.clear()
+                true
+            },
+            allocateStorage = {},
+            getError = { storageError },
+            configureParameters = { configuredParams = true },
+            deleteTexture = { deletedIds += it },
+        )
+        assertEquals(0, failedId)
+        assertTrue("Stale errors must be drained before glTexStorage3D", staleErrors.isEmpty())
+        assertFalse("Parameters must not be configured when glTexStorage3D fails", configuredParams)
+        assertEquals(listOf(901, 0), boundIds)
+        assertEquals(listOf(901), deletedIds)
+
+        boundIds.clear()
+        deletedIds.clear()
+        storageError = GLES20.GL_NO_ERROR
+        val okId = createCheckedImmutableArrayTexture(
+            genTexture = { 902 },
+            bindTexture = { boundIds += it },
+            drainErrors = { true },
+            allocateStorage = {},
+            getError = { storageError },
+            configureParameters = { configuredParams = true },
+            deleteTexture = { deletedIds += it },
+        )
+        assertEquals(902, okId)
+        assertTrue(configuredParams)
+        assertEquals(listOf(902, 0), boundIds)
+        assertTrue(deletedIds.isEmpty())
     }
 }

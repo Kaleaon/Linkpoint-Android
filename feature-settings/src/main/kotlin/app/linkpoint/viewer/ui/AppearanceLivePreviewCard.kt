@@ -197,6 +197,7 @@ fun previewCardInnerContainerColor(
 ): Color = when {
     useEditorialInkRules -> Color.Transparent
     previewCardChrome == PreviewCardChrome.BRUTALIST_FRAME -> colorScheme.surfaceContainer
+    previewCardChrome == PreviewCardChrome.SKEUOMORPH_TACTILE -> colorScheme.surfaceBright
     highContrast -> colorScheme.surfaceBright
     else -> colorScheme.surfaceBright.copy(alpha = 0.85f)
 }
