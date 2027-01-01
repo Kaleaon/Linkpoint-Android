@@ -542,6 +542,8 @@
     </plurals>
     <string name="social_chat_open_profile">プロフィールを開く</string>
     <string name="social_chat_send_im">IM を送信</string>
+    <string name="social_chat_slash_command_chip_cd">コマンド %1$s（%2$s）を挿入</string>
+    <string name="social_chat_slash_command_hint_cd">コマンド構文 %1$s（%2$s）</string>
     <string name="social_chat_unblock_resident">住民のブロック解除</string>
     <string name="social_contact_set_color_swatch_cd">カラー見本 %1$d</string>
     <string name="social_contact_sets_alerts_muted">通知をミュート中</string>

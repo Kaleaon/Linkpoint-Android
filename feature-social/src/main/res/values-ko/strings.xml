@@ -542,6 +542,8 @@
     </plurals>
     <string name="social_chat_open_profile">공지사항</string>
     <string name="social_chat_send_im">IM 보내기</string>
+    <string name="social_chat_slash_command_chip_cd">명령어 %1$s(%2$s) 삽입</string>
+    <string name="social_chat_slash_command_hint_cd">명령어 구문 %1$s(%2$s)</string>
     <string name="social_chat_unblock_resident">자주 묻는 질문</string>
     <string name="social_contact_set_color_swatch_cd">색상 견본 %1$d</string>
     <string name="social_contact_sets_alerts_muted">알림 음소거됨</string>
