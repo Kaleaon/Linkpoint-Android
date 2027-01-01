@@ -477,4 +477,19 @@
     <string name="upload_perm_modify">Modifier</string>
     <string name="upload_perm_transfer">Transfert</string>
     <string name="upload_section_details">3. Détails de l\'inventaire et autorisations</string>
+    <plurals name="upload_sound_studio_chunks_queued_notice">
+        <item quantity="one">%1$d segment audio ajouté à la file de devis détaillé.</item>
+        <item quantity="many">%1$d segments audio ajoutés à la file de devis détaillé.</item>
+        <item quantity="other">%1$d segments audio ajoutés à la file de devis détaillé.</item>
+    </plurals>
+    <string name="upload_sound_studio_lsl_banner_summary">%1$d sur %2$d UUID de segments liés. Téléversez les segments ou enregistrez le script avec leurs noms.</string>
+    <string name="upload_sound_studio_lsl_banner_title">Lecteur LSL associé · %1$s</string>
+    <string name="upload_sound_studio_lsl_copied_notice">Script LSL %1$s copié dans le presse-papiers.</string>
+    <string name="upload_sound_studio_lsl_save_failed">Impossible d’enregistrer le script LSL dans l’inventaire.</string>
+    <string name="upload_sound_studio_lsl_save_no_folder">Aucun dossier d’inventaire de destination n’est encore disponible.</string>
+    <string name="upload_sound_studio_lsl_save_to_inventory">Enregistrer le script dans l’inventaire</string>
+    <string name="upload_sound_studio_lsl_saved_notice">%1$s enregistré dans l’inventaire.</string>
+    <string name="upload_sound_studio_lsl_saving">Enregistrement du script…</string>
+    <string name="upload_sound_studio_lsl_script_description">Lecteur audio séquentiel LSL pour %1$s</string>
+    <string name="upload_sound_studio_opened_long_wav">Fichier WAV de %1$.1f s ouvert dans le studio audio pour découpage ou fractionnement automatique.</string>
 </resources>

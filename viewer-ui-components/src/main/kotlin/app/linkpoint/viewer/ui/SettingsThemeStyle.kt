@@ -57,7 +57,7 @@ enum class SettingsSectionRole {
 object SettingsThemeStyle {
     fun presetGroupTaglineRes(family: PaletteFamily): Int = when (family) {
         PaletteFamily.ALL -> UiComponentsR.string.settings_settings_theme_style_tagline_all
-        PaletteFamily.TERMINAL_NEON -> UiComponentsR.string.settings_settings_theme_style_tagline_terminal_neon
+        PaletteFamily.TERMINAL_NEON, PaletteFamily.MODERN_DARK -> UiComponentsR.string.settings_settings_theme_style_tagline_terminal_neon
         PaletteFamily.CONSOLE_AMBER -> UiComponentsR.string.settings_settings_theme_style_tagline_console_amber
         PaletteFamily.METAL_JEWEL -> UiComponentsR.string.settings_settings_theme_style_tagline_metal_jewel
         PaletteFamily.DAYLIGHT -> ViewerResourceBridge.stringResByName("settings_settings_theme_style_tagline_daylight", "High-legibility paper, aero, civic & glacial light themes")
@@ -102,7 +102,7 @@ object SettingsThemeStyle {
         extra: LinkpointColors,
     ): Color = when (family) {
         PaletteFamily.ALL -> colorScheme.primary
-        PaletteFamily.TERMINAL_NEON -> extra.info
+        PaletteFamily.TERMINAL_NEON, PaletteFamily.MODERN_DARK -> extra.info
         PaletteFamily.CONSOLE_AMBER -> colorScheme.primary
         PaletteFamily.METAL_JEWEL -> colorScheme.tertiary
         PaletteFamily.DAYLIGHT -> colorScheme.secondary
@@ -119,7 +119,7 @@ object SettingsThemeStyle {
         colorScheme: ColorScheme,
         extra: LinkpointColors,
     ): Color = when (family) {
-        PaletteFamily.TERMINAL_NEON -> {
+        PaletteFamily.TERMINAL_NEON, PaletteFamily.MODERN_DARK -> {
             when (role) {
                 SettingsSectionRole.OVERVIEW -> colorScheme.primary
                 SettingsSectionRole.APPEARANCE -> colorScheme.tertiary

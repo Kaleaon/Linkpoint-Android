@@ -429,7 +429,14 @@ fun modalChromeTokens(
     } else {
         headerBgRef
     }
+    val headerGradientEnd = style.headerGradientEnd?.takeIf { headerBackground != Color.Transparent }
     val headerForeground = when {
+        headerGradientEnd != null -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.titleColor,
+            backgrounds = listOf(effectiveHeaderBgRef, headerGradientEnd).distinct(),
+            minRatio = textFloor,
+        )
+
         isFrostedGlass -> ColorContrast.ensureMinContrastAgainstAll(
             fg = headerFg,
             backgrounds = frostedHeaderEnvelope,
@@ -485,6 +492,13 @@ fun modalChromeTokens(
                 minRatio = textFloor,
             )
 
+        headerGradientEnd != null && style.subtitlePlacement != PanelSubtitlePlacement.BELOW_HEADER ->
+            ColorContrast.ensureMinContrastAgainstAll(
+                fg = style.subtitleColor,
+                backgrounds = listOf(effectiveHeaderBgRef, headerGradientEnd).distinct(),
+                minRatio = textFloor,
+            )
+
         else -> ColorContrast.ensureMinContrast(
             fg = style.subtitleColor,
             bg = subtitleBgRef,
@@ -530,6 +544,12 @@ fun modalChromeTokens(
         headerBackground != Color.Transparent && headerBackground != headerSubtitleBgRef -> ColorContrast.ensureMinContrastAgainstAll(
             fg = style.headerSubtitleColor,
             backgrounds = listOf(headerBackground, headerSubtitleBgRef),
+            minRatio = textFloor,
+        )
+
+        headerGradientEnd != null -> ColorContrast.ensureMinContrastAgainstAll(
+            fg = style.headerSubtitleColor,
+            backgrounds = listOf(headerSubtitleBgRef, headerGradientEnd).distinct(),
             minRatio = textFloor,
         )
 
@@ -676,6 +696,7 @@ fun modalChromeTokens(
     return ModalChromeTokens(
         panelStyle = style.copy(
             headerBackground = headerBackground,
+            headerGradientEnd = headerGradientEnd,
             titleColor = headerForeground,
             subtitleColor = subtitleColor,
             headerSubtitleColor = headerSubtitleColor,
