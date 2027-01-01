@@ -779,7 +779,7 @@ jobs:
         with:
           scope: app-compile-debug
           key-version: v5
-          task-signature: ":viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :viewer-host:compileDebugKotlin :viewer-theme:compileDebugKotlin :viewer-ui-state:compileDebugKotlin :viewer-ui-components:compileDebugKotlin :viewer-host-ui:compileDebugKotlin :feature-build-studio:compileDebugKotlin :feature-settings:compileDebugKotlin :feature-inventory:compileDebugKotlin :feature-social:compileDebugKotlin :feature-world-tools:compileDebugKotlin :app:compileFilamentMaterials :app:compileDebugKotlin :app:compileDebugUnitTestKotlin :app:compileNativeOpenJpegHost :app:compileNativeVorbisHost :app:compileNativeOpenJpegHostBenchmark :app:compileNativeVorbisHostBenchmark -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
+          task-signature: ":viewer-contracts:compileDebugKotlin :world:compileDebugKotlin :viewer-data:compileDebugKotlin :media-audio:compileDebugKotlin :viewer-host:compileDebugKotlin :viewer-theme:compileDebugKotlin :viewer-ui-state:compileDebugKotlin :viewer-ui-components:compileDebugKotlin :viewer-host-ui:compileDebugKotlin :feature-build-studio:compileDebugKotlin :feature-settings:compileDebugKotlin :feature-inventory:compileDebugKotlin :feature-social:compileDebugKotlin :feature-world-tools:compileDebugKotlin :app:compileFilamentMaterials :app:compileDebugKotlin :app:compileDebugUnitTestKotlin :app:compileNativeOpenJpegHost :app:compileNativeVorbisHost -Plinkpoint.enableSpotless=false -Plinkpoint.skipNativeBuild=true -Plinkpoint.maxConcurrentKotlinCompileModules=2"
           path: |
             .gradle/configuration-cache
             build-logic/.gradle
@@ -841,8 +841,6 @@ jobs:
             :app:compileDebugUnitTestKotlin \
             :app:compileNativeOpenJpegHost \
             :app:compileNativeVorbisHost \
-            :app:compileNativeOpenJpegHostBenchmark \
-            :app:compileNativeVorbisHostBenchmark \
             -Plinkpoint.enableSpotless=false \
             -Plinkpoint.skipNativeBuild=true \
             -Plinkpoint.maxConcurrentKotlinCompileModules=2 \

@@ -1762,20 +1762,26 @@ class ReusableVerifyWorkflowTest(unittest.TestCase):
             ":app:compileDebugUnitTestKotlin",
             ":app:compileNativeOpenJpegHost",
             ":app:compileNativeVorbisHost",
+        ):
+            self.assertIn(task, compile_run)
+        for removed_task in (
             ":app:compileNativeOpenJpegHostBenchmark",
             ":app:compileNativeVorbisHostBenchmark",
         ):
-            self.assertIn(task, compile_run)
+            self.assertNotIn(removed_task, compile_run)
         self.assertIn("restore-config-cache", compile_by_id)
         _, compile_config_step = compile_by_id["restore-config-cache"]
         compile_task_signature = str((compile_config_step.get("with") or {}).get("task-signature") or "")
         for task in (
             ":app:compileNativeOpenJpegHost",
             ":app:compileNativeVorbisHost",
+        ):
+            self.assertIn(task, compile_task_signature)
+        for removed_task in (
             ":app:compileNativeOpenJpegHostBenchmark",
             ":app:compileNativeVorbisHostBenchmark",
         ):
-            self.assertIn(task, compile_task_signature)
+            self.assertNotIn(removed_task, compile_task_signature)
         self.assertNotIn(":app:mergeDexBenchmark", compile_run)
         self.assertIn("-Plinkpoint.maxConcurrentKotlinCompileModules=2", compile_run)
         self.assertIn("-Plinkpoint.skipNativeBuild=true", compile_run)
