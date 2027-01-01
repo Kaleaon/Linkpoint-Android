@@ -174,6 +174,7 @@
     <string name="enum_palette_family_daylight">Дневной свет</string>
     <string name="enum_palette_family_dynamic">Динамическая</string>
     <string name="enum_palette_family_metal_jewel">Металл и самоцвет</string>
+    <string name="enum_palette_family_modern_dark">Современный и тёмный</string>
     <string name="enum_palette_family_terminal_neon">Терминал и неон</string>
     <string name="enum_parcel_admin_tab_access">Доступ и возврат</string>
     <string name="enum_parcel_admin_tab_environment">Окружение</string>

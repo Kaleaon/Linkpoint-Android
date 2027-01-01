@@ -159,6 +159,7 @@
     <string name="enum_palette_family_daylight">Daylight</string>
     <string name="enum_palette_family_dynamic">Dynamic</string>
     <string name="enum_palette_family_metal_jewel">Metal &amp; Jewel</string>
+    <string name="enum_palette_family_modern_dark">Modern &amp; Dark</string>
     <string name="enum_palette_family_terminal_neon">Terminal &amp; Neon</string>
     <string name="enum_parcel_admin_tab_access">Access &amp; Return</string>
     <string name="enum_parcel_admin_tab_environment">Environment</string>
