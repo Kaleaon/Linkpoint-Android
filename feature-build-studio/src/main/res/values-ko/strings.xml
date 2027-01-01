@@ -1081,22 +1081,34 @@
     <string name="world_build_studio_viewport_loupe_title">뷰포트 색상 스포이드</string>
     <string name="world_build_undo_kind_applied">%1$s 편집을 실행 취소함</string>
     <string name="world_collada_export_button">.dae 내보내기</string>
-    <string name="world_collada_export_cancelled_summary">COLLADA 내보내기 취소됨(%1$d/%2$d개 텍스처 다운로드됨).</string>
+    <plurals name="world_collada_export_cancelled_summary">
+        <item quantity="other">COLLADA 내보내기 취소됨(%1$d/%2$d개 텍스처 다운로드됨).</item>
+    </plurals>
     <string name="world_collada_export_center_at_root_title">루트 기준 중앙 정렬</string>
-    <string name="world_collada_export_completed_dae_summary">프림 %1$d개(삼각형 %2$d개)를 COLLADA .dae에 저장했습니다.</string>
-    <string name="world_collada_export_completed_with_skips">제한된 프림 %1$d개와 텍스처 %2$d개를 제외했습니다.</string>
-    <string name="world_collada_export_completed_zip_summary">프림 %1$d개(삼각형 %2$d개)와 텍스처 %3$d개를 COLLADA .zip에 저장했습니다.</string>
+    <plurals name="world_collada_export_completed_dae_summary">
+        <item quantity="other">프림 %1$d개(삼각형 %2$d개)를 COLLADA .dae에 저장했습니다.</item>
+    </plurals>
+    <plurals name="world_collada_export_completed_with_skips">
+        <item quantity="other">제한된 프림 %1$d개와 텍스처 %2$d개를 제외했습니다.</item>
+    </plurals>
+    <plurals name="world_collada_export_completed_zip_summary">
+        <item quantity="other">프림 %1$d개(삼각형 %2$d개)와 텍스처 %3$d개를 COLLADA .zip에 저장했습니다.</item>
+    </plurals>
     <string name="world_collada_export_face_policy_label">8면 제한 정책</string>
     <string name="world_collada_export_failed_summary">COLLADA 내보내기 실패: %1$s</string>
     <string name="world_collada_export_include_textures_summary">허용된 PNG 텍스처를 .zip으로 묶기</string>
     <string name="world_collada_export_include_textures_title">허용된 텍스처 포함</string>
-    <string name="world_collada_export_interrupted_summary">COLLADA 내보내기 중 연결 끊김(%1$d/%2$d개 텍스처 다운로드됨).</string>
+    <plurals name="world_collada_export_interrupted_summary">
+        <item quantity="other">COLLADA 내보내기 중 연결 끊김(%1$d/%2$d개 텍스처 다운로드됨).</item>
+    </plurals>
     <string name="world_collada_export_options_title">Collada 옵션</string>
     <string name="world_collada_export_output_format_label">출력 형식</string>
     <string name="world_collada_export_phase_downloading">텍스처 다운로드 중 %1$d/%2$d: %3$s</string>
     <string name="world_collada_export_phase_generating">COLLADA 지오메트리 생성 중: %1$s</string>
     <string name="world_collada_export_phase_packaging">COLLADA .zip 번들 패키징 중…</string>
-    <string name="world_collada_export_summary_counts">프림 %1$d/%2$d · 텍스처 %3$d/%4$d 허용됨</string>
+    <plurals name="world_collada_export_summary_counts">
+        <item quantity="other">프림 %1$d/%2$d · 텍스처 %3$d/%4$d 허용됨</item>
+    </plurals>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\"은(는) 실수로 변경되는 것을 방지하기 위해 잠겨 있습니다. 지역에서 삭제하시겠습니까?</string>
     <string name="world_confirm_delete_locked_object_title">잠긴 오브젝트를 삭제할까요?</string>
     <string name="world_local_mesh_active_badge">적용됨</string>

@@ -1090,22 +1090,40 @@
     <string name="world_build_studio_viewport_loupe_title">Viewport Color Eyedropper</string>
     <string name="world_build_undo_kind_applied">Undid %1$s edit</string>
     <string name="world_collada_export_button">Export .dae</string>
-    <string name="world_collada_export_cancelled_summary" tools:ignore="PluralsCandidate">COLLADA export cancelled (%1$d of %2$d textures downloaded).</string>
+    <plurals name="world_collada_export_cancelled_summary">
+        <item quantity="one">COLLADA export cancelled (%1$d of %2$d texture downloaded).</item>
+        <item quantity="other">COLLADA export cancelled (%1$d of %2$d textures downloaded).</item>
+    </plurals>
     <string name="world_collada_export_center_at_root_title">Center at root</string>
-    <string name="world_collada_export_completed_dae_summary" tools:ignore="PluralsCandidate">Saved %1$d prims (%2$d triangles) to COLLADA .dae.</string>
-    <string name="world_collada_export_completed_with_skips" tools:ignore="PluralsCandidate">Excluded %1$d restricted prims and %2$d restricted textures.</string>
-    <string name="world_collada_export_completed_zip_summary" tools:ignore="PluralsCandidate">Saved %1$d prims (%2$d triangles) and %3$d textures to COLLADA .zip.</string>
+    <plurals name="world_collada_export_completed_dae_summary">
+        <item quantity="one">Saved %1$d prim (%2$d triangles) to COLLADA .dae.</item>
+        <item quantity="other">Saved %1$d prims (%2$d triangles) to COLLADA .dae.</item>
+    </plurals>
+    <plurals name="world_collada_export_completed_with_skips">
+        <item quantity="one">Excluded %1$d restricted prim and %2$d restricted textures.</item>
+        <item quantity="other">Excluded %1$d restricted prims and %2$d restricted textures.</item>
+    </plurals>
+    <plurals name="world_collada_export_completed_zip_summary">
+        <item quantity="one">Saved %1$d prim (%2$d triangles) and %3$d textures to COLLADA .zip.</item>
+        <item quantity="other">Saved %1$d prims (%2$d triangles) and %3$d textures to COLLADA .zip.</item>
+    </plurals>
     <string name="world_collada_export_face_policy_label">8-face limit policy</string>
     <string name="world_collada_export_failed_summary">COLLADA export failed: %1$s</string>
     <string name="world_collada_export_include_textures_summary">Bundle permitted PNG textures in a .zip</string>
     <string name="world_collada_export_include_textures_title">Include permitted textures</string>
-    <string name="world_collada_export_interrupted_summary" tools:ignore="PluralsCandidate">Disconnected during COLLADA export (%1$d of %2$d textures downloaded).</string>
+    <plurals name="world_collada_export_interrupted_summary">
+        <item quantity="one">Disconnected during COLLADA export (%1$d of %2$d texture downloaded).</item>
+        <item quantity="other">Disconnected during COLLADA export (%1$d of %2$d textures downloaded).</item>
+    </plurals>
     <string name="world_collada_export_options_title">Collada Options</string>
     <string name="world_collada_export_output_format_label">Output format</string>
     <string name="world_collada_export_phase_downloading">Downloading texture %1$d/%2$d: %3$s</string>
     <string name="world_collada_export_phase_generating">Generating COLLADA geometry: %1$s</string>
     <string name="world_collada_export_phase_packaging">Packaging COLLADA .zip bundle…</string>
-    <string name="world_collada_export_summary_counts" tools:ignore="PluralsCandidate">%1$d/%2$d prims · %3$d/%4$d textures permitted</string>
+    <plurals name="world_collada_export_summary_counts">
+        <item quantity="one">%1$d/%2$d prim · %3$d/%4$d textures permitted</item>
+        <item quantity="other">%1$d/%2$d prims · %3$d/%4$d textures permitted</item>
+    </plurals>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" is locked to prevent accidental changes. Are you sure you want to delete it from the region?</string>
     <string name="world_confirm_delete_locked_object_title">Delete Locked Object?</string>
     <string name="world_local_mesh_active_badge">Active</string>

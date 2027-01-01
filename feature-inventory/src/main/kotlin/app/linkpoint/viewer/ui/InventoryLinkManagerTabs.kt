@@ -280,7 +280,7 @@ fun ColumnScope.LinkManagerReplaceTab(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -303,7 +303,7 @@ fun ColumnScope.LinkManagerReplaceTab(
     }
 
     val replaceBottomSpacer: @Composable () -> Unit = {
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(LocalLinkpointDensity.current.compactSpacing))
     }
 
     val latestReplaceSourceCard by rememberUpdatedState(replaceSourceCard)
@@ -520,7 +520,7 @@ fun ColumnScope.LinkManagerBrokenLinksTab(
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier
-                    .padding(top = 4.dp, bottom = 2.dp)
+                    .padding(top = LocalLinkpointDensity.current.microSpacing, bottom = 2.dp)
                     .linkpointHeading(),
             )
         }

@@ -1087,22 +1087,46 @@
     <string name="world_build_studio_viewport_loupe_title">Cuentagotas de vista</string>
     <string name="world_build_undo_kind_applied">Edición de %1$s deshecha</string>
     <string name="world_collada_export_button">Exportar .dae</string>
-    <string name="world_collada_export_cancelled_summary">Exportación COLLADA cancelada (%1$d de %2$d texturas descargadas).</string>
+    <plurals name="world_collada_export_cancelled_summary">
+        <item quantity="one">Exportación COLLADA cancelada (%1$d de %2$d textura descargada).</item>
+        <item quantity="many">Exportación COLLADA cancelada (%1$d de %2$d texturas descargadas).</item>
+        <item quantity="other">Exportación COLLADA cancelada (%1$d de %2$d texturas descargadas).</item>
+    </plurals>
     <string name="world_collada_export_center_at_root_title">Centrar en la raíz</string>
-    <string name="world_collada_export_completed_dae_summary">Se guardaron %1$d prims (%2$d triángulos) en COLLADA .dae.</string>
-    <string name="world_collada_export_completed_with_skips">Se excluyeron %1$d prims restringidos y %2$d texturas restringidas.</string>
-    <string name="world_collada_export_completed_zip_summary">Se guardaron %1$d prims (%2$d triángulos) y %3$d texturas en COLLADA .zip.</string>
+    <plurals name="world_collada_export_completed_dae_summary">
+        <item quantity="one">Se guardó %1$d prim (%2$d triángulos) en COLLADA .dae.</item>
+        <item quantity="many">Se guardaron %1$d prims (%2$d triángulos) en COLLADA .dae.</item>
+        <item quantity="other">Se guardaron %1$d prims (%2$d triángulos) en COLLADA .dae.</item>
+    </plurals>
+    <plurals name="world_collada_export_completed_with_skips">
+        <item quantity="one">Se excluyó %1$d prim restringido y %2$d texturas restringidas.</item>
+        <item quantity="many">Se excluyeron %1$d prims restringidos y %2$d texturas restringidas.</item>
+        <item quantity="other">Se excluyeron %1$d prims restringidos y %2$d texturas restringidas.</item>
+    </plurals>
+    <plurals name="world_collada_export_completed_zip_summary">
+        <item quantity="one">Se guardó %1$d prim (%2$d triángulos) y %3$d texturas en COLLADA .zip.</item>
+        <item quantity="many">Se guardaron %1$d prims (%2$d triángulos) y %3$d texturas en COLLADA .zip.</item>
+        <item quantity="other">Se guardaron %1$d prims (%2$d triángulos) y %3$d texturas en COLLADA .zip.</item>
+    </plurals>
     <string name="world_collada_export_face_policy_label">Política de límite de 8 caras</string>
     <string name="world_collada_export_failed_summary">Error en la exportación COLLADA: %1$s</string>
     <string name="world_collada_export_include_textures_summary">Empaquetar texturas PNG permitidas en un .zip</string>
     <string name="world_collada_export_include_textures_title">Incluir texturas permitidas</string>
-    <string name="world_collada_export_interrupted_summary">Desconectado durante la exportación COLLADA (%1$d de %2$d texturas descargadas).</string>
+    <plurals name="world_collada_export_interrupted_summary">
+        <item quantity="one">Desconectado durante la exportación COLLADA (%1$d de %2$d textura descargada).</item>
+        <item quantity="many">Desconectado durante la exportación COLLADA (%1$d de %2$d texturas descargadas).</item>
+        <item quantity="other">Desconectado durante la exportación COLLADA (%1$d de %2$d texturas descargadas).</item>
+    </plurals>
     <string name="world_collada_export_options_title">Opciones de Collada</string>
     <string name="world_collada_export_output_format_label">Formato de salida</string>
     <string name="world_collada_export_phase_downloading">Descargando textura %1$d/%2$d: %3$s</string>
     <string name="world_collada_export_phase_generating">Generando geometría COLLADA: %1$s</string>
     <string name="world_collada_export_phase_packaging">Empaquetando archivo COLLADA .zip…</string>
-    <string name="world_collada_export_summary_counts">%1$d/%2$d prims · %3$d/%4$d texturas permitidas</string>
+    <plurals name="world_collada_export_summary_counts">
+        <item quantity="one">%1$d/%2$d prim · %3$d/%4$d texturas permitidas</item>
+        <item quantity="many">%1$d/%2$d prims · %3$d/%4$d texturas permitidas</item>
+        <item quantity="other">%1$d/%2$d prims · %3$d/%4$d texturas permitidas</item>
+    </plurals>
     <string name="world_confirm_delete_locked_object_message">\"%1$s\" está bloqueado para evitar cambios accidentales. ¿Seguro que quieres eliminarlo de la región?</string>
     <string name="world_confirm_delete_locked_object_title">¿Eliminar objeto bloqueado?</string>
     <string name="world_local_mesh_active_badge">Activa</string>
