@@ -54,6 +54,11 @@ fun rememberRenderBackendLabels(): RenderBackendLabels = RenderBackendLabels(
     phototoolsNoticeEs2 = stringResource(UiComponentsR.string.settings_graphics_backend_phototools_notice_es2),
     phototoolsNoticeGles = stringResource(UiComponentsR.string.settings_graphics_backend_phototools_notice_gles),
     filamentOnlyBadge = stringResource(UiComponentsR.string.settings_graphics_badge_filament_only),
+    gpuSkinningActiveSummaryFilament = stringResource(UiComponentsR.string.settings_graphics_backend_gpu_skinning_active_filament),
+    gpuSkinningActiveSummaryGles = stringResource(UiComponentsR.string.settings_graphics_backend_gpu_skinning_active_gles),
+    gpuSkinningUnsupportedEs2 = stringResource(UiComponentsR.string.settings_graphics_backend_gpu_skinning_unsupported_es2),
+    gpuSkinningUnsupportedDriver = stringResource(UiComponentsR.string.settings_graphics_backend_gpu_skinning_unsupported_driver),
+    gpuSkinningCpuFallbackBadge = stringResource(UiComponentsR.string.settings_graphics_badge_cpu_fallback),
 )
 
 fun resolveDetectedTierLabelRes(

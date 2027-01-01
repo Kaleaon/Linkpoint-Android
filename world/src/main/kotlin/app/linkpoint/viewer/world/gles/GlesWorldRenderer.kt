@@ -197,6 +197,8 @@ class GlesWorldRenderer(
     internal var softwareRendererCaps: GlesSoftwareRendererCapabilities = GlesSoftwareRendererCapabilities.HARDWARE_DEFAULT
     internal val useEs3Pipeline: Boolean
         get() = glContext.isEs3 && softwareRendererCaps.allowEs3ShaderPipeline
+    internal val _gpuSkinningSupportedState = MutableStateFlow<Boolean?>(null)
+    override val gpuSkinningSupportedState: StateFlow<Boolean?> = _gpuSkinningSupportedState.asStateFlow()
     internal var shaders: GlesShaderLibrary? = null
     internal val uniformBuffers = GlesUniformBuffers()
     internal val drawShadowState = GlesDrawShadowState()

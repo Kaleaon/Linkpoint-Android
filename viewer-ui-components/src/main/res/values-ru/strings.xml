@@ -2736,6 +2736,10 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Класс устройства, термозащита или энергосбережение сейчас отключают вторичные PBR-карты на аватарах.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Динамическое масштабирование разрешения требует OpenGL ES 3.0+ (недоступно на OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Динамическое освещение неба по изображению (IBL) требует OpenGL ES 3.0+ (недоступно на OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_filament">Аватары с ригом и Animesh обрабатываются на GPU базовыми материалами Filament</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_gles">Аватары с ригом и Animesh обрабатываются на GPU вершинными шейдерами OpenGL ES 3.0+</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">Недоступно на этом графическом драйвере или программном рендерере — используется резервный скиннинг CPU</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">Аппаратный скиннинг GPU требует OpenGL ES 3.0+ (на OpenGL ES 2.0 используется CPU)</string>
     <string name="settings_graphics_backend_phototools_notice_es2">Активен OpenGL ES 2.0 · Динамическое разрешение, прожекторы, Sky IBL и постэффекты требуют ES 3.0+; сглаживание требует Filament PBR</string>
     <string name="settings_graphics_backend_phototools_notice_gles">Активен OpenGL ES · Сглаживание требует Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">Направленный CSM + контактные тени + точечные проекторы</string>
@@ -2747,6 +2751,7 @@
     <string name="settings_graphics_backend_sun_moon_summary_filament">Направленные карты теней Солнца/Луны PCF с 4 каскадами</string>
     <string name="settings_graphics_backend_sun_moon_summary_gles">Направленные тени Солнца/Луны PCF с одной картой на OpenGL ES 3.0</string>
     <string name="settings_graphics_badge_constrained_tier">Ограниченный уровень</string>
+    <string name="settings_graphics_badge_cpu_fallback">Резерв CPU</string>
     <string name="settings_graphics_badge_filament_only">Только Filament</string>
     <string name="settings_graphics_badge_governor_balanced">Регулятор: Сбалансированный</string>
     <string name="settings_graphics_badge_governor_conserve">Регулятор: Экономия</string>

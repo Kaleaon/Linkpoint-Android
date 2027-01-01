@@ -2640,6 +2640,10 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">La categoría del dispositivo, la protección térmica o el ahorro de batería están desactivando actualmente los mapas PBR secundarios en avatares.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">La escala de resolución dinámica requiere OpenGL ES 3.0+ (no disponible en OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">La iluminación dinámica del cielo basada en imágenes (IBL) requiere OpenGL ES 3.0+ (no disponible en OpenGL ES 2.0)</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_filament">Avatares con esqueleto y Animesh se procesan en GPU mediante materiales básicos de Filament</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_gles">Avatares con esqueleto y Animesh se procesan en GPU mediante shaders de vértices OpenGL ES 3.0+</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">No disponible en este controlador gráfico o renderizador por software — se usa respaldo de skinning en CPU</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">El skinning por hardware en GPU requiere OpenGL ES 3.0+ (se usa skinning en CPU en OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 activo · La resolución dinámica, los proyectores puntuales, Sky IBL y el posprocesado requieren ES 3.0+; el antialiasing requiere Filament PBR</string>
     <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES activo · El antialiasing requiere Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">CSM direccional + sombras de contacto + proyectores puntuales</string>
@@ -2651,6 +2655,7 @@
     <string name="settings_graphics_backend_sun_moon_summary_filament">Mapas de sombras direccionales Sol/Luna PCF de 4 cascadas</string>
     <string name="settings_graphics_backend_sun_moon_summary_gles">Sombras direccionales Sol/Luna PCF de un mapa en OpenGL ES 3.0</string>
     <string name="settings_graphics_badge_constrained_tier">Nivel limitado</string>
+    <string name="settings_graphics_badge_cpu_fallback">Respaldo CPU</string>
     <string name="settings_graphics_badge_filament_only">Solo Filament</string>
     <string name="settings_graphics_badge_governor_balanced">Regulador: Equilibrado</string>
     <string name="settings_graphics_badge_governor_conserve">Regulador: Ahorro</string>
