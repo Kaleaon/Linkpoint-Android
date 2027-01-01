@@ -3,9 +3,9 @@
   "schemaVersion": 1,
   "id": "linkpoint-declutter-contracts-v1",
   "description": "Canonical cross-platform UI declutter defaults governing parcel audio bar gating, voice bar gating, opt-in split pane visibility, More hub category collapse defaults, Settings panel collapse and filter auto-expand rules, chat chrome overflow with idle assist strip collapse, progressive-disclosure 3D World HUD clusters, Build Studio tab accordion progressive disclosure, appearance editor accordions with compact header overflow, accordion/disclosure defaults for People Radar, People Friends, and Area Search filters, EEP Environment Editor accordion disclosure with compact footer, and Parcel/Estate admin accordion disclosure.",
-  "sourceCommit": "81adcbe0b43eb4c36fd16fe4c514bd5380e2738d",
-  "contentHash": "sha256:717d1605baeb57a99b15fb2c58f5e7d8409a930c76d8a85e06532a3d36bfda41",
-  "sourceContentHash": "sha256:717d1605baeb57a99b15fb2c58f5e7d8409a930c76d8a85e06532a3d36bfda41",
+  "sourceCommit": "24465fa8f23eea94d9d39eca4cbc32cddbab2d19",
+  "contentHash": "sha256:d3398f474b7917a9b61e23aa7689add0cd8e9a602dce197c90d8837531f99052",
+  "sourceContentHash": "sha256:d3398f474b7917a9b61e23aa7689add0cd8e9a602dce197c90d8837531f99052",
   "parcelAudioBar": {
     "defaultVisibleWhenIdle": false,
     "showWhen": [
