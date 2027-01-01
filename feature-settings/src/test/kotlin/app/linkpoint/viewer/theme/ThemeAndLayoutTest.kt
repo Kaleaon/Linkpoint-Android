@@ -114,7 +114,7 @@ class ThemeAndLayoutTest {
         assertEquals("lcars_blue", Palettes.byKey("lcars-blue").key)
         assertEquals("metro_magenta", Palettes.byKey("metro-magenta").key)
         assertEquals(PaletteFamily.CONSOLE_AMBER, Palettes.byKey("lcars_blue").family())
-        assertEquals(PaletteFamily.TERMINAL_NEON, Palettes.byKey("metro_magenta").family())
+        assertEquals(PaletteFamily.MODERN_DARK, Palettes.byKey("metro_magenta").family())
         assertEquals("Expected all 60 canonical palette aliases in schema v4", 60, Palettes.ALIASES.size)
         for ((alias, target) in Palettes.ALIASES) {
             assertEquals("Palette alias '$alias' must resolve to '$target'", target, Palettes.resolveKey(alias))
@@ -856,12 +856,14 @@ class ThemeAndLayoutTest {
         val terminalNeon = Palettes.ALL.filter { it.family() == PaletteFamily.TERMINAL_NEON }
         val consoleAmber = Palettes.ALL.filter { it.family() == PaletteFamily.CONSOLE_AMBER }
         val metalJewel = Palettes.ALL.filter { it.family() == PaletteFamily.METAL_JEWEL }
+        val modernDark = Palettes.ALL.filter { it.family() == PaletteFamily.MODERN_DARK }
         val daylight = Palettes.ALL.filter { it.family() == PaletteFamily.DAYLIGHT }
 
-        // Exact 64-palette schema v4 family partition: 18 / 10 / 19 / 17
-        assertEquals(18, terminalNeon.size)
+        // Exact 64-palette canonical family partition: 12 / 10 / 17 / 8 / 17
+        assertEquals(12, terminalNeon.size)
         assertEquals(10, consoleAmber.size)
-        assertEquals(19, metalJewel.size)
+        assertEquals(17, metalJewel.size)
+        assertEquals(8, modernDark.size)
         assertEquals(17, daylight.size)
         assertTrue(daylight.all { it.light })
 
