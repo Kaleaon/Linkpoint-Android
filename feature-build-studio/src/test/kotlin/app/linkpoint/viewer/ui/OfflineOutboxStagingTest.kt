@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.scene.FileStudioBuildSyncManifestStore
+import app.linkpoint.core.scene.StudioBuildSyncManifest
 import app.linkpoint.core.sim.LocalScenePrim
 import app.linkpoint.core.sim.PfsManifest
 import app.linkpoint.core.sim.PrimforgeProject
@@ -7,6 +9,7 @@ import app.linkpoint.core.sim.PrimforgeProjectCodec
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -185,5 +188,79 @@ class OfflineOutboxStagingTest {
         val stagedFile = File(payload.pfsFilePath)
         assertTrue(stagedFile.isFile)
         assertEquals("Unified Build", stagedFile.inputStream().use { PrimforgeProjectCodec.read(it).project.manifest.projectName })
+    }
+
+    @Test
+    fun resolveOfflineLocalManifestProvenanceTokenResolvesLocalMatchesAndFailsClosedForExternalImports() {
+        val manifestStore = FileStudioBuildSyncManifestStore(tempFolder.newFolder("manifests"))
+        val scope = "agni_alice"
+        manifestStore.save(
+            StudioBuildSyncManifest(
+                accountScope = scope,
+                projectId = "proj-local",
+                projectName = "Local Cottage",
+                regionId = "handle:100",
+                regionName = "Ahern",
+                updatedAtUtc = "2026-01-01T00:00:00Z",
+                provenanceToken = "tok-ahern",
+            ),
+        )
+        manifestStore.save(
+            StudioBuildSyncManifest(
+                accountScope = scope,
+                projectId = "proj-local",
+                projectName = "Local Cottage",
+                regionId = "handle:200",
+                regionName = "Morris",
+                updatedAtUtc = "2026-02-01T00:00:00Z",
+                provenanceToken = "tok-morris",
+            ),
+        )
+
+        // Matching specific target region returns that region's provenance token.
+        assertEquals(
+            "tok-ahern",
+            resolveOfflineLocalManifestProvenanceToken(
+                manifestStore = manifestStore,
+                accountScope = scope,
+                projectId = "proj-local",
+                targetRegionName = "ahern",
+                isExternalImport = false,
+            ),
+        )
+
+        // Unspecified target region returns the most recently updated manifest token.
+        assertEquals(
+            "tok-morris",
+            resolveOfflineLocalManifestProvenanceToken(
+                manifestStore = manifestStore,
+                accountScope = scope,
+                projectId = "proj-local",
+                targetRegionName = null,
+                isExternalImport = false,
+            ),
+        )
+
+        // Mismatched target region returns null.
+        assertNull(
+            resolveOfflineLocalManifestProvenanceToken(
+                manifestStore = manifestStore,
+                accountScope = scope,
+                projectId = "proj-local",
+                targetRegionName = "OtherRegion",
+                isExternalImport = false,
+            ),
+        )
+
+        // External .pfs import ALWAYS fails closed (returns null) even when projectId matches.
+        assertNull(
+            resolveOfflineLocalManifestProvenanceToken(
+                manifestStore = manifestStore,
+                accountScope = scope,
+                projectId = "proj-local",
+                targetRegionName = "Ahern",
+                isExternalImport = true,
+            ),
+        )
     }
 }

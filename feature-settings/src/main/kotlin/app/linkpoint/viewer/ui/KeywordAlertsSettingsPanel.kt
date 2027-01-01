@@ -45,6 +45,8 @@ import app.linkpoint.viewer.BackgroundNotificationManager
 import app.linkpoint.viewer.KeywordAlertMatcher
 import app.linkpoint.viewer.KeywordHighlightStyle
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.activeDeliveryChannelAccountScope
+import app.linkpoint.viewer.activeDeliveryChannelRevision
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.resetKeywordAlertSettingsForActiveAccount
@@ -97,7 +99,6 @@ fun KeywordAlertsSettingsPanel(
     val (_, activeResidentName) = host.activeGridAndResident()
     val accountKey = host.activeAccountKey()
     val toneUris by host.notificationToneUris.collectAsStateWithLifecycle()
-    val revisions by host.notificationChannelRevisions.collectAsStateWithLifecycle()
 
     var keywordsDraft by remember { mutableStateOf(config.rawKeywords) }
     var negativeKeywordsDraft by remember { mutableStateOf(config.rawNegativeKeywords) }
@@ -206,16 +207,18 @@ fun KeywordAlertsSettingsPanel(
     }
 
     fun openChannelSettings() {
-        val activeRevision = (revisions[channel] ?: 1).coerceAtLeast(1)
         launchChannelSettingsAsync(
             scope = scope,
             context = ctx,
             ensureChannelOnIo = { host.backgroundNotifications.ensureChannelsRegistered() },
             buildIntent = {
+                val accountScope = host.activeDeliveryChannelAccountScope(channel)
+                val revision = host.activeDeliveryChannelRevision(channel, accountScope)
                 BackgroundNotificationManager.buildChannelSettingsIntent(
                     packageName = ctx.packageName,
                     channel = channel,
-                    revision = (host.notificationChannelRevisions.value[channel] ?: activeRevision).coerceAtLeast(1),
+                    revision = revision,
+                    accountScope = accountScope,
                 )
             },
             ioDispatcher = ioDispatcher,

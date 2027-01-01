@@ -85,7 +85,7 @@ class UserInfoSessionTest {
     fun connectSendsUserInfoRequestAndAppliesUserInfoReply() = runBlocking {
         val sim = FakeSim()
         val scope = liveIoTestScope()
-        val session = ViewerSession(stubHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val session = createTestViewerSession(stubHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val requestDeferred = async {
                 withTimeout(5_000L) {
@@ -128,7 +128,7 @@ class UserInfoSessionTest {
     fun updateUserInfoPreservesUntouchedFieldAndConfirmsOnReply() = runBlocking {
         val sim = FakeSim()
         val scope = liveIoTestScope()
-        val session = ViewerSession(stubHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val session = createTestViewerSession(stubHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(loginResultFor(sim))
             sim.inject(
@@ -185,7 +185,7 @@ class UserInfoSessionTest {
     fun updateUserInfoRevertsStateOnTimeout() = runBlocking {
         val sim = FakeSim()
         val scope = liveIoTestScope()
-        val session = ViewerSession(stubHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val session = createTestViewerSession(stubHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             session.connect(loginResultFor(sim))
             sim.inject(
@@ -217,7 +217,7 @@ class UserInfoSessionTest {
     fun updateUserInfoFailsWhenDisconnectedAndDisconnectResetsState() = runBlocking {
         val sim = FakeSim()
         val scope = liveIoTestScope()
-        val session = ViewerSession(stubHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+        val session = createTestViewerSession(stubHttp, scope, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
         try {
             val disconnectedResult = session.updateUserInfo(onlyFriendsOnline = true)
             assertTrue(disconnectedResult.isFailure)

@@ -18,6 +18,7 @@ import app.linkpoint.core.scene.EditableStudioMesh
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.FilamentEngineWorkload
 import app.linkpoint.core.scene.GltfMaterial
+import app.linkpoint.core.scene.ParticlePreviewOverride
 import app.linkpoint.core.scene.PickHit
 import app.linkpoint.core.scene.ProceduralArrayGhostPreview
 import app.linkpoint.core.scene.Quat
@@ -228,7 +229,7 @@ class OfflineBuildStudioRenderer(
     private val renderer: Renderer? get() = coreHandles.renderer
     internal val scene: Scene? get() = coreHandles.scene
     private val view: View? get() = coreHandles.view
-    private val camera: Camera? get() = coreHandles.camera
+    internal val camera: Camera? get() = coreHandles.camera
     internal var materials: Materials? = null
     private var colorGrading: ColorGrading? = null
     private val lightingRig = OfflineStudioLightingRig()
@@ -294,9 +295,13 @@ class OfflineBuildStudioRenderer(
 
     internal val floorGrid = OfflineStudioFloorGrid(StudioFloorGridPalette.BUILD_STUDIO)
     internal val arrayGhostOverlayRenderer = FilamentArrayGhostOverlayRenderer()
+    internal val particleDelegate = OfflineBuildStudioParticleDelegate(this)
 
     @Volatile
     private var arrayGhostPreview: ProceduralArrayGhostPreview? = null
+
+    @Volatile
+    internal var particlePreviewOverride: ParticlePreviewOverride? = null
 
     internal val uploadedPrimsByLocalId = LinkedHashMap<Long, UploadedStudioPrim<GpuFace>>()
     internal val primLightEntitiesByLocalId = LinkedHashMap<Long, Int>()
@@ -444,6 +449,7 @@ class OfflineBuildStudioRenderer(
     override fun setPaused(paused: Boolean) {
         framePacer.setPaused(paused = paused, started = started, destroyed = destroyed)
         if (paused) {
+            particleDelegate.onPaused()
             trimDispatcher.onStopped()
         }
     }
@@ -692,6 +698,7 @@ class OfflineBuildStudioRenderer(
             overridesForObject = session.scene::overridesFor,
             baseMaterialLookup = ::lookupCachedBaseMaterial,
             legacyMaterialsForObject = session.scene::localLegacyMaterialsFor,
+            particlePreviewOverride = particlePreviewOverride,
         )
         val evictedTextures = textureBudgetController.enforceTierCap(
             deviceTier = nextTier,
@@ -708,6 +715,7 @@ class OfflineBuildStudioRenderer(
                 )
             },
             onBeforeDestroyTexture = { tex ->
+                particleDelegate.onBeforeDestroyTexture(tex)
                 materials?.onBeforeDestroyTexture(tex, null)
             },
             destroyTexture = { tex ->
@@ -768,6 +776,7 @@ class OfflineBuildStudioRenderer(
         },
         onClearSceneGeometry = {
             clearPrimScene()
+            particleDelegate.clearGpuResources()
             scene?.let { arrayGhostOverlayRenderer.clearGpuResources(engine, it) }
         },
         onEvictAuxiliaryGpuTextures = {
@@ -1103,6 +1112,12 @@ class OfflineBuildStudioRenderer(
                 }
 
                 updateCameraTransform()
+                val keepAnimatingParticles = particleDelegate.stepParticles(frameTimeNanos)
+                framePacer.setContinuousAnimation(
+                    active = keepAnimatingParticles,
+                    started = started,
+                    destroyed = destroyed,
+                )
                 session.updateGizmoFrame(
                     cameraState = cameraState,
                     fovDegrees = BuildStudioCameraState.DEFAULT_FOV_DEGREES,
@@ -1269,6 +1284,16 @@ class OfflineBuildStudioRenderer(
         framePacer.markDirty(started = started, destroyed = destroyed)
     }
 
+    override fun setParticlePreviewOverride(override: ParticlePreviewOverride?) {
+        val previous = particlePreviewOverride
+        if (previous == override) return
+        particlePreviewOverride = override
+        if (previous?.params?.textureId != override?.params?.textureId) {
+            scheduleCachedTextureLoads()
+        }
+        framePacer.markDirty(started = started, destroyed = destroyed)
+    }
+
     override fun destroy() {
         if (destroyed) return
         destroyed = true
@@ -1312,6 +1337,7 @@ class OfflineBuildStudioRenderer(
                 },
                 destroySceneResources = {
                     clearPrimScene()
+                    particleDelegate.clearGpuResources()
                     clearFloorGrid()
                     scene?.let { arrayGhostOverlayRenderer.destroy(engine, it) }
                         ?: arrayGhostOverlayRenderer.abandonCpuOnly()
@@ -1367,6 +1393,7 @@ class OfflineBuildStudioRenderer(
         primLightEntities.clear()
         primLightEntitiesByLocalId.clear()
         floorGrid.abandonCpuOnly()
+        particleDelegate.abandonCpuOnly()
         arrayGhostOverlayRenderer.abandonCpuOnly()
         textureLoadQueue.clear()
         textureBudgetController.clearCpuOnly()

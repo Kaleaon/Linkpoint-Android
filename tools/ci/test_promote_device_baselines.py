@@ -5246,6 +5246,50 @@ class InspectPromotionCandidateTests(unittest.TestCase):
         self.assertIn("cron: '30 9 * * 0,1,3,5'", workflow_text)
         self.assertIn("permissions:\n  contents: read\n", workflow_text)
 
+    def test_opensim_live_latency_digest_mismatch_rejected_in_prefilter_json_mode(self) -> None:
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            latency_doc = _build_valid_opensim_live_latency_candidate(
+                workflow="OpenSim Live Latency Baseline Refresh",
+                run_id="53099400356",
+            )
+            latency_doc["commit"]["instrumentationSha256"] = "0" * 64
+            archive_bytes, _ = _make_zip_bytes(
+                {"opensim_live_latency_baseline_candidate.json": json.dumps(latency_doc).encode("utf-8")}
+            )
+            archive_path = tmp / "latency-stale.zip"
+            archive_path.write_bytes(archive_bytes)
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    str(REPO_ROOT / "tools/ci/inspect_promotion_candidate.py"),
+                    "--archive",
+                    str(archive_path),
+                    "--suite",
+                    "opensim-live-latency",
+                    "--run-id",
+                    "53099400356",
+                    "--sha",
+                    VALID_COMMIT_SHA,
+                    "--workflow",
+                    "OpenSim Live Latency Baseline Refresh",
+                    "--repo-root",
+                    str(REPO_ROOT),
+                    "--check-instrumentation-digest",
+                    "--json-result",
+                ],
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(proc.returncode, 1)
+            payload = json.loads(proc.stdout)
+            self.assertFalse(payload["ok"])
+            self.assertFalse(payload["legacyPreProvenance"])
+            self.assertEqual(payload["mismatchedFields"], ["commit.instrumentationSha256"])
+            self.assertIn("instrumentationSha256", payload["reason"])
+
     def test_inspect_candidate_rejects_opensim_workload_contract_drift_and_pending_calibration(self) -> None:
         with tempfile.TemporaryDirectory() as tmpdir:
             tmp = Path(tmpdir)
@@ -5325,6 +5369,30 @@ class InspectPromotionCandidateTests(unittest.TestCase):
             self.assertIn(
                 f"workloadContract.tierFingerprints.{first_tier}",
                 payload["missingFields"],
+            )
+
+            # Mismatched tier fingerprint is rejected with structured mismatchedFields.
+            stale_fp_doc = copy.deepcopy(valid_doc)
+            stale_fp_doc["workloadContract"]["tierFingerprints"]["region-crossing"] = "f" * 64
+            stale_fp_bytes, _ = _make_zip_bytes(
+                {"opensim_workload_baseline_candidate.json": json.dumps(stale_fp_doc).encode("utf-8")}
+            )
+            stale_fp_zip = tmp / "workload-stale-fp.zip"
+            stale_fp_zip.write_bytes(stale_fp_bytes)
+            with self.assertRaises(inspect_promotion_candidate.CandidateInspectionError) as ctx_stale:
+                inspect_promotion_candidate.inspect_candidate_archive(
+                    stale_fp_zip,
+                    suite="opensim-workload",
+                    run_id="998877",
+                    sha=VALID_COMMIT_SHA,
+                    workflow="OpenSim Workload Baseline Refresh",
+                    repo_root=REPO_ROOT,
+                    check_workload_contract=True,
+                )
+            self.assertFalse(ctx_stale.exception.legacy_pre_provenance)
+            self.assertIn(
+                "workloadContract.tierFingerprints.region-crossing",
+                ctx_stale.exception.mismatched_fields,
             )
 
             # Active pendingCalibration marker is rejected even if tierFingerprints match.

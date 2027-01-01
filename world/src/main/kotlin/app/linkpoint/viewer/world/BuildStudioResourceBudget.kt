@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.GltfMaterial
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.MaterialOverride
 import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.ParticlePreviewOverride
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.SceneStore
@@ -204,6 +205,7 @@ internal fun collectActiveBuildStudioTextureUsages(
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     allowLit: Boolean = true,
     allowLitRefraction: Boolean = false,
+    particlePreviewOverride: ParticlePreviewOverride? = null,
 ): LinkedHashMap<UUID, LinkedHashSet<TextureUsage>> {
     val active = LinkedHashMap<UUID, LinkedHashSet<TextureUsage>>()
     val extendedPbrTierEnabled = isBuildStudioExtendedPbrEnabled(deviceTier = deviceTier, allowLit = allowLit)
@@ -294,7 +296,9 @@ internal fun collectActiveBuildStudioTextureUsages(
                 record(legacyMat.specMap, TextureUsage.LINEAR_DATA)
             }
         }
+        record(obj.particles?.textureId, TextureUsage.SRGB_COLOR)
     }
+    record(particlePreviewOverride?.params?.textureId, TextureUsage.SRGB_COLOR)
     return active
 }
 
@@ -310,6 +314,7 @@ internal fun collectActiveBuildStudioTextureColorSpaces(
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     allowLit: Boolean = true,
     allowLitRefraction: Boolean = false,
+    particlePreviewOverride: ParticlePreviewOverride? = null,
 ): LinkedHashMap<UUID, LinkedHashSet<TextureColorSpace>> {
     val usages = collectActiveBuildStudioTextureUsages(
         objects = objects,
@@ -319,6 +324,7 @@ internal fun collectActiveBuildStudioTextureColorSpaces(
         deviceTier = deviceTier,
         allowLit = allowLit,
         allowLitRefraction = allowLitRefraction,
+        particlePreviewOverride = particlePreviewOverride,
     )
     val active = LinkedHashMap<UUID, LinkedHashSet<TextureColorSpace>>(usages.size)
     for ((id, idUsages) in usages) {
@@ -438,6 +444,7 @@ internal fun collectActiveBuildStudioTextureIds(
     deviceTier: DeviceTier = DeviceTier.STANDARD,
     allowLit: Boolean = true,
     allowLitRefraction: Boolean = false,
+    particlePreviewOverride: ParticlePreviewOverride? = null,
 ): LinkedHashSet<UUID> = LinkedHashSet(
     collectActiveBuildStudioTextureColorSpaces(
         objects = objects,
@@ -447,6 +454,7 @@ internal fun collectActiveBuildStudioTextureIds(
         deviceTier = deviceTier,
         allowLit = allowLit,
         allowLitRefraction = allowLitRefraction,
+        particlePreviewOverride = particlePreviewOverride,
     ).keys,
 )
 
