@@ -21,8 +21,8 @@ import androidx.core.app.ActivityOptionsCompat
 import androidx.core.net.toUri
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
-import app.linkpoint.viewer.data.SafPendingActionStore
 import app.linkpoint.core.liveIoTestDispatcher
+import app.linkpoint.viewer.data.SafPendingActionStore
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import org.junit.After
