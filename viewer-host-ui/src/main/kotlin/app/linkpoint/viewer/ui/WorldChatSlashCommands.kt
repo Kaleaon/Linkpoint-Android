@@ -945,7 +945,8 @@ fun dispatchChatOrSlashCommandResult(
                             context?.getString(UiComponentsR.string.world_chat_status_teleport_ground, clampedZ.toInt())
                                 ?: "Teleporting to ground (${clampedZ.toInt()} m)"
                         } else {
-                            "Teleporting to ground"
+                            context?.getString(UiComponentsR.string.world_chat_status_teleport_ground_redacted)
+                                ?: "Teleporting to ground"
                         }
                         SlashCommandDispatchResult.Status(status)
                     } else {
@@ -976,7 +977,8 @@ fun dispatchChatOrSlashCommandResult(
                             context?.getString(UiComponentsR.string.world_chat_status_teleport_camera, clampedX.toInt(), clampedY.toInt(), clampedZ.toInt())
                                 ?: "Teleporting to camera (${clampedX.toInt()}, ${clampedY.toInt()}, ${clampedZ.toInt()})"
                         } else {
-                            "Teleporting to camera"
+                            context?.getString(UiComponentsR.string.world_chat_status_teleport_camera_redacted)
+                                ?: "Teleporting to camera"
                         }
                         SlashCommandDispatchResult.Status(status)
                     } else {
@@ -995,7 +997,8 @@ fun dispatchChatOrSlashCommandResult(
                 val canShowNearby = RlvaNearbyFilter.canShowNearby(rlvaEnabled, session.rlva)
                 if (privacy.hideNames || !canShowNearby) {
                     return@runCatching SlashCommandDispatchResult.Error(
-                        message = "Resident lookup is restricted by RLVa",
+                        message = context?.getString(UiComponentsR.string.world_chat_error_resident_lookup_rlva)
+                            ?: "Resident lookup is restricted by RLVa",
                         clearInput = true,
                     )
                 }
@@ -1104,7 +1107,8 @@ fun dispatchChatOrSlashCommandResult(
                 val canShowNearby = RlvaNearbyFilter.canShowNearby(rlvaEnabled, session.rlva)
                 if (privacy.hideNames || !canShowNearby) {
                     return@runCatching SlashCommandDispatchResult.Error(
-                        message = "Resident lookup is restricted by RLVa",
+                        message = context?.getString(UiComponentsR.string.world_chat_error_resident_lookup_rlva)
+                            ?: "Resident lookup is restricted by RLVa",
                         clearInput = true,
                     )
                 }
@@ -1139,7 +1143,8 @@ fun dispatchChatOrSlashCommandResult(
                 val canShowNearby = RlvaNearbyFilter.canShowNearby(rlvaEnabled, session.rlva)
                 if (privacy.hideNames || !canShowNearby) {
                     return@runCatching SlashCommandDispatchResult.Error(
-                        message = "Resident lookup is restricted by RLVa",
+                        message = context?.getString(UiComponentsR.string.world_chat_error_resident_lookup_rlva)
+                            ?: "Resident lookup is restricted by RLVa",
                         clearInput = true,
                     )
                 }
