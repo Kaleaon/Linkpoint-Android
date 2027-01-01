@@ -1737,11 +1737,7 @@ object LookResolver {
                 minRatio = chromeFloor,
             ).alpha
         }
-        val statusDotShape = when {
-            layout.look.card == CardStyle.CHAMFER -> badgeShapeFor(layout)
-            layout.cornerProfile == CornerProfile.SHARP -> RectangleShape
-            else -> CircleShape
-        }
+        val statusDotShape = statusDotShapeFor(layout)
         val hudStatusIndicatorShape = hudStatusIndicatorShapeFor(layout)
         val swatchShape = swatchShapeFor(layout)
 
@@ -1910,5 +1906,11 @@ object LookResolver {
         val scheme = buildLinkpointColorScheme(palette, layout)
         val extra = buildLinkpointExtraColors(palette, layout)
         return resolve(layout, scheme, extra, palette.effects, palette.desktopAdaptation)
+    }
+
+    private fun statusDotShapeFor(layout: LayoutPack): Shape = when {
+        layout.look.card == CardStyle.CHAMFER -> badgeShapeFor(layout)
+        layout.cornerProfile == CornerProfile.SHARP -> RectangleShape
+        else -> CircleShape
     }
 }

@@ -1224,70 +1224,25 @@ fun NotificationAlertsAndTonesPanel(
             },
         )
         ThemedHorizontalDivider()
-        NotificationToneChannelRow(
-            channelId = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
-            title = missedVoiceTitle,
-            description = stringResource(FeatureSettingsR.string.sound_notif_channel_voice_missed_call_desc),
-            enabled = notifyMissedVoiceCalls,
-            toneUri = missedVoiceCallToneUri,
+        MissedVoiceAndAppUpdatesNotificationToneRows(
+            missedVoiceTitle = missedVoiceTitle,
+            vipMissedVoiceTitle = vipMissedVoiceTitle,
+            notifyMissedVoiceCalls = notifyMissedVoiceCalls,
+            missedVoiceCallToneUri = missedVoiceCallToneUri,
+            vipMissedVoiceCanBypassDnd = vipMissedVoiceCanBypassDnd,
+            onNotifyMissedVoiceCallsChange = host::setNotifyMissedVoiceCalls,
+            onPreviewMissedVoiceCallTone = ::previewMissedVoiceCallTone,
+            onOpenMissedVoiceCallChannelSettings = ::openMissedVoiceCallChannelSettings,
+            onOpenDndGuardedMissedVoiceCallChannelSettings = ::openDndGuardedMissedVoiceCallChannelSettings,
+            appUpdatesTitle = appUpdatesTitle,
+            notifyAppUpdates = notifyAppUpdates,
+            appUpdatesToneUri = appUpdatesToneUri,
+            onNotifyAppUpdatesChange = host::setNotifyAppUpdates,
+            onPreviewAppUpdatesTone = ::previewAppUpdatesTone,
+            onOpenAppUpdatesChannelSettings = ::openAppUpdatesChannelSettings,
             defaultToneLabel = defaultToneLabel,
             silentToneLabel = silentToneLabel,
-            onEnabledChange = host::setNotifyMissedVoiceCalls,
-            onChooseTone = { pickerTitle ->
-                tonePickerCoordinator.requestTonePicker(
-                    NotificationTonePickerRequest(
-                        channelTitle = missedVoiceTitle,
-                        channelKey = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
-                        ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
-                        defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
-                        storedTone = missedVoiceCallToneUri,
-                        pickerTitle = pickerTitle,
-                        specialKey = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
-                        onOpenSettings = ::openDndGuardedMissedVoiceCallChannelSettings,
-                    ),
-                )
-            },
-            onPreviewTone = ::previewMissedVoiceCallTone,
-            onOpenChannelSettings = { openMissedVoiceCallChannelSettings() },
-            ioDispatcher = ioDispatcher,
-            dndStatusContent = {
-                VipDndOverrideStatusSection(
-                    channelTitle = vipMissedVoiceTitle,
-                    canBypassDnd = vipMissedVoiceCanBypassDnd,
-                    enabled = notifyMissedVoiceCalls,
-                    onOpenChannelSettings = { openMissedVoiceCallChannelSettings(isVipCaller = true) },
-                    statusTestTag = "sound_notif_${Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID}_dnd_status",
-                    buttonTestTag = "sound_notif_${Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID}_dnd_settings_button",
-                    channelLabel = vipMissedVoiceTitle,
-                )
-            },
-        )
-        ThemedHorizontalDivider()
-        NotificationToneChannelRow(
-            channelId = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
-            title = appUpdatesTitle,
-            description = stringResource(FeatureSettingsR.string.sound_notif_channel_app_updates_desc),
-            enabled = notifyAppUpdates,
-            toneUri = appUpdatesToneUri,
-            defaultToneLabel = defaultToneLabel,
-            silentToneLabel = silentToneLabel,
-            onEnabledChange = host::setNotifyAppUpdates,
-            onChooseTone = { pickerTitle ->
-                tonePickerCoordinator.requestTonePicker(
-                    NotificationTonePickerRequest(
-                        channelTitle = appUpdatesTitle,
-                        channelKey = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
-                        ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
-                        defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
-                        storedTone = appUpdatesToneUri,
-                        pickerTitle = pickerTitle,
-                        specialKey = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
-                        onOpenSettings = ::openAppUpdatesChannelSettings,
-                    ),
-                )
-            },
-            onPreviewTone = ::previewAppUpdatesTone,
-            onOpenChannelSettings = ::openAppUpdatesChannelSettings,
+            tonePickerCoordinator = tonePickerCoordinator,
             ioDispatcher = ioDispatcher,
         )
         ThemedHorizontalDivider()
@@ -1304,6 +1259,96 @@ fun NotificationAlertsAndTonesPanel(
     }
 
     NotificationDndRotationGuardDialog(coordinator = tonePickerCoordinator)
+}
+
+@Composable
+private fun MissedVoiceAndAppUpdatesNotificationToneRows(
+    missedVoiceTitle: String,
+    vipMissedVoiceTitle: String,
+    notifyMissedVoiceCalls: Boolean,
+    missedVoiceCallToneUri: String?,
+    vipMissedVoiceCanBypassDnd: Boolean?,
+    onNotifyMissedVoiceCallsChange: (Boolean) -> Unit,
+    onPreviewMissedVoiceCallTone: () -> Unit,
+    onOpenMissedVoiceCallChannelSettings: (Boolean) -> Unit,
+    onOpenDndGuardedMissedVoiceCallChannelSettings: () -> Unit,
+    appUpdatesTitle: String,
+    notifyAppUpdates: Boolean,
+    appUpdatesToneUri: String?,
+    onNotifyAppUpdatesChange: (Boolean) -> Unit,
+    onPreviewAppUpdatesTone: () -> Unit,
+    onOpenAppUpdatesChannelSettings: () -> Unit,
+    defaultToneLabel: String,
+    silentToneLabel: String,
+    tonePickerCoordinator: NotificationTonePickerCoordinator,
+    ioDispatcher: CoroutineDispatcher,
+) {
+    NotificationToneChannelRow(
+        channelId = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
+        title = missedVoiceTitle,
+        description = stringResource(FeatureSettingsR.string.sound_notif_channel_voice_missed_call_desc),
+        enabled = notifyMissedVoiceCalls,
+        toneUri = missedVoiceCallToneUri,
+        defaultToneLabel = defaultToneLabel,
+        silentToneLabel = silentToneLabel,
+        onEnabledChange = onNotifyMissedVoiceCallsChange,
+        onChooseTone = { pickerTitle ->
+            tonePickerCoordinator.requestTonePicker(
+                NotificationTonePickerRequest(
+                    channelTitle = missedVoiceTitle,
+                    channelKey = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
+                    ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+                    defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+                    storedTone = missedVoiceCallToneUri,
+                    pickerTitle = pickerTitle,
+                    specialKey = Prefs.MISSED_VOICE_CALL_TONE_CHANNEL_ID,
+                    onOpenSettings = onOpenDndGuardedMissedVoiceCallChannelSettings,
+                ),
+            )
+        },
+        onPreviewTone = onPreviewMissedVoiceCallTone,
+        onOpenChannelSettings = { onOpenMissedVoiceCallChannelSettings(false) },
+        ioDispatcher = ioDispatcher,
+        dndStatusContent = {
+            VipDndOverrideStatusSection(
+                channelTitle = vipMissedVoiceTitle,
+                canBypassDnd = vipMissedVoiceCanBypassDnd,
+                enabled = notifyMissedVoiceCalls,
+                onOpenChannelSettings = { onOpenMissedVoiceCallChannelSettings(true) },
+                statusTestTag = "sound_notif_${Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID}_dnd_status",
+                buttonTestTag = "sound_notif_${Prefs.VIP_MISSED_VOICE_CALL_TONE_CHANNEL_ID}_dnd_settings_button",
+                channelLabel = vipMissedVoiceTitle,
+            )
+        },
+    )
+    ThemedHorizontalDivider()
+    NotificationToneChannelRow(
+        channelId = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
+        title = appUpdatesTitle,
+        description = stringResource(FeatureSettingsR.string.sound_notif_channel_app_updates_desc),
+        enabled = notifyAppUpdates,
+        toneUri = appUpdatesToneUri,
+        defaultToneLabel = defaultToneLabel,
+        silentToneLabel = silentToneLabel,
+        onEnabledChange = onNotifyAppUpdatesChange,
+        onChooseTone = { pickerTitle ->
+            tonePickerCoordinator.requestTonePicker(
+                NotificationTonePickerRequest(
+                    channelTitle = appUpdatesTitle,
+                    channelKey = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
+                    ringtoneType = RingtoneManager.TYPE_NOTIFICATION,
+                    defaultUri = Settings.System.DEFAULT_NOTIFICATION_URI,
+                    storedTone = appUpdatesToneUri,
+                    pickerTitle = pickerTitle,
+                    specialKey = Prefs.APP_UPDATES_TONE_CHANNEL_ID,
+                    onOpenSettings = onOpenAppUpdatesChannelSettings,
+                ),
+            )
+        },
+        onPreviewTone = onPreviewAppUpdatesTone,
+        onOpenChannelSettings = onOpenAppUpdatesChannelSettings,
+        ioDispatcher = ioDispatcher,
+    )
 }
 
 @Composable
