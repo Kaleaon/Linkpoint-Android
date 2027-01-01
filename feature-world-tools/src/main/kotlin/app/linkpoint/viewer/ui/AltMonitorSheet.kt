@@ -307,7 +307,7 @@ fun AltMonitorSheetContent(
                             modifier = Modifier
                                 .weight(1f)
                                 .defaultMinSize(minHeight = 52.dp)
-                                .clip(LocalLinkpointLook.current.cardShape)
+                                .clip(look.cardShape)
                                 .semantics {
                                     role = Role.Tab
                                     selected = isSelected
@@ -338,8 +338,7 @@ fun AltMonitorSheetContent(
                                     Spacer(Modifier.width(density.microSpacing))
                                     Box(
                                         modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(LocalLinkpointLook.current.badgeShape)
+                                            .size(8.dp).clip(look.badgeShape)
                                             .background(dotColor),
                                     )
                                 }
