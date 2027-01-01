@@ -864,6 +864,14 @@ internal class WorldRendererHudDelegate(
 
     fun releaseRefractionTargets() {
         with(host) {
+            if (!isLitRefractionAllowed()) {
+                splitTransmissionThicknessPackCache.clear()
+                if (splitTransmissionThicknessGpuCacheLazy.isInitialized() &&
+                    splitTransmissionThicknessGpuCache.size > 0
+                ) {
+                    splitTransmissionThicknessGpuCache.clear()
+                }
+            }
             if (!refractionPass.isReady && refractionPassLeft?.isReady != true && refractionPassRight?.isReady != true) {
                 return
             }

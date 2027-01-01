@@ -4,6 +4,7 @@ import android.opengl.GLES20
 import android.os.Build
 import android.view.Surface
 import android.view.SurfaceHolder
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.image.TextureCompressionProfile
 import app.linkpoint.core.scene.ClassicVertexMorphWeights
 import app.linkpoint.core.scene.PlanarUvCacheKey
@@ -462,6 +463,7 @@ internal fun GlesWorldRenderer.releaseGlBackedStateWithoutContext() {
     waterReflectionPass = null
     reflectionCulling.reset()
     lastRetainMouselookHeadForReflections = false
+    lastGlesRefractionMapsAllowed = false
     envPasses = null
     textures?.resetAfterContextLoss()
     textures = null
@@ -1332,6 +1334,30 @@ internal fun GlesWorldRenderer.releaseOffscreenPostTargets() {
     planarMirrorPass?.releaseTargets()
     envPasses?.releaseWaterRippleField()
     resetLocalProbeBindingState()
+}
+
+internal inline fun flushGlesDisabledPbrCachesForTier(
+    tier: DeviceTier,
+    clearPackedPbrCaches: () -> Unit,
+) {
+    if (tier == DeviceTier.CONSTRAINED) {
+        clearPackedPbrCaches()
+    }
+}
+
+internal enum class GlesRefractionMapTransition {
+    UNCHANGED,
+    DISABLED,
+    ENABLED,
+}
+
+internal fun evaluateGlesRefractionMapTransition(
+    previousAllowed: Boolean,
+    currentAllowed: Boolean,
+): GlesRefractionMapTransition = when {
+    previousAllowed == currentAllowed -> GlesRefractionMapTransition.UNCHANGED
+    !currentAllowed -> GlesRefractionMapTransition.DISABLED
+    else -> GlesRefractionMapTransition.ENABLED
 }
 
 internal fun GlesWorldRenderer.applyResolvedBudgetOnGlThread(budget: MemoryBudgetProfile) {

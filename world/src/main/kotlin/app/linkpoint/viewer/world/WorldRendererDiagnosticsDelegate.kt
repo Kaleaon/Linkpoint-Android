@@ -376,6 +376,12 @@ internal class WorldRendererDiagnosticsDelegate(
                         splitTransmissionThicknessGpuCache.clear()
                     }
                 },
+                flushSpecularRepackCaches = {
+                    splitSpecularPackCache.clear()
+                    if (splitSpecularGpuCacheLazy.isInitialized()) {
+                        splitSpecularGpuCache.clear()
+                    }
+                },
             )
             lightSyncGate.invalidate()
             forceSync = true
