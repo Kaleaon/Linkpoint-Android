@@ -40,8 +40,14 @@
                     materialParams.uProjSize,
                     materialParams.uProjCenter,
                     projRect0,
+//!ifndef PBR_PROJECTOR_NO_SHADOW_MAP
+                    materialParams.uUseProjShadowMap > 0.5,
+                    materialParams.uProjLightSpaceMatrix,
+//!endif
+//!ifdef PBR_PROJECTOR_NO_SHADOW_MAP
                     false,
                     mat4(1.0),
+//!endif
                     0.0,
                     worldNormal,
                     material.baseColor.rgb,
@@ -71,8 +77,14 @@
                     materialParams.uProjSize1,
                     materialParams.uProjCenter1,
                     projRect1,
+//!ifndef PBR_PROJECTOR_NO_SHADOW_MAP
+                    materialParams.uUseProjShadowMap > 1.5,
+                    materialParams.uProjLightSpaceMatrix1,
+//!endif
+//!ifdef PBR_PROJECTOR_NO_SHADOW_MAP
                     false,
                     mat4(1.0),
+//!endif
                     0.5,
                     worldNormal,
                     material.baseColor.rgb,

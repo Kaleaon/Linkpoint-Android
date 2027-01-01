@@ -182,6 +182,14 @@
     <string name="inventory_action_sheet_close_cd">%1$sを閉じる</string>
     <string name="inventory_action_tags_and_label">タグとラベル</string>
     <string name="inventory_action_tags_and_label_subtitle">ローカルタグまたはカラーラベルを追加</string>
+    <string name="inventory_calling_card_conference_chat">グループチャット</string>
+    <string name="inventory_calling_card_conference_chat_desc">このフォルダ内のコーリングカードでグループチャットを開始</string>
+    <string name="inventory_calling_card_offer_teleport">テレポートをオファー</string>
+    <string name="inventory_calling_card_request_teleport">テレポートをリクエスト</string>
+    <string name="inventory_calling_card_send_im">IMを送信</string>
+    <string name="inventory_calling_card_status_offline">オフライン</string>
+    <string name="inventory_calling_card_status_online">オンライン</string>
+    <string name="inventory_calling_card_view_profile">プロフィールを表示</string>
     <string name="inventory_copy_to_suitcase">My Suitcase にコピー</string>
     <string name="inventory_empty_marketplace">Marketplace の出品が見つかりません。</string>
     <string name="inventory_favorite_wearable_add">お気に入り装着品に追加</string>

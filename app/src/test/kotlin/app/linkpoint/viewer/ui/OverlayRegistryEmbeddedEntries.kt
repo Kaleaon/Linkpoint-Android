@@ -6,6 +6,7 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import app.linkpoint.core.audio.MediaFilterSnapshot
 import app.linkpoint.core.model.AvatarClassifiedDetail
 import app.linkpoint.core.model.AvatarGroupEntry
@@ -29,6 +30,7 @@ import app.linkpoint.viewer.input.GamepadButtonSpec
 import app.linkpoint.viewer.input.GamepadZone
 import app.linkpoint.viewer.input.InputConfig
 import app.linkpoint.viewer.theme.EditableThemeToken
+import app.linkpoint.viewer.ui.components.HingeSafeModalFrame
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.qr.QrPhotoPickerFallbackDialog
 import kotlinx.coroutines.Dispatchers
@@ -1326,17 +1328,23 @@ internal object OverlayRegistryEmbeddedEntries {
             archetype = OverlayArchetype.WORLD_HUD_DRAWER,
             rootTag = "world_action_inline_delete_confirm_drawer",
             content = { host ->
-                WorldActionInlineDeleteConfirmDrawer(
-                    session = host.session,
-                    worldActionRoot = OverlayFixtureFactory.sampleSimObject(),
-                    displayName = "Ahern Plaza Lantern",
-                    rlvaAllowsEdit = true,
-                    disconnectedMsg = "Connect to delete objects.",
-                    onStatus = {},
-                    onCancel = {},
-                    onRequestPermanentDelete = {},
-                    onDismissSheet = {},
-                )
+                HingeSafeModalFrame(
+                    paneContentAlignment = Alignment.TopCenter,
+                    fillWindowWhenUnconstrained = false,
+                    paneTestTag = "hinge_safe_world_action_delete_confirm_pane",
+                ) {
+                    WorldActionInlineDeleteConfirmDrawer(
+                        session = host.session,
+                        worldActionRoot = OverlayFixtureFactory.sampleSimObject(),
+                        displayName = "Ahern Plaza Lantern",
+                        rlvaAllowsEdit = true,
+                        disconnectedMsg = "Connect to delete objects.",
+                        onStatus = {},
+                        onCancel = {},
+                        onRequestPermanentDelete = {},
+                        onDismissSheet = {},
+                    )
+                }
             },
         ),
         ConcreteOverlayEntry(

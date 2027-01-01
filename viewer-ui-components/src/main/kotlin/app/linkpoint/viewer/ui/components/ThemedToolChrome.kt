@@ -361,27 +361,57 @@ fun ThemedToolPanel(
         highContrast = resolvedLook.highContrast,
         inFrostedHost = inFrostedHost,
     )
+    val elevation = if (nestedInFrostedHost) {
+        ChromeElevation(tonal = 0.dp, shadow = 0.dp)
+    } else {
+        chromeElevationFor(
+            shadowPolicy = style.shadowPolicy,
+            elevatedShadow = 8.dp,
+            bevelShadow = 2.dp,
+            isTransparentSurface = effectiveContainerColor == Color.Transparent,
+            flatOverlayChrome = style.flatOverlayChrome,
+            suppressTonalElevation = style.suppressTonalElevation,
+        )
+    }
+    val decorationKind = resolveChromeSurfaceDecorationKind(
+        pack = pack,
+        glassEnabled = glassEnabled,
+        highContrast = resolvedLook.highContrast,
+        inFrostedHost = inFrostedHost,
+    )
+    val porcelainOwnsFill = decorationKind == ChromeSurfaceDecorationKind.AQUA_PORCELAIN &&
+        effectiveContainerColor != Color.Transparent
     val baseSurfaceModifier = modifier.semantics { paneTitle = title }
-    // The caller [modifier] must land on the outermost layout node (the
-    // HingeSafeModalFrame below), not on the inner surface: parent-data and
-    // sizing modifiers (Row/Column weight, align, widthIn caps) buried inside
-    // the frame's Box are invisible to the panel's actual parent. That burial
-    // (cd63466112) made the login splash panel unweighted in the wide-split
-    // Row, so it consumed the full row width and collapsed the form pane to
-    // 0dp. The surface itself only fills the frame the caller sized.
+    // On unconstrained flat postures (fillWindowWhenUnconstrained = false),
+    // HingeSafeModalFrame applies [baseSurfaceModifier] to its outermost Box so
+    // parent-data modifiers (Row/Column weight, align) remain visible to the
+    // panel's parent (e.g. LoginScreen wide-split Row). On hinge-constrained
+    // BOOK/TABLETOP postures, HingeSafeModalFrame keeps its outer measurement
+    // host at fillMaxSize() and applies [baseSurfaceModifier] inside the
+    // resolved safe pane so caller sizing modifiers constrain the panel surface
+    // without shrinking the hinge-safe host.
     val surfaceModifier = Modifier
         .fillMaxWidth()
         .then(if (fillHeight) Modifier.fillMaxHeight() else Modifier)
+        .then(
+            if (porcelainOwnsFill && elevation.shadow > 0.dp) {
+                Modifier.shadow(elevation = elevation.shadow, shape = style.shape, clip = false)
+            } else {
+                Modifier
+            },
+        )
         .rememberThemedChromeSurfaceDecoration(
             pack = pack,
             accentColor = accentColor,
             colorScheme = cs,
             glassAlpha = 0.82f,
+            containerColorOverride = effectiveContainerColor.takeIf { porcelainOwnsFill },
             drawRim = effectiveBorder == null,
             glassEnabled = glassEnabled,
             topSurfaceColor = style.headerBackground.takeIf { it != Color.Unspecified && it != Color.Transparent },
             frameContainerColor = resolvedLook.panelSurface,
             frameSurfaceBackground = effectiveContainerColor,
+            paintPorcelainBaseFill = porcelainOwnsFill,
         )
 
     val panelColumn: @Composable (Modifier) -> Unit = { colModifier ->
@@ -782,24 +812,6 @@ fun ThemedToolPanel(
             content = panelColumn,
         )
     } else {
-        val elevation = if (nestedInFrostedHost) {
-            ChromeElevation(tonal = 0.dp, shadow = 0.dp)
-        } else {
-            chromeElevationFor(
-                shadowPolicy = style.shadowPolicy,
-                elevatedShadow = 8.dp,
-                bevelShadow = 2.dp,
-                isTransparentSurface = effectiveContainerColor == Color.Transparent,
-                flatOverlayChrome = style.flatOverlayChrome,
-                suppressTonalElevation = style.suppressTonalElevation,
-            )
-        }
-        val decorationKind = resolveChromeSurfaceDecorationKind(
-            pack = pack,
-            glassEnabled = glassEnabled,
-            highContrast = resolvedLook.highContrast,
-            inFrostedHost = inFrostedHost,
-        )
         val effectiveContentColor = if (nestedInFrostedHost && nestedInsetContainerColor != null) {
             calibrateNestedFrostedForeground(
                 rawForeground = style.bodyContentColor.takeIf { it != Color.Unspecified } ?: cs.onSurface,
@@ -822,14 +834,15 @@ fun ThemedToolPanel(
                 modifier = surfaceModifier,
                 role = ThemedSurfaceRole.PANEL,
                 shape = style.shape,
-                containerColor = effectiveContainerColor,
+                containerColor = if (porcelainOwnsFill) Color.Transparent else effectiveContainerColor,
                 contentColor = effectiveContentColor,
                 border = effectiveBorder,
                 useDefaultBorder = false,
-                tonalElevation = elevation.tonal,
-                shadowElevation = elevation.shadow,
+                tonalElevation = if (porcelainOwnsFill) 0.dp else elevation.tonal,
+                shadowElevation = if (porcelainOwnsFill) 0.dp else elevation.shadow,
                 applySurfaceTreatment = false,
                 allowSurfaceTreatment = false,
+                backdropColor = if (porcelainOwnsFill) effectiveContainerColor else null,
             ) {
                 val contentCs = MaterialTheme.colorScheme
                 CompositionLocalProvider(
@@ -964,11 +977,16 @@ fun PanelChromeHeader(
     ) {
         val effectiveFontScale = currentEffectiveFontScale()
         val effectiveHeaderWidth = clampedMaxMeasure?.let { maxWidth.coerceAtMost(it) } ?: maxWidth
+        val hingeSafeMetrics = LocalHingeSafeModalPaneMetrics.current
         val useCompactTwoRowHeader = shouldUseCompactTwoRowPanelHeader(
             maxWidth = effectiveHeaderWidth,
             hasHeaderActions = headerActions != null,
             fontScale = effectiveFontScale,
-        )
+        ) || (
+            headerActions != null &&
+                hingeSafeMetrics?.isConstrained == true &&
+                effectiveHeaderWidth < 460.dp
+            )
         val headerPrimaryContent: @Composable RowScope.(Boolean) -> Unit = { includeInlineActions ->
             if (leadingHeaderContent != null) {
                 CompositionLocalProvider(LocalContentColor provides style.titleColor) {

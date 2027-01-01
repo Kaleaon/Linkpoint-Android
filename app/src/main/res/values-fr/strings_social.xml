@@ -902,6 +902,7 @@
     <string name="social_profile_delete_pick_title">Supprimer le favori ?</string>
     <string name="social_profile_err_fl_photo_uuid">Saisissez un UUID de photo vie réelle valide ou laissez vide.</string>
     <string name="social_profile_err_sl_portrait_uuid">Saisissez un UUID de portrait SL valide ou laissez vide.</string>
+    <string name="social_profile_error_offer_calling_card">Impossible de proposer une carte de visite</string>
     <string name="social_profile_error_save_notes">Impossible d\'enregistrer les notes.</string>
     <string name="social_profile_error_save_profile">Impossible d\'enregistrer le profil.</string>
     <string name="social_profile_error_send_friend_request">Impossible d\'envoyer la demande d\'ami.</string>
@@ -953,6 +954,7 @@
     <string name="social_profile_no_description">(Aucune description)</string>
     <string name="social_profile_notes_private_hint">Notes privées stockées sur la grille (visibles uniquement par vous)</string>
     <string name="social_profile_notes_unsaved">Modifications non enregistrées · visibles uniquement par vous</string>
+    <string name="social_profile_offer_calling_card">Proposer une carte de visite</string>
     <string name="social_profile_pick_detail_failed">Impossible de charger les détails de %1$s.</string>
     <string name="social_profile_pick_loading_details">Chargement des détails du favori…</string>
     <string name="social_profile_pick_tap_to_inspect">Appuyez pour inspecter le lieu</string>
@@ -976,6 +978,7 @@
         <item quantity="other">%1$d groupes en commun</item>
     </plurals>
     <string name="social_profile_status_blocked_resident">%1$s bloqué.</string>
+    <string name="social_profile_status_calling_card_offered">Carte de visite proposée à %1$s</string>
     <string name="social_profile_status_deleted_classified">Petite annonce supprimée.</string>
     <string name="social_profile_status_deleted_pick">Favori supprimé.</string>
     <string name="social_profile_status_saved">Profil enregistré sur la grille.</string>

@@ -619,6 +619,7 @@ internal fun GraphicsMeshAvatarsTabSection(
     onOpenAvatarRenderSettings: () -> Unit,
 ) {
     val maxArc by host.maxAvatarComplexity.collectAsStateWithLifecycle()
+    val ignoreFovZoomForLods by host.ignoreFovZoomForLods.collectAsStateWithLifecycle()
     val maxNonImpostorAvatars by host.maxNonImpostorAvatars.collectAsStateWithLifecycle()
     val avatarLodFactor by host.avatarLodFactor.collectAsStateWithLifecycle()
     val avatarPbrMaterialsMode by host.avatarPbrMaterialsMode.collectAsStateWithLifecycle()
@@ -685,6 +686,13 @@ internal fun GraphicsMeshAvatarsTabSection(
             }
         },
         sliderModifier = Modifier.testTag("settings_lod_factor_slider"),
+    )
+    ThemedSwitchRow(
+        title = stringResource(FeatureSettingsR.string.settings_graphics_ignore_fov_zoom_for_lods_title),
+        summary = stringResource(FeatureSettingsR.string.settings_graphics_ignore_fov_zoom_for_lods_summary),
+        checked = ignoreFovZoomForLods,
+        onCheckedChange = { host.setIgnoreFovZoomForLods(it) },
+        modifier = Modifier.testTag("settings_ignore_fov_zoom_for_lods_switch"),
     )
     val clampedMaxArc = RenderSettingBounds.clampMaxAvatarComplexity(maxArc)
     val maxArcUnlimitedLabel = viewerStringResource(

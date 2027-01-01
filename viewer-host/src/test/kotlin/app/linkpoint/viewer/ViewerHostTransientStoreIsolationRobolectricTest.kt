@@ -5,10 +5,12 @@ import android.content.Context
 import android.webkit.WebView
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.DeviceTierDefaults
+import app.linkpoint.core.MemoryTrimTier
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.login.Grid
 import app.linkpoint.viewer.data.Prefs
 import app.linkpoint.viewer.data.WebViewProfileBackend
+import app.linkpoint.viewer.ui.NotecardEditorSessionSnapshot
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -54,6 +56,13 @@ class ViewerHostTransientStoreIsolationRobolectricTest {
         host.chatDrafts.setDraft(ChatDraftKey.Local, "unsaved local draft")
         host.chatDrafts.setDraft(ChatDraftKey.Im(peerId), "unsaved im draft")
         host.scriptEditorDrafts.put(scriptItemId, "default { state_entry() { llSay(0, \"draft\"); } }")
+        host.notecardEditorSessions.put(
+            "edit:$scriptItemId",
+            NotecardEditorSessionSnapshot(
+                initialText = "initial notecard",
+                body = "unsaved notecard draft",
+            ),
+        )
         host.chatSentHistory.record(ChatDraftKey.Local, "prior sent line")
         host.dismissedImThreads.dismiss(peerId, 1_000L)
         host.chatNavigationState.openImPeer(peerId, "Prior Peer")
@@ -70,6 +79,9 @@ class ViewerHostTransientStoreIsolationRobolectricTest {
         assertNull(host.scriptEditorDrafts.get(scriptItemId))
         assertEquals(0, host.scriptEditorDrafts.entryCount)
         assertEquals(0, host.scriptEditorDrafts.retainedBytes)
+        assertNull(host.notecardEditorSessions.get("edit:$scriptItemId"))
+        assertEquals(0, host.notecardEditorSessions.entryCount)
+        assertEquals(0, host.notecardEditorSessions.retainedBytes)
         assertTrue(host.chatSentHistory.historyFor(ChatDraftKey.Local).isEmpty())
         assertTrue(host.dismissedImThreads.dismissedAtMs.value.isEmpty())
         assertNull(host.chatNavigationState.state.value.activeImPeer)
@@ -95,6 +107,7 @@ class ViewerHostTransientStoreIsolationRobolectricTest {
         assertEquals("unsaved local draft", host.chatDrafts.draftFor(ChatDraftKey.Local))
         assertEquals("unsaved im draft", host.chatDrafts.draftFor(ChatDraftKey.Im(peerId)))
         assertNotNull(host.scriptEditorDrafts.get(scriptItemId))
+        assertNotNull(host.notecardEditorSessions.get("edit:$scriptItemId"))
         assertEquals(listOf("prior sent line"), host.chatSentHistory.historyFor(ChatDraftKey.Local))
         assertTrue(host.dismissedImThreads.dismissedAtMs.value.containsKey(peerId))
         assertEquals(peerId, host.chatNavigationState.state.value.activeImPeer?.peerId)
@@ -244,5 +257,27 @@ class ViewerHostTransientStoreIsolationRobolectricTest {
         assertNotNull(direct)
         assertEquals(Grid.AGNI.key, direct?.gridScope)
         assertEquals(DirectShareTarget.PrivateIm(peerId), direct?.directShareTarget)
+    }
+
+    @Test
+    fun trimMemoryProtectsActiveNotecardSessionAndEvictsInactiveSnapshots() {
+        val host = createHost("notecard_session_trim_memory")
+        val activeKey = "edit:${UUID.randomUUID()}"
+        val inactiveKey = "edit:${UUID.randomUUID()}"
+        host.notecardEditorSessions.put(
+            activeKey,
+            NotecardEditorSessionSnapshot(initialText = "active", body = "active body"),
+        )
+        host.notecardEditorSessions.put(
+            inactiveKey,
+            NotecardEditorSessionSnapshot(initialText = "inactive", body = "inactive body"),
+        )
+        host.notecardEditorSessions.markActive(activeKey)
+
+        host.trimMemory(MemoryTrimTier.AGGRESSIVE)
+
+        assertNotNull(host.notecardEditorSessions.get(activeKey))
+        assertNull(host.notecardEditorSessions.get(inactiveKey))
+        assertEquals(1, host.notecardEditorSessions.entryCount)
     }
 }

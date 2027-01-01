@@ -44,6 +44,7 @@ import app.linkpoint.viewer.theme.CustomThemeJsonCodec
 import app.linkpoint.viewer.theme.ThemeValidationResult
 import app.linkpoint.viewer.ui.AppearanceDraftController
 import app.linkpoint.viewer.ui.LocalChatRange
+import app.linkpoint.viewer.ui.NotecardEditorSessionStore
 import app.linkpoint.viewer.ui.ScriptEditorDraftStore
 import app.linkpoint.viewer.world.MobileMaterialCompiler
 import kotlinx.coroutines.Dispatchers
@@ -75,9 +76,11 @@ interface ViewerHostChatDomain {
     val oxpBackupTrimEvent: StateFlow<MemoryTrimEvent>
     val creativeToolTrimEvent: StateFlow<MemoryTrimEvent>
     val scriptEditorTrimEvent: StateFlow<MemoryTrimEvent>
+    val notecardEditorTrimEvent: StateFlow<MemoryTrimEvent>
     val sharedMediaTrimEvent: StateFlow<MemoryTrimEvent>
     fun emitSharedMediaTrim(tier: MemoryTrimTier)
     val scriptEditorDrafts: ScriptEditorDraftStore
+    val notecardEditorSessions: NotecardEditorSessionStore
     val appearanceDraft: AppearanceDraftController
     val scriptDebugMirrorToLocalChat: MutableStateFlow<Boolean>
     fun setScriptDebugMirrorToLocalChat(enabled: Boolean)
@@ -435,6 +438,14 @@ internal class ViewerHostChatDomainImpl(
      */
     override val scriptEditorTrimEvent: StateFlow<MemoryTrimEvent> = _scriptEditorTrimEvent.asStateFlow()
 
+    internal val _notecardEditorTrimEvent = MutableStateFlow(MemoryTrimEvent())
+
+    /**
+     * Monotonic memory trim signal emitted on [trimMemory] so open notecard editors can prune
+     * non-active session cache entries while protecting the currently open editor key.
+     */
+    override val notecardEditorTrimEvent: StateFlow<MemoryTrimEvent> = _notecardEditorTrimEvent.asStateFlow()
+
     internal val _sharedMediaTrimEvent = MutableStateFlow(MemoryTrimEvent())
 
     /**
@@ -457,6 +468,12 @@ internal class ViewerHostChatDomainImpl(
      * preserve unsaved script text without overflowing Android's Binder saved-instance Bundle.
      */
     override val scriptEditorDrafts = ScriptEditorDraftStore()
+
+    /**
+     * Bounded account-scoped holder for active notecard edit snapshots (text and embedded items)
+     * so configuration changes preserve edits without overflowing Android's Binder Bundle.
+     */
+    override val notecardEditorSessions = NotecardEditorSessionStore()
 
     /** Shared appearance draft state hoisted across AppearanceEditorTab and BodyShapeStudioSheet. */
     override val appearanceDraft = AppearanceDraftController(
@@ -658,6 +675,7 @@ internal class ViewerHostChatDomainImpl(
     ).also {
         chatLogStoreRef = it
         MobileMaterialCompiler.updateMaxCacheBytes(prefs.deviceTierDefaults.filamatCacheMaxBytes)
+        SafPendingActionStore.updateMaxTotalBytes(prefs.deviceTierDefaults.safPendingActionMaxBytes)
     }
 
     /** Account-scoped persistent drafts for unsaved notecard edits (title/body only). */
@@ -670,6 +688,8 @@ internal class ViewerHostChatDomainImpl(
     /** Grid- and hashed-account-scoped persistent revision store for LSL/SLua scripts. */
     override val scriptRevisionStore = ScriptRevisionStore(
         rootDir = File(app.filesDir, ScriptRevisionStore.DIRECTORY_NAME),
+        maxRevisionsPerScript = prefs.deviceTierDefaults.scriptRevisionMaxRevisionsPerScript,
+        maxTotalBytes = prefs.deviceTierDefaults.scriptRevisionMaxBytes,
     ).also { runtime.scriptRevisionStoreRef = it }
 
     /** Grid- and account-scoped persistent store for group notice drafts, templates, and scheduled notices. */
@@ -680,7 +700,8 @@ internal class ViewerHostChatDomainImpl(
     /** Grid- and account-scoped persistent store for reusable merchant IM support reply templates. */
     override val merchantReplyTemplateStore = MerchantReplyTemplateStore(
         rootDir = MerchantReplyTemplateStore.defaultRootDir(app),
-    )
+        maxTotalBytes = prefs.deviceTierDefaults.merchantReplyTemplateMaxBytes,
+    ).also { runtime.merchantReplyTemplateStoreRef = it }
 
     override val merchantReplyTemplates = MerchantReplyTemplateController(
         store = merchantReplyTemplateStore,

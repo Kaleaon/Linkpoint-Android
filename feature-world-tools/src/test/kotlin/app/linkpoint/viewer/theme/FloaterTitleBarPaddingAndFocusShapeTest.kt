@@ -301,9 +301,13 @@ class FloaterTitleBarPaddingAndFocusShapeTest {
                 "LCARS elbowBadge.shape topStart ($badgeTopStartPx) must not exceed chrome.shape topStart ($frameTopStartPx) when shaded=$isShaded",
                 badgeTopStartPx <= frameTopStartPx,
             )
+            val expectedBadgeCapRadius = minOf(
+                22.dp,
+                LookResolver.lcarsTokensFor(LayoutPacks.LCARS).floaterElbowBadgeMaxCapRadius,
+            )
             assertEquals(
-                "LCARS elbowBadge.shape must match 22dp frame topStart corner when shaded=$isShaded",
-                RoundedCornerShape(topStart = 22.dp, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
+                "LCARS elbowBadge.shape must clamp to density-scaled cap radius when shaded=$isShaded",
+                RoundedCornerShape(topStart = expectedBadgeCapRadius, topEnd = 0.dp, bottomEnd = 0.dp, bottomStart = 0.dp),
                 badgeShape,
             )
             assertEquals(
@@ -339,8 +343,9 @@ class FloaterTitleBarPaddingAndFocusShapeTest {
         assertEquals(22.dp, resolveChrome(LayoutPacks.LIQUID_GLASS, isShaded = false).bottomCornerRadius)
         assertEquals(14.dp, resolveChrome(LayoutPacks.LIQUID_GLASS, isShaded = true).bottomCornerRadius)
 
-        // LCARS (isSweepDesk) is asymmetric: top=22.dp, bottom=14.dp when expanded; top=bottom=22.dp when shaded.
-        assertEquals(14.dp, resolveChrome(LayoutPacks.LCARS, isShaded = false).bottomCornerRadius)
+        // LCARS (isSweepDesk) is asymmetric: top=22.dp, bottom=(22.dp - delta) when expanded; top=bottom=22.dp when shaded.
+        val expectedLcarsExpandedBottom = 22.dp - LookResolver.lcarsTokensFor(LayoutPacks.LCARS).sweepDeskBottomCornerDelta
+        assertEquals(expectedLcarsExpandedBottom, resolveChrome(LayoutPacks.LCARS, isShaded = false).bottomCornerRadius)
         assertEquals(22.dp, resolveChrome(LayoutPacks.LCARS, isShaded = true).bottomCornerRadius)
 
         val zeroPanelRadiusAdaptation = LayoutPacks.LCARS.desktopAdaptation.copy(
