@@ -3585,8 +3585,9 @@ class VoiceSessionTest {
         val p4 = UUID(104, 4)
 
         val emissions = CopyOnWriteArrayList<Map<UUID, VoiceParticipant>>()
+        val emissionSignal = TestSignal()
         val collector = sc.launch(start = CoroutineStart.UNDISPATCHED) {
-            s.participants.collect { emissions += it }
+            s.participants.collect { emissions += it; emissionSignal.signal() }
         }
         try {
             // Initial emptyMap emission
@@ -3601,6 +3602,7 @@ class VoiceSessionTest {
             }"""
             channel.incoming(batchFrame)
             val batchState = s.participants.awaitState(what = "all 4 peers updated") { it.size == 4 }
+            emissionSignal.awaitCondition(what = "batch emission collected") { emissions.size >= 2 }
             assertEquals(2, emissions.size)
             assertTrue(batchState[p1]?.speaking == true)
             assertFalse(batchState[p2]?.speaking == true)
@@ -3619,6 +3621,7 @@ class VoiceSessionTest {
             val updatedState = s.participants.awaitState(what = "second batch levels") {
                 it[p1]?.level != batchState[p1]?.level
             }
+            emissionSignal.awaitCondition(what = "second batch emission collected") { emissions.size >= 3 }
             assertEquals(3, emissions.size)
             assertTrue(updatedState[p1]!!.level > batchState[p1]!!.level)
             assertTrue(updatedState[p3]!!.level > batchState[p3]!!.level)
@@ -3628,6 +3631,7 @@ class VoiceSessionTest {
             assertEquals(3, emissions.size)
             channel.incoming("""{"$localId":{"j":{"p":true}}}""")
             val _ = s.participants.awaitState(what = "local joined with pending mute") { it[localId]?.muted == true }
+            emissionSignal.awaitCondition(what = "join emission collected") { emissions.size >= 4 }
             assertEquals(4, emissions.size)
             assertTrue(s.moderatorMuted.value)
             assertEquals(false, peer.micEnabled)
