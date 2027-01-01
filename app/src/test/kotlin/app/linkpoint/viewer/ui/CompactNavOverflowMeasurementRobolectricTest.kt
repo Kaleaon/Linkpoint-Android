@@ -203,6 +203,50 @@ class CompactNavOverflowMeasurementRobolectricTest {
     }
 
     @Test
+    fun rememberCompactNavBarNeedsOverflowScroll_trailingReservedWidthTriggersScroll() {
+        RuntimeEnvironment.setFontScale(1.0f)
+        var withoutTrailing = true
+        var withTrailing = false
+        val items = listOf(
+            NavDestination.WORLD,
+            NavDestination.CHAT,
+            NavDestination.GROUPS,
+            NavDestination.MAP,
+            NavDestination.MUTE_LIST,
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                val style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold)
+                withoutTrailing = rememberCompactNavBarNeedsOverflowScroll(
+                    items = items,
+                    labelStyle = style,
+                    casing = ShellTabLabelCasing.DEFAULT,
+                    barHorizontalPadding = 4.dp,
+                    interTabSpacing = 4.dp,
+                    tabHorizontalPadding = 2.dp,
+                    availableWidthDp = 360.dp,
+                    trailingReservedWidthDp = 0.dp,
+                )
+                withTrailing = rememberCompactNavBarNeedsOverflowScroll(
+                    items = items,
+                    labelStyle = style,
+                    casing = ShellTabLabelCasing.DEFAULT,
+                    barHorizontalPadding = 4.dp,
+                    interTabSpacing = 4.dp,
+                    tabHorizontalPadding = 2.dp,
+                    availableWidthDp = 360.dp,
+                    trailingReservedWidthDp = 88.dp,
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        assertFalse("Expected 5 tabs to fit 360dp without trailing clock tray", withoutTrailing)
+        assertTrue("Expected 88dp trailing reserved width to trigger overflow scroll", withTrailing)
+    }
+
+    @Test
     fun rememberCompactNavBarNeedsOverflowScroll_inlineIconAndBadgeReserveTriggersScrollAt360dp150Scale() {
         RuntimeEnvironment.setFontScale(1.5f)
         var unbadgedFits = true

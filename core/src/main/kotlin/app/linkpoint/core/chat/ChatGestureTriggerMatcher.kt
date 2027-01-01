@@ -1,7 +1,7 @@
 package app.linkpoint.core.chat
 
 import app.linkpoint.core.tools.ActiveGesture
-import java.util.Locale
+import app.linkpoint.core.util.LocaleCollation
 import java.util.UUID
 
 /** Active gesture trigger token span detected at the composer cursor. */
@@ -183,14 +183,15 @@ object ChatGestureTriggerMatcher {
 
         if (scored.isEmpty()) return emptyList()
 
+        val collator = LocaleCollation.stringComparator()
         scored.sortWith(
             compareByDescending<Scored> { it.exactTrigger }
                 .thenByDescending { it.triggerPrefix }
                 .thenByDescending { it.suggestion.isFavorite }
                 .thenByDescending { it.suggestion.lastUsedAtMs }
                 .thenBy { it.suggestion.trigger.length }
-                .thenBy { it.suggestion.trigger.lowercase(Locale.ROOT) }
-                .thenBy { it.suggestion.displayName.lowercase(Locale.ROOT) },
+                .thenBy(collator) { it.suggestion.trigger }
+                .thenBy(collator) { it.suggestion.displayName },
         )
 
         return scored.take(maxResults).map { it.suggestion }

@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.scene.MeshFetcher
+import app.linkpoint.core.scene.MeshLod
 import app.linkpoint.core.scene.MeshRequestPriority
 import java.util.UUID
 
@@ -95,6 +96,8 @@ internal class WorldMeshRequestTracker {
             meshRadiusMeters: Float,
             foregroundDistanceMeters: Float = WorldRenderer.AVATAR_SKIN_DISTANCE,
             fovDegrees: Float = app.linkpoint.core.scene.CameraRig.DEFAULT_FOV_DEGREES,
+            maxFovZoomMultiplier: Float = MeshLod.MAX_FOV_ZOOM_MULTIPLIER,
+            allowForegroundPriorityBoost: Boolean = true,
         ): MeshRequestPriority = MeshRequestPriority.forSceneObject(
             isSelfAvatar = false,
             isOtherAvatarOrHud = false,
@@ -102,6 +105,8 @@ internal class WorldMeshRequestTracker {
             meshRadiusMeters = meshRadiusMeters,
             foregroundDistanceMeters = foregroundDistanceMeters,
             fovDegrees = fovDegrees,
+            maxFovZoomMultiplier = maxFovZoomMultiplier,
+            allowForegroundPriorityBoost = allowForegroundPriorityBoost,
         )
 
         fun priorityForAvatarOrAnimesh(
@@ -112,6 +117,8 @@ internal class WorldMeshRequestTracker {
             meshRadiusMeters: Float,
             foregroundDistanceMeters: Float = WorldRenderer.AVATAR_SKIN_DISTANCE,
             fovDegrees: Float = app.linkpoint.core.scene.CameraRig.DEFAULT_FOV_DEGREES,
+            maxFovZoomMultiplier: Float = MeshLod.MAX_FOV_ZOOM_MULTIPLIER,
+            allowForegroundPriorityBoost: Boolean = true,
         ): MeshRequestPriority {
             val isSelf = progressiveAvatarStreaming && isSelfAvatar
             val isOther = progressiveAvatarStreaming && isAvatarAttachment && !isSelfAvatar
@@ -122,6 +129,8 @@ internal class WorldMeshRequestTracker {
                 meshRadiusMeters = meshRadiusMeters,
                 foregroundDistanceMeters = foregroundDistanceMeters,
                 fovDegrees = fovDegrees,
+                maxFovZoomMultiplier = maxFovZoomMultiplier,
+                allowForegroundPriorityBoost = allowForegroundPriorityBoost,
             )
         }
     }

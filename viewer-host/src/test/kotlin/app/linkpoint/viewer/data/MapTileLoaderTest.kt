@@ -702,4 +702,63 @@ class MapTileLoaderTest {
         )
         assertEquals(MapTileLoadResult.Unavailable, loader.loadTile(""))
     }
+
+    @Test
+    fun clearAllIncrementsCacheGenerationBeforeClearingDiskCache() = runBlocking {
+        val tileBytes = testPngBytes()
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(200, tileBytes)
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(405, ByteArray(0))
+        }
+
+        val cacheBaseRoot = File(tempRoot, "clear-all-order-cache").apply { val _ = mkdirs() }
+        val manager = AssetCacheManager(
+            initialRootDir = cacheBaseRoot,
+            initialTotalLimitBytes = 64L * AssetCacheManager.BYTES_PER_MIB,
+            initialGridKey = "grid-order",
+        )
+        var genObservedAtDiskClear: Long? = null
+        lateinit var loader: MapTileLoader
+        loader = MapTileLoader(
+            http = http,
+            diskCacheProvider = {
+                genObservedAtDiskClear = loader.currentCacheGeneration()
+                manager.activeMapTileDiskCache()
+            },
+            bitmapDecoder = { _, _ -> DecodedMapTile(fakeBitmap(), byteSize = 512L) },
+        )
+
+        val tileUrl = "https://map.secondlife.com/map-1-1000-1000-objects.jpg"
+        assertTrue(loader.loadTile(tileUrl) is MapTileLoadResult.Loaded)
+        assertTrue(manager.mapTiles.bytesUsed() > 0L)
+
+        val genBefore = loader.currentCacheGeneration()
+        genObservedAtDiskClear = null
+        loader.clearAll()
+
+        assertNotNull("clearAll() must consult diskCacheProvider", genObservedAtDiskClear)
+        assertTrue(
+            "cacheGeneration must increment before diskCache.clear() (before=$genBefore, during=$genObservedAtDiskClear)",
+            genObservedAtDiskClear!! > genBefore,
+        )
+        assertTrue(
+            "clearAll() must also retain post-clear invalidation in finally (during=$genObservedAtDiskClear, after=${loader.currentCacheGeneration()})",
+            loader.currentCacheGeneration() > genObservedAtDiskClear!!,
+        )
+        assertNull(loader.peekMemory(tileUrl))
+        assertEquals(0L, manager.mapTiles.bytesUsed())
+    }
 }

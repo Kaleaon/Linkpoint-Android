@@ -10,6 +10,7 @@ import app.linkpoint.core.llsd.asLlsdList
 import app.linkpoint.core.llsd.asLlsdMap
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.net.Messages
+import app.linkpoint.core.util.LocaleCollation
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -562,10 +563,11 @@ internal suspend fun ViewerSession.fetchInventoryItemsImpl(
                     return@updateInventoryState st
                 }
                 val updatedFolders = LinkedHashMap<UUID, List<InventoryItem>>(stagedFolders.size)
+                val nameComparator = LocaleCollation.stringComparator()
                 for ((folderId, stagedMap) in stagedFolders) {
                     val list = ArrayList(stagedMap.values)
                     if (folderId in foldersToSort) {
-                        list.sortBy { it.name.lowercase() }
+                        list.sortWith(compareBy(nameComparator) { it.name })
                     }
                     updatedFolders[folderId] = list
                 }

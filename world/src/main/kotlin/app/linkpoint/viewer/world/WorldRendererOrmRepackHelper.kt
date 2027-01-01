@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import app.linkpoint.core.DeviceTier
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.ResolvedPbr
 import app.linkpoint.core.scene.TextureSlot
@@ -177,17 +178,20 @@ internal fun isOrmRepackEligible(
 }
 
 /**
- * Pure-Kotlin helper that resolves transmission and thickness texture IDs only when both
- * secondary material maps and screen-space refraction are enabled by [tierPolicy].
+ * Pure-Kotlin helper that resolves transmission and thickness texture IDs only when secondary
+ * material maps, screen-space refraction (both tier policy and live runtime eligibility), and
+ * extended PBR passes are all enabled.
  */
 internal inline fun resolveRefractionTextureIds(
     allowSecondaryMaps: Boolean,
     tierPolicy: RenderTierPolicy,
     rawTransmissionId: UUID?,
     rawThicknessId: UUID?,
+    allowLitRefraction: Boolean = tierPolicy.allowScreenSpaceRefraction,
+    allowExtendedPbrPasses: Boolean = true,
     resolveSecondaryId: (UUID?) -> UUID?,
 ): Pair<UUID?, UUID?> {
-    if (!allowSecondaryMaps || !tierPolicy.allowScreenSpaceRefraction) {
+    if (!allowSecondaryMaps || !tierPolicy.allowScreenSpaceRefraction || !allowLitRefraction || !allowExtendedPbrPasses) {
         return null to null
     }
     return resolveSecondaryId(rawTransmissionId) to resolveSecondaryId(rawThicknessId)
@@ -201,7 +205,11 @@ internal inline fun flushDisabledPbrRepackCachesForTierPolicy(
     tierPolicy: RenderTierPolicy,
     flushOrmRepackCaches: () -> Unit,
     flushRefractionRepackCaches: () -> Unit,
+    flushSpecularRepackCaches: () -> Unit = {},
 ) {
+    if (tierPolicy.tier == DeviceTier.CONSTRAINED) {
+        flushSpecularRepackCaches()
+    }
     if (!tierPolicy.allowExtendedPbr) {
         flushOrmRepackCaches()
     }

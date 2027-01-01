@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.mcp.AutomationBatteryThreshold
 import app.linkpoint.core.mcp.AutomationCondition
 import app.linkpoint.core.mcp.AutomationConditionMatchMode
 import app.linkpoint.core.mcp.AutomationConditionType
@@ -816,7 +817,7 @@ fun RoutinesAndRulesContent(
     pendingDeleteRoutine?.let { target ->
         ThemedAlertDialog(
             onDismissRequest = { pendingDeleteRoutine = null },
-            title = { Text(stringResource(UiComponentsR.string.automation_delete_routine_title)) },
+            title = stringResource(UiComponentsR.string.automation_delete_routine_title),
             text = {
                 Text(stringResource(UiComponentsR.string.automation_delete_routine_body, target.name))
             },
@@ -849,7 +850,7 @@ fun RoutinesAndRulesContent(
     pendingDeleteRule?.let { target ->
         ThemedAlertDialog(
             onDismissRequest = { pendingDeleteRule = null },
-            title = { Text(stringResource(UiComponentsR.string.automation_delete_rule_title)) },
+            title = stringResource(UiComponentsR.string.automation_delete_rule_title),
             text = {
                 Text(stringResource(UiComponentsR.string.automation_delete_rule_body, target.name))
             },
@@ -902,6 +903,10 @@ private data class AutomationRuleEditorDefaults(
 val CROWD_HIGH_PRESETS = listOf(10, 20, 35)
 val CROWD_LOW_PRESETS = listOf(3, 5, 10)
 private val GUARD_COMPOSER_TYPES = listOf(
+    AutomationConditionType.ON_BATTERY,
+    AutomationConditionType.CHARGING,
+    AutomationConditionType.BATTERY_BELOW,
+    AutomationConditionType.BATTERY_AT_LEAST,
     AutomationConditionType.LOCAL_SCHEDULE,
     AutomationConditionType.REGION_MATURITY,
     AutomationConditionType.FRIEND_NEARBY,
@@ -917,6 +922,8 @@ private fun defaultMatchValueForTrigger(type: AutomationTriggerType): String = w
     AutomationTriggerType.CROWD_COUNT_LOW -> AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD.toString()
     AutomationTriggerType.REGION_MATURITY_ENTER -> RegionRatingKind.MODERATE.name
     AutomationTriggerType.SCHEDULE_WINDOW_START -> AutomationScheduleWindow.DEFAULT_ENCODED
+    AutomationTriggerType.BATTERY_BELOW -> AutomationBatteryThreshold.DEFAULT_BELOW_PERCENT.toString()
+    AutomationTriggerType.BATTERY_AT_LEAST -> AutomationBatteryThreshold.DEFAULT_AT_LEAST_PERCENT.toString()
     else -> ""
 }
 
@@ -925,6 +932,8 @@ private fun defaultMatchValueForCondition(type: AutomationConditionType): String
     AutomationConditionType.REGION_MATURITY -> "${RegionRatingKind.MODERATE.name},${RegionRatingKind.ADULT.name}"
     AutomationConditionType.CROWD_AT_LEAST -> AutomationCrowdThreshold.DEFAULT_HIGH_THRESHOLD.toString()
     AutomationConditionType.CROWD_AT_MOST -> AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD.toString()
+    AutomationConditionType.BATTERY_BELOW -> AutomationBatteryThreshold.DEFAULT_BELOW_PERCENT.toString()
+    AutomationConditionType.BATTERY_AT_LEAST -> AutomationBatteryThreshold.DEFAULT_AT_LEAST_PERCENT.toString()
     else -> ""
 }
 
@@ -1625,6 +1634,10 @@ private fun conditionTypeLabel(type: AutomationConditionType): String = when (ty
     AutomationConditionType.FRIEND_ONLINE -> stringResource(UiComponentsR.string.automation_cond_type_friend_online)
     AutomationConditionType.CROWD_AT_LEAST -> stringResource(UiComponentsR.string.automation_cond_type_crowd_at_least)
     AutomationConditionType.CROWD_AT_MOST -> stringResource(UiComponentsR.string.automation_cond_type_crowd_at_most)
+    AutomationConditionType.BATTERY_BELOW -> stringResource(UiComponentsR.string.automation_trigger_battery_below)
+    AutomationConditionType.BATTERY_AT_LEAST -> stringResource(UiComponentsR.string.automation_trigger_battery_at_least)
+    AutomationConditionType.CHARGING -> stringResource(UiComponentsR.string.automation_cond_type_charging)
+    AutomationConditionType.ON_BATTERY -> stringResource(UiComponentsR.string.automation_cond_type_on_battery)
     AutomationConditionType.BATTERY_SAVER_ACTIVE -> stringResource(UiComponentsR.string.automation_cond_type_battery_saver)
     AutomationConditionType.THERMAL_THROTTLE_ACTIVE -> stringResource(UiComponentsR.string.automation_trigger_thermal)
     AutomationConditionType.NETWORK_WIFI -> stringResource(ViewerResourceBridge.stringResByName("automation_cond_type_wifi"))
@@ -1644,6 +1657,10 @@ private fun triggerTypeLabel(type: AutomationTriggerType): String = when (type) 
     AutomationTriggerType.FRIEND_NEARBY -> stringResource(UiComponentsR.string.automation_trigger_friend_nearby)
     AutomationTriggerType.FRIEND_ONLINE -> stringResource(UiComponentsR.string.automation_trigger_friend_online)
     AutomationTriggerType.SCHEDULE_WINDOW_START -> stringResource(UiComponentsR.string.automation_trigger_schedule)
+    AutomationTriggerType.BATTERY_BELOW -> stringResource(UiComponentsR.string.automation_trigger_battery_below)
+    AutomationTriggerType.BATTERY_AT_LEAST -> stringResource(UiComponentsR.string.automation_trigger_battery_at_least)
+    AutomationTriggerType.CHARGER_CONNECTED -> stringResource(UiComponentsR.string.automation_trigger_charger_connected)
+    AutomationTriggerType.CHARGER_DISCONNECTED -> stringResource(UiComponentsR.string.automation_trigger_charger_disconnected)
     AutomationTriggerType.BATTERY_SAVER -> stringResource(UiComponentsR.string.automation_trigger_battery)
     AutomationTriggerType.THERMAL_THROTTLE -> stringResource(UiComponentsR.string.automation_trigger_thermal)
     AutomationTriggerType.BATTERY_OR_THERMAL -> stringResource(UiComponentsR.string.automation_trigger_battery_thermal)

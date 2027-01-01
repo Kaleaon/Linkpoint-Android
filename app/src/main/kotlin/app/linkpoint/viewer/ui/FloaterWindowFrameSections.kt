@@ -18,12 +18,14 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.layout.LpRect
 import app.linkpoint.viewer.layout.LpViewport
+import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.DesktopHeaderStyle
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalTonalContainerTier
@@ -58,6 +60,19 @@ internal fun Modifier.floaterHeaderDecoration(
         this
             .background(titleBarBackground)
             .drawBehind {
+                if (chrome.isPspXmbChrome && !look.highContrast) {
+                    drawRect(
+                        brush = Brush.linearGradient(
+                            colorStops = arrayOf(
+                                0f to ColorContrast.WHITE.copy(alpha = 0.18f),
+                                0.55f to ColorContrast.WHITE.copy(alpha = 0.04f),
+                                1f to ColorContrast.WHITE.copy(alpha = 0.12f),
+                            ),
+                            start = Offset.Zero,
+                            end = Offset(size.width, size.height),
+                        ),
+                    )
+                }
                 drawLine(
                     color = chrome.titleBarForeground.copy(alpha = 0.24f),
                     start = Offset(0f, 0.5.dp.toPx()),
@@ -65,6 +80,27 @@ internal fun Modifier.floaterHeaderDecoration(
                     strokeWidth = 1.dp.toPx(),
                 )
             }
+
+    chrome.isWinampClassicChrome ->
+        this.drawBehind {
+            if (!look.highContrast) {
+                drawRect(
+                    brush = Brush.verticalGradient(
+                        colorStops = arrayOf(
+                            0f to ColorContrast.WHITE.copy(alpha = 0.10f),
+                            1f to ColorContrast.BLACK.copy(alpha = 0.28f),
+                        ),
+                    ),
+                )
+            }
+            val stroke = 1.dp.toPx()
+            drawLine(
+                color = chrome.headerSecondaryRuleColor,
+                start = Offset(0f, size.height - stroke / 2f),
+                end = Offset(size.width, size.height - stroke / 2f),
+                strokeWidth = stroke,
+            )
+        }
 
     isMacAquaChrome || isMacAqua -> this.macAquaPinstripe(
         base = titleBarBackground,

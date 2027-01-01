@@ -2,7 +2,6 @@
 <resources>
     <string name="wear_action_accept">Annehmen</string>
     <string name="wear_action_away">Abwesend</string>
-    <string name="wear_action_back">Zurück</string>
     <string name="wear_action_busy">Beschäftigt</string>
     <string name="wear_action_cancel">Abbrechen</string>
     <string name="wear_action_confirm_tp">Teleportieren</string>
@@ -65,6 +64,12 @@
     <string name="wear_emotes_kind_gesture">Geste</string>
     <string name="wear_emotes_no_gestures">Keine Gesten geladen</string>
     <string name="wear_emotes_title">Ausdrücke</string>
+    <string name="wear_freshness_age_days">%1$d Tg.</string>
+    <string name="wear_freshness_age_hours">%1$d Std.</string>
+    <string name="wear_freshness_age_minutes">%1$d Min.</string>
+    <string name="wear_freshness_aging">Vor %1$s aktualisiert</string>
+    <string name="wear_freshness_fresh">Gerade aktualisiert</string>
+    <string name="wear_freshness_stale">Veraltet · Vor %1$s aktualisiert</string>
     <plurals name="wear_friends_count">
         <item quantity="one">%1$d Freund</item>
         <item quantity="other">%1$d Freunde</item>
@@ -149,6 +154,8 @@
     <string name="wear_outfits_empty">Keine gespeicherten Outfits</string>
     <string name="wear_outfits_title">Gespeicherte Outfits</string>
     <string name="wear_outfits_wearing_hint">Aktuell getragenes Outfit</string>
+    <string name="wear_overview_empty_body">Verbinde dein Telefon, um Region, Status und Schnellaktionen zu synchronisieren.</string>
+    <string name="wear_overview_empty_headline">Noch kein Welt-Schnappschuss</string>
     <string name="wear_presence_away">Abwesend</string>
     <string name="wear_presence_busy">Beschäftigt</string>
     <string name="wear_presence_offline">Offline</string>
@@ -162,10 +169,16 @@
     <string name="wear_routines_failed">Routine fehlgeschlagen</string>
     <string name="wear_routines_running">Läuft %1$d/%2$d</string>
     <string name="wear_routines_title">Schnellroutinen</string>
-    <string name="wear_status_disconnected_hint">Auf dem Telefon verbinden, um die Sitzung zu steuern</string>
+<string name="wear_section_companion">Begleiter</string>
+<string name="wear_section_presence_voice">Präsenz &amp; Sprache</string>
+<string name="wear_section_safety_watch">Sicherheit &amp; Uhr</string>
+    <string name="wear_status_disconnected_hint">Telefon getrennt — Steuerung pausiert bis zur Wiederverbindung</string>
     <string name="wear_teleport_confirm_body">Aktuelle Region verlassen und nach Hause teleportieren?</string>
     <string name="wear_teleport_confirm_title">Nach Hause teleportieren?</string>
+    <string name="wear_tile_action_open_companion">Begleit-App öffnen</string>
     <string name="wear_tile_description">Second-Life-Status überwachen sowie Mikrofon-Stummschaltung oder Abwesenheit umschalten.</string>
+    <string name="wear_tile_empty_body">Linkpoint auf dem Telefon öffnen</string>
+    <string name="wear_tile_empty_headline">Synchronisierung ausstehend</string>
     <string name="wear_tile_label">Linkpoint-Präsenz</string>
     <plurals name="wear_tile_offers_count">
         <item quantity="one">%1$d Angebot</item>

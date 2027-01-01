@@ -3372,6 +3372,42 @@ class DesktopChromeModelTest {
         assertEquals(160.dp, win95Compact2x.dockMaxWidth)
         assertEquals(140.dp, win95Compact2x.chatMaxWidth)
         assertEquals(140.dp, win95Compact2x.chatMinWidth)
+
+        // Win95 trailing system tray reserve is 0.dp for non-Win95 themes and keeps pills + dock visible at 1024.dp.
+        assertEquals(
+            0.dp,
+            resolveDesktopTaskbarTrailingControlReserve(
+                isWin95Classic = false,
+                fontScale = 1.0f,
+                itemSpacing = 8.dp,
+                hasUnreadCue = true,
+            ),
+        )
+        val win95Leading = resolveDesktopTaskbarLeadingControlReserve(
+            hasCustomLeadingContent = false,
+            isFrutigerAero = false,
+            isWin95Classic = true,
+            fontScale = 1.0f,
+            itemSpacing = 8.dp,
+        )
+        val win95Trailing = resolveDesktopTaskbarTrailingControlReserve(
+            isWin95Classic = true,
+            fontScale = 1.0f,
+            itemSpacing = 8.dp,
+            hasUnreadCue = false,
+        )
+        val win95At1024 = resolveDesktopTaskbarWidthCaps(
+            taskbarWidth = 1024.dp,
+            fontScale = 1.0f,
+            leadingControlReserve = win95Leading,
+            trailingControlReserve = win95Trailing,
+        )
+        assertTrue("Win95 dockMaxWidth at 1024dp must remain above 160dp floor", win95At1024.dockMaxWidth > 160.dp)
+        assertTrue(
+            "Win95 floater pills reserve at 1024dp must remain >= DESKTOP_FLOATER_PILLS_MIN_WIDTH",
+            1024.dp - win95Leading - win95Trailing - win95At1024.chatMaxWidth - win95At1024.dockMaxWidth - 120.dp - 48.dp >=
+                DESKTOP_FLOATER_PILLS_MIN_WIDTH - 0.01.dp,
+        )
     }
 
     @Test

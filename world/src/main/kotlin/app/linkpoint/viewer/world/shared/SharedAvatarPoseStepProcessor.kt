@@ -366,10 +366,11 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             0f
         }
         val motionHysteresis = PhysicsLocomotionResolver.RemoteMotionHysteresis()
+        val effectiveCollisionPlane = if (o.parentId != 0L) null else o.collisionPlane
         val rawMotion = PhysicsLocomotionResolver.classifyRemoteMotion(
             activeAnimations = activeAnimIds,
             horizontalSpeedMps = initialSpeed,
-            collisionPlane = o.collisionPlane,
+            collisionPlane = effectiveCollisionPlane,
             avatarWorldPos = pos,
             velocity = o.velocity,
             acceleration = o.acceleration,
@@ -378,7 +379,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             hysteresis = motionHysteresis,
             isInitial = true,
         )
-        val motion = resolveSeatedMotion(o, rawMotion, activeAnimIds)
+        val motion = resolveSeatedMotion(o, rawMotion)
         val vpBytes = appState?.visualParams ?: SharedAvatarPoseCoordinator.EMPTY_BYTES
         val morph = VisualParams.decode(vpBytes)
         val initialCamDistSq = distanceSquared(pos, cameraPos)
@@ -408,7 +409,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             shapeMorph = morph,
             poserOverrides = poser,
             poserPositionOverrides = poserPos,
-            collisionPlane = o.collisionPlane,
+            collisionPlane = effectiveCollisionPlane,
             avatarWorldPos = pos,
             avatarWorldRot = rot,
             indexedJointPosOverrides = indexedOverrides,
@@ -515,7 +516,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             wasInFrustum = inMainFrustum,
             wasBeyondSkinDistance = initialBeyondSkinDistance,
             cachedIsSelf = isSelf,
-            lastCollisionPlane = o.collisionPlane,
+            lastCollisionPlane = effectiveCollisionPlane,
             lastAvatarRot = rot,
             motionHysteresis = motionHysteresis,
             physicsSolver = initialPhysicsSolver,
@@ -681,7 +682,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
 
         val activeAnimIds = appState?.animations.orEmpty()
         val activeAnimSequences = appState?.animationSequences.orEmpty()
-        val plane = o.collisionPlane
+        val plane = if (o.parentId != 0L) null else o.collisionPlane
         val rawMotion = PhysicsLocomotionResolver.classifyRemoteMotion(
             activeAnimations = activeAnimIds,
             horizontalSpeedMps = existing.speedMps,
@@ -694,7 +695,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
             hysteresis = existing.motionHysteresis,
             isInitial = false,
         )
-        val motion = resolveSeatedMotion(o, rawMotion, activeAnimIds)
+        val motion = resolveSeatedMotion(o, rawMotion)
         val motionChanged = motion != existing.motion
         val planeChanged = plane != existing.lastCollisionPlane
         val isSlopedPlane = plane != null && (abs(plane.x) > 1e-4f || abs(plane.y) > 1e-4f)
@@ -901,7 +902,7 @@ internal fun SharedAvatarPoseCoordinator.processAvatar(
                 shapeMorph = existing.shapeMorph,
                 poserOverrides = poser,
                 poserPositionOverrides = poserPos,
-                collisionPlane = o.collisionPlane,
+                collisionPlane = plane,
                 avatarWorldPos = pos,
                 avatarWorldRot = rot,
                 indexedJointPosOverrides = existing.indexedJointPosOverrides,

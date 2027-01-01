@@ -661,13 +661,21 @@ class LegacyMaterialFetcher(
     val cachedCount: Int
         get() = synchronized(lock) { lru.size }
 
+    /** Monotonic cache generation incremented atomically on every [clear] to reject stale async writes. */
+    fun currentGeneration(): Long = generation.get()
+
     /**
      * Insert or update a decoded [LegacyMaterial] directly in the cache (for example after a
      * successful `RenderMaterials` PUT response) and bump [completionVersion].
+     *
+     * When [expectedGeneration] is provided and no longer matches [currentGeneration] (for example
+     * because [clear] ran during an in-flight capability request), the write is dropped without
+     * mutating the cache or bumping [completionVersion].
      */
-    fun put(id: UUID, material: LegacyMaterial) {
+    fun put(id: UUID, material: LegacyMaterial, expectedGeneration: Long? = null) {
         if (isSentinelLegacyMaterialId(id)) return
         synchronized(lock) {
+            if (expectedGeneration != null && generation.get() != expectedGeneration) return
             failures.remove(id)
             putBoundedLocked(id, CacheSlot(material))
             _completionVersion.update { it + 1L }
@@ -677,10 +685,15 @@ class LegacyMaterialFetcher(
     /**
      * Evict a cached entry and any transient failure record for [id] so the next render frame
      * re-fetches updated material data from `RenderMaterials`, bumping [completionVersion].
+     *
+     * When [expectedGeneration] is provided and no longer matches [currentGeneration] (for example
+     * because [clear] ran during an in-flight capability request), the invalidation is skipped
+     * without mutating the cache or bumping [completionVersion].
      */
-    fun invalidate(id: UUID) {
+    fun invalidate(id: UUID, expectedGeneration: Long? = null) {
         if (isSentinelLegacyMaterialId(id)) return
         synchronized(lock) {
+            if (expectedGeneration != null && generation.get() != expectedGeneration) return
             val _ = lru.remove(id)
             failures.remove(id)
             _completionVersion.update { it + 1L }
@@ -927,9 +940,9 @@ class LegacyMaterialFetcher(
     }
 
     fun clear() {
-        generation.incrementAndGet()
         val jobToCancel: kotlinx.coroutines.Job?
         synchronized(lock) {
+            generation.incrementAndGet()
             jobToCancel = drainJob
             drainJob = null
             lru.clear()
