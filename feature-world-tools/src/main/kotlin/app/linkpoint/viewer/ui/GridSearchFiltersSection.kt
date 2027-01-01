@@ -29,7 +29,6 @@ import app.linkpoint.core.model.GridSearchSortOrder
 import app.linkpoint.core.model.GridSearchState
 import app.linkpoint.core.model.GridSearchTab
 import app.linkpoint.viewer.calendar.EventReminderScheduler
-import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale

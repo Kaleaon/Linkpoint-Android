@@ -239,7 +239,6 @@ internal fun Messages(
             chatNavigationState.openConference(endedId)
         }
     }
-
     val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
     val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
     val visibleIms = remember(ims, rlvaEnabled, rlvaRestrictions) {
@@ -402,6 +401,7 @@ internal fun Messages(
                 shape = RectangleShape,
                 containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
                 useDefaultBorder = false,
+                allowBorderlessInBrutalist = true,
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 val partitioned = partitionImSwitcherIndices(
