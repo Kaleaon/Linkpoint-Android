@@ -63,10 +63,13 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isFinite
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.voice.VoiceSessionState
 import app.linkpoint.viewer.PrivacyShieldState
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
+import app.linkpoint.viewer.audio.ParcelAudioState
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.media.ParcelVideoPlaybackState
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalHighContrastEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -85,6 +88,7 @@ import app.linkpoint.viewer.ui.components.SplitCockpitWorldPaneBounds
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
 import app.linkpoint.viewer.ui.components.ThemedIconButton
+import app.linkpoint.viewer.ui.components.ThemedScreenHeader
 import app.linkpoint.viewer.ui.components.TopBarLocationCluster
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
@@ -290,6 +294,24 @@ internal fun selectShellDestinationWithAudio(
     return resolved
 }
 
+internal fun shouldShowShellParcelAudioBar(
+    destination: NavDestination,
+    imeVisible: Boolean,
+    availableHeightDp: Dp,
+    audioState: ParcelAudioState,
+    voiceState: VoiceSessionState,
+    voicePttActive: Boolean,
+    parcelVideoState: ParcelVideoPlaybackState = ParcelVideoPlaybackState(),
+): Boolean {
+    if (!ParcelAudioBarLogic.shouldShowParcelAudioBar(imeVisible, availableHeightDp, audioState, parcelVideoState)) {
+        return false
+    }
+    if (destination == NavDestination.CHAT && shouldShowChatVoiceBar(voiceState = voiceState, pttActive = voicePttActive)) {
+        return false
+    }
+    return true
+}
+
 @Composable
 internal fun ShellBodyWithOverlayInsets(
     host: ViewerHost,
@@ -301,6 +323,8 @@ internal fun ShellBodyWithOverlayInsets(
 ) {
     val imeVisible = rememberImeVisible()
     val parcelAudioState by host.parcelAudio.state.collectAsStateWithLifecycle()
+    val voiceState by host.session.voice.state.collectAsStateWithLifecycle()
+    val voicePttActive by host.session.voice.pttActive.collectAsStateWithLifecycle()
     val parcelVideoState by host.parcelVideo.state.collectAsStateWithLifecycle()
     val popOutVideoUrl by host.parcelVideo.popOutVideoUrl.collectAsStateWithLifecycle()
     val audioSettings by host.audioSettings.collectAsStateWithLifecycle()
@@ -308,10 +332,13 @@ internal fun ShellBodyWithOverlayInsets(
     val topLeadingClearance = LocalShellTopLeadingClearance.current
     val layoutDirection = LocalLayoutDirection.current
     val isWorld = destination == NavDestination.WORLD
-    val showParcelAudioBar = ParcelAudioBarLogic.shouldShowParcelAudioBar(
+    val showParcelAudioBar = shouldShowShellParcelAudioBar(
+        destination = destination,
         imeVisible = imeVisible,
         availableHeightDp = shellHeight,
         audioState = parcelAudioState,
+        voiceState = voiceState,
+        voicePttActive = voicePttActive,
         parcelVideoState = parcelVideoState,
     )
     popOutVideoUrl?.let { url ->
@@ -1120,21 +1147,6 @@ internal fun ShellHeaderRow(
     showInlineSubtitle: Boolean = true,
 ) {
     val compactHeight = collapseToSingleLine
-    val density = LocalDensity.current
-    val effectiveFontScale = currentEffectiveFontScale().coerceAtLeast(1f)
-    val scaledTitleLineHeightDp = with(density) {
-        val lineHeight = titleStyle.lineHeight
-        when {
-            lineHeight.isSp -> lineHeight.toDp()
-            titleStyle.fontSize.isSp -> titleStyle.fontSize.toDp() * 1.25f
-            else -> 0.dp
-        }
-    }
-    val baseCompactMinHeight = minOf(SHELL_COMPACT_HEADER_MIN_HEIGHT, minHeight)
-    val compactMinHeight = (baseCompactMinHeight * effectiveFontScale)
-        .coerceAtLeast(scaledTitleLineHeightDp)
-    val compactMaxHeight = (SHELL_COMPACT_HEADER_MAX_HEIGHT * effectiveFontScale)
-        .coerceAtLeast(compactMinHeight)
     val subscreenHeader = state.subscreenHeader
     val effectiveTitleText = subscreenHeader?.title?.let(subscreenTitleTransform)?.let(titleTransform)
         ?: titleTransform(titleText)
@@ -1179,33 +1191,48 @@ internal fun ShellHeaderRow(
             trailingActions()
         }
     }
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .then(
-                if (compactHeight) {
-                    modifier.heightIn(
-                        min = compactMinHeight,
-                        max = compactMaxHeight,
-                    )
-                } else {
-                    Modifier
-                        .heightIn(min = minHeight)
-                        .then(modifier)
-                },
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        effectiveLeadingContent?.invoke()
-        val parcelStatus = state.parcelStatus
-        val onOpenParcelStatus = state.onOpenParcelStatus
-        Column(
+    val parcelStatus = state.parcelStatus
+    val onOpenParcelStatus = state.onOpenParcelStatus
+    if (subscreenHeader == null && parcelStatus != null && onOpenParcelStatus != null) {
+        val density = LocalDensity.current
+        val effectiveFontScale = currentEffectiveFontScale().coerceAtLeast(1f)
+        val scaledTitleLineHeightDp = with(density) {
+            val lineHeight = titleStyle.lineHeight
+            when {
+                lineHeight.isSp -> lineHeight.toDp()
+                titleStyle.fontSize.isSp -> titleStyle.fontSize.toDp() * 1.25f
+                else -> 0.dp
+            }
+        }
+        val baseCompactMinHeight = minOf(SHELL_COMPACT_HEADER_MIN_HEIGHT, minHeight)
+        val compactMinHeight = (baseCompactMinHeight * effectiveFontScale)
+            .coerceAtLeast(scaledTitleLineHeightDp)
+        val compactMaxHeight = (SHELL_COMPACT_HEADER_MAX_HEIGHT * effectiveFontScale)
+            .coerceAtLeast(compactMinHeight)
+        Row(
             modifier = Modifier
-                .weight(1f)
-                .clipToBounds()
-                .testTag("shell_header_title_slot"),
+                .fillMaxWidth()
+                .then(
+                    if (compactHeight) {
+                        modifier.heightIn(
+                            min = compactMinHeight,
+                            max = compactMaxHeight,
+                        )
+                    } else {
+                        Modifier
+                            .heightIn(min = minHeight)
+                            .then(modifier)
+                    },
+                ),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (subscreenHeader == null && parcelStatus != null && onOpenParcelStatus != null) {
+            effectiveLeadingContent?.invoke()
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clipToBounds()
+                    .testTag("shell_header_title_slot"),
+            ) {
                 TopBarLocationCluster(
                     snapshot = parcelStatus,
                     titleText = effectiveTitleText,
@@ -1225,38 +1252,39 @@ internal fun ShellHeaderRow(
                     collapseToSingleLine = compactHeight,
                     showInlineSubtitle = showInlineSubtitle,
                 )
-            } else {
-                ShellTitleHeading(
-                    text = effectiveTitleText,
-                    modifier = if (titleTextAlign != null) Modifier.fillMaxWidth() else Modifier,
-                    style = titleStyle,
-                    color = titleColor,
-                    fontWeight = titleFontWeight,
-                    letterSpacing = titleLetterSpacing,
-                    textAlign = titleTextAlign,
-                    contentDescription = if (subscreenHeader != null) null else titleContentDescription,
-                    semanticText = if (subscreenHeader != null) null else titleSemanticText,
-                )
-                if (!compactHeight && effectiveSubtitleText.isNotBlank()) {
-                    val resolvedSubtitleMaxLines = subtitleMaxLines.coerceAtLeast(1)
-                    Text(
-                        text = effectiveSubtitleText,
-                        modifier = if (subtitleMaxWidth != Dp.Unspecified) {
-                            Modifier.widthIn(max = subtitleMaxWidth)
-                        } else {
-                            Modifier
-                        },
-                        style = subtitleStyle,
-                        color = subtitleColor,
-                        fontWeight = subtitleFontWeight,
-                        maxLines = resolvedSubtitleMaxLines,
-                        overflow = if (resolvedSubtitleMaxLines == 1) TextOverflow.Ellipsis else TextOverflow.Clip,
-                    )
-                }
             }
+            Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.listSpacing))
+            effectiveTrailingActions()
         }
-        Spacer(Modifier.width(LocalLinkpointLook.current.densityTokens.listSpacing))
-        effectiveTrailingActions()
+    } else {
+        ThemedScreenHeader(
+            title = effectiveTitleText,
+            subtitle = effectiveSubtitleText.ifBlank { null },
+            leadingContent = effectiveLeadingContent,
+            trailingActions = effectiveTrailingActions,
+            contentModifier = modifier,
+            titleSlotTestTag = "shell_header_title_slot",
+            applyDefaultContentPadding = false,
+            minHeight = minHeight,
+            collapseToSingleLine = compactHeight,
+            compactOnNarrowOrLargeFont = false,
+            showContainerBackground = false,
+            showDivider = false,
+            showHeadDecorators = false,
+            titleStyleOverride = titleStyle,
+            titleColorOverride = titleColor,
+            titleFontWeightOverride = titleFontWeight,
+            titleLetterSpacingOverride = titleLetterSpacing,
+            titleTextAlign = titleTextAlign,
+            titleContentDescription = if (subscreenHeader != null) null else titleContentDescription,
+            titleSemanticText = if (subscreenHeader != null) null else titleSemanticText,
+            titleTransformOverride = { it },
+            subtitleStyleOverride = subtitleStyle,
+            subtitleColorOverride = subtitleColor,
+            subtitleFontWeightOverride = subtitleFontWeight,
+            subtitleMaxLines = subtitleMaxLines,
+            subtitleMaxWidth = subtitleMaxWidth,
+        )
     }
 }
 

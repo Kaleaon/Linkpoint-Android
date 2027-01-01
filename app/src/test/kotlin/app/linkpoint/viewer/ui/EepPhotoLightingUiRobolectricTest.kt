@@ -345,6 +345,7 @@ class EepPhotoLightingUiRobolectricTest {
             matchedSample.sky.blueHorizon[0] > matchedSample.sky.blueHorizon[2] + 0.3,
         )
 
+        val _ = composeRule.onNodeWithTag("eep_footer_overflow_button").performClick()
         val _ = composeRule.onNodeWithTag("eep_revert_local").performClick()
         composeRule.waitForIdle()
         assertEquals("Region", host.phototoolsSkyState.value.activePreset)

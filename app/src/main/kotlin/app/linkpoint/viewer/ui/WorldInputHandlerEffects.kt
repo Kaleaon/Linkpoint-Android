@@ -34,6 +34,26 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
             stepUp = 0
         }
     }
+    LaunchedEffect(isSeated, scriptControls.hasCapturedControls) {
+        if (shouldResetVehicleCockpitState(isSeated = isSeated, scriptControls = scriptControls)) {
+            resetVehicleCockpitInputs(clearStandardPadPreference = true)
+        }
+    }
+    LaunchedEffect(regionCrossingFailureCount) {
+        if (regionCrossingFailureCount > 0L) {
+            resetVehicleCockpitInputs(clearStandardPadPreference = false)
+        }
+    }
+    LaunchedEffect(regionBorderGuard, vehicleCockpitState.autoSlowEnabled, vehicleCockpitState.latchedThrottle) {
+        val previous = vehicleCockpitState
+        val updated = applyVehicleAutoSlow(previous, regionBorderGuard)
+        if (updated != previous) {
+            vehicleCockpitState = updated
+            if (!previous.autoSlowTriggered && updated.autoSlowTriggered) {
+                performHaptic(HapticEffect.CHIP_TAP)
+            }
+        }
+    }
     // Ensure rapid hardware nav-key taps (ACTION_DOWN + ACTION_UP between ticks) always produce a crisp step/turn.
     LaunchedEffect(host.worldInput, isWorldInputActive, renderer) {
         if (!isWorldInputActive) return@LaunchedEffect
@@ -546,12 +566,18 @@ internal fun WorldScreenState.WorldInputHandlerEffects() {
                 renderer.cameraRig.zoom(-activeZoomRate * 12f * dt)
             }
 
-            val touchFwd = when {
+            val manualTouchFwd = when {
                 stick.active && stick.forwardDir != 0 -> stick.forwardDir
                 fwdPressed && !backPressed -> 1
                 backPressed && !fwdPressed -> -1
                 else -> stepFwd
             }
+            val vehicleControlActive = host.session.isSeated.value && currentScriptControls.hasCapturedControls
+            val touchFwd = resolveEffectiveVehicleForwardInput(
+                controlState = vehicleCockpitState,
+                vehicleControlActive = vehicleControlActive,
+                manualForward = manualTouchFwd,
+            )
             val touchStrafe = touchHorizontal.strafe
             val touchTurn = touchHorizontal.turn
             val currentFly = host.session.isFlying.value

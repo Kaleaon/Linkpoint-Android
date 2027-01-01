@@ -448,8 +448,12 @@
     <string name="automation_trigger_desc_bt_disconnected_device">트리거: Bluetooth 오디오 연결 해제 시(%1$s)</string>
     <string name="automation_trigger_desc_car_connected">Android Auto가 연결될 때</string>
     <string name="automation_trigger_desc_car_disconnected">Android Auto 연결이 해제될 때</string>
-    <string name="automation_trigger_desc_crowd_high" tools:ignore="PluralsCandidate">트리거: 주변 아바타 %1$d명 이상</string>
-    <string name="automation_trigger_desc_crowd_low" tools:ignore="PluralsCandidate">트리거: 주변 아바타 %1$d명 이하</string>
+    <plurals name="automation_trigger_desc_crowd_high">
+        <item quantity="other">트리거: 주변 아바타 %1$d명 이상</item>
+    </plurals>
+    <plurals name="automation_trigger_desc_crowd_low">
+        <item quantity="other">트리거: 주변 아바타 %1$d명 이하</item>
+    </plurals>
     <string name="automation_trigger_desc_friend_nearby_any">트리거: 친구가 근처에 도착했을 때</string>
     <string name="automation_trigger_desc_friend_nearby_target">트리거: %1$s가 근처에 도착했을 때</string>
     <string name="automation_trigger_desc_friend_online_any">트리거: 친구가 온라인이 되었을 때</string>
@@ -792,6 +796,7 @@
     <string name="commerce_grid_search_clear">검색 지우기</string>
     <string name="commerce_grid_search_confirm_join_l">로그인 (L$%1$s)</string>
     <string name="commerce_grid_search_could_not_join_group">%1$s에 가입하지 못했습니다</string>
+    <string name="commerce_grid_search_create_landmark">랜드마크 만들기</string>
     <string name="commerce_grid_search_creator_profile">Creator 프로필</string>
     <string name="commerce_grid_search_duration_minutes">%1$s분</string>
     <string name="commerce_grid_search_fallback_classified">분류 광고</string>
@@ -807,6 +812,7 @@
     <string name="commerce_grid_search_joining_has_a_membership_fee">%1$s에 가입하면 L$%2$s의 멤버십 수수료가 있습니다. 탭이 진행될 수 있도록 확인해주세요.</string>
     <string name="commerce_grid_search_land_type_estate">에스테이트</string>
     <string name="commerce_grid_search_land_type_mainland">메인랜드</string>
+    <string name="commerce_grid_search_landmark_offline_hint">랜드마크를 만들려면 그리드에 연결하세요.</string>
     <string name="commerce_grid_search_meta_auction">경매 #%1$s</string>
     <string name="commerce_grid_search_meta_cover">입장료: %1$s</string>
     <string name="commerce_grid_search_meta_fee">가입비: %1$s</string>
@@ -816,6 +822,9 @@
     <string name="commerce_grid_search_no_description">설명이 없습니다.</string>
     <string name="commerce_grid_search_no_group_charter">그룹 헌장이 등록되어 있지 않습니다.</string>
     <string name="commerce_grid_search_open_enrollment">자유 가입</string>
+    <string name="commerce_grid_search_reminder_local_status">알림 활성 (%1$d분 전)</string>
+    <string name="commerce_grid_search_reminder_synced_short">알림 활성 · 그리드와 동기화됨</string>
+    <string name="commerce_grid_search_reminder_synced_status">알림 활성 · 그리드와 동기화됨 (%1$d분 전)</string>
     <plurals name="commerce_grid_search_roles_count">
         <item quantity="other">역할 %1$s개</item>
     </plurals>
@@ -846,6 +855,7 @@
         <item quantity="other">\'%1$s\'을(를) 착용하면 %3$s의 %2$d개 항목이 교체됩니다</item>
     </plurals>
     <string name="conflict_resolver_slot_title">슬롯 충돌: %1$s</string>
+    <string name="conflict_resolver_temp_destroy_warning">임시 부착물을 교체하면 인벤토리에 사본이 없으므로 영구적으로 삭제됩니다.</string>
     <string name="core_disconnect_capabilities_expired">리전 세션이 만료되었습니다 — 기능 엔드포인트가 HTTP 404/410을 반환했습니다</string>
     <string name="core_disconnect_capabilities_unreachable">리전 기능에 연결할 수 없습니다</string>
     <string name="core_disconnect_capabilities_unreachable_detail">리전 기능에 연결할 수 없습니다 (%1$s)</string>
@@ -1099,6 +1109,291 @@
     <string name="core_notice_worn_item_cannot_trash_generic">착용 중인 항목은 휴지통으로 이동할 수 없습니다. 먼저 해제하세요.</string>
     <string name="core_recovery_custom_error">재시도 한도(%2$d)에 도달한 후 복구 오류(%1$s)가 발생했습니다</string>
     <string name="core_recovery_retries_exhausted">재시도 한도(%1$d)에 도달하여 작업에 실패했습니다</string>
+    <string name="core_syschat_activated_gesture">제스처 \"%1$s\"을(를) 활성화했습니다</string>
+    <string name="core_syschat_active_group_changed">활성 그룹: %1$s</string>
+    <string name="core_syschat_added_item_to_object">\"%1$s\"을(를) 오브젝트 #%2$s에 추가했습니다</string>
+    <string name="core_syschat_adding_item">%1$s 추가 중…</string>
+    <string name="core_syschat_already_copying_library_item">\"%1$s\"을(를) 이미 내 인벤토리로 복사하는 중입니다…</string>
+    <string name="core_syschat_already_loading_linked_item">연결된 항목 \"%1$s\"을(를) 이미 불러오는 중입니다…</string>
+    <string name="core_syschat_anim_explorer_stopped_not_revoked">[애니메이션 탐색기] 애니메이션(%1$s)을 중지했습니다</string>
+    <string name="core_syschat_anim_explorer_stopped_revoked">[애니메이션 탐색기] 애니메이션(%1$s)을 중지하고 원본 권한을 취소했습니다</string>
+    <string name="core_syschat_anim_explorer_stopped_single">[애니메이션 탐색기] 아바타의 애니메이션 1개를 중지했습니다 (%1$s)</string>
+    <string name="core_syschat_applied_eep_parcel">EEP 환경을 구획에 적용했습니다</string>
+    <string name="core_syschat_applied_eep_region">EEP 환경을 지역에 적용했습니다</string>
+    <plurals name="core_syschat_applied_outfit">
+        <item quantity="other">의상 \"%1$s\"을(를) 적용했습니다 (%2$d개 항목)</item>
+    </plurals>
+    <string name="core_syschat_applied_outfit_short">의상 \"%1$s\"을(를) 적용했습니다</string>
+    <string name="core_syschat_attaching_item">%1$s 부착 중…</string>
+    <string name="core_syschat_attaching_world_object">월드 오브젝트 #%1$s 부착 중…</string>
+    <string name="core_syschat_auto_accepted_tp_offer">%1$s님의 텔레포트 제안을 자동 수락했습니다</string>
+    <string name="core_syschat_auto_accepted_tp_offer_rlva">%1$s님의 텔레포트 제안을 자동 수락했습니다 (RLVa)</string>
+    <string name="core_syschat_auto_accepted_tp_request_rlva">%1$s님의 텔레포트 요청을 자동 수락했습니다 (RLVa)</string>
+    <string name="core_syschat_auto_declined_inv_offer_busy">다른 용무 중 상태여서 %1$s의 인벤토리 제안을 자동 거절했습니다</string>
+    <string name="core_syschat_auto_declined_inv_offer_dnd">방해 금지 상태여서 %1$s의 인벤토리 제안을 자동 거절했습니다</string>
+    <string name="core_syschat_auto_declined_inv_offer_muted">%1$s의 인벤토리 제안을 자동 거절했습니다 (차단됨)</string>
+    <string name="core_syschat_auto_declined_inv_offer_rlva">%1$s의 인벤토리 제안을 자동 거절했습니다 (RLVa)</string>
+    <string name="core_syschat_auto_declined_tp_offer_busy">다른 용무 중 상태여서 %1$s님의 텔레포트 제안을 자동 거절했습니다</string>
+    <string name="core_syschat_autopilot_arrived_at">%1$s에 도착했습니다</string>
+    <string name="core_syschat_autopilot_unable_to_reach">자동 이동 중지됨: %1$s에 도달할 수 없습니다</string>
+    <string name="core_syschat_autopilot_walking_to">자동 이동으로 %1$s(으)로 걷는 중</string>
+    <string name="core_syschat_avatar_health_char_test_applied">[아바타 상태] 캐릭터 테스트(%1$s)에서 스타터 \"%2$s\"을(를) 적용했습니다</string>
+    <string name="core_syschat_avatar_health_char_test_applied_backup">[아바타 상태] 캐릭터 테스트(%1$s)에서 스타터 \"%2$s\"을(를) 적용했습니다 (백업: \"%3$s\")</string>
+    <string name="core_syschat_avatar_health_char_test_backup_failed">[아바타 상태] 캐릭터 테스트(%1$s) 중단됨: 의상 백업에 실패했습니다</string>
+    <string name="core_syschat_avatar_health_char_test_backup_failed_detail">[아바타 상태] 캐릭터 테스트(%1$s) 중단됨: 의상 백업에 실패했습니다 (%2$s)</string>
+    <string name="core_syschat_avatar_health_char_test_failed">[아바타 상태] 캐릭터 테스트(%1$s) 실패: %2$s</string>
+    <string name="core_syschat_avatar_health_char_test_no_starter">[아바타 상태] 캐릭터 테스트(%1$s) 실패: 일치하는 라이브러리 스타터 폴더를 찾을 수 없습니다</string>
+    <string name="core_syschat_avatar_health_char_test_rlva">[아바타 상태] 캐릭터 테스트(%1$s)가 RLVa에 의해 차단되었습니다: %2$s</string>
+    <string name="core_syschat_avatar_health_full_reset">[아바타 상태] 전체 아바타 초기화가 완료되었습니다</string>
+    <plurals name="core_syschat_avatar_health_resync_attachments">
+        <item quantity="other">[아바타 상태] 부착물 %1$d개의 재동기화를 요청했습니다</item>
+    </plurals>
+    <plurals name="core_syschat_avatar_health_revoked_objects_part">
+        <item quantity="other">오브젝트 %1$d개</item>
+    </plurals>
+    <plurals name="core_syschat_avatar_health_stopped_animations">
+        <item quantity="other">[아바타 상태] 활성 애니메이션 %1$d개를 중지했습니다</item>
+    </plurals>
+    <plurals name="core_syschat_avatar_health_stopped_animations_revoked">
+        <item quantity="other">[아바타 상태] 애니메이션 %1$d개를 중지하고 %2$s의 권한을 취소했습니다</item>
+    </plurals>
+    <string name="core_syschat_bought_parcel_access_pass">구획 \"%1$s\"(%2$s) 입장권을 구매했습니다</string>
+    <string name="core_syschat_canceled_parcel_sale">구획 \"%1$s\" 판매를 취소했습니다</string>
+    <string name="core_syschat_cof_sync_failed">\"%1$s\"의 현재 의상 폴더 동기화에 실패했습니다.</string>
+    <string name="core_syschat_conference_closed">회의 \"%1$s\"이(가) 종료되었습니다</string>
+    <string name="core_syschat_conference_closed_reason">회의 \"%1$s\"이(가) 종료되었습니다 (%2$s)</string>
+    <string name="core_syschat_conference_invite_received">%1$s님이 %2$s 회의에 초대했습니다</string>
+    <plurals name="core_syschat_copied_library_outfit_added">
+        <item quantity="other">\"%1$s\"을(를) 내 인벤토리로 복사하고 %2$d개 항목을 추가했습니다.</item>
+    </plurals>
+    <plurals name="core_syschat_copied_library_outfit_wore">
+        <item quantity="other">\"%1$s\"을(를) 내 인벤토리로 복사하고 %2$d개 항목을 착용했습니다.</item>
+    </plurals>
+    <plurals name="core_syschat_copied_objects_surface">
+        <item quantity="other">오브젝트 %1$d개를 표면에 복사했습니다</item>
+    </plurals>
+    <string name="core_syschat_copied_single_object_surface">오브젝트 #%1$s을(를) 표면에 복사했습니다</string>
+    <string name="core_syschat_copying_library_item_add">추가하기 위해 \"%1$s\"을(를) 내 인벤토리로 복사하는 중…</string>
+    <string name="core_syschat_copying_library_item_attach">부착하기 위해 \"%1$s\"을(를) 내 인벤토리로 복사하는 중…</string>
+    <string name="core_syschat_copying_library_item_rez">레즈하기 위해 \"%1$s\"을(를) 내 인벤토리로 복사하는 중…</string>
+    <string name="core_syschat_copying_library_item_wear">착용하기 위해 \"%1$s\"을(를) 내 인벤토리로 복사하는 중…</string>
+    <string name="core_syschat_could_not_load_gesture">제스처 \"%1$s\"을(를) 불러올 수 없습니다</string>
+    <string name="core_syschat_created_group">그룹 \"%1$s\"을(를) 만들었습니다</string>
+    <string name="core_syschat_created_group_role">역할 \"%1$s\"을(를) 만들었습니다</string>
+    <string name="core_syschat_created_landmark">랜드마크 \"%1$s\"을(를) 만들었습니다</string>
+    <string name="core_syschat_created_landmark_pinned">랜드마크 \"%1$s\"을(를) 만들고 즐겨찾기에 고정했습니다</string>
+    <string name="core_syschat_created_script_in_object">오브젝트 #%2$s에 스크립트 \"%1$s\"을(를) 만들었습니다</string>
+    <string name="core_syschat_deeded_parcel_to_group">구획을 그룹에 양도했습니다</string>
+    <string name="core_syschat_default_classified_name">분류 광고</string>
+    <string name="core_syschat_default_parcel_name">구획</string>
+    <string name="core_syschat_default_pick_name">내 추천 장소</string>
+    <string name="core_syschat_default_scripted_object">스크립트 오브젝트</string>
+    <string name="core_syschat_default_unknown_owner">알 수 없음</string>
+    <string name="core_syschat_deleted_classified">분류 광고를 삭제했습니다</string>
+    <string name="core_syschat_deleted_folder">폴더를 삭제했습니다</string>
+    <string name="core_syschat_deleted_group_role">그룹 역할을 삭제했습니다</string>
+    <string name="core_syschat_deleted_pick">추천 장소를 삭제했습니다</string>
+    <plurals name="core_syschat_delinked_objects">
+        <item quantity="other">오브젝트 %1$d개의 링크를 해제했습니다</item>
+    </plurals>
+    <string name="core_syschat_derez_rejected_generic">오브젝트를 회수할 수 없습니다: 시뮬레이터가 요청을 거부했습니다.</string>
+    <string name="core_syschat_derez_rejected_return">오브젝트를 반환할 수 없습니다: 시뮬레이터가 요청을 거부했습니다.</string>
+    <string name="core_syschat_derez_rejected_take">오브젝트를 가져올 수 없습니다: 시뮬레이터가 요청을 거부했습니다.</string>
+    <string name="core_syschat_derez_rejected_trash">오브젝트를 휴지통으로 이동할 수 없습니다: 시뮬레이터가 요청을 거부했습니다.</string>
+    <string name="core_syschat_detached_attachment">부착물을 분리했습니다</string>
+    <plurals name="core_syschat_detached_attachments">
+        <item quantity="other">부착물 %1$d개를 분리했습니다</item>
+    </plurals>
+    <plurals name="core_syschat_detached_body_attachments">
+        <item quantity="other">신체 부착물 %1$d개를 분리했습니다</item>
+    </plurals>
+    <plurals name="core_syschat_detached_huds">
+        <item quantity="other">HUD %1$d개를 분리했습니다</item>
+    </plurals>
+    <string name="core_syschat_detached_worn_object">착용 중인 오브젝트 #%1$s을(를) 분리했습니다</string>
+    <string name="core_syschat_detaching_scene_object">장면 오브젝트 #%1$s 분리 중…</string>
+    <string name="core_syschat_drop_requested_worn_object">착용 중인 오브젝트 #%1$s 내려놓기를 요청했습니다</string>
+    <string name="core_syschat_dropping_scene_object">장면 오브젝트 #%1$s 내려놓는 중…</string>
+    <plurals name="core_syschat_duplicated_objects">
+        <item quantity="other">오브젝트 %1$d개를 복제했습니다</item>
+    </plurals>
+    <string name="core_syschat_duplicated_single_object">오브젝트 #%1$s을(를) 복제했습니다</string>
+    <plurals name="core_syschat_ejected_group_members">
+        <item quantity="other">멤버 %1$d명을 그룹에서 추방했습니다</item>
+    </plurals>
+    <string name="core_syschat_ejected_resident_group">%1$s님을 그룹에서 추방했습니다</string>
+    <string name="core_syschat_emptied_folder">폴더를 비웠습니다</string>
+    <string name="core_syschat_exp_perm_allowed">[익스피리언스 권한] %1$s 허용됨</string>
+    <string name="core_syschat_exp_perm_blocked">[익스피리언스 권한] %1$s 차단됨</string>
+    <string name="core_syschat_exp_perm_forgot">[익스피리언스 권한] %1$s 기록 삭제됨</string>
+    <string name="core_syschat_exp_perm_ignored">[익스피리언스 권한] %1$s 무시됨</string>
+    <string name="core_syschat_exp_perm_object_detail">오브젝트: %1$s</string>
+    <string name="core_syschat_exp_perm_owner_detail">소유자: %1$s</string>
+    <string name="core_syschat_failed_save_outfit">의상 \"%1$s\" 저장 실패: %2$s</string>
+    <string name="core_syschat_following_resident">%1$s 따라가는 중</string>
+    <string name="core_syschat_friend_request_sent">친구 요청을 보냈습니다</string>
+    <string name="core_syschat_friendship_accepted">%1$s님이 친구 요청을 수락했습니다</string>
+    <string name="core_syschat_friendship_declined">%1$s님이 친구 요청을 거절했습니다</string>
+    <string name="core_syschat_friendship_ended">%1$s님과의 친구 관계가 종료되었습니다</string>
+    <string name="core_syschat_friendship_offer_received">%1$s님이 친구 요청을 보냈습니다: %2$s</string>
+    <string name="core_syschat_gender_female">여성</string>
+    <string name="core_syschat_gender_male">남성</string>
+    <string name="core_syschat_gesture_preview">[제스처 미리보기] %1$s</string>
+    <string name="core_syschat_group_invite_received">%1$s님이 %2$s 그룹에 초대했습니다</string>
+    <string name="core_syschat_home_location_set">홈 위치가 %1$s(%2$s)(으)로 설정되었습니다</string>
+    <string name="core_syschat_inventory_offered">%1$s님이 아이템을 제안했습니다: %2$s</string>
+    <string name="core_syschat_invited_resident_group">%1$s님을 그룹에 초대했습니다</string>
+    <string name="core_syschat_joined_group">%1$s에 가입했습니다</string>
+    <string name="core_syschat_left_group">그룹에서 탈퇴했습니다</string>
+    <plurals name="core_syschat_linked_objects">
+        <item quantity="other">오브젝트 %1$d개를 링크했습니다 (루트 #%2$s)</item>
+    </plurals>
+    <string name="core_syschat_loading_linked_item">연결된 항목 \"%1$s\"을(를) 불러오는 중…</string>
+    <plurals name="core_syschat_locked_by_rlva_note">
+        <item quantity="other">%1$d개 RLVa로 잠김</item>
+    </plurals>
+    <string name="core_syschat_moved_item_to_object">\"%1$s\"을(를) 오브젝트 #%2$s(으)로 이동했습니다</string>
+    <string name="core_syschat_muted_target">%1$s을(를) 차단했습니다</string>
+    <string name="core_syschat_obj_alert_prefix">[오브젝트 알림] %1$s</string>
+    <string name="core_syschat_obj_alert_subtitle_prefix">[오브젝트 알림 · %1$s] %2$s</string>
+    <string name="core_syschat_object_purchase_sent">%1$s(%2$s) 구매 요청을 보냈습니다</string>
+    <string name="core_syschat_offered_folder_resident">폴더 \"%1$s\"을(를) %2$s님에게 제안했습니다</string>
+    <string name="core_syschat_offered_item_resident">\"%1$s\"을(를) %2$s님에게 제안했습니다</string>
+    <string name="core_syschat_paid_linden">%2$s님에게 %1$s을(를) 지급했습니다</string>
+    <string name="core_syschat_paid_linden_note">%2$s님에게 %1$s을(를) 지급했습니다 (%3$s)</string>
+    <string name="core_syschat_partially_saved_outfit">의상 \"%1$s\"이(가) 부분 저장되었습니다 (연결됨 %2$s, 실패 %3$s)</string>
+    <string name="core_syschat_payment_failed">L$ 결제에 실패했습니다</string>
+    <string name="core_syschat_posted_snapshot_feed">스냅샷을 프로필 피드에 게시했습니다</string>
+    <string name="core_syschat_presence_auto_away">비활성 상태로 인해 상태가 %1$s(으)로 변경되었습니다.</string>
+    <string name="core_syschat_presence_manual">상태가 %1$s(으)로 설정되었습니다.</string>
+    <string name="core_syschat_presence_reconnected">재연결 후 상태가 %1$s(으)로 복원되었습니다.</string>
+    <string name="core_syschat_presence_returned_activity">활동이 감지되어 상태가 %1$s(으)로 설정되었습니다.</string>
+    <string name="core_syschat_presence_status_away">자리 비움</string>
+    <string name="core_syschat_presence_status_busy">다른 용무 중</string>
+    <string name="core_syschat_presence_status_dnd">방해 금지</string>
+    <string name="core_syschat_presence_status_online">온라인</string>
+    <plurals name="core_syschat_prims_count_part">
+        <item quantity="other">프림 %1$d개</item>
+    </plurals>
+    <string name="core_syschat_published_classified">분류 광고 \"%1$s\"을(를) 게시했습니다</string>
+    <string name="core_syschat_region_restart_canceled">지역 재시작이 취소되었습니다.</string>
+    <string name="core_syschat_region_restart_canceled_named">%1$s 재시작이 취소되었습니다.</string>
+    <string name="core_syschat_region_restarting">이 지역이 재시작 중입니다.</string>
+    <string name="core_syschat_region_restarting_countdown">이 지역은 %1$s 후에 재시작됩니다.</string>
+    <string name="core_syschat_region_restarting_named">%1$s이(가) 재시작 중입니다.</string>
+    <string name="core_syschat_region_restarting_named_countdown">%1$s이(가) %2$s 후에 재시작됩니다.</string>
+    <string name="core_syschat_released_script_controls">[스크립트 권한] 스크립트가 점유한 모든 제어 권한을 해제했습니다</string>
+    <plurals name="core_syschat_removed_clothing_items">
+        <item quantity="other">의류 항목 %1$d개를 벗었습니다</item>
+    </plurals>
+    <string name="core_syschat_removed_friend">%1$s님을 친구 목록에서 제거했습니다</string>
+    <plurals name="core_syschat_removed_group_ban_list">
+        <item quantity="other">그룹 차단 목록에서 %1$d명을 제거했습니다</item>
+    </plurals>
+    <plurals name="core_syschat_removed_items_from_folder">
+        <item quantity="other">\"%2$s\"에서 %1$d개 항목을 제거했습니다</item>
+    </plurals>
+    <string name="core_syschat_renamed_folder">폴더 이름을 변경했습니다</string>
+    <string name="core_syschat_requested_appearance_rebake">Bakes on Mesh 및 의상 재베이크를 요청했습니다</string>
+    <string name="core_syschat_requested_estate_return_id">에스테이트 오브젝트 %1$s 반환을 요청했습니다</string>
+    <string name="core_syschat_requested_estate_return_local">에스테이트 오브젝트 #%1$s 반환을 요청했습니다</string>
+    <string name="core_syschat_requested_object_item_perm_update">오브젝트 #%2$s의 \"%1$s\" 권한 업데이트를 요청했습니다. 새로고침된 내용을 확인하세요</string>
+    <string name="core_syschat_requested_parcel_object_return">구획의 오브젝트 반환을 요청했습니다</string>
+    <string name="core_syschat_requested_sim_wide_return">%1$s에 대한 지역 전체 오브젝트 반환을 요청했습니다</string>
+    <string name="core_syschat_requested_terrain_undo">마지막 지형 편집 실행 취소를 요청했습니다</string>
+    <string name="core_syschat_reset_script">스크립트를 초기화했습니다</string>
+    <string name="core_syschat_restored_item_last_pos">%1$s을(를) 마지막 위치로 복원했습니다</string>
+    <string name="core_syschat_restoring_item_last_pos">%1$s을(를) 마지막 위치로 복원하는 중…</string>
+    <string name="core_syschat_rezzed_item_front">%1$s을(를) 아바타 앞에 레즈했습니다</string>
+    <string name="core_syschat_rezzed_item_world">%1$s을(를) 월드에 레즈했습니다</string>
+    <string name="core_syschat_rezzed_object">%1$s을(를) 레즈했습니다</string>
+    <string name="core_syschat_rezzed_sky_platform">아바타 아래에 %1$sm 플랫폼을 레즈했습니다</string>
+    <string name="core_syschat_rezzing_item">%1$s 레즈 중…</string>
+    <string name="core_syschat_saved_body_shape">체형을 저장하고 그리드에 동기화했습니다</string>
+    <string name="core_syschat_saved_copy_equipped">사본 \"%1$s\"을(를) 저장하고 착용했습니다</string>
+    <string name="core_syschat_saved_equipped_new_shape">새 체형 \"%1$s\"을(를) 저장하고 착용했습니다</string>
+    <string name="core_syschat_saved_new_shape">새 체형 \"%1$s\"을(를) 저장하고 그리드에 동기화했습니다</string>
+    <plurals name="core_syschat_saved_outfit">
+        <item quantity="other">의상 \"%1$s\"을(를) 저장했습니다 (연결된 항목 %2$d개)</item>
+    </plurals>
+    <plurals name="core_syschat_saved_outfit_with_notes">
+        <item quantity="other">의상 \"%1$s\"을(를) 저장했습니다 (연결된 항목 %2$d개; %3$s)</item>
+    </plurals>
+    <string name="core_syschat_saved_pick">추천 장소 \"%1$s\"을(를) 저장했습니다</string>
+    <string name="core_syschat_saved_private_notes">개인 주민 메모를 저장했습니다</string>
+    <string name="core_syschat_saved_wearable">%1$s \"%2$s\"을(를) 저장했습니다</string>
+    <string name="core_syschat_script_audit_denied">[스크립트 보안 감사] %2$s의 %1$s 권한을 거부했습니다 (소유자: %3$s)</string>
+    <string name="core_syschat_script_audit_granted">[스크립트 보안 감사] %2$s에 %1$s 권한을 허용했습니다 (소유자: %3$s)</string>
+    <string name="core_syschat_script_audit_ignored">[스크립트 보안 감사] %2$s의 %1$s 권한을 무시했습니다 (소유자: %3$s)</string>
+    <string name="core_syschat_script_perm_denied">[스크립트 권한] %2$s의 %1$s 권한을 거부했습니다 (소유자: %3$s)</string>
+    <string name="core_syschat_script_perm_granted">[스크립트 권한] %2$s에 %1$s 권한을 허용했습니다 (소유자: %3$s)</string>
+    <string name="core_syschat_script_perm_ignored">[스크립트 권한] %2$s의 %1$s 권한을 무시했습니다 (소유자: %3$s)</string>
+    <string name="core_syschat_sent_estate_command">에스테이트 명령을 보냈습니다: %1$s</string>
+    <string name="core_syschat_sent_group_notice">그룹 공지를 보냈습니다: %1$s</string>
+    <string name="core_syschat_sent_parcel_eject">%1$s에 대한 구획 추방을 보냈습니다</string>
+    <string name="core_syschat_sent_parcel_eject_ban">%1$s에 대한 구획 추방 및 차단을 보냈습니다</string>
+    <string name="core_syschat_sent_parcel_freeze">%1$s에 대한 구획 동결을 보냈습니다</string>
+    <string name="core_syschat_sent_parcel_join">구획 병합 요청을 보냈습니다 (%1$s)</string>
+    <string name="core_syschat_sent_parcel_purchase">구획 \"%1$s\"(%2$s) 구매 요청을 보냈습니다</string>
+    <string name="core_syschat_sent_parcel_reclaim">구획 회수 요청을 보냈습니다</string>
+    <string name="core_syschat_sent_parcel_release">구획 \"%1$s\" 포기 요청을 보냈습니다</string>
+    <string name="core_syschat_sent_parcel_subdivide">구획 분할 요청을 보냈습니다 (%1$s)</string>
+    <string name="core_syschat_sent_parcel_unfreeze">%1$s에 대한 구획 동결 해제를 보냈습니다</string>
+    <string name="core_syschat_sent_snapshot_postcard">스냅샷 엽서를 보냈습니다</string>
+    <string name="core_syschat_sim_alert_prefix">[시뮬레이터 알림] %1$s</string>
+    <string name="core_syschat_sim_alert_subtitle_prefix">[시뮬레이터 알림 · %1$s] %2$s</string>
+    <plurals name="core_syschat_skipped_broken_links_note">
+        <item quantity="other">의상의 끊어진 링크 %1$d개를 건너뛰었습니다.</item>
+    </plurals>
+    <plurals name="core_syschat_skipped_library_items_note">
+        <item quantity="other">의상에 연결할 수 없는 라이브러리 항목 %1$d개를 건너뛰었습니다.</item>
+    </plurals>
+    <string name="core_syschat_target_no_longer_nearby">%1$s이(가) 더 이상 근처에 없습니다</string>
+    <string name="core_syschat_teleporting_to">%1$s(%2$s)(으)로 텔레포트 중</string>
+    <string name="core_syschat_terraformed_land">지형을 변형했습니다 (%1$s)</string>
+    <string name="core_syschat_took_off_wearable">%1$s을(를) 벗었습니다</string>
+    <plurals name="core_syschat_took_off_wearable_layers">
+        <item quantity="other">%2$s 레이어 %1$d개를 벗었습니다</item>
+    </plurals>
+    <string name="core_syschat_tp_offer_received">%1$s님이 텔레포트를 제안했습니다: %2$s</string>
+    <string name="core_syschat_tp_offer_sent">텔레포트 제안을 보냈습니다</string>
+    <string name="core_syschat_tp_request_received">%1$s님이 텔레포트를 요청했습니다: %2$s</string>
+    <string name="core_syschat_tp_request_sent">텔레포트 요청을 보냈습니다</string>
+    <string name="core_syschat_unmuted_target">%1$s 차단을 해제했습니다</string>
+    <plurals name="core_syschat_unresolved_attachments_skipped_note">
+        <item quantity="other">확인되지 않은 부착물 %1$d개 건너뜀</item>
+    </plurals>
+    <plurals name="core_syschat_updated_bulk_content_perms">
+        <item quantity="other">%2$s의 %1$d개 항목 콘텐츠 권한을 업데이트했습니다</item>
+    </plurals>
+    <string name="core_syschat_updated_estate_settings">EstateChangeInfo 기능을 통해 에스테이트 설정을 업데이트했습니다</string>
+    <plurals name="core_syschat_updated_group_ban_list">
+        <item quantity="other">그룹 차단 목록을 업데이트했습니다 (%1$d명 차단됨)</item>
+    </plurals>
+    <string name="core_syschat_updated_group_info">그룹 정보를 업데이트했습니다</string>
+    <string name="core_syschat_updated_group_land_contribution">그룹 토지 티어 기여도를 %1$s m²로 업데이트했습니다</string>
+    <string name="core_syschat_updated_group_role">역할 \"%1$s\"을(를) 업데이트했습니다</string>
+    <string name="core_syschat_updated_object_metadata">오브젝트 메타데이터를 업데이트했습니다</string>
+    <string name="core_syschat_updated_object_sale_info">오브젝트 판매 정보를 업데이트했습니다</string>
+    <plurals name="core_syschat_updated_outfit">
+        <item quantity="other">\"%1$s\"을(를) 업데이트했습니다 (연결된 항목 %2$d개)</item>
+    </plurals>
+    <plurals name="core_syschat_updated_outfit_with_notes">
+        <item quantity="other">\"%1$s\"을(를) 업데이트했습니다 (연결된 항목 %2$d개; %3$s)</item>
+    </plurals>
+    <string name="core_syschat_updated_parcel_sale">구획 \"%1$s\"(%2$s) 판매 설정을 업데이트했습니다</string>
+    <string name="core_syschat_updated_pbr_terrain">ModifyRegion 기능을 통해 지역 PBR 지형 재질을 업데이트했습니다</string>
+    <string name="core_syschat_updated_region_combat">DispatchRegionInfo 기능을 통해 지역 전투 설정을 업데이트했습니다</string>
+    <string name="core_syschat_updated_resident_profile">주민 프로필을 업데이트했습니다</string>
+    <string name="core_syschat_updated_wearable_layer_order">%1$s의 레이어 순서를 업데이트했습니다</string>
+    <string name="core_syschat_uploaded_asset">%1$s \"%2$s\"을(를) 업로드했습니다</string>
+    <plurals name="core_syschat_wearing_folder_items">
+        <item quantity="other">%2$s에서 %1$d개 항목 착용 중…</item>
+    </plurals>
+    <string name="core_syschat_wearing_item_in_slot">%1$s(%2$s) 착용 중</string>
+    <string name="core_syschat_web_link">[웹 링크] %1$s에서 링크를 보냈습니다: %2$s</string>
+    <string name="core_syschat_web_link_host">[웹 링크] %1$s에서 링크(%2$s)를 보냈습니다: %3$s</string>
+    <string name="core_syschat_with_parenthetical_note">%1$s (%2$s)</string>
     <string name="desktop_floater_geometry_done">완료</string>
     <string name="desktop_floater_geometry_popover_title">%1$s 창 제어</string>
     <string name="desktop_floater_geometry_reset">초기화</string>
@@ -1439,8 +1734,34 @@
     <string name="enum_pose_joint_face_lip_corner_right">오른쪽 입꼬리</string>
     <string name="enum_pose_joint_face_lip_lower_center">아랫입술</string>
     <string name="enum_pose_joint_face_lip_upper_center">윗입술</string>
+    <string name="enum_pose_joint_hand_index2_left">왼검지 중간</string>
+    <string name="enum_pose_joint_hand_index2_right">오른검지 중간</string>
+    <string name="enum_pose_joint_hand_index3_left">왼검지 끝</string>
+    <string name="enum_pose_joint_hand_index3_right">오른검지 끝</string>
     <string name="enum_pose_joint_hand_index_left">왼손 검지</string>
     <string name="enum_pose_joint_hand_index_right">오른손 검지</string>
+    <string name="enum_pose_joint_hand_middle1_left">왼중지 기저</string>
+    <string name="enum_pose_joint_hand_middle1_right">오른중지 기저</string>
+    <string name="enum_pose_joint_hand_middle2_left">왼중지 중간</string>
+    <string name="enum_pose_joint_hand_middle2_right">오른중지 중간</string>
+    <string name="enum_pose_joint_hand_middle3_left">왼중지 끝</string>
+    <string name="enum_pose_joint_hand_middle3_right">오른중지 끝</string>
+    <string name="enum_pose_joint_hand_pinky1_left">왼새끼 기저</string>
+    <string name="enum_pose_joint_hand_pinky1_right">오른새끼 기저</string>
+    <string name="enum_pose_joint_hand_pinky2_left">왼새끼 중간</string>
+    <string name="enum_pose_joint_hand_pinky2_right">오른새끼 중간</string>
+    <string name="enum_pose_joint_hand_pinky3_left">왼새끼 끝</string>
+    <string name="enum_pose_joint_hand_pinky3_right">오른새끼 끝</string>
+    <string name="enum_pose_joint_hand_ring1_left">왼약지 기저</string>
+    <string name="enum_pose_joint_hand_ring1_right">오른약지 기저</string>
+    <string name="enum_pose_joint_hand_ring2_left">왼약지 중간</string>
+    <string name="enum_pose_joint_hand_ring2_right">오른약지 중간</string>
+    <string name="enum_pose_joint_hand_ring3_left">왼약지 끝</string>
+    <string name="enum_pose_joint_hand_ring3_right">오른약지 끝</string>
+    <string name="enum_pose_joint_hand_thumb2_left">왼엄지 중간</string>
+    <string name="enum_pose_joint_hand_thumb2_right">오른엄지 중간</string>
+    <string name="enum_pose_joint_hand_thumb3_left">왼엄지 끝</string>
+    <string name="enum_pose_joint_hand_thumb3_right">오른엄지 끝</string>
     <string name="enum_pose_joint_hand_thumb_left">왼손 엄지</string>
     <string name="enum_pose_joint_hand_thumb_right">오른손 엄지</string>
     <string name="enum_pose_joint_head">머리</string>
@@ -1776,6 +2097,9 @@
     <string name="link_manager_error_unexpected_delete">링크를 삭제하는 중 예기치 않은 오류가 발생했습니다.</string>
     <string name="link_manager_error_unexpected_replace">링크를 교체하는 중 예기치 않은 오류가 발생했습니다.</string>
     <string name="link_manager_error_unknown_folder">알 수 없는 폴더</string>
+    <string name="manual_uuid_disclosure_hide">수동 UUID 숨기기</string>
+    <string name="manual_uuid_disclosure_show">UUID 직접 입력</string>
+    <string name="manual_uuid_error_invalid">유효한 36자 UUID를 입력하세요.</string>
     <string name="mic_permission_recovery_cancel">취소</string>
     <string name="mic_permission_recovery_dictation_body">마이크 권한이 꺼져 있습니다. 채팅 메시지를 받아쓰려면 Android 설정을 열어 마이크 접근을 허용하세요.</string>
     <string name="mic_permission_recovery_sound_upload_body">마이크 권한이 꺼져 있습니다. 업로드할 사운드 클립을 녹음하려면 Android 설정을 열어 마이크 접근을 허용하세요.</string>
@@ -1804,6 +2128,9 @@
     <string name="outfits_action_wear_count">착용 (%1$d)</string>
     <string name="outfits_arc_above_limit">한도 %1$s 초과</string>
     <string name="outfits_arc_ceiling_tris">한도 %1$s · 삼각형 %2$s</string>
+    <string name="outfits_arc_meter_cd">아바타 복잡도</string>
+    <string name="outfits_arc_meter_state_above">%1$s / %2$s, 한도 초과</string>
+    <string name="outfits_arc_meter_state_within">%1$s / %2$s, 한도 내</string>
     <string name="outfits_arc_over_ceiling_tris">한도 %1$s 초과 · 삼각형 %2$s</string>
     <string name="outfits_arc_tris_only">삼각형 %1$s</string>
     <string name="outfits_arc_unavailable">지역 장면이 로드될 때까지 아바타 복잡도를 사용할 수 없습니다.</string>
@@ -1908,6 +2235,7 @@
     <string name="outfits_slot_region_legs_feet">다리 및 발</string>
     <string name="outfits_slot_region_other">미지정</string>
     <string name="outfits_slot_stacked_badge">%1$dx 겹침</string>
+    <string name="outfits_slot_temporary_badge">임시</string>
     <string name="outfits_tag_editor_add_cd">태그 추가</string>
     <plurals name="outfits_tag_editor_count_hint">
         <item quantity="other">태그 %1$d / %2$d</item>
@@ -2512,6 +2840,7 @@
     <string name="social_chat_announce_sender_header">%1$s: %2$s</string>
     <string name="social_chat_announce_shouts_body">(외침) %1$s</string>
     <string name="social_chat_announce_system_notice">시스템 알림: %1$s</string>
+    <string name="social_chat_announce_system_sender">시스템</string>
     <string name="social_chat_announce_unknown_sender">알 수 없음</string>
     <string name="social_chat_announce_whispers_body">(속삭임) %1$s</string>
     <string name="social_chat_announce_you_sender">나</string>
@@ -2831,6 +3160,9 @@
     <string name="social_texture_picker_search_label">인벤토리 텍스처 검색</string>
     <string name="social_texture_picker_title_fl">첫 번째 생명 사진 선택</string>
     <string name="social_texture_picker_title_sl">Second Life 포트레이트 선택</string>
+    <string name="technical_details_hide">기술 세부 정보 숨기기</string>
+    <string name="technical_details_missing_capability">누락된 기능: %1$s</string>
+    <string name="technical_details_show">기술 세부 정보</string>
     <string name="teleport_keypad_backspace_cd">백스페이스</string>
     <string name="teleport_keypad_bounds_error">좌표는 %1$d–%2$d 사이여야 합니다</string>
     <string name="teleport_keypad_clear_cd">좌표 지우기</string>
@@ -2907,13 +3239,13 @@
         <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 호버 텍스트가 있어 생략됩니다.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_missing_legacy_mat_cap">
-        <item quantity="other">%1$d개의 프림이 레거시 재질을 사용하지만 이 리전은 RenderMaterials를 지원하지 않아 생략됩니다.</item>
+        <item quantity="other">%1$d개의 프림이 레거시 재질을 사용하지만 이 리전은 레거시 머티리얼 편집를 지원하지 않아 생략됩니다.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_missing_media_cap">
-        <item quantity="other">%1$d개의 프림이 프림 미디어를 사용하지만 이 리전은 ObjectMedia를 지원하지 않아 생략됩니다.</item>
+        <item quantity="other">%1$d개의 프림이 프림 미디어를 사용하지만 이 리전은 공유 미디어를 지원하지 않아 생략됩니다.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_missing_pbr_cap">
-        <item quantity="other">%1$d개의 프림이 PBR 재질 또는 재정의를 사용하지만 이 리전은 ModifyMaterialParams를 지원하지 않아 생략됩니다.</item>
+        <item quantity="other">%1$d개의 프림이 PBR 재질 또는 재정의를 사용하지만 이 리전은 PBR 머티리얼 편집를 지원하지 않아 생략됩니다.</item>
     </plurals>
     <plurals name="world_build_rez_studio_plan_compat_particles">
         <item quantity="other">프림 %1$d개에 프로토콜로 동기화할 수 없는 파티클 시스템이 있어 생략됩니다.</item>

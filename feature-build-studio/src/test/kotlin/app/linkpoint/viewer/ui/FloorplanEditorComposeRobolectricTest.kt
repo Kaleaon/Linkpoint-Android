@@ -1,0 +1,203 @@
+package app.linkpoint.viewer.ui
+
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.ParcelFlags
+import app.linkpoint.core.model.ParcelInfo
+import app.linkpoint.core.scene.BuildGridSettings
+import app.linkpoint.core.scene.FloorplanDocument
+import app.linkpoint.core.scene.FloorplanGeometryUtils
+import app.linkpoint.core.scene.FloorplanSlabOptions
+import app.linkpoint.core.sim.PrimforgeProject
+import app.linkpoint.viewer.theme.LinkpointTheme
+import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import java.util.UUID
+
+@RunWith(RobolectricTestRunner::class)
+class FloorplanEditorComposeRobolectricTest {
+
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    @Test
+    fun floorplanEditorDialogControlsPresetUndoRedoAndInsertOffline() {
+        var insertedProject: PrimforgeProject? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                FloorplanEditorDialog(
+                    mode = FloorplanEditorMode.OFFLINE,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                    onDismiss = {},
+                    onInsertOfflineProject = { insertedProject = it },
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("floorplan_canvas").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floorplan_tool_draw_wall")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("floorplan_tool_add_doorway")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("floorplan_tool_add_window")
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+        val _ = composeRule.onNodeWithTag("floorplan_undo").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("floorplan_insert_offline").assertIsNotEnabled()
+
+        // Add starter room preset -> enables Undo and Insert into Scene.
+        val _ = composeRule.onNodeWithTag("floorplan_preset_room").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("floorplan_undo").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("floorplan_insert_offline").assertIsEnabled()
+        val _ = composeRule.onNodeWithTag("floorplan_preflight_ok")
+            .performScrollTo()
+            .assertIsDisplayed()
+
+        // Undo removes room -> Insert disabled, Redo enabled.
+        val _ = composeRule.onNodeWithTag("floorplan_undo")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floorplan_insert_offline").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("floorplan_redo").assertIsEnabled()
+
+        // Redo restores room -> Insert emits compiled PrimforgeProject.
+        val _ = composeRule.onNodeWithTag("floorplan_redo").performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("floorplan_insert_offline").performClick()
+        composeRule.waitForIdle()
+
+        assertNotNull(insertedProject)
+        assertEquals(5, insertedProject!!.prims.size) // 4 walls + 1 floor slab
+    }
+
+    @Test
+    fun floorplanEditorLiveModeBlocksOversizedSpanUntilAutoSplitEnabled() {
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000077")
+        val parcel = ParcelInfo(
+            localId = 1,
+            name = "Gallery Parcel",
+            description = "",
+            areaSqm = 2048,
+            ownerId = selfId,
+            maxPrims = 500,
+            totalPrims = 10,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val wideDoc = FloorplanDocument(
+            name = "Wide Gallery",
+            walls = FloorplanGeometryUtils.createRectangularRoomWalls(60f, 10f),
+            slabs = FloorplanSlabOptions(includeFloor = false, includeCeiling = false),
+        )
+        var rezzedProject: PrimforgeProject? = null
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                FloorplanEditorDialog(
+                    mode = FloorplanEditorMode.LIVE,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                    initialDocument = wideDoc,
+                    connectionState = ConnectionState.CONNECTED,
+                    parcel = parcel,
+                    selfId = selfId,
+                    rlvaAllowsRez = true,
+                    rlvaAllowsEdit = true,
+                    anchorAvailable = true,
+                    onDismiss = {},
+                    onRezProject = { rezzedProject = it },
+                )
+            }
+        }
+
+        // > 54m single linkset blocks Rez Plan and surfaces warning + auto-split toggle.
+        val _ = composeRule.onNodeWithTag("floorplan_rez_plan").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("floorplan_preflight_warning_0")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floorplan_toggle_auto_partition")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .performClick()
+        composeRule.waitForIdle()
+
+        // After enabling auto-split linksets, Rez Plan is enabled and hands off the compiled project.
+        val _ = composeRule.onNodeWithTag("floorplan_rez_plan")
+            .assertIsEnabled()
+            .performClick()
+        composeRule.waitForIdle()
+
+        assertNotNull(rezzedProject)
+        assertTrue(rezzedProject!!.prims.size >= 4)
+    }
+
+    @Test
+    fun floorplanEditorLiveModeBlocksRlvaRezRestrictedAndInsufficientCapacity() {
+        val selfId = UUID.fromString("00000000-0000-0000-0000-000000000088")
+        val tinyParcel = ParcelInfo(
+            localId = 1,
+            name = "Tiny Parcel",
+            description = "",
+            areaSqm = 512,
+            ownerId = selfId,
+            maxPrims = 10,
+            totalPrims = 8,
+            musicUrl = "",
+            mediaUrl = "",
+            parcelFlags = ParcelFlags.CREATE_OBJECTS,
+        )
+        val roomDoc = FloorplanDocument(
+            name = "Studio",
+            walls = FloorplanGeometryUtils.createRectangularRoomWalls(8f, 6f),
+            slabs = FloorplanSlabOptions(includeFloor = true, includeCeiling = false),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first { it.light }) {
+                FloorplanEditorDialog(
+                    mode = FloorplanEditorMode.LIVE,
+                    gridSettings = BuildGridSettings(snapEnabled = true, gridUnitMeters = 0.5f),
+                    initialDocument = roomDoc,
+                    connectionState = ConnectionState.CONNECTED,
+                    parcel = tinyParcel,
+                    selfId = selfId,
+                    rlvaAllowsRez = false,
+                    rlvaAllowsEdit = true,
+                    anchorAvailable = true,
+                    onDismiss = {},
+                    onRezProject = {},
+                )
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("floorplan_rlva_banner").assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("floorplan_rez_plan").assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("floorplan_preflight_warning_0")
+            .performScrollTo()
+            .assertIsDisplayed()
+    }
+}

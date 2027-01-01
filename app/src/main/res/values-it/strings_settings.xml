@@ -83,6 +83,10 @@
     <string name="enum_action_category_interaction">Interazione</string>
     <string name="enum_action_category_interface">Interfaccia</string>
     <string name="enum_action_category_movement">Movimento</string>
+    <string name="enum_action_wheel_mode_hold">Tieni premuto per aprire</string>
+    <string name="enum_action_wheel_mode_hold_summary">Tieni premuto il pulsante per aprire, punta con la levetta destra e rilascia per confermare.</string>
+    <string name="enum_action_wheel_mode_toggle">Tocca per attivare</string>
+    <string name="enum_action_wheel_mode_toggle_summary">Premi una volta per aprire, scegli con levetta destra o croce direzionale, premi A per confermare o B per annullare.</string>
     <string name="enum_anti_aliasing_mode_fxaa">FXAA</string>
     <string name="enum_anti_aliasing_mode_fxaa_short_label">FXAA</string>
     <string name="enum_anti_aliasing_mode_msaa_4x">MSAA 4x</string>
@@ -208,6 +212,7 @@
     <string name="enum_world_action_jump_fly_up">Salta / Vola su</string>
     <string name="enum_world_action_move_backward">Indietro</string>
     <string name="enum_world_action_move_forward">Avanti</string>
+    <string name="enum_world_action_open_action_wheel">Ruota azioni</string>
     <string name="enum_world_action_open_quick_menu">Apri menu rapido</string>
     <string name="enum_world_action_orbit_down">Orbita camera giù</string>
     <string name="enum_world_action_orbit_left">Orbita camera sinistra</string>
@@ -264,7 +269,7 @@
     <string name="region_debug_console_copy_error_line">[%1$s] ERRORE: %2$s</string>
     <string name="region_debug_console_copy_region_divider">— Accesso a %1$s —</string>
     <string name="region_debug_console_error_badge">ERRORE</string>
-    <string name="region_debug_console_error_capability_unavailable">Il simulatore non annuncia SimConsoleAsync o SimConsole.</string>
+    <string name="region_debug_console_error_capability_unavailable">Questa regione non supporta la console di debug.</string>
     <string name="region_debug_console_error_http">%1$s non riuscito (HTTP %2$d).</string>
     <string name="region_debug_console_error_not_connected">Non connesso a un simulatore.</string>
     <string name="region_debug_console_error_permission_denied">Sono richiesti i permessi di gestore della tenuta o proprietario della regione.</string>
@@ -952,6 +957,7 @@
     <string name="settings_nav_layout_status_bottom_bar_and_rail">Barra inferiore e binario</string>
     <string name="settings_nav_layout_status_bottom_bar_only">Solo barra inferiore</string>
     <string name="settings_nav_layout_status_compact_bar">Barra compatta e binario</string>
+    <string name="settings_nav_layout_status_compact_bar_only">Solo barra compatta</string>
     <string name="settings_nav_layout_status_dual_bars_and_rail">Pivot superiore, barra inferiore e binario</string>
     <string name="settings_nav_layout_status_dual_bars_only">Pivot superiore e barra inferiore</string>
     <string name="settings_nav_layout_status_more_hub">Centro Altro</string>
@@ -961,6 +967,7 @@
     <string name="settings_nav_layout_status_protected">Obbligatorio · sempre raggiungibile</string>
     <string name="settings_nav_layout_status_rail_only">Binario ampio e overflow</string>
     <string name="settings_nav_layout_status_saved_compact_bar">Salvato · barra compatta e binario</string>
+    <string name="settings_nav_layout_status_saved_compact_bar_only">Salvato · solo barra compatta</string>
     <string name="settings_nav_layout_status_saved_more_hub">Salvato · hub Altro</string>
     <string name="settings_nav_layout_status_saved_wide_rail">Salvato · binario ampio</string>
     <string name="settings_nav_layout_status_swap_source">Selezionato per scambio · scegli un\'altra destinazione</string>
@@ -1120,7 +1127,7 @@
     <string name="settings_parcel_admin_error_invalid_uuid" tools:ignore="TypographyDashes">Inserisci un UUID residente valido (es. 00000000-0000-0000-0000-000000000000).</string>
     <string name="settings_parcel_admin_error_select_resident">Cerca e seleziona prima un residente.</string>
     <string name="settings_parcel_admin_hide_advanced_uuid">Nascondi inserimento UUID avanzato</string>
-    <string name="settings_parcel_admin_hide_owner_cd">Rimuovi evidenziazione 3D per %1$s</string>
+    <string name="settings_parcel_admin_hide_owner_cd">Mostra oggetti di %1$s in 3D: rimuovi evidenziazione</string>
     <string name="settings_parcel_admin_highlight_group_label">Gruppo</string>
     <string name="settings_parcel_admin_highlight_others_label">Altri</string>
     <string name="settings_parcel_admin_highlight_owner_label">Proprietario</string>
@@ -1206,7 +1213,7 @@
     <string name="settings_parcel_admin_show_group">Mostra gruppo</string>
     <string name="settings_parcel_admin_show_others">Mostra altri</string>
     <string name="settings_parcel_admin_show_owner">Mostra</string>
-    <string name="settings_parcel_admin_show_owner_cd">Evidenzia oggetti di %1$s in 3D</string>
+    <string name="settings_parcel_admin_show_owner_cd">Mostra oggetti di %1$s in 3D</string>
     <string name="settings_parcel_admin_sound_local_summary">Mantiene i suoni di gesti e oggetti entro i confini della parcella</string>
     <string name="settings_parcel_admin_sound_local_title">Limita l\'audio a questa parcella</string>
     <string name="settings_parcel_admin_subtitle">Regione: %1$s · %2$d m² · Prim %3$s/%4$s</string>

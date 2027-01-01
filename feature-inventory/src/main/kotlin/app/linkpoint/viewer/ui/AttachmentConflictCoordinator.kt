@@ -38,7 +38,7 @@ fun formatAttachOrWearResult(
     )
     return OutfitStatusMessage(
         text = InventoryActionLogic.formatOutfitActionResult(context, result) { ok ->
-            ok.detail?.takeIf { preferResultDetail && it.isNotBlank() } ?: fallbackSuccess
+            if (preferResultDetail) ok.formatLocalizedDetail(context, fallbackSuccess) else fallbackSuccess
         },
         isError = !result.isSuccess,
     )
