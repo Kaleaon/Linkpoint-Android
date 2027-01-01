@@ -32,7 +32,7 @@ class GpuSkinningBackendCapabilitiesTest {
 
         assertTrue(cap.gpuSkinningEnabled)
         assertNull(cap.gpuSkinningBadge)
-        assertEquals(labels.gpuSkinningSummaryFilament, cap.gpuSkinningActiveSummary)
+        assertEquals(labels.gpuSkinningActiveSummaryFilament, cap.gpuSkinningActiveSummary)
         assertNull(cap.gpuSkinningUnsupportedSummary)
     }
 
@@ -52,8 +52,8 @@ class GpuSkinningBackendCapabilitiesTest {
         )
 
         assertFalse(cap.gpuSkinningEnabled)
-        assertEquals(labels.cpuFallbackBadge, cap.gpuSkinningBadge)
-        assertEquals(labels.gpuSkinningSummaryFilament, cap.gpuSkinningActiveSummary)
+        assertEquals(labels.gpuSkinningCpuFallbackBadge, cap.gpuSkinningBadge)
+        assertEquals(labels.gpuSkinningActiveSummaryFilament, cap.gpuSkinningActiveSummary)
         assertEquals(labels.gpuSkinningUnsupportedDriver, cap.gpuSkinningUnsupportedSummary)
     }
 
@@ -73,8 +73,8 @@ class GpuSkinningBackendCapabilitiesTest {
 
         assertTrue(cap.gpuSkinningEnabled)
         assertNull(cap.gpuSkinningBadge)
-        assertEquals(labels.gpuSkinningSummaryGles, cap.gpuSkinningActiveSummary)
-        assertTrue(cap.gpuSkinningActiveSummary != labels.gpuSkinningSummaryFilament)
+        assertEquals(labels.gpuSkinningActiveSummaryGles, cap.gpuSkinningActiveSummary)
+        assertTrue(cap.gpuSkinningActiveSummary != labels.gpuSkinningActiveSummaryFilament)
         assertNull(cap.gpuSkinningUnsupportedSummary)
     }
 
@@ -93,8 +93,8 @@ class GpuSkinningBackendCapabilitiesTest {
         )
 
         assertFalse(cap.gpuSkinningEnabled)
-        assertEquals(labels.cpuFallbackBadge, cap.gpuSkinningBadge)
-        assertEquals(labels.gpuSkinningSummaryGles, cap.gpuSkinningActiveSummary)
+        assertEquals(labels.gpuSkinningCpuFallbackBadge, cap.gpuSkinningBadge)
+        assertEquals(labels.gpuSkinningActiveSummaryGles, cap.gpuSkinningActiveSummary)
         assertEquals(labels.gpuSkinningUnsupportedDriver, cap.gpuSkinningUnsupportedSummary)
     }
 
@@ -115,7 +115,7 @@ class GpuSkinningBackendCapabilitiesTest {
 
             assertFalse(cap.gpuSkinningEnabled)
             assertEquals("ES 3.0+", cap.gpuSkinningBadge)
-            assertEquals(labels.gpuSkinningSummaryGles, cap.gpuSkinningActiveSummary)
+            assertEquals(labels.gpuSkinningActiveSummaryGles, cap.gpuSkinningActiveSummary)
             assertEquals(labels.gpuSkinningUnsupportedEs2, cap.gpuSkinningUnsupportedSummary)
         }
     }

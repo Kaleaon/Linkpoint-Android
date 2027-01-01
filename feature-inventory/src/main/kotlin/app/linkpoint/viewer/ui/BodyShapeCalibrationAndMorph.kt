@@ -22,6 +22,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -415,6 +416,7 @@ fun BodyShapeMorphBlenderCard(
             }
 
             // 0-100% Morph Blend slider
+            val morphBlendLabel = stringResource(UiComponentsR.string.settings_outfits_appearance_morph_blend_label)
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(look.densityTokens.microSpacing),
@@ -434,7 +436,7 @@ fun BodyShapeMorphBlenderCard(
                         secondaryColumnModifier = { Modifier.fillMaxWidth() },
                         primaryContent = { slotModifier ->
                             Text(
-                                text = stringResource(UiComponentsR.string.settings_outfits_appearance_morph_blend_label),
+                                text = morphBlendLabel,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = cs.onSurface,
                                 maxLines = if (useRow) 1 else 2,
@@ -481,7 +483,10 @@ fun BodyShapeMorphBlenderCard(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .semantics { stateDescription = "$percentInt%" }
+                        .semantics {
+                            contentDescription = morphBlendLabel
+                            stateDescription = "$percentInt%"
+                        }
                         .testTag("shape_morph_slider"),
                 )
             }

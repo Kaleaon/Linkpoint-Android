@@ -2448,9 +2448,10 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">現在、デバイス性能帯、温度保護、またはバッテリーセーバーによってアバターの補助 PBR マップが無効になっています。</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">動的解像度スケーリングには OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">動的スカイ画像ベースライティング（IBL）には OpenGL ES 3.0+ が必要です（OpenGL ES 2.0 では利用不可）</string>
-    <string name="settings_graphics_backend_gpu_skinning_summary_gles">リグ付きアバターとAnimeshをOpenGL ES 3.0+のボーンパレットでGPUスキニング処理</string>
-    <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">このGPUドライバーまたはソフトウェアレンダラーでは利用できません（CPU頂点スキニングにフォールバック）</string>
-    <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">ハードウェアボーンスキニングにはOpenGL ES 3.0+が必要です（OpenGL ES 2.0ではCPUフォールバックを使用）</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_filament">リグ付きアバターとAnimeshをFilamentの基本マテリアルでGPUスキニング処理</string>
+    <string name="settings_graphics_backend_gpu_skinning_active_gles">リグ付きアバターとAnimeshをOpenGL ES 3.0+頂点シェーダーでGPUスキニング処理</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_driver">このグラフィックスドライバーまたはソフトウェアレンダラーでは利用できません — CPU頂点スキニングにフォールバック</string>
+    <string name="settings_graphics_backend_gpu_skinning_unsupported_es2">ハードウェアGPUスキニングにはOpenGL ES 3.0+が必要です（OpenGL ES 2.0ではCPUスキニングを使用）</string>
     <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 が有効 · 動的解像度、スポットプロジェクター、Sky IBL、FXAA、ポストエフェクトには ES 3.0+ が必要です。4x MSAA は引き続き利用できます</string>
     <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES が有効 · FXAA と 4x MSAA を利用できます。TAA には Filament PBR が必要です</string>
     <string name="settings_graphics_backend_projectors_summary_filament">指向性 CSM + コンタクトシャドウ + スポットプロジェクター</string>

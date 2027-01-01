@@ -69,6 +69,7 @@ dependencies {
         if (hasViewerHostTestFixtures) {
             testImplementation(testFixtures(project(":viewer-host")))
         }
+        testImplementation(project(":feature-settings"))
         testImplementation(platform(libs.compose.bom))
         testImplementation(libs.junit)
         testImplementation(libs.kotlinx.coroutines.test)

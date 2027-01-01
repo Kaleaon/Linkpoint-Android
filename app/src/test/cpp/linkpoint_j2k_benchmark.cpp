@@ -64,7 +64,14 @@ OPJ_BOOL vec_seek(OPJ_OFF_T p_nb_bytes, void* p_user_data) {
     return OPJ_TRUE;
 }
 
-bool encode_synthetic_j2k(int32_t width, int32_t height, std::vector<uint8_t>* out_codestream) {
+bool encode_synthetic_j2k(
+    int32_t width,
+    int32_t height,
+    int32_t components,
+    std::vector<uint8_t>* out_codestream) {
+    if (width <= 0 || height <= 0 || (components != 3 && components != 4) || out_codestream == nullptr) {
+        return false;
+    }
     opj_cparameters_t params;
     opj_set_default_encoder_parameters(&params);
     params.tcp_numlayers = 1;
@@ -73,18 +80,22 @@ bool encode_synthetic_j2k(int32_t width, int32_t height, std::vector<uint8_t>* o
     params.numresolution = 6;
     params.irreversible = 1;
 
-    opj_image_cmptparm_t cmpt[3]{};
-    for (int i = 0; i < 3; ++i) {
-        cmpt[i].dx = 1;
-        cmpt[i].dy = 1;
-        cmpt[i].w = static_cast<OPJ_UINT32>(width);
-        cmpt[i].h = static_cast<OPJ_UINT32>(height);
-        cmpt[i].prec = 8;
-        cmpt[i].sgnd = 0;
+    std::vector<opj_image_cmptparm_t> cmpt(static_cast<size_t>(components));
+    for (int32_t i = 0; i < components; ++i) {
+        cmpt[static_cast<size_t>(i)].dx = 1;
+        cmpt[static_cast<size_t>(i)].dy = 1;
+        cmpt[static_cast<size_t>(i)].w = static_cast<OPJ_UINT32>(width);
+        cmpt[static_cast<size_t>(i)].h = static_cast<OPJ_UINT32>(height);
+        cmpt[static_cast<size_t>(i)].prec = 8;
+        cmpt[static_cast<size_t>(i)].sgnd = 0;
     }
 
-    opj_image_t* image = opj_image_create(3, cmpt, OPJ_CLRSPC_SRGB);
+    opj_image_t* image = opj_image_create(
+        static_cast<OPJ_UINT32>(components), cmpt.data(), OPJ_CLRSPC_SRGB);
     if (image == nullptr) return false;
+    if (components == 4) {
+        image->comps[3].alpha = 1;
+    }
     image->x0 = 0;
     image->y0 = 0;
     image->x1 = static_cast<OPJ_UINT32>(width);
@@ -97,6 +108,9 @@ bool encode_synthetic_j2k(int32_t width, int32_t height, std::vector<uint8_t>* o
             image->comps[0].data[idx] = static_cast<OPJ_INT32>(((x * 255) / width + (hash & 31u)) & 0xFFu);
             image->comps[1].data[idx] = static_cast<OPJ_INT32>(((y * 255) / height + ((hash >> 5) & 31u)) & 0xFFu);
             image->comps[2].data[idx] = static_cast<OPJ_INT32>((((x ^ y) * 3) + ((hash >> 10) & 31u)) & 0xFFu);
+            if (components == 4) {
+                image->comps[3].data[idx] = ((x + y) & 15) == 0 ? 180 : 255;
+            }
         }
     }
 
@@ -163,23 +177,50 @@ int main(int argc, char** argv) {
     }
 
     std::vector<uint8_t> j2k_512;
-    if (!encode_synthetic_j2k(512, 512, &j2k_512)) {
-        std::cerr << "FAIL: unable to encode synthetic 512x512 J2K codestream\n";
+    if (!encode_synthetic_j2k(512, 512, 3, &j2k_512)) {
+        std::cerr << "FAIL: unable to encode synthetic 512x512 RGB J2K codestream\n";
+        return 1;
+    }
+
+    std::vector<uint8_t> j2k_1024_rgba;
+    if (!encode_synthetic_j2k(1024, 1024, 4, &j2k_1024_rgba)) {
+        std::cerr << "FAIL: unable to encode synthetic 1024x1024 RGBA J2K codestream\n";
         return 1;
     }
 
     linkpoint::bench::Blackhole bh;
     const uint64_t initial_state = bh.flush();
 
-    auto run_decode_512 = [&](int32_t discard) -> uint64_t {
+    auto run_decode = [](const std::vector<uint8_t>& codestream,
+                         int32_t expected_w,
+                         int32_t expected_h,
+                         int32_t expected_components,
+                         int32_t discard) -> uint64_t {
         linkpoint::j2k::DecodedImage img;
         const auto st = linkpoint::j2k::decode_j2k(
-            j2k_512.data(), j2k_512.size(), discard, 16LL * 1024 * 1024, &img);
-        if (st != linkpoint::j2k::Status::kOk || img.data.empty()) {
-            std::cerr << "FAIL: decode_j2k(512x512, discard=" << discard << ") failed\n";
+            codestream.data(), codestream.size(), discard, 16LL * 1024 * 1024, &img);
+        const size_t expected_bytes =
+            static_cast<size_t>(expected_w) * static_cast<size_t>(expected_h) * static_cast<size_t>(expected_components);
+        if (st != linkpoint::j2k::Status::kOk ||
+            img.width != expected_w ||
+            img.height != expected_h ||
+            img.components != expected_components ||
+            img.data.size() != expected_bytes) {
+            std::cerr << "FAIL: decode_j2k(" << expected_w << "x" << expected_h
+                      << "x" << expected_components << ", discard=" << discard << ") failed"
+                      << " (got " << img.width << "x" << img.height << "x" << img.components
+                      << ", bytes=" << img.data.size() << ")\n";
             std::exit(1);
         }
         return static_cast<uint64_t>(img.width) * static_cast<uint64_t>(img.height) + img.data[0] + img.data.back();
+    };
+
+    auto run_decode_512 = [&](int32_t discard) -> uint64_t {
+        return run_decode(j2k_512, 512 >> discard, 512 >> discard, 3, discard);
+    };
+
+    auto run_decode_1024_rgba = [&](int32_t discard) -> uint64_t {
+        return run_decode(j2k_1024_rgba, 1024 >> discard, 1024 >> discard, 4, discard);
     };
 
     auto run_fixtures_batch = [&]() -> uint64_t {
@@ -201,12 +242,16 @@ int main(int argc, char** argv) {
     for (int i = 0; i < 4; ++i) {
         bh.consume(run_decode_512(0));
         bh.consume(run_decode_512(2));
+        bh.consume(run_decode_1024_rgba(0));
+        bh.consume(run_decode_1024_rgba(2));
         bh.consume(run_fixtures_batch());
     }
 
     constexpr int kSamples = 30;
     std::vector<int64_t> full_512_ns(kSamples);
     std::vector<int64_t> discard2_512_ns(kSamples);
+    std::vector<int64_t> full_1024_rgba_ns(kSamples);
+    std::vector<int64_t> discard2_1024_rgba_ns(kSamples);
     std::vector<int64_t> fixtures_ns(kSamples);
 
     for (int s = 0; s < kSamples; ++s) {
@@ -225,12 +270,22 @@ int main(int argc, char** argv) {
         bh.consume(d2);
 
         const auto t4 = std::chrono::steady_clock::now();
+        bh.consume(run_decode_1024_rgba(0));
+        const auto t5 = std::chrono::steady_clock::now();
+        full_1024_rgba_ns[s] = std::chrono::duration_cast<std::chrono::nanoseconds>(t5 - t4).count();
+
+        const auto t6 = std::chrono::steady_clock::now();
+        bh.consume(run_decode_1024_rgba(2));
+        const auto t7 = std::chrono::steady_clock::now();
+        discard2_1024_rgba_ns[s] = std::chrono::duration_cast<std::chrono::nanoseconds>(t7 - t6).count();
+
+        const auto t8 = std::chrono::steady_clock::now();
         uint64_t fx = 0;
         for (int r = 0; r < 4; ++r) {
             fx += run_fixtures_batch();
         }
-        const auto t5 = std::chrono::steady_clock::now();
-        fixtures_ns[s] = std::chrono::duration_cast<std::chrono::nanoseconds>(t5 - t4).count();
+        const auto t9 = std::chrono::steady_clock::now();
+        fixtures_ns[s] = std::chrono::duration_cast<std::chrono::nanoseconds>(t9 - t8).count();
         bh.consume(fx);
     }
 
@@ -242,6 +297,8 @@ int main(int argc, char** argv) {
     const std::vector<linkpoint::bench::BenchmarkCaseResult> results = {
         linkpoint::bench::summarize_nanos(kSuiteName, "decode_512x512_rgb_full", full_512_ns),
         linkpoint::bench::summarize_nanos(kSuiteName, "decode_512x512_rgb_discard2_x4", discard2_512_ns),
+        linkpoint::bench::summarize_nanos(kSuiteName, "decode_1024x1024_rgba_full", full_1024_rgba_ns),
+        linkpoint::bench::summarize_nanos(kSuiteName, "decode_1024x1024_rgba_discard2", discard2_1024_rgba_ns),
         linkpoint::bench::summarize_nanos(kSuiteName, "decode_sl_fixtures_4x4", fixtures_ns),
     };
     if (!linkpoint::bench::write_suite_report_json(report_path, kSuiteName, results)) {
