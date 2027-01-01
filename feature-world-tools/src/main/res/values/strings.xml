@@ -177,6 +177,10 @@
     <string name="commerce_grid_search_classified_expires">Expires %1$s</string>
     <string name="commerce_grid_search_clear_action">Clear</string>
     <string name="commerce_grid_search_destination_coords_unavailable">Destination coordinates unavailable for %1$s</string>
+    <string name="commerce_grid_search_empty_friends">No friends in your list yet.</string>
+    <string name="commerce_grid_search_empty_friends_filtered">No friends matched your filter.</string>
+    <string name="commerce_grid_search_empty_nearby">No nearby residents detected.</string>
+    <string name="commerce_grid_search_empty_nearby_filtered">No nearby residents matched your filter.</string>
     <string name="commerce_grid_search_event_date_mode_by_date">By Date</string>
     <string name="commerce_grid_search_event_date_mode_upcoming">Upcoming</string>
     <string name="commerce_grid_search_event_date_slt" translatable="false">%1$s (SLT)</string>
@@ -200,8 +204,14 @@
     <string name="commerce_grid_search_maturity_moderate">Moderate (M)</string>
     <string name="commerce_grid_search_max_price">Max Price (L$)</string>
     <string name="commerce_grid_search_min_area">Min Area (m²)</string>
+    <string name="commerce_grid_search_nearby_distance_status" translatable="false">%1$s · %2$s m</string>
     <string name="commerce_grid_search_next_page">Next</string>
     <string name="commerce_grid_search_parcel_details_unavailable">Parcel details unavailable for %1$s</string>
+    <string name="commerce_grid_search_people_filter_friends">Filter Friends</string>
+    <string name="commerce_grid_search_people_filter_nearby">Filter Nearby</string>
+    <string name="commerce_grid_search_people_scope_friends">Friends</string>
+    <string name="commerce_grid_search_people_scope_grid">Grid</string>
+    <string name="commerce_grid_search_people_scope_nearby">Nearby</string>
     <string name="commerce_grid_search_previous_page">Previous</string>
     <string name="commerce_grid_search_region_apply">Apply</string>
     <string name="commerce_grid_search_region_dialog_subtitle">Limit Places search results to a specific simulator region</string>
@@ -213,6 +223,10 @@
     </plurals>
     <string name="commerce_grid_search_scheduled_event_number">Scheduled event #%1$s</string>
     <string name="commerce_grid_search_sort">Sort</string>
+    <string name="commerce_grid_search_sort_chip">Sort: %1$s</string>
+    <string name="commerce_grid_search_sort_listing_fee_desc">Listing L$ ↓</string>
+    <string name="commerce_grid_search_sort_members_desc">Members ↓</string>
+    <string name="commerce_grid_search_sort_soonest">Soonest</string>
     <string name="commerce_grid_search_status_offline_hidden">Offline / Hidden</string>
     <string name="commerce_ledger_projected_balance_on_sale">Projected Balance on Sale</string>
     <string name="commerce_mesh_pipeline_step_collada" translatable="false">Collada .dae</string>

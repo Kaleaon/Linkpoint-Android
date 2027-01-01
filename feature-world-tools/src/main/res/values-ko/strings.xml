@@ -173,6 +173,10 @@
     <string name="commerce_grid_search_classified_expires">만료일 %1$s</string>
     <string name="commerce_grid_search_clear_action">지우기</string>
     <string name="commerce_grid_search_destination_coords_unavailable">%1$s의 목적지 좌표를 사용할 수 없습니다</string>
+    <string name="commerce_grid_search_empty_friends">목록에 아직 친구가 없습니다.</string>
+    <string name="commerce_grid_search_empty_friends_filtered">필터와 일치하는 친구가 없습니다.</string>
+    <string name="commerce_grid_search_empty_nearby">근처에 감지된 주민이 없습니다.</string>
+    <string name="commerce_grid_search_empty_nearby_filtered">필터와 일치하는 근처 주민이 없습니다.</string>
     <string name="commerce_grid_search_event_date_mode_by_date">날짜별</string>
     <string name="commerce_grid_search_event_date_mode_upcoming">예정됨</string>
     <string name="commerce_grid_search_event_day_today">오늘</string>
@@ -197,6 +201,11 @@
     <string name="commerce_grid_search_min_area">최소 면적 (m²)</string>
     <string name="commerce_grid_search_next_page">다음</string>
     <string name="commerce_grid_search_parcel_details_unavailable">%1$s의 토지 세부 정보를 불러올 수 없습니다</string>
+    <string name="commerce_grid_search_people_filter_friends">친구 필터</string>
+    <string name="commerce_grid_search_people_filter_nearby">근처 주민 필터</string>
+    <string name="commerce_grid_search_people_scope_friends">친구</string>
+    <string name="commerce_grid_search_people_scope_grid">그리드</string>
+    <string name="commerce_grid_search_people_scope_nearby">근처</string>
     <string name="commerce_grid_search_previous_page">이전</string>
     <string name="commerce_grid_search_region_apply">적용</string>
     <string name="commerce_grid_search_region_dialog_subtitle">장소 검색 결과를 특정 시뮬레이터 지역으로 제한</string>
@@ -207,6 +216,10 @@
     </plurals>
     <string name="commerce_grid_search_scheduled_event_number">예정된 이벤트 #%1$s</string>
     <string name="commerce_grid_search_sort">정렬</string>
+    <string name="commerce_grid_search_sort_chip">정렬: %1$s</string>
+    <string name="commerce_grid_search_sort_listing_fee_desc">등록비 L$ ↓</string>
+    <string name="commerce_grid_search_sort_members_desc">멤버 수 ↓</string>
+    <string name="commerce_grid_search_sort_soonest">가장 빠른 순</string>
     <string name="commerce_grid_search_status_offline_hidden">오프라인 / 숨김</string>
     <string name="commerce_ledger_projected_balance_on_sale">판매 후 예상 잔액</string>
     <string name="commerce_mesh_pipeline_step_gltf_source">glTF 원본</string>
