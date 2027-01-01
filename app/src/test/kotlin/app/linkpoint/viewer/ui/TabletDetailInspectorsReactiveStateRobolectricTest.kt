@@ -429,6 +429,8 @@ class TabletDetailInspectorsReactiveStateRobolectricTest {
             composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("detail_outfit_name").assertTextContains("Night Gala")
             val _ = composeRule.onNodeWithTag("detail_outfit_action_wear").assertExists()
+            val _ = composeRule.onNodeWithTag("detail_outfit_action_overflow").assertExists().performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("detail_outfit_action_add").assertExists()
             val _ = composeRule.onNodeWithTag("detail_outfit_action_pin").assertExists()
             val _ = composeRule.onNodeWithTag("detail_outfit_action_remove").assertExists()
@@ -437,12 +439,14 @@ class TabletDetailInspectorsReactiveStateRobolectricTest {
             shouldFail.set(false)
             val _ = composeRule.onNodeWithTag("detail_outfit_retry").assertIsDisplayed().performClick()
 
-            // Second fetch succeeds -> retry clears and hydrated item appears.
+            // Second fetch succeeds -> retry clears and hydrated item appears inside contents accordion.
             composeRule.waitUntil(timeoutMillis = 5_000L) {
                 fetchAttempts.get() >= 2 && outfitId in session.inventory.value.loaded
             }
             composeRule.waitForIdle()
             composeRule.onNodeWithTag("detail_outfit_retry").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("detail_outfit_contents_accordion").assertExists().performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithText("Evening Jacket").assertExists()
         } finally {
             setSessionFlow(session, "_capabilities", emptyMap<String, String>())

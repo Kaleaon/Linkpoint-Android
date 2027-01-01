@@ -981,6 +981,7 @@ class WorldRenderOptimizationTest {
         assertEquals(WorldRenderOptimization.BATTERY_SAVER_MIN_RES_SCALE, eco.minScale, 0.001f)
         assertEquals(WorldRenderOptimization.BATTERY_SAVER_MAX_RES_SCALE, eco.maxScale, 0.001f)
         assertFalse(eco.highQualityUpscaling)
+        assertTrue(eco.homogeneousScaling)
 
         val normal = WorldRenderOptimization.resolveRenderResolutionProfile(
             dynamicResolutionEnabled = false,
@@ -993,6 +994,7 @@ class WorldRenderOptimizationTest {
         assertEquals(1.0f, normal.maxScale, 0.001f)
         assertTrue(normal.highQualityUpscaling)
         assertFalse(normal.capOptionalPostFx)
+        assertTrue(normal.homogeneousScaling)
     }
 
     @Test
@@ -2703,6 +2705,7 @@ class WorldRenderOptimizationTest {
         )
         assertTrue(highUltra.enabled)
         assertTrue(highUltra.highQualityUpscaling)
+        assertTrue(highUltra.homogeneousScaling)
         assertEquals(app.linkpoint.core.scene.FilamentQualityLevel.ULTRA, highUltra.upscalingQuality)
         assertEquals(WorldRenderOptimization.DEFAULT_FSR_SHARPNESS, highUltra.upscalingSharpness, 0.001f)
 
@@ -2715,6 +2718,7 @@ class WorldRenderOptimizationTest {
         )
         assertTrue(preThrottle.enabled)
         assertTrue(preThrottle.highQualityUpscaling)
+        assertTrue(preThrottle.homogeneousScaling)
         assertEquals(app.linkpoint.core.scene.FilamentQualityLevel.ULTRA, preThrottle.upscalingQuality)
         assertEquals(WorldRenderOptimization.DEFAULT_FSR_SHARPNESS, preThrottle.upscalingSharpness, 0.001f)
 
@@ -2725,6 +2729,7 @@ class WorldRenderOptimizationTest {
             batterySaverEnabled = true,
         )
         assertFalse(batterySaver.highQualityUpscaling)
+        assertTrue(batterySaver.homogeneousScaling)
         assertEquals(app.linkpoint.core.scene.FilamentQualityLevel.LOW, batterySaver.upscalingQuality)
         assertEquals(0f, batterySaver.upscalingSharpness, 0.001f)
 
@@ -2736,6 +2741,7 @@ class WorldRenderOptimizationTest {
             thermalTier = ThermalHeadroomTier.THROTTLED,
         )
         assertFalse(severeThermal.highQualityUpscaling)
+        assertTrue(severeThermal.homogeneousScaling)
         assertEquals(app.linkpoint.core.scene.FilamentQualityLevel.LOW, severeThermal.upscalingQuality)
         assertEquals(0f, severeThermal.upscalingSharpness, 0.001f)
     }
@@ -2910,6 +2916,7 @@ class WorldRenderOptimizationTest {
         val src = loadPackage("world", "app.linkpoint.viewer.world")
         assertTrue("WorldRenderer must define syncQualityPostOptions", src.contains("fun syncQualityPostOptions()"))
         assertTrue("WorldRenderer must map FSR 1.0 to View.QualityLevel.ULTRA", src.contains("FilamentQualityLevel.ULTRA -> View.QualityLevel.ULTRA"))
+        assertTrue("WorldRenderer must configure opts.homogeneousScaling", src.contains("opts.homogeneousScaling = profile.homogeneousScaling"))
         assertTrue("WorldRenderer must configure opts.sharpness", src.contains("opts.sharpness = profile.upscalingSharpness"))
         assertTrue("WorldRenderer must configure view.antiAliasing", src.contains("view.antiAliasing ="))
         assertTrue("WorldRenderer must configure view.temporalAntiAliasingOptions", src.contains("view.temporalAntiAliasingOptions ="))
@@ -2919,6 +2926,43 @@ class WorldRenderOptimizationTest {
         assertTrue("WorldRenderer must configure view.screenSpaceReflectionsOptions", src.contains("view.screenSpaceReflectionsOptions ="))
         assertTrue("WorldRenderer must configure view.guardBandOptions", src.contains("view.guardBandOptions ="))
         assertTrue("WorldRenderer syncGlow must keep post-processing active for TAA/SSR", src.contains("|| qualityRequiresPost"))
+    }
+
+    @Test
+    fun `all five active Filament views assign homogeneousScaling from RenderResolutionProfile`() {
+        val hudDelegateSrc = loadPackage("world", "app.linkpoint.viewer.world", "WorldRendererHudDelegate")
+        assertTrue(
+            "WorldRendererHudDelegate.syncDynamicResolution must wire opts.homogeneousScaling = profile.homogeneousScaling",
+            hudDelegateSrc.contains("opts.homogeneousScaling = profile.homogeneousScaling"),
+        )
+        assertTrue(
+            "WorldRendererHudDelegate.syncDynamicResolution must sync active secondary views after updating dynamicResolutionOptions",
+            hudDelegateSrc.contains("environmentDelegate.syncActiveSecondaryViews()"),
+        )
+
+        val planetSrc = loadPackage("world", "app.linkpoint.viewer.world", "PlanetRenderer")
+        assertTrue(
+            "PlanetRenderer must wire dynResOptions.homogeneousScaling = resProfile.homogeneousScaling without per-frame allocation",
+            planetSrc.contains("dynResOptions.homogeneousScaling = resProfile.homogeneousScaling"),
+        )
+
+        val dressingRoomSrc = loadPackage("world", "app.linkpoint.viewer.world", "OfflineDressingRoomRenderer")
+        assertTrue(
+            "OfflineDressingRoomRenderer must wire dynResOptions.homogeneousScaling = resProfile.homogeneousScaling without per-frame allocation",
+            dressingRoomSrc.contains("dynResOptions.homogeneousScaling = resProfile.homogeneousScaling"),
+        )
+
+        val buildStudioSrc = loadPackage("world", "app.linkpoint.viewer.world", "OfflineBuildStudioRenderer")
+        assertTrue(
+            "OfflineBuildStudioRenderer must wire homogeneousScaling = resProfile.homogeneousScaling",
+            buildStudioSrc.contains("homogeneousScaling = resProfile.homogeneousScaling"),
+        )
+
+        val arInspectorSrc = loadPackage("world", "app.linkpoint.viewer.world", "syncViewQuality")
+        assertTrue(
+            "ArSpatialInspectorQualitySync must wire homogeneousScaling = resProfile.homogeneousScaling",
+            arInspectorSrc.contains("homogeneousScaling = resProfile.homogeneousScaling"),
+        )
     }
 
     @Test

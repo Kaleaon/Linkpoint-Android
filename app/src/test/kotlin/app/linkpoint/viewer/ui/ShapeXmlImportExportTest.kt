@@ -375,6 +375,8 @@ class ShapeXmlImportExportTest {
         }
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("shape_header_overflow_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
         val exportBtn = composeRule.onNodeWithTag("shape_export_xml")
         val importBtn = composeRule.onNodeWithTag("shape_import_xml")
         val _ = exportBtn.assertIsDisplayed().assertIsEnabled().assertHeightIsAtLeast(48.dp)
@@ -427,6 +429,8 @@ class ShapeXmlImportExportTest {
         }
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("shape_header_overflow_button").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("shape_import_xml").performClick()
         composeRule.waitForIdle()
 
@@ -488,6 +492,8 @@ class ShapeXmlImportExportTest {
         }
         composeRule.waitForIdle()
 
+        val _ = composeRule.onNodeWithTag("shape_header_overflow_button").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("shape_import_xml").performClick()
         composeRule.waitForIdle()
 

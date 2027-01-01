@@ -987,7 +987,7 @@ class SystemDialogAndCsubTest {
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_MUTE_LIST]?.map { it.id },
         )
         assertEquals(
-            listOf("general", "media", "permissions", "objects", "access", "terraform", "estate", "experiences"),
+            listOf("general", "media", "permissions", "objects", "access", "terraform", "estate", "experiences", "environment"),
             ScreenSubViewRegistry.CSUB[ScreenSubViewRegistry.SCREEN_PARCEL]?.map { it.id },
         )
         assertEquals(

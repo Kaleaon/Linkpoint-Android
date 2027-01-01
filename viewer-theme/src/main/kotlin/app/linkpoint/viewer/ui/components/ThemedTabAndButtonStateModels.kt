@@ -11,7 +11,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.CardStyle
-import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.RetroControlBevelTokens
@@ -416,7 +415,7 @@ fun resolveThemedIconButtonContainerStyle(
         if (enabled) {
             calibratedBorder
         } else {
-            stateTokens?.buttonOutlinedDisabledBorderColor ?: if (look.chromeProfile == ChromeProfile.BRUTALIST || highContrast) {
+            stateTokens?.buttonOutlinedDisabledBorderColor ?: if (look.usesWireframeChromePolicy || highContrast) {
                 calibratedBorder
             } else {
                 calibratedBorder.copy(alpha = 0.38f)

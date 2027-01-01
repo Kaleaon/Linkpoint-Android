@@ -467,7 +467,7 @@ class TonalBorderlessSurfaceContractTest {
                         "$tag enabled active icon border must meet >= $chromeFloor:1 against panelSurface",
                         ColorContrast.contrastRatio(enabledStyle.borderColor!!, resolved.panelSurface) >= chromeFloor,
                     )
-                    val expectedDisabledBorder = if (resolved.chromeProfile == ChromeProfile.BRUTALIST || highContrast) {
+                    val expectedDisabledBorder = if (resolved.usesWireframeChromePolicy || highContrast) {
                         expectedCalibratedBorder
                     } else {
                         expectedCalibratedBorder.copy(alpha = 0.38f)
@@ -1176,6 +1176,7 @@ class TonalBorderlessSurfaceContractTest {
             for (tone in StatusBadgeTone.entries) {
                 val expectedColors = resolveThemedInlineStatusBannerColors(
                     tone = tone,
+                    look = resolved,
                     cs = cs,
                     lp = extra,
                 )
@@ -2418,8 +2419,12 @@ class TonalBorderlessSurfaceContractTest {
                         isDanger = true,
                     )
                     assertEquals(
-                        "$tag danger accordion header must preserve subtle error tint",
-                        cs.subtleContainerTint(ContainerTone.ERROR, highContrast = highContrast),
+                        "$tag danger accordion header must preserve subtle or wireframe error tint",
+                        cs.subtleContainerTint(
+                            ContainerTone.ERROR,
+                            highContrast = highContrast,
+                            brutalist = resolved.usesWireframeChromePolicy,
+                        ),
                         dangerHeaderBg,
                     )
                     assertEquals(

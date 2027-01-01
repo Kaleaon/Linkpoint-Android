@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.audio.SoundRadarBlip
@@ -434,7 +435,11 @@ internal fun resolveSoundRadarCaptionPillContrastColors(
         } else {
             baseBackgrounds
         }
-        recentBorderBase = colorScheme.outline
+        recentBorderBase = if (look.isCommandPromptChrome) {
+            (look.viewportOverlayBorder?.brush as? SolidColor)?.value ?: look.controlBorder
+        } else {
+            colorScheme.outline
+        }
         captionTextBase = colorScheme.onSurface
     }
     val borderLive = ColorContrast.ensureMinContrastAgainstAll(

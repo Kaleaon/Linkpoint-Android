@@ -1,6 +1,8 @@
 package app.linkpoint.core
 
 import app.linkpoint.core.chat.ChatOutboundOptions
+import app.linkpoint.core.commerce.CurrencyPurchaseResult
+import app.linkpoint.core.commerce.CurrencyQuoteResult
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.*
 import app.linkpoint.core.net.*
@@ -503,6 +505,30 @@ internal class ViewerSessionSocialDelegate(
     override fun requestGroupNamesForUi(ids: Collection<UUID>) = with(session) { requestGroupNamesForUiImpl(ids) }
     override fun flushPendingGroupRosters() = with(session) { flushPendingGroupRostersImpl() }
     override fun refreshBalance() = with(session) { refreshBalanceImpl() }
+    override suspend fun getCurrencyQuote(
+        helperUri: String,
+        currencyBuy: Int,
+        allowCleartext: Boolean,
+    ): CurrencyQuoteResult = with(session) {
+        getCurrencyQuoteImpl(
+            helperUri = helperUri,
+            currencyBuy = currencyBuy,
+            allowCleartext = allowCleartext,
+        )
+    }
+    override suspend fun buyCurrency(
+        helperUri: String,
+        currencyBuy: Int,
+        estimatedCostCents: Int,
+        allowCleartext: Boolean,
+    ): CurrencyPurchaseResult = with(session) {
+        buyCurrencyImpl(
+            helperUri = helperUri,
+            currencyBuy = currencyBuy,
+            estimatedCostCents = estimatedCostCents,
+            allowCleartext = allowCleartext,
+        )
+    }
     override fun hasAbuseReportScreenshotCapability(): Boolean = with(session) {
         _state.value == ConnectionState.CONNECTED &&
             !_capabilities.value["SendUserReportWithScreenshot"].isNullOrBlank()
