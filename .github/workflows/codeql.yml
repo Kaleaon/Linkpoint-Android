@@ -18,6 +18,13 @@ name: CodeQL
 #   `CODEQL_ADVANCED_ENABLED=true` to enable automatic PR/merge_group/schedule
 #   scans; see `docs/CI-DEFAULT-SETUP-CUTOVER.md`. Manual `workflow_dispatch`
 #   runs remain available at any time.
+# - The precheck reads the authoritative
+#   `GET /repos/{owner}/{repo}/code-scanning/default-setup` state. The
+#   `dynamic/github-code-scanning/codeql` workflow listing can remain
+#   `state: active` after Default Setup is disabled (verified live
+#   2027-01-01: API state `not-configured`, no dynamic runs since
+#   2026-12-31, listing still `active`), so the listing alone must not
+#   block Advanced Setup scans.
 
 on:
   pull_request:
@@ -41,7 +48,7 @@ on:
   workflow_dispatch:
     inputs:
       verify_post_cutover:
-        description: 'Validate full post-cutover health (0 active dynamic/* workflows, 0 queued/in-progress dynamic/* runs, cache < 7,168 MiB, passing codeql.yml and dependency-submission.yml smoke runs on main)'
+        description: 'Validate full post-cutover health (CodeQL Default Setup not-configured via API, 0 queued/in-progress dynamic/* runs, cache < 7,168 MiB, passing codeql.yml and dependency-submission.yml smoke runs on main)'
         type: boolean
         default: false
 
@@ -62,6 +69,7 @@ jobs:
     timeout-minutes: 5
     permissions:
       actions: read
+      security-events: read
     steps:
       - name: Fail fast if GitHub CodeQL Default Setup is active
         env:
@@ -70,13 +78,18 @@ jobs:
         run: |
           set -euo pipefail
           WORKFLOWS_JSON="$(gh api --paginate --slurp "repos/${GITHUB_REPOSITORY}/actions/workflows?per_page=100")"
-          DEFAULT_SETUP_STATE="$(printf '%s' "${WORKFLOWS_JSON}" | jq -r '[.[].workflows[]? | select(.path == "dynamic/github-code-scanning/codeql") | .state] | first // "not_found"')"
-          if [ "${DEFAULT_SETUP_STATE}" = "active" ]; then
+          DYNAMIC_LISTING_STATE="$(printf '%s' "${WORKFLOWS_JSON}" | jq -r '[.[].workflows[]? | select(.path == "dynamic/github-code-scanning/codeql") | .state] | first // "not_found"')"
+          if DEFAULT_SETUP_JSON="$(gh api "repos/${GITHUB_REPOSITORY}/code-scanning/default-setup" 2>/dev/null)"; then
+            DEFAULT_SETUP_STATE="$(printf '%s' "${DEFAULT_SETUP_JSON}" | jq -r '.state // "unknown"')"
+          else
+            DEFAULT_SETUP_STATE="unknown"
+          fi
+          if [ "${DEFAULT_SETUP_STATE}" = "configured" ] || { [ "${DEFAULT_SETUP_STATE}" = "unknown" ] && [ "${DYNAMIC_LISTING_STATE}" = "active" ]; }; then
             if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
               {
                 echo "## CodeQL Default Setup Conflict"
                 echo ""
-                echo "\`dynamic/github-code-scanning/codeql\` is currently \`active\` on \`${GITHUB_REPOSITORY}\`."
+                echo "CodeQL Default Setup state is \`${DEFAULT_SETUP_STATE}\` on \`${GITHUB_REPOSITORY}\` (dynamic/github-code-scanning/codeql listing state: \`${DYNAMIC_LISTING_STATE}\`)."
                 echo "GitHub rejects SARIF uploads from \`.github/workflows/codeql.yml\` while Default Setup is enabled, so the 3-runner \`analyze\` matrix was skipped to avoid guaranteed failures."
                 echo ""
                 echo "### Remediation"
@@ -88,19 +101,22 @@ jobs:
                 echo "2. Drain any queued and in-progress \`dynamic/*\` runs (\`.github/workflows/drain-dynamic-runs.yml\` with \`include_in_progress: true\`) and re-run \`.github/workflows/codeql.yml\`."
               } >> "${GITHUB_STEP_SUMMARY}"
             fi
-            echo "::error::GitHub CodeQL Default Setup (dynamic/github-code-scanning/codeql) is still active. Switch to Advanced Setup per docs/CI-DEFAULT-SETUP-CUTOVER.md before running .github/workflows/codeql.yml."
+            echo "::error::GitHub CodeQL Default Setup is still configured (state: ${DEFAULT_SETUP_STATE}). Switch to Advanced Setup per docs/CI-DEFAULT-SETUP-CUTOVER.md before running .github/workflows/codeql.yml."
             exit 1
           fi
-          echo "CodeQL Default Setup check passed (dynamic/github-code-scanning/codeql state: ${DEFAULT_SETUP_STATE})."
+          echo "CodeQL Default Setup check passed (code-scanning/default-setup state: ${DEFAULT_SETUP_STATE}; dynamic/github-code-scanning/codeql listing state: ${DYNAMIC_LISTING_STATE}, informational only)."
 
           if [ "${VERIFY_POST_CUTOVER:-false}" = "true" ]; then
             POST_CUTOVER_FAILED=0
 
-            ACTIVE_DYNAMIC_COUNT="$(printf '%s' "${WORKFLOWS_JSON}" | jq -r '[.[].workflows[]? | select((.path // "") | startswith("dynamic/")) | select((.state // "") == "active")] | length')"
-            ACTIVE_DYNAMIC_PATHS="$(printf '%s' "${WORKFLOWS_JSON}" | jq -r '[.[].workflows[]? | select((.path // "") | startswith("dynamic/")) | select((.state // "") == "active") | .path] | join(", ")')"
-            WORKFLOWS_STATUS="PASS"
-            if [ "${ACTIVE_DYNAMIC_COUNT}" -gt 0 ]; then
-              WORKFLOWS_STATUS="FAIL (${ACTIVE_DYNAMIC_COUNT} active: ${ACTIVE_DYNAMIC_PATHS})"
+            # The dynamic/* workflow listings can remain `state: active`
+            # after Default Setup / Automatic Dependency Submission are
+            # disabled; the authoritative signals are the default-setup
+            # API state above and zero queued/in-progress dynamic runs
+            # below.
+            WORKFLOWS_STATUS="PASS (default-setup state: ${DEFAULT_SETUP_STATE})"
+            if [ "${DEFAULT_SETUP_STATE}" = "configured" ]; then
+              WORKFLOWS_STATUS="FAIL (default-setup state: configured)"
               POST_CUTOVER_FAILED=1
             fi
 
@@ -140,7 +156,7 @@ jobs:
                 echo ""
                 echo "| Criterion | Status |"
                 echo "| --- | --- |"
-                echo "| Active \`dynamic/*\` workflows == 0 | ${WORKFLOWS_STATUS} |"
+                echo "| CodeQL Default Setup not configured (API) | ${WORKFLOWS_STATUS} |"
                 echo "| Queued & in-progress \`dynamic/*\` runs == 0 | ${RUNS_STATUS} |"
                 echo "| Actions cache usage < 7,168 MiB | ${CACHE_STATUS} |"
                 echo "| Passing \`codeql.yml\` & \`dependency-submission.yml\` smoke runs on \`main\` | ${SMOKE_STATUS} |"
@@ -150,10 +166,10 @@ jobs:
             fi
 
             if [ "${POST_CUTOVER_FAILED}" -ne 0 ]; then
-              echo "::error::Post-cutover verification failed (workflows=${WORKFLOWS_STATUS}; runs=${RUNS_STATUS}; cache=${CACHE_STATUS}; smoke=${SMOKE_STATUS}). Complete all steps in docs/CI-DEFAULT-SETUP-CUTOVER.md before marking any cutover issue resolved."
+              echo "::error::Post-cutover verification failed (default_setup=${WORKFLOWS_STATUS}; runs=${RUNS_STATUS}; cache=${CACHE_STATUS}; smoke=${SMOKE_STATUS}). Complete all steps in docs/CI-DEFAULT-SETUP-CUTOVER.md before marking any cutover issue resolved."
               exit 1
             fi
-            echo "Post-cutover verification passed: 0 active dynamic/* workflows, 0 queued/in-progress dynamic/* runs, ${CACHE_MIB} MiB cache (< 7,168 MiB), passing codeql.yml and dependency-submission.yml smoke runs."
+            echo "Post-cutover verification passed: CodeQL Default Setup state ${DEFAULT_SETUP_STATE}, 0 queued/in-progress dynamic/* runs, ${CACHE_MIB} MiB cache (< 7,168 MiB), passing codeql.yml and dependency-submission.yml smoke runs."
           fi
 
   analyze:
@@ -194,3 +210,4 @@ jobs:
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: "/language:${{ matrix.language }}"
+
