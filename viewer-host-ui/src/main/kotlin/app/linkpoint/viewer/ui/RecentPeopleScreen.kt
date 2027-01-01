@@ -739,6 +739,7 @@ private fun RecentPersonRow(
         onClick = onSelect,
         containerColor = rowBg,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = true,
         applySurfaceTreatment = false,
         modifier = Modifier
             .fillMaxWidth()

@@ -2428,7 +2428,7 @@
     <string name="settings_graphics_aa_summary">使用 FXAA 、 时用 TAA 或 Filament 上的 4x MSAA 的平滑相接边</string>
     <string name="settings_graphics_aa_summary_battery_saver">在电池保护程序启动时, TAA 和 MSAA 暂停</string>
     <string name="settings_graphics_aa_summary_constrained">受限设备已禁用 TAA 与 4x MSAA；无抗锯齿和 FXAA 仍可使用</string>
-    <string name="settings_graphics_aa_summary_gles">抗锯齿模式需要 Filament PBR 引擎</string>
+    <string name="settings_graphics_aa_summary_gles">OpenGL ES 支持 FXAA 和 4x MSAA（ES 2.0 支持 4x MSAA）；TAA 需要 Filament PBR</string>
     <string name="settings_graphics_aa_summary_thermal">温控保护生效期间已暂停 TAA 和 MSAA</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">省电模式开启时暂停以保护电池续航</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">性能受限设备在可选后处理受限时禁用</string>
@@ -2448,8 +2448,8 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">当前设备分级、温控保护或省电模式正在禁用化身次级 PBR 贴图。</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">动态分辨率缩放需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">动态天空基于图像的照明（IBL）需要 OpenGL ES 3.0+（OpenGL ES 2.0 不可用）</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 已启用 · 动态分辨率、聚光投影、天空 IBL 和后期特效需要 ES 3.0+；抗锯齿需要 Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 已启用 · 抗锯齿需要 Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 已启用 · 动态分辨率、聚光投影、天空 IBL、FXAA 和后期特效需要 ES 3.0+；4x MSAA 仍可使用</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES 已启用 · 可使用 FXAA 和 4x MSAA；TAA 需要 Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">方向 CSM + 接触阴影 + 聚光投影</string>
     <string name="settings_graphics_backend_projectors_summary_gles">OpenGL ES 3.0 上的单贴图 PCF 方向光和聚光投影阴影</string>
     <string name="settings_graphics_backend_status_line">检测到的 GPU：%1$s · 已启用：%2$s · %3$s</string>
@@ -2530,8 +2530,8 @@
     <string name="settings_graphics_ssr_summary_needs_ibl">启用上方的大气/ 动态天光来激活 SSR</string>
     <string name="settings_graphics_ssr_summary_off">关闭 – 只使用天空 IBL 反射( 在移动 GPU 上更快)</string>
     <string name="settings_graphics_ssr_summary_on">活性——在光滑的PBR地上和地上反映附近的地表</string>
-    <string name="settings_graphics_vram_budget_summary_constrained">为保护纹理内存，受限设备上限制为 %1$d MB。已保存的偏好设置会保留。</string>
-    <string name="settings_graphics_vram_budget_summary_hardware">受设备内存上限影响，限制为 %1$d MB。已保存的偏好设置会保留。</string>
+    <string name="settings_graphics_vram_budget_summary_constrained">在受限设备上上限为 %1$d MB 以保护纹理内存。已保存的偏好设置会保留。</string>
+    <string name="settings_graphics_vram_budget_summary_hardware">受设备内存和堆上限限制，当前上限为 %1$d MB。已保存的偏好设置会保留。</string>
     <string name="settings_graphics_vsync_live_target_compact">实时目标：%1$s（%2$s）</string>
     <string name="settings_lovense_active_objects_header">活动脚本对象( %1$d)</string>
     <string name="settings_lovense_consent_allow_session">允许会话</string>

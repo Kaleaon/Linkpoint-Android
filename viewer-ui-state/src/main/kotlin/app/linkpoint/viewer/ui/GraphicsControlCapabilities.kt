@@ -8,6 +8,7 @@ import app.linkpoint.core.scene.AvatarComplexity
 import app.linkpoint.core.scene.FilamentRenderPolicy
 import app.linkpoint.core.scene.RenderTierPolicy
 import app.linkpoint.core.scene.blurHappySize
+import app.linkpoint.viewer.MemoryBudgetProfile
 import app.linkpoint.viewer.world.AntiAliasingMode
 import app.linkpoint.viewer.world.EffectsBudgetTier
 import app.linkpoint.viewer.world.FrameRateCap
@@ -16,6 +17,7 @@ import app.linkpoint.viewer.world.RenderSettingBounds
 import app.linkpoint.viewer.world.SsaoQuality
 import app.linkpoint.viewer.world.WorldStats
 import app.linkpoint.viewer.world.shared.BudgetTier
+import app.linkpoint.viewer.world.shared.DeviceMemoryProfile
 import app.linkpoint.viewer.world.shared.RenderMemoryBudget
 import kotlin.math.roundToInt
 
@@ -756,9 +758,8 @@ data class GraphicsControlCapabilities(
 
     fun effectiveSkyAuroraChecked(rawEnabled: Boolean): Boolean = skyAuroraEnabled && rawEnabled
 
-    fun isAntiAliasingModeEnabled(mode: AntiAliasingMode): Boolean {
-        if (!filamentQualityEnabled) return false
-        return when (mode) {
+    fun isAntiAliasingModeEnabled(mode: AntiAliasingMode): Boolean = when {
+        filamentQualityEnabled -> when (mode) {
             AntiAliasingMode.TAA,
             AntiAliasingMode.MSAA_4X,
             -> heavyPostAndAaEnabled
@@ -767,11 +768,38 @@ data class GraphicsControlCapabilities(
             AntiAliasingMode.FXAA,
             -> true
         }
+
+        backend.isGles2Only -> when (mode) {
+            AntiAliasingMode.NONE -> true
+
+            AntiAliasingMode.MSAA_4X ->
+                !batterySaverEnabled &&
+                    !thermalProtectionActive &&
+                    tierPolicy.tier != DeviceTier.CONSTRAINED
+
+            AntiAliasingMode.FXAA,
+            AntiAliasingMode.TAA,
+            -> false
+        }
+
+        else -> when (mode) {
+            AntiAliasingMode.NONE -> true
+            AntiAliasingMode.FXAA -> optionalPostFxEnabled
+            AntiAliasingMode.MSAA_4X -> heavyPostAndAaEnabled
+            AntiAliasingMode.TAA -> false
+        }
     }
 
     fun effectiveAntiAliasingMode(rawMode: AntiAliasingMode): AntiAliasingMode = when {
-        !filamentQualityEnabled -> AntiAliasingMode.NONE
+        !filamentQualityEnabled && !backend.isGles2Only && rawMode == AntiAliasingMode.TAA ->
+            if (isAntiAliasingModeEnabled(AntiAliasingMode.FXAA)) {
+                AntiAliasingMode.FXAA
+            } else {
+                AntiAliasingMode.NONE
+            }
+
         !isAntiAliasingModeEnabled(rawMode) -> AntiAliasingMode.NONE
+
         else -> rawMode
     }
 
@@ -836,11 +864,15 @@ fun resolveGraphicsControlCapabilities(
     osPowerSaveMode: Boolean = false,
     gameModeBattery: Boolean = false,
     maxAllowedTextureDimension: Int = TextureMemoryTier.fromDeviceTier(deviceTier).maxAllowedDimension,
-    maxAllowedVramBudgetMb: Int = if (deviceTier == DeviceTier.CONSTRAINED) {
-        RenderMemoryBudget.CONSTRAINED_TIER_VRAM_CEILING_MB
-    } else {
-        RenderMemoryBudget.MAX_VRAM_BUDGET_MB
-    },
+    maxAllowedVramBudgetMb: Int = RenderMemoryBudget.effectiveVramBudgetMb(
+        requestedMb = RenderMemoryBudget.MAX_VRAM_BUDGET_MB,
+        memoryProfile = DeviceMemoryProfile(
+            totalPhysicalRamBytes = (RenderMemoryBudget.RAM_CLASS_6GB_MAX_MB + 1L) * RenderMemoryBudget.BYTES_PER_MIB,
+            isLowRamDevice = false,
+            maxJavaHeapBytes = MemoryBudgetProfile.HIGH_END_HEAP_THRESHOLD_BYTES,
+        ),
+        deviceTier = deviceTier,
+    ),
 ): GraphicsControlCapabilities {
     val backend = resolveRenderBackendCapabilities(status, labels)
     val tierPolicy = RenderTierPolicy.forTier(deviceTier)
@@ -864,9 +896,10 @@ fun resolveGraphicsControlCapabilities(
         textureCappedByHardware -> TextureResolutionSummaryKey.HARDWARE_LIMIT
         else -> TextureResolutionSummaryKey.UNRESTRICTED
     }
-    val resolvedMaxVramMb = maxAllowedVramBudgetMb
-        .coerceIn(RenderMemoryBudget.MIN_VRAM_BUDGET_MB, RenderMemoryBudget.MAX_VRAM_BUDGET_MB)
-        .let { if (isConstrainedTier) it.coerceAtMost(RenderMemoryBudget.CONSTRAINED_TIER_VRAM_CEILING_MB) else it }
+    val resolvedMaxVramMb = maxAllowedVramBudgetMb.coerceIn(
+        RenderMemoryBudget.MIN_VRAM_BUDGET_MB,
+        RenderMemoryBudget.MAX_VRAM_BUDGET_MB,
+    )
     val vramCappedByConstrainedTier = isConstrainedTier &&
         resolvedMaxVramMb < RenderMemoryBudget.MAX_VRAM_BUDGET_MB
     val vramCappedByHardware = !vramCappedByConstrainedTier &&
@@ -1006,7 +1039,6 @@ fun resolveGraphicsControlCapabilities(
         !thermalProtectionActive &&
         tierPolicy.allowHeavyPostAndAa
     val antiAliasingBadgeKey = when {
-        !filamentQualityEnabled -> GraphicsCapabilityBadgeKey.FILAMENT_ONLY
         effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
         thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
@@ -1020,10 +1052,10 @@ fun resolveGraphicsControlCapabilities(
         else -> null
     }
     val antiAliasingSummaryKey = when {
-        !filamentQualityEnabled -> AntiAliasingSummaryKey.GLES
         effectiveBatterySaver -> AntiAliasingSummaryKey.BATTERY_SAVER
         thermalProtectionActive -> AntiAliasingSummaryKey.THERMAL_THROTTLING
         !tierPolicy.allowHeavyPostAndAa -> AntiAliasingSummaryKey.CONSTRAINED_TIER
+        !filamentQualityEnabled -> AntiAliasingSummaryKey.GLES
         else -> AntiAliasingSummaryKey.AVAILABLE
     }
     val ssaoSummaryKey = when {
@@ -1065,7 +1097,13 @@ fun resolveGraphicsControlCapabilities(
         !thermalProtectionActive &&
         tierPolicy.allowHeavyPostAndAa
     val volumetricCloudsEnabled = filamentHeavyFeatureEnabled
-    val volumetricCloudsBadgeKey = antiAliasingBadgeKey
+    val volumetricCloudsBadgeKey = when {
+        !filamentQualityEnabled -> GraphicsCapabilityBadgeKey.FILAMENT_ONLY
+        effectiveBatterySaver -> GraphicsCapabilityBadgeKey.BATTERY_SAVER
+        thermalProtectionActive -> GraphicsCapabilityBadgeKey.THERMAL_THROTTLING
+        !tierPolicy.allowHeavyPostAndAa -> GraphicsCapabilityBadgeKey.CONSTRAINED_TIER
+        else -> null
+    }
     val softShadowPcssEnabled = filamentHeavyFeatureEnabled &&
         tierPolicy.maxShadowType == app.linkpoint.core.scene.FilamentShadowType.PCSS
     val softShadowPcssBadgeKey = when {

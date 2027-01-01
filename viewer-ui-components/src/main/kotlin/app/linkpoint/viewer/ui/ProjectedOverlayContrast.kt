@@ -2,9 +2,11 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.ParcelBudgetSeverity
+import app.linkpoint.viewer.theme.ChromeProfile
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LinkpointColors
 import app.linkpoint.viewer.theme.ResolvedLook
@@ -62,6 +64,81 @@ fun resolveProjectedSpatialPinBorderAlpha(
 } else {
     0.85f
 }
+
+/**
+ * Resolves the border alpha for projected render metadata badges.
+ *
+ * Opaque overlay profiles (`look.hudOverlaySurfaceAlpha >= 1f`, including Brutalist mode) honor
+ * [ResolvedLook.hudOverlayBorderAlpha] (`1f` in Brutalist); other packs retain `0.85f`.
+ */
+fun resolveProjectedMetadataBorderAlpha(
+    look: ResolvedLook,
+): Float = if (look.hudOverlaySurfaceAlpha >= 1f) {
+    look.hudOverlayBorderAlpha.coerceIn(0f, 1f)
+} else {
+    0.85f
+}
+
+/**
+ * Resolves the border color for projected render metadata badges.
+ *
+ * Opaque overlay profiles (`look.hudOverlaySurfaceAlpha >= 1f`, including Brutalist mode) honor
+ * [ResolvedLook.hudOverlayBorderAlpha] (`1f` in Brutalist); other packs retain `0.85f`.
+ */
+fun resolveProjectedMetadataBorderColor(
+    baseColor: Color,
+    look: ResolvedLook,
+): Color {
+    val useOpaqueHudBorders = look.hudOverlaySurfaceAlpha >= 1f
+    val borderAlpha = if (useOpaqueHudBorders) {
+        look.hudOverlayBorderAlpha.coerceIn(0f, 1f)
+    } else {
+        resolveProjectedMetadataBorderAlpha(look)
+    }
+    return baseColor.copy(alpha = borderAlpha)
+}
+
+/**
+ * Resolves the anchor stem alpha for projected spatial pins.
+ *
+ * Opaque overlay profiles (`look.hudOverlaySurfaceAlpha >= 1f`, including Brutalist mode) honor
+ * [ResolvedLook.hudOverlayBorderAlpha] (`1f` in Brutalist); other packs retain `0.95f`
+ * (selected) and `0.72f` (unselected).
+ */
+fun resolveProjectedSpatialPinStemAlpha(
+    look: ResolvedLook,
+    isSelected: Boolean,
+): Float = if (look.hudOverlaySurfaceAlpha >= 1f) {
+    look.hudOverlayBorderAlpha.coerceIn(0f, 1f)
+} else if (isSelected) {
+    0.95f
+} else {
+    0.72f
+}
+
+/**
+ * Resolves the stroke cap for projected spatial pin anchor stems.
+ *
+ * Opaque overlay profiles (`look.hudOverlaySurfaceAlpha >= 1f`, including Brutalist mode) use
+ * square [StrokeCap.Butt] ends; other packs retain [StrokeCap.Round].
+ */
+fun resolveProjectedSpatialPinStemCap(
+    look: ResolvedLook,
+): StrokeCap = if (look.hudOverlaySurfaceAlpha >= 1f) {
+    StrokeCap.Butt
+} else {
+    StrokeCap.Round
+}
+
+/**
+ * Returns whether projected spatial pin anchor dots draw a translucent drop-shadow halo ring.
+ *
+ * Opaque overlay profiles (`look.hudOverlaySurfaceAlpha >= 1f`, including Brutalist mode) disable
+ * anchor shadow rings to enforce the zero-shadow invariant; other packs draw the halo ring.
+ */
+fun shouldDrawProjectedSpatialPinShadowRing(
+    look: ResolvedLook,
+): Boolean = look.hudOverlaySurfaceAlpha < 1f
 
 /**
  * Resolves the border stroke width for emphasized projected 3D overlays (live voice captions,
@@ -210,12 +287,15 @@ fun resolveParcelBudgetCardBadgeColors(
         lpColors = lpColors,
     )
     val clampedAlpha = tintAlpha.coerceIn(0f, 1f)
+    val forceOpaqueContainer = look.chromeProfile == ChromeProfile.BRUTALIST ||
+        look.highContrast ||
+        look.hudOverlaySurfaceAlpha >= 1f
     val opaqueCardSurface = ColorContrast.compositeOver(cardSurface, colorScheme.surface)
     val effectiveBadgeBackground = ColorContrast.compositeOver(
         foreground = accent.copy(alpha = clampedAlpha),
         background = opaqueCardSurface,
     )
-    val containerColor = if (look.highContrast || look.hudOverlaySurfaceAlpha >= 1f) {
+    val containerColor = if (forceOpaqueContainer) {
         effectiveBadgeBackground
     } else {
         accent.copy(alpha = clampedAlpha)

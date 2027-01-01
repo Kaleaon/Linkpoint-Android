@@ -2530,7 +2530,7 @@
     <string name="settings_graphics_aa_summary">Smooths jagged edges using FXAA, temporal TAA, or 4x MSAA on Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">TAA and MSAA paused while Battery Saver is active</string>
     <string name="settings_graphics_aa_summary_constrained">TAA and 4x MSAA are disabled on constrained devices; None and FXAA remain available</string>
-    <string name="settings_graphics_aa_summary_gles">Anti-aliasing modes require the Filament PBR engine</string>
+    <string name="settings_graphics_aa_summary_gles">OpenGL ES supports FXAA and 4x MSAA (ES 2.0 supports 4x MSAA); TAA requires Filament PBR</string>
     <string name="settings_graphics_aa_summary_thermal">TAA and MSAA paused while thermal protection is active</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Paused while Battery Saver is active to protect battery life</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">Disabled on constrained devices while optional post-FX are capped off</string>
@@ -2550,8 +2550,8 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Device tier, thermal protection, or Battery Saver is currently disabling secondary PBR maps on avatars.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Dynamic resolution scaling requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamic sky image-based lighting (IBL) requires OpenGL ES 3.0+ (unavailable on OpenGL ES 2.0)</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 active · Dynamic resolution, spot projectors, Sky IBL, and post-FX require ES 3.0+; anti-aliasing requires Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES active · Anti-aliasing requires Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 active · Dynamic resolution, spot projectors, Sky IBL, FXAA, and post-FX require ES 3.0+; 4x MSAA remains available</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES active · FXAA and 4x MSAA available; TAA requires Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">Directional CSM + contact shadows + spot projectors</string>
     <string name="settings_graphics_backend_projectors_summary_gles">Single-map PCF directional + spot projector shadows on OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">Detected GPU: %1$s · Active: %2$s · %3$s</string>
@@ -2635,7 +2635,7 @@
     <string name="settings_graphics_ssr_summary_off">Off — uses sky IBL reflections only (faster on mobile GPUs)</string>
     <string name="settings_graphics_ssr_summary_on">Active — reflects nearby surfaces over glossy PBR floors and water</string>
     <string name="settings_graphics_vram_budget_summary_constrained">Capped at %1$d MB on constrained devices to keep texture memory safe. Saved preference is preserved.</string>
-    <string name="settings_graphics_vram_budget_summary_hardware">Capped at %1$d MB by device memory limits. Saved preference is preserved.</string>
+    <string name="settings_graphics_vram_budget_summary_hardware">Capped at %1$d MB by device RAM and heap limits. Saved preference is preserved.</string>
     <string name="settings_graphics_vsync_live_target_compact">Live target: %1$s (%2$s)</string>
     <string name="settings_lovense_active_objects_header">Active Scripted Objects (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Allow Session</string>

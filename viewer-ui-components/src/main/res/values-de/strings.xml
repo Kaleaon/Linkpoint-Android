@@ -2524,7 +2524,7 @@
     <string name="settings_graphics_aa_summary">Glatte gezackte Kanten mit FXAA, temporaler TAA oder 4x MSAA auf Filament</string>
     <string name="settings_graphics_aa_summary_battery_saver">TAA und MSAA pausierten, während Battery Saver aktiv ist</string>
     <string name="settings_graphics_aa_summary_constrained">TAA und 4x MSAA sind auf leistungsschwachen Geräten deaktiviert; Aus und FXAA bleiben verfügbar</string>
-    <string name="settings_graphics_aa_summary_gles">Anti-Aliasing-Modi erfordern die Filament PBR-Engine</string>
+    <string name="settings_graphics_aa_summary_gles">OpenGL ES unterstützt FXAA und 4x MSAA (ES 2.0 unterstützt 4x MSAA); TAA erfordert Filament PBR</string>
     <string name="settings_graphics_aa_summary_thermal">TAA und MSAA sind pausiert, solange der Überhitzungsschutz aktiv ist</string>
     <string name="settings_graphics_adaptive_exposure_summary_battery_saver">Pausiert bei aktivem Energiesparmodus, um den Akku zu schonen</string>
     <string name="settings_graphics_adaptive_exposure_summary_constrained">Auf leistungsschwächeren Geräten deaktiviert, solange optionale Nachbearbeitungseffekte gesperrt sind</string>
@@ -2544,8 +2544,8 @@
     <string name="settings_graphics_avatar_pbr_mode_summary_ceiling">Geräteklasse, Wärmeschutz oder Energiesparmodus deaktivieren derzeit sekundäre PBR-Maps auf Avataren.</string>
     <string name="settings_graphics_backend_dynamic_res_unsupported">Dynamische Auflösungsskalierung erfordert OpenGL ES 3.0+ (auf OpenGL ES 2.0 nicht verfügbar)</string>
     <string name="settings_graphics_backend_dynamic_sky_ibl_unsupported">Dynamische bildbasierte Himmelsbeleuchtung (IBL) erfordert OpenGL ES 3.0+ (auf OpenGL ES 2.0 nicht verfügbar)</string>
-    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 aktiv · Dynamische Auflösung, Spot-Projektoren, Sky IBL und Post-FX erfordern ES 3.0+; Kantenglättung erfordert Filament PBR</string>
-    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES aktiv · Kantenglättung erfordert Filament PBR</string>
+    <string name="settings_graphics_backend_phototools_notice_es2">OpenGL ES 2.0 aktiv · Dynamische Auflösung, Spot-Projektoren, Sky IBL, FXAA und Post-FX erfordern ES 3.0+; 4x MSAA bleibt verfügbar</string>
+    <string name="settings_graphics_backend_phototools_notice_gles">OpenGL ES aktiv · FXAA und 4x MSAA verfügbar; TAA erfordert Filament PBR</string>
     <string name="settings_graphics_backend_projectors_summary_filament">Gerichtetes CSM + Kontaktschatten + Spot-Projektoren</string>
     <string name="settings_graphics_backend_projectors_summary_gles">Einzelkarten-PCF-Direktional- und Spot-Projektor-Schatten unter OpenGL ES 3.0</string>
     <string name="settings_graphics_backend_status_line">Erkannte GPU: %1$s · Aktiv: %2$s · %3$s</string>
@@ -2629,7 +2629,7 @@
     <string name="settings_graphics_ssr_summary_off">Ausgeschaltet — verwendet nur Sky IBL-Reflexionen (schneller bei mobilen GPUs)</string>
     <string name="settings_graphics_ssr_summary_on">Aktiv – spiegelt nahe gelegene Oberflächen über glänzenden PBR-Böden und Wasser</string>
     <string name="settings_graphics_vram_budget_summary_constrained">Auf eingeschränkten Geräten zum Schutz des Texturspeichers auf %1$d MB begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
-    <string name="settings_graphics_vram_budget_summary_hardware">Durch Gerätespeicherlimits auf %1$d MB begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
+    <string name="settings_graphics_vram_budget_summary_hardware">Durch RAM- und Heap-Limits des Geräts auf %1$d MB begrenzt. Gespeicherte Einstellung bleibt erhalten.</string>
     <string name="settings_graphics_vsync_live_target_compact">Aktuelles Ziel: %1$s (%2$s)</string>
     <string name="settings_lovense_active_objects_header">Aktive Scripted Objects (%1$d)</string>
     <string name="settings_lovense_consent_allow_session">Erlauben der Sitzung</string>

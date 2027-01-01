@@ -206,7 +206,6 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
     val deviceTier by host.deviceTierState.collectAsStateWithLifecycle()
     val batterySaver by host.batterySaverEnabled.collectAsStateWithLifecycle()
     val displayTelemetry by host.displayPowerMonitor.telemetry.collectAsStateWithLifecycle()
-    val maxAllowedVramBudgetMb by host.maxAllowedVramBudgetMb.collectAsStateWithLifecycle()
     val activeGovernorTier = rememberActiveGovernorBudgetTier(host)
     val backendLabels = rememberRenderBackendLabels()
     val effectiveBatterySaver = SharedFramePacingCoordinator.resolveEffectiveBatterySaver(
@@ -217,6 +216,7 @@ fun rememberGraphicsControlCapabilities(host: ViewerHost): GraphicsControlCapabi
     val osPowerSaveMode = displayTelemetry.powerState.osPowerSaveMode
     val gameModeBattery = displayTelemetry.powerState.isGameModeBattery
     val maxAllowedTextureDimension = host.maxAllowedTextureDimension
+    val maxAllowedVramBudgetMb by host.maxAllowedVramBudgetMb.collectAsStateWithLifecycle()
     return remember(
         renderBackendStatus,
         deviceTier,
@@ -421,27 +421,6 @@ fun textureResolutionSummaryText(
     TextureResolutionSummaryKey.UNRESTRICTED -> stringResource(UiComponentsR.string.settings_graphics_max_texture_res_summary)
 }
 
-@Composable
-fun vramBudgetSummaryText(
-    summaryKey: VramBudgetSummaryKey,
-    maxAllowedVramBudgetMb: Int,
-): String = when (summaryKey) {
-    VramBudgetSummaryKey.CONSTRAINED_TIER -> stringResource(
-        UiComponentsR.string.settings_graphics_vram_budget_summary_constrained,
-        maxAllowedVramBudgetMb,
-    )
-
-    VramBudgetSummaryKey.HARDWARE_LIMIT -> stringResource(
-        UiComponentsR.string.settings_graphics_vram_budget_summary_hardware,
-        maxAllowedVramBudgetMb,
-    )
-
-    VramBudgetSummaryKey.UNRESTRICTED -> viewerStringResource(
-        "settings_graphics_vram_budget_summary",
-        "Caps decoded GPU texture memory with LRU eviction for smooth mobile performance",
-    )
-}
-
 @StringRes
 fun effectsBudgetTierLabelRes(tier: EffectsBudgetTier): Int = when (tier) {
     EffectsBudgetTier.LOW -> ViewerResourceBridge.stringResByName("settings_graphics_effects_budget_low", "Low")
@@ -495,6 +474,21 @@ fun effectsBudgetSummaryText(state: EffectsBudgetControlState): String {
             "Controls particle density, volumetric effects, and water ripples subject to device limits.",
         )
     }
+}
+
+@Composable
+fun vramBudgetSummaryText(
+    summaryKey: VramBudgetSummaryKey,
+    maxAllowedVramMb: Int,
+): String = when (summaryKey) {
+    VramBudgetSummaryKey.CONSTRAINED_TIER -> stringResource(UiComponentsR.string.settings_graphics_vram_budget_summary_constrained, maxAllowedVramMb)
+
+    VramBudgetSummaryKey.HARDWARE_LIMIT -> stringResource(UiComponentsR.string.settings_graphics_vram_budget_summary_hardware, maxAllowedVramMb)
+
+    VramBudgetSummaryKey.UNRESTRICTED -> viewerStringResource(
+        "settings_graphics_vram_budget_summary",
+        "Caps decoded GPU texture memory with LRU eviction for smooth mobile performance",
+    )
 }
 
 @Composable

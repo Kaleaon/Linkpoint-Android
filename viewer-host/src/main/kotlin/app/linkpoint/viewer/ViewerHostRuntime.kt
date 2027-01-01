@@ -673,6 +673,7 @@ internal class ViewerHostRuntime(
     /** Display label of the grid whose cache namespace is currently active. */
     override val activeGridDisplayLabel = MutableStateFlow(initialGrid.label)
 
+    /** Centralized startup and live-VRAM memory budget profile scaled to JVM heap, device RAM, and VRAM budget. */
     internal val _memoryBudgetProfile = MutableStateFlow(
         MemoryBudgetProfile.forAndroidContext(
             context = app,
@@ -681,20 +682,18 @@ internal class ViewerHostRuntime(
         ),
     )
 
-    /** Reactive startup and live-VRAM memory budget profile scaled to JVM heap, device RAM, and VRAM budget. */
     override val memoryBudgetProfileState: StateFlow<MemoryBudgetProfile> = _memoryBudgetProfile.asStateFlow()
 
     internal val _effectiveVramBudgetMb = MutableStateFlow(_memoryBudgetProfile.value.effectiveVramBudgetMb)
 
-    /** Effective runtime GPU texture VRAM budget in MiB after physical RAM, Java heap, and device tier caps. */
+    /** Effective GPU texture VRAM budget in MiB after RAM, Java heap, and device-tier clamping. */
     override val effectiveVramBudgetMb: StateFlow<Int> = _effectiveVramBudgetMb.asStateFlow()
 
     internal val _maxAllowedVramBudgetMb = MutableStateFlow(_memoryBudgetProfile.value.maxAllowedVramBudgetMb)
 
-    /** Maximum allowed GPU texture VRAM ceiling in MiB for the current device RAM, Java heap, and device tier. */
+    /** Maximum GPU texture VRAM budget ceiling in MiB allowed by device RAM, Java heap, and tier. */
     override val maxAllowedVramBudgetMb: StateFlow<Int> = _maxAllowedVramBudgetMb.asStateFlow()
 
-    /** Centralized startup and live-VRAM memory budget profile scaled to JVM heap, device RAM, and VRAM budget. */
     internal var memoryBudgetProfile: MemoryBudgetProfile
         get() = _memoryBudgetProfile.value
         set(value) {
