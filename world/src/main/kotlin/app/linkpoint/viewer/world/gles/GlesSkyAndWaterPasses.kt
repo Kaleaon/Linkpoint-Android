@@ -616,11 +616,11 @@ internal fun GlesEnvironmentPasses.updateEnvironmentImpl(
         timeSeconds = timeSeconds,
         fetchTexture = { id, colorSpace ->
             val tex = textures.get(id, colorSpace = colorSpace, allowCompactRgb565 = false)
-            tex?.takeIf { it.glId != 0 }?.let { GlesResolvedSkyTexture(it.glId, it.isSrgb) }
+            tex?.takeIf { it.glId != 0 }?.let { GlesResolvedSkyTexture(it.glId, it.isSrgb, it.isTopDown) }
         },
         peekTexture = { id, colorSpace ->
             val tex = textures.peekResident(id, colorSpace = colorSpace, allowCompactRgb565 = false)
-            tex?.takeIf { it.glId != 0 }?.let { GlesResolvedSkyTexture(it.glId, it.isSrgb) }
+            tex?.takeIf { it.glId != 0 }?.let { GlesResolvedSkyTexture(it.glId, it.isSrgb, it.isTopDown) }
         },
         onTouchReleasedTexture = { textures.touch(it) },
     )
@@ -710,12 +710,18 @@ internal fun GlesEnvironmentPasses.drawSkyImpl(
     GLES20.glUniform1f(program.uniform("uMoonUp"), eep.moonUp)
     GLES20.glUniform1f(program.uniform("uSunBlend"), eep.sunBlend)
     GLES20.glUniform1f(program.uniform("uUseSunTexture"), eep.useSunTexture)
+    GLES20.glUniform1f(program.uniform("uUseSunTextureNext"), eep.useSunTextureNext)
     GLES20.glUniform1f(program.uniform("uUseMoonTexture"), eep.useMoonTexture)
+    GLES20.glUniform1f(program.uniform("uSunFlipY"), if (eep.sunTextureFlipY) 1f else 0f)
+    GLES20.glUniform1f(program.uniform("uSunNextFlipY"), if (eep.sunTextureNextFlipY) 1f else 0f)
+    GLES20.glUniform1f(program.uniform("uMoonFlipY"), if (eep.moonTextureFlipY) 1f else 0f)
     GLES20.glUniform1f(program.uniform("uMoistureLevel"), eep.moistureLevel)
     GLES20.glUniform1f(program.uniform("uDropletRadius"), eep.dropletRadius)
     GLES20.glUniform1f(program.uniform("uIceLevel"), eep.iceLevel)
     GLES20.glUniform1f(program.uniform("uUseRainbowTexture"), eep.useRainbowTexture)
     GLES20.glUniform1f(program.uniform("uUseHaloTexture"), eep.useHaloTexture)
+    GLES20.glUniform1f(program.uniform("uRainbowFlipY"), if (eep.rainbowTextureFlipY) 1f else 0f)
+    GLES20.glUniform1f(program.uniform("uHaloFlipY"), if (eep.haloTextureFlipY) 1f else 0f)
 
     bindSkyTextureSlot(
         program,
@@ -819,6 +825,17 @@ internal fun GlesEnvironmentPasses.drawSkyCloudsImpl(
     GLES20.glUniform1f(program.uniform("uCloudScale"), eep.cloudScale)
     GLES20.glUniform1f(program.uniform("uCloudVariance"), eep.cloudVariance)
     GLES20.glUniform1f(program.uniform("uBlendFactor"), eep.cloudBlendFactor)
+    GLES20.glUniform1f(program.uniform("uCloudNoiseFlipY"), if (eep.cloudNoiseFlipY) 1f else 0f)
+    GLES20.glUniform1f(
+        program.uniform("uCloudNoiseNextFlipY"),
+        if (eep.cloudNoiseNextGlId != 0) {
+            if (eep.cloudNoiseNextFlipY) 1f else 0f
+        } else if (eep.cloudNoiseFlipY) {
+            1f
+        } else {
+            0f
+        },
+    )
 
     bindSkyTextureSlot(program, "uCloudNoise", GlesEepSkyState.CLOUDS_UNIT_NOISE, eep.cloudNoiseGlId)
     bindSkyTextureSlot(

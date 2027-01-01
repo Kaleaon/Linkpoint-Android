@@ -524,6 +524,300 @@ class GlesAntiAliasingPipelineTest {
     }
 
     @Test
+    fun `ES 2_0 MSAA reconciliation detects mismatches on ES 2_0 only and stabilizes on hardware fallback`() {
+        // ES 3.0 never recreates the EGL context for window MSAA policy changes.
+        for (allowMsaa in listOf(false, true)) {
+            for (samples in listOf(0, 2, 4)) {
+                for (fallback in listOf(false, true)) {
+                    assertFalse(
+                        "ES 3.0 must never rebuild (allow=$allowMsaa samples=$samples fallback=$fallback)",
+                        GlesAntiAliasingPolicy.shouldReinitializeEs2ContextForWindowMsaa(
+                            isEs3 = true,
+                            allowEs2WindowMsaa = allowMsaa,
+                            eglConfigSamples = samples,
+                            es2WindowMsaaHardwareFallback = fallback,
+                        ),
+                    )
+                }
+            }
+        }
+
+        // ES 2.0 mismatch detection when hardware fallback is not active.
+        assertTrue(
+            GlesAntiAliasingPolicy.shouldReinitializeEs2ContextForWindowMsaa(
+                isEs3 = false,
+                allowEs2WindowMsaa = true,
+                eglConfigSamples = 0,
+                es2WindowMsaaHardwareFallback = false,
+            ),
+        )
+        assertFalse(
+            GlesAntiAliasingPolicy.shouldReinitializeEs2ContextForWindowMsaa(
+                isEs3 = false,
+                allowEs2WindowMsaa = true,
+                eglConfigSamples = 4,
+                es2WindowMsaaHardwareFallback = false,
+            ),
+        )
+        assertFalse(
+            GlesAntiAliasingPolicy.shouldReinitializeEs2ContextForWindowMsaa(
+                isEs3 = false,
+                allowEs2WindowMsaa = true,
+                eglConfigSamples = 2,
+                es2WindowMsaaHardwareFallback = false,
+            ),
+        )
+        assertTrue(
+            GlesAntiAliasingPolicy.shouldReinitializeEs2ContextForWindowMsaa(
+                isEs3 = false,
+                allowEs2WindowMsaa = false,
+                eglConfigSamples = 4,
+                es2WindowMsaaHardwareFallback = false,
+            ),
+        )
+        assertTrue(
+            GlesAntiAliasingPolicy.shouldReinitializeEs2ContextForWindowMsaa(
+                isEs3 = false,
+                allowEs2WindowMsaa = false,
+                eglConfigSamples = 2,
+                es2WindowMsaaHardwareFallback = false,
+            ),
+        )
+        assertFalse(
+            GlesAntiAliasingPolicy.shouldReinitializeEs2ContextForWindowMsaa(
+                isEs3 = false,
+                allowEs2WindowMsaa = false,
+                eglConfigSamples = 0,
+                es2WindowMsaaHardwareFallback = false,
+            ),
+        )
+
+        // ES 2.0 driver zero-sample fallback stability: do not loop while MSAA stays requested.
+        assertFalse(
+            GlesAntiAliasingPolicy.shouldReinitializeEs2ContextForWindowMsaa(
+                isEs3 = false,
+                allowEs2WindowMsaa = true,
+                eglConfigSamples = 0,
+                es2WindowMsaaHardwareFallback = true,
+            ),
+        )
+        assertFalse(
+            GlesAntiAliasingPolicy.shouldReinitializeEs2ContextForWindowMsaa(
+                isEs3 = false,
+                allowEs2WindowMsaa = false,
+                eglConfigSamples = 0,
+                es2WindowMsaaHardwareFallback = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `ES 2_0 hardware fallback flag is set only when ES 2_0 MSAA probe falls back below min samples`() {
+        assertFalse(
+            GlesAntiAliasingPolicy.isEs2WindowMsaaHardwareFallback(
+                preferEs3 = true,
+                allowEs2WindowMsaa = true,
+                chosenSamples = 0,
+            ),
+        )
+        assertFalse(
+            GlesAntiAliasingPolicy.isEs2WindowMsaaHardwareFallback(
+                preferEs3 = false,
+                allowEs2WindowMsaa = false,
+                chosenSamples = 0,
+            ),
+        )
+        assertFalse(
+            GlesAntiAliasingPolicy.isEs2WindowMsaaHardwareFallback(
+                preferEs3 = false,
+                allowEs2WindowMsaa = true,
+                chosenSamples = 4,
+            ),
+        )
+        assertFalse(
+            GlesAntiAliasingPolicy.isEs2WindowMsaaHardwareFallback(
+                preferEs3 = false,
+                allowEs2WindowMsaa = true,
+                chosenSamples = 2,
+            ),
+        )
+        assertTrue(
+            GlesAntiAliasingPolicy.isEs2WindowMsaaHardwareFallback(
+                preferEs3 = false,
+                allowEs2WindowMsaa = true,
+                chosenSamples = 0,
+            ),
+        )
+        assertTrue(
+            GlesAntiAliasingPolicy.isEs2WindowMsaaHardwareFallback(
+                preferEs3 = false,
+                allowEs2WindowMsaa = true,
+                chosenSamples = 1,
+            ),
+        )
+    }
+
+    @Test
+    fun `ES 2_0 runtime mode, battery saver, and device tier transitions trigger single controlled rebuilds`() {
+        var eglSamples = 4
+        var hardwareFallback = false
+        var rebuildCount = 0
+
+        fun reconcile(
+            mode: AntiAliasingMode,
+            tier: DeviceTier = DeviceTier.STANDARD,
+            batterySaver: Boolean = false,
+            driverSupportsMsaa: Boolean = true,
+        ): Boolean = GlesAntiAliasingPolicy.reconcileEs2WindowMsaa(
+            isInitialized = true,
+            isEs3 = false,
+            requestedMode = mode,
+            deviceTier = tier,
+            batterySaverEnabled = batterySaver,
+            eglConfigSamples = eglSamples,
+            es2WindowMsaaHardwareFallback = hardwareFallback,
+            onRebuild = { allowMsaa ->
+                rebuildCount++
+                eglSamples = if (allowMsaa && driverSupportsMsaa) 4 else 0
+                hardwareFallback = GlesAntiAliasingPolicy.isEs2WindowMsaaHardwareFallback(
+                    preferEs3 = false,
+                    allowEs2WindowMsaa = allowMsaa,
+                    chosenSamples = eglSamples,
+                )
+            },
+        )
+
+        // Persisted MSAA_4X seeded before initial attach matches 4x config with zero rebuilds.
+        assertFalse(reconcile(mode = AntiAliasingMode.MSAA_4X))
+        assertEquals(0, rebuildCount)
+        assertEquals(
+            GlesEffectiveAntiAliasing.ES2_EGL_MSAA,
+            GlesAntiAliasingPolicy.resolve(
+                requestedMode = AntiAliasingMode.MSAA_4X,
+                isEs3 = false,
+                maxSamples = 0,
+                allowOptionalPost = true,
+                es2EglMsaaSamples = eglSamples,
+            ).effectiveMode,
+        )
+
+        // Toggle MSAA_4X -> NONE triggers exactly one rebuild to 0 samples.
+        assertTrue(reconcile(mode = AntiAliasingMode.NONE))
+        assertEquals(1, rebuildCount)
+        assertEquals(0, eglSamples)
+        assertFalse(reconcile(mode = AntiAliasingMode.NONE))
+        assertEquals(1, rebuildCount)
+        assertEquals(
+            GlesEffectiveAntiAliasing.NONE,
+            GlesAntiAliasingPolicy.resolve(
+                requestedMode = AntiAliasingMode.NONE,
+                isEs3 = false,
+                maxSamples = 0,
+                allowOptionalPost = true,
+                es2EglMsaaSamples = eglSamples,
+            ).effectiveMode,
+        )
+
+        // Toggle NONE -> MSAA_4X triggers exactly one rebuild back to 4x samples.
+        assertTrue(reconcile(mode = AntiAliasingMode.MSAA_4X))
+        assertEquals(2, rebuildCount)
+        assertEquals(4, eglSamples)
+
+        // Enabling Battery Saver tears down 4x MSAA to 0 samples in one rebuild.
+        assertTrue(reconcile(mode = AntiAliasingMode.MSAA_4X, batterySaver = true))
+        assertEquals(3, rebuildCount)
+        assertEquals(0, eglSamples)
+        assertFalse(reconcile(mode = AntiAliasingMode.MSAA_4X, batterySaver = true))
+        assertEquals(3, rebuildCount)
+        assertEquals(
+            GlesEffectiveAntiAliasing.NONE,
+            GlesAntiAliasingPolicy.resolve(
+                requestedMode = AntiAliasingMode.MSAA_4X,
+                isEs3 = false,
+                maxSamples = 0,
+                allowOptionalPost = false,
+                es2EglMsaaSamples = eglSamples,
+            ).effectiveMode,
+        )
+
+        // Disabling Battery Saver restores 4x MSAA in one rebuild.
+        assertTrue(reconcile(mode = AntiAliasingMode.MSAA_4X, batterySaver = false))
+        assertEquals(4, rebuildCount)
+        assertEquals(4, eglSamples)
+
+        // Entering DeviceTier.CONSTRAINED tears down 4x MSAA to 0 samples in one rebuild.
+        assertTrue(reconcile(mode = AntiAliasingMode.MSAA_4X, tier = DeviceTier.CONSTRAINED))
+        assertEquals(5, rebuildCount)
+        assertEquals(0, eglSamples)
+        assertFalse(reconcile(mode = AntiAliasingMode.MSAA_4X, tier = DeviceTier.CONSTRAINED))
+        assertEquals(5, rebuildCount)
+        assertEquals(
+            GlesEffectiveAntiAliasing.NONE,
+            GlesAntiAliasingPolicy.resolve(
+                requestedMode = AntiAliasingMode.MSAA_4X,
+                isEs3 = false,
+                maxSamples = 0,
+                allowOptionalPost = false,
+                es2EglMsaaSamples = eglSamples,
+            ).effectiveMode,
+        )
+
+        // Leaving CONSTRAINED on a driver without ES 2.0 MSAA configs probes once and stabilizes.
+        assertTrue(
+            reconcile(
+                mode = AntiAliasingMode.MSAA_4X,
+                tier = DeviceTier.STANDARD,
+                driverSupportsMsaa = false,
+            ),
+        )
+        assertEquals(6, rebuildCount)
+        assertEquals(0, eglSamples)
+        assertTrue(hardwareFallback)
+        assertFalse(
+            reconcile(
+                mode = AntiAliasingMode.MSAA_4X,
+                tier = DeviceTier.STANDARD,
+                driverSupportsMsaa = false,
+            ),
+        )
+        assertEquals(6, rebuildCount)
+        assertEquals(
+            GlesEffectiveAntiAliasing.NONE,
+            GlesAntiAliasingPolicy.resolve(
+                requestedMode = AntiAliasingMode.MSAA_4X,
+                isEs3 = false,
+                maxSamples = 0,
+                allowOptionalPost = true,
+                es2EglMsaaSamples = eglSamples,
+            ).effectiveMode,
+        )
+    }
+
+    @Test
+    fun `ES 3_0 runtime transitions never trigger EGL context rebuilds`() {
+        var rebuildCount = 0
+        for (mode in AntiAliasingMode.entries) {
+            for (tier in DeviceTier.entries) {
+                for (batterySaver in listOf(false, true)) {
+                    assertFalse(
+                        GlesAntiAliasingPolicy.reconcileEs2WindowMsaa(
+                            isInitialized = true,
+                            isEs3 = true,
+                            requestedMode = mode,
+                            deviceTier = tier,
+                            batterySaverEnabled = batterySaver,
+                            eglConfigSamples = 0,
+                            es2WindowMsaaHardwareFallback = false,
+                            onRebuild = { rebuildCount++ },
+                        ),
+                    )
+                }
+            }
+        }
+        assertEquals(0, rebuildCount)
+    }
+
+    @Test
     fun `per-format MSAA probe resolves zero float samples on standard ES 3_0 and preserves RGBA8 MSAA`() {
         val probedFormats = mutableListOf<Int>()
         val caps = GlesMsaaCapsPolicy.resolveCaps(

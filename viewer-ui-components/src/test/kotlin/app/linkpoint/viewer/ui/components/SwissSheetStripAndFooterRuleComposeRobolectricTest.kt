@@ -10,8 +10,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.dp
@@ -19,6 +21,7 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -208,5 +211,148 @@ class SwissSheetStripAndFooterRuleComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("tool_panel_footer_divider")
             .assertIsDisplayed()
             .assertHeightIsEqualTo(0.5.dp)
+    }
+
+    @Test
+    fun swissToolPanelTopStripIsInsetInwardByActiveBorderThickness() {
+        var highContrast by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.light },
+                layout = LayoutPacks.SWISS,
+                highContrastOverride = highContrast,
+            ) {
+                ThemedToolPanel(
+                    title = "Swiss Inset Panel",
+                    embeddedInSheet = false,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("swiss_inset_panel"),
+                ) {
+                    Text("Panel body")
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val standardPanelBounds = composeRule.onNodeWithTag("swiss_inset_panel").getUnclippedBoundsInRoot()
+        val standardStripBounds = composeRule.onNodeWithTag("tool_panel_top_strip")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "Standard Swiss panel top strip must be 4.dp tall",
+            4f,
+            (standardStripBounds.bottom - standardStripBounds.top).value,
+            0.5f,
+        )
+        assertEquals(
+            "Standard Swiss panel top strip must be inset 1.dp below top border",
+            1f,
+            (standardStripBounds.top - standardPanelBounds.top).value,
+            0.5f,
+        )
+
+        highContrast = true
+        composeRule.waitForIdle()
+        val hcPanelBounds = composeRule.onNodeWithTag("swiss_inset_panel").getUnclippedBoundsInRoot()
+        val hcStripBounds = composeRule.onNodeWithTag("tool_panel_top_strip")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "High Contrast Swiss panel top strip must be full 4.dp tall",
+            4f,
+            (hcStripBounds.bottom - hcStripBounds.top).value,
+            0.5f,
+        )
+        assertEquals(
+            "High Contrast Swiss panel top strip must be inset 2.dp below 2.dp top border",
+            2f,
+            (hcStripBounds.top - hcPanelBounds.top).value,
+            0.5f,
+        )
+        assertEquals(
+            "High Contrast Swiss panel top strip must be inset 2.dp from start border",
+            2f,
+            (hcStripBounds.left - hcPanelBounds.left).value,
+            0.5f,
+        )
+        assertEquals(
+            "High Contrast Swiss panel top strip must be inset 2.dp from end border",
+            2f,
+            (hcPanelBounds.right - hcStripBounds.right).value,
+            0.5f,
+        )
+    }
+
+    @Test
+    fun swissHighContrastDialogAndAlertDialogInset4dpTopStripBelow2dpBorder() {
+        var showAlertDialog by mutableStateOf(false)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.light },
+                layout = LayoutPacks.SWISS,
+                highContrastOverride = true,
+            ) {
+                if (!showAlertDialog) {
+                    ThemedDialog(
+                        title = "Swiss HC Dialog",
+                        onDismissRequest = {},
+                        playTransitionSound = false,
+                        topAccentBarTestTag = "swiss_hc_dialog_top_strip",
+                        modifier = Modifier.testTag("swiss_hc_dialog_surface"),
+                    ) {
+                        Text("Dialog body")
+                    }
+                } else {
+                    ThemedAlertDialog(
+                        onDismissRequest = {},
+                        title = { Text("Swiss HC Alert") },
+                        text = { Text("Alert body") },
+                        confirmButton = { Text("OK") },
+                        playTransitionSound = false,
+                        modifier = Modifier.testTag("swiss_hc_alert_surface"),
+                    )
+                }
+            }
+        }
+
+        composeRule.waitForIdle()
+        val dialogBounds = composeRule.onNodeWithTag("swiss_hc_dialog_surface").getUnclippedBoundsInRoot()
+        val dialogStripBounds = composeRule.onNodeWithTag("swiss_hc_dialog_top_strip")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "High Contrast Swiss ThemedDialog top strip must be 4.dp tall",
+            4f,
+            (dialogStripBounds.bottom - dialogStripBounds.top).value,
+            0.5f,
+        )
+        assertEquals(
+            "High Contrast Swiss ThemedDialog top strip must be inset 2.dp below top border",
+            2f,
+            (dialogStripBounds.top - dialogBounds.top).value,
+            0.5f,
+        )
+
+        showAlertDialog = true
+        composeRule.waitForIdle()
+        val alertBounds = composeRule.onNodeWithTag("swiss_hc_alert_surface").getUnclippedBoundsInRoot()
+        val alertStripBounds = composeRule.onNodeWithTag("alert_dialog_top_strip")
+            .assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertEquals(
+            "High Contrast Swiss ThemedAlertDialog top strip must be 4.dp tall",
+            4f,
+            (alertStripBounds.bottom - alertStripBounds.top).value,
+            0.5f,
+        )
+        assertEquals(
+            "High Contrast Swiss ThemedAlertDialog top strip must be inset 2.dp below top border",
+            2f,
+            (alertStripBounds.top - alertBounds.top).value,
+            0.5f,
+        )
     }
 }

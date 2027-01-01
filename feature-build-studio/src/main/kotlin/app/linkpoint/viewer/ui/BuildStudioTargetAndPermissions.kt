@@ -495,6 +495,7 @@ fun BuildStudioGridFrameSection(
         enabled = enabled,
         onSelectFrame = { frame -> onUpdateGridSettings { it.copy(frame = frame) } },
         onToggleSnap = { snapOn -> onUpdateGridSettings { it.copy(snapEnabled = snapOn) } },
+        onToggleEditAxisAtRoot = { editAxisAtRoot -> onUpdateGridSettings { it.copy(editAxisAtRoot = editAxisAtRoot) } },
         onSelectReferenceLocalId = onSelectReferenceLocalId,
         onOpenGridOptions = { showGridOptionsDialog = true },
     )

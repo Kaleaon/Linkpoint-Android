@@ -34,6 +34,7 @@ data class AvatarNameplateRenderConfig(
     val accentResolver: (avatarId: UUID?, isSelf: Boolean) -> AvatarNameplateAccent = { _, isSelf ->
         if (isSelf) AvatarNameplateAccent.SELF else AvatarNameplateAccent.NONE
     },
+    val nameVisibilityResolver: (avatarId: UUID?, isSelf: Boolean) -> Boolean = { _, _ -> true },
 ) {
     companion object {
         val DEFAULT = AvatarNameplateRenderConfig()
