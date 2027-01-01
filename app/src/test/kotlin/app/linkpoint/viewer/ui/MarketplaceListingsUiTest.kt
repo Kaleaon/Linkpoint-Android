@@ -36,6 +36,7 @@ import app.linkpoint.core.inventory.MarketplaceListing
 import app.linkpoint.core.inventory.MarketplaceListingStatus
 import app.linkpoint.core.inventory.MarketplaceListingsState
 import app.linkpoint.core.inventory.MarketplaceMerchantStatus
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryFolder
 import app.linkpoint.core.model.InventoryItem
 import app.linkpoint.core.model.InventoryPermissions
@@ -1162,7 +1163,7 @@ class MarketplaceListingsUiTest {
         }
 
         setSessionField(host.session, "_inventory", inv)
-        setSessionField(host.session, "_state", app.linkpoint.core.model.ConnectionState.CONNECTED)
+        setSessionField(host.session, "_state", ConnectionState.CONNECTED)
         setSessionField(
             host.session,
             "_gridCapabilityProfile",
