@@ -75,13 +75,7 @@ internal fun paletteMetro(): PaletteDef =
                 panelRadius = 0.dp,
                 controlRadius = 0.dp,
                 borderWidth = 1.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             menuBar = DesktopMenuBarTokens(
                 height = 28.dp,
@@ -89,13 +83,7 @@ internal fun paletteMetro(): PaletteDef =
                 letterSpacingEm = 0.02f,
                 textTransform = DesktopTextTransform.LOWERCASE,
                 dropdownRadius = 0.dp,
-                dropdownShadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                dropdownShadow = DesktopShadowSpec.NONE,
             ),
             taskbar = DesktopTaskbarTokens(
                 height = 40.dp,
@@ -106,13 +94,7 @@ internal fun paletteMetro(): PaletteDef =
             cameraHud = DesktopAdaptationCameraHudTokens(
                 panelRadius = 0.dp,
                 buttonRadius = 0.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             sweep = DesktopSweepTokens(
                 elbowWidth = 26.dp,
@@ -124,12 +106,16 @@ internal fun paletteMetro(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF232930,
             onSecondaryContainer = 0xFFE8F0F5,
+            onTertiary = 0xFF001021,
             tertiaryContainer = 0xFF2A4A5A,
             onTertiaryContainer = 0xFFE8F7FF,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF1F1F1F,
             outline = 0xFF8897A4,
+            inverseSurface = 0xFFE8F0F5,
+            inverseOnSurface = 0xFF1A1F24,
+            inversePrimary = 0xFF0080A0,
         ),
     )
 
@@ -191,13 +177,7 @@ internal fun paletteMetroZune(): PaletteDef =
                 panelRadius = 0.dp,
                 controlRadius = 0.dp,
                 borderWidth = 1.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             menuBar = DesktopMenuBarTokens(
                 height = 28.dp,
@@ -205,13 +185,7 @@ internal fun paletteMetroZune(): PaletteDef =
                 letterSpacingEm = 0.02f,
                 textTransform = DesktopTextTransform.LOWERCASE,
                 dropdownRadius = 0.dp,
-                dropdownShadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                dropdownShadow = DesktopShadowSpec.NONE,
             ),
             taskbar = DesktopTaskbarTokens(
                 height = 40.dp,
@@ -222,13 +196,7 @@ internal fun paletteMetroZune(): PaletteDef =
             cameraHud = DesktopAdaptationCameraHudTokens(
                 panelRadius = 0.dp,
                 buttonRadius = 0.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             sweep = DesktopSweepTokens(
                 elbowWidth = 26.dp,
@@ -240,12 +208,16 @@ internal fun paletteMetroZune(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF525252,
             onSecondaryContainer = 0xFFFFFFFF,
+            onTertiary = 0xFF000000,
             tertiaryContainer = 0xFF4A4A4A,
             onTertiaryContainer = 0xFFFFFFFF,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF242424,
             outline = 0xFF949494,
+            inverseSurface = 0xFFFFFFFF,
+            inverseOnSurface = 0xFF000000,
+            inversePrimary = 0xFF9F6306,
         ),
     )
 
@@ -307,13 +279,7 @@ internal fun paletteMetroMagenta(): PaletteDef =
                 panelRadius = 0.dp,
                 controlRadius = 0.dp,
                 borderWidth = 1.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             menuBar = DesktopMenuBarTokens(
                 height = 28.dp,
@@ -321,13 +287,7 @@ internal fun paletteMetroMagenta(): PaletteDef =
                 letterSpacingEm = 0.02f,
                 textTransform = DesktopTextTransform.LOWERCASE,
                 dropdownRadius = 0.dp,
-                dropdownShadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                dropdownShadow = DesktopShadowSpec.NONE,
             ),
             taskbar = DesktopTaskbarTokens(
                 height = 40.dp,
@@ -338,13 +298,7 @@ internal fun paletteMetroMagenta(): PaletteDef =
             cameraHud = DesktopAdaptationCameraHudTokens(
                 panelRadius = 0.dp,
                 buttonRadius = 0.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             sweep = DesktopSweepTokens(
                 elbowWidth = 26.dp,
@@ -356,12 +310,16 @@ internal fun paletteMetroMagenta(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF960043,
             onSecondaryContainer = 0xFFFFFFFF,
+            onTertiary = 0xFF000000,
             tertiaryContainer = 0xFFFF0273,
             onTertiaryContainer = 0xFF000000,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF282828,
             outline = 0xFFC0C0C0,
+            inverseSurface = 0xFFFFFFFF,
+            inverseOnSurface = 0xFF000000,
+            inversePrimary = 0xFFA00040,
         ),
     )
 
@@ -382,7 +340,7 @@ internal fun paletteAurora(): PaletteDef =
             "onpri" to 0xFF03212A,
             "priC" to 0xFF2A6F85,
             "onpriC" to 0xFFEEFCFF,
-            "sec" to 0xFF8376FF,
+            "sec" to 0xFFFF96AE,
             "onsec" to 0xFF1A133C,
             "sec2" to 0xFF88F6D4,
             "bdg" to 0xFF8C7CFF,
@@ -400,13 +358,13 @@ internal fun paletteAurora(): PaletteDef =
             "gnd" to 0xFF0E192F,
             "gnd2" to 0xFF0A1224,
         ),
-        surfaceDim = 0xFF0A1224,
-        surfaceContainerLowest = 0xFF0D172B,
-        surfaceContainerLow = 0xFF101C33,
-        surfaceContainer = 0xFF16233E,
-        surfaceContainerHigh = 0xFF1D2B4A,
-        surfaceContainerHighest = 0xFF253557,
-        surfaceBright = 0xFF2E3F64,
+        surfaceDim = 0xFF071428,
+        surfaceContainerLowest = 0xFF09162B,
+        surfaceContainerLow = 0xFF0B182F,
+        surfaceContainer = 0xFF081E3B,
+        surfaceContainerHigh = 0xFF042445,
+        surfaceContainerHighest = 0xFF00294E,
+        surfaceBright = 0xFF022B50,
             effects = PaletteEffects(
                 shadows = ShadowEffect(
                     enabled = true,
@@ -493,12 +451,16 @@ internal fun paletteAurora(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF4B4299,
             onSecondaryContainer = 0xFFE3DDFF,
+            onTertiary = 0xFF053425,
             tertiaryContainer = 0xFF2A7B63,
             onTertiaryContainer = 0xFFD5FFEF,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF00294E,
             outline = 0xFF8F9EBF,
+            inverseSurface = 0xFFE7F0FF,
+            inverseOnSurface = 0xFF0A1224,
+            inversePrimary = 0xFF2D8CA8,
         ),
     )
 
@@ -560,13 +522,7 @@ internal fun paletteMetroCyan(): PaletteDef =
                 panelRadius = 0.dp,
                 controlRadius = 0.dp,
                 borderWidth = 1.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             menuBar = DesktopMenuBarTokens(
                 height = 28.dp,
@@ -574,13 +530,7 @@ internal fun paletteMetroCyan(): PaletteDef =
                 letterSpacingEm = 0.02f,
                 textTransform = DesktopTextTransform.LOWERCASE,
                 dropdownRadius = 0.dp,
-                dropdownShadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                dropdownShadow = DesktopShadowSpec.NONE,
             ),
             taskbar = DesktopTaskbarTokens(
                 height = 40.dp,
@@ -591,13 +541,7 @@ internal fun paletteMetroCyan(): PaletteDef =
             cameraHud = DesktopAdaptationCameraHudTokens(
                 panelRadius = 0.dp,
                 buttonRadius = 0.dp,
-                shadow = DesktopShadowSpec(
-                    enabled = false,
-                    offsetX = 0.dp,
-                    offsetY = 0.dp,
-                    blurRadius = 0.dp,
-                    color = Color(0x00000000),
-                ),
+                shadow = DesktopShadowSpec.NONE,
             ),
             sweep = DesktopSweepTokens(
                 elbowWidth = 26.dp,
@@ -609,12 +553,16 @@ internal fun paletteMetroCyan(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF12383D,
             onSecondaryContainer = 0xFFE0FFF9,
+            onTertiary = 0xFF001F1C,
             tertiaryContainer = 0xFF174247,
             onTertiaryContainer = 0xFFE0FFF9,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF0E333C,
             outline = 0xFF6EAFA8,
+            inverseSurface = 0xFFE0FFF9,
+            inverseOnSurface = 0xFF001412,
+            inversePrimary = 0xFF007367,
         ),
     )
 
@@ -725,12 +673,16 @@ internal fun paletteMaterialDesignDark(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF4C3B68,
             onSecondaryContainer = 0xFFFFFFFF,
+            onTertiary = 0xFF1F1F1F,
             tertiaryContainer = 0xFFB8305B,
             onTertiaryContainer = 0xFFFFFFFF,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF49454F,
             outline = 0xFFA7A3AE,
+            inverseSurface = 0xFFE6E0E9,
+            inverseOnSurface = 0xFF141218,
+            inversePrimary = 0xFF4F378B,
         ),
     )
 
@@ -851,12 +803,16 @@ internal fun paletteLiquidGlassDark(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF000F94,
             onSecondaryContainer = 0xFFFFFFFF,
+            onTertiary = 0xFF000000,
             tertiaryContainer = 0xFF008B94,
             onTertiaryContainer = 0xFF000000,
             errorContainer = 0xFF93000A,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF1C1C1E,
             outline = 0xFF6A6A6F,
+            inverseSurface = 0xFFFFFFFF,
+            inverseOnSurface = 0xFF000000,
+            inversePrimary = 0xFF002C4C,
         ),
     )
 
@@ -977,11 +933,15 @@ internal fun paletteAeroAurora(): PaletteDef =
         colorScheme = PaletteColorSchemeOverrides(
             secondaryContainer = 0xFF235144,
             onSecondaryContainer = 0xFFEAF8FF,
+            onTertiary = 0xFF071522,
             tertiaryContainer = 0xFF4C4A35,
             onTertiaryContainer = 0xFFEAF8FF,
             errorContainer = 0xFF59292E,
             onErrorContainer = 0xFFFFDAD6,
             surfaceVariant = 0xFF193752,
             outline = 0xFF83A5BD,
+            inverseSurface = 0xFFEEF9FF,
+            inverseOnSurface = 0xFF071522,
+            inversePrimary = 0xFF135578,
         ),
     )
