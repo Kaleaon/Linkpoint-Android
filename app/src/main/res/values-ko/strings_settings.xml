@@ -153,6 +153,7 @@
     <string name="enum_palette_family_daylight">주광</string>
     <string name="enum_palette_family_dynamic">다이내믹</string>
     <string name="enum_palette_family_metal_jewel">메탈 및 주얼</string>
+    <string name="enum_palette_family_modern_dark">모던 및 다크</string>
     <string name="enum_palette_family_terminal_neon">터미널 및 네온</string>
     <string name="enum_parcel_admin_tab_access">접근 및 반환</string>
     <string name="enum_parcel_admin_tab_environment">환경</string>
