@@ -63,6 +63,13 @@ class WorldAoDrawerRobolectricTest {
             }
         }
 
+        // AO Set Management accordion starts collapsed by default with active-override badge (yieldToHudAo=false).
+        composeRule.onNodeWithTag("ao_yield_hud_switch").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("ao_set_management_accordion_override_badge", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("ao_set_management_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
         val yieldSwitch = composeRule.onNodeWithTag("ao_yield_hud_switch")
         val _ = yieldSwitch
             .performScrollTo()
@@ -159,7 +166,9 @@ class WorldAoDrawerRobolectricTest {
             .assertWidthIsAtLeast(48.dp)
             .assertHeightIsAtLeast(48.dp)
 
-        // 2. Rename AO Set via dialog
+        // 2. Expand AO Set Management accordion and rename AO Set via dialog
+        val _ = composeRule.onNodeWithTag("ao_set_management_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("ao_rename_set_button")
             .performScrollTo()
             .assertWidthIsAtLeast(48.dp)
@@ -196,7 +205,13 @@ class WorldAoDrawerRobolectricTest {
         assertTrue(host.aoProfile.value.activeSet().mouselookStandDisable)
         val _ = mouselookSwitch.assertIsOn()
 
-        // 5. Select Sit slot and toggle per-slot Cycle and Shuffle
+        // 5. Expand Animation Slots accordion, select Sit slot and toggle per-slot Cycle and Shuffle
+        composeRule.onNodeWithTag("ao_slot_sit").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("ao_slot_details_accordion_override_badge", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("ao_slot_details_accordion_header").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("ao_slot_sit")
             .performScrollTo()
             .performClick()
@@ -250,6 +265,9 @@ class WorldAoDrawerRobolectricTest {
                 )
             }
         }
+
+        val _ = composeRule.onNodeWithTag("ao_set_management_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
 
         val offChip = composeRule.onNodeWithTag("ao_sit_override_mode_off")
         val smartChip = composeRule.onNodeWithTag("ao_sit_override_mode_smart")

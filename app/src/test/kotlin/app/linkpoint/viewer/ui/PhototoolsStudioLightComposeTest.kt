@@ -142,7 +142,12 @@ class PhototoolsStudioLightComposeTest {
         assertNotEquals(beforeAz, afterRim.azimuthDegrees)
         assertNotEquals(beforeEl, afterRim.elevationDegrees)
 
-        // Select Cyan gel swatch on the Rim light and verify RGB gel updates
+        // Color Gel accordion starts collapsed by default; expand to select Cyan gel swatch on the Rim light
+        composeRule.onNodeWithTag("phototools_studio_gel_cyan").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("phototools_studio_gel_accordion")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("phototools_studio_gel_cyan")
             .performScrollTo()
             .performClick()
@@ -152,6 +157,9 @@ class PhototoolsStudioLightComposeTest {
         assertEquals(StudioLightGelSwatch.CYAN.g, gelUpdatedRim.gelG, 1e-3f)
         assertEquals(StudioLightGelSwatch.CYAN.b, gelUpdatedRim.gelB, 1e-3f)
         assertEquals(StudioLightGelSwatch.CYAN.blend, gelUpdatedRim.gelBlend, 1e-3f)
+        // Active-override badge appears once gel blend > 0
+        val _ = composeRule.onNodeWithTag("phototools_studio_gel_accordion_override_badge", useUnmergedTree = true)
+            .assertIsDisplayed()
     }
 
     @Test
@@ -166,6 +174,12 @@ class PhototoolsStudioLightComposeTest {
                 )
             }
         }
+        // Slot tuning accordion starts collapsed with an active-override badge when thermally capped
+        composeRule.onNodeWithTag("phototools_studio_light_thermal_cap").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("phototools_studio_slot_tuning_accordion_override_badge", useUnmergedTree = true)
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("phototools_studio_slot_tuning_accordion").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("phototools_studio_light_thermal_cap")
             .assertExists()
     }
@@ -213,6 +227,10 @@ class PhototoolsStudioLightComposeTest {
             )
         }
 
+        val _ = composeRule.onNodeWithTag("phototools_studio_gel_accordion")
+            .performScrollTo()
+            .performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("phototools_studio_gel_swatches").assertExists()
         for (swatch in StudioLightGelSwatch.entries) {
             val node = composeRule

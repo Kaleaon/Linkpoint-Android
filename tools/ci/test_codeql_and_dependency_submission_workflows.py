@@ -156,7 +156,7 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
                     "import json, sys\n"
                     "endpoint = sys.argv[-1]\n"
                     "if endpoint.endswith('code-scanning/default-setup'):\n"
-                    f"    print(json.dumps({{'state': {default_state!r}}}))\n"
+                    f"    sys.exit(1) if {default_state!r} == '__fail__' else print(json.dumps({{'state': {default_state!r}}}))\n"
                     "else:\n"
                     f"    print(open({str(payload_path)!r}, encoding='utf-8').read())\n",
                     encoding="utf-8",
@@ -227,6 +227,27 @@ class CodeQLAndDependencySubmissionWorkflowsTest(unittest.TestCase):
         self.assertEqual(residual_proc.returncode, 0, msg=residual_proc.stderr)
         self.assertEqual(residual_summary, "")
 
+        # Default-setup API unreadable with GITHUB_TOKEN (live run
+        # 53177609550) -> warns and passes normal scans; SARIF upload is
+        # the real gate if Default Setup is ever re-enabled.
+        unknown_proc, unknown_summary = _run_precheck(
+            [
+                {
+                    "total_count": 1,
+                    "workflows": [
+                        {
+                            "id": 469392646,
+                            "path": "dynamic/github-code-scanning/codeql",
+                            "state": "active",
+                        }
+                    ],
+                }
+            ],
+            default_state="__fail__",
+        )
+        self.assertEqual(unknown_proc.returncode, 0, msg=unknown_proc.stderr)
+        self.assertIn("::warning::", unknown_proc.stdout)
+
         # Disabled dynamic/github-code-scanning/codeql -> passes so analyze matrix runs.
         disabled_proc, disabled_summary = _run_precheck(
             [
@@ -272,6 +293,8 @@ import sys
 fixtures = json.loads(Path(os.environ["FAKE_GH_FIXTURES"]).read_text(encoding="utf-8"))
 endpoint = sys.argv[-1]
 if endpoint.endswith("/code-scanning/default-setup"):
+    if fixtures["default_setup"].get("state") == "__fail__":
+        sys.exit(1)
     print(json.dumps(fixtures["default_setup"]))
 elif "/actions/workflows?" in endpoint:
     print(json.dumps(fixtures["workflows"]))
@@ -292,7 +315,7 @@ else:
 
         def _base_fixtures() -> dict:
             return {
-                "default_setup": {"state": "not-configured"},
+                "default_setup": {"state": "__fail__"},  # unreadable with GITHUB_TOKEN, as live
                 "workflows": [
                     {
                         "workflows": [
