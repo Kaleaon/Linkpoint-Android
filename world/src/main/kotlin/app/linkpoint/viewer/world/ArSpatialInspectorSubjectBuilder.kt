@@ -6,7 +6,9 @@ import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.image.J2kDecoder
 import app.linkpoint.core.image.J2kHeader
 import app.linkpoint.core.image.TextureData
+import app.linkpoint.core.image.TextureEviction
 import app.linkpoint.core.image.TextureOps
+import app.linkpoint.core.image.TextureUsage
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.PrimVolume
 import app.linkpoint.core.scene.Quat
@@ -84,7 +86,8 @@ internal fun ArSpatialInspectorRenderer.uploadPrimList(
             )
             val gpuFace = Geometry.upload(engine, meshFace)
             val baseTex = texId?.let { textureBudgetController.colorTexture(it) }
-            val baseNeedsSrgb = baseTex != null && textureBudgetController.colorRequiresShaderSrgbDecode
+            val baseNeedsSrgb = baseTex != null &&
+                textureBudgetController.colorTextureRequiresShaderSrgbDecode(texId)
             val mi = buildMaterialInstance(mats, faceApp, decision, effectiveShader, baseTex, baseNeedsSrgb, lighting)
             val shadowFlags = resolveStudioFaceShadowFlags(effectiveShader)
             val entity = createSubjectEntity(
@@ -428,30 +431,31 @@ internal fun ArSpatialInspectorRenderer.launchTextureBatch(caches: AssetCacheMan
         fallbackGridKey = gridKey,
         gridCacheKeyResolver = GridCacheKey::sanitize,
     )
+    val capabilities = studioUploadCapabilities
     textureLoadJob = loadScope.launch {
         var completed = false
         try {
-            val decodedMap = LinkedHashMap<UUID, TextureData>()
+            val preparedMap = LinkedHashMap<DressingRoomTextureKey, TextureData>()
             val missedIds = ArrayList<UUID>()
             val targetMax = budget.maxTextureDim.coerceAtLeast(64)
-            var decodedBytes = 0L
+            var preparedBytes = 0L
             for (id in batch.ids) {
-                if (decodedMap.size >= remainingSlots || decodedBytes >= remainingBytes) break
+                if (preparedMap.size >= remainingSlots || preparedBytes >= remainingBytes) break
                 val bytes = caches.readCachedBytesForGrid(effectiveGrid, CacheBucket.TEXTURES, "tex_$id")
                 if (bytes == null) {
                     val _ = missedIds.add(id)
                     continue
                 }
-                val decoded = try {
+                val prepared = try {
                     val discardLevels = J2kHeader.discardLevelsFor(bytes, targetMax)
                     val img = J2kDecoder.decode(
                         bytes = bytes,
                         discardLevels = discardLevels,
                         maxSourcePixels = budget.maxSourcePixels.coerceAtLeast(1L),
                     )
-                    val sized = TextureOps.downsampleToMaxDimension(img, targetMax)
+                    val sized = TextureOps.downsampleToMaxDimension(img, targetMax, TextureUsage.SRGB_COLOR)
                     val topDown = TextureOps.toTopDownRgba(sized)
-                    TextureData(
+                    val base = TextureData(
                         width = sized.width,
                         height = sized.height,
                         hasAlpha = topDown.hasAlpha,
@@ -459,19 +463,26 @@ internal fun ArSpatialInspectorRenderer.launchTextureBatch(caches: AssetCacheMan
                         isFullyTransparent = topDown.isFullyTransparent,
                         isTopDown = true,
                     )
+                    prepareStudioTextureMipChain(
+                        base = base,
+                        usage = TextureUsage.SRGB_COLOR,
+                        capabilities = capabilities,
+                    )
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Throwable) {
                     null
                 }
-                if (decoded == null) {
+                if (prepared == null) {
                     val _ = missedIds.add(id)
                     continue
                 }
-                val texBytes = decoded.levels.sumOf { it.size.toLong() }
-                if (decodedBytes + texBytes > remainingBytes) break
-                decodedMap[id] = decoded
-                decodedBytes += texBytes
+                val texBytes = TextureEviction.gpuBytes(prepared).coerceAtLeast(
+                    prepared.levels.sumOf { it.size.toLong() },
+                )
+                if (texBytes <= 0L || preparedBytes + texBytes > remainingBytes) break
+                preparedMap[DressingRoomTextureKey.forUsage(id, TextureUsage.SRGB_COLOR)] = prepared
+                preparedBytes += texBytes
             }
             withContext(Dispatchers.Main) {
                 if (destroyed || !textureLoadQueue.isActiveBatch(batch)) return@withContext
@@ -481,22 +492,23 @@ internal fun ArSpatialInspectorRenderer.launchTextureBatch(caches: AssetCacheMan
                     val _ = completedIds.add(id)
                 }
                 var uploadedCount = 0
-                if (decodedMap.isNotEmpty()) {
-                    uploadedCount = textureBudgetController.commitDecodedTextures(
-                        decoded = decodedMap,
+                if (preparedMap.isNotEmpty()) {
+                    uploadedCount = textureBudgetController.commitPreparedTextures(
+                        prepared = preparedMap,
                         deviceTier = deviceTier,
-                    ) { texData, internalFormat ->
-                        uploadStudioRgba8Texture(
+                    ) { key, texData ->
+                        uploadStudioTexture(
                             engine = engine,
                             texData = texData,
-                            internalFormat = internalFormat,
+                            colorSpace = key.colorSpace,
+                            usage = key.usage,
+                            capabilities = capabilities,
                             stagingBufferPool = stagingBufferPool,
-                            enableMipmaps = false,
                         )
                     }
-                    for (id in decodedMap.keys) {
-                        if (textureBudgetController.colorTexture(id) != null) {
-                            val _ = completedIds.add(id)
+                    for (key in preparedMap.keys) {
+                        if (textureBudgetController.colorTexture(key.id) != null) {
+                            val _ = completedIds.add(key.id)
                         }
                     }
                 }

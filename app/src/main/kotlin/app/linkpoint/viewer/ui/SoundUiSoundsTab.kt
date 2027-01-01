@@ -691,6 +691,7 @@ private fun UiSoundEventCard(
                         )
                         .themedAudioClickable(
                             role = Role.Button,
+                            sound = if (!expanded) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF,
                             onClick = onToggleExpand,
                         )
                         .testTag("sound_ui_event_header_$tagSuffix"),

@@ -7,11 +7,15 @@ import app.linkpoint.core.login.LoginResult
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
+import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.LegacyAlphaMode
 import app.linkpoint.core.scene.LegacyMaterial
 import app.linkpoint.core.scene.LegacyMaterialCodec
 import app.linkpoint.core.scene.LegacyMaterialFetcher
 import app.linkpoint.core.scene.LegacyMaterialPutEntry
+import app.linkpoint.core.scene.PCode
+import app.linkpoint.core.scene.SimObject
+import app.linkpoint.core.scene.TextureEntry
 import app.linkpoint.core.scene.TextureTransform
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -19,8 +23,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -455,6 +461,164 @@ class LegacyMaterialPutWriterTest {
                 scope.cancel()
                 sim.close()
             }
+        }
+    }
+
+    @Test
+    fun commitLegacyFaceMaterialsBatchSkipsStaleInvalidateAndPutWhenCacheClearsMidRequest() = runBlocking {
+        val sim = FakeSim()
+        val scope = CoroutineScope(coroutineContext + SupervisorJob())
+        val capUrl = "https://sim.test/cap/render-materials"
+        val prevMatId = UUID.fromString("66000000-0000-0000-0000-000000000001")
+        val returnedMatId = UUID.fromString("66000000-0000-0000-0000-000000000002")
+        val newGridPrevMat = LegacyMaterial(LegacyAlphaMode.BLEND, 210)
+        val newGridReturnedMat = LegacyMaterial(LegacyAlphaMode.EMISSIVE, 255)
+        val oldGridUpdatedMat = LegacyMaterial(LegacyAlphaMode.MASK, 88)
+        val putStarted = CompletableDeferred<Unit>()
+        val releasePut = CompletableDeferred<Unit>()
+
+        val responseEntries = listOf(
+            mapOf(
+                "ID" to LegacyMaterialCodec.uuidToBytes(returnedMatId),
+                "Material" to mapOf(
+                    "DiffuseAlphaMode" to oldGridUpdatedMat.diffuseAlphaMode.wireValue,
+                    "AlphaMaskCutoff" to oldGridUpdatedMat.alphaMaskCutoff,
+                ),
+            ),
+        )
+        val responseBody = Llsd.toXml(
+            mapOf("Zipped" to LegacyMaterialCodec.zlibCompress(LlsdBinary.encode(responseEntries))),
+        ).toByteArray(Charsets.UTF_8)
+
+        val http = object : Http {
+            override suspend fun get(
+                url: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = HttpResponse(404, ByteArray(0))
+
+            override suspend fun post(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse = when (url) {
+                "https://sim.test/seed" -> HttpResponse(
+                    200,
+                    Llsd.toXml(mapOf("RenderMaterials" to capUrl)).toByteArray(),
+                )
+
+                else -> HttpResponse(404, ByteArray(0))
+            }
+
+            override suspend fun put(
+                url: String,
+                body: ByteArray,
+                contentType: String,
+                headers: Map<String, String>,
+                timeoutMs: Int,
+                maxResponseBytes: Int,
+            ): HttpResponse {
+                val _ = putStarted.complete(Unit)
+                releasePut.await()
+                return HttpResponse(200, responseBody)
+            }
+        }
+
+        val session = createTestViewerSession(
+            http = http,
+            scope = scope,
+            endpointPolicy = EndpointPolicy.ALLOW_LOCAL,
+        )
+        val fetcher = LegacyMaterialFetcher(
+            http = http,
+            scope = scope,
+            capability = { session.capabilities.value["RenderMaterials"] },
+        )
+        try {
+            val login = LoginResult(
+                agentId = sim.agent.toString(),
+                sessionId = UUID.randomUUID().toString(),
+                secureSessionId = "",
+                circuitCode = 79,
+                simIp = "127.0.0.1",
+                simPort = sim.socket.localPort,
+                seedCapability = "https://sim.test/seed",
+                firstName = "Legacy",
+                lastName = "Race",
+                regionX = 256000,
+                regionY = 256256,
+                message = "",
+                buddies = emptyList(),
+                inventoryRootId = null,
+                inventorySkeleton = emptyList(),
+                mfaHash = null,
+                raw = emptyMap(),
+            )
+            session.connect(login)
+            val _ = session.capabilities.awaitState(what = "RenderMaterials") {
+                "RenderMaterials" in it
+            }
+
+            // Seed a prim face with prevMatId so commitLegacyFaceMaterialsBatch records it for invalidation.
+            val faceWithPrevMat = FaceAppearance(
+                textureId = FaceAppearance.BLANK_ID,
+                color = floatArrayOf(1f, 1f, 1f, 1f),
+                repeatU = 1f,
+                repeatV = 1f,
+                glow = 0f,
+                materialId = prevMatId,
+            )
+            session.scene.putForTest(
+                SimObject(
+                    localId = 6001L,
+                    fullId = UUID.fromString("66000000-0000-0000-0000-000000006001"),
+                    pcode = PCode.PRIM,
+                    textures = TextureEntry(faceWithPrevMat, emptyMap()),
+                ),
+            )
+            fetcher.put(prevMatId, LegacyMaterial(LegacyAlphaMode.NONE, 0))
+
+            val commitJob = async {
+                session.commitLegacyFaceMaterialsBatch(
+                    entries = listOf(LegacyMaterialPutEntry(localId = 6001L, face = 0, material = oldGridUpdatedMat)),
+                    legacyMaterialFetcher = fetcher,
+                )
+            }
+            withTimeout(5_000L) { putStarted.await() }
+
+            // Simulate a grid switch / clear() while the HTTP PUT is in flight, then populate new-grid entries.
+            fetcher.clear()
+            fetcher.put(prevMatId, newGridPrevMat)
+            val versionBeforeRelease = fetcher.completionVersion
+
+            val _ = releasePut.complete(Unit)
+            assertTrue("HTTP 200 commit still reports success", withTimeout(5_000L) { commitJob.await() })
+
+            assertEquals(
+                "Stale PUT must not invalidate new-grid entry for prevMatId",
+                newGridPrevMat,
+                fetcher.peek(prevMatId),
+            )
+            assertNull(
+                "Stale PUT must not insert old-grid response material into cleared cache",
+                fetcher.peek(returnedMatId),
+            )
+            assertEquals(
+                "Stale PUT must not spuriously bump completionVersion on the new grid",
+                versionBeforeRelease,
+                fetcher.completionVersion,
+            )
+
+            // Also confirm a subsequent clear + new-grid entry at returnedMatId is never overwritten.
+            fetcher.put(returnedMatId, newGridReturnedMat)
+            assertEquals(newGridReturnedMat, fetcher.peek(returnedMatId))
+        } finally {
+            scope.cancel()
+            sim.close()
         }
     }
 }

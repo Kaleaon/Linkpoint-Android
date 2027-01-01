@@ -53,6 +53,7 @@ class GlesTextureCache(
     private val applyAnisotropyOverride: ((glId: Int, level: Float) -> Unit)? = null,
     internal val glOps: GlesTextureGlOps = DefaultGlesTextureGlOps,
     internal val allowGpuMipmapGeneration: Boolean = true,
+    internal val compressedSrgbCaps: GlesCompressedSrgbCaps = GlesCompressedSrgbCaps.ALL_ASTC,
 ) {
     val maxTextureSize: Int =
         if (maxTextureSize > 0) {
@@ -227,6 +228,8 @@ class GlesTextureCache(
     }
 
     internal fun supportsFormat(format: TexturePixelFormat): Boolean = supportsFormat(compressionProfile, format, isEs3 = isEs3)
+
+    internal fun isCompressedSrgbSupported(format: TexturePixelFormat): Boolean = compressedSrgbCaps.isSrgbSupported(format, isEs3 = isEs3)
 
     internal fun isTopDownGlId(glId: Int): Boolean = glId != 0 && glId in topDownGlIds
 
@@ -484,7 +487,11 @@ class GlesTextureCache(
         protectActiveFrame: Boolean = true,
     ) {
         coordinator.trimMemory(tier, protectActiveFrame = protectActiveFrame)
-        releaseOversizedPbos()
+        if (tier.isAggressive || !protectActiveFrame) {
+            destroyPbos()
+        } else {
+            releaseOversizedPbos()
+        }
         if (tier.isAggressive && sharedPool == null) {
             uploadPool.clear()
         }

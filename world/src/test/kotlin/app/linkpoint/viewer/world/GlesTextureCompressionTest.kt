@@ -13,6 +13,7 @@ import app.linkpoint.core.net.Http
 import app.linkpoint.core.net.HttpResponse
 import app.linkpoint.core.scene.FaceAppearance
 import app.linkpoint.core.scene.Vec3
+import app.linkpoint.viewer.world.gles.GlesCompressedSrgbCaps
 import app.linkpoint.viewer.world.gles.GlesDrawnObject
 import app.linkpoint.viewer.world.gles.GlesHudDrawPlanner
 import app.linkpoint.viewer.world.gles.GlesHudFaceCandidate
@@ -641,6 +642,7 @@ class GlesTextureCompressionTest {
         var texImageErrorOnLevel: Int? = null
         var generateMipmapError: Int = GLES20.GL_NO_ERROR
         var compressedUploadError: Int = GLES20.GL_NO_ERROR
+        var compressedUploadErrorForFormat: ((Int) -> Int)? = null
         private var pendingError: Int = GLES20.GL_NO_ERROR
 
         override fun glGenTexture(): Int = nextHandle++
@@ -694,8 +696,9 @@ class GlesTextureCompressionTest {
             data: ByteBuffer,
         ) {
             compressedInternalFormats += internalFormat
-            if (compressedUploadError != GLES20.GL_NO_ERROR && pendingError == GLES20.GL_NO_ERROR) {
-                pendingError = compressedUploadError
+            val err = compressedUploadErrorForFormat?.invoke(internalFormat) ?: compressedUploadError
+            if (err != GLES20.GL_NO_ERROR && pendingError == GLES20.GL_NO_ERROR) {
+                pendingError = err
             }
         }
 
@@ -1189,5 +1192,199 @@ class GlesTextureCompressionTest {
         assertTrue(
             GlesTextureCompressionPolicy.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_8x8_KHR in glOps.compressedInternalFormats,
         )
+    }
+
+    @Test
+    fun probeCompressedSrgbCapsDistinguishesExtensionLinearOnlyPartialSrgbAndEs2() {
+        val fromExt = GlesTextureCompressionPolicy.probeCompressedSrgbCaps(
+            glMajorVersion = 3,
+            extensions = "GL_OES_rgb8_rgba8 GL_KHR_texture_compression_astc_ldr",
+            compressedFormats = intArrayOf(),
+        )
+        assertEquals(GlesCompressedSrgbCaps.ALL_ASTC, fromExt)
+        assertTrue(fromExt.isSrgbSupported(TexturePixelFormat.ASTC_4X4, isEs3 = true))
+        assertTrue(fromExt.isSrgbSupported(TexturePixelFormat.ASTC_6X6, isEs3 = true))
+        assertTrue(fromExt.isSrgbSupported(TexturePixelFormat.ASTC_8X8, isEs3 = true))
+
+        val linearOnly = GlesTextureCompressionPolicy.probeCompressedSrgbCaps(
+            glMajorVersion = 3,
+            extensions = "GL_OES_rgb8_rgba8",
+            compressedFormats = intArrayOf(
+                GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_4x4_KHR,
+                GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_6x6_KHR,
+                GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_8x8_KHR,
+            ),
+        )
+        assertEquals(GlesCompressedSrgbCaps.NONE, linearOnly)
+        assertFalse(linearOnly.isSrgbSupported(TexturePixelFormat.ASTC_4X4, isEs3 = true))
+        assertFalse(linearOnly.isSrgbSupported(TexturePixelFormat.ASTC_6X6, isEs3 = true))
+        assertFalse(linearOnly.isSrgbSupported(TexturePixelFormat.ASTC_8X8, isEs3 = true))
+        assertTrue(linearOnly.isSrgbSupported(TexturePixelFormat.ETC2_RGB8, isEs3 = true))
+        assertTrue(linearOnly.isSrgbSupported(TexturePixelFormat.ETC2_EAC_RGBA8, isEs3 = true))
+
+        val partialSrgb = GlesTextureCompressionPolicy.probeCompressedSrgbCaps(
+            glMajorVersion = 3,
+            extensions = null,
+            compressedFormats = intArrayOf(
+                GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_4x4_KHR,
+                GlesTextureCompressionPolicy.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR,
+                GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_6x6_KHR,
+                GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_8x8_KHR,
+            ),
+        )
+        assertTrue(partialSrgb.astc4x4)
+        assertFalse(partialSrgb.astc6x6)
+        assertFalse(partialSrgb.astc8x8)
+        assertTrue(partialSrgb.isSrgbSupported(TexturePixelFormat.ASTC_4X4, isEs3 = true))
+        assertFalse(partialSrgb.isSrgbSupported(TexturePixelFormat.ASTC_6X6, isEs3 = true))
+        assertFalse(partialSrgb.isSrgbSupported(TexturePixelFormat.ASTC_8X8, isEs3 = true))
+
+        val es2WithExt = GlesTextureCompressionPolicy.probeCompressedSrgbCaps(
+            glMajorVersion = 2,
+            extensions = GlesTextureCompressionPolicy.EXT_ASTC_LDR,
+            compressedFormats = intArrayOf(GlesTextureCompressionPolicy.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR),
+        )
+        assertEquals(GlesCompressedSrgbCaps.NONE, es2WithExt)
+        assertFalse(es2WithExt.isSrgbSupported(TexturePixelFormat.ASTC_4X4, isEs3 = false))
+    }
+
+    @Test
+    fun glCompressedInternalFormatAndGlInternalFormatFallBackToLinearWhenSrgbUnsupported() {
+        val linearOnlyCaps = GlesCompressedSrgbCaps.NONE
+        val partialCaps = GlesCompressedSrgbCaps(astc4x4 = true, astc6x6 = false, astc8x8 = false)
+
+        assertEquals(
+            GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_4x4_KHR,
+            GlesTextureCompressionPolicy.glCompressedInternalFormat(
+                format = TexturePixelFormat.ASTC_4X4,
+                colorSpace = TextureColorSpace.SRGB,
+                isEs3 = true,
+                isSrgbSupported = { linearOnlyCaps.isSrgbSupported(it, isEs3 = true) },
+            ),
+        )
+        assertEquals(
+            GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_6x6_KHR,
+            GlesTextureCompressionPolicy.glCompressedInternalFormat(
+                format = TexturePixelFormat.ASTC_6X6,
+                colorSpace = TextureColorSpace.SRGB,
+                isEs3 = true,
+                isSrgbSupported = { partialCaps.isSrgbSupported(it, isEs3 = true) },
+            ),
+        )
+        assertEquals(
+            GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_8x8_KHR,
+            GlesTextureCompressionPolicy.glInternalFormat(
+                format = TexturePixelFormat.ASTC_8X8,
+                colorSpace = TextureColorSpace.SRGB,
+                isEs3 = true,
+                isSrgbSupported = { partialCaps.isSrgbSupported(it, isEs3 = true) },
+            ),
+        )
+        assertEquals(
+            GlesTextureCompressionPolicy.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR,
+            GlesTextureCompressionPolicy.glInternalFormat(
+                format = TexturePixelFormat.ASTC_4X4,
+                colorSpace = TextureColorSpace.SRGB,
+                isEs3 = true,
+                isSrgbSupported = { partialCaps.isSrgbSupported(it, isEs3 = true) },
+            ),
+        )
+    }
+
+    @Test
+    fun linearOnlyAstcCacheUploadsLinearEnumWithShaderSrgbDecodeFlag() = runTest {
+        val fetcher = TextureFetcher(dummyHttp, backgroundScope, { null })
+        val pool = SharedRenderResourcePool()
+        val glOps = FakeGlesTextureGlOps(nextHandle = 701)
+        val linearOnlyFormats = intArrayOf(
+            GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_4x4_KHR,
+            GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_6x6_KHR,
+            GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_8x8_KHR,
+        )
+        val profile = GlesTextureCompressionPolicy.selectCompressionProfile(
+            glMajorVersion = 3,
+            extensions = null,
+            compressedFormats = linearOnlyFormats,
+        )
+        val srgbCaps = GlesTextureCompressionPolicy.probeCompressedSrgbCaps(
+            glMajorVersion = 3,
+            extensions = null,
+            compressedFormats = linearOnlyFormats,
+        )
+        val cache = GlesTextureCache(
+            fetcher = fetcher,
+            isEs3 = true,
+            sharedPool = pool,
+            compressionProfile = profile,
+            blockCompressor = null,
+            glOps = glOps,
+            compressedSrgbCaps = srgbCaps,
+        )
+
+        val texId = UUID.randomUUID()
+        val _ = pool.putTexture(
+            texId,
+            makeCompressedTextureData(64, 64, TexturePixelFormat.ASTC_4X4, hasAlpha = false, usage = TextureUsage.SRGB_COLOR),
+        )
+
+        val uploaded = cache.get(texId, colorSpace = TextureColorSpace.SRGB)
+        assertNotNull(uploaded)
+        assertEquals(701, uploaded!!.glId)
+        assertFalse("Linear-only ASTC upload must set isSrgb = false for shader sRGB decode", uploaded.isSrgb)
+        assertFalse(cache.isSrgbGlId(uploaded.glId))
+        assertTrue(glOps.deletedIds.isEmpty())
+        assertTrue(
+            glOps.compressedInternalFormats.all { it == GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_4x4_KHR },
+        )
+    }
+
+    @Test
+    fun compressedSrgbUploadRetriesOnceWithLinearAstcOnInvalidEnumWithoutLeakingHandle() = runTest {
+        val fetcher = TextureFetcher(dummyHttp, backgroundScope, { null })
+        val pool = SharedRenderResourcePool()
+        val glOps = FakeGlesTextureGlOps(nextHandle = 801).apply {
+            compressedUploadErrorForFormat = { internalFormat ->
+                if (internalFormat == GlesTextureCompressionPolicy.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR) {
+                    GLES20.GL_INVALID_ENUM
+                } else {
+                    GLES20.GL_NO_ERROR
+                }
+            }
+        }
+        val profile = TextureCompressionProfile(
+            opaqueFormat = TexturePixelFormat.ASTC_4X4,
+            alphaFormat = TexturePixelFormat.ASTC_4X4,
+        )
+        val cache = GlesTextureCache(
+            fetcher = fetcher,
+            isEs3 = true,
+            sharedPool = pool,
+            compressionProfile = profile,
+            blockCompressor = null,
+            glOps = glOps,
+            compressedSrgbCaps = GlesCompressedSrgbCaps.ALL_ASTC,
+        )
+
+        val texId = UUID.randomUUID()
+        val _ = pool.putTexture(
+            texId,
+            makeCompressedTextureData(16, 16, TexturePixelFormat.ASTC_4X4, hasAlpha = true, usage = TextureUsage.SRGB_COLOR),
+        )
+
+        val uploaded = cache.get(texId, colorSpace = TextureColorSpace.SRGB)
+        assertNotNull("sRGB ASTC GL_INVALID_ENUM must recover via single linear ASTC retry", uploaded)
+        assertEquals(802, uploaded!!.glId)
+        assertFalse("Recovered linear ASTC texture must report isSrgb = false", uploaded.isSrgb)
+        assertFalse(cache.isSrgbGlId(802))
+        assertEquals("Failed sRGB handle must be deleted without leaking", listOf(801), glOps.deletedIds)
+        assertFalse(cache.isTopDownGlId(801))
+        assertTrue(cache.isTopDownGlId(802))
+        assertTrue(
+            GlesTextureCompressionPolicy.GL_COMPRESSED_SRGB8_ALPHA8_ASTC_4x4_KHR in glOps.compressedInternalFormats,
+        )
+        assertTrue(
+            GlesTextureCompressionPolicy.GL_COMPRESSED_RGBA_ASTC_4x4_KHR in glOps.compressedInternalFormats,
+        )
+        assertNull("Successful retry must consume CPU payload from sharedPool", pool.peekTexture(texId))
     }
 }

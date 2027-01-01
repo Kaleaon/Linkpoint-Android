@@ -794,11 +794,12 @@ class GlesSkyIblManager internal constructor(
 
     companion object {
         // Lit units 0-4: diffuse/normal/MR/emissive/shadow; 5-7: spot projectors;
-        // 8: occlusion sampler2D; 12: glTF specular sampler2D. IBL env is a samplerCube,
-        // so it must not share unit 8 (GLSL ES forbids two active sampler types on one
-        // unit; strict ES 3.0 drivers may fail the draw). Sky IBL takes 10/11, local box
-        // probe cubemap takes 13, and planar mirror 2D reflection takes 14, all within
-        // the ES 3.0 minimum of 16 fragment texture units.
+        // 8: occlusion sampler2D; 12: glTF specular sampler2D (multiplexed with
+        // clearcoat normal maps in extended lit shaders, with specular taking precedence).
+        // IBL env is a samplerCube, so it must not share unit 8 (GLSL ES forbids two
+        // active sampler types on one unit; strict ES 3.0 drivers may fail the draw).
+        // Sky IBL takes 10/11, local box probe cubemap takes 13, and planar mirror 2D
+        // reflection takes 14, all within the ES 3.0 minimum of 16 fragment texture units.
         const val LIT_REFRACT_COLOR_TEXTURE_UNIT: Int = 9
         const val LIT_EXT_CLEARCOAT_TEXTURE_UNIT: Int = 9
         const val LIT_IBL_ENV_TEXTURE_UNIT: Int = 10

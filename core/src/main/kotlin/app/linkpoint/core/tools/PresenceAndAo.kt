@@ -738,10 +738,62 @@ class ClientAoController(
             )
         }
 
+        // Three-mode sit override: OFF always pauses on sit; SMART yields when an in-world
+        // object (furniture/poseball) is animating the avatar and plays on unscripted seats;
+        // ALWAYS plays the AO SIT slot unconditionally. GROUND_SIT is unaffected.
+        // When a seat animation source is active, evaluate sit override policy before
+        // yieldToHudAo so ALWAYS overrides scripted furniture regardless of yieldToHudAo.
+        val seatAnimationSourceActive = worldAnimationSourceActive || foreignSeatAnimationActive
+        val sitOverridePrecedence = slot == AoSlot.SIT && seatAnimationSourceActive
+        if (sitOverridePrecedence) {
+            when (activeSet.sitOverrideMode) {
+                AoSitOverrideMode.OFF -> {
+                    clearRetryTracking()
+                    val stopList = stopCurrent()
+                    return stopList to AoRuntimeState(
+                        enabled = true,
+                        activeSetId = activeSet.id,
+                        activeSetName = activeSet.name,
+                        detectedSlot = slot,
+                        playingAssetId = null,
+                        playingName = null,
+                        hudAoConflictDetected = effectiveConflictDetected,
+                        hudAoConflictSourceName = hudAoConflictSourceName,
+                        yieldedToHudAo = false,
+                        yieldedToFurnitureSit = false,
+                        furnitureSitSourceName = null,
+                        externalAoConflictKind = effectiveConflictKind,
+                    )
+                }
+
+                AoSitOverrideMode.SMART -> {
+                    clearRetryTracking()
+                    val stopList = stopCurrent()
+                    return stopList to AoRuntimeState(
+                        enabled = true,
+                        activeSetId = activeSet.id,
+                        activeSetName = activeSet.name,
+                        detectedSlot = slot,
+                        playingAssetId = null,
+                        playingName = null,
+                        hudAoConflictDetected = effectiveConflictDetected,
+                        hudAoConflictSourceName = hudAoConflictSourceName,
+                        yieldedToHudAo = false,
+                        yieldedToFurnitureSit = true,
+                        furnitureSitSourceName = worldAnimationSourceName,
+                        externalAoConflictKind = effectiveConflictKind,
+                    )
+                }
+
+                AoSitOverrideMode.ALWAYS -> Unit
+            }
+        }
+
         // Optional external AO yield: when a worn HUD AO, full-body attachment AO, or server-side
         // llSetAnimationOverride is actively animating the avatar and the set is configured to
-        // yield, stop client AO overrides cleanly.
-        if (effectiveConflictDetected && activeSet.yieldToHudAo) {
+        // yield, stop client AO overrides cleanly (unless AoSitOverrideMode.ALWAYS is explicitly
+        // overriding an active seat animation source).
+        if (!sitOverridePrecedence && effectiveConflictDetected && activeSet.yieldToHudAo) {
             clearRetryTracking()
             val stopList = stopCurrent()
             return stopList to AoRuntimeState(
@@ -781,52 +833,24 @@ class ClientAoController(
             )
         }
 
-        // Three-mode sit override: OFF always pauses on sit; SMART yields when an in-world
-        // object (furniture/poseball) is animating the avatar and plays on unscripted seats;
-        // ALWAYS plays the AO SIT slot unconditionally. GROUND_SIT is unaffected.
-        val seatAnimationSourceActive = worldAnimationSourceActive || foreignSeatAnimationActive
-        if (slot == AoSlot.SIT) {
-            when (activeSet.sitOverrideMode) {
-                AoSitOverrideMode.OFF -> {
-                    clearRetryTracking()
-                    val stopList = stopCurrent()
-                    return stopList to AoRuntimeState(
-                        enabled = true,
-                        activeSetId = activeSet.id,
-                        activeSetName = activeSet.name,
-                        detectedSlot = slot,
-                        playingAssetId = null,
-                        playingName = null,
-                        hudAoConflictDetected = effectiveConflictDetected,
-                        hudAoConflictSourceName = hudAoConflictSourceName,
-                        yieldedToHudAo = false,
-                        yieldedToFurnitureSit = false,
-                        furnitureSitSourceName = null,
-                        externalAoConflictKind = effectiveConflictKind,
-                    )
-                }
-
-                AoSitOverrideMode.SMART -> if (seatAnimationSourceActive) {
-                    clearRetryTracking()
-                    val stopList = stopCurrent()
-                    return stopList to AoRuntimeState(
-                        enabled = true,
-                        activeSetId = activeSet.id,
-                        activeSetName = activeSet.name,
-                        detectedSlot = slot,
-                        playingAssetId = null,
-                        playingName = null,
-                        hudAoConflictDetected = effectiveConflictDetected,
-                        hudAoConflictSourceName = hudAoConflictSourceName,
-                        yieldedToHudAo = false,
-                        yieldedToFurnitureSit = true,
-                        furnitureSitSourceName = worldAnimationSourceName,
-                        externalAoConflictKind = effectiveConflictKind,
-                    )
-                }
-
-                AoSitOverrideMode.ALWAYS -> Unit
-            }
+        // Unscripted seat with sitOverrideMode == OFF pauses AO sit overrides.
+        if (slot == AoSlot.SIT && !seatAnimationSourceActive && activeSet.sitOverrideMode == AoSitOverrideMode.OFF) {
+            clearRetryTracking()
+            val stopList = stopCurrent()
+            return stopList to AoRuntimeState(
+                enabled = true,
+                activeSetId = activeSet.id,
+                activeSetName = activeSet.name,
+                detectedSlot = slot,
+                playingAssetId = null,
+                playingName = null,
+                hudAoConflictDetected = effectiveConflictDetected,
+                hudAoConflictSourceName = hudAoConflictSourceName,
+                yieldedToHudAo = false,
+                yieldedToFurnitureSit = false,
+                furnitureSitSourceName = null,
+                externalAoConflictKind = effectiveConflictKind,
+            )
         }
 
         val effectiveStep = forceStepDirection ?: if (forceNextStand) AoStepDirection.NEXT else null

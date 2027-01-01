@@ -192,8 +192,21 @@ class SoundProtocolTest {
         assertEquals(0.8f, s.gain, 1e-6f)
         assertEquals(25f, s.radius, 0f)
         assertEquals(owner, s.ownerId)
+        assertEquals(owner, ch.obj.ownerId)
         assertTrue(s.loops)
         assertFalse(s.stopped)
+    }
+
+    @Test fun aFullUpdateNormalizesNilSoundOwnerToNull() {
+        val nilOwnerSound = ObjectSound(snd, 0.8f, SoundFlags.LOOP, 25f, UUID(0L, 0L))
+        val ch =
+            ObjectDecoder
+                .decode(
+                    Msg.ObjectUpdate,
+                    ObjectPackets.full(ObjectSpec(77, position = Vec3(1f, 2f, 3f), sound = nilOwnerSound)),
+                ).single() as ObjectChange.Full
+        assertNull(ch.obj.ownerId)
+        assertNull(ch.obj.sound!!.ownerId)
     }
 
     @Test fun aCompressedUpdateCarriesTheObjectSoundAndStillParsesWhatFollows() {
@@ -347,9 +360,40 @@ class SoundProtocolTest {
             assertEquals(snd, t.soundId)
             assertEquals(Vec3(11f, 22f, 33f), t.position)
             assertEquals("gain is clamped to 1", 1f, t.gain, 0f)
-            assertEquals(SoundFlags.LOOP, events.filterIsInstance<SoundEvent.Attached>().single().flags)
+            val attached = events.filterIsInstance<SoundEvent.Attached>().single()
+            assertEquals(SoundFlags.LOOP, attached.flags)
+            assertEquals(owner, attached.ownerId)
             assertEquals(0.1f, events.filterIsInstance<SoundEvent.GainChange>().single().gain, 1e-6f)
             assertEquals(listOf(snd), events.filterIsInstance<SoundEvent.Preload>().single().soundIds)
+            s.logout()
+            sc.cancel()
+        }
+    }
+
+    @Test fun attachedSoundWithNilOwnerEmitsNullOwnerId() = runBlocking {
+        FakeSim().use { sim ->
+            val sc = scope()
+            val s = ViewerSession(noHttp, sc, endpointPolicy = EndpointPolicy.ALLOW_LOCAL)
+            val recorded = s.soundEvents.recordIn(sc)
+            s.connect(login(sim))
+            sim.inject(
+                Outgoing(
+                    Msg.AttachedSound,
+                    WireWriter()
+                        .uuid(snd)
+                        .uuid(obj)
+                        .uuid(Messages.NULL_UUID)
+                        .f32(0.5f)
+                        .u8(SoundFlags.LOOP)
+                        .toByteArray(),
+                    true,
+                ),
+            )
+            val events = recorded.awaitState(timeoutMs = 5_000) { it.isNotEmpty() }
+            val attached = events.filterIsInstance<SoundEvent.Attached>().single()
+            assertEquals(snd, attached.soundId)
+            assertEquals(obj, attached.objectId)
+            assertNull(attached.ownerId)
             s.logout()
             sc.cancel()
         }
