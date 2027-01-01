@@ -67,6 +67,7 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.StateBlockKind
 import app.linkpoint.viewer.ui.components.StateBlockSurface
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -802,20 +803,77 @@ fun LandWatchdogPanelContent(
                             .testTag("land_watchdog_empty_state"),
                     )
                 } else {
+                    val (urgentLeases, upcomingLeases) = remember(leases, nowMs) {
+                        leases.partition { it.expiryTimeUtcMs - nowMs <= 24L * 60L * 60_000L }
+                    }
+                    var urgentExpanded by rememberSaveable {
+                        mutableStateOf(
+                            isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.WATCHDOG_URGENT_LEASES),
+                        )
+                    }
+                    var upcomingExpanded by rememberSaveable {
+                        mutableStateOf(
+                            isParcelEstateSectionDefaultExpanded(ParcelEstateSectionIds.WATCHDOG_UPCOMING_LEASES),
+                        )
+                    }
                     Column(
                         modifier = Modifier.fillMaxWidth(),
                         verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
                     ) {
-                        for (lease in leases) {
-                            RentLeaseCard(
-                                lease = lease,
-                                nowMs = nowMs,
-                                onEdit = { onEditLeaseClick(lease) },
-                                onDelete = { onDeleteLeaseClick(lease) },
-                                onTeleport = { onTeleportLeaseClick(lease) },
-                                onExportCalendar = { onExportCalendarClick(lease) },
-                                isExportingCalendar = isExportingCalendar,
-                            )
+                        if (urgentLeases.isNotEmpty()) {
+                            ThemedAccordionSection(
+                                title = stringResource(ViewerResourceBridge.stringResByName("land_watchdog_urgent_badge")),
+                                expanded = urgentExpanded,
+                                onToggle = { urgentExpanded = !urgentExpanded },
+                                count = urgentLeases.size,
+                                isDanger = true,
+                                modifier = Modifier.testTag("land_watchdog_urgent_accordion"),
+                                containerModifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                ) {
+                                    for (lease in urgentLeases) {
+                                        RentLeaseCard(
+                                            lease = lease,
+                                            nowMs = nowMs,
+                                            onEdit = { onEditLeaseClick(lease) },
+                                            onDelete = { onDeleteLeaseClick(lease) },
+                                            onTeleport = { onTeleportLeaseClick(lease) },
+                                            onExportCalendar = { onExportCalendarClick(lease) },
+                                            isExportingCalendar = isExportingCalendar,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        if (upcomingLeases.isNotEmpty()) {
+                            ThemedAccordionSection(
+                                title = stringResource(FeatureWorldToolsR.string.land_watchdog_panel_title),
+                                expanded = upcomingExpanded,
+                                onToggle = { upcomingExpanded = !upcomingExpanded },
+                                count = upcomingLeases.size,
+                                modifier = Modifier.testTag("land_watchdog_upcoming_accordion"),
+                                containerModifier = Modifier.fillMaxWidth(),
+                            ) {
+                                Column(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+                                ) {
+                                    for (lease in upcomingLeases) {
+                                        RentLeaseCard(
+                                            lease = lease,
+                                            nowMs = nowMs,
+                                            onEdit = { onEditLeaseClick(lease) },
+                                            onDelete = { onDeleteLeaseClick(lease) },
+                                            onTeleport = { onTeleportLeaseClick(lease) },
+                                            onExportCalendar = { onExportCalendarClick(lease) },
+                                            isExportingCalendar = isExportingCalendar,
+                                        )
+                                    }
+                                }
+                            }
                         }
                     }
                 }

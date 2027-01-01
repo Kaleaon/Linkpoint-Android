@@ -57,10 +57,10 @@ import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
 
@@ -590,7 +590,8 @@ fun ReplaceAffectedRow(
         modifier = modifier
             .fillMaxWidth()
             .defaultMinSize(minHeight = 52.dp)
-            .audioToggleable(
+            .themedAudioToggleable(
+                drawBorder = false,
                 value = checked,
                 enabled = enabled,
                 role = Role.Checkbox,

@@ -27,12 +27,12 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -64,7 +64,7 @@ val COMPACT_TITLELESS_SHEET_DEFAULT_HEADER_RESERVE_DP: Dp = 240.dp
  * `true` while an enclosing [ThemedToolPanel] has switched to unified vertical scrolling on a
  * compact-height viewport so child panes can avoid nested unbounded `verticalScroll` or `weight(1f)`.
  */
-val LocalCompactChromeUnifiedScroll = compositionLocalOf { false }
+val LocalCompactChromeUnifiedScroll = staticCompositionLocalOf { false }
 
 /**
  * Computes the effective remaining-body height threshold below which [ThemedToolPanel] or

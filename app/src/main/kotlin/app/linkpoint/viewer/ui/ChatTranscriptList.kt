@@ -65,11 +65,11 @@ import app.linkpoint.viewer.ui.components.TranscriptJumpToBottomOverlay
 import app.linkpoint.viewer.ui.components.TranscriptScrollItem
 import app.linkpoint.viewer.ui.components.TranscriptSearchField
 import app.linkpoint.viewer.ui.components.TranscriptSearchMatch
-import app.linkpoint.viewer.ui.components.audioCombinedClickable
 import app.linkpoint.viewer.ui.components.audioCustomAccessibilityAction
 import app.linkpoint.viewer.ui.components.buildSearchHighlightedText
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.rememberTranscriptAutoScrollState
+import app.linkpoint.viewer.ui.components.themedAudioCombinedClickable
 import java.time.Clock
 import java.util.UUID
 
@@ -625,7 +625,8 @@ internal fun TranscriptList(
                     modifier = Modifier
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
-                        .audioCombinedClickable(
+                        .themedAudioCombinedClickable(
+                            drawBorder = false,
                             role = Role.Button,
                             onClickLabel = messageActionLabel,
                             onLongClickLabel = messageActionLabel,

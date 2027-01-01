@@ -302,7 +302,11 @@ fun LinkpointInlineTextField(
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
     val density = look.densityTokens
-    val resolvedShape = shape ?: look.inputShape
+    val resolvedShape = resolveLinkpointInlineTextFieldShape(
+        look = look,
+        explicitShape = shape,
+        singleLine = singleLine,
+    )
     val resolvedContainerColor = resolveLinkpointInlineTextFieldContainerColor(
         look = look,
         colorScheme = cs,
@@ -690,6 +694,12 @@ fun Modifier.linkpointDpadCapture(
             interactionSource = interactionSource,
         )
 }
+
+fun resolveLinkpointInlineTextFieldShape(
+    look: ResolvedLook,
+    explicitShape: Shape? = null,
+    singleLine: Boolean = true,
+): Shape = explicitShape ?: if (!singleLine) look.multilineInputShape else look.inputShape
 
 fun resolveLinkpointInlineTextFieldContainerColor(
     look: ResolvedLook,

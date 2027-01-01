@@ -35,6 +35,7 @@ import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -94,6 +95,7 @@ fun ParcelVenueProfileSheet(
         mutableStateOf(savedProfileAutoRevert ?: true)
     }
     var justSaved by remember(savedProfileUpdatedAtEpochMs) { mutableStateOf(false) }
+    var pendingDeleteProfile by remember { mutableStateOf(false) }
 
     val matchedPreset = remember(graphicsSnapshot, renderBackendStatus.activeBackend) {
         WorldRenderOptimization.matchingWorldPreset(
@@ -306,10 +308,7 @@ fun ParcelVenueProfileSheet(
                         )
                     }
                     ThemedButton(
-                        onClick = {
-                            host.deleteCurrentParcelVenueProfile()
-                            justSaved = false
-                        },
+                        onClick = { pendingDeleteProfile = true },
                         variant = ThemedButtonVariant.TEXT,
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -321,6 +320,22 @@ fun ParcelVenueProfileSheet(
             }
         }
         Spacer(Modifier.height(densityTokens.microSpacing))
+    }
+
+    if (pendingDeleteProfile && savedProfile != null) {
+        ConfirmDestructiveDialog(
+            title = stringResource(FeatureSocialR.string.venue_profile_delete_confirm_title),
+            message = stringResource(FeatureSocialR.string.venue_profile_delete_confirm_message, parcelName),
+            confirmLabel = stringResource(FeatureSocialR.string.venue_profile_delete_confirm_action),
+            onConfirm = {
+                pendingDeleteProfile = false
+                host.deleteCurrentParcelVenueProfile()
+                justSaved = false
+            },
+            onDismiss = { pendingDeleteProfile = false },
+            confirmTestTag = "venue_profile_delete_confirm",
+            dismissTestTag = "venue_profile_delete_dismiss",
+        )
     }
 }
 
@@ -398,6 +413,7 @@ fun ParcelVenueQuickPrefsCard(
     val densityTokens = LocalLinkpointDensity.current
     val venueState by host.parcelVenueProfileState.collectAsStateWithLifecycle()
     val savedProfile = venueState.savedProfile
+    var pendingDeleteProfile by remember { mutableStateOf(false) }
     val currentParcel = venueState.currentLocation?.parcel
     val parcelLabel = currentParcel?.name?.takeIf { it.isNotBlank() }
         ?: savedProfile?.parcelName?.takeIf { it.isNotBlank() }
@@ -504,7 +520,7 @@ fun ParcelVenueQuickPrefsCard(
                         )
                     }
                     ThemedIconButton(
-                        onClick = host::deleteCurrentParcelVenueProfile,
+                        onClick = { pendingDeleteProfile = true },
                         minSize = 48.dp,
                         modifier = Modifier.testTag("quick_prefs_venue_delete_button"),
                     ) {
@@ -516,5 +532,20 @@ fun ParcelVenueQuickPrefsCard(
                 }
             }
         }
+    }
+
+    if (pendingDeleteProfile && savedProfile != null) {
+        ConfirmDestructiveDialog(
+            title = stringResource(FeatureSocialR.string.venue_profile_delete_confirm_title),
+            message = stringResource(FeatureSocialR.string.venue_profile_delete_confirm_message, parcelLabel),
+            confirmLabel = stringResource(FeatureSocialR.string.venue_profile_delete_confirm_action),
+            onConfirm = {
+                pendingDeleteProfile = false
+                host.deleteCurrentParcelVenueProfile()
+            },
+            onDismiss = { pendingDeleteProfile = false },
+            confirmTestTag = "quick_prefs_venue_delete_confirm",
+            dismissTestTag = "quick_prefs_venue_delete_dismiss",
+        )
     }
 }

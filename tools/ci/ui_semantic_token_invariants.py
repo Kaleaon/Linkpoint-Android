@@ -5427,7 +5427,7 @@ def find_shared_component_missing_themed_interactive_state_violations(
 
 
 _UNTEMED_AUDIO_INTERACTIVE_CALL_RE = re.compile(
-    r"\.\s*(audioClickable|audioSelectable|audioToggleable)\s*(?:\(|\{)"
+    r"\.\s*(audioClickable|audioSelectable|audioToggleable|audioCombinedClickable)\s*(?:\(|\{)"
 )
 _THEMED_INTERACTIVE_STATE_CALL_RE = re.compile(r"\.\s*themedInteractiveState\s*\(")
 _FUN_MODIFIER_AUDIO_DECL_RE = re.compile(r"\bfun\s+(?:<[^>]+>\s+)?Modifier\s*$")
@@ -5525,11 +5525,12 @@ def _find_enclosing_fun_range(masked: str, pos: int) -> tuple[int, int]:
 
 
 def find_unthemed_audio_interactive_violations(source: str, rel_path: str) -> list[str]:
-    """Flag per-chain .audioClickable/.audioSelectable/.audioToggleable calls lacking .themedInteractiveState."""
+    """Flag per-chain .audioClickable/.audioSelectable/.audioToggleable/.audioCombinedClickable calls lacking .themedInteractiveState."""
     if (
         "audioClickable" not in source
         and "audioSelectable" not in source
         and "audioToggleable" not in source
+        and "audioCombinedClickable" not in source
     ):
         return []
     masked = mask_kotlin_strings_and_comments_fast(source)
@@ -5581,7 +5582,7 @@ def find_unthemed_audio_interactive_violations(source: str, rel_path: str) -> li
         violations.append(
             f"{rel_path}:{line_no}: .{modifier_name} call without .themedInteractiveState in its "
             f"modifier chain (use .themedAudioClickable / .themedAudioSelectable / "
-            f".themedAudioToggleable or pair .themedInteractiveState)"
+            f".themedAudioToggleable / .themedAudioCombinedClickable or pair .themedInteractiveState)"
         )
     return violations
 

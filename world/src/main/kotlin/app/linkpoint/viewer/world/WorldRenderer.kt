@@ -318,6 +318,7 @@ class WorldRenderer(
     internal val framePacing = SharedFramePacingCoordinator(deviceTier = deviceTier)
     internal val frameTelemetry = FramePacingTelemetry(
         gpuDurationSource = FramePerformanceTelemetry.GPU_SOURCE_FILAMENT_SWAPCHAIN_COMPLETION_WALL_TIME,
+        drawTelemetryScope = FramePerformanceTelemetry.DRAW_SCOPE_CULLED_CPU_ESTIMATE,
     )
     internal val frameMetricsBridge = WindowFrameMetricsBridge(frameTelemetry) { currentVSyncDecision.targetFps }
     internal val pssSampler = ThrottledPssSampler(frameTelemetry)
@@ -329,6 +330,16 @@ class WorldRenderer(
     internal var frameSwapPhaseNs: Long = 0L
     internal var cachedDrawnDrawCalls: Int = 0
     internal var cachedDrawnTriangleCount: Int = 0
+    internal var cachedShadowCasterDrawCalls: Int = 0
+    internal var cachedShadowCasterTriangleCount: Int = 0
+    internal var hasVisibleCandidateSnapshot: Boolean = false
+    internal var lastDrawLoadCameraSignature: Long = Long.MIN_VALUE
+    internal var lastFrameOffscreenProjectorShadowSlots: Int = 0
+    internal var lastFrameOffscreenLocalProbeSceneRedraw: Boolean = false
+    internal var lastFrameOffscreenMirrorRedraw: Boolean = false
+    internal var lastFrameOffscreenWaterReflectionRedraw: Boolean = false
+    internal var lastFrameOffscreenRefractionPasses: Int = 0
+    internal var lastFrameOffscreenSceneDepthRedraw: Boolean = false
     internal val frameDrawLoad = FilamentDrawLoadAccumulator()
     internal val currentBudget: AdaptiveFrameGovernor.BudgetSnapshot get() = framePacing.currentBudget
 
@@ -1906,6 +1917,7 @@ class WorldRenderer(
     override fun evictLocalTextures() = diagnosticsDelegate.evictLocalTextures()
     override fun evictMeshes(ids: Collection<UUID>) = diagnosticsDelegate.evictMeshes(ids)
     override fun evictLocalMeshes() = diagnosticsDelegate.evictLocalMeshes()
+    internal fun onRegionChangedBeforeSync(regionHandle: Long): Boolean = diagnosticsDelegate.onRegionChangedBeforeSync(regionHandle)
     override fun captureSceneDiagnostics(
         includeMeshIntegrityCheck: Boolean,
         includeAllRegionObjects: Boolean,

@@ -90,10 +90,10 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.linkpointAssertiveAlert
 import app.linkpoint.viewer.ui.components.linkpointHeading
 import app.linkpoint.viewer.ui.components.linkpointPoliteStatus
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import app.linkpoint.viewer.ui.crystal.CrystalLoader
 import app.linkpoint.viewer.ui.crystal.CrystalLoaderVariant
@@ -1332,7 +1332,7 @@ fun ChangeThumbnailActionRow(
             .defaultMinSize(minHeight = 56.dp)
             .clip(LocalLinkpointLook.current.cardShape)
             .themedEnabledState(enabled)
-            .audioClickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .themedAudioClickable(shape = LocalLinkpointLook.current.cardShape, drawBorder = false, enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(vertical = density.rowVerticalPadding),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(density.sectionSpacing),

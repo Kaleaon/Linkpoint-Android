@@ -68,6 +68,8 @@ internal fun GlesWorldRenderer.updateSceneAndCamera(
             enclosingLocalProbeObj = null
             localProbeAmbiance.reset()
             bgPrepWorker.invalidate()
+            frameTelemetry.resetWindow()
+            skipFrameStats.reset()
             forceSync = true
         }
     }

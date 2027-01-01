@@ -5,10 +5,13 @@ import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ParcelMedia
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.nio.ByteBuffer
 import java.util.UUID
 
 class ParcelVideoStateTest {
@@ -172,5 +175,86 @@ class ParcelVideoStateTest {
 
         store.detachController(controller)
         assertFalse(store.togglePlayPause())
+    }
+
+    @Test
+    fun `ParcelVideoRgbaUnpacker reuses pooled buffers across strided and tightly packed frames`() {
+        val unpacker = ParcelVideoRgbaUnpacker()
+
+        // Strided 4x2 plane: rowBytes = 16, rowStride = 24 (8 bytes padding per row)
+        val width = 4
+        val height = 2
+        val rowStride = 24
+        val raw = ByteArray(rowStride * height)
+        for (row in 0 until height) {
+            for (col in 0 until width) {
+                val base = row * rowStride + col * 4
+                raw[base] = (row * 10 + col).toByte()
+                raw[base + 1] = 0x20
+                raw[base + 2] = 0x40
+                raw[base + 3] = 0x7F
+            }
+        }
+
+        val frame1 = unpacker.unpackPlane(
+            width = width,
+            height = height,
+            rowStride = rowStride,
+            pixelStride = 4,
+            buffer = ByteBuffer.wrap(raw),
+        )
+        assertNotNull(frame1)
+        val bytes1 = frame1!!.rgba
+        assertEquals(width * height * 4, bytes1.size)
+        assertEquals(0.toByte(), bytes1[0])
+        assertEquals(13.toByte(), bytes1[(1 * width + 3) * 4])
+
+        // Releasing frame1 returns the backing ByteArray to the pool.
+        frame1.release()
+        assertEquals(1, unpacker.idleBufferCount)
+
+        // Second unpack of identical dimensions reuses the exact same ByteArray instance.
+        val frame2 = unpacker.unpackPlane(
+            width = width,
+            height = height,
+            rowStride = rowStride,
+            pixelStride = 4,
+            buffer = ByteBuffer.wrap(raw),
+        )
+        assertNotNull(frame2)
+        assertSame("Expected steady-state buffer reuse from BoundedRgbaBufferPool", bytes1, frame2!!.rgba)
+        frame2.release()
+        assertEquals(1, unpacker.idleBufferCount)
+
+        // clearIdleBuffers drops idle pooled buffers.
+        unpacker.clearIdleBuffers()
+        assertEquals(0, unpacker.idleBufferCount)
+
+        // Tightly packed path also works and returns to pool on release.
+        val tight = ByteArray(width * height * 4) { (it and 0x7F).toByte() }
+        val frame3 = unpacker.unpackPlane(
+            width = width,
+            height = height,
+            rowStride = width * 4,
+            pixelStride = 4,
+            buffer = ByteBuffer.wrap(tight),
+        )
+        assertNotNull(frame3)
+        assertEquals(tight[5], frame3!!.rgba[5])
+        frame3.release()
+        assertEquals(1, unpacker.idleBufferCount)
+
+        // close() drops idle buffers and prevents further acquisitions.
+        unpacker.close()
+        assertEquals(0, unpacker.idleBufferCount)
+        assertNull(
+            unpacker.unpackPlane(
+                width = width,
+                height = height,
+                rowStride = width * 4,
+                pixelStride = 4,
+                buffer = ByteBuffer.wrap(tight),
+            ),
+        )
     }
 }

@@ -72,9 +72,9 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ViewportBoundedPreviewContainer
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import app.linkpoint.viewer.ui.components.scaledAvatarSize
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.world.SnapshotOutfitCreditsFormatter
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -548,7 +548,9 @@ internal fun WorldMapPhotoMemoryPinTargets(
                 .semantics {
                     contentDescription = pinCd
                 }
-                .audioClickable(
+                .themedAudioClickable(
+                    shape = LocalLinkpointLook.current.badgeShape,
+                    drawBorder = false,
                     role = Role.Button,
                     onClickLabel = stringResource(R.string.world_map_photo_memory_open_action),
                 ) {

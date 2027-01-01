@@ -396,6 +396,33 @@ class SoundScene(
         }
     }
 
+    /** Restores a previously captured [SoundSourceOverrides] snapshot atomically. */
+    fun restoreSourceOverrides(overrides: SoundSourceOverrides) {
+        synchronized(lock) {
+            sourceGains.clear()
+            sessionMutedSources.clear()
+            for ((sourceKey, rawGain) in overrides.gains) {
+                if (!rawGain.isFinite()) continue
+                val clamped = rawGain.coerceIn(0f, 1f)
+                if (clamped < 1f - SOURCE_GAIN_UNITY_EPSILON) {
+                    putBounded(sourceGains, sourceKey, clamped)
+                }
+            }
+            for (sourceKey in overrides.muted) {
+                val _ = sessionMutedSources.remove(sourceKey)
+                val _ = sessionMutedSources.add(sourceKey)
+                while (sessionMutedSources.size > MAX_METADATA_ENTRIES) {
+                    val it = sessionMutedSources.iterator()
+                    if (it.hasNext()) {
+                        val _ = it.next()
+                        it.remove()
+                    }
+                }
+            }
+            publishSourceOverridesLocked()
+        }
+    }
+
     private fun publishSourceOverridesLocked() {
         _sourceOverrides = if (sourceGains.isEmpty() && sessionMutedSources.isEmpty()) {
             SoundSourceOverrides()

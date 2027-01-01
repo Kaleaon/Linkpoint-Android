@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -64,6 +63,7 @@ import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedClickableSurface
+import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
@@ -332,12 +332,11 @@ internal fun WorldTargetPickerSheetContent(
         },
         modifier = modifier.testTag("world_target_picker_sheet"),
     ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("world_target_picker_filters"),
-            horizontalArrangement = Arrangement.spacedBy(densityTokens.listSpacing),
-            verticalAlignment = Alignment.CenterVertically,
+        ThemedFlowActionRow(
+            modifier = Modifier.testTag("world_target_picker_filters"),
+            horizontalSpacing = densityTokens.listSpacing,
+            verticalSpacing = densityTokens.listSpacing,
+            itemVerticalAlignment = Alignment.CenterVertically,
         ) {
             TargetPickerFilterChip(
                 label = stringResource(R.string.world_area_search_filter_all),

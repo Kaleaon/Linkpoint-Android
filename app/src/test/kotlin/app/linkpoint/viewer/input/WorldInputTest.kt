@@ -3,6 +3,7 @@ package app.linkpoint.viewer.input
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
+import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.model.ScriptControlState
 import app.linkpoint.core.net.AgentControl
 import app.linkpoint.viewer.ui.resolveActiveZoomRate
@@ -1167,7 +1168,9 @@ class WorldInputTest {
         val src = listOf(
             worldScreenFile,
             java.io.File(worldScreenFile.parentFile, "WorldInputHandlerEffects.kt"),
-            java.io.File(worldScreenFile.parentFile, "WorldMovementPadOverlay.kt"),
+            KotlinPackageSourceLookup.resolveAppSourceFile(
+                "src/main/kotlin/app/linkpoint/viewer/ui/WorldMovementPadOverlay.kt",
+            ),
             java.io.File(worldScreenFile.parentFile, "WorldViewportLabelsAndReticle.kt"),
         ).joinToString("\n") { it.readText() }
 

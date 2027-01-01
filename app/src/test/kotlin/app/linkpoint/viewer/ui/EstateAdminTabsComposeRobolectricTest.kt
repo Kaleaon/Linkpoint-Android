@@ -248,21 +248,33 @@ class EstateAdminTabsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("estate_admin_tab_debug").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         val _ = composeRule.onNodeWithTag("estate_admin_tab_estate").assertIsDisplayed().assertHeightIsAtLeast(48.dp)
 
-        // Access tab write actions disabled
+        // Access tab write actions disabled (quick danger actions start collapsed)
         val _ = composeRule.onNodeWithText("Vex Nightshade").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("estate_access_remove_$grieferId").assertIsNotEnabled()
+        composeRule.onNodeWithTag("estate_action_tp_home_all_btn").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("estate_danger_actions_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("estate_action_tp_home_all_btn").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("estate_action_kick_estate_btn").performScrollTo().assertIsNotEnabled()
 
         // Region tab write actions disabled
         val _ = composeRule.onNodeWithTag("estate_admin_tab_region").performScrollTo().performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("estate_region_apply_btn").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("estate_region_flags_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("estate_region_apply_btn").performScrollTo().assertIsNotEnabled()
 
-        // Debug tab write actions disabled
+        // Debug tab write actions disabled (danger accordions start collapsed)
         val _ = composeRule.onNodeWithTag("estate_admin_tab_debug").performScrollTo().performClick()
         composeRule.waitForIdle()
+        composeRule.onNodeWithTag("estate_debug_apply_btn").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("estate_debug_switches_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("estate_debug_apply_btn").performScrollTo().assertIsNotEnabled()
+        composeRule.onNodeWithTag("estate_debug_return_btn").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("estate_object_return_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("estate_debug_object_return_card").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithTag("estate_debug_return_target_input").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("estate_debug_return_choose_btn").performScrollTo().assertIsNotEnabled()
@@ -273,6 +285,9 @@ class EstateAdminTabsComposeRobolectricTest {
 
         // Estate tab write actions disabled
         val _ = composeRule.onNodeWithTag("estate_admin_tab_estate").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("estate_setting_apply_btn").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("estate_flags_accordion").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("estate_setting_apply_btn").performScrollTo().assertIsNotEnabled()
     }
@@ -310,6 +325,9 @@ class EstateAdminTabsComposeRobolectricTest {
         }
 
         composeRule.onNodeWithTag("estate_admin_read_only_banner").assertDoesNotExist()
+        composeRule.onNodeWithTag("estate_action_tp_home_all_btn").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("estate_danger_actions_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("estate_action_tp_home_all_btn").performScrollTo().assertIsEnabled().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("estate_tp_home_all_confirm_btn").assertIsDisplayed()
@@ -318,6 +336,9 @@ class EstateAdminTabsComposeRobolectricTest {
 
         // Debug tab confirms before disabling scripts
         val _ = composeRule.onNodeWithTag("estate_admin_tab_debug").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("estate_debug_apply_btn").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("estate_debug_switches_accordion").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("estate_debug_apply_btn").performScrollTo().assertIsEnabled().performClick()
         composeRule.waitForIdle()
@@ -353,6 +374,8 @@ class EstateAdminTabsComposeRobolectricTest {
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performScrollTo().performTouchInput { longClick() }
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_avatar_overflow_moderation_toggle_$grieferId").performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_moderation_bar_$grieferId").performScrollTo().assertIsDisplayed()
         composeRule.onNodeWithTag("radar_action_estate_ban").assertDoesNotExist()
     }
@@ -385,6 +408,8 @@ class EstateAdminTabsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_row_$grieferId").performScrollTo().performTouchInput { longClick() }
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("radar_avatar_overflow_moderation_toggle_$grieferId").performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("radar_action_estate_ban").performScrollTo().assertIsDisplayed().performClick()
         composeRule.waitForIdle()
@@ -571,7 +596,10 @@ class EstateAdminTabsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("estate_admin_tab_debug").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        // Return button disabled until target is chosen
+        // Return button disabled until target is chosen (Object Return danger accordion starts collapsed)
+        composeRule.onNodeWithTag("estate_debug_return_btn").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("estate_object_return_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("estate_debug_return_btn").performScrollTo().assertIsNotEnabled()
 
         // Choose nearby resident from picker
@@ -649,7 +677,10 @@ class EstateAdminTabsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("estate_admin_tab_debug").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        // Enter offline resident UUID directly
+        // Enter offline resident UUID directly (expand Object Return danger accordion first)
+        composeRule.onNodeWithTag("estate_debug_return_target_input").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("estate_object_return_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("estate_debug_return_target_input")
             .performScrollTo()
             .performTextInput(offlineTargetId.toString())
@@ -788,6 +819,9 @@ class EstateAdminTabsComposeRobolectricTest {
 
         // Estate tab disables new policy switches and Message Estate for non-managers
         val _ = composeRule.onNodeWithTag("estate_admin_tab_estate").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("estate_setting_allow_access_override").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("estate_flags_accordion").performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("estate_setting_allow_access_override").performScrollTo().assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("estate_setting_deny_bots").performScrollTo().assertIsNotEnabled()
@@ -968,6 +1002,9 @@ class EstateAdminTabsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("estate_admin_tab_estate").performScrollTo().performClick()
         composeRule.waitForIdle()
 
+        composeRule.onNodeWithTag("estate_setting_allow_access_override").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("estate_flags_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("estate_setting_allow_access_override").performScrollTo().performClick()
         val _ = composeRule.onNodeWithTag("estate_setting_deny_bots").performScrollTo().performClick()
         val _ = composeRule.onNodeWithTag("estate_setting_apply_btn").performScrollTo().assertIsEnabled().performClick()
@@ -1064,11 +1101,15 @@ class EstateAdminTabsComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag(EstateAdminTab.REGION.testTag).performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag(EstateAdminTab.REGION.testTag).assertIsSelected()
+        val _ = composeRule.onNodeWithTag("estate_region_flags_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("estate_region_apply_btn").performScrollTo().assertIsDisplayed()
 
         val _ = composeRule.onNodeWithTag(EstateAdminTab.ESTATE.testTag).performScrollTo().performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag(EstateAdminTab.ESTATE.testTag).assertIsSelected()
+        val _ = composeRule.onNodeWithTag("estate_flags_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("estate_setting_apply_btn").performScrollTo().assertIsDisplayed()
     }
 
@@ -1170,6 +1211,8 @@ class EstateAdminTabsComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("estate_admin_tab_region").performScrollTo().performClick()
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("estate_region_flags_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
 
         val limitBounds = composeRule.onNodeWithTag("estate_region_agent_limit_input")
             .performScrollTo()
@@ -1229,6 +1272,8 @@ class EstateAdminTabsComposeRobolectricTest {
         }
 
         val _ = composeRule.onNodeWithTag("estate_admin_tab_estate").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("estate_flags_accordion").performScrollTo().performClick()
         composeRule.waitForIdle()
 
         // 1) IllegalStateException routes to disconnectedMsg, never appliedMsg.

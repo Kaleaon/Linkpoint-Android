@@ -201,6 +201,20 @@ jobs:
           persist-credentials: false
           fetch-depth: 1
 
+      # Stale-run guard (Joe, Dec 31 2026): a queued sync dispatched from an
+      # old head must never re-apply superseded declarative rules (run
+      # 53030201121 restored removed code-owner/required checks this way).
+      - name: Refuse stale ruleset sync
+        env:
+          GH_TOKEN: ${{ secrets.RULESET_ADMIN_TOKEN }}
+        run: |
+          set -euo pipefail
+          CURRENT_MAIN="$(curl -fsSL -H "Authorization: Bearer ${GH_TOKEN}" -H "Accept: application/vnd.github+json" "https://api.github.com/repos/${GITHUB_REPOSITORY}/branches/main" | python3 -c 'import json,sys; print(json.load(sys.stdin)["commit"]["sha"])')"
+          if [ "${CURRENT_MAIN}" != "${GITHUB_SHA}" ]; then
+            echo "::error title=Stale ruleset sync refused::Dispatched from ${GITHUB_SHA} but main is now ${CURRENT_MAIN}; re-dispatch from current main."
+            exit 1
+          fi
+
       - name: Apply and verify live rulesets
         env:
           RULESET_ADMIN_TOKEN: ${{ secrets.RULESET_ADMIN_TOKEN }}

@@ -67,8 +67,8 @@ import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedStatusBadge
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import kotlinx.coroutines.launch
 import java.util.UUID
 import kotlin.math.abs
@@ -321,7 +321,7 @@ internal fun ObjectInspectorLinksetPartsCard(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
-                    .audioClickable(role = Role.Button) { expanded = !expanded }
+                    .themedAudioClickable(drawBorder = false, role = Role.Button) { expanded = !expanded }
                     .semantics { contentDescription = toggleCd }
                     .testTag("object_inspector_linkset_parts_toggle"),
                 horizontalArrangement = Arrangement.SpaceBetween,

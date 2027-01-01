@@ -431,19 +431,23 @@ internal fun <T> drainAndUploadGlesMediaFrames(
         }
     }
     for (event in drainParcelVideoFrames()) {
-        val wasResident = textures.hasResidentMedia(event.mediaId)
-        val previousGlId = textures.peekResident(event.mediaId)?.glId
-        if (textures.updateMediaFrame(
-                id = event.mediaId,
-                frameData = event.frame,
-                backgroundColorArgb = event.backgroundColorArgb,
-                clearFirst = event.clearFirst,
-            )
-        ) {
-            val currentGlId = textures.peekResident(event.mediaId)?.glId
-            if (!wasResident || event.clearFirst || previousGlId != currentGlId) {
-                mediaTextureCreatedOrReplaced = true
+        try {
+            val wasResident = textures.hasResidentMedia(event.mediaId)
+            val previousGlId = textures.peekResident(event.mediaId)?.glId
+            if (textures.updateMediaFrame(
+                    id = event.mediaId,
+                    frameData = event.frame,
+                    backgroundColorArgb = event.backgroundColorArgb,
+                    clearFirst = event.clearFirst,
+                )
+            ) {
+                val currentGlId = textures.peekResident(event.mediaId)?.glId
+                if (!wasResident || event.clearFirst || previousGlId != currentGlId) {
+                    mediaTextureCreatedOrReplaced = true
+                }
             }
+        } finally {
+            event.frame.release()
         }
     }
     if (mediaTextureCreatedOrReplaced) {
