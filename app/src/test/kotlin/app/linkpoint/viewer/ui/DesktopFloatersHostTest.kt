@@ -146,10 +146,13 @@ class DesktopFloatersHostTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private var previousAnimatorDurationScale: Float? = null
+
     private lateinit var host: ViewerHost
 
     @Before
     fun setUp() {
+        previousAnimatorDurationScale = ReducedMotionTestHarness.enableOsReducedMotion()
         val app = ApplicationProvider.getApplicationContext<LinkpointApp>()
         host = ViewerHost(app)
         host.updateLayoutViewport(1440, 900)
@@ -157,6 +160,8 @@ class DesktopFloatersHostTest {
 
     @After
     fun tearDown() {
+        ReducedMotionTestHarness.restoreOsReducedMotion(previousAnimatorDurationScale)
+        previousAnimatorDurationScale = null
         host.close()
     }
 

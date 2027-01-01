@@ -27,6 +27,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalDecorativeMotionAllowed
@@ -341,6 +342,26 @@ class WinampEqVisualizerComposeRobolectricTest {
         )
     }
 
+    @Test
+    fun winampEqVisualizerHighContrastDark_rendersLiveTelemetryWithoutRecomposing() {
+        assertWinampEqVisualizerHighContrastLiveTelemetry(Palettes.byKey("winamp_classic"))
+    }
+
+    @Test
+    fun winampEqVisualizerHighContrastLight_rendersLiveTelemetryWithoutRecomposing() {
+        assertWinampEqVisualizerHighContrastLiveTelemetry(Palettes.ALL.first { it.light })
+    }
+
+    @Test
+    fun winampEqVisualizerHighContrastReducedMotionDark_rendersStaticLiveLevels() {
+        assertWinampEqVisualizerHighContrastReducedMotion(Palettes.byKey("winamp_classic"))
+    }
+
+    @Test
+    fun winampEqVisualizerHighContrastReducedMotionLight_rendersStaticLiveLevels() {
+        assertWinampEqVisualizerHighContrastReducedMotion(Palettes.ALL.first { it.light })
+    }
+
     private fun assertHighContrastEqStaysStatic(levels: FloatArray?) {
         var capturedView: View? = null
         var expectedPeakCapArgb = 0
@@ -438,5 +459,91 @@ class WinampEqVisualizerComposeRobolectricTest {
         val cropped = Bitmap.createBitmap(fullBitmap, left, top, width, height)
         fullBitmap.recycle()
         return cropped
+    }
+
+    private fun assertWinampEqVisualizerHighContrastLiveTelemetry(palette: PaletteDef) {
+        val liveTelemetry = WinampEqMath.fromLiveTelemetry(
+            musicGain = WinampEqMath.PLAYING_STREAM_GAIN,
+            mediaGain = 0f,
+            connectionState = ConnectionState.CONNECTED,
+            fps = 60,
+            bars = 8,
+        )
+        assertTrue("Connected playing audio telemetry must be active", liveTelemetry.active)
+        assertTrue("Connected playing audio telemetry must produce non-zero bar levels", liveTelemetry.levels.any { it > 0f })
+
+        composeRule.mainClock.autoAdvance = false
+        var compositionCount = 0
+        var capturedHighContrastLocal = false
+        var capturedLookHighContrast = false
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.WINAMP,
+                highContrastOverride = true,
+            ) {
+                capturedHighContrastLocal = LocalHighContrastEnabled.current
+                capturedLookHighContrast = LocalLinkpointLook.current.highContrast
+                CompositionLocalProvider(LocalDecorativeMotionAllowed provides true) {
+                    SideEffect { compositionCount++ }
+                    WinampEqVisualizer(
+                        modifier = Modifier
+                            .width(52.dp)
+                            .height(26.dp),
+                        active = liveTelemetry.active,
+                        bars = 8,
+                        levels = liveTelemetry.levels,
+                    )
+                }
+            }
+        }
+
+        composeRule.mainClock.advanceTimeByFrame()
+        val initialCompositions = compositionCount
+        assertEquals("Expected single initial composition for ${palette.key}", 1, initialCompositions)
+        assertTrue("Expected LocalHighContrastEnabled=true for ${palette.key}", capturedHighContrastLocal)
+        assertTrue("Expected look.highContrast=true for ${palette.key}", capturedLookHighContrast)
+
+        repeat(60) {
+            composeRule.mainClock.advanceTimeBy(50L)
+        }
+        assertEquals(
+            "High Contrast WinampEqVisualizer must not recompose for ${palette.key}",
+            initialCompositions,
+            compositionCount,
+        )
+        val _ = composeRule.onNodeWithTag("winamp_eq_visualizer").assertIsDisplayed()
+    }
+
+    private fun assertWinampEqVisualizerHighContrastReducedMotion(palette: PaletteDef) {
+        val liveTelemetry = WinampEqMath.fromLiveTelemetry(
+            musicGain = WinampEqMath.PLAYING_STREAM_GAIN,
+            mediaGain = 0f,
+            connectionState = ConnectionState.CONNECTED,
+            fps = 60,
+            bars = 4,
+        )
+        assertTrue("Connected playing audio telemetry must be active", liveTelemetry.active)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = palette,
+                layout = LayoutPacks.WINAMP,
+                highContrastOverride = true,
+            ) {
+                CompositionLocalProvider(LocalDecorativeMotionAllowed provides false) {
+                    WinampEqVisualizer(
+                        modifier = Modifier
+                            .width(24.dp)
+                            .height(26.dp),
+                        active = liveTelemetry.active,
+                        bars = 4,
+                        levels = liveTelemetry.levels,
+                    )
+                }
+            }
+        }
+        val _ = composeRule.onNodeWithTag("winamp_eq_visualizer").assertIsDisplayed()
     }
 }

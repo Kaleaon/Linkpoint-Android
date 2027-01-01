@@ -239,7 +239,7 @@ fun WinampEqVisualizer(
 ) {
     val cs = MaterialTheme.colorScheme
     val lp = LocalLinkpoint.current
-    val highContrast = LocalHighContrastEnabled.current
+    val highContrast = LocalHighContrastEnabled.current || LocalLinkpointLook.current.highContrast
     val motion = rememberEffectiveLinkpointMotion()
     val decorativeMotionAllowed = LocalDecorativeMotionAllowed.current
     val shouldAnimate =
