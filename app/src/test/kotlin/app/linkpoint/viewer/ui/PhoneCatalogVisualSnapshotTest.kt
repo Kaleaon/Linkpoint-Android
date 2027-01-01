@@ -327,9 +327,14 @@ class PhoneCatalogVisualSnapshotTest {
             observedViolations = allViolations,
             screenIds = entries.mapTo(linkedSetOf()) { it.id },
         )
+        val layoutFailures = mutableListOf<String>()
+        VisualSnapshotTestSupport.enforceLayoutInvariantEvaluation(
+            evaluation = evaluation,
+            collectFailures = layoutFailures,
+        )
         val failureMessage = buildString {
-            if (!evaluation.isClean) {
-                append(evaluation.formatFailureReport())
+            if (layoutFailures.isNotEmpty()) {
+                append(layoutFailures.joinToString("\n"))
             }
             if (snapshotFailures.isNotEmpty()) {
                 if (isNotEmpty() && !endsWith('\n')) {
@@ -341,7 +346,7 @@ class PhoneCatalogVisualSnapshotTest {
         }
         assertTrue(
             failureMessage,
-            evaluation.isClean && snapshotFailures.isEmpty(),
+            layoutFailures.isEmpty() && snapshotFailures.isEmpty(),
         )
     }
 
@@ -587,9 +592,10 @@ class PhoneCatalogVisualSnapshotTest {
                 observedViolations = violations,
                 baselineEntries = baselineEntries,
             )
-            if (!evaluation.isClean) {
-                failureReports += evaluation.formatFailureReport()
-            }
+            VisualSnapshotTestSupport.enforceLayoutInvariantEvaluation(
+                evaluation = evaluation,
+                collectFailures = failureReports,
+            )
         }
 
         assertTrue(

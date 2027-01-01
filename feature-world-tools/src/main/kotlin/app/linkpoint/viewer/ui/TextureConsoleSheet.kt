@@ -157,7 +157,7 @@ fun TextureConsoleHostSheet(
     onCopyText: ((String) -> Unit)? = null,
 ) {
     val latestStats by host.latestWorldStats.collectAsStateWithLifecycle()
-    val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
+    val vramBudgetMb by host.effectiveVramBudgetMb.collectAsStateWithLifecycle()
 
     var isFrozen by remember { mutableStateOf(false) }
     var snapshot by remember { mutableStateOf(TextureConsoleSnapshot.EMPTY) }

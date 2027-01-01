@@ -4,6 +4,7 @@ import groovy.json.JsonOutput
 import groovy.json.JsonSlurper
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
@@ -147,6 +148,7 @@ class DesignTokenCodegenTest {
     }
 
     @Test
+    @Suppress("UNCHECKED_CAST")
     fun renderEmitsStargateDesktopAdaptationAndTelemetryDeterministically() {
         val snapshot = File("../app/src/main/design-tokens/canonical-tokens.json")
         assertTrue("Expected canonical-tokens.json at ${snapshot.absolutePath}", snapshot.isFile)
@@ -177,6 +179,10 @@ class DesignTokenCodegenTest {
                     "val STARGATE_TELEMETRY: StargateTelemetryTokens = requireNotNull(STARGATE.stargateTelemetry)",
                 ),
         )
+        assertTrue(
+            "CanonicalLayoutPacks must keep emitting DEFAULT_DESKTOP_ADAPTATION",
+            layoutPacksKt.contains("val DEFAULT_DESKTOP_ADAPTATION = DesktopAdaptation("),
+        )
         assertFalse(
             "All 21 canonical layout packs must emit explicit DesktopAdaptation blocks without falling back to DEFAULT_DESKTOP_ADAPTATION",
             layoutPacksKt.contains("desktopAdaptation = DEFAULT_DESKTOP_ADAPTATION,"),
@@ -188,6 +194,28 @@ class DesignTokenCodegenTest {
             21,
             inlineDesktopAdaptationCount,
         )
+
+        val parsed = JsonSlurper().parse(snapshot) as MutableMap<String, Any?>
+        val layouts = parsed["layouts"] as List<MutableMap<String, Any?>>
+        for (layout in layouts) {
+            if (layout["id"] != "stargate_command") {
+                layout.remove("desktopAdaptation")
+            }
+        }
+        val tempFile = Files.createTempFile("canonical-tokens-missing-desktop-", ".json").toFile()
+        try {
+            tempFile.writeText(JsonOutput.toJson(parsed))
+            val error =
+                assertThrows(IllegalArgumentException::class.java) {
+                    DesignTokenCodegen.render(tempFile)
+                }
+            assertTrue(
+                "Expected missing layout desktopAdaptation to fail fast, got: ${error.message}",
+                error.message.orEmpty().contains("desktopAdaptation must be defined in canonical-tokens.json"),
+            )
+        } finally {
+            tempFile.delete()
+        }
     }
 
     @Test
