@@ -951,6 +951,16 @@ fun McpControlCenterScreen(
             }
         items(filteredTools, key = { it.name }) { tool ->
             val currentPerm = permissions[tool.name] ?: tool.defaultPermission
+            val localizedToolTitle = LocalizedCommandPalette.localizedToolTitle(
+                context = context,
+                toolName = tool.name,
+                fallbackTitle = tool.title,
+            )
+            val localizedToolDescription = LocalizedCommandPalette.localizedToolDescription(
+                context = context,
+                toolName = tool.name,
+                fallbackDescription = tool.description,
+            )
             ThemedCard(
                 modifier = Modifier.fillMaxWidth(),
             ) {
@@ -963,7 +973,7 @@ fun McpControlCenterScreen(
                         verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
                         title = {
                             Text(
-                                text = tool.title,
+                                text = localizedToolTitle,
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Medium,
                             )
@@ -977,7 +987,7 @@ fun McpControlCenterScreen(
                         },
                     )
                     Text(
-                        text = tool.description,
+                        text = localizedToolDescription,
                         style = MaterialTheme.typography.bodySmall,
                         color = surfaceCs.onSurfaceVariant,
                     )
@@ -993,7 +1003,7 @@ fun McpControlCenterScreen(
                             val disabledAllow = tool.requireConfirmationFloor && perm == McpToolPermission.ALLOW
                             ThemedEntityFilterChip(
                                 label = stringResource(perm.labelRes()),
-                                entityName = tool.title,
+                                entityName = localizedToolTitle,
                                 selected = currentPerm == perm,
                                 enabled = !disabledAllow,
                                 onClick = { host.setMcpToolPermission(tool.name, perm) },

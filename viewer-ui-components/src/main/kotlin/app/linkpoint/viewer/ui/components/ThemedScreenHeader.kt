@@ -410,15 +410,7 @@ fun ThemedScreenHeader(
                     .then(if (applySafeTopBarPadding) Modifier.safeTopBarPadding() else Modifier),
             ) {
                 if (!isCompact && showHeadDecorators && resolvedStyle.showTopRule) {
-                    ArtDecoRuleHeaderDivider(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .testTag("themed_screen_header_rule_top_bar"),
-                        metallic = lp.metallic,
-                        fallbackAccent = cs.primary,
-                        showSteppedTicks = true,
-                        surfaceBackground = resolvedStyle.opaqueReferenceBackground,
-                    )
+                    ThemedScreenHeaderTopRule(style = resolvedStyle)
                 }
 
                 if (effectiveTitleColor != Color.Unspecified) {
@@ -569,8 +561,47 @@ private fun ThemedScreenHeaderTitleText(
     )
 }
 
+/**
+ * Marks a screen or subscreen header title as a programmatic TalkBack heading and preserves the
+ * original [rawTitle] in semantics whenever a casing transform (such as `ScreenHeaderCasing.UPPERCASE`)
+ * alters [formattedTitle], matching [ThemedScreenHeader].
+ */
+fun Modifier.linkpointHeaderTitleSemantics(
+    rawTitle: String,
+    formattedTitle: String,
+    isHeading: Boolean = true,
+): Modifier = if (formattedTitle != rawTitle) {
+    clearAndSetSemantics {
+        if (isHeading) {
+            heading()
+        }
+        this.text = AnnotatedString(rawTitle)
+    }
+} else if (isHeading) {
+    semantics {
+        heading()
+    }
+} else {
+    this
+}
+
 @Composable
-private fun ThemedScreenHeaderDivider(
+internal fun ThemedScreenHeaderTopRule(
+    style: ScreenHeaderStyle,
+) {
+    ArtDecoRuleHeaderDivider(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("themed_screen_header_rule_top_bar"),
+        metallic = LocalLinkpoint.current.metallic,
+        fallbackAccent = MaterialTheme.colorScheme.primary,
+        showSteppedTicks = true,
+        surfaceBackground = style.opaqueReferenceBackground,
+    )
+}
+
+@Composable
+internal fun ThemedScreenHeaderDivider(
     style: ScreenHeaderStyle,
     dividerTestTag: String?,
     editorialDividerTestTag: String?,
