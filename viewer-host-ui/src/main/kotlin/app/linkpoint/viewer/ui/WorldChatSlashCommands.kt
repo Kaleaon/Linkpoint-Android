@@ -569,15 +569,15 @@ fun resolveWorldChatInputDescription(
 }
 
 /**
- * Returns a human-readable validation error when [raw] is a malformed slash or chat bar command
- * rejected by [parseViewerSlashCommand], or `null` when [raw] is blank or valid (WCAG 2.2 SC 3.3.1).
+ * Returns a typed, re-localizable [UiText] validation error when [raw] is a malformed slash or
+ * chat bar command rejected by [parseViewerSlashCommand], or `null` when [raw] is blank or valid
+ * (WCAG 2.2 SC 3.3.1).
  */
-fun validateSlashCommandError(
+fun validateSlashCommandErrorUiText(
     raw: String,
     range: LocalChatRange = LocalChatRange.SAY,
     commandLineEnabled: Boolean = true,
-    context: Context? = null,
-): String? {
+): UiText? {
     val trimmed = raw.trim()
     if (trimmed.isEmpty()) return null
     val hasSlash = trimmed.startsWith("/")
@@ -593,82 +593,169 @@ fun validateSlashCommandError(
     val prefix = if (hasSlash) "/" else ""
     return when {
         cmdToken == "gth" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_gth, prefix) ?: "Usage: ${prefix}gth <altitude>"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_gth, prefix)
 
         cmdToken == "gtp" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_gtp, prefix) ?: "Usage: ${prefix}gtp <x> <y> [z]"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_gtp, prefix)
 
         cmdToken == "flr" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_flr, prefix) ?: "Usage: ${prefix}flr"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_flr, prefix)
 
         cmdToken == "tp2cam" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_tp2cam, prefix) ?: "Usage: ${prefix}tp2cam"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_tp2cam, prefix)
 
         cmdToken == "tp2" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_tp2, prefix) ?: "Usage: ${prefix}tp2 <resident name>"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_tp2, prefix)
 
         cmdToken == "tph" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_tph, prefix) ?: "Usage: ${prefix}tph"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_tph, prefix)
 
         cmdToken == "mapto" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_mapto, prefix) ?: "Usage: ${prefix}mapto <region> [x y z]"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_mapto, prefix)
 
         cmdToken == "dd" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_dd, prefix) ?: "Usage: ${prefix}dd <meters>"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_dd, prefix)
 
         cmdToken == "cao" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_cao, prefix) ?: "Usage: ${prefix}cao <on|off|toggle>"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_cao, prefix)
 
         cmdToken == "clrchat" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_clrchat, prefix) ?: "Usage: ${prefix}clrchat"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_clrchat, prefix)
 
         cmdToken == "rezplat" ->
-            context?.getString(ViewerResourceBridge.stringResByName("world_chat_error_usage_rezplat"), prefix) ?: "Usage: ${prefix}rezplat [0.01-64]"
+            UiText.StringResource(
+                ViewerResourceBridge.stringResByName("world_chat_error_usage_rezplat", "Usage: %1\$srezplat [0.01-64]"),
+                prefix,
+            )
 
         cmdToken == "calc" -> {
             if (argText.isEmpty()) {
-                context?.getString(UiComponentsR.string.world_chat_error_usage_calc, prefix) ?: "Usage: ${prefix}calc <expression>"
+                UiText.StringResource(UiComponentsR.string.world_chat_error_usage_calc, prefix)
             } else {
                 val evalError = SafeMathExpressionEvaluator.evaluate(argText) as? MathEvalResult.Error
-                val err = evalError?.let { error ->
+                val errUiText: UiText? = evalError?.let { error ->
                     val kind = error.kind
-                    if (context != null && kind != null) {
+                    if (kind != null) {
                         if (error.detail != null) {
-                            context.getString(kind.messageRes, error.detail)
+                            UiText.StringResource(kind.messageRes, error.detail)
                         } else {
-                            context.getString(kind.messageRes)
+                            UiText.StringResource(kind.messageRes)
                         }
                     } else {
-                        error.message
+                        UiText.DynamicString(error.message)
                     }
                 }
-                if (err != null) context?.getString(ViewerResourceBridge.stringResByName("world_chat_error_invalid_expression"), err) ?: "Invalid expression: $err" else context?.getString(UiComponentsR.string.world_chat_error_usage_calc, prefix) ?: "Usage: ${prefix}calc <expression>"
+                if (errUiText != null) {
+                    UiText.StringResource(
+                        ViewerResourceBridge.stringResByName("world_chat_error_invalid_expression", "Invalid expression: %1\$s"),
+                        errUiText,
+                    )
+                } else {
+                    UiText.StringResource(UiComponentsR.string.world_chat_error_usage_calc, prefix)
+                }
             }
         }
 
-        cmdToken == "rezplat" ->
-            context?.getString(ViewerResourceBridge.stringResByName("world_chat_error_usage_rezplat"), prefix) ?: "Usage: ${prefix}rezplat [0.01-64]"
-
         cmdToken == "tp" || cmdToken == "teleport" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_tp) ?: "Usage: /tp x y [z] or /tp Region/x/y/z"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_tp)
 
         cmdToken == "follow" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_follow) ?: "Usage: /follow <resident name>"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_follow)
 
         cmdToken == "lookat" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_lookat) ?: "Usage: /lookat <resident name>"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_lookat)
 
         cmdToken == "shout" || cmdToken == "whisper" || cmdToken == "say" ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_message_command, cmdToken) ?: "Usage: /$cmdToken <message>"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_message_command, cmdToken)
 
         cmdToken == "roll" ->
-            context?.getString(ViewerResourceBridge.stringResByName("world_chat_error_usage_roll")) ?: "Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)"
+            UiText.StringResource(
+                ViewerResourceBridge.stringResByName(
+                    "world_chat_error_usage_roll",
+                    "Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)",
+                ),
+            )
 
         cmdToken.toIntOrNull() != null ->
-            context?.getString(UiComponentsR.string.world_chat_error_usage_message_after_channel, cmdToken) ?: "Enter a message after /$cmdToken"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_usage_message_after_channel, cmdToken)
 
         else ->
-            context?.getString(UiComponentsR.string.world_chat_error_invalid_slash_command, trimmed) ?: "Invalid slash command: $trimmed"
+            UiText.StringResource(UiComponentsR.string.world_chat_error_invalid_slash_command, trimmed)
+    }
+}
+
+/**
+ * Returns a human-readable validation error when [raw] is a malformed slash or chat bar command
+ * rejected by [parseViewerSlashCommand], or `null` when [raw] is blank or valid (WCAG 2.2 SC 3.3.1).
+ */
+fun validateSlashCommandError(
+    raw: String,
+    range: LocalChatRange = LocalChatRange.SAY,
+    commandLineEnabled: Boolean = true,
+    context: Context? = null,
+): String? {
+    if (context != null) {
+        return validateSlashCommandErrorUiText(raw, range, commandLineEnabled)?.asString(context)
+    }
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return null
+    val hasSlash = trimmed.startsWith("/")
+    if (!hasSlash && !commandLineEnabled) return null
+    if (parseViewerSlashCommand(trimmed, range, commandLineEnabled) != null) return null
+
+    val body = if (hasSlash) trimmed.substring(1) else trimmed
+    val spaceIdx = body.indexOfFirst { it.isWhitespace() }
+    val cmdToken = (if (spaceIdx < 0) body else body.substring(0, spaceIdx)).lowercase(Locale.ROOT)
+    val argText = if (spaceIdx < 0) "" else body.substring(spaceIdx + 1).trim()
+    if (!hasSlash && cmdToken !in FIRESTORM_COMMAND_TOKENS) return null
+
+    val prefix = if (hasSlash) "/" else ""
+    return when {
+        cmdToken == "gth" -> "Usage: ${prefix}gth <altitude>"
+
+        cmdToken == "gtp" -> "Usage: ${prefix}gtp <x> <y> [z]"
+
+        cmdToken == "flr" -> "Usage: ${prefix}flr"
+
+        cmdToken == "tp2cam" -> "Usage: ${prefix}tp2cam"
+
+        cmdToken == "tp2" -> "Usage: ${prefix}tp2 <resident name>"
+
+        cmdToken == "tph" -> "Usage: ${prefix}tph"
+
+        cmdToken == "mapto" -> "Usage: ${prefix}mapto <region> [x y z]"
+
+        cmdToken == "dd" -> "Usage: ${prefix}dd <meters>"
+
+        cmdToken == "cao" -> "Usage: ${prefix}cao <on|off|toggle>"
+
+        cmdToken == "clrchat" -> "Usage: ${prefix}clrchat"
+
+        cmdToken == "rezplat" -> "Usage: ${prefix}rezplat [0.01-64]"
+
+        cmdToken == "calc" -> {
+            if (argText.isEmpty()) {
+                "Usage: ${prefix}calc <expression>"
+            } else {
+                val evalError = SafeMathExpressionEvaluator.evaluate(argText) as? MathEvalResult.Error
+                val err = evalError?.message
+                if (err != null) "Invalid expression: $err" else "Usage: ${prefix}calc <expression>"
+            }
+        }
+
+        cmdToken == "tp" || cmdToken == "teleport" -> "Usage: /tp x y [z] or /tp Region/x/y/z"
+
+        cmdToken == "follow" -> "Usage: /follow <resident name>"
+
+        cmdToken == "lookat" -> "Usage: /lookat <resident name>"
+
+        cmdToken == "shout" || cmdToken == "whisper" || cmdToken == "say" -> "Usage: /$cmdToken <message>"
+
+        cmdToken == "roll" -> "Usage: /roll [private] <NdS[+/-M]> (e.g. /roll 1d20+4)"
+
+        cmdToken.toIntOrNull() != null -> "Enter a message after /$cmdToken"
+
+        else -> "Invalid slash command: $trimmed"
     }
 }
 
