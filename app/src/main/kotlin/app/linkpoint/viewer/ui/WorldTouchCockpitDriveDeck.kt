@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
@@ -54,6 +56,7 @@ internal fun TouchCockpitDrivePadColumn(
     driveState: TouchCockpitDriveState,
     driveCallbacks: TouchCockpitDriveCallbacks,
     driveInteractions: TouchCockpitDriveInteractions,
+    compactHeight: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -106,9 +109,16 @@ internal fun TouchCockpitDrivePadColumn(
     Column(
         modifier = Modifier
             .widthIn(min = 156.dp, max = 220.dp)
+            .then(if (compactHeight) Modifier.verticalScroll(rememberScrollState()) else Modifier)
             .testTag("world_touch_cockpit_drive_deck"),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+        verticalArrangement = Arrangement.spacedBy(
+            if (compactHeight) {
+                LocalLinkpointLook.current.densityTokens.microSpacing
+            } else {
+                LocalLinkpointLook.current.densityTokens.compactSpacing
+            },
+        ),
     ) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -321,6 +331,7 @@ internal fun TouchCockpitPostureRow(
     driveCallbacks: TouchCockpitDriveCallbacks,
     driveInteractions: TouchCockpitDriveInteractions,
     borderWidth: androidx.compose.ui.unit.Dp,
+    asRow: Boolean = false,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -331,10 +342,7 @@ internal fun TouchCockpitPostureRow(
     val performHaptic = rememberHapticPerformer()
     val rlvaLockedState = stringResource(R.string.world_rlva_locked_state)
 
-    ThemedFlowActionRow(
-        horizontalSpacing = 6.dp,
-        verticalSpacing = 6.dp,
-    ) {
+    val postureContent: @Composable () -> Unit = {
         if (driveState.regionBorderGuard.isWarningActive) {
             RegionBorderGuardBanner(
                 borderGuard = driveState.regionBorderGuard,
@@ -546,6 +554,22 @@ internal fun TouchCockpitPostureRow(
                     }
                     .testTag("world_touch_cockpit_sit_ground"),
             )
+        }
+    }
+
+    if (asRow) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            postureContent()
+        }
+    } else {
+        ThemedFlowActionRow(
+            horizontalSpacing = 6.dp,
+            verticalSpacing = 6.dp,
+        ) {
+            postureContent()
         }
     }
 }
