@@ -935,7 +935,8 @@ internal class ViewerHostNotificationsDomainImpl(
     /**
      * Routes live [app.linkpoint.core.model.RadarPresenceEvent] transitions into Local Chat system
      * notices, non-modal floating toasts, and optional background notifications while enforcing
-     * zone toggles, mute lists, RLVa `canShowNames()`/`canShowLocation()`, and Do Not Disturb.
+     * zone toggles, mute lists, RLVa `canShowNearby()`/`canShowNames()`/`canShowLocation()`, and
+     * Do Not Disturb.
      */
     internal fun startRadarPresenceAlertRouting() {
         with(host) {
@@ -956,6 +957,7 @@ internal class ViewerHostNotificationsDomainImpl(
                             regionEnabled = radarAlertRegion.value,
                             youngAvatarEnabled = radarAlertYoungAvatarEnabled.value,
                             canShowNames = canShowNames,
+                            canShowNearby = canShowNearby.value,
                         )
                     ) {
                         return@collect

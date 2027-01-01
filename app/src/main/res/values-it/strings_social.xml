@@ -650,11 +650,13 @@
     <string name="social_group_notice_meta_from">Da %1$s</string>
     <string name="social_group_notice_meta_group_and_from">%1$s · Da %2$s</string>
     <string name="social_group_tab_bans">Esclusioni</string>
+    <string name="social_group_tab_experiences">Esperienze</string>
     <string name="social_group_tab_land_and_money">Terreni e denaro</string>
     <string name="social_group_tab_members">Membri</string>
     <string name="social_group_tab_notices">Avvisi</string>
     <string name="social_group_tab_overview">Panoramica</string>
     <string name="social_group_tab_roles">Ruoli</string>
+    <string name="social_group_tab_titles">Titoli</string>
     <string name="social_groups_grid_sent_no_groups">La griglia non ha (ancora) inviato i tuoi gruppi.</string>
     <string name="social_info_attached_badge">Collegato</string>
     <string name="social_info_by_sender">Da %1$s</string>

@@ -328,7 +328,7 @@ internal fun GroupsChat(
                                 .fillMaxWidth()
                                 .testTagForGroupId("group_chat_item", g.id),
                             onClick = { chatNavigationState.openGroup(g.id, g.name) },
-                            contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
+                            contentPadding = PaddingValues(),
                         ) {
                             SafeListItem(
                                 containerColor = Color.Transparent,
@@ -382,7 +382,7 @@ internal fun GroupsChat(
                                                     Text(
                                                         text = pluralStringResource(R.plurals.chat_group_notice_count, noticeCount, noticeCount),
                                                         style = MaterialTheme.typography.labelSmall,
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                                                     )
                                                 }
                                             }
@@ -396,7 +396,7 @@ internal fun GroupsChat(
                                                         text = stringResource(R.string.social_chat_live),
                                                         style = MaterialTheme.typography.labelSmall,
                                                         fontWeight = FontWeight.Bold,
-                                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                                        modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                                                     )
                                                 }
                                             }
@@ -561,7 +561,7 @@ internal fun GroupsChat(
                                     if (quietWindow != null) {
                                         stringResource(
                                             R.string.group_notif_rules_status_quiet,
-                                            formatQuietHoursRange(quietWindow),
+                                            formatQuietHoursRange(quietWindow, locale = groupsActiveLocale),
                                         )
                                     } else {
                                         stringResource(R.string.group_mute_chip_label)

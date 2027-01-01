@@ -39,6 +39,7 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.ui.resolveShellChromeElevation
 import app.linkpoint.viewer.uicomponents.R as UiComponentsR
 /** Default single-pointer and TalkBack custom-action step size in dp for desktop floaters. */
 const val DESKTOP_FLOATER_ACCESSIBLE_STEP_DP: Int = 24
@@ -304,12 +305,19 @@ fun DesktopWindowGeometryPopover(
         LaunchedEffect(panelId) {
             val _ = popoverFocusRequester.requestFocusSafely()
         }
+        val glassEnabled = LocalGlassEffectsEnabled.current
+        val popoverShadowElevation = resolveShellChromeElevation(
+            shadowPolicy = look.overlayShadowPolicy,
+            cardElevation = look.overlayShadowElevation,
+            surfaceTreatment = look.surfaceTreatment,
+            glassEnabled = glassEnabled,
+        )
         ThemedSurface(
             role = ThemedSurfaceRole.PANEL,
             shape = look.panelShape,
             containerColor = look.panelSurface,
-            border = resolveFloaterGeometryPopoverBorder(look, glassEnabled = LocalGlassEffectsEnabled.current),
-            shadowElevation = look.cardElevation,
+            border = resolveFloaterGeometryPopoverBorder(look, glassEnabled = glassEnabled),
+            shadowElevation = popoverShadowElevation,
             modifier = Modifier
                 .widthIn(min = 240.dp, max = 320.dp)
                 .accessibleOverlayPane(popoverTitle)

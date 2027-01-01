@@ -128,7 +128,7 @@ fun GroupThreadSwitcherStrip(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
+                .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)
                 .testTag("group_thread_switcher_strip"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
@@ -224,7 +224,7 @@ fun GroupHeaderRosterToggle(
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier
-                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                            .padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 1.dp)
                             .testTag("group_roster_count_badge"),
                     )
                 }

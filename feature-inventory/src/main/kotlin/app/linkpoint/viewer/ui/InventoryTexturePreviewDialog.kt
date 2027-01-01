@@ -3,6 +3,7 @@ package app.linkpoint.viewer.ui
 import android.content.ClipData
 import android.graphics.Bitmap
 import android.net.Uri
+import androidx.annotation.StringRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectTransformGestures
@@ -42,6 +43,7 @@ import app.linkpoint.core.scene.AvatarTextureSlots
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.SafDocumentWriter
 import app.linkpoint.viewer.data.SafPendingActionStore
+import app.linkpoint.viewer.evictSingleTexture
 import app.linkpoint.viewer.host.ViewerResourceBridge
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -82,6 +84,21 @@ private val TEXTURE_PREVIEW_COMPACT_MIN_HEIGHT = 112.dp
 private val TEXTURE_PREVIEW_PORTRAIT_MIN_HEIGHT = 200.dp
 private val TEXTURE_PREVIEW_PORTRAIT_MAX_HEIGHT = 240.dp
 
+/** Selectable aspect-ratio presets for inspecting non-square textures in [InventoryTexturePreviewDialog]. */
+enum class TexturePreviewAspectRatio(
+    val id: String,
+    val ratio: Float?,
+    @param:StringRes val labelRes: Int,
+) {
+    ORIGINAL("original", null, FeatureInventoryR.string.commerce_inv_texture_aspect_original),
+    SQUARE("1_1", 1f, FeatureInventoryR.string.commerce_inv_texture_aspect_1_1),
+    FOUR_THREE("4_3", 4f / 3f, FeatureInventoryR.string.commerce_inv_texture_aspect_4_3),
+    THREE_TWO("3_2", 3f / 2f, FeatureInventoryR.string.commerce_inv_texture_aspect_3_2),
+    SIXTEEN_NINE("16_9", 16f / 9f, FeatureInventoryR.string.commerce_inv_texture_aspect_16_9),
+    THREE_FOUR("3_4", 3f / 4f, FeatureInventoryR.string.commerce_inv_texture_aspect_3_4),
+    NINE_SIXTEEN("9_16", 9f / 16f, FeatureInventoryR.string.commerce_inv_texture_aspect_9_16),
+}
+
 /** Encodes compact Bundle-safe metadata for SAF texture export across Activity recreation. */
 fun encodeTextureExportMetadata(
     assetId: UUID,
@@ -114,6 +131,7 @@ fun InventoryTexturePreviewDialog(
     decodeDispatcher: CoroutineDispatcher = Dispatchers.Default,
     loadPreviewTexture: (suspend (UUID, Int) -> TextureData?)? = null,
     onPreviewBitmapAllocated: ((Bitmap) -> Unit)? = null,
+    onEvictTexture: ((UUID) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboard.current
@@ -172,6 +190,16 @@ fun InventoryTexturePreviewDialog(
                 AvatarTextureSlots.isBomSentinel(it)
         }
     val canSaveAs = InventoryTextureExportLogic.canSaveAs(inv, item)
+    var selectedAspectRatio by remember(assetId) { mutableStateOf(TexturePreviewAspectRatio.ORIGINAL) }
+
+    fun evictAndReload(targetAssetId: UUID) {
+        if (onEvictTexture != null) {
+            onEvictTexture(targetAssetId)
+        } else {
+            val _ = host.evictSingleTexture(targetAssetId)
+        }
+        reloadNonce++
+    }
 
     fun performTextureExport(
         uri: Uri,
@@ -371,16 +399,30 @@ fun InventoryTexturePreviewDialog(
                 ) {
                     Text(stringResource(ViewerResourceBridge.stringResByName("commerce_inventory_shopping_too_close", "Close")))
                 }
+                if (assetId != null && error == null) {
+                    ThemedButton(
+                        onClick = { evictAndReload(assetId) },
+                        enabled = !loading && !isExporting,
+                        variant = ThemedButtonVariant.OUTLINED,
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("texture_preview_refresh"),
+                    ) {
+                        Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
+                        Text(stringResource(FeatureInventoryR.string.commerce_inv_texture_refresh))
+                    }
+                }
                 when {
                     error != null && !loading && assetId != null -> {
                         ThemedButton(
-                            onClick = { reloadNonce++ },
+                            onClick = { evictAndReload(assetId) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("texture_preview_retry"),
                         ) {
                             Icon(LinkpointIcons.Action.Refresh, contentDescription = null, modifier = Modifier.size(16.dp))
-                            Spacer(Modifier.width(4.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                             Text(stringResource(FeatureInventoryR.string.commerce_inventory_shopping_too_retry))
                         }
                     }
@@ -424,7 +466,7 @@ fun InventoryTexturePreviewDialog(
                                 contentDescription = null,
                                 modifier = Modifier.size(18.dp),
                             )
-                            Spacer(Modifier.width(6.dp))
+                            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                             Text(
                                 if (selectedFormat == TextureExportFormat.PNG) {
                                     stringResource(FeatureInventoryR.string.commerce_inv_texture_save_as_png)
@@ -582,12 +624,18 @@ fun InventoryTexturePreviewDialog(
                         }
 
                         previewBitmap != null -> {
+                            val targetRatio = selectedAspectRatio.ratio
+                            val imageBaseModifier = if (targetRatio != null) {
+                                Modifier.aspectRatio(targetRatio)
+                            } else {
+                                Modifier.fillMaxSize()
+                            }
                             Image(
                                 bitmap = previewBitmap!!,
                                 contentDescription = stringResource(ViewerResourceBridge.stringResByName("shell_bug_report_preview_of_cd", "Preview of %1\$s"), item.name),
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier
-                                    .fillMaxSize()
+                                contentScale = if (targetRatio != null) ContentScale.FillBounds else ContentScale.Fit,
+                                modifier = imageBaseModifier
+                                    .testTag("texture_preview_image")
                                     .graphicsLayer {
                                         scaleX = zoom
                                         scaleY = zoom
@@ -631,6 +679,24 @@ fun InventoryTexturePreviewDialog(
                         onClick = { showCheckerboard = !showCheckerboard },
                         modifier = Modifier.testTag("texture_preview_checkerboard_toggle"),
                     )
+                }
+                ThemedFlowActionRow(
+                    modifier = Modifier
+                        .selectableGroup()
+                        .testTag("texture_preview_aspect_ratio_row"),
+                    horizontalSpacing = 6.dp,
+                    verticalSpacing = LocalLinkpointLook.current.densityTokens.microSpacing,
+                    itemVerticalAlignment = Alignment.CenterVertically,
+                ) {
+                    for (preset in TexturePreviewAspectRatio.entries) {
+                        ThemedChip(
+                            label = stringResource(preset.labelRes),
+                            selected = selectedAspectRatio == preset,
+                            role = Role.RadioButton,
+                            onClick = { selectedAspectRatio = preset },
+                            modifier = Modifier.testTag("texture_preview_aspect_${preset.id}"),
+                        )
+                    }
                 }
                 if (zoom > 1.01f) {
                     ThemedFlowActionRow(
@@ -728,7 +794,7 @@ fun InventoryTexturePreviewDialog(
                         variant = ThemedButtonVariant.TEXT,
                     ) {
                         Icon(LinkpointIcons.Action.Copy, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                         Text(
                             if (copiedNotice) {
                                 stringResource(FeatureInventoryR.string.commerce_upload_copied)

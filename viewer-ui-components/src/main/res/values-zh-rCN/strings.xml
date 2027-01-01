@@ -1385,7 +1385,7 @@
         <item quantity="other">已更新“%1$s”（%2$d 个链接项目；%3$s）</item>
     </plurals>
     <string name="core_syschat_updated_parcel_sale">已更新地块“%1$s”（%2$s）的出售信息</string>
-    <string name="core_syschat_updated_pbr_terrain">已通过 ModifyRegion 能力更新区域 PBR 地形材质</string>
+    <string name="core_syschat_updated_pbr_terrain">已更新区域 PBR 地形材质</string>
     <string name="core_syschat_updated_region_combat">已通过 DispatchRegionInfo 能力更新区域战斗设置</string>
     <string name="core_syschat_updated_resident_profile">已更新居民个人资料</string>
     <string name="core_syschat_updated_wearable_layer_order">已更新 %1$s 的图层顺序</string>
@@ -2279,6 +2279,7 @@
     <string name="parcel_video_bar_status_playing">地块媒体 · 正在播放</string>
     <string name="parcel_video_bar_status_stopped">地块媒体 · 已就绪</string>
     <string name="parcel_video_bar_title_fallback">地块视频</string>
+    <string name="post_unpack_triage_error_invalid_destination">无法将文件夹“%1$s”移动到所选目标位置。</string>
     <string name="quick_reply_channel_group_im">群组</string>
     <string name="quick_reply_channel_private_im">私聊</string>
     <string name="quick_reply_dismiss">关闭</string>
@@ -3286,6 +3287,7 @@
     <string name="world_chat_error_invalid_slash_command">无效的斜杠命令：%1$s</string>
     <string name="world_chat_error_no_nearby_resident">附近没有匹配“%1$s”的居民</string>
     <string name="world_chat_error_region_lookup_failed">区域查询失败</string>
+    <string name="world_chat_error_resident_lookup_rlva">RLVa 限制了居民查找</string>
     <string name="world_chat_error_teleport_altitude_not_started">无法开始高度传送</string>
     <string name="world_chat_error_teleport_camera_not_started">无法开始相机传送</string>
     <string name="world_chat_error_teleport_ground_not_started">无法开始地面传送</string>
@@ -3323,8 +3325,10 @@
     <string name="world_chat_status_looking_at">正在看向 %1$s</string>
     <string name="world_chat_status_teleport_altitude">正在传送到高度 %1$d 米</string>
     <string name="world_chat_status_teleport_camera">正在传送到相机 (%1$d, %2$d, %3$d)</string>
+    <string name="world_chat_status_teleport_camera_redacted">正在传送到相机</string>
     <string name="world_chat_status_teleport_coords">正在传送到 %1$d, %2$d, %3$d</string>
     <string name="world_chat_status_teleport_ground">正在传送到地面 (%1$d 米)</string>
+    <string name="world_chat_status_teleport_ground_redacted">正在传送到地面</string>
     <string name="world_chat_status_teleport_home">正在传送回家</string>
     <string name="world_chat_status_teleport_target">正在传送到 %1$s</string>
     <string name="world_drop_action_apply_texture">将 %1$s 应用到 %2$s</string>

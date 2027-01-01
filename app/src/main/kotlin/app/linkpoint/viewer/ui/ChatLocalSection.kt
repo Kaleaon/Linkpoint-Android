@@ -341,7 +341,7 @@ internal fun LocalChat(
                 LocalTypingIndicatorRow(
                     text = localTypingText,
                     modifier = Modifier
-                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
                         .testTag("local_typing_indicator"),
                 )
             }
@@ -501,7 +501,7 @@ private fun LocalChatComposerSection(
                 },
                 modifier = Modifier.padding(
                     horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
-                    vertical = 4.dp,
+                    vertical = LocalLinkpointDensity.current.microSpacing,
                 ),
             )
         },
@@ -625,7 +625,7 @@ private fun LocalChatComposerSection(
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = LocalLinkpointDensity.current.microSpacing),
                         )
                     }
                 }

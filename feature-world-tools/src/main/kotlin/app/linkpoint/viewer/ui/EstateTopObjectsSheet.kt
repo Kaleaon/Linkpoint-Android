@@ -424,7 +424,7 @@ fun EstateTopObjectsContent(
                     contentDescription = null,
                     modifier = Modifier.size(16.dp),
                 )
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 Text(
                     stringResource(
                         if (sortOrder == LandStatSortOrder.SCORE_DESC) {

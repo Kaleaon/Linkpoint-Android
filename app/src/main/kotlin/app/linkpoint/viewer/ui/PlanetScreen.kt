@@ -816,7 +816,7 @@ fun PlanetScreen(
                             ViewportFocusModeHintPill(
                                 hudFocused = hudControlFocused,
                                 modifier = Modifier
-                                    .padding(top = 6.dp)
+                                    .padding(top = LocalLinkpointDensity.current.compactSpacing)
                                     .testTag("planet_viewport_focus_mode_hint"),
                             )
                         }

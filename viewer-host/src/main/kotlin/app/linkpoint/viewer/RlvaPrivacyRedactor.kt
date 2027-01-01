@@ -1,5 +1,7 @@
 package app.linkpoint.viewer
 
+import app.linkpoint.core.RecentInteractionSource
+import app.linkpoint.core.RecentPerson
 import app.linkpoint.core.diagnostics.SceneDiagnosticsAnalyzer
 import app.linkpoint.core.diagnostics.SceneDiagnosticsSnapshot
 import app.linkpoint.core.diagnostics.SceneObjectCategory
@@ -374,6 +376,63 @@ object RlvaPrivacyRedactor {
             z = if (policy.hideLocation) null else avatar.z.toDouble(),
             altitudeDelta = if (policy.hideLocation) null else (avatar.z.toFloat() - selfZ).toDouble(),
         )
+    }
+
+    /**
+     * Filters and redacts [RecentPerson] entries according to RLVa [policy] and
+     * [privacyShieldActive] without mutating raw session history.
+     *
+     * - Drops [RecentInteractionSource.NEARBY] and [RecentInteractionSource.LEFT_REGION] entries
+     *   when [RlvaPrivacyPolicy.hideNearby] is `true`.
+     * - Anonymizes resident names (other than [selfId]) when [RlvaPrivacyPolicy.hideNames] or
+     *   [privacyShieldActive] is `true`.
+     * - Strips [RecentPerson.lastRegionName] and [RecentPerson.lastParcelName] when
+     *   [RlvaPrivacyPolicy.hideLocation] or [privacyShieldActive] is `true`.
+     */
+    fun redactRecentPeople(
+        people: List<RecentPerson>,
+        policy: RlvaPrivacyPolicy,
+        privacyShieldActive: Boolean = false,
+        selfId: UUID? = null,
+    ): List<RecentPerson> {
+        val hideNearby = policy.hideNearby
+        val hideNames = policy.hideNames || privacyShieldActive
+        val hideLocation = policy.hideLocation || privacyShieldActive
+        if (!hideNearby && !hideNames && !hideLocation) return people
+        val effectivePolicy = policy.copy(
+            canShowNames = !hideNames,
+            canShowLocation = !hideLocation,
+        )
+        return people.mapNotNull { person ->
+            if (hideNearby &&
+                (
+                    person.source == RecentInteractionSource.NEARBY ||
+                        person.source == RecentInteractionSource.LEFT_REGION
+                    )
+            ) {
+                return@mapNotNull null
+            }
+            val isSelf = selfId != null && person.id == selfId
+            val nextName = if (hideNames && !isSelf) {
+                redactResidentName(person.name, effectivePolicy)
+            } else {
+                person.name
+            }
+            val nextRegion = if (hideLocation) null else person.lastRegionName
+            val nextParcel = if (hideLocation) null else person.lastParcelName
+            if (nextName == person.name &&
+                nextRegion == person.lastRegionName &&
+                nextParcel == person.lastParcelName
+            ) {
+                person
+            } else {
+                person.copy(
+                    name = nextName,
+                    lastRegionName = nextRegion,
+                    lastParcelName = nextParcel,
+                )
+            }
+        }
     }
 
     /**

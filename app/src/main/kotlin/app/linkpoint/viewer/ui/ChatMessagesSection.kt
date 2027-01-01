@@ -522,7 +522,7 @@ internal fun Messages(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
+                        .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)
                         .testTag("im_thread_switcher_strip"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.compactSpacing),
@@ -1044,7 +1044,7 @@ internal fun Messages(
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier
-                                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = 4.dp)
+                                .padding(horizontal = LocalLinkpointDensity.current.sectionSpacing, vertical = LocalLinkpointDensity.current.microSpacing)
                                 .testTag("im_typing_indicator"),
                         )
                     }
@@ -1387,7 +1387,7 @@ private fun ImThreadHeaderAndBanners(
     ResponsiveReadingChromeContainer {
         LinkpointInlineStatusBanner(
             feedback = imShareFeedback,
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 4.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.microSpacing),
             onDismiss = onDismissShareFeedback,
             testTag = "im_share_feedback_banner",
         )

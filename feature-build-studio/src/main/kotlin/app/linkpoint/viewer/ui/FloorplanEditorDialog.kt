@@ -171,6 +171,7 @@ fun FloorplanEditorDialog(
 
     val canUndo = historyRevision >= 0 && history.canUndo
     val canRedo = historyRevision >= 0 && history.canRedo
+    val offlineActionEnabled = compilation.totalPrimCount > 0 && !preflight.hasStructuralBlockers()
 
     val handleCanvasTap: (FloorplanPoint) -> Unit = { rawPoint ->
         when (activeTool) {
@@ -258,7 +259,7 @@ fun FloorplanEditorDialog(
 
                 FloorplanEditorMode.OFFLINE -> {
                     ThemedButton(
-                        enabled = compilation.totalPrimCount > 0,
+                        enabled = offlineActionEnabled,
                         onClick = { onInsertOfflineProject?.invoke(compilation.project) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -520,7 +521,7 @@ fun FloorplanEditorDialog(
                     ThemedChip(
                         label = viewerStringResource("world_build_floorplan_queue_outbox", "Queue for Sync"),
                         icon = LinkpointIcons.System.CloudUpload,
-                        enabled = compilation.totalPrimCount > 0,
+                        enabled = offlineActionEnabled,
                         onClick = { onQueueOfflineProject(compilation.project) },
                         modifier = Modifier
                             .defaultMinSize(minHeight = 48.dp)
@@ -668,6 +669,11 @@ private fun FloorplanPreflightCard(
             }
         }
     }
+}
+
+internal fun StudioPlanPreflightResult.hasStructuralBlockers(): Boolean = blockers.any {
+    it is StudioPlanPreflightBlocker.LinksetLimitExceeded ||
+        it is StudioPlanPreflightBlocker.LinksetDistanceExceeded
 }
 
 private fun buildPreflightMessages(
