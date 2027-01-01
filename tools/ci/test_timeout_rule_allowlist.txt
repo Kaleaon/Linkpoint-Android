@@ -516,7 +516,6 @@ core/src/test/kotlin/app/linkpoint/core/scene/ObjectDecoderAvatarTitleTest.kt
 core/src/test/kotlin/app/linkpoint/core/scene/OfflineLandImpactEstimatorTest.kt
 core/src/test/kotlin/app/linkpoint/core/scene/OffscreenPassBudgetArbiterTest.kt
 core/src/test/kotlin/app/linkpoint/core/scene/OxpArchiveCodecTest.kt
-core/src/test/kotlin/app/linkpoint/core/scene/OxpExportImportCoordinatorTest.kt
 core/src/test/kotlin/app/linkpoint/core/scene/PhysicsLocomotionResolverTest.kt
 core/src/test/kotlin/app/linkpoint/core/scene/PlanarTextureAlignSolverTest.kt
 core/src/test/kotlin/app/linkpoint/core/scene/PlanarUvAndLegacySurfaceTest.kt
@@ -745,7 +744,6 @@ viewer-host/src/test/kotlin/app/linkpoint/viewer/KeywordAlertMatcherTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/Lazy3dInitAndIdlePauseTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/LindenLedgerControllerTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/LindenLedgerStoreTest.kt
-viewer-host/src/test/kotlin/app/linkpoint/viewer/LocalGridRuntimeTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/McpBridgeServiceConnectivityObserverTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/McpBridgeServiceTimeoutAndLifecycleTest.kt
 viewer-host/src/test/kotlin/app/linkpoint/viewer/McpConnectionBlockTest.kt

@@ -267,7 +267,7 @@ class LocalizedNotificationRecordRobolectricTest {
                     SimulatorAlertSheetContent(
                         record = alertRecord,
                         queueSize = 1,
-                        onAcknowledge = {},
+                        onDismiss = {},
                     )
                 }
             }
@@ -323,6 +323,8 @@ class LocalizedNotificationRecordRobolectricTest {
             regionName = "Sandhaven",
             restartAtMs = 1_700_000_120_000L,
             rawMessage = "Sandhaven will restart in 2m 00s.",
+            notificationId = "restart-1",
+            updatedAtMs = 1_700_000_006_000L,
         )
 
         composeRule.setContent {
