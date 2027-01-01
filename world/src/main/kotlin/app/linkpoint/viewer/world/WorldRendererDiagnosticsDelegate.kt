@@ -136,6 +136,7 @@ internal class WorldRendererDiagnosticsDelegate(
             riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
             val _ = sharedAvatarMorphTargetBufferCache.sweepPending(activeMorphBuffers) { engine.destroyMorphTargetBuffer(it) }
             sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+            val _ = sweepRetiredJellyDollSilhouetteFaces(activeFaces)
             if (aggressive) {
                 val recorder = videoRecorder
                 if (recorder != null) {
@@ -775,6 +776,7 @@ internal class WorldRendererDiagnosticsDelegate(
             riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
             val _ = sharedAvatarMorphTargetBufferCache.sweepPending(activeMorphBuffers) { engine.destroyMorphTargetBuffer(it) }
             sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+            val _ = sweepRetiredJellyDollSilhouetteFaces(activeFaces)
             pickingSupport.clearSculptFaceCache()
         }
     }
@@ -859,7 +861,8 @@ internal class WorldRendererDiagnosticsDelegate(
                 meshCache.pendingRetirementCount == 0 &&
                 riggedMeshCache.pendingRetirementCount == 0 &&
                 sharedAvatarMorphTargetBufferCache.pendingRetirementCount == 0 &&
-                sculptCache.pendingRetirementCount == 0
+                sculptCache.pendingRetirementCount == 0 &&
+                pendingRetiredJellyDollSilhouetteFaces.isEmpty()
             ) {
                 return
             }
@@ -871,6 +874,7 @@ internal class WorldRendererDiagnosticsDelegate(
             riggedMeshCache.sweepPending(activeFaces) { it.destroy(engine) }
             val _ = sharedAvatarMorphTargetBufferCache.sweepPending(activeMorphBuffers) { engine.destroyMorphTargetBuffer(it) }
             sculptCache.sweepPending(activeFaces) { it.destroy(engine) }
+            val _ = sweepRetiredJellyDollSilhouetteFaces(activeFaces)
         }
     }
 
