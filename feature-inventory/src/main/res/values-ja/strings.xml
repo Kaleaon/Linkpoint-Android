@@ -220,31 +220,49 @@
     <string name="inventory_marketplace_check_empty_stock_title">Stock フォルダーが空です</string>
     <string name="inventory_marketplace_check_empty_version_detail">バージョンフォルダー内に納品可能なアイテムを1つ以上追加してください。</string>
     <string name="inventory_marketplace_check_empty_version_title">バージョンフォルダーが空です</string>
-    <string name="inventory_marketplace_check_fetch_failed_detail">%1$d 個のフォルダーを読み込めませんでした。接続後に再試行してください。</string>
+    <plurals name="inventory_marketplace_check_fetch_failed_detail">
+        <item quantity="other">%1$d 個のフォルダーを読み込めませんでした。接続後に再試行してください。</item>
+    </plurals>
     <string name="inventory_marketplace_check_fetch_failed_title">一部のフォルダーを読み込めませんでした</string>
     <string name="inventory_marketplace_check_folder_missing_detail">インベントリを更新して、この出品フォルダーを読み込んでください。</string>
     <string name="inventory_marketplace_check_folder_missing_title">出品フォルダーが見つかりません</string>
-    <string name="inventory_marketplace_check_forbidden_links_detail">%1$d 件のインベントリリンクが見つかりました（%2$s）。実アイテムに置き換えてください。</string>
+    <plurals name="inventory_marketplace_check_forbidden_links_detail">
+        <item quantity="other">%1$d 件のインベントリリンクが見つかりました（%2$s）。実アイテムに置き換えてください。</item>
+    </plurals>
     <string name="inventory_marketplace_check_forbidden_links_title">インベントリリンクは使用できません</string>
     <string name="inventory_marketplace_check_invalid_stock_detail">サブフォルダーを含まない単一の Stock フォルダーをバージョンフォルダー直下に配置してください。</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Stock フォルダーの配置が無効です</string>
     <string name="inventory_marketplace_check_loading">出品フォルダーを確認中…</string>
     <string name="inventory_marketplace_check_max_depth_detail">%1$d 階層でスキャンを停止しました。深い入れ子フォルダーを整理してください。</string>
     <string name="inventory_marketplace_check_max_depth_title">フォルダー階層の制限に達しました</string>
-    <string name="inventory_marketplace_check_misplaced_nocopy_detail">Stock フォルダー外にコピー不可アイテムが %1$d 件あります（%2$s）。Stock フォルダー内に配置してください。</string>
+    <plurals name="inventory_marketplace_check_misplaced_nocopy_detail">
+        <item quantity="other">Stock フォルダー外にコピー不可アイテムが %1$d 件あります（%2$s）。Stock フォルダー内に配置してください。</item>
+    </plurals>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">コピー不可在庫チェック</string>
     <string name="inventory_marketplace_check_missing_version_detail">この出品フォルダー内にバージョンサブフォルダーを1つ以上追加してください。</string>
     <string name="inventory_marketplace_check_missing_version_title">バージョンフォルダーがありません</string>
-    <string name="inventory_marketplace_check_multiple_versions_detail">%1$d 個のバージョンフォルダーがあります。有効なバージョンのみが納品されます。</string>
+    <plurals name="inventory_marketplace_check_multiple_versions_detail">
+        <item quantity="other">%1$d 個のバージョンフォルダーがあります。有効なバージョンのみが納品されます。</item>
+    </plurals>
     <string name="inventory_marketplace_check_multiple_versions_title">複数のバージョンフォルダー</string>
-    <string name="inventory_marketplace_check_non_transfer_detail">%1$d 件のアイテムに譲渡権限がありません（%2$s）。</string>
+    <plurals name="inventory_marketplace_check_non_transfer_detail">
+        <item quantity="other">%1$d 件のアイテムに譲渡権限がありません（%2$s）。</item>
+    </plurals>
     <string name="inventory_marketplace_check_non_transfer_title">譲渡不可アイテムが見つかりました</string>
     <string name="inventory_marketplace_check_sheet_title">出品を確認: %1$s</string>
-    <string name="inventory_marketplace_check_stock_ready_detail">%1$d 件の有限在庫アイテムが納品可能です。</string>
+    <plurals name="inventory_marketplace_check_stock_ready_detail">
+        <item quantity="other">%1$d 件の有限在庫アイテムが納品可能です。</item>
+    </plurals>
     <string name="inventory_marketplace_check_stock_ready_title">Stock フォルダー準備完了</string>
     <string name="inventory_marketplace_check_transfer_valid_detail">すべてのアイテムが納品用に譲渡可能です</string>
     <string name="inventory_marketplace_check_transfer_valid_title">譲渡権限は有効です</string>
-    <string name="inventory_marketplace_check_version_ready_detail">バージョンフォルダー %1$d 個、アイテム %2$d 件</string>
+    <string name="inventory_marketplace_check_version_ready_detail">%1$sと%2$s</string>
+    <plurals name="inventory_marketplace_check_version_ready_folders">
+        <item quantity="other">バージョンフォルダー %1$d 個</item>
+    </plurals>
+    <plurals name="inventory_marketplace_check_version_ready_items">
+        <item quantity="other">アイテム %1$d 件</item>
+    </plurals>
     <string name="inventory_marketplace_check_version_ready_title">バージョンフォルダー準備完了</string>
     <string name="inventory_marketplace_created_notice">マーケットプレイス出品「%1$s」を作成しました（ID #%2$d）。</string>
     <string name="inventory_marketplace_disassociate_confirm_body">「%1$s」（ID #%2$d）と Second Life マーケットプレイスの関連付けを解除しますか？ローカルのインベントリフォルダーやアイテムは削除されません。</string>

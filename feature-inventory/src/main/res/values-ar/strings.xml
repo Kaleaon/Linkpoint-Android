@@ -245,31 +245,89 @@
     <string name="inventory_marketplace_check_empty_stock_title">مجلد المخزون فارغ</string>
     <string name="inventory_marketplace_check_empty_version_detail">أضف عنصراً واحداً على الأقل داخل مجلد الإصدار.</string>
     <string name="inventory_marketplace_check_empty_version_title">مجلد الإصدار فارغ</string>
-    <string name="inventory_marketplace_check_fetch_failed_detail">فشل تحميل %1$d مجلد؛ أعد فحص القائمة عند الاتصال.</string>
+    <plurals name="inventory_marketplace_check_fetch_failed_detail">
+        <item quantity="zero">فشل تحميل %1$d مجلد؛ أعد فحص القائمة عند الاتصال.</item>
+        <item quantity="one">فشل تحميل مجلد واحد (%1$d)؛ أعد فحص القائمة عند الاتصال.</item>
+        <item quantity="two">فشل تحميل مجلدين (%1$d)؛ أعد فحص القائمة عند الاتصال.</item>
+        <item quantity="few">فشل تحميل %1$d مجلدات؛ أعد فحص القائمة عند الاتصال.</item>
+        <item quantity="many">فشل تحميل %1$d مجلداً؛ أعد فحص القائمة عند الاتصال.</item>
+        <item quantity="other">فشل تحميل %1$d مجلد؛ أعد فحص القائمة عند الاتصال.</item>
+    </plurals>
     <string name="inventory_marketplace_check_fetch_failed_title">تعذر تحميل بعض المجلدات</string>
     <string name="inventory_marketplace_check_folder_missing_detail">حدّث المخزون لتحميل مجلد قائمة المتجر هذا.</string>
     <string name="inventory_marketplace_check_folder_missing_title">مجلد القائمة غير موجود</string>
-    <string name="inventory_marketplace_check_forbidden_links_detail">تم العثور على %1$d رابط مخزون (%2$s)؛ استبدلها بعناصر فعلية.</string>
+    <plurals name="inventory_marketplace_check_forbidden_links_detail">
+        <item quantity="zero">تم العثور على %1$d رابط مخزون (%2$s)؛ استبدلها بعناصر فعلية.</item>
+        <item quantity="one">تم العثور على رابط مخزون واحد (%1$d: %2$s)؛ استبدله بعنصر فعلي.</item>
+        <item quantity="two">تم العثور على رابطَي مخزون (%1$d: %2$s)؛ استبدلهما بعناصر فعلية.</item>
+        <item quantity="few">تم العثور على %1$d روابط مخزون (%2$s)؛ استبدلها بعناصر فعلية.</item>
+        <item quantity="many">تم العثور على %1$d رابطاً في المخزون (%2$s)؛ استبدلها بعناصر فعلية.</item>
+        <item quantity="other">تم العثور على %1$d رابط مخزون (%2$s)؛ استبدلها بعناصر فعلية.</item>
+    </plurals>
     <string name="inventory_marketplace_check_forbidden_links_title">روابط المخزون غير مسموحة</string>
     <string name="inventory_marketplace_check_invalid_stock_detail">ضع مجلد مخزون واحداً مباشرة داخل مجلد الإصدار بدون مجلدات فرعية.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">موضع مجلد المخزون غير صالح</string>
     <string name="inventory_marketplace_check_loading">جارٍ فحص مجلد القائمة…</string>
     <string name="inventory_marketplace_check_max_depth_detail">توقف الفحص بعد %1$d مستوى مجلدات؛ بسّط المجلدات المتداخلة.</string>
     <string name="inventory_marketplace_check_max_depth_title">تم بلوغ حد عمق المجلدات</string>
-    <string name="inventory_marketplace_check_misplaced_nocopy_detail">يوجد %1$d عنصر غير قابل للنسخ خارج مجلد المخزون (%2$s)؛ ضعه داخل مجلد المخزون.</string>
+    <plurals name="inventory_marketplace_check_misplaced_nocopy_detail">
+        <item quantity="zero">يوجد %1$d عنصر غير قابل للنسخ خارج مجلد المخزون (%2$s)؛ ضعه داخل مجلد المخزون.</item>
+        <item quantity="one">يوجد عنصر واحد (%1$d) غير قابل للنسخ خارج مجلد المخزون (%2$s)؛ ضعه داخل مجلد المخزون.</item>
+        <item quantity="two">يوجد عنصران (%1$d) غير قابلين للنسخ خارج مجلد المخزون (%2$s)؛ ضعهما داخل مجلد المخزون.</item>
+        <item quantity="few">توجد %1$d عناصر غير قابلة للنسخ خارج مجلد المخزون (%2$s)؛ ضعها داخل مجلد المخزون.</item>
+        <item quantity="many">يوجد %1$d عنصراً غير قابل للنسخ خارج مجلد المخزون (%2$s)؛ ضعها داخل مجلد المخزون.</item>
+        <item quantity="other">يوجد %1$d عنصر غير قابل للنسخ خارج مجلد المخزون (%2$s)؛ ضعه داخل مجلد المخزون.</item>
+    </plurals>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">فحص مخزون العناصر غير القابلة للنسخ</string>
     <string name="inventory_marketplace_check_missing_version_detail">أضف مجلد إصدار فرعياً واحداً على الأقل داخل مجلد القائمة هذا.</string>
     <string name="inventory_marketplace_check_missing_version_title">مجلد الإصدار مفقود</string>
-    <string name="inventory_marketplace_check_multiple_versions_detail">تم العثور على %1$d مجلدات إصدار؛ سيتم تسليم المجلد النشط فقط.</string>
+    <plurals name="inventory_marketplace_check_multiple_versions_detail">
+        <item quantity="zero">تم العثور على %1$d مجلد إصدار؛ سيتم تسليم المجلد النشط فقط.</item>
+        <item quantity="one">تم العثور على مجلد إصدار واحد (%1$d)؛ سيتم تسليم المجلد النشط فقط.</item>
+        <item quantity="two">تم العثور على مجلدَي إصدار (%1$d)؛ سيتم تسليم المجلد النشط فقط.</item>
+        <item quantity="few">تم العثور على %1$d مجلدات إصدار؛ سيتم تسليم المجلد النشط فقط.</item>
+        <item quantity="many">تم العثور على %1$d مجلد إصدار؛ سيتم تسليم المجلد النشط فقط.</item>
+        <item quantity="other">تم العثور على %1$d مجلد إصدار؛ سيتم تسليم المجلد النشط فقط.</item>
+    </plurals>
     <string name="inventory_marketplace_check_multiple_versions_title">عدة مجلدات إصدار</string>
-    <string name="inventory_marketplace_check_non_transfer_detail">%1$d عنصر يفتقر إلى إذن النقل (%2$s).</string>
+    <plurals name="inventory_marketplace_check_non_transfer_detail">
+        <item quantity="zero">%1$d عنصر يفتقر إلى إذن النقل (%2$s).</item>
+        <item quantity="one">عنصر واحد (%1$d) يفتقر إلى إذن النقل (%2$s).</item>
+        <item quantity="two">عنصران (%1$d) يفتقران إلى إذن النقل (%2$s).</item>
+        <item quantity="few">%1$d عناصر تفتقر إلى إذن النقل (%2$s).</item>
+        <item quantity="many">%1$d عنصراً يفتقر إلى إذن النقل (%2$s).</item>
+        <item quantity="other">%1$d عنصر يفتقر إلى إذن النقل (%2$s).</item>
+    </plurals>
     <string name="inventory_marketplace_check_non_transfer_title">عناصر غير قابلة للنقل</string>
     <string name="inventory_marketplace_check_sheet_title">فحص القائمة: %1$s</string>
-    <string name="inventory_marketplace_check_stock_ready_detail">%1$d عنصر مخزون جاهز للتسليم.</string>
+    <plurals name="inventory_marketplace_check_stock_ready_detail">
+        <item quantity="zero">%1$d عنصر مخزون جاهز للتسليم.</item>
+        <item quantity="one">عنصر مخزون واحد (%1$d) جاهز للتسليم.</item>
+        <item quantity="two">عنصرا مخزون (%1$d) جاهزان للتسليم.</item>
+        <item quantity="few">%1$d عناصر مخزون جاهزة للتسليم.</item>
+        <item quantity="many">%1$d عنصراً من المخزون جاهز للتسليم.</item>
+        <item quantity="other">%1$d عنصر مخزون جاهز للتسليم.</item>
+    </plurals>
     <string name="inventory_marketplace_check_stock_ready_title">مجلد المخزون جاهز</string>
     <string name="inventory_marketplace_check_transfer_valid_detail">جميع العناصر قابلة للنقل للتسليم</string>
     <string name="inventory_marketplace_check_transfer_valid_title">أذونات النقل صالحة</string>
-    <string name="inventory_marketplace_check_version_ready_detail">%1$d مجلد إصدار مع %2$d عنصر</string>
+    <string name="inventory_marketplace_check_version_ready_detail">%1$s مع %2$s</string>
+    <plurals name="inventory_marketplace_check_version_ready_folders">
+        <item quantity="zero">%1$d مجلد إصدار</item>
+        <item quantity="one">مجلد إصدار واحد (%1$d)</item>
+        <item quantity="two">مجلدا إصدار (%1$d)</item>
+        <item quantity="few">%1$d مجلدات إصدار</item>
+        <item quantity="many">%1$d مجلد إصدار</item>
+        <item quantity="other">%1$d مجلد إصدار</item>
+    </plurals>
+    <plurals name="inventory_marketplace_check_version_ready_items">
+        <item quantity="zero">%1$d عنصر</item>
+        <item quantity="one">عنصر واحد (%1$d)</item>
+        <item quantity="two">عنصران (%1$d)</item>
+        <item quantity="few">%1$d عناصر</item>
+        <item quantity="many">%1$d عنصراً</item>
+        <item quantity="other">%1$d عنصر</item>
+    </plurals>
     <string name="inventory_marketplace_check_version_ready_title">مجلد الإصدار جاهز</string>
     <string name="inventory_marketplace_created_notice">تم إنشاء قائمة المتجر \"%1$s\" (المعرّف #%2$d).</string>
     <string name="inventory_marketplace_disassociate_confirm_body">هل تريد فك ارتباط \"%1$s\" (المعرّف #%2$d) من متجر Second Life؟ لن يتم حذف مجلدات وعناصر مخزونك المحلية.</string>

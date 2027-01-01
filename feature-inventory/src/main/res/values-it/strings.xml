@@ -230,31 +230,65 @@
     <string name="inventory_marketplace_check_empty_stock_title">La cartella Stock è vuota</string>
     <string name="inventory_marketplace_check_empty_version_detail">Aggiungi almeno un oggetto consegnabile nella cartella versione.</string>
     <string name="inventory_marketplace_check_empty_version_title">La cartella versione è vuota</string>
-    <string name="inventory_marketplace_check_fetch_failed_detail">Impossibile caricare %1$d cartella/e; riprova quando sei connesso.</string>
+    <plurals name="inventory_marketplace_check_fetch_failed_detail">
+        <item quantity="one">Impossibile caricare %1$d cartella; riprova quando sei connesso.</item>
+        <item quantity="many">Impossibile caricare %1$d cartelle; riprova quando sei connesso.</item>
+        <item quantity="other">Impossibile caricare %1$d cartelle; riprova quando sei connesso.</item>
+    </plurals>
     <string name="inventory_marketplace_check_fetch_failed_title">Alcune cartelle non sono state caricate</string>
     <string name="inventory_marketplace_check_folder_missing_detail">Aggiorna l\'inventario per caricare questa cartella inserzione.</string>
     <string name="inventory_marketplace_check_folder_missing_title">Cartella inserzione non trovata</string>
-    <string name="inventory_marketplace_check_forbidden_links_detail">Trovati %1$d collegamenti inventario (%2$s); sostituiscili con oggetti reali.</string>
+    <plurals name="inventory_marketplace_check_forbidden_links_detail">
+        <item quantity="one">Trovato %1$d collegamento inventario (%2$s); sostituiscilo con oggetti reali.</item>
+        <item quantity="many">Trovati %1$d collegamenti inventario (%2$s); sostituiscili con oggetti reali.</item>
+        <item quantity="other">Trovati %1$d collegamenti inventario (%2$s); sostituiscili con oggetti reali.</item>
+    </plurals>
     <string name="inventory_marketplace_check_forbidden_links_title">Collegamenti inventario non consentiti</string>
     <string name="inventory_marketplace_check_invalid_stock_detail">Posiziona una sola cartella Stock direttamente nella cartella versione senza sottocartelle.</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Posizione cartella Stock non valida</string>
     <string name="inventory_marketplace_check_loading">Verifica cartella inserzione…</string>
     <string name="inventory_marketplace_check_max_depth_detail">Scansione interrotta dopo %1$d livelli di cartelle; riduci l\'annidamento.</string>
     <string name="inventory_marketplace_check_max_depth_title">Limite profondità cartelle raggiunto</string>
-    <string name="inventory_marketplace_check_misplaced_nocopy_detail">%1$d oggetto/i non copiabili fuori dalla cartella Stock (%2$s); spostali in Stock.</string>
+    <plurals name="inventory_marketplace_check_misplaced_nocopy_detail">
+        <item quantity="one">%1$d oggetto non copiabile fuori dalla cartella Stock (%2$s); spostalo in Stock.</item>
+        <item quantity="many">%1$d oggetti non copiabili fuori dalla cartella Stock (%2$s); spostali in Stock.</item>
+        <item quantity="other">%1$d oggetti non copiabili fuori dalla cartella Stock (%2$s); spostali in Stock.</item>
+    </plurals>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">Verifica stock non copiabile</string>
     <string name="inventory_marketplace_check_missing_version_detail">Aggiungi almeno una sottocartella versione dentro questa cartella inserzione.</string>
     <string name="inventory_marketplace_check_missing_version_title">Cartella versione mancante</string>
-    <string name="inventory_marketplace_check_multiple_versions_detail">Trovate %1$d cartelle versione; verrà consegnata solo la versione attiva.</string>
+    <plurals name="inventory_marketplace_check_multiple_versions_detail">
+        <item quantity="one">Trovata %1$d cartella versione; verrà consegnata solo la versione attiva.</item>
+        <item quantity="many">Trovate %1$d cartelle versione; verrà consegnata solo la versione attiva.</item>
+        <item quantity="other">Trovate %1$d cartelle versione; verrà consegnata solo la versione attiva.</item>
+    </plurals>
     <string name="inventory_marketplace_check_multiple_versions_title">Più cartelle versione</string>
-    <string name="inventory_marketplace_check_non_transfer_detail">%1$d oggetto/i senza permesso di trasferimento (%2$s).</string>
+    <plurals name="inventory_marketplace_check_non_transfer_detail">
+        <item quantity="one">%1$d oggetto senza permesso di trasferimento (%2$s).</item>
+        <item quantity="many">%1$d oggetti senza permesso di trasferimento (%2$s).</item>
+        <item quantity="other">%1$d oggetti senza permesso di trasferimento (%2$s).</item>
+    </plurals>
     <string name="inventory_marketplace_check_non_transfer_title">Oggetti non trasferibili trovati</string>
     <string name="inventory_marketplace_check_sheet_title">Verifica inserzione: %1$s</string>
-    <string name="inventory_marketplace_check_stock_ready_detail">%1$d oggetto/i in stock limitato pronti per la consegna.</string>
+    <plurals name="inventory_marketplace_check_stock_ready_detail">
+        <item quantity="one">%1$d oggetto in stock limitato pronto per la consegna.</item>
+        <item quantity="many">%1$d oggetti in stock limitato pronti per la consegna.</item>
+        <item quantity="other">%1$d oggetti in stock limitato pronti per la consegna.</item>
+    </plurals>
     <string name="inventory_marketplace_check_stock_ready_title">Cartella Stock pronta</string>
     <string name="inventory_marketplace_check_transfer_valid_detail">Tutti gli oggetti sono trasferibili per la consegna</string>
     <string name="inventory_marketplace_check_transfer_valid_title">Permessi di trasferimento validi</string>
-    <string name="inventory_marketplace_check_version_ready_detail">%1$d cartella/e versione con %2$d oggetto/i</string>
+    <string name="inventory_marketplace_check_version_ready_detail">%1$s con %2$s</string>
+    <plurals name="inventory_marketplace_check_version_ready_folders">
+        <item quantity="one">%1$d cartella versione</item>
+        <item quantity="many">%1$d cartelle versione</item>
+        <item quantity="other">%1$d cartelle versione</item>
+    </plurals>
+    <plurals name="inventory_marketplace_check_version_ready_items">
+        <item quantity="one">%1$d oggetto</item>
+        <item quantity="many">%1$d oggetti</item>
+        <item quantity="other">%1$d oggetti</item>
+    </plurals>
     <string name="inventory_marketplace_check_version_ready_title">Cartella versione pronta</string>
     <string name="inventory_marketplace_created_notice">Inserzione Marketplace \"%1$s\" creata (ID #%2$d).</string>
     <string name="inventory_marketplace_disassociate_confirm_body">Scollegare \"%1$s\" (ID #%2$d) da Second Life Marketplace? Le cartelle e gli oggetti locali non verranno eliminati.</string>

@@ -220,31 +220,49 @@
     <string name="inventory_marketplace_check_empty_stock_title">Stock 文件夹为空</string>
     <string name="inventory_marketplace_check_empty_version_detail">请在版本文件夹中至少添加一个可交付物品。</string>
     <string name="inventory_marketplace_check_empty_version_title">版本文件夹为空</string>
-    <string name="inventory_marketplace_check_fetch_failed_detail">%1$d 个文件夹加载失败；连接后请重试检查商品。</string>
+    <plurals name="inventory_marketplace_check_fetch_failed_detail">
+        <item quantity="other">%1$d 个文件夹加载失败；连接后请重试检查商品。</item>
+    </plurals>
     <string name="inventory_marketplace_check_fetch_failed_title">部分文件夹加载失败</string>
     <string name="inventory_marketplace_check_folder_missing_detail">请刷新库存以加载此商城商品文件夹。</string>
     <string name="inventory_marketplace_check_folder_missing_title">未找到商品文件夹</string>
-    <string name="inventory_marketplace_check_forbidden_links_detail">发现 %1$d 个库存链接（%2$s）；请替换为实际物品。</string>
+    <plurals name="inventory_marketplace_check_forbidden_links_detail">
+        <item quantity="other">发现 %1$d 个库存链接（%2$s）；请替换为实际物品。</item>
+    </plurals>
     <string name="inventory_marketplace_check_forbidden_links_title">不允许使用库存链接</string>
     <string name="inventory_marketplace_check_invalid_stock_detail">请在版本文件夹下直接放置单个无子文件夹的 Stock 文件夹。</string>
     <string name="inventory_marketplace_check_invalid_stock_title">Stock 文件夹位置无效</string>
     <string name="inventory_marketplace_check_loading">正在检查商品文件夹…</string>
     <string name="inventory_marketplace_check_max_depth_detail">扫描已达 %1$d 层文件夹上限；请扁平化深层嵌套文件夹。</string>
     <string name="inventory_marketplace_check_max_depth_title">已达文件夹嵌套深度上限</string>
-    <string name="inventory_marketplace_check_misplaced_nocopy_detail">Stock 文件夹外有 %1$d 个不可复制物品（%2$s）；请放入 Stock 文件夹。</string>
+    <plurals name="inventory_marketplace_check_misplaced_nocopy_detail">
+        <item quantity="other">Stock 文件夹外有 %1$d 个不可复制物品（%2$s）；请放入 Stock 文件夹。</item>
+    </plurals>
     <string name="inventory_marketplace_check_misplaced_nocopy_title">不可复制库存检查</string>
     <string name="inventory_marketplace_check_missing_version_detail">请在此商品文件夹内至少添加一个版本子文件夹。</string>
     <string name="inventory_marketplace_check_missing_version_title">缺少版本文件夹</string>
-    <string name="inventory_marketplace_check_multiple_versions_detail">发现 %1$d 个版本文件夹；仅交付当前活动版本文件夹。</string>
+    <plurals name="inventory_marketplace_check_multiple_versions_detail">
+        <item quantity="other">发现 %1$d 个版本文件夹；仅交付当前活动版本文件夹。</item>
+    </plurals>
     <string name="inventory_marketplace_check_multiple_versions_title">多个版本文件夹</string>
-    <string name="inventory_marketplace_check_non_transfer_detail">%1$d 个物品缺少转让权限（%2$s）。</string>
+    <plurals name="inventory_marketplace_check_non_transfer_detail">
+        <item quantity="other">%1$d 个物品缺少转让权限（%2$s）。</item>
+    </plurals>
     <string name="inventory_marketplace_check_non_transfer_title">发现不可转让物品</string>
     <string name="inventory_marketplace_check_sheet_title">检查商品：%1$s</string>
-    <string name="inventory_marketplace_check_stock_ready_detail">%1$d 个有限库存物品已准备好交付。</string>
+    <plurals name="inventory_marketplace_check_stock_ready_detail">
+        <item quantity="other">%1$d 个有限库存物品已准备好交付。</item>
+    </plurals>
     <string name="inventory_marketplace_check_stock_ready_title">Stock 文件夹就绪</string>
     <string name="inventory_marketplace_check_transfer_valid_detail">所有物品均可转让交付</string>
     <string name="inventory_marketplace_check_transfer_valid_title">转让权限有效</string>
-    <string name="inventory_marketplace_check_version_ready_detail">%1$d 个版本文件夹，共 %2$d 个物品</string>
+    <string name="inventory_marketplace_check_version_ready_detail">%1$s，共 %2$s</string>
+    <plurals name="inventory_marketplace_check_version_ready_folders">
+        <item quantity="other">%1$d 个版本文件夹</item>
+    </plurals>
+    <plurals name="inventory_marketplace_check_version_ready_items">
+        <item quantity="other">%1$d 个物品</item>
+    </plurals>
     <string name="inventory_marketplace_check_version_ready_title">版本文件夹就绪</string>
     <string name="inventory_marketplace_created_notice">已创建商城商品“%1$s”（ID #%2$d）。</string>
     <string name="inventory_marketplace_disassociate_confirm_body">确定要将“%1$s”（ID #%2$d）与 Second Life 商城解除关联吗？本地库存文件夹和物品不会被删除。</string>
