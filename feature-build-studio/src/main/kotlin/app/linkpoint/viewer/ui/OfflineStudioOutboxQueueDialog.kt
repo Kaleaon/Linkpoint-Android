@@ -212,7 +212,7 @@ fun OfflineStudioOutboxQueueDialog(
                             selected = conflictResolution == policy,
                             onClick = { conflictResolution = policy },
                             enabled = !isQueueing,
-                            label = { Text(stringResource(policy.offlineOutboxLabelRes())) },
+                            label = { Text(policy.offlineOutboxLabel()) },
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("offline_studio_outbox_conflict_${policy.name.lowercase()}"),
