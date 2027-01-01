@@ -2308,7 +2308,14 @@
     <string name="notecard_copying_item">Copie…</string>
     <string name="notecard_embedded_slurls_header">Destinations SLurl intégrées</string>
     <string name="notecard_empty_body">Cette note est vide.</string>
+    <string name="notecard_find_match_case_cd">Respecter la casse</string>
+    <string name="notecard_find_open_cd">Rechercher dans la note</string>
+    <string name="notecard_find_placeholder">Rechercher</string>
+    <string name="notecard_find_replace_open_cd">Rechercher et remplacer</string>
     <string name="notecard_loading">Chargement de la note…</string>
+    <string name="notecard_replace_action">Remplacer</string>
+    <string name="notecard_replace_all_action">Tout remplacer</string>
+    <string name="notecard_replace_placeholder">Remplacer par</string>
     <string name="outfits_action_add_count">Ajouter (%1$d)</string>
     <string name="outfits_action_more">Plus</string>
     <string name="outfits_action_wear_count">Porter (%1$d)</string>

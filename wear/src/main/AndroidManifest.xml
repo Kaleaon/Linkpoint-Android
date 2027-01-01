@@ -53,7 +53,7 @@
             </intent-filter>
             <meta-data
                 android:name="androidx.wear.tiles.PREVIEW"
-                android:resource="@drawable/ic_wear_linkpoint" />
+                android:resource="@drawable/ic_wear_tile_preview" />
         </service>
 
         <service

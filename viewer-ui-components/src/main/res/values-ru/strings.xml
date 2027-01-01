@@ -2389,7 +2389,14 @@
     <string name="notecard_copying_item">Копирование…</string>
     <string name="notecard_embedded_slurls_header">Встроенные ссылки SLurl</string>
     <string name="notecard_empty_body">Эта заметка пуста.</string>
+    <string name="notecard_find_match_case_cd">Учитывать регистр</string>
+    <string name="notecard_find_open_cd">Найти в заметке</string>
+    <string name="notecard_find_placeholder">Найти</string>
+    <string name="notecard_find_replace_open_cd">Найти и заменить</string>
     <string name="notecard_loading">Загрузка заметки…</string>
+    <string name="notecard_replace_action">Заменить</string>
+    <string name="notecard_replace_all_action">Заменить все</string>
+    <string name="notecard_replace_placeholder">Заменить на</string>
     <string name="outfits_action_add_count">Добавить (%1$d)</string>
     <string name="outfits_action_more">Ещё</string>
     <string name="outfits_action_wear_count">Надеть (%1$d)</string>

@@ -183,7 +183,9 @@ internal class TerrainPbrArrayUploader<T : Any>(
     private val uploadSlice: (
         texture: T,
         layer: Int,
-        dim: Int,
+        level: Int,
+        width: Int,
+        height: Int,
         buffer: ByteBuffer,
         callbackExecutor: Executor,
         callback: Runnable,
@@ -409,6 +411,13 @@ internal class TerrainPbrArrayUploader<T : Any>(
         when (prepared) {
             is TerrainPreparedSlice.Uncompressed -> uploadDetailSlice(slot, prepared.rgba)
 
+            is TerrainPreparedSlice.UncompressedMipChain -> {
+                if (prepared.dim != dim) return
+                val tex = ensureArrayTexture(detailArrayTex, 255, 255, 255, 255, "uDetailArray", srgb = true, initAllMipLevels = true)
+                detailArrayTex = tex
+                uploadUncompressedMipChain(tex, slot, prepared.slice, maxLevels = srgbMipPlan.levels)
+            }
+
             is TerrainPreparedSlice.Compressed -> {
                 if (!formatProfile.srgbFormat.isCompressed || prepared.dim != dim) return
                 val tex = ensureCompressedArrayTexture(detailArrayTex, "uDetailArray", prepared.format, srgb = true)
@@ -420,7 +429,42 @@ internal class TerrainPbrArrayUploader<T : Any>(
 
     fun uploadNormalPreparedSlice(slot: Int, prepared: TerrainPreparedSlice) {
         when (prepared) {
-            is TerrainPreparedSlice.Uncompressed -> uploadNormalSlice(slot, prepared.rgba)
+            is TerrainPreparedSlice.Uncompressed -> {
+                val explicitMips = prepared.mipLevels
+                if (explicitMips != null && explicitMips.isNotEmpty()) {
+                    if (prepared.dim != dim) return
+                    val tex = ensureArrayTexture(
+                        normalArrayTex,
+                        128,
+                        128,
+                        255,
+                        255,
+                        "uNormalArray",
+                        srgb = false,
+                        initAllMipLevels = true,
+                    )
+                    normalArrayTex = tex
+                    uploadUncompressedByteArrayMipChain(tex, slot, explicitMips, maxLevels = mipPlan.levels)
+                } else {
+                    uploadNormalSlice(slot, prepared.rgba)
+                }
+            }
+
+            is TerrainPreparedSlice.UncompressedMipChain -> {
+                if (prepared.dim != dim) return
+                val tex = ensureArrayTexture(
+                    normalArrayTex,
+                    128,
+                    128,
+                    255,
+                    255,
+                    "uNormalArray",
+                    srgb = false,
+                    initAllMipLevels = true,
+                )
+                normalArrayTex = tex
+                uploadUncompressedMipChain(tex, slot, prepared.slice, maxLevels = mipPlan.levels)
+            }
 
             is TerrainPreparedSlice.Compressed -> {
                 if (!formatProfile.normalFormat.isCompressed || prepared.dim != dim) return
@@ -435,6 +479,13 @@ internal class TerrainPbrArrayUploader<T : Any>(
         when (prepared) {
             is TerrainPreparedSlice.Uncompressed -> uploadMrSlice(slot, prepared.rgba)
 
+            is TerrainPreparedSlice.UncompressedMipChain -> {
+                if (prepared.dim != dim) return
+                val tex = ensureArrayTexture(mrArrayTex, 255, 255, 255, 255, "uMrArray", srgb = false, initAllMipLevels = true)
+                mrArrayTex = tex
+                uploadUncompressedMipChain(tex, slot, prepared.slice, maxLevels = mipPlan.levels)
+            }
+
             is TerrainPreparedSlice.Compressed -> {
                 if (!formatProfile.mrFormat.isCompressed || prepared.dim != dim) return
                 val tex = ensureCompressedArrayTexture(mrArrayTex, "uMrArray", prepared.format, srgb = false)
@@ -448,6 +499,13 @@ internal class TerrainPbrArrayUploader<T : Any>(
         when (prepared) {
             is TerrainPreparedSlice.Uncompressed -> uploadOcclusionSlice(slot, prepared.rgba)
 
+            is TerrainPreparedSlice.UncompressedMipChain -> {
+                if (prepared.dim != dim) return
+                val tex = ensureArrayTexture(mrArrayTex, 255, 255, 255, 255, "uMrArray", srgb = false, initAllMipLevels = true)
+                mrArrayTex = tex
+                uploadUncompressedMipChain(tex, slot, prepared.slice, maxLevels = mipPlan.levels)
+            }
+
             is TerrainPreparedSlice.Compressed -> {
                 if (!formatProfile.mrFormat.isCompressed || prepared.dim != dim) return
                 val tex = ensureCompressedArrayTexture(mrArrayTex, "uMrArray", prepared.format, srgb = false)
@@ -460,6 +518,13 @@ internal class TerrainPbrArrayUploader<T : Any>(
     fun uploadEmissivePreparedSlice(slot: Int, prepared: TerrainPreparedSlice) {
         when (prepared) {
             is TerrainPreparedSlice.Uncompressed -> uploadEmissiveSlice(slot, prepared.rgba)
+
+            is TerrainPreparedSlice.UncompressedMipChain -> {
+                if (prepared.dim != dim) return
+                val tex = ensureArrayTexture(emissiveArrayTex, 255, 255, 255, 255, "uEmissiveArray", srgb = true, initAllMipLevels = true)
+                emissiveArrayTex = tex
+                uploadUncompressedMipChain(tex, slot, prepared.slice, maxLevels = srgbMipPlan.levels)
+            }
 
             is TerrainPreparedSlice.Compressed -> {
                 if (!formatProfile.srgbFormat.isCompressed || prepared.dim != dim) return
@@ -484,6 +549,58 @@ internal class TerrainPbrArrayUploader<T : Any>(
         val created = creator(dim, levels, format, srgb, formatProfile.srgbHardwareDecode)
         bindTexture(paramName, created)
         return created
+    }
+
+    private fun uploadUncompressedMipChain(
+        tex: T,
+        layer: Int,
+        chain: CompressedTerrainSlice,
+        maxLevels: Int,
+    ) {
+        for (mip in chain.mipLevels) {
+            if (mip.level >= maxLevels) break
+            val dup = mip.retainDuplicate() ?: continue
+            val released = AtomicBoolean(false)
+            val releaseOnce = Runnable {
+                if (released.compareAndSet(false, true)) {
+                    mip.release()
+                }
+            }
+            try {
+                uploadSlice(
+                    tex,
+                    layer,
+                    mip.level,
+                    mip.width,
+                    mip.height,
+                    dup,
+                    TERRAIN_DIRECT_CALLBACK_EXECUTOR,
+                    releaseOnce,
+                )
+            } catch (err: Throwable) {
+                releaseOnce.run()
+                throw err
+            }
+        }
+    }
+
+    private fun uploadUncompressedByteArrayMipChain(
+        tex: T,
+        layer: Int,
+        mipLevels: List<ByteArray>,
+        maxLevels: Int,
+    ) {
+        val levelCount = minOf(maxLevels, mipLevels.size)
+        var size = dim
+        for (level in 0 until levelCount) {
+            val bytes = mipLevels[level]
+            val expectedBytes = size * size * 4
+            if (bytes.size != expectedBytes) break
+            uploadPooledSlice(tex, layer, expectedBytes, level = level, width = size, height = size) { buf ->
+                val _ = buf.put(bytes)
+            }
+            size = (size shr 1).coerceAtLeast(1)
+        }
     }
 
     private fun uploadCompressedMipChain(
@@ -598,22 +715,30 @@ internal class TerrainPbrArrayUploader<T : Any>(
         a: Int,
         paramName: String,
         srgb: Boolean,
+        initAllMipLevels: Boolean = false,
     ): T {
         if (existing != null) return existing
-        val created = if (srgb) createSrgbTexture(dim, srgbMipPlan) else createTexture(dim, mipPlan)
-        val sliceBytes = dim * dim * 4
+        val plan = if (srgb) srgbMipPlan else mipPlan
+        val created = if (srgb) createSrgbTexture(dim, plan) else createTexture(dim, plan)
+        val levelsToInit = if (initAllMipLevels) plan.levels.coerceAtLeast(1) else 1
         val rb = r.toByte()
         val gb = g.toByte()
         val bb = b.toByte()
         val ab = a.toByte()
         for (layer in 0..3) {
-            uploadPooledSlice(created, layer, sliceBytes) { buf ->
-                for (p in 0 until dim * dim) {
-                    val _ = buf.put(rb)
-                    val _ = buf.put(gb)
-                    val _ = buf.put(bb)
-                    val _ = buf.put(ab)
+            var mipSize = dim
+            for (level in 0 until levelsToInit) {
+                val pixelCount = mipSize * mipSize
+                val sliceBytes = pixelCount * 4
+                uploadPooledSlice(created, layer, sliceBytes, level = level, width = mipSize, height = mipSize) { buf ->
+                    for (p in 0 until pixelCount) {
+                        val _ = buf.put(rb)
+                        val _ = buf.put(gb)
+                        val _ = buf.put(bb)
+                        val _ = buf.put(ab)
+                    }
                 }
+                mipSize = (mipSize shr 1).coerceAtLeast(1)
             }
         }
         bindTexture(paramName, created)
@@ -624,6 +749,9 @@ internal class TerrainPbrArrayUploader<T : Any>(
         tex: T,
         layer: Int,
         byteCount: Int,
+        level: Int = 0,
+        width: Int = dim,
+        height: Int = dim,
         fill: (ByteBuffer) -> Unit,
     ) {
         val buf = stagingPool.acquire(byteCount)
@@ -636,7 +764,7 @@ internal class TerrainPbrArrayUploader<T : Any>(
         try {
             fill(buf)
             val _ = buf.flip()
-            uploadSlice(tex, layer, dim, buf, TERRAIN_DIRECT_CALLBACK_EXECUTOR, releaseOnce)
+            uploadSlice(tex, layer, level, width, height, buf, TERRAIN_DIRECT_CALLBACK_EXECUTOR, releaseOnce)
         } catch (err: Throwable) {
             releaseOnce.run()
             throw err

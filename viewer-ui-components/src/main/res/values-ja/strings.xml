@@ -2146,7 +2146,14 @@
     <string name="notecard_copying_item">コピー中…</string>
     <string name="notecard_embedded_slurls_header">埋め込みSLurl移動先</string>
     <string name="notecard_empty_body">このノートカードは空です。</string>
+    <string name="notecard_find_match_case_cd">大文字と小文字を区別</string>
+    <string name="notecard_find_open_cd">ノートカード内を検索</string>
+    <string name="notecard_find_placeholder">検索</string>
+    <string name="notecard_find_replace_open_cd">検索と置換</string>
     <string name="notecard_loading">ノートカードを読み込み中…</string>
+    <string name="notecard_replace_action">置換</string>
+    <string name="notecard_replace_all_action">すべて置換</string>
+    <string name="notecard_replace_placeholder">置換後</string>
     <string name="outfits_action_add_count">追加 (%1$d)</string>
     <string name="outfits_action_more">その他</string>
     <string name="outfits_action_wear_count">着用 (%1$d)</string>
