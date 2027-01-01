@@ -57,9 +57,9 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitch
-import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.calibrateThemedButtonColors
 import app.linkpoint.viewer.ui.components.linkpointHeading
+import app.linkpoint.viewer.ui.components.themedAudioToggleable
 import app.linkpoint.viewer.ui.components.themedEnabledState
 import java.util.UUID
 import app.linkpoint.feature.inventory.R as FeatureInventoryR
@@ -188,7 +188,8 @@ fun ColumnScope.LinkManagerReplaceTab(
                 modifier = Modifier
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 56.dp)
-                    .audioToggleable(
+                    .themedAudioToggleable(
+                        drawBorder = false,
                         value = deleteLinksOnly,
                         enabled = !isRunning,
                         role = Role.Switch,
@@ -279,7 +280,7 @@ fun ColumnScope.LinkManagerReplaceTab(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 4.dp, vertical = 2.dp),
+                .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp),
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -302,7 +303,7 @@ fun ColumnScope.LinkManagerReplaceTab(
     }
 
     val replaceBottomSpacer: @Composable () -> Unit = {
-        Spacer(modifier = Modifier.height(6.dp))
+        Spacer(modifier = Modifier.height(LocalLinkpointDensity.current.compactSpacing))
     }
 
     val latestReplaceSourceCard by rememberUpdatedState(replaceSourceCard)
@@ -519,7 +520,7 @@ fun ColumnScope.LinkManagerBrokenLinksTab(
                 style = MaterialTheme.typography.labelMedium,
                 color = cs.onSurfaceVariant,
                 modifier = Modifier
-                    .padding(top = 4.dp, bottom = 2.dp)
+                    .padding(top = LocalLinkpointDensity.current.microSpacing, bottom = 2.dp)
                     .linkpointHeading(),
             )
         }

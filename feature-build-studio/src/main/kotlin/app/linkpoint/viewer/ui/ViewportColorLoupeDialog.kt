@@ -41,6 +41,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
@@ -52,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.theme.resolveThemedCanvasStrokeWidth
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedDialog
@@ -227,6 +229,15 @@ fun ViewportColorLoupeDialog(
                     .align(Alignment.CenterHorizontally).viewportBoundedAspectRatio(ratio = bitmapAspect, compactHeightFraction = 0.45f, minHeight = 120.dp),
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
+                    val look = LocalLinkpointLook.current
+                    val localDensity = LocalDensity.current
+                    val loupeStrokeWidth = resolveThemedCanvasStrokeWidth(
+                        look = look,
+                        baseWidth = 1.5.dp,
+                    )
+                    val loupeStroke = remember(localDensity, loupeStrokeWidth) {
+                        with(localDensity) { Stroke(width = loupeStrokeWidth.toPx()) }
+                    }
                     Canvas(
                         modifier = Modifier
                             .fillMaxSize()
@@ -321,7 +332,7 @@ fun ViewportColorLoupeDialog(
                             color = crosshairColor,
                             radius = reticleRadius,
                             center = Offset(touchX, touchY),
-                            style = Stroke(width = 1.5.dp.toPx()),
+                            style = loupeStroke,
                         )
 
                         // Offset magnified loupe circle above the finger (flips below near top edge)
@@ -386,13 +397,13 @@ fun ViewportColorLoupeDialog(
                                 color = crosshairColor,
                                 start = Offset(loupeCenter.x - crossHalf, loupeCenter.y),
                                 end = Offset(loupeCenter.x + crossHalf, loupeCenter.y),
-                                strokeWidth = 1.5.dp.toPx(),
+                                strokeWidth = loupeStroke.width,
                             )
                             drawLine(
                                 color = crosshairColor,
                                 start = Offset(loupeCenter.x, loupeCenter.y - crossHalf),
                                 end = Offset(loupeCenter.x, loupeCenter.y + crossHalf),
-                                strokeWidth = 1.5.dp.toPx(),
+                                strokeWidth = loupeStroke.width,
                             )
                         }
 
@@ -408,7 +419,7 @@ fun ViewportColorLoupeDialog(
                             color = crosshairShadow,
                             radius = loupeRadius + ringWidth / 2f,
                             center = loupeCenter,
-                            style = Stroke(width = 1.5.dp.toPx()),
+                            style = loupeStroke,
                         )
                     }
                 }

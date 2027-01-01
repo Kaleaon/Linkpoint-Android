@@ -200,6 +200,38 @@ class MemoryBudgetProfileTest {
                     RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_TRANSMISSION_THICKNESS_ENTRIES,
                     profile.gpuSplitTransmissionThicknessCacheEntries,
                 )
+                assertEquals(
+                    RenderMemoryBudget.DEFAULT_MAX_SPLIT_CLEARCOAT_PACK_BYTES,
+                    profile.splitClearcoatPackCacheBytes,
+                )
+                assertEquals(
+                    RenderMemoryBudget.DEFAULT_MAX_SPLIT_CLEARCOAT_PACK_ENTRIES,
+                    profile.splitClearcoatPackCacheEntries,
+                )
+                assertEquals(
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_BYTES,
+                    profile.gpuSplitClearcoatCacheBytes,
+                )
+                assertEquals(
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_CLEARCOAT_ENTRIES,
+                    profile.gpuSplitClearcoatCacheEntries,
+                )
+                assertEquals(
+                    RenderMemoryBudget.DEFAULT_MAX_SPLIT_SHEEN_PACK_BYTES,
+                    profile.splitSheenPackCacheBytes,
+                )
+                assertEquals(
+                    RenderMemoryBudget.DEFAULT_MAX_SPLIT_SHEEN_PACK_ENTRIES,
+                    profile.splitSheenPackCacheEntries,
+                )
+                assertEquals(
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_BYTES,
+                    profile.gpuSplitSheenCacheBytes,
+                )
+                assertEquals(
+                    RenderMemoryBudget.DEFAULT_MAX_GPU_SPLIT_SHEEN_ENTRIES,
+                    profile.gpuSplitSheenCacheEntries,
+                )
                 assertEquals(SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_POOL_BYTES, profile.textureStagingPoolBytes)
                 assertEquals(SharedRenderResourcePool.DEFAULT_TEXTURE_STAGING_SLAB_BYTES, profile.textureStagingSlabBytes)
                 assertEquals(SharedRenderResourcePool.DEFAULT_GEOMETRY_SCRATCH_POOL_BYTES, profile.geometryScratchPoolBytes)
@@ -1036,7 +1068,9 @@ class MemoryBudgetProfileTest {
             constrainedLowRam.sharedGeometryPoolBytes +
             constrainedLowRam.splitSpecularPackCacheBytes +
             constrainedLowRam.splitTransmissionThicknessPackCacheBytes +
-            constrainedLowRam.ormRepackPackCacheBytes
+            constrainedLowRam.ormRepackPackCacheBytes +
+            constrainedLowRam.splitClearcoatPackCacheBytes +
+            constrainedLowRam.splitSheenPackCacheBytes
         assertEquals(expectedSum, constrainedLowRam.totalJvmHeapCacheBytes)
         assertTrue(
             "2 GiB low-RAM mapTileCacheBytes (${constrainedLowRam.mapTileCacheBytes / MIB} MiB) must scale below 16 MiB",
@@ -1118,6 +1152,45 @@ class MemoryBudgetProfileTest {
                 profile.totalJvmHeapCacheBytes <= maxAllowed,
             )
             previousSettingsBytes = profile.settingsAssetCacheBytes
+        }
+    }
+
+    @Test
+    fun `totalJvmHeapCacheBytes includes ormRepackPackCacheBytes across all tiers and constrained heapShare weights total 100 percent`() {
+        assertEquals(
+            "Constrained heapShare weights across all JVM heap caches must total exactly 100%",
+            100L,
+            MemoryBudgetProfile.CONSTRAINED_HEAP_SHARE_WEIGHT_PERCENTS.values.sum(),
+        )
+        for (tier in DeviceTier.entries) {
+            val profile = MemoryBudgetProfile.forDevice(
+                maxHeapBytes = 512L * MIB,
+                totalDeviceRamBytes = if (tier == DeviceTier.CONSTRAINED) 4L * GIB else 8L * GIB,
+                vramBudgetMb = 256,
+                deviceTier = tier,
+            )
+            assertEquals(
+                "Constrained weight keys must match jvmHeapCacheBreakdownBytes keys for $tier",
+                profile.jvmHeapCacheBreakdownBytes.keys,
+                MemoryBudgetProfile.CONSTRAINED_HEAP_SHARE_WEIGHT_PERCENTS.keys,
+            )
+            assertTrue("ormRepackPackCacheBytes must be positive for $tier", profile.ormRepackPackCacheBytes > 0L)
+            assertEquals(
+                "jvmHeapCacheBreakdownBytes must include ormRepackPackCacheBytes for $tier",
+                profile.ormRepackPackCacheBytes,
+                profile.jvmHeapCacheBreakdownBytes["ormRepackPackCacheBytes"],
+            )
+            val withoutOrm = profile.totalJvmHeapCacheBytes - profile.ormRepackPackCacheBytes
+            assertEquals(
+                "totalJvmHeapCacheBytes must include ormRepackPackCacheBytes for $tier",
+                withoutOrm + profile.ormRepackPackCacheBytes,
+                profile.totalJvmHeapCacheBytes,
+            )
+            assertEquals(
+                "totalJvmHeapCacheBytes must equal sum of breakdown values for $tier",
+                profile.jvmHeapCacheBreakdownBytes.values.sum(),
+                profile.totalJvmHeapCacheBytes,
+            )
         }
     }
 }

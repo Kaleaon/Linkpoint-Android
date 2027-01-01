@@ -153,6 +153,32 @@ class AvatarBodyMeshSkinningBenchmarkTest {
         assertTrue("Expected blackhole to consume skinned vertices", blackhole.consumedCount > 0L)
         assertTrue("Expected blackhole accumulator to diverge from initial seed", flushedBlackhole != initialBlackholeState)
 
+        val allocSamples = 30
+        BenchmarkReporter.recordAllocations(
+            suite = "AvatarBodyMeshSkinningBenchmarkTest",
+            metric = "skin_system_avatar_10_frames_alloc_bytes",
+            sampleCount = allocSamples,
+            warmupPasses = 5,
+            maxAllowedBytes = 420_000L,
+        ) {
+            for (i in 0 until poses.size) {
+                val skinned = AvatarBodyMesh.skinFor(poses[i], scratch)
+                blackhole.consume(skinned[0].positions[0])
+            }
+        }
+        BenchmarkReporter.recordAllocations(
+            suite = "AvatarBodyMeshSkinningBenchmarkTest",
+            metric = "skin_system_avatar_morphed_10_frames_alloc_bytes",
+            sampleCount = allocSamples,
+            warmupPasses = 5,
+            maxAllowedBytes = 670_000L,
+        ) {
+            for (i in 0 until poses.size) {
+                val skinned = AvatarBodyMesh.skinFor(poses[i], scratch, vertexMorphs)
+                blackhole.consume(skinned[0].positions[0])
+            }
+        }
+
         BenchmarkReporter.recordNanos(
             suite = "AvatarBodyMeshSkinningBenchmarkTest",
             metric = "skin_system_avatar_10_frames",

@@ -38,6 +38,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.ColorContrast
@@ -136,6 +137,25 @@ fun Modifier.pipBoyTacticalPanelFrame(
 }
 
 /**
+ * Resolves the physical left-to-right visual segment index for [PipBoyHeaderTelemetryRule].
+ * Wraps [activeIndex] into `0 until segmentCount` and mirrors the index when
+ * [layoutDirection] is [LayoutDirection.Rtl] so the illuminated phosphor bar aligns with
+ * RTL-mirrored tab strips inside a raw Compose `Canvas`.
+ */
+internal fun resolvePipBoyTelemetryVisualIndex(
+    activeIndex: Int,
+    segmentCount: Int,
+    layoutDirection: LayoutDirection,
+): Int {
+    require(segmentCount > 0) { "segmentCount must be positive, was $segmentCount" }
+    val clampedActive = ((activeIndex % segmentCount) + segmentCount) % segmentCount
+    return when (layoutDirection) {
+        LayoutDirection.Ltr -> clampedActive
+        LayoutDirection.Rtl -> segmentCount - 1 - clampedActive
+    }
+}
+
+/**
  * Shared Vault-Tec Pip-Boy horizontal header telemetry rule with terminal end-caps and
  * segmented phosphor bars. Uses [resolvePipBoyTacticalAccentColor] for WCAG 2.1 AA contrast
  * and allocates no objects inside `Canvas`.
@@ -198,12 +218,16 @@ fun PipBoyHeaderTelemetryRule(
         val innerWidth = (size.width - (capWidth + gap) * 2f).coerceAtLeast(0f)
         if (innerWidth <= 0f) return@Canvas
         val segWidth = ((innerWidth - gap * (segmentCount - 1)) / segmentCount).coerceAtLeast(2f)
-        val clampedActive = ((activeIndex % segmentCount) + segmentCount) % segmentCount
+        val visualActive = resolvePipBoyTelemetryVisualIndex(
+            activeIndex = activeIndex,
+            segmentCount = segmentCount,
+            layoutDirection = layoutDirection,
+        )
         val idleHeight = (size.height * 0.5f).coerceAtLeast(1.5f)
         val idleTop = (size.height - idleHeight) * 0.5f
         for (i in 0 until segmentCount) {
             val left = innerStart + i * (segWidth + gap)
-            val isActive = i == clampedActive
+            val isActive = i == visualActive
             drawRect(
                 color = if (isActive) resolvedAccent else dimAccent,
                 topLeft = Offset(left, if (isActive) 0f else idleTop),
@@ -636,7 +660,8 @@ fun PipBoyTerminalLogRow(
                             val actionLabel = messageActionLabel.orEmpty()
                             Modifier
                                 .defaultMinSize(minHeight = PIP_BOY_MIN_TOUCH_TARGET)
-                                .audioCombinedClickable(
+                                .themedAudioCombinedClickable(
+                                    drawBorder = false,
                                     role = Role.Button,
                                     onClickLabel = actionLabel,
                                     onLongClickLabel = actionLabel,

@@ -175,6 +175,37 @@ class UdpProtocolBenchmarkTest {
         assertTrue("Expected benchmark blackhole to consume results", blackhole.consumedCount > 0L)
         assertTrue("Expected benchmark blackhole state to advance", flushedBlackhole != initialBlackholeState)
 
+        BenchmarkReporter.recordAllocations(
+            suite = "UdpProtocolBenchmarkTest",
+            metric = "packet_codec_roundtrip_400_packets_alloc_bytes",
+            sampleCount = sampleCount,
+            warmupPasses = 2,
+            maxAllowedBytes = 650_000L,
+        ) {
+            for (i in packets.indices) {
+                val (msgId, body) = packets[i]
+                val zc = PacketCodec.encodeZeroCoded(i + 1, PacketFlags.RELIABLE, msgId, body)
+                val dz = PacketCodec.decode(zc)
+                val pl = PacketCodec.encode(i + 1, 0, msgId, body)
+                val dp = PacketCodec.decode(pl)
+                blackhole.consume(dz.body.size + dp.body.size)
+            }
+        }
+        BenchmarkReporter.recordAllocations(
+            suite = "UdpProtocolBenchmarkTest",
+            metric = "object_update_decode_200_packets_alloc_bytes",
+            sampleCount = sampleCount,
+            warmupPasses = 2,
+            maxAllowedBytes = 900_000L,
+        ) {
+            for (i in encodedZeroCoded.indices) {
+                val raw = if (i % 2 == 0) encodedZeroCoded[i] else encodedPlain[i]
+                val p = PacketCodec.decode(raw)
+                val changes = ObjectDecoder.decode(p.messageId, p.body)
+                blackhole.consume(changes.size)
+            }
+        }
+
         BenchmarkReporter.recordNanos(
             suite = "UdpProtocolBenchmarkTest",
             metric = "packet_codec_roundtrip_400_packets",

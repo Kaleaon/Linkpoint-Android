@@ -3,7 +3,8 @@ package app.linkpoint.viewer.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,9 +18,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -69,13 +71,15 @@ import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedChip
-import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedTextField
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.XmbSilkWaveBackdrop
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
+import app.linkpoint.viewer.ui.components.rememberMovableSlot
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
+import app.linkpoint.viewer.ui.components.requestFocusSafely
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
 import app.linkpoint.viewer.ui.components.viewerStringResource
 import kotlinx.coroutines.Dispatchers
@@ -144,7 +148,7 @@ fun launchCredentialManagerLogin(
 }
 
 fun requestPasswordFocusSafely(focusRequester: FocusRequester) {
-    val _ = runCatching { focusRequester.requestFocus() }
+    val _ = focusRequester.requestFocusSafely()
 }
 
 fun autoLoginFromOfflineHub(
@@ -167,27 +171,26 @@ fun autoLoginFromOfflineHub(
     )
 }
 
-fun formatBiometricUnlockErrorMessage(
-    context: android.content.Context,
+fun formatBiometricUnlockErrorUiText(
     outcome: BiometricUnlockOutcome,
     errorCode: Int?,
-): String? = when (outcome) {
+): UiText? = when (outcome) {
     BiometricUnlockOutcome.UNLOCKED -> null
 
     BiometricUnlockOutcome.NOT_FOUND ->
-        context.getString(FeatureSettingsR.string.shell_login_biometric_not_found)
+        UiText.StringResource(FeatureSettingsR.string.shell_login_biometric_not_found)
 
     BiometricUnlockOutcome.CANCELLED ->
-        context.getString(FeatureSettingsR.string.shell_login_biometric_cancelled)
+        UiText.StringResource(FeatureSettingsR.string.shell_login_biometric_cancelled)
 
     BiometricUnlockOutcome.UNAVAILABLE ->
-        context.getString(FeatureSettingsR.string.shell_login_biometric_unavailable)
+        UiText.StringResource(FeatureSettingsR.string.shell_login_biometric_unavailable)
 
     // Vendor errString is unlocalized system text; show the localized
     // reason category for the error code instead (c726 audit item 4).
-    BiometricUnlockOutcome.FAILED -> context.getString(
+    BiometricUnlockOutcome.FAILED -> UiText.StringResource(
         FeatureSettingsR.string.shell_login_biometric_failed,
-        context.getString(
+        UiText.StringResource(
             when (BiometricGatePolicy.failureReasonFor(errorCode)) {
                 BiometricUnlockFailureReason.LOCKOUT ->
                     FeatureSettingsR.string.shell_login_biometric_failed_lockout
@@ -204,6 +207,12 @@ fun formatBiometricUnlockErrorMessage(
         ),
     )
 }
+
+fun formatBiometricUnlockErrorMessage(
+    context: android.content.Context,
+    outcome: BiometricUnlockOutcome,
+    errorCode: Int?,
+): String? = formatBiometricUnlockErrorUiText(outcome, errorCode)?.asString(context)
 
 fun launchSavedAccountUnlock(
     prefs: Prefs,
@@ -223,6 +232,8 @@ fun launchSavedAccountUnlock(
     )
     when (decision) {
         is GateDecision.FallbackUnavailable -> onOutcome(BiometricUnlockOutcome.UNAVAILABLE, null)
+
+        GateDecision.BlockedByGuestHandoff -> onOutcome(BiometricUnlockOutcome.CANCELLED, null)
 
         GateDecision.AllowDirectly -> {
             val stored = prefs.savedPassword(targetGridKey, targetName)
@@ -463,24 +474,26 @@ fun LoginResponsiveLayout(
             val currentOnClearSplashDestination = rememberUpdatedState(onClearSplashDestination)
             val currentIsCompactSplashSelection = rememberUpdatedState(isCompactSplashSelection)
 
-            val movableLoginFormCard = remember {
-                movableContentOf<Modifier> { cardModifier ->
-                    currentLoginFormCard.value(cardModifier)
-                }
+            val loginLayoutTransitionKey = listOf(
+                splitMode,
+                wideLayout,
+                supportsGridSplash,
+                compactPane,
+            )
+            val movableLoginFormCard = rememberMovableSlot(transitionKey = loginLayoutTransitionKey) { cardModifier ->
+                currentLoginFormCard.value(cardModifier)
             }
-            val movableGridSplashPanel = remember {
-                movableContentOf<Modifier> { panelModifier ->
-                    GridSplashPanel(
-                        host = currentHost.value,
-                        grid = currentGrid.value,
-                        selectedDestination = currentSelectedDest.value,
-                        onSelectDestination = { dest ->
-                            currentOnSelectSplashDestination.value(dest, currentIsCompactSplashSelection.value)
-                        },
-                        onClearDestination = { currentOnClearSplashDestination.value() },
-                        modifier = panelModifier,
-                    )
-                }
+            val movableGridSplashPanel = rememberMovableSlot(transitionKey = loginLayoutTransitionKey) { panelModifier ->
+                GridSplashPanel(
+                    host = currentHost.value,
+                    grid = currentGrid.value,
+                    selectedDestination = currentSelectedDest.value,
+                    onSelectDestination = { dest ->
+                        currentOnSelectSplashDestination.value(dest, currentIsCompactSplashSelection.value)
+                    },
+                    onClearDestination = { currentOnClearSplashDestination.value() },
+                    modifier = panelModifier,
+                )
             }
 
             val renderFlatOrSinglePane: @Composable (Modifier) -> Unit = { paneModifier ->
@@ -528,8 +541,19 @@ fun LoginResponsiveLayout(
                                 horizontalArrangement = Arrangement.spacedBy(look.densityTokens.sectionSpacing),
                                 verticalAlignment = Alignment.Top,
                             ) {
-                                movableLoginFormCard(Modifier.weight(0.95f))
-                                movableGridSplashPanel(Modifier.weight(1.05f))
+                                // Weight must sit on a direct Row child: passing RowScope.weight
+                                // through movableContentOf<Modifier> buries the parent-data
+                                // modifier inside the movable placeholder, so the splash panel
+                                // is measured unweighted, consumes the full row width, and
+                                // collapses the form pane to 0dp at tablet widths (CI36839:
+                                // 47 collapsed nodes x5 1024dp configs, login_name_input
+                                // zero-width, form below the 1024x768 viewport).
+                                Box(modifier = Modifier.weight(0.95f)) {
+                                    movableLoginFormCard(Modifier.fillMaxWidth())
+                                }
+                                Box(modifier = Modifier.weight(1.05f)) {
+                                    movableGridSplashPanel(Modifier.fillMaxWidth())
+                                }
                             }
                         } else {
                             movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
@@ -538,69 +562,28 @@ fun LoginResponsiveLayout(
                         movableLoginFormCard(Modifier.widthIn(max = compactContentMaxWidth).fillMaxWidth())
                     } else {
                         // Compact phones: clean switch between Sign In and live Grid Splash / Destinations
-                        BoxWithConstraints(
+                        ThemedSegmentedSelector(
+                            options = listOf(
+                                ThemedSegmentedOption(
+                                    value = CompactLoginPane.SIGN_IN,
+                                    label = viewerStringResource("shell_login_tab_sign_in", "Sign In"),
+                                    icon = LinkpointIcons.System.Login,
+                                    testTag = "login_pane_signin",
+                                ),
+                                ThemedSegmentedOption(
+                                    value = CompactLoginPane.SPLASH,
+                                    label = stringResource(FeatureSettingsR.string.shell_login_tab_splash_destinations),
+                                    icon = LinkpointIcons.World.Compass,
+                                    testTag = "login_pane_splash",
+                                ),
+                            ),
+                            selectedValue = compactPane,
+                            onSelect = onCompactPaneChange,
+                            compact = true,
                             modifier = Modifier
                                 .widthIn(max = compactContentMaxWidth)
-                                .fillMaxWidth()
-                                .selectableGroup(),
-                        ) {
-                            val wrapLoginTabs = shouldUseSingleColumnLayout(
-                                containerWidth = maxWidth,
-                                effectiveFontScale = currentEffectiveFontScale(),
-                            )
-                            val signInIcon = LinkpointIcons.System.Login
-                            val splashIcon = LinkpointIcons.World.Compass
-                            if (wrapLoginTabs) {
-                                ThemedFlowActionRow(
-                                    horizontalSpacing = 8.dp,
-                                    verticalSpacing = 8.dp,
-                                    modifier = Modifier.fillMaxWidth(),
-                                ) {
-                                    ThemedChip(
-                                        label = viewerStringResource("shell_login_tab_sign_in", "Sign In"),
-                                        icon = signInIcon,
-                                        selected = compactPane == CompactLoginPane.SIGN_IN,
-                                        role = Role.Tab,
-                                        onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
-                                        modifier = Modifier.testTag("login_pane_signin"),
-                                    )
-                                    ThemedChip(
-                                        label = stringResource(FeatureSettingsR.string.shell_login_tab_splash_destinations),
-                                        labelMaxLines = 2,
-                                        icon = splashIcon,
-                                        selected = compactPane == CompactLoginPane.SPLASH,
-                                        role = Role.Tab,
-                                        accent = cs.secondary,
-                                        onClick = { onCompactPaneChange(CompactLoginPane.SPLASH) },
-                                        modifier = Modifier.testTag("login_pane_splash"),
-                                    )
-                                }
-                            } else {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                                ) {
-                                    ThemedChip(
-                                        label = viewerStringResource("shell_login_tab_sign_in", "Sign In"),
-                                        icon = signInIcon,
-                                        selected = compactPane == CompactLoginPane.SIGN_IN,
-                                        role = Role.Tab,
-                                        onClick = { onCompactPaneChange(CompactLoginPane.SIGN_IN) },
-                                        modifier = Modifier.weight(0.68f).testTag("login_pane_signin"),
-                                    )
-                                    ThemedChip(
-                                        label = stringResource(FeatureSettingsR.string.shell_login_tab_splash_destinations),
-                                        labelMaxLines = 2,
-                                        icon = splashIcon,
-                                        selected = compactPane == CompactLoginPane.SPLASH,
-                                        role = Role.Tab,
-                                        accent = cs.secondary,
-                                        onClick = { onCompactPaneChange(CompactLoginPane.SPLASH) },
-                                        modifier = Modifier.weight(1.32f).testTag("login_pane_splash"),
-                                    )
-                                }
-                            }
-                        }
+                                .fillMaxWidth(),
+                        )
                         Spacer(Modifier.height(LocalLinkpointDensity.current.listSpacing))
 
                         if (compactPane == CompactLoginPane.SIGN_IN) {
@@ -979,6 +962,9 @@ data class LoginFormViewState(
     val saveProfileFeedbackIsError: Boolean,
     val saveProfileFeedbackToken: Long,
     val passwordFocusRequester: FocusRequester,
+    val mfaFocusRequester: FocusRequester = FocusRequester(),
+    val customStartFocusRequester: FocusRequester = FocusRequester(),
+    val createAccountFocusRequester: FocusRequester = FocusRequester(),
     val hasOfflineData: Boolean,
     val gridHealthByKey: Map<String, GridHealthProbeResult> = emptyMap(),
     val gridHealthRefreshing: Boolean = false,
@@ -1017,6 +1003,7 @@ class LoginFormCallbacks(
     val onOpenOfflineHub: () -> Unit,
     val onOpenOfflineBuildStudio: () -> Unit,
     val onRefreshGridHealth: () -> Unit = {},
+    val onRequestCreateAccount: () -> Unit = {},
 )
 
 @Composable
@@ -1090,6 +1077,17 @@ fun LoginFormCard(
                 onValueChange = callbacks.onNameChange,
                 label = { Text(viewerStringResource("shell_login_world_display_name", "Display name")) },
                 singleLine = true,
+                keyboardOptions = KeyboardOptions(
+                    keyboardType = KeyboardType.Text,
+                    imeAction = ImeAction.Done,
+                ),
+                keyboardActions = KeyboardActions(
+                    onDone = {
+                        if (!state.working) {
+                            host.enterWorld(state.grid, state.name)
+                        }
+                    },
+                ),
                 modifier = Modifier.fillMaxWidth().testTag("world_display_name_input"),
             )
             Text(
@@ -1166,6 +1164,45 @@ fun LoginFormCard(
                 )
             }
 
+            val postureKind = LocalWindowPosture.current.kind
+            val nameFocusRequester = remember { FocusRequester() }
+            var activeFocusedField by remember { mutableStateOf<LoginCredentialFocusField?>(null) }
+            var lastSettledPostureKind by remember { mutableStateOf(postureKind) }
+            val isPostureTransitioning = remember { mutableStateOf(false) }
+            if (lastSettledPostureKind != postureKind) {
+                isPostureTransitioning.value = true
+            }
+            LaunchedEffect(postureKind) {
+                if (lastSettledPostureKind != postureKind) {
+                    when (activeFocusedField) {
+                        LoginCredentialFocusField.NAME -> {
+                            val _ = nameFocusRequester.requestFocusSafely()
+                        }
+
+                        LoginCredentialFocusField.PASSWORD -> requestPasswordFocusSafely(state.passwordFocusRequester)
+
+                        LoginCredentialFocusField.MFA -> {
+                            val _ = state.mfaFocusRequester.requestFocusSafely()
+                        }
+
+                        LoginCredentialFocusField.CUSTOM_START -> {
+                            val _ = state.customStartFocusRequester.requestFocusSafely()
+                        }
+
+                        null -> Unit
+                    }
+                    lastSettledPostureKind = postureKind
+                    isPostureTransitioning.value = false
+                }
+            }
+            val onFieldFocusChanged: (LoginCredentialFocusField, Boolean) -> Unit = { field, isFocused ->
+                if (isFocused) {
+                    activeFocusedField = field
+                } else if (activeFocusedField == field && !isPostureTransitioning.value) {
+                    activeFocusedField = null
+                }
+            }
+
             LoginCredentialsFieldsSection(
                 gridKey = state.gridKey,
                 name = state.name,
@@ -1193,6 +1230,9 @@ fun LoginFormCard(
                 onSubmitLogin = submitLogin,
                 onRequestCredentialManager = callbacks.onRequestCredentialManager,
                 onRequestBiometricUnlock = callbacks.onRequestBiometricUnlock,
+                nameFocusRequester = nameFocusRequester,
+                mfaFocusRequester = state.mfaFocusRequester,
+                onFieldFocusChanged = onFieldFocusChanged,
             )
 
             LoginStartLocationSection(
@@ -1214,6 +1254,12 @@ fun LoginFormCard(
                 onCustomStartInputChange = callbacks.onCustomStartInputChange,
                 onApplyScannedSlurl = callbacks.onApplyScannedSlurl,
                 onConfirmScannedLocalRegion = callbacks.onConfirmScannedLocalRegion,
+                customStartFocusRequester = state.customStartFocusRequester,
+                canSubmit = canSubmit,
+                onSubmitLogin = submitLogin,
+                onCustomStartFocusChanged = { isFocused ->
+                    onFieldFocusChanged(LoginCredentialFocusField.CUSTOM_START, isFocused)
+                },
             )
 
             LoginRememberAndTosSection(
@@ -1252,6 +1298,8 @@ fun LoginFormCard(
                 onSubmitLogin = submitLogin,
                 onOpenOfflineHub = callbacks.onOpenOfflineHub,
                 onOpenOfflineBuildStudio = callbacks.onOpenOfflineBuildStudio,
+                onRequestCreateAccount = callbacks.onRequestCreateAccount,
+                createAccountFocusRequester = state.createAccountFocusRequester,
             )
         }
     }

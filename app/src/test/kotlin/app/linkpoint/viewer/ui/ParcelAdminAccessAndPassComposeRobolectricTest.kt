@@ -93,6 +93,9 @@ class ParcelAdminAccessAndPassComposeRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithText("Allow Edit Terrain").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_rights_flags_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithText("Allow Edit Terrain").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Allow Group Object Entry").performScrollTo().assertIsDisplayed()
         val _ = composeRule.onNodeWithText("Show Place in Search").performScrollTo().assertIsDisplayed()
@@ -127,6 +130,9 @@ class ParcelAdminAccessAndPassComposeRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("parcel_pass_sell_switch").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_access_pass_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("parcel_pass_card").assertIsDisplayed()
         val _ = composeRule
             .onNodeWithTag("parcel_access_group_switch")
@@ -209,6 +215,9 @@ class ParcelAdminAccessAndPassComposeRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("parcel_pass_sell_switch").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_access_pass_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule
             .onNodeWithTag("parcel_access_group_switch")
             .performScrollTo()
@@ -417,6 +426,9 @@ class ParcelAdminAccessAndPassComposeRobolectricTest {
             }
         }
 
+        composeRule.onNodeWithTag("parcel_ban_expiry_$timedId").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("parcel_allowed_banned_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule
             .onNodeWithTag("parcel_ban_expiry_$timedId")
             .performScrollTo()

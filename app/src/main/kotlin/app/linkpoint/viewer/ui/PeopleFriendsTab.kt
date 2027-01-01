@@ -56,6 +56,7 @@ import app.linkpoint.viewer.ui.components.PanelContentWidthPolicy
 import app.linkpoint.viewer.ui.components.ResponsiveReadingChromeContainer
 import app.linkpoint.viewer.ui.components.SafeListItem
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAccordionSection
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
@@ -73,6 +74,9 @@ import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import kotlinx.coroutines.delay
 import java.util.Locale
 import java.util.UUID
+import app.linkpoint.feature.social.R as FeatureSocialR
+
+internal const val DEFAULT_FRIEND_CARD_DISCLOSURE_EXPANDED = false
 
 @Composable
 fun FriendsScreen(
@@ -680,7 +684,7 @@ private fun FriendsHeaderSection(
     ) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(2.dp), // guardrail-allow-literal-spacing: tight micro-gap between compact inline elements
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
         ) {
             Text(
                 text = host.session.selfName?.takeIf { it.isNotBlank() }
@@ -973,7 +977,7 @@ private fun FriendListCard(
             isSelected -> cs.themedSubtleContainerTint(ContainerTone.SECONDARY)
             else -> null
         },
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: SafeListItem applies densityTokens row padding
+        contentPadding = PaddingValues(),
     ) {
         val contentCs = MaterialTheme.colorScheme
         Column(modifier = Modifier.fillMaxWidth()) {
@@ -1107,6 +1111,14 @@ private fun FriendListCard(
                 val onlineGranted = (friend.rightsGiven and FriendRights.ONLINE) != 0
                 val mapGranted = (friend.rightsGiven and FriendRights.MAP) != 0
                 val modifyGranted = (friend.rightsGiven and FriendRights.MODIFY) != 0
+                val grantedPermissionsCount = listOf(onlineGranted, mapGranted, modifyGranted).count { it }
+                val hasOnline = (friend.rightsHas and FriendRights.ONLINE) != 0
+                val hasMap = (friend.rightsHas and FriendRights.MAP) != 0
+                val hasModify = (friend.rightsHas and FriendRights.MODIFY) != 0
+                val hasAnyReceivedRight = hasOnline || hasMap || hasModify
+                var disclosureExpanded by rememberSaveable(friend.id) {
+                    mutableStateOf(DEFAULT_FRIEND_CARD_DISCLOSURE_EXPANDED)
+                }
                 val seeOnlineLabel = stringResource(R.string.social_people_see_online)
                 val mapLocationLabel = stringResource(R.string.social_people_map_location)
                 val modifyObjectsLabel = stringResource(R.string.social_people_modify_objects)
@@ -1118,65 +1130,12 @@ private fun FriendListCard(
                 FlowRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.screenPadding, bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
-                        .testTagForPersonId("friend_row_permissions", friend.id),
-                    horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                    verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
-                ) {
-                    ThemedChip(
-                        label = stringResource(R.string.social_people_perm_short_online),
-                        checked = onlineGranted,
-                        enabled = isConnected,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            seeOnlineLabel,
-                            friend.name,
-                            residentFallback,
-                        ),
-                        onClick = { onToggleRight(friend.rightsGiven xor FriendRights.ONLINE) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTagForPersonId("friend_row_perm_online", friend.id),
-                    )
-                    ThemedChip(
-                        label = stringResource(R.string.social_people_perm_short_map),
-                        checked = mapGranted,
-                        enabled = isConnected,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            mapLocationLabel,
-                            friend.name,
-                            residentFallback,
-                        ),
-                        onClick = { onToggleRight(friend.rightsGiven xor FriendRights.MAP) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTagForPersonId("friend_row_perm_map", friend.id),
-                    )
-                    ThemedChip(
-                        label = stringResource(R.string.social_people_perm_short_edit),
-                        checked = modifyGranted,
-                        accent = contentCs.secondary,
-                        enabled = isConnected,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            modifyObjectsLabel,
-                            friend.name,
-                            residentFallback,
-                        ),
-                        onClick = { onToggleRight(friend.rightsGiven xor FriendRights.MODIFY) },
-                        modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTagForPersonId("friend_row_perm_modify", friend.id),
-                    )
-                }
-
-                ThemedHorizontalDivider(
-                    modifier = Modifier.testTagForPersonId("friend_row_divider", friend.id),
-                )
-
-                FlowRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = look.densityTokens.screenPadding, vertical = look.densityTokens.menuItemVerticalPadding)
-                        .testTagForPersonId("friend_row_actions", friend.id),
+                        .padding(
+                            start = look.densityTokens.screenPadding,
+                            end = look.densityTokens.screenPadding,
+                            bottom = look.densityTokens.menuItemVerticalPadding,
+                        )
+                        .testTagForPersonId("friend_row_primary_actions", friend.id),
                     horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                     verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
                 ) {
@@ -1196,48 +1155,197 @@ private fun FriendListCard(
                             .defaultMinSize(minHeight = 48.dp)
                             .testTagForPersonId("friend_row_im", friend.id),
                     )
-                    ThemedChip(
-                        label = offerTpLabel,
-                        icon = LinkpointIcons.World.LocationPlace,
-                        enabled = isConnected && friend.id != selfId,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            offerTpLabel,
-                            friend.name,
-                            residentFallback,
-                        ),
-                        onClick = onQuickOfferTeleport,
+                }
+
+                ThemedAccordionSection(
+                    title = stringResource(R.string.social_people_permissions_and_actions),
+                    expanded = disclosureExpanded,
+                    onToggle = { disclosureExpanded = !disclosureExpanded },
+                    activeCount = grantedPermissionsCount,
+                    hasActiveOverride = grantedPermissionsCount > 0,
+                    activeBadgeTestTag = "friend_row_disclosure_badge_${friend.id}",
+                    isHeading = false,
+                    modifier = Modifier.testTagForPersonId("friend_row_disclosure_toggle", friend.id),
+                    containerModifier = Modifier.padding(
+                        start = look.densityTokens.screenPadding,
+                        end = look.densityTokens.screenPadding,
+                        bottom = look.densityTokens.menuItemVerticalPadding,
+                    ),
+                ) {
+                    FlowRow(
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTagForPersonId("friend_row_offer_tp", friend.id),
-                    )
-                    ThemedChip(
-                        label = profileLabel,
-                        icon = LinkpointIcons.Avatar.Profile,
-                        enabled = friend.name != null,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            profileLabel,
-                            friend.name,
-                            residentFallback,
-                        ),
-                        onClick = onOpenProfile,
+                            .fillMaxWidth()
+                            .padding(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
+                            .testTagForPersonId("friend_row_permissions", friend.id),
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    ) {
+                        ThemedChip(
+                            label = stringResource(R.string.social_people_perm_short_online),
+                            checked = onlineGranted,
+                            enabled = isConnected,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                seeOnlineLabel,
+                                friend.name,
+                                residentFallback,
+                            ),
+                            onClick = { onToggleRight(friend.rightsGiven xor FriendRights.ONLINE) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTagForPersonId("friend_row_perm_online", friend.id),
+                        )
+                        ThemedChip(
+                            label = stringResource(R.string.social_people_perm_short_map),
+                            checked = mapGranted,
+                            enabled = isConnected,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                mapLocationLabel,
+                                friend.name,
+                                residentFallback,
+                            ),
+                            onClick = { onToggleRight(friend.rightsGiven xor FriendRights.MAP) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTagForPersonId("friend_row_perm_map", friend.id),
+                        )
+                        ThemedChip(
+                            label = stringResource(R.string.social_people_perm_short_edit),
+                            checked = modifyGranted,
+                            accent = contentCs.secondary,
+                            enabled = isConnected,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                modifyObjectsLabel,
+                                friend.name,
+                                residentFallback,
+                            ),
+                            onClick = { onToggleRight(friend.rightsGiven xor FriendRights.MODIFY) },
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTagForPersonId("friend_row_perm_modify", friend.id),
+                        )
+                    }
+
+                    ThemedFlowActionRow(
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTagForPersonId("friend_row_profile", friend.id),
+                            .padding(bottom = LocalLinkpointDensity.current.menuItemVerticalPadding)
+                            .testTagForPersonId("friend_row_received_permissions", friend.id),
+                        horizontalSpacing = look.densityTokens.listSpacing,
+                        verticalSpacing = look.densityTokens.microSpacing,
+                        itemVerticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(FeatureSocialR.string.social_people_permissions_granted_to_you),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = contentCs.onSurfaceVariant,
+                            modifier = Modifier.testTagForPersonId("friend_row_received_permissions_label", friend.id),
+                        )
+                        ThemedStatusBadge(
+                            label = stringResource(R.string.social_people_perm_short_online),
+                            icon = if (hasOnline) LinkpointIcons.Status.Confirm else LinkpointIcons.System.Locked,
+                            tone = if (hasOnline) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
+                            stateDescriptionText = stringResource(
+                                if (hasOnline) {
+                                    FeatureSocialR.string.social_people_permissions_received_state_granted
+                                } else {
+                                    FeatureSocialR.string.social_people_permissions_received_state_not_granted
+                                },
+                                seeOnlineLabel,
+                            ),
+                            modifier = Modifier.testTagForPersonId("friend_row_perm_has_online", friend.id),
+                        )
+                        ThemedStatusBadge(
+                            label = stringResource(R.string.social_people_perm_short_map),
+                            icon = if (hasMap) LinkpointIcons.Status.Confirm else LinkpointIcons.System.Locked,
+                            tone = if (hasMap) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
+                            stateDescriptionText = stringResource(
+                                if (hasMap) {
+                                    FeatureSocialR.string.social_people_permissions_received_state_granted
+                                } else {
+                                    FeatureSocialR.string.social_people_permissions_received_state_not_granted
+                                },
+                                mapLocationLabel,
+                            ),
+                            modifier = Modifier.testTagForPersonId("friend_row_perm_has_map", friend.id),
+                        )
+                        ThemedStatusBadge(
+                            label = stringResource(R.string.social_people_perm_short_edit),
+                            icon = if (hasModify) LinkpointIcons.Status.Confirm else LinkpointIcons.System.Locked,
+                            tone = if (hasModify) StatusBadgeTone.POSITIVE else StatusBadgeTone.NEUTRAL,
+                            stateDescriptionText = stringResource(
+                                if (hasModify) {
+                                    FeatureSocialR.string.social_people_permissions_received_state_granted
+                                } else {
+                                    FeatureSocialR.string.social_people_permissions_received_state_not_granted
+                                },
+                                modifyObjectsLabel,
+                            ),
+                            modifier = Modifier.testTagForPersonId("friend_row_perm_has_modify", friend.id),
+                        )
+                        if (!hasAnyReceivedRight) {
+                            Text(
+                                text = stringResource(FeatureSocialR.string.social_people_permissions_none_granted),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = contentCs.onSurfaceVariant,
+                                modifier = Modifier.testTagForPersonId("friend_row_received_permissions_none", friend.id),
+                            )
+                        }
+                    }
+
+                    ThemedHorizontalDivider(
+                        modifier = Modifier.testTagForPersonId("friend_row_divider", friend.id),
                     )
-                    ThemedChip(
-                        label = payLabel,
-                        icon = LinkpointIcons.World.Currency,
-                        enabled = friend.id != selfId,
-                        accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
-                            payLabel,
-                            friend.name,
-                            residentFallback,
-                        ),
-                        onClick = onPayLinden,
+
+                    FlowRow(
                         modifier = Modifier
-                            .defaultMinSize(minHeight = 48.dp)
-                            .testTagForPersonId("friend_row_pay", friend.id),
-                    )
+                            .fillMaxWidth()
+                            .padding(top = look.densityTokens.menuItemVerticalPadding)
+                            .testTagForPersonId("friend_row_actions", friend.id),
+                        horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                        verticalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+                    ) {
+                        ThemedChip(
+                            label = offerTpLabel,
+                            icon = LinkpointIcons.World.LocationPlace,
+                            enabled = isConnected && friend.id != selfId,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                offerTpLabel,
+                                friend.name,
+                                residentFallback,
+                            ),
+                            onClick = onQuickOfferTeleport,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTagForPersonId("friend_row_offer_tp", friend.id),
+                        )
+                        ThemedChip(
+                            label = profileLabel,
+                            icon = LinkpointIcons.Avatar.Profile,
+                            enabled = friend.name != null,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                profileLabel,
+                                friend.name,
+                                residentFallback,
+                            ),
+                            onClick = onOpenProfile,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTagForPersonId("friend_row_profile", friend.id),
+                        )
+                        ThemedChip(
+                            label = payLabel,
+                            icon = LinkpointIcons.World.Currency,
+                            enabled = friend.id != selfId,
+                            accessibilityLabel = AccessibleControlsDefaults.formatEntityActionLabel(
+                                payLabel,
+                                friend.name,
+                                residentFallback,
+                            ),
+                            onClick = onPayLinden,
+                            modifier = Modifier
+                                .defaultMinSize(minHeight = 48.dp)
+                                .testTagForPersonId("friend_row_pay", friend.id),
+                        )
+                    }
                 }
             }
         }

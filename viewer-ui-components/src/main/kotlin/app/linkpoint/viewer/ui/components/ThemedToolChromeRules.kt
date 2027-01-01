@@ -6,6 +6,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
+import app.linkpoint.viewer.theme.ChromeProfile
+import app.linkpoint.viewer.theme.DialogFooterDividerKind
 import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.SectionTitleChromeTokens
@@ -13,8 +15,82 @@ import app.linkpoint.viewer.theme.SectionTitleColorRole
 import app.linkpoint.viewer.theme.SectionTitleDividerKind
 import app.linkpoint.viewer.theme.SectionTitleTypographyRole
 
+/** Resolved footer divider rendering decision for [ThemedToolPanel] and untitled [ThemedBottomSheet]. */
+internal sealed interface ToolChromeFooterDivider {
+    data object None : ToolChromeFooterDivider
+
+    data object ArtDecoRule : ToolChromeFooterDivider
+
+    data class Horizontal(
+        val style: ThemedDividerStyle,
+    ) : ToolChromeFooterDivider
+}
+
 /** Resolves the footer divider style for [ThemedToolPanel] and untitled [ThemedBottomSheet]. */
-internal fun resolveToolChromeFooterDividerStyle(navChrome: NavChrome): ThemedDividerStyle = if (navChrome == NavChrome.SWISS_GRID) ThemedDividerStyle.SINGLE else ThemedDividerStyle.SUBTLE
+internal fun resolveToolChromeFooterDividerStyle(navChrome: NavChrome): ThemedDividerStyle = when (navChrome) {
+    NavChrome.BOTTOM_EDITORIAL -> ThemedDividerStyle.DOUBLE_EDITORIAL
+
+    NavChrome.SWISS_GRID -> ThemedDividerStyle.SINGLE
+
+    NavChrome.BOTTOM_DOCK,
+    NavChrome.BOTTOM_TERMINAL,
+    NavChrome.BRUTALIST,
+    NavChrome.COMPACT_DOCK,
+    NavChrome.CYBERPUNK,
+    NavChrome.FRUTIGER_AERO,
+    NavChrome.LCARS_SPLIT_FRAME,
+    NavChrome.LEFT_RAIL,
+    NavChrome.LIQUID_GLASS,
+    NavChrome.M3_EXPRESSIVE,
+    NavChrome.MAC_AQUA,
+    NavChrome.ORBITAL_HUD,
+    NavChrome.PIP_BOY,
+    NavChrome.PSP_XMB,
+    NavChrome.SKEUOMORPH,
+    NavChrome.STARGATE_COMMAND,
+    NavChrome.TOP_PIVOT,
+    NavChrome.WIN95_CLASSIC,
+    NavChrome.WINAMP_CLASSIC,
+    -> ThemedDividerStyle.SUBTLE
+}
+
+/**
+ * Resolves whether and how [ThemedToolPanel] should draw a footer divider for [dividerStyle]
+ * and [navChrome], honoring [PanelDividerStyle.NONE] instead of falling back to a hairline rule.
+ */
+internal fun resolveToolPanelFooterDivider(
+    dividerStyle: PanelDividerStyle,
+    navChrome: NavChrome,
+): ToolChromeFooterDivider = when (dividerStyle) {
+    PanelDividerStyle.NONE -> ToolChromeFooterDivider.None
+
+    PanelDividerStyle.ART_DECO_RULE -> ToolChromeFooterDivider.ArtDecoRule
+
+    PanelDividerStyle.SINGLE,
+    PanelDividerStyle.DOUBLE_EDITORIAL,
+    PanelDividerStyle.STARGATE_TACTICAL_RULE,
+    -> ToolChromeFooterDivider.Horizontal(resolveToolChromeFooterDividerStyle(navChrome))
+}
+
+/**
+ * Resolves whether and how an untitled [ThemedBottomSheet] should draw a footer divider for
+ * [dividerKind], [chromeProfile], and [navChrome], honoring [DialogFooterDividerKind.NONE] while
+ * preserving [NavChrome.LEFT_RAIL] and [ChromeProfile.TERMINAL_CRT] dividers to match
+ * [resolveThemedDialogFooterChrome].
+ */
+internal fun resolveUntitledBottomSheetFooterDivider(
+    dividerKind: DialogFooterDividerKind,
+    chromeProfile: ChromeProfile,
+    navChrome: NavChrome,
+): ToolChromeFooterDivider = when {
+    dividerKind == DialogFooterDividerKind.ART_DECO_RULE ||
+        navChrome == NavChrome.LEFT_RAIL -> ToolChromeFooterDivider.ArtDecoRule
+
+    dividerKind == DialogFooterDividerKind.NONE &&
+        chromeProfile != ChromeProfile.TERMINAL_CRT -> ToolChromeFooterDivider.None
+
+    else -> ToolChromeFooterDivider.Horizontal(resolveToolChromeFooterDividerStyle(navChrome))
+}
 
 /** Resolves the divider style for [ThemedSectionTitle] from [LookResolver.sectionTitleChromeFor]. */
 fun sectionTitleDividerStyle(navChrome: NavChrome): ThemedDividerStyle? = when (LookResolver.sectionTitleChromeFor(navChrome).dividerKind) {

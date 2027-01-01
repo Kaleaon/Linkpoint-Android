@@ -513,11 +513,15 @@ class FontScaleAdaptiveShellTest {
 
         val m3Body = sliceFunction(design, "internal fun M3ExpressiveShell(")
         assertTrue(
-            "M3ExpressiveShell must check rememberShouldScrollCompactNavBar()",
-            "rememberShouldScrollCompactNavBar()" in m3Body,
+            "M3ExpressiveShell must wire overflowFadeColor to surfaceContainerHigh on AdaptiveCompactNavBar",
+            "overflowFadeColor = cs.surfaceContainerHigh" in m3Body,
         )
         assertTrue(
-            "M3ExpressiveShell must preserve NavigationBar at default scale",
+            "M3ExpressiveShell must supply overflowLabelStyle to AdaptiveCompactNavBar",
+            "overflowLabelStyle =" in m3Body,
+        )
+        assertFalse(
+            "M3ExpressiveShell must not fall back to Material 3 NavigationBar",
             "NavigationBar(" in m3Body,
         )
     }
@@ -822,13 +826,14 @@ class FontScaleAdaptiveShellTest {
 
     @Test
     fun shouldUsePipBoyTwoRowTelemetryGrid_switchesAtLargeFontScaleLargeTypeOrNarrowWidth() {
-        // Default 1.0x scale on viewports wider than 360dp keeps the single-row four-cell layout.
-        assertFalse(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 361.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
-        assertFalse(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 412.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
-        assertFalse(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 412.dp, effectiveFontScale = effectiveFontScale(1.34f, false)))
+        // Default 1.0x and below-1.3x scales on viewports wider than 420dp keep the single-row four-cell layout.
+        assertFalse(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 421.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
+        assertFalse(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 421.dp, effectiveFontScale = effectiveFontScale(1.29f, false)))
+        assertFalse(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 840.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
 
-        // Threshold 1.35x, 1.5x, and 2.0x font scales switch to the 2x2 grid.
-        assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 360.dp, effectiveFontScale = effectiveFontScale(1.35f, false)))
+        // Threshold 1.3x, 1.5x, and 2.0x font scales switch to the 2x2 grid on all widths.
+        assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 421.dp, effectiveFontScale = effectiveFontScale(1.3f, false)))
+        assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 840.dp, effectiveFontScale = effectiveFontScale(1.3f, false)))
         assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 412.dp, effectiveFontScale = effectiveFontScale(1.5f, false)))
         assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 840.dp, effectiveFontScale = effectiveFontScale(2.0f, false)))
 
@@ -836,9 +841,11 @@ class FontScaleAdaptiveShellTest {
         assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 360.dp, effectiveFontScale = effectiveFontScale(1.0f, true)))
         assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 840.dp, effectiveFontScale = effectiveFontScale(1.0f, true)))
 
-        // Compact phone widths (<= 360dp) switch to the 2x2 grid even at 1.0x font scale so POS never clips.
+        // Standard portrait phone widths (<= 420dp) switch to the 2x2 grid even at 1.0x font scale so POS/L$/CRT never clip.
+        assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 420.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
+        assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 412.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
+        assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 384.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
         assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 360.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
-        assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 360.dp, effectiveFontScale = effectiveFontScale(1.34f, false)))
         assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 359.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
         assertTrue(shouldUsePipBoyTwoRowTelemetryGrid(maxWidth = 320.dp, effectiveFontScale = effectiveFontScale(1.0f, false)))
     }

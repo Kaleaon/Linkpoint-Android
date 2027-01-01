@@ -1,16 +1,20 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.material3.ColorScheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import app.linkpoint.viewer.theme.LayoutPack
+import app.linkpoint.viewer.theme.LookResolver
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
+import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
+import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.ui.components.pipBoyCornerBrackets
 import app.linkpoint.viewer.ui.components.resolvePipBoyTacticalAccentColor
 import app.linkpoint.viewer.ui.components.resolveThemedCardRuleStyle
@@ -35,9 +39,34 @@ fun resolveMoreHubChromeConfig(
     layout: LayoutPack,
     look: ResolvedLook,
     glassEnabled: Boolean,
+    inFrostedBackdropHost: Boolean = false,
+    colorScheme: ColorScheme? = null,
 ): MoreHubChromeConfig {
     val navChrome = layout.navChrome
     val isFrosted = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
+    val nestedInFrostedHost = isFrosted && inFrostedBackdropHost
+    val standaloneFrosted = isFrosted && !inFrostedBackdropHost
+    val frostedInsetFill = if (nestedInFrostedHost) {
+        if (colorScheme != null) {
+            resolveFrostedInsetContainerColor(colorScheme = colorScheme, isLight = look.isLight)
+        } else {
+            look.cardSurface
+        }
+    } else {
+        Color.Transparent
+    }
+    val frostedInsetBorder = if (nestedInFrostedHost) {
+        if (colorScheme != null) {
+            resolveFrostedInsetBorder(look = look, colorScheme = colorScheme)
+        } else {
+            look.cardBorder ?: LookResolver.borderStroke(
+                color = look.liquidGlassRimBorder.takeIf { it != Color.Unspecified } ?: look.controlBorder,
+                width = 1.dp,
+            )
+        }
+    } else {
+        null
+    }
     val aeroGlossActive = navChrome == NavChrome.FRUTIGER_AERO &&
         look.surfaceTreatment == SurfaceTreatment.GLOSS &&
         !look.highContrast &&
@@ -45,13 +74,10 @@ fun resolveMoreHubChromeConfig(
     val promoteAeroOpaque = look.highContrast &&
         (navChrome == NavChrome.FRUTIGER_AERO || look.previewCardChrome == PreviewCardChrome.FRUTIGER_AERO_GLOSS)
     val sectionCardBorder =
-        if (
-            isFrosted ||
-            look.previewCardChrome == PreviewCardChrome.BEVEL_3D
-        ) {
-            null
-        } else {
-            look.cardBorder
+        when {
+            nestedInFrostedHost -> frostedInsetBorder
+            standaloneFrosted || look.previewCardChrome == PreviewCardChrome.BEVEL_3D -> null
+            else -> look.cardBorder
         }
     val cardRuleStyle = resolveThemedCardRuleStyle(
         look = look,
@@ -61,7 +87,9 @@ fun resolveMoreHubChromeConfig(
     )
     return MoreHubChromeConfig(
         profileSurfaceColor = when {
-            isFrosted || aeroGlossActive -> Color.Transparent
+            nestedInFrostedHost -> frostedInsetFill
+
+            standaloneFrosted || aeroGlossActive -> Color.Transparent
 
             look.surfaceTreatment == SurfaceTreatment.FROSTED || promoteAeroOpaque -> {
                 if (look.cardSurface != Color.Transparent) look.cardSurface.copy(alpha = 1f) else look.cardSurface
@@ -81,7 +109,8 @@ fun resolveMoreHubChromeConfig(
             else -> look.tileSurface
         },
         sectionSurfaceColor = when {
-            isFrosted -> Color.Transparent
+            nestedInFrostedHost -> frostedInsetFill
+            standaloneFrosted -> Color.Transparent
             look.surfaceTreatment == SurfaceTreatment.FROSTED -> look.sectionSurface.copy(alpha = 1f)
             else -> look.sectionSurface
         },

@@ -32,7 +32,6 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.ViewerSession
-import app.linkpoint.core.model.BuyObjectResult
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.model.InventoryPermissions
 import app.linkpoint.core.model.InventorySaleType
@@ -450,8 +449,18 @@ class AreaSearchPanelBehaviorTest {
             .performClick()
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("area_search_filter_sheet").assertExists()
+        composeRule.onNodeWithTag("area_filter_perm_copy").assertDoesNotExist()
+        composeRule.onNodeWithTag("area_filter_for_sale").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("area_filter_section_permissions").performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("area_filter_perm_copy").performScrollTo().assertHeightIsAtLeast(48.dp)
             .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("area_filter_section_for_sale").performScrollTo()
+            .assertHeightIsAtLeast(48.dp)
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("area_filter_for_sale").performScrollTo().assertHeightIsAtLeast(48.dp)
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.onNodeWithTag("area_filter_max_price").performScrollTo().performTextInput("50")
@@ -470,11 +479,13 @@ class AreaSearchPanelBehaviorTest {
         // Badge shows 3 active filters (Copy, For Sale, Max Price)
         val _ = composeRule.onNodeWithText("3", useUnmergedTree = true).assertExists()
 
-        // Reopen filter sheet and Reset Filters
+        // Reopen filter sheet: sections with active filters auto-expand, then Reset Filters
         val _ = composeRule.onNodeWithTag("area_search_results_list")
             .performScrollToNode(hasTestTag("area_search_filter_row"))
         val _ = composeRule.onNodeWithTag("area_search_filter_button").performScrollTo().performClick()
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("area_filter_perm_copy").assertExists()
+        val _ = composeRule.onNodeWithTag("area_filter_for_sale").assertExists()
         val _ = composeRule.onNodeWithTag("area_filter_reset").performSemanticsAction(SemanticsActions.OnClick)
         val _ = composeRule.onNodeWithTag("area_filter_apply").performSemanticsAction(SemanticsActions.OnClick)
 
@@ -508,7 +519,6 @@ class AreaSearchPanelBehaviorTest {
         val returnedIds = mutableListOf<Long>()
         val deletedIds = mutableListOf<Long>()
         val takenIds = mutableListOf<Long>()
-        val boughtItems = mutableListOf<AreaSearchItem>()
         val mutedIds = mutableListOf<UUID>()
         val editedBatches = mutableListOf<List<Long>>()
         val inspectMap = mapOf(
@@ -528,10 +538,6 @@ class AreaSearchPanelBehaviorTest {
             onReturnObject = { returnedIds += it },
             onDeleteObject = { deletedIds += it },
             onTakeObject = { takenIds += it },
-            onBuyObject = { item ->
-                boughtItems += item
-                BuyObjectResult.Sent(destinationFolderId = UUID(0L, 0L), notice = null)
-            },
             onBlacklistObject = { id, name -> app.host.derenderPermanent(id, name) },
             onMuteObject = { id, _ -> mutedIds += id },
             onRequestObjectProperties = { _, _, _ -> },
@@ -602,7 +608,7 @@ class AreaSearchPanelBehaviorTest {
         composeRule.waitForIdle()
         assertEquals(listOf(401L, 402L), takenIds)
 
-        // Select single for-sale item 401 -> Buy shows L$25 in confirmation and dispatches buyObjectAsync
+        // Select single for-sale item 401 -> Buy opens ObjectBuySheet instead of AreaSearchBulkConfirmDialog
         val _ = composeRule.onNodeWithTag("area_search_results_list")
             .performScrollToNode(hasTestTag("area_search_row_401"))
         val _ = composeRule.onNodeWithTag("area_search_select_checkbox_401").performClick()
@@ -611,10 +617,12 @@ class AreaSearchPanelBehaviorTest {
             .performScrollToNode(hasTestTag("area_search_bulk_buy"))
         val _ = composeRule.onNodeWithTag("area_search_bulk_buy").performClick()
         composeRule.waitForIdle()
-        val _ = composeRule.onNodeWithText("Buy \"Sale Lamp\" (Copy) for L$ 25?").assertExists()
-        val _ = composeRule.onNodeWithTag("area_search_confirm_action").performClick()
-        composeRule.waitUntil(timeoutMillis = 5_000L) { boughtItems.size == 1 }
-        assertEquals(401L, boughtItems.single().localId)
+        val _ = composeRule.onNodeWithTag("object_buy_sheet").assertIsDisplayed()
+        composeRule.onNodeWithTag("area_search_confirm_action").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("object_buy_amount").assertExists()
+        val _ = composeRule.onNodeWithTag("object_buy_cancel").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("object_buy_sheet").assertDoesNotExist()
 
         // Blacklist via real ViewerHost.derenderPermanent
         val _ = composeRule.onNodeWithTag("area_search_bulk_actions_row")
@@ -813,6 +821,9 @@ class AreaSearchPanelBehaviorTest {
 
         val _ = composeRule.onNodeWithTag("area_search_filter_button").performScrollTo().performClick()
         composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("area_filter_section_permissions").performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
         composeRule.onNodeWithTag("area_filter_creator").performScrollTo().performTextInput("Alpha")
         val _ = composeRule.onNodeWithTag("area_filter_apply").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
@@ -966,10 +977,16 @@ class AreaSearchPanelBehaviorTest {
         val _ = composeRule.onNodeWithTag("area_search_filter_button").performScrollTo().performClick()
         composeRule.waitForIdle()
 
-        // Toggling Exclude Physical clears conflicting Include Physical
+        // Expand Object Flags and Exclude sections, then toggling Exclude Physical clears conflicting Include Physical
+        val _ = composeRule.onNodeWithTag("area_filter_section_object_flags").performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("area_filter_flag_physical").performScrollTo().assertHeightIsAtLeast(48.dp)
             .performSemanticsAction(SemanticsActions.OnClick)
         val _ = composeRule.onNodeWithTag("area_filter_flag_physical").assertIsSelected()
+        val _ = composeRule.onNodeWithTag("area_filter_section_exclude").performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("area_filter_exclude_physical").performScrollTo().assertHeightIsAtLeast(48.dp)
             .performSemanticsAction(SemanticsActions.OnClick)
         val _ = composeRule.onNodeWithTag("area_filter_exclude_physical").assertIsSelected()
@@ -978,10 +995,16 @@ class AreaSearchPanelBehaviorTest {
         // Enable Phantom flag, Click Action = Buy, and custom distance band 10..100 m
         val _ = composeRule.onNodeWithTag("area_filter_flag_phantom").performScrollTo().assertHeightIsAtLeast(48.dp)
             .performSemanticsAction(SemanticsActions.OnClick)
+        val _ = composeRule.onNodeWithTag("area_filter_section_click_action").performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("area_filter_click_action").performScrollTo().assertHeightIsAtLeast(48.dp)
             .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("area_filter_click_action_buy").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.waitForIdle()
+        val _ = composeRule.onNodeWithTag("area_filter_section_distance").performScrollTo()
+            .performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
         composeRule.onNodeWithTag("area_filter_min_distance").performScrollTo().performTextInput("10")
         composeRule.onNodeWithTag("area_filter_max_distance").performScrollTo().performTextInput("100")

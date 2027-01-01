@@ -16,6 +16,7 @@ import app.linkpoint.core.scene.MouselookSelfVisibilitySnapshot
 import app.linkpoint.core.scene.ParticleBatchSet
 import app.linkpoint.core.scene.ParticleEmitter
 import app.linkpoint.core.scene.ParticleParams
+import app.linkpoint.core.scene.ParticlePreviewOverride
 import app.linkpoint.core.scene.Quat
 import app.linkpoint.core.scene.SceneStore
 import app.linkpoint.core.scene.SculptKind
@@ -97,6 +98,7 @@ class SharedParticleStepCoordinator(
         isHeadRiggedMesh: (UUID) -> Boolean = { false },
         wind: Vec3 = Vec3.ZERO,
         mutedParticleIds: Set<UUID> = emptySet(),
+        previewOverride: ParticlePreviewOverride? = null,
     ): ParticleStepResult {
         outBatches.clear()
         seen.clear()
@@ -126,8 +128,29 @@ class SharedParticleStepCoordinator(
         }
 
         if ((filter.showParticles || isolatedId != null) && maxParticles > 0) {
-            for (o in scene.particleObjects()) {
-                val p = o.particles ?: continue
+            val particleObjects = scene.particleObjects()
+            var previewHandled = false
+            val extraPreviewObj = if (previewOverride != null) {
+                var inBucket = false
+                for (i in particleObjects.indices) {
+                    if (particleObjects[i].localId == previewOverride.localId) {
+                        inBucket = true
+                        break
+                    }
+                }
+                if (inBucket) null else scene.get(previewOverride.localId)
+            } else {
+                null
+            }
+            val totalCount = particleObjects.size + if (extraPreviewObj != null) 1 else 0
+            for (idx in 0 until totalCount) {
+                val o = if (idx < particleObjects.size) particleObjects[idx] else extraPreviewObj!!
+                val p = if (previewOverride != null && !previewHandled && o.localId == previewOverride.localId) {
+                    previewHandled = true
+                    previewOverride.params
+                } else {
+                    o.particles ?: continue
+                }
                 if (AvatarTextureSlots.isInvisibleTexture(p.textureId)) continue
                 if (blacklistedTexIds.isNotEmpty() && p.textureId in blacklistedTexIds) continue
                 if (derenderedIds.isNotEmpty() && AssetBlacklistStore.isObjectDerendered(o, scene, derenderedIds, selfUuid)) continue
@@ -413,7 +436,7 @@ class SharedParticleStepCoordinator(
             val safeBase = if (baseRadius.isFinite()) baseRadius.coerceAtLeast(MIN_FRUSTUM_RADIUS) else MIN_FRUSTUM_RADIUS
             val upperBound = if (maxRadius.isFinite()) maxOf(safeBase, maxRadius) else maxOf(safeBase, PARTICLE_DISTANCE)
             val age = safeNonNegative(params.partMaxAge).toDouble()
-            val burstRadius = safeAbs(params.burstRadius).toDouble()
+            val burstRadius = if (params.followSrc) 0.0 else safeAbs(params.burstRadius).toDouble()
             val maxSpeed = maxOf(safeAbs(params.burstSpeedMin), safeAbs(params.burstSpeedMax)).toDouble()
             val accMag = safeVec3Length(params.partAcceleration)
             val windTravel = if (params.wind) safeVec3Length(wind) * age else 0.0
@@ -436,7 +459,7 @@ class SharedParticleStepCoordinator(
         ): Float {
             val safeBase = if (baseRadius.isFinite()) baseRadius.coerceAtLeast(MIN_FRUSTUM_RADIUS) else MIN_FRUSTUM_RADIUS
             val upperBound = if (maxRadius.isFinite()) maxOf(safeBase, maxRadius) else maxOf(safeBase, PARTICLE_DISTANCE)
-            val burstRadius = safeAbs(params.burstRadius).toDouble()
+            val burstRadius = if (params.followSrc) 0.0 else safeAbs(params.burstRadius).toDouble()
             val spriteHalfDiag = computeSpriteHalfDiagonal(params)
             val margin = safeBase.toDouble() + burstRadius + spriteHalfDiag
             return if (margin.isFinite()) margin.coerceAtMost(upperBound.toDouble()).toFloat() else upperBound

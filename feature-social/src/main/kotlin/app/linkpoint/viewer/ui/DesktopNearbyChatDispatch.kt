@@ -4,7 +4,7 @@ import android.content.Context
 import app.linkpoint.core.ViewerSession
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.viewer.ViewerHost
-import app.linkpoint.viewer.world.WorldRenderOptimization
+import app.linkpoint.viewer.world.RenderSettingBounds
 import kotlinx.coroutines.CoroutineScope
 
 /**
@@ -46,7 +46,7 @@ fun dispatchDesktopNearbyChatResult(
     onSendChat: (text: String, chatType: Int, channel: Int) -> Unit = { text, chatType, channel ->
         session.sendChat(text = text, chatType = chatType, channel = channel)
     },
-    onSetDrawDistance: (Float) -> Float = { WorldRenderOptimization.clampDrawDistance(it) },
+    onSetDrawDistance: (Float) -> Float = { RenderSettingBounds.clampDrawDistance(it) },
 ): SlashCommandDispatchResult {
     if (session.state.value != ConnectionState.CONNECTED) {
         return SlashCommandDispatchResult.Ignored

@@ -406,6 +406,31 @@ internal class AccountInventory(
     ): MergedIarDelta {
         val importRootId = UUID.nameUUIDFromBytes("$rootId:Imported IAR".toByteArray(Charsets.UTF_8))
         return synchronized(lock) {
+            val existingImportSubtreeIds = if (importRootId in folders) {
+                subtreeIdsLocked(importRootId) - importRootId
+            } else {
+                emptySet()
+            }
+            val protectedFolderIds = HashSet<UUID>(folders.size + 4)
+            protectedFolderIds += rootId
+            protectedFolderIds += importRootId
+            protectedFolderIds += Messages.NULL_UUID
+            protectedFolderIds += parsed.rootFolderId
+            for (existingId in folders.keys) {
+                if (existingId !in existingImportSubtreeIds) {
+                    protectedFolderIds += existingId
+                }
+            }
+
+            val staged = stageAndValidateImportedFolders(
+                importRootId = importRootId,
+                archiveRootId = parsed.rootFolderId,
+                foldersToMerge = foldersToMerge,
+                includedFolderIds = includedFolderIds,
+                protectedFolderIds = protectedFolderIds,
+                existingVersionLookup = { id -> folders[id]?.version ?: 0 },
+            )
+
             val updatedParentIds = LinkedHashSet<UUID>()
             var createdImportRoot = false
             if (importRootId !in folders) {
@@ -418,29 +443,27 @@ internal class AccountInventory(
                 )
                 createdImportRoot = true
             }
-            if (createdImportRoot || foldersToMerge.isNotEmpty() || itemsToMerge.isNotEmpty()) {
+            if (createdImportRoot || staged.orderedFolders.isNotEmpty() || itemsToMerge.isNotEmpty()) {
                 updatedParentIds += rootId
                 updatedParentIds += importRootId
             }
-            val insertedFolderIds = LinkedHashSet<UUID>()
-            for (folder in foldersToMerge) {
-                val parentId = when {
-                    folder.parentId == null || folder.parentId == parsed.rootFolderId -> importRootId
-                    folder.parentId in includedFolderIds -> folder.parentId
-                    else -> importRootId
-                }
-                val priorVersion = folders[folder.id]?.version ?: 0
-                folders[folder.id] = LocalGridIarCodec.toInventoryFolder(folder, parentOverride = parentId)
-                    .copy(version = priorVersion + 1)
-                insertedFolderIds += folder.id
-                updatedParentIds += parentId
+
+            for (folder in staged.orderedFolders) {
+                folders[folder.id] = folder
+                folder.parentId?.let { updatedParentIds += it }
             }
+
             val mergedItems = ArrayList<InventoryItem>(itemsToMerge.size)
             for (item in itemsToMerge) {
-                val targetFolderId = if (item.parentFolderId in folders) item.parentFolderId else importRootId
+                val mappedParent = staged.sourceToTargetId[item.parentFolderId]
+                val targetFolderId = when {
+                    mappedParent != null && mappedParent in folders -> mappedParent
+                    item.parentFolderId in existingImportSubtreeIds && item.parentFolderId in folders -> item.parentFolderId
+                    else -> importRootId
+                }
                 val invItem = LocalGridIarCodec.toInventoryItem(item, ownerId = ownerId).copy(
                     parentId = targetFolderId,
-                )
+                ).withRecomputedCrc32()
                 items[item.id] = invItem
                 mergedItems += invItem
                 updatedParentIds += targetFolderId
@@ -448,28 +471,13 @@ internal class AccountInventory(
             for (folderId in updatedParentIds) {
                 incrementFolderVersionLocked(folderId)
             }
-            val mergedFolders = ArrayList<InventoryFolder>(insertedFolderIds.size + 1)
-            if (createdImportRoot || foldersToMerge.isNotEmpty() || itemsToMerge.isNotEmpty()) {
+
+            val mergedFolders = ArrayList<InventoryFolder>(staged.orderedFolders.size + 1)
+            if (createdImportRoot || staged.orderedFolders.isNotEmpty() || itemsToMerge.isNotEmpty()) {
                 folders[importRootId]?.let { mergedFolders += it }
             }
-            val remaining = insertedFolderIds.mapNotNullTo(ArrayList()) { folders[it] }
-            val emittedIds = hashSetOf(importRootId)
-            while (remaining.isNotEmpty()) {
-                var progressed = false
-                val iter = remaining.iterator()
-                while (iter.hasNext()) {
-                    val candidate = iter.next()
-                    if (candidate.parentId in emittedIds) {
-                        mergedFolders += candidate
-                        emittedIds += candidate.id
-                        iter.remove()
-                        progressed = true
-                    }
-                }
-                if (!progressed) {
-                    mergedFolders.addAll(remaining)
-                    break
-                }
+            for (stagedFolder in staged.orderedFolders) {
+                folders[stagedFolder.id]?.let { mergedFolders += it }
             }
             MergedIarDelta(
                 importRootId = importRootId,
@@ -523,10 +531,127 @@ internal class AccountInventory(
         return result
     }
 
+    private data class StagedIarFolders(
+        val orderedFolders: List<InventoryFolder>,
+        val sourceToTargetId: Map<UUID, UUID>,
+    )
+
     companion object {
         private const val ASSET_TYPE_CLOTHING = 5
         private const val ASSET_TYPE_BODYPART = 13
         private const val ASSET_TYPE_LINK_FOLDER = 25
         private const val INV_TYPE_WEARABLE = 18
+
+        /**
+         * Validates that [foldersToMerge] forms an acyclic hierarchy reachable from the import root
+         * before committing any assets or inventory mutations.
+         */
+        fun validateImportedIarFolders(
+            archiveRootId: UUID,
+            foldersToMerge: List<IarArchiveFolder>,
+            includedFolderIds: Set<UUID>,
+        ) {
+            val validationRootId = UUID.nameUUIDFromBytes("linkpoint-iar-validation-root".toByteArray(Charsets.UTF_8))
+            val protectedIds = hashSetOf(validationRootId, Messages.NULL_UUID, archiveRootId)
+            val _ = stageAndValidateImportedFolders(
+                importRootId = validationRootId,
+                archiveRootId = archiveRootId,
+                foldersToMerge = foldersToMerge,
+                includedFolderIds = includedFolderIds,
+                protectedFolderIds = protectedIds,
+                existingVersionLookup = { 0 },
+            )
+        }
+
+        private fun stageAndValidateImportedFolders(
+            importRootId: UUID,
+            archiveRootId: UUID,
+            foldersToMerge: List<IarArchiveFolder>,
+            includedFolderIds: Set<UUID>,
+            protectedFolderIds: Set<UUID>,
+            existingVersionLookup: (UUID) -> Int,
+        ): StagedIarFolders {
+            val assignedTargetIds = HashSet<UUID>(foldersToMerge.size)
+            val sourceToTargetId = HashMap<UUID, UUID>(foldersToMerge.size)
+            val resolvedEntries = ArrayList<Pair<IarArchiveFolder, UUID>>(foldersToMerge.size)
+
+            for (folder in foldersToMerge) {
+                val targetId = if (folder.id !in protectedFolderIds && folder.id !in assignedTargetIds) {
+                    folder.id
+                } else {
+                    remapImportedFolderId(
+                        importRootId = importRootId,
+                        folder = folder,
+                        protectedFolderIds = protectedFolderIds,
+                        assignedTargetIds = assignedTargetIds,
+                    )
+                }
+                assignedTargetIds += targetId
+                if (folder.id !in sourceToTargetId) {
+                    sourceToTargetId[folder.id] = targetId
+                }
+                resolvedEntries += folder to targetId
+            }
+
+            val remaining = ArrayList<InventoryFolder>(resolvedEntries.size)
+            for ((folder, targetId) in resolvedEntries) {
+                val parentId = when {
+                    folder.parentId == null || folder.parentId == archiveRootId -> importRootId
+                    folder.parentId in includedFolderIds -> sourceToTargetId[folder.parentId] ?: importRootId
+                    else -> importRootId
+                }
+                val priorVersion = existingVersionLookup(targetId)
+                remaining += LocalGridIarCodec.toInventoryFolder(folder, parentOverride = parentId)
+                    .copy(id = targetId, version = priorVersion + 1)
+            }
+
+            val orderedFolders = ArrayList<InventoryFolder>(remaining.size)
+            val emittedIds = hashSetOf(importRootId)
+            while (remaining.isNotEmpty()) {
+                var progressed = false
+                val iter = remaining.iterator()
+                while (iter.hasNext()) {
+                    val candidate = iter.next()
+                    if (candidate.id != candidate.parentId && candidate.parentId in emittedIds) {
+                        orderedFolders += candidate
+                        emittedIds += candidate.id
+                        iter.remove()
+                        progressed = true
+                    }
+                }
+                if (!progressed) {
+                    throw IllegalArgumentException(
+                        "Imported IAR contains cyclic or unreachable folders: ${remaining.joinToString { "${it.name} (${it.id})" }}",
+                    )
+                }
+            }
+
+            return StagedIarFolders(
+                orderedFolders = orderedFolders,
+                sourceToTargetId = sourceToTargetId,
+            )
+        }
+
+        private fun remapImportedFolderId(
+            importRootId: UUID,
+            folder: IarArchiveFolder,
+            protectedFolderIds: Set<UUID>,
+            assignedTargetIds: Set<UUID>,
+        ): UUID {
+            val pathKey = folder.path.trim().ifEmpty { "${folder.name}:${folder.id}" }
+            var attempt = 0
+            while (true) {
+                val seed = if (attempt == 0) {
+                    "$importRootId:iar-folder:$pathKey"
+                } else {
+                    "$importRootId:iar-folder:$pathKey#$attempt"
+                }
+                val candidate = UUID.nameUUIDFromBytes(seed.toByteArray(Charsets.UTF_8))
+                if (candidate !in protectedFolderIds && candidate !in assignedTargetIds) {
+                    return candidate
+                }
+                attempt++
+            }
+        }
     }
 }

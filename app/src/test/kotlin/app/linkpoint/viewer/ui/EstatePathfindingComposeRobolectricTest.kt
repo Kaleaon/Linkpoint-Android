@@ -375,7 +375,10 @@ class EstatePathfindingComposeRobolectricTest {
         val _ = composeRule.onNodeWithTag("pathfinding_linkset_card_$wallId").assertExists()
         composeRule.onNodeWithTag("pathfinding_linkset_card_$floorId").assertDoesNotExist()
 
-        // Terrain Walkability footer bar visible and >= 48dp.
+        // Terrain Walkability accordion starts collapsed and expands to reveal Edit button >= 48dp.
+        composeRule.onNodeWithTag("pathfinding_terrain_walkability_edit_btn").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("pathfinding_terrain_walkability_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val terrainEditBtn = composeRule.onNodeWithTag("pathfinding_terrain_walkability_edit_btn")
         val _ = terrainEditBtn.performScrollTo()
         val _ = terrainEditBtn.assertIsEnabled()
@@ -437,6 +440,9 @@ class EstatePathfindingComposeRobolectricTest {
 
         val _ = composeRule.onNodeWithTag("pathfinding_rebake_btn").assertIsNotEnabled()
         val _ = composeRule.onNodeWithTag("pathfinding_linkset_edit_$floorId").assertIsNotEnabled()
+        composeRule.onNodeWithTag("pathfinding_terrain_walkability_edit_btn").assertDoesNotExist()
+        val _ = composeRule.onNodeWithTag("pathfinding_terrain_walkability_accordion").performScrollTo().performClick()
+        composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("pathfinding_terrain_walkability_edit_btn").assertIsNotEnabled()
     }
 
@@ -663,11 +669,13 @@ class EstatePathfindingComposeRobolectricTest {
                 linksetEditBounds.top >= linksetTitleBounds.bottom,
             )
 
-            val terrainValuesBounds = composeRule.onNodeWithTag("pathfinding_terrain_walkability_values")
-                .performScrollTo()
-                .getUnclippedBoundsInRoot()
+            composeRule.onNodeWithTag("pathfinding_terrain_walkability_values").assertDoesNotExist()
+            val _ = composeRule.onNodeWithTag("pathfinding_terrain_walkability_accordion").performScrollTo().performClick()
+            composeRule.waitForIdle()
             val terrainEditBtn = composeRule.onNodeWithTag("pathfinding_terrain_walkability_edit_btn")
             val _ = terrainEditBtn.performScrollTo().assertHeightIsAtLeast(48.dp)
+            val terrainValuesBounds = composeRule.onNodeWithTag("pathfinding_terrain_walkability_values")
+                .getUnclippedBoundsInRoot()
             val terrainEditBounds = terrainEditBtn.getUnclippedBoundsInRoot()
             assertTrue(
                 "Expected terrain Edit button (${terrainEditBounds.top}) to stack below values (${terrainValuesBounds.bottom})",

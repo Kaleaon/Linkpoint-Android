@@ -481,7 +481,8 @@ DEFAULT_LATENCY_MIN_DELTA_MS = 250.0
 DEFAULT_LATENCY_MIN_DELTA_REL_CAP = 0.15
 MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP = 3.0
 MAX_ZERO_ELAPSED_LATENCY_MIN_DELTA_MS = 10.0
-MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 100.0
+MIN_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 50.0
+MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS = 50.0
 PLACEHOLDER_LOGIN_ELAPSED_MS = 2500.0
 PLACEHOLDER_LOGIN_CLUSTER_MIN_COUNT = 3
 MAX_PROVENANCE_LOGIN_ELAPSED_MS = 3000.0
@@ -638,7 +639,10 @@ def resolve_latency_noise_floor(
     base_val = float(base_ms)
     if base_val != 0.0:
         if not allow_uncapped and float(min_delta_rel_cap) > 0.0:
-            bounded_min_abs = max(0.0, float(min_abs_floor))
+            bounded_min_abs = min(
+                max(0.0, float(min_abs_floor)),
+                MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS,
+            )
             return min(base_floor, max(abs(base_val) * float(min_delta_rel_cap), bounded_min_abs))
         if allow_uncapped and MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP > 0.0:
             return min(base_floor, abs(base_val) * MAX_UNCAPPED_LATENCY_NOISE_FLOOR_REL_CAP)
@@ -793,6 +797,13 @@ def validate_latency_baseline_document(
             defaults.get("minAbsNoiseFloorMs"),
             f"Latency baseline file {source!r} defaults.minAbsNoiseFloorMs",
             non_negative=True,
+        )
+    if default_min_abs_floor > MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS:
+        raise ValueError(
+            f"Latency baseline file {source!r} has blinding effective noise floor: "
+            f"defaults.minAbsNoiseFloorMs ({default_min_abs_floor:.6g}) exceeds "
+            f"MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS ({MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS:g}); "
+            f"lower defaults.minAbsNoiseFloorMs or opt in per metric with 'allowUncappedNoiseFloor': true."
         )
     if default_soft > default_hard:
         raise ValueError(
@@ -1041,6 +1052,13 @@ def validate_latency_baseline_document(
             )
             if entry_elapsed != 0.0:
                 soft_abs = abs(entry_elapsed) * (entry_soft / 100.0)
+                if entry_min_abs_floor > MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS:
+                    raise ValueError(
+                        f"Latency baseline entry {key!r} has blinding effective noise floor "
+                        f"({entry_min_abs_floor:.6g}) from minAbsNoiseFloorMs > "
+                        f"MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS ({MAX_NON_ZERO_LATENCY_NOISE_FLOOR_MS:g}); "
+                        f"lower minAbsNoiseFloorMs or set 'allowUncappedNoiseFloor': true."
+                    )
                 if entry_min_delta is not None and entry_min_delta > 0.0 and entry_min_delta >= soft_abs:
                     raise ValueError(
                         f"Latency baseline entry {key!r} has blinding minDeltaMs ({entry_min_delta}) "
@@ -1057,7 +1075,7 @@ def validate_latency_baseline_document(
                 )
                 if rel_capped_floor > 0.0 and rel_capped_floor >= soft_abs:
                     raise ValueError(
-                        f"Latency baseline entry {key!r} has blinding effective noise floor ({effective_floor:.6g}) "
+                        f"Latency baseline entry {key!r} has blinding effective noise floor ({rel_capped_floor:.6g}) "
                         f">= soft threshold delta ({soft_abs:.6g}, {entry_soft:.1f}% of elapsedMs {entry_elapsed}); "
                         f"lower minDeltaRelCap/noise floor or set 'allowUncappedNoiseFloor': true."
                     )

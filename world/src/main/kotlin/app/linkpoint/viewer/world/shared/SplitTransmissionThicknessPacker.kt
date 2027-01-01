@@ -1,6 +1,8 @@
 package app.linkpoint.viewer.world.shared
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.image.LocalTextureRegistry
+import app.linkpoint.core.image.TextureBlockCompressor
 import app.linkpoint.core.image.TextureData
 import app.linkpoint.core.image.TexturePixelFormat
 import app.linkpoint.core.image.TextureUsage
@@ -43,13 +45,20 @@ data class SplitTransmissionThicknessKey(
 fun SplitTransmissionThicknessKey.hasDisallowedTextureId(): Boolean = isDisallowedSplitSpecularTextureId(transmissionTextureId) ||
     isDisallowedSplitSpecularTextureId(thicknessTextureId)
 
+/** True when this split transmission/thickness entry depends on [sourceId] in either texture slot. */
+fun SplitTransmissionThicknessKey.referencesSourceTexture(sourceId: UUID): Boolean = transmissionTextureId == sourceId || thicknessTextureId == sourceId
+
+/** True when either source texture in this key is a synthetic Local Texture UUID. */
+fun SplitTransmissionThicknessKey.referencesLocalTexture(): Boolean = LocalTextureRegistry.isLocalTextureId(transmissionTextureId) ||
+    LocalTextureRegistry.isLocalTextureId(thicknessTextureId)
+
 /** A repeating packed tile is valid for arbitrary UVs only when its baked transforms repeat at unit intervals. */
 internal fun canPackTransmissionThicknessTransforms(
     transmission: TextureTransform,
     thickness: TextureTransform,
 ): Boolean = transmission == thickness || (isUnitPeriodicTransform(transmission) && isUnitPeriodicTransform(thickness))
 
-private fun isUnitPeriodicTransform(transform: TextureTransform): Boolean = transform.rotation == 0f && transform.offsetU.isFinite() && transform.offsetV.isFinite() &&
+internal fun isUnitPeriodicTransform(transform: TextureTransform): Boolean = transform.rotation == 0f && transform.offsetU.isFinite() && transform.offsetV.isFinite() &&
     transform.scaleU.isFinite() && transform.scaleV.isFinite() &&
     transform.scaleU.toDouble() == floor(transform.scaleU.toDouble()) &&
     transform.scaleV.toDouble() == floor(transform.scaleV.toDouble())
@@ -252,6 +261,8 @@ fun packSplitTransmissionThicknessRg(
     thicknessTransform: TextureTransform = TextureTransform(),
     maxDimension: Int = 1024,
     generateMipChain: Boolean = true,
+    targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RG8,
+    blockCompressor: TextureBlockCompressor? = null,
 ): PackedTransmissionThicknessResult? {
     if (!canPackTransmissionThicknessTransforms(transmissionTransform, thicknessTransform)) return null
     val transStride = pixelByteStride(transmissionData.pixelFormat) ?: return null
@@ -328,7 +339,7 @@ fun packSplitTransmissionThicknessRg(
                 }
 
                 val dst = (y * outW + x) * 2
-                outRg[dst] = sampleBilinearChannel(
+                outRg[dst] = sampleSplitPackBilinearChannel(
                     src = transSrc,
                     width = tw,
                     height = th,
@@ -338,7 +349,7 @@ fun packSplitTransmissionThicknessRg(
                     u = tu,
                     v = tv,
                 )
-                outRg[dst + 1] = sampleBilinearChannel(
+                outRg[dst + 1] = sampleSplitPackBilinearChannel(
                     src = thickSrc,
                     width = vw,
                     height = vh,
@@ -352,15 +363,36 @@ fun packSplitTransmissionThicknessRg(
         }
     }
 
-    val levels = if (generateMipChain) {
-        buildLinearRg8MipChain(outRg, outW, outH)
+    val compressedLevels = if (generateMipChain && blockCompressor != null && isSupportedSyntheticPbrCompressedFormat(targetPixelFormat)) {
+        val topDownRgba = expandBottomUpRg8ToTopDownRgba8(outRg, outW, outH)
+        compressSyntheticPbrMipChain(
+            rgbaTopDown = topDownRgba,
+            width = outW,
+            height = outH,
+            targetFormat = targetPixelFormat,
+            usage = TextureUsage.LINEAR_DATA,
+            blockCompressor = blockCompressor,
+        )
     } else {
-        listOf(outRg)
+        null
     }
-    var totalBytes = 0L
-    for (level in levels) {
-        totalBytes += level.size.toLong()
+    val levels: List<ByteArray>
+    val outputPixelFormat: TexturePixelFormat
+    val outputIsTopDown: Boolean
+    if (compressedLevels != null) {
+        levels = compressedLevels
+        outputPixelFormat = targetPixelFormat
+        outputIsTopDown = true
+    } else {
+        levels = if (generateMipChain) {
+            buildLinearRg8MipChain(outRg, outW, outH)
+        } else {
+            listOf(outRg)
+        }
+        outputPixelFormat = TexturePixelFormat.RG8
+        outputIsTopDown = false
     }
+    val totalBytes = computeMipChainBytes(levels)
     val packedData = TextureData(
         width = outW,
         height = outH,
@@ -369,9 +401,9 @@ fun packSplitTransmissionThicknessRg(
         isFullyTransparent = false,
         isPreviewMip = false,
         targetMaxDimension = max(outW, outH),
-        pixelFormat = TexturePixelFormat.RG8,
+        pixelFormat = outputPixelFormat,
         usage = TextureUsage.LINEAR_DATA,
-        isTopDown = false,
+        isTopDown = outputIsTopDown,
     )
     return PackedTransmissionThicknessResult(
         data = packedData,
@@ -381,13 +413,13 @@ fun packSplitTransmissionThicknessRg(
     )
 }
 
-private fun pixelByteStride(format: TexturePixelFormat): Int? = when (format) {
+internal fun pixelByteStride(format: TexturePixelFormat): Int? = when (format) {
     TexturePixelFormat.RGBA8 -> 4
     TexturePixelFormat.RG8 -> 2
     else -> null
 }
 
-private fun sampleBilinearChannel(
+internal fun sampleSplitPackBilinearChannel(
     src: ByteArray,
     width: Int,
     height: Int,
@@ -425,7 +457,7 @@ private fun sampleBilinearChannel(
     return blended.roundToInt().coerceIn(0, 255).toByte()
 }
 
-private fun buildLinearRg8MipChain(base: ByteArray, width: Int, height: Int): List<ByteArray> {
+internal fun buildLinearRg8MipChain(base: ByteArray, width: Int, height: Int): List<ByteArray> {
     val levels = ArrayList<ByteArray>()
     levels.add(base)
     var cur = base
@@ -481,7 +513,13 @@ class SplitTransmissionThicknessPackCache(
     ownsScope: Boolean = true,
     initialMaxConcurrentWorkers: Int = SharedTextureStreamer.workerCountForDeviceTier(DeviceTier.STANDARD),
     workerPermitLimiter: SplitPackWorkerPermitLimiter = SplitPackWorkerPermitLimiter(initialMaxConcurrentWorkers),
+    targetPixelFormat: TexturePixelFormat = TexturePixelFormat.RG8,
+    blockCompressor: TextureBlockCompressor? = null,
 ) {
+    private val compressionLock = Any()
+    private var activeTargetPixelFormat: TexturePixelFormat = targetPixelFormat
+    private var activeBlockCompressor: TextureBlockCompressor? = blockCompressor
+
     private val delegate = AsyncSplitPackCache<SplitTransmissionThicknessKey, PackedTransmissionThicknessResult>(
         maxEntries = maxEntries,
         maxBytes = maxBytes,
@@ -531,14 +569,60 @@ class SplitTransmissionThicknessPackCache(
             targetMaxDimension = k.targetMaxDimension,
             fetchUncompressed = fetchUncompressed,
         ) ?: return@getOrEnqueue null
+        val (targetFormat, compressor) = synchronized(compressionLock) {
+            activeTargetPixelFormat to activeBlockCompressor
+        }
         packSplitTransmissionThicknessRg(
             transmissionData = transData,
             thicknessData = thickData,
             transmissionTransform = k.transmissionTransform,
             thicknessTransform = k.thicknessTransform,
             maxDimension = k.targetMaxDimension,
+            targetPixelFormat = targetFormat,
+            blockCompressor = compressor,
         )
     }
+
+    /**
+     * Configures background block compression for newly packed split transmission/thickness
+     * textures. Clears cached entries and cancels stale in-flight jobs whenever the effective
+     * output pixel format changes (e.g. across Filament <-> OpenGL ES backend swaps).
+     */
+    fun configureCompression(
+        targetPixelFormat: TexturePixelFormat,
+        blockCompressor: TextureBlockCompressor?,
+    ) {
+        val shouldClear = synchronized(compressionLock) {
+            val previousEffective = resolveEffectiveSyntheticPbrTargetFormat(
+                targetFormat = activeTargetPixelFormat,
+                blockCompressor = activeBlockCompressor,
+                fallbackUncompressedFormat = TexturePixelFormat.RG8,
+            )
+            val nextEffective = resolveEffectiveSyntheticPbrTargetFormat(
+                targetFormat = targetPixelFormat,
+                blockCompressor = blockCompressor,
+                fallbackUncompressedFormat = TexturePixelFormat.RG8,
+            )
+            activeTargetPixelFormat = targetPixelFormat
+            activeBlockCompressor = blockCompressor
+            previousEffective != nextEffective
+        }
+        if (shouldClear) {
+            clear()
+        }
+    }
+
+    /**
+     * Evicts all cached split transmission/thickness results (and cancels any matching in-flight
+     * pack jobs) whose [SplitTransmissionThicknessKey] references [sourceId] in either slot.
+     */
+    fun evictBySourceTextureId(sourceId: UUID): Int = delegate.evictWhere { it.referencesSourceTexture(sourceId) }
+
+    /**
+     * Evicts all cached split transmission/thickness results (and cancels any matching in-flight
+     * pack jobs) referencing any synthetic Local Texture UUID.
+     */
+    fun evictLocalTextures(): Int = delegate.evictWhere { it.referencesLocalTexture() }
 
     /** Updates entry and byte limits and immediately evicts eldest entries exceeding the new budget. */
     fun resize(newMaxEntries: Int, newMaxBytes: Long) {

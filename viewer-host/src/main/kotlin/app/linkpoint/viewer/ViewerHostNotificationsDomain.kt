@@ -34,7 +34,6 @@ import app.linkpoint.viewer.host.ViewerHostStringKey
 import app.linkpoint.viewer.search.AppSearchIndexManager
 import app.linkpoint.viewer.security.BiometricGatePolicy
 import app.linkpoint.viewer.tiles.requestQuickSettingsTilesRefresh
-import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.PaymentTarget
 import app.linkpoint.viewer.wear.WearCompanionPrivacyPolicy
 import kotlinx.coroutines.CoroutineDispatcher
@@ -58,6 +57,7 @@ interface ViewerHostNotificationsDomain {
     fun openNotificationDrawer()
     fun closeNotificationDrawer()
     fun playEventReminderForegroundChime()
+    fun playScheduledGroupNoticeForegroundChime()
     val privacyShieldState: StateFlow<PrivacyShieldState>
     val displayPrivacyPolicy: StateFlow<NotificationPrivacyPolicy>
     val pocketModeEnabled: StateFlow<Boolean>
@@ -80,6 +80,11 @@ interface ViewerHostNotificationsDomain {
     val shortcutOutfitEquipCoordinator: ShortcutOutfitEquipCoordinator
     val griefGuard: GriefGuardCoordinator
     val griefGuardState: StateFlow<GriefGuardState>
+    val incidentEvidenceLockerStore: IncidentEvidenceLockerStore
+    val evidenceLockerOpen: StateFlow<Boolean>
+    val evidenceLockerSelectedDossierId: StateFlow<String?>
+    fun openEvidenceLocker(dossierId: String? = null)
+    fun dismissEvidenceLocker()
     val syncAndroidDndToBusy: MutableStateFlow<Boolean>
     val notifyPrivateIm: MutableStateFlow<Boolean>
     val notifyVipFriendIm: MutableStateFlow<Boolean>
@@ -95,6 +100,8 @@ interface ViewerHostNotificationsDomain {
     val notifyScheduledGroupNotices: MutableStateFlow<Boolean>
     val radarAlertChatRange: MutableStateFlow<Boolean>
     val radarAlertRegion: MutableStateFlow<Boolean>
+    val radarAlertYoungAvatarEnabled: MutableStateFlow<Boolean>
+    val radarAlertYoungAvatarMaxDays: MutableStateFlow<Int>
     val radarAlertLocalChat: MutableStateFlow<Boolean>
     val radarAlertToast: MutableStateFlow<Boolean>
     val friendPresenceToast: MutableStateFlow<Boolean>
@@ -181,6 +188,8 @@ interface ViewerHostNotificationsDomain {
     fun setNotifyScheduledGroupNotices(on: Boolean)
     fun setRadarAlertChatRange(on: Boolean)
     fun setRadarAlertRegion(on: Boolean)
+    fun setRadarAlertYoungAvatarEnabled(on: Boolean)
+    fun setRadarAlertYoungAvatarMaxDays(days: Int)
     fun setRadarAlertLocalChat(on: Boolean)
     fun setRadarAlertToast(on: Boolean)
     fun setFriendPresenceToast(on: Boolean)
@@ -194,7 +203,6 @@ interface ViewerHostNotificationsDomain {
     fun setKeywordAlertsWatchLocal(watch: Boolean)
     fun setKeywordAlertsWatchPrivateIm(watch: Boolean)
     fun setKeywordAlertsWatchGroup(watch: Boolean)
-    fun nextToneRequestSeq(channelKey: String): Long
     fun isLatestToneRequest(channelKey: String, seq: Long): Boolean
     fun advanceAllToneRequestSeqs()
     fun <T> withToneRotationLock(block: () -> T): T
@@ -337,6 +345,18 @@ internal class ViewerHostNotificationsDomainImpl(
                 respectDoNotDisturb = true,
                 channel = BackgroundNotificationChannel.EVENT_REMINDERS,
                 cooldownBucket = UiSoundCooldownBucket.EVENT_REMINDER,
+            )
+        }
+    }
+
+    /** Plays the foreground chime for a firing offline scheduled group notice reminder via [LocalUiSounds]. */
+    override fun playScheduledGroupNoticeForegroundChime() {
+        with(host) {
+            playUiSound(
+                effect = UiSoundEffect.GROUP_NOTICE,
+                respectDoNotDisturb = true,
+                channel = BackgroundNotificationChannel.SCHEDULED_GROUP_NOTICES,
+                cooldownBucket = UiSoundCooldownBucket.IM_AND_GROUPS,
             )
         }
     }
@@ -488,21 +508,12 @@ internal class ViewerHostNotificationsDomainImpl(
         awaitWearablesSynced = { timeoutMs -> with(host) { session.awaitWearablesSynced(timeoutMs) } },
         wearOutfitFolder = { folderId, replace ->
             with(host) {
-                val res = session.wearOutfitFolderResult(folderId, replace)
-                if (res.isSuccess) {
-                    recordOutfitWear(folderId, fallbackName = session.inventory.value.folders[folderId]?.name)
-                }
-                res
+                wearOutfitFolderWithHistory(folderId = folderId, replace = replace)
             }
         },
         formatOutcome = { result ->
             with(host) {
-                val localizedContext = LocalizedContextProvider.wrap(app)
-                InventoryActionLogic.formatOutfitActionOutcome(
-                    context = localizedContext,
-                    result = result,
-                    fallbackErrorMessage = localizedContext.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.OUTFITS_ACTION_FAILED)),
-                ) { ok -> ok.toUserMessage() }
+                formatOutfitActionOutcome(result = result, context = app)
             }
         },
         postErrorNotice = { message ->
@@ -545,6 +556,25 @@ internal class ViewerHostNotificationsDomainImpl(
     /** Reactive GriefGuard incident and quarantine state observed by WorldScreen overlays and tray. */
     override val griefGuardState: StateFlow<GriefGuardState> = griefGuard.state
 
+    override val incidentEvidenceLockerStore = IncidentEvidenceLockerStore(
+        rootDir = java.io.File(app.filesDir, IncidentEvidenceLockerStore.DIR_NAME),
+    )
+
+    private val _evidenceLockerOpen = MutableStateFlow(false)
+    override val evidenceLockerOpen: StateFlow<Boolean> = _evidenceLockerOpen.asStateFlow()
+
+    private val _evidenceLockerSelectedDossierId = MutableStateFlow<String?>(null)
+    override val evidenceLockerSelectedDossierId: StateFlow<String?> = _evidenceLockerSelectedDossierId.asStateFlow()
+
+    override fun openEvidenceLocker(dossierId: String?) {
+        _evidenceLockerSelectedDossierId.value = dossierId
+        _evidenceLockerOpen.value = true
+    }
+
+    override fun dismissEvidenceLocker() {
+        _evidenceLockerOpen.value = false
+    }
+
     override val syncAndroidDndToBusy = MutableStateFlow(prefs.syncAndroidDndToBusy)
 
     override val notifyPrivateIm = MutableStateFlow(prefs.notifyPrivateIm)
@@ -572,6 +602,10 @@ internal class ViewerHostNotificationsDomainImpl(
     override val radarAlertChatRange = MutableStateFlow(prefs.radarAlertChatRange)
 
     override val radarAlertRegion = MutableStateFlow(prefs.radarAlertRegion)
+
+    override val radarAlertYoungAvatarEnabled = MutableStateFlow(prefs.radarAlertYoungAvatarEnabled)
+
+    override val radarAlertYoungAvatarMaxDays = MutableStateFlow(prefs.radarAlertYoungAvatarMaxDays)
 
     override val radarAlertLocalChat = MutableStateFlow(prefs.radarAlertLocalChat)
 
@@ -849,6 +883,7 @@ internal class ViewerHostNotificationsDomainImpl(
             canShowLocation = !rlvaEnabled.value || session.rlva.canShowLocation(),
             canShowNearby = canShowNearby.value,
             canOpenInventory = !rlvaEnabled.value || session.rlva.canOpenInventory(),
+            canReceiveChat = !rlvaEnabled.value || session.rlva.canReceiveChat(),
         )
     }
 
@@ -928,25 +963,33 @@ internal class ViewerHostNotificationsDomainImpl(
     /**
      * Routes live [app.linkpoint.core.model.RadarPresenceEvent] transitions into Local Chat system
      * notices, non-modal floating toasts, and optional background notifications while enforcing
-     * zone toggles, mute lists, RLVa `canShowNames()`/`canShowLocation()`, and Do Not Disturb.
+     * zone toggles, mute lists, RLVa `canShowNearby()`/`canShowNames()`/`canShowLocation()`, and
+     * Do Not Disturb.
      */
     internal fun startRadarPresenceAlertRouting() {
         with(host) {
+            session.setYoungAvatarAlertConfig(
+                enabled = radarAlertYoungAvatarEnabled.value,
+                maxDays = radarAlertYoungAvatarMaxDays.value,
+            )
             val _ = scope.launch {
                 session.radarPresenceEvents.collect { event ->
+                    val rlvaActive = rlvaEnabled.value
+                    val canShowNames = !rlvaActive || session.rlva.canShowNames()
+                    val canShowLocation = !rlvaActive || session.rlva.canShowLocation()
                     if (RadarAlertFormatter.shouldSuppress(
                             event = event,
                             mutedIds = session.mutedIds.value,
                             chatRangeEnabled = radarAlertChatRange.value,
                             drawDistanceEnabled = radarAlertDrawDistance.value,
                             regionEnabled = radarAlertRegion.value,
+                            youngAvatarEnabled = radarAlertYoungAvatarEnabled.value,
+                            canShowNames = canShowNames,
+                            canShowNearby = canShowNearby.value,
                         )
                     ) {
                         return@collect
                     }
-                    val rlvaActive = rlvaEnabled.value
-                    val canShowNames = !rlvaActive || session.rlva.canShowNames()
-                    val canShowLocation = !rlvaActive || session.rlva.canShowLocation()
                     val strings = RadarAlertStrings.fromContext(app)
                     val message = RadarAlertFormatter.formatMessage(
                         event = event,
@@ -1122,16 +1165,37 @@ internal class ViewerHostNotificationsDomainImpl(
         session.lovense.panicStop()
     }
 
-    /** Toggle the strictly in-memory Grief Panic Shield without mutating saved user preferences. */
+    /**
+     * Toggle the strictly in-memory Grief Panic Shield without mutating saved user preferences.
+     *
+     * When activating (`false -> true`), snapshots forensic metadata (region, coordinates, nearby
+     * radar roster, recent local chat, and staged Grief Guard incidents) before visual overrides
+     * apply, activates the shield immediately without blocking audio mute or particle cutoff, and
+     * asynchronously captures & attaches the pre-shield JPEG2000 screenshot and preview thumbnail.
+     */
     override fun setGriefPanicShieldActive(active: Boolean) {
         with(host) {
+            val wasActive = griefPanicShieldController.isActive
+            val capturedDossier = if (!wasActive && active) {
+                capturePanicShieldForensicSnapshotSync()
+            } else {
+                null
+            }
             griefPanicShieldController.setActive(active)
+            if (capturedDossier != null) {
+                attachPanicShieldScreenshotAsync(
+                    accountScope = capturedDossier.first,
+                    dossierId = capturedDossier.second.id,
+                )
+            }
         }
     }
 
     /** Toggle the one-tap Grief Panic Shield and return the new active state. */
     override fun toggleGriefPanicShield(): Boolean = with(host) {
-        griefPanicShieldController.toggle()
+        val next = !griefPanicShieldController.isActive
+        setGriefPanicShieldActive(next)
+        next
     }
 
     /** Arm or clear the strictly in-memory Safe Arrival render override without mutating Prefs. */
@@ -1282,6 +1346,32 @@ internal class ViewerHostNotificationsDomainImpl(
         }
     }
 
+    override fun setRadarAlertYoungAvatarEnabled(on: Boolean) {
+        with(host) {
+            prefs.radarAlertYoungAvatarEnabled = on
+            radarAlertYoungAvatarEnabled.value = on
+            session.setYoungAvatarAlertConfig(
+                enabled = on,
+                maxDays = radarAlertYoungAvatarMaxDays.value,
+            )
+        }
+    }
+
+    override fun setRadarAlertYoungAvatarMaxDays(days: Int) {
+        with(host) {
+            val clamped = days.coerceIn(
+                Prefs.MIN_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+                Prefs.MAX_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS,
+            )
+            prefs.radarAlertYoungAvatarMaxDays = clamped
+            radarAlertYoungAvatarMaxDays.value = clamped
+            session.setYoungAvatarAlertConfig(
+                enabled = radarAlertYoungAvatarEnabled.value,
+                maxDays = clamped,
+            )
+        }
+    }
+
     override fun setRadarAlertLocalChat(on: Boolean) {
         with(host) {
             prefs.radarAlertLocalChat = on
@@ -1321,6 +1411,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsEnabledForAccount(activeAccountKey(), enabled)
             keywordAlertConfig.update { it.copy(enabled = enabled) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1328,6 +1419,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsListForAccount(activeAccountKey(), rawKeywords)
             keywordAlertConfig.update { it.copy(rawKeywords = rawKeywords) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1335,6 +1427,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsNegativeListForAccount(activeAccountKey(), rawKeywords)
             keywordAlertConfig.update { it.copy(rawNegativeKeywords = rawKeywords) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1342,6 +1435,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsIncludeAvatarNameForAccount(activeAccountKey(), include)
             keywordAlertConfig.update { it.copy(includeAvatarName = include) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1349,6 +1443,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsWholeWordsForAccount(activeAccountKey(), wholeWords)
             keywordAlertConfig.update { it.copy(wholeWordsOnly = wholeWords) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1356,6 +1451,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsWatchLocalForAccount(activeAccountKey(), watch)
             keywordAlertConfig.update { it.copy(watchLocalChat = watch) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1363,6 +1459,7 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsWatchPrivateImForAccount(activeAccountKey(), watch)
             keywordAlertConfig.update { it.copy(watchPrivateIm = watch) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
     }
 
@@ -1370,11 +1467,8 @@ internal class ViewerHostNotificationsDomainImpl(
         with(host) {
             prefs.setKeywordAlertsWatchGroupForAccount(activeAccountKey(), watch)
             keywordAlertConfig.update { it.copy(watchGroupChat = watch) }
+            companionAlertFilterPolicy.invalidateKeywordMatcher()
         }
-    }
-
-    override fun nextToneRequestSeq(channelKey: String): Long = with(host) {
-        toneRequestCoordinator.nextToneRequestSeq(channelKey)
     }
 
     override fun isLatestToneRequest(channelKey: String, seq: Long): Boolean = with(host) {

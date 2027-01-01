@@ -22,14 +22,20 @@ internal fun ViewerSession.answerScriptPermissionImpl(prompt: ScriptPermissionPr
     _scriptPermissions.update { list -> list - prompt }
     val action = if (grant) "Granted" else "Denied"
     val perms = prompt.permissionLabels.joinToString(", ")
-    val obj = prompt.objectName.ifBlank { "Scripted Object" }
-    val owner = prompt.objectOwner.ifBlank { "Unknown" }
-    val prefix = if (prompt.requiresCaution) "[Script Security Audit] " else "[Script Permissions] "
-    system("$prefix$action $perms for $obj (Owner: $owner)")
+    system(
+        SystemChatReason.ScriptPermissionDecisionNotice(
+            action = if (grant) ScriptPermissionActionKind.GRANTED else ScriptPermissionActionKind.DENIED,
+            permissions = perms,
+            objectName = prompt.objectName.takeIf { it.isNotBlank() },
+            ownerName = prompt.objectOwner.takeIf { it.isNotBlank() },
+            requiresCaution = prompt.requiresCaution,
+        ),
+    )
     resolveNotificationsByReference(
         referenceId = scriptPermissionRefId(prompt),
         status = NotificationStatus.RESOLVED,
         resolutionSummary = action,
+        resolutionReason = if (grant) NotificationResolutionReason.Granted else NotificationResolutionReason.Denied,
     )
 }
 
@@ -48,10 +54,15 @@ internal fun ViewerSession.ignoreScriptPermissionImpl(prompt: ScriptPermissionPr
         }
     }
     val perms = prompt.permissionLabels.joinToString(", ")
-    val obj = prompt.objectName.ifBlank { "Scripted Object" }
-    val owner = prompt.objectOwner.ifBlank { "Unknown" }
-    val prefix = if (prompt.requiresCaution) "[Script Security Audit] " else "[Script Permissions] "
-    system("${prefix}Ignored $perms for $obj (Owner: $owner)")
+    system(
+        SystemChatReason.ScriptPermissionDecisionNotice(
+            action = ScriptPermissionActionKind.IGNORED,
+            permissions = perms,
+            objectName = prompt.objectName.takeIf { it.isNotBlank() },
+            ownerName = prompt.objectOwner.takeIf { it.isNotBlank() },
+            requiresCaution = prompt.requiresCaution,
+        ),
+    )
     val refsToResolve = buildSet {
         add(scriptPermissionRefId(prompt))
         for (r in removed) add(scriptPermissionRefId(r))
@@ -61,6 +72,7 @@ internal fun ViewerSession.ignoreScriptPermissionImpl(prompt: ScriptPermissionPr
             referenceId = refId,
             status = NotificationStatus.DISMISSED,
             resolutionSummary = "Ignored",
+            resolutionReason = NotificationResolutionReason.Ignored,
         )
     }
 }
@@ -90,12 +102,18 @@ internal suspend fun ViewerSession.answerExperiencePermissionImpl(
 
     if (decision == ExperiencePermissionDecision.IGNORE) {
         _experiencePermissions.update { list -> list.filterNot { it.experienceId == prompt.experienceId } }
-        val objectSuffix = if (objLabel.isNotBlank()) " (Object: $objLabel)" else ""
-        system("[Experience Permissions] Ignored $expTitle$objectSuffix")
+        system(
+            SystemChatReason.ExperiencePermissionDecisionNotice(
+                decision = ExperiencePermissionDecision.IGNORE,
+                experienceTitle = expTitle,
+                objectName = objLabel.takeIf { it.isNotBlank() },
+            ),
+        )
         resolveNotificationsByReference(
             referenceId = refId,
             status = NotificationStatus.DISMISSED,
             resolutionSummary = "Ignored",
+            resolutionReason = NotificationResolutionReason.Ignored,
         )
         return Result.success(Unit)
     }
@@ -167,16 +185,24 @@ internal suspend fun ViewerSession.answerExperiencePermissionImpl(
         ExperiencePermissionDecision.BLOCK -> "Blocked"
         ExperiencePermissionDecision.IGNORE -> "Ignored"
     }
-    val details = buildList {
-        if (objLabel.isNotBlank()) add("Object: $objLabel")
-        if (ownerLabel != "—") add("Owner: $ownerLabel")
-    }.joinToString(", ")
-    val detailSuffix = if (details.isNotEmpty()) " ($details)" else ""
-    system("[Experience Permissions] $action $expTitle$detailSuffix")
+    system(
+        SystemChatReason.ExperiencePermissionDecisionNotice(
+            decision = decision,
+            experienceTitle = expTitle,
+            objectName = objLabel.takeIf { it.isNotBlank() },
+            ownerName = ownerLabel.takeIf { it.isNotBlank() && it != "—" },
+        ),
+    )
+    val resolutionReason = when (decision) {
+        ExperiencePermissionDecision.ALLOW -> NotificationResolutionReason.Allowed
+        ExperiencePermissionDecision.BLOCK -> NotificationResolutionReason.Blocked
+        ExperiencePermissionDecision.IGNORE -> NotificationResolutionReason.Ignored
+    }
     resolveNotificationsByReference(
         referenceId = refId,
         status = NotificationStatus.RESOLVED,
         resolutionSummary = action,
+        resolutionReason = resolutionReason,
     )
     return Result.success(Unit)
 }
@@ -353,15 +379,25 @@ internal suspend fun ViewerSession.updateAgentExperienceImpl(
     val cached = experienceSummaryCache[experienceId]
     val title = cached?.name?.takeIf { it.isNotBlank() } ?: experienceId.toString()
     val owner = cached?.ownerName?.takeIf { it.isNotBlank() }
-    val verb = when (action) {
-        AgentExperienceAction.ALLOW -> "Allowed"
-        AgentExperienceAction.BLOCK -> "Blocked"
-        AgentExperienceAction.FORGET -> "Forgot"
-    }
-    val ownerSuffix = if (owner != null) " (Owner: $owner)" else ""
-    system("[Experience Permissions] $verb $title$ownerSuffix")
+    system(
+        SystemChatReason.AgentExperienceActionNotice(
+            action = action,
+            experienceTitle = title,
+            ownerName = owner,
+        ),
+    )
 
     if (action == AgentExperienceAction.ALLOW || action == AgentExperienceAction.BLOCK) {
+        val verb = when (action) {
+            AgentExperienceAction.ALLOW -> "Allowed"
+            AgentExperienceAction.BLOCK -> "Blocked"
+            AgentExperienceAction.FORGET -> "Forgot"
+        }
+        val reason = when (action) {
+            AgentExperienceAction.ALLOW -> NotificationResolutionReason.Allowed
+            AgentExperienceAction.BLOCK -> NotificationResolutionReason.Blocked
+            AgentExperienceAction.FORGET -> NotificationResolutionReason.Forgot
+        }
         val matchingPrompts = _experiencePermissions.value.filter { it.experienceId == experienceId }
         if (matchingPrompts.isNotEmpty()) {
             _experiencePermissions.update { list -> list.filterNot { it.experienceId == experienceId } }
@@ -370,6 +406,7 @@ internal suspend fun ViewerSession.updateAgentExperienceImpl(
                     referenceId = experiencePermissionRefId(prompt),
                     status = NotificationStatus.RESOLVED,
                     resolutionSummary = verb,
+                    resolutionReason = reason,
                 )
             }
         }
@@ -542,6 +579,153 @@ internal fun ViewerSession.publishExperienceSummariesSnapshot() {
         _agentExperiences.update { it.copy(summaries = snapshot) }
         _parcelExperiences.update { it.copy(summaries = snapshot) }
         _regionExperiences.update { it.copy(summaries = snapshot) }
+        _groupExperiences.update { map ->
+            if (map.isEmpty()) map else map.mapValues { (_, state) -> state.copy(summaries = state.summaries + snapshot) }
+        }
+    }
+}
+
+/**
+ * Lazily fetches the list of Second Life Experience UUIDs owned by [groupId] from the
+ * `GroupExperiences` capability via HTTP GET and batch-enriches any uncached entries via
+ * `GetExperienceInfo`.
+ * Does not issue capability requests when [force] is `false` and the group's list is already
+ * loaded, or when the active grid does not advertise `GroupExperiences`.
+ */
+internal suspend fun ViewerSession.refreshGroupExperiencesImpl(
+    groupId: UUID,
+    force: Boolean = false,
+): Result<Unit> = run {
+    if (groupId == Messages.NULL_UUID) {
+        return@run Result.failure(IllegalArgumentException("Invalid group ID."))
+    }
+    groupExperiencesMutex.withLock {
+        val caps = awaitSettledCapabilities(listOf("GroupExperiences"))
+        val capUrl = caps["GroupExperiences"]?.takeIf { it.isNotBlank() }
+        val existing = _groupExperiences.value[groupId] ?: GroupExperiencesState(
+            groupId = groupId,
+            summaries = synchronized(experienceSummariesLock) { experienceSummaryCache.toMap() },
+            capabilitiesAvailable = capUrl != null,
+        )
+
+        if (_state.value != ConnectionState.CONNECTED) {
+            val err = "Session is reconnecting. Try again once connected."
+            _groupExperiences.update { map ->
+                val cur = map[groupId] ?: existing
+                map + (
+                    groupId to cur.copy(
+                        loading = false,
+                        error = err,
+                        capabilitiesAvailable = capUrl != null,
+                    )
+                    )
+            }
+            return@withLock Result.failure(IllegalStateException(err))
+        }
+
+        if (capUrl == null) {
+            _groupExperiences.update { map ->
+                val cur = map[groupId] ?: existing
+                map + (
+                    groupId to cur.copy(
+                        loading = false,
+                        error = null,
+                        capabilitiesAvailable = false,
+                    )
+                    )
+            }
+            return@withLock Result.success(Unit)
+        }
+
+        if (!force && existing.loaded && existing.error == null) {
+            val snapshot = synchronized(experienceSummariesLock) { experienceSummaryCache.toMap() }
+            val merged = existing.summaries + snapshot
+            if (existing.summaries != merged) {
+                _groupExperiences.update { map ->
+                    val cur = map[groupId] ?: existing
+                    map + (groupId to cur.copy(summaries = cur.summaries + snapshot, capabilitiesAvailable = true))
+                }
+            }
+            fetchUncachedExperienceSummaries(existing.experienceIds)
+            return@withLock Result.success(Unit)
+        }
+
+        _groupExperiences.update { map ->
+            val cur = map[groupId] ?: existing
+            map + (
+                groupId to cur.copy(
+                    loading = true,
+                    error = null,
+                    capabilitiesAvailable = true,
+                )
+                )
+        }
+
+        val requestUrl = ExperienceProtocol.buildGroupExperiencesUrl(capUrl, groupId)
+        val response = try {
+            endpointPolicy.validateUrl(requestUrl, allowUnresolvedHost = true)
+            withContext(Dispatchers.IO) {
+                http.get(
+                    url = requestUrl,
+                    headers = mapOf("Accept" to "application/llsd+xml"),
+                    timeoutMs = 15_000,
+                    maxResponseBytes = Caps.MAX_CAPABILITY_RESPONSE_BYTES,
+                )
+            }
+        } catch (e: CancellationException) {
+            _groupExperiences.update { map ->
+                val cur = map[groupId] ?: return@update map
+                map + (groupId to cur.copy(loading = false))
+            }
+            throw e
+        } catch (e: Exception) {
+            val msg = e.message?.takeIf { it.isNotBlank() } ?: "Failed to load group Experiences."
+            _groupExperiences.update { map ->
+                val cur = map[groupId] ?: existing
+                map + (groupId to cur.copy(loading = false, error = msg))
+            }
+            return@withLock Result.failure(IllegalStateException(msg, e))
+        }
+
+        if (!response.ok) {
+            val msg = "Failed to load group Experiences (HTTP ${response.status})."
+            _groupExperiences.update { map ->
+                val cur = map[groupId] ?: existing
+                map + (groupId to cur.copy(loading = false, error = msg))
+            }
+            return@withLock Result.failure(HttpStatusException(response.status, msg))
+        }
+
+        val parsed = runCatching { Llsd.parseXml(response.body) }.getOrNull()
+        val ids = ExperienceProtocol.parseGroupExperiences(parsed)
+        if (ids == null) {
+            val msg = "Simulator returned an unreadable GroupExperiences response."
+            _groupExperiences.update { map ->
+                val cur = map[groupId] ?: existing
+                map + (groupId to cur.copy(loading = false, error = msg))
+            }
+            return@withLock Result.failure(IllegalStateException(msg))
+        }
+
+        synchronized(experienceSummariesLock) {
+            val snapshot = experienceSummaryCache.toMap()
+            _groupExperiences.update { map ->
+                val cur = map[groupId] ?: existing
+                map + (
+                    groupId to cur.copy(
+                        experienceIds = ids,
+                        summaries = snapshot,
+                        loading = false,
+                        loaded = true,
+                        error = null,
+                        capabilitiesAvailable = true,
+                    )
+                    )
+            }
+        }
+
+        fetchUncachedExperienceSummaries(ids)
+        Result.success(Unit)
     }
 }
 
@@ -996,7 +1180,7 @@ internal fun ViewerSession.releaseScriptControlsImpl() {
     val hadControls = _scriptControls.value.hasCapturedControls
     clearScriptControlState()
     if (wasConnected || hadControls) {
-        system("[Script Permissions] Released all script-captured controls")
+        system(SystemChatReason.ReleasedAllScriptControls)
     }
 }
 
@@ -1135,6 +1319,7 @@ internal fun ViewerSession.pruneDepartedRegionScriptPrompts(survivingObjectIds: 
             referenceId = scriptDialogRefId(dialog),
             status = NotificationStatus.EXPIRED,
             resolutionSummary = REGION_DEPARTURE_EXPIRY_SUMMARY,
+            resolutionReason = NotificationResolutionReason.ExpiredLeftRegion,
         )
     }
 
@@ -1157,6 +1342,7 @@ internal fun ViewerSession.pruneDepartedRegionScriptPrompts(survivingObjectIds: 
             referenceId = scriptPermissionRefId(prompt),
             status = NotificationStatus.EXPIRED,
             resolutionSummary = REGION_DEPARTURE_EXPIRY_SUMMARY,
+            resolutionReason = NotificationResolutionReason.ExpiredLeftRegion,
         )
     }
 
@@ -1179,6 +1365,7 @@ internal fun ViewerSession.pruneDepartedRegionScriptPrompts(survivingObjectIds: 
             referenceId = experiencePermissionRefId(prompt),
             status = NotificationStatus.EXPIRED,
             resolutionSummary = REGION_DEPARTURE_EXPIRY_SUMMARY,
+            resolutionReason = NotificationResolutionReason.ExpiredLeftRegion,
         )
     }
 }

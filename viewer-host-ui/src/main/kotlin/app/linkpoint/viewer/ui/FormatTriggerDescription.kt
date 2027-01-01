@@ -1,7 +1,9 @@
 package app.linkpoint.viewer.ui
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import app.linkpoint.core.mcp.AutomationBatteryThreshold
 import app.linkpoint.core.mcp.AutomationConditionMatchMode
 import app.linkpoint.core.mcp.AutomationCrowdThreshold
 import app.linkpoint.core.mcp.AutomationMaturityMatcher
@@ -44,21 +46,29 @@ fun formatTriggerDescription(
             }
         }
 
-        AutomationTriggerType.CROWD_COUNT_HIGH -> stringResource(
-            UiComponentsR.string.automation_trigger_desc_crowd_high,
-            AutomationCrowdThreshold.parseThreshold(
+        AutomationTriggerType.CROWD_COUNT_HIGH -> {
+            val threshold = AutomationCrowdThreshold.parseThreshold(
                 rule.matchValue,
                 AutomationCrowdThreshold.DEFAULT_HIGH_THRESHOLD,
-            ),
-        )
+            )
+            pluralStringResource(
+                UiComponentsR.plurals.automation_trigger_desc_crowd_high,
+                threshold,
+                threshold,
+            )
+        }
 
-        AutomationTriggerType.CROWD_COUNT_LOW -> stringResource(
-            UiComponentsR.string.automation_trigger_desc_crowd_low,
-            AutomationCrowdThreshold.parseThreshold(
+        AutomationTriggerType.CROWD_COUNT_LOW -> {
+            val threshold = AutomationCrowdThreshold.parseThreshold(
                 rule.matchValue,
                 AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD,
-            ),
-        )
+            )
+            pluralStringResource(
+                UiComponentsR.plurals.automation_trigger_desc_crowd_low,
+                threshold,
+                threshold,
+            )
+        }
 
         AutomationTriggerType.FRIEND_NEARBY -> {
             if (rule.matchValue.isBlank()) {
@@ -86,6 +96,26 @@ fun formatTriggerDescription(
             UiComponentsR.string.automation_trigger_desc_schedule,
             formatScheduleSummary(rule.matchValue),
         )
+
+        AutomationTriggerType.BATTERY_BELOW -> stringResource(
+            UiComponentsR.string.automation_trigger_desc_battery_below,
+            AutomationBatteryThreshold.parseThreshold(
+                rule.matchValue,
+                AutomationBatteryThreshold.DEFAULT_BELOW_PERCENT,
+            ),
+        )
+
+        AutomationTriggerType.BATTERY_AT_LEAST -> stringResource(
+            UiComponentsR.string.automation_trigger_desc_battery_at_least,
+            AutomationBatteryThreshold.parseThreshold(
+                rule.matchValue,
+                AutomationBatteryThreshold.DEFAULT_AT_LEAST_PERCENT,
+            ),
+        )
+
+        AutomationTriggerType.CHARGER_CONNECTED -> stringResource(UiComponentsR.string.automation_trigger_desc_charger_connected)
+
+        AutomationTriggerType.CHARGER_DISCONNECTED -> stringResource(UiComponentsR.string.automation_trigger_desc_charger_disconnected)
 
         AutomationTriggerType.BATTERY_SAVER -> stringResource(UiComponentsR.string.automation_trigger_desc_battery)
 

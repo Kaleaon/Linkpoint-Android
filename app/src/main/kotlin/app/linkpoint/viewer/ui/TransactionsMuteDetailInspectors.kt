@@ -160,6 +160,14 @@ internal fun TransactionsDetailInspector(
                         label = stringResource(R.string.transactions_receipt_label_balance_after),
                         value = balanceAfterText,
                     )
+                    ReceiptCategoryOverrideSection(
+                        notice = selected,
+                        onSelectCategory = { chosen ->
+                            scope.launch {
+                                host.updateLindenTransactionCategory(selected.id, chosen)
+                            }
+                        },
+                    )
                 }
             }
 

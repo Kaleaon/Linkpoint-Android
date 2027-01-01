@@ -1,6 +1,5 @@
 package app.linkpoint.viewer.ui
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,10 +7,8 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -35,7 +32,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -61,6 +57,8 @@ import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.themedBorderTint
 import app.linkpoint.viewer.theme.themedSurfaceTint
+import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedDropdownMenuItem
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedPopup
@@ -69,10 +67,10 @@ import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.accessibleOverlayPane
-import app.linkpoint.viewer.ui.components.audioSelectable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.rememberUiAudioPerformer
 import app.linkpoint.viewer.ui.components.resolveFloaterGeometryPopoverBorder
+import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
 
 internal val SPLIT_COCKPIT_EXPAND_CHIP_MIN_SIZE: Dp = 48.dp
 internal val SPLIT_COCKPIT_EXPAND_HUD_GAP: Dp = 4.dp
@@ -144,7 +142,6 @@ internal fun resolveCollapsedHorizontalSplitExpandHudEndClearanceDp(
 /** Cockpit-only tools that do not have dedicated primary entries on the persistent wide rail. */
 internal val COCKPIT_ONLY_TOOLS: List<SplitCockpitPane> = listOf(
     SplitCockpitPane.SEARCH,
-    SplitCockpitPane.VOICE,
     SplitCockpitPane.SOUND,
 )
 
@@ -167,24 +164,40 @@ internal fun isSplitCockpitEligible(
 ).allowSplitCockpit
 
 /**
- * Returns the canonical `(worldWeight, dockedPaneWeight)` (`0.56f / 0.44f`) for the split
- * cockpit across all flat tablet and foldable split viewports, matching [NonWorldSplitHost]
- * and the Linkpoint design language specification.
+ * Returns `(worldWeight, dockedPaneWeight)` for the split cockpit at [windowWidthDp].
+ *
+ * Widths at or above [WIDE_SPLIT_MIN_WIDTH_DP] (`840dp`) delegate to the canonical bounded
+ * [resolveWideHorizontalSplitGeometry] resolver (`36%` target clamped to `[320dp, min(420dp, 50%)]`).
+ * Narrower split viewports (e.g. portrait tablets) retain the `0.56f / 0.44f` vertical split weights.
  */
-@Suppress("UNUSED_PARAMETER")
-internal fun splitCockpitWeights(windowWidthDp: Dp): Pair<Float, Float> = SPLIT_COCKPIT_WORLD_WEIGHT to SPLIT_COCKPIT_DOCKED_WEIGHT
-
-/** Returns the canonical `(worldWeight, dockedPaneWeight)` (`0.56f / 0.44f`) for [windowClass]. */
-@Suppress("UNUSED_PARAMETER")
-internal fun splitCockpitWeights(windowClass: LinkpointWindowClass): Pair<Float, Float> = SPLIT_COCKPIT_WORLD_WEIGHT to SPLIT_COCKPIT_DOCKED_WEIGHT
+internal fun splitCockpitWeights(windowWidthDp: Dp): Pair<Float, Float> {
+    if (windowWidthDp.value.isFinite() && windowWidthDp.value >= WIDE_SPLIT_MIN_WIDTH_DP) {
+        val geometry = resolveWideHorizontalSplitGeometry(containerWidthDp = windowWidthDp.value)
+        return geometry.primaryWeight to geometry.secondaryWeight
+    }
+    return SPLIT_COCKPIT_WORLD_WEIGHT to SPLIT_COCKPIT_DOCKED_WEIGHT
+}
 
 /**
- * Compensates split cockpit weights for a floating start rail that overlaps the leading World pane
- * in [SplitCockpitMode.WIDE_HORIZONTAL] so the unobstructed post-rail World and docked panes keep
- * their canonical [baseWorldWeight] / [baseDockedWeight] proportion (e.g. 56% / 44%).
+ * Returns `(worldWeight, dockedPaneWeight)` for [windowClass], delegating `WIDE_HORIZONTAL`
+ * viewports to [resolveWideHorizontalSplitGeometry] while preserving `0.56f / 0.44f` for
+ * `PORTRAIT_STACKED`, `TABLETOP`, `BOOK`, and fallback postures.
+ */
+internal fun splitCockpitWeights(windowClass: LinkpointWindowClass): Pair<Float, Float> {
+    if (windowClass.splitMode == SplitCockpitMode.WIDE_HORIZONTAL) {
+        val geometry = resolveWideHorizontalSplitGeometry(containerWidthDp = windowClass.widthDp)
+        return geometry.primaryWeight to geometry.secondaryWeight
+    }
+    return SPLIT_COCKPIT_WORLD_WEIGHT to SPLIT_COCKPIT_DOCKED_WEIGHT
+}
+
+/**
+ * Resolves bounded post-rail split cockpit weights for [SplitCockpitMode.WIDE_HORIZONTAL] by
+ * delegating to [resolveWideHorizontalSplitGeometry], accounting for any floating start rail
+ * inset, divider thickness, and optional trailing rail width.
  *
  * Returns `baseWorldWeight to baseDockedWeight` unchanged for all other split modes or when
- * [floatingStartInsetDp] or [containerWidthDp] cannot form a positive post-rail span.
+ * [containerWidthDp] cannot form a positive pane span.
  */
 internal fun resolvePostRailSplitCockpitWeights(
     splitMode: SplitCockpitMode,
@@ -192,29 +205,91 @@ internal fun resolvePostRailSplitCockpitWeights(
     floatingStartInsetDp: Float,
     baseWorldWeight: Float = SPLIT_COCKPIT_WORLD_WEIGHT,
     baseDockedWeight: Float = SPLIT_COCKPIT_DOCKED_WEIGHT,
+    dividerWidthDp: Float = 0f,
+    trailingRailWidthDp: Float = 0f,
 ): Pair<Float, Float> {
-    val totalBaseWeight = baseWorldWeight + baseDockedWeight
+    if (splitMode != SplitCockpitMode.WIDE_HORIZONTAL) {
+        return baseWorldWeight to baseDockedWeight
+    }
+    val safeDivider = if (dividerWidthDp.isFinite()) dividerWidthDp.coerceAtLeast(0f) else 0f
+    val safeTrailingRail = if (trailingRailWidthDp.isFinite()) trailingRailWidthDp.coerceAtLeast(0f) else 0f
     if (
-        splitMode != SplitCockpitMode.WIDE_HORIZONTAL ||
         !containerWidthDp.isFinite() ||
-        !floatingStartInsetDp.isFinite() ||
-        !totalBaseWeight.isFinite() ||
-        totalBaseWeight <= 0f ||
         containerWidthDp <= 0f ||
-        floatingStartInsetDp <= 0f ||
-        floatingStartInsetDp >= containerWidthDp
+        containerWidthDp - safeDivider - safeTrailingRail <= 0f
     ) {
         return baseWorldWeight to baseDockedWeight
     }
-    val leadingPaneWidthDp = resolveWideHorizontalPostRailLeadingPaneWidthDp(
+    val geometry = resolveWideHorizontalSplitGeometry(
         containerWidthDp = containerWidthDp,
-        dividerWidthDp = 0f,
         floatingStartInsetDp = floatingStartInsetDp,
-        baseWorldWeight = baseWorldWeight / totalBaseWeight,
+        dividerWidthDp = safeDivider,
+        trailingRailWidthDp = safeTrailingRail,
     )
-    val worldWeight = leadingPaneWidthDp / containerWidthDp
-    val dockedWeight = (containerWidthDp - leadingPaneWidthDp) / containerWidthDp
-    return worldWeight to dockedWeight
+    return geometry.primaryWeight to geometry.secondaryWeight
+}
+
+internal data class NonWorldSplitSizing(
+    val primaryWeight: Float,
+    val secondaryWeight: Float,
+    val structuralPrimaryWeight: Float,
+    val structuralSecondaryWeight: Float,
+    val wideHorizontalSecondaryWidthDp: Dp?,
+)
+
+/**
+ * Resolves live weights and optional bounded `WIDE_HORIZONTAL` secondary pane width
+ * for [NonWorldSplitHost], accounting for the active divider thickness and trailing rail width.
+ */
+@Composable
+internal fun rememberNonWorldSplitSizing(
+    splitMode: SplitCockpitMode,
+    containerWidthPx: Float,
+    imeVisible: Boolean,
+    primaryFocused: Boolean,
+    secondaryFocused: Boolean,
+    sidePaneVisible: Boolean,
+): NonWorldSplitSizing {
+    val density = LocalDensity.current
+    val look = LocalLinkpointLook.current
+    val dividerWidthDp = resolveThemedDividerStyle(
+        look = look,
+        style = ThemedDividerStyle.SINGLE,
+        highContrast = look.highContrast,
+    ).thickness.value
+    val isPortraitStackedMode = splitMode == SplitCockpitMode.PORTRAIT_STACKED
+    val useHeaderCollapse = splitMode == SplitCockpitMode.BOOK ||
+        splitMode == SplitCockpitMode.TABLETOP ||
+        isPortraitStackedMode ||
+        splitMode == SplitCockpitMode.WIDE_HORIZONTAL
+    val trailingRailWidthDp = if ((useHeaderCollapse && sidePaneVisible) || isPortraitStackedMode) 0f else 48f
+    val containerWidthDp = if (containerWidthPx.isFinite() && containerWidthPx > 0f) {
+        with(density) { containerWidthPx.toDp().value }
+    } else {
+        Float.NaN
+    }
+    if (splitMode == SplitCockpitMode.WIDE_HORIZONTAL && containerWidthDp.isFinite() && containerWidthDp > 0f) {
+        val geometry = resolveWideHorizontalSplitGeometry(
+            containerWidthDp = containerWidthDp,
+            dividerWidthDp = dividerWidthDp,
+            trailingRailWidthDp = trailingRailWidthDp,
+        )
+        return NonWorldSplitSizing(
+            primaryWeight = geometry.primaryWeight,
+            secondaryWeight = geometry.secondaryWeight,
+            structuralPrimaryWeight = geometry.primaryWeight,
+            structuralSecondaryWeight = geometry.secondaryWeight,
+            wideHorizontalSecondaryWidthDp = geometry.secondaryWidthDp.takeIf { it > 0f }?.dp,
+        )
+    }
+    val weights = resolveNonWorldSplitWeights(splitMode, imeVisible, primaryFocused, secondaryFocused)
+    return NonWorldSplitSizing(
+        primaryWeight = weights.primaryWeight,
+        secondaryWeight = weights.secondaryWeight,
+        structuralPrimaryWeight = NON_WORLD_SPLIT_PRIMARY_WEIGHT,
+        structuralSecondaryWeight = NON_WORLD_SPLIT_SECONDARY_WEIGHT,
+        wideHorizontalSecondaryWidthDp = null,
+    )
 }
 
 internal fun SplitCockpitPane.badgeCount(destinationBadges: Map<NavDestination, Int>): Int = when (this) {
@@ -244,7 +319,7 @@ internal fun SplitCockpitPane.toDockedNavDestination(): NavDestination? = when (
     SplitCockpitPane.OUTFITS -> NavDestination.OUTFITS
     SplitCockpitPane.OBJECTS -> NavDestination.OBJECTS
     SplitCockpitPane.PARCEL -> NavDestination.PARCEL
-    SplitCockpitPane.SEARCH, SplitCockpitPane.VOICE, SplitCockpitPane.SOUND -> null
+    SplitCockpitPane.SEARCH, SplitCockpitPane.SOUND -> null
 }
 
 /** Maps cockpit-only panes that have a full-screen `MoreScreen` destination. */
@@ -317,8 +392,6 @@ internal fun resolveSplitCockpitSubViewKey(
     SplitCockpitPane.PARCEL -> ScreenSubViewRegistry.SCREEN_PARCEL
 
     SplitCockpitPane.SOUND -> ScreenSubViewRegistry.SCREEN_SOUND
-
-    SplitCockpitPane.VOICE -> null
 }
 
 /**
@@ -454,7 +527,6 @@ fun AdaptiveSplitCockpitPane(
                                 .accessibleOverlayPane(toolsCd)
                                 .testTag("split_cockpit_tools_menu"),
                         ) {
-                            val menuCs = MaterialTheme.colorScheme
                             Column(
                                 modifier = Modifier
                                     .width(IntrinsicSize.Max)
@@ -469,68 +541,44 @@ fun AdaptiveSplitCockpitPane(
                                     } else {
                                         rawPaneLabel
                                     }
-                                    Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .height(IntrinsicSize.Min)
-                                            .background(
-                                                if (isSelected) {
-                                                    menuCs.themedSurfaceTint(menuCs.primary, alpha = 0.12f)
-                                                } else {
-                                                    Color.Transparent
-                                                },
-                                            )
-                                            .audioSelectable(
-                                                selected = isSelected,
-                                                role = Role.Tab,
-                                                sound = UiInteractionSound.TAB_SWITCH,
-                                                onClick = {
-                                                    toolsMenuExpanded = false
-                                                    onSelect(pane)
-                                                },
-                                            )
-                                            .testTag("split_pane_tab_${pane.name.lowercase()}"),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                    ) {
-                                        Box(
-                                            modifier = Modifier
-                                                .width(3.dp)
-                                                .fillMaxHeight()
-                                                .background(if (isSelected) menuCs.primary else Color.Transparent),
-                                        )
-                                        Row(
-                                            modifier = Modifier
-                                                .weight(1f)
-                                                .padding(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.rowVerticalPadding),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
-                                        ) {
-                                            Icon(
-                                                imageVector = pane.icon,
-                                                contentDescription = null,
-                                                tint = if (isSelected) menuCs.primary else menuCs.onSurfaceVariant,
-                                                modifier = Modifier.size(20.dp),
-                                            )
+                                    ThemedDropdownMenuItem(
+                                        text = {
                                             Text(
                                                 text = displayPaneLabel,
                                                 style = MaterialTheme.typography.labelLarge,
                                                 fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Normal,
-                                                color = if (isSelected) menuCs.primary else menuCs.onSurface,
-                                                modifier = Modifier.weight(1f),
                                                 maxLines = 1,
                                                 overflow = TextOverflow.Ellipsis,
                                             )
-                                            if (isSelected) {
+                                        },
+                                        onClick = {
+                                            toolsMenuExpanded = false
+                                            onSelect(pane)
+                                        },
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = pane.icon,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        },
+                                        trailingIcon = if (isSelected) {
+                                            {
                                                 Icon(
                                                     imageVector = LinkpointIcons.Status.Confirm,
                                                     contentDescription = null,
-                                                    tint = menuCs.primary,
                                                     modifier = Modifier.size(18.dp),
                                                 )
                                             }
-                                        }
-                                    }
+                                        } else {
+                                            null
+                                        },
+                                        selected = isSelected,
+                                        sound = UiInteractionSound.TAB_SWITCH,
+                                        modifier = Modifier
+                                            .semantics { role = Role.Tab }
+                                            .testTag("split_pane_tab_${pane.name.lowercase()}"),
+                                    )
                                 }
                             }
                         }
@@ -615,7 +663,6 @@ fun AdaptiveSplitCockpitPane(
                     SplitCockpitPane.MAP -> MapScreen(host)
                     SplitCockpitPane.SEARCH -> GridSearchScreen(host)
                     SplitCockpitPane.OUTFITS -> OutfitsAppearanceScreen(host)
-                    SplitCockpitPane.VOICE -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { VoiceControlsSheet(host = host) }
                     SplitCockpitPane.OBJECTS -> Box(Modifier.fillMaxSize().padding(LocalLinkpointDensity.current.listSpacing)) { AreaSearchPanel(host = host) }
                     SplitCockpitPane.PARCEL -> ParcelAdminScreen(host)
                     SplitCockpitPane.SOUND -> SoundScreen(host)

@@ -25,6 +25,7 @@ import app.linkpoint.core.scene.CameraLookPreferences
 import app.linkpoint.core.scene.CameraRig
 import app.linkpoint.core.scene.CameraSnapPreset
 import app.linkpoint.core.scene.StudioBackdropMode
+import app.linkpoint.core.util.runCatchingCancellable
 import app.linkpoint.viewer.PictureInPicturePolicy
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SpatialPinRenderScope
@@ -141,7 +142,10 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, maxLocalLights) { renderer.maxLocalLights = maxLocalLights }
     val pbrMaterialsEnabled by host.pbrMaterialsEnabled.collectAsStateWithLifecycle()
     val pbrAutoDisabledForVulkan = renderBackendStatus.pbrAutoDisabledForVulkan
-    val effectivePbrMaterialsEnabled = renderBackendStatus.effectivePbrEnabled(pbrMaterialsEnabled)
+    val effectivePbrMaterialsEnabled = renderBackendStatus.effectivePbrEnabled(
+        userEnabled = pbrMaterialsEnabled,
+        deviceTier = deviceTier,
+    )
     LaunchedEffect(renderer, effectivePbrMaterialsEnabled, pbrAutoDisabledForVulkan) {
         renderer.pbrAutoDisabledForVulkan = pbrAutoDisabledForVulkan
         renderer.pbrMaterialsEnabled = effectivePbrMaterialsEnabled
@@ -180,7 +184,8 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
         host.consumeAvatarSkeletonReset(reqId)
     }
     val vramBudgetMb by host.vramBudgetMb.collectAsStateWithLifecycle()
-    LaunchedEffect(renderer, vramBudgetMb) { renderer.setVramBudgetMb(vramBudgetMb) }
+    val effectiveVramBudgetMb by host.effectiveVramBudgetMb.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, vramBudgetMb, effectiveVramBudgetMb) { renderer.setVramBudgetMb(vramBudgetMb) }
     val assetBlacklist by host.assetBlacklist.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, assetBlacklist) { renderer.setAssetBlacklist(assetBlacklist) }
     val safeArrivalOverride by host.safeArrivalOverrideState.collectAsStateWithLifecycle()
@@ -214,6 +219,8 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     LaunchedEffect(renderer, maxDrawnObjects) { renderer.maxDrawnObjects = maxDrawnObjects }
     val lodFactor by host.lodFactor.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, lodFactor) { renderer.lodFactor = lodFactor }
+    val ignoreFovZoomForLods by host.ignoreFovZoomForLods.collectAsStateWithLifecycle()
+    LaunchedEffect(renderer, ignoreFovZoomForLods) { renderer.ignoreFovZoomForLods = ignoreFovZoomForLods }
     val avatarPhysicsDetail by host.avatarPhysicsDetail.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, avatarPhysicsDetail) { renderer.avatarPhysicsDetail = avatarPhysicsDetail }
     val dynamicResolution by host.dynamicResolutionEnabled.collectAsStateWithLifecycle()
@@ -327,7 +334,7 @@ internal fun WorldScreenState.SyncRendererGraphicsAndDeviceSettings() {
     this.deviceTier = deviceTier
     this.safeArrivalOverride = safeArrivalOverride
     this.cinematicLook = cinematicLook
-    this.vramBudgetMb = vramBudgetMb
+    this.effectiveVramBudgetMb = effectiveVramBudgetMb
     this.stereoEnabled = stereoEnabled
     this.batterySaver = batterySaver
     this.isInPip = isInPip
@@ -532,7 +539,11 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
     }
     DisposableEffect(renderer, surfaceViewRef) {
         renderer.onHudLoupeStart = { x, y ->
-            if (zenMode || hud2dEditLayoutMode) {
+            if (!shouldShowHudPrecisionLoupeOverlay(
+                    hudLoupeActive = true,
+                    isolationState = viewportOverlayIsolationState,
+                )
+            ) {
                 false
             } else {
                 hudLoupeX = x
@@ -548,7 +559,7 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                         batterySaver = batterySaver,
                     )
                     hudLoupeSnapshotJob = scope.launch {
-                        val bmp = runCatching {
+                        val bmp = runCatchingCancellable {
                             captureViewportSnapshotBitmap(
                                 sv = sv,
                                 renderer = renderer,
@@ -557,7 +568,11 @@ internal fun WorldScreenState.SyncCameraPassthroughAndHudLoupeEffects() {
                                 capturePolicy = PixelCopyCapturePolicy.FixedMaxLongEdge(loupeMaxLongEdgePx),
                             )
                         }.getOrNull()
-                        if (hudLoupeActive && !zenMode && !hud2dEditLayoutMode && bmp != null) {
+                        if (shouldShowHudPrecisionLoupeOverlay(
+                                hudLoupeActive = hudLoupeActive,
+                                isolationState = viewportOverlayIsolationState,
+                            ) && bmp != null
+                        ) {
                             val previous = hudLoupeSnapshotBitmap
                             hudLoupeSnapshotBitmap = bmp
                             if (previous != null && previous !== bmp && !previous.isRecycled) {
@@ -735,12 +750,29 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
     val allowAvatarNames = remember(rlvaEnabled, rlvaRestrictions) {
         !(rlvaEnabled && !host.session.rlva.canShowNametags())
     }
+    val allowAnyAvatarNameplates = remember(rlvaEnabled, rlvaRestrictions) {
+        allowAvatarNames || (rlvaEnabled && host.session.rlva.hasNametagExceptions())
+    }
+    val canShowAvatarNametag: (UUID?, Boolean) -> Boolean = remember(
+        rlvaEnabled,
+        rlvaRestrictions,
+        privacyShield.isActive,
+    ) {
+        { avatarId, isSelf ->
+            when {
+                privacyShield.isActive -> false
+                isSelf -> true
+                !rlvaEnabled -> true
+                else -> host.session.rlva.canShowNametags(avatarId)
+            }
+        }
+    }
     val rlvaCanReceiveChat = remember(rlvaEnabled, rlvaRestrictions) {
         !rlvaEnabled || host.session.rlva.canReceiveChat()
     }
     val effectiveShowAvatarNameplates = privacyShield.effectiveShowAvatarNameplates(
         savedShowAvatarNameplates = showAvatarNameplates,
-        rlvaAllowsNames = allowAvatarNames,
+        rlvaAllowsNames = allowAnyAvatarNameplates,
     )
     val effectiveShowChatBubbles = privacyShield.effectiveShowChatBubbles(
         savedShowChatBubbles = showChatBubbles,
@@ -801,7 +833,8 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
         host = host,
         renderer = renderer,
         privacyShield = privacyShield,
-        allowAvatarNames = allowAvatarNames,
+        allowAvatarNames = allowAnyAvatarNameplates,
+        nameVisibilityResolver = canShowAvatarNametag,
     )
     LaunchedEffect(
         renderer,
@@ -841,8 +874,8 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
     val rlvaMouselookForced = remember(rlvaEnabled, rlvaRestrictions) {
         rlvaEnabled && (host.session.rlva.maxCameraDistanceMeters()?.let { it <= CameraRig.MOUSELOOK_LOCK_MAX_DISTANCE } == true)
     }
-    LaunchedEffect(renderer, allowAvatarNames, privacyShield.isActive) {
-        renderer.allowAvatarNameplateLabels = allowAvatarNames && !privacyShield.isActive
+    LaunchedEffect(renderer, allowAnyAvatarNameplates, privacyShield.isActive) {
+        renderer.allowAvatarNameplateLabels = allowAnyAvatarNameplates && !privacyShield.isActive
     }
     val rlvaVisionSphere by host.session.rlvaVisionSphere.collectAsStateWithLifecycle()
     LaunchedEffect(renderer, rlvaEnabled, rlvaVisionSphere) {
@@ -856,6 +889,7 @@ internal fun WorldScreenState.SyncPrivacyAndRlvaPolicies() {
     this.rlvaEnabled = rlvaEnabled
     this.rlvaRestrictions = rlvaRestrictions
     this.allowAvatarNames = allowAvatarNames
+    this.allowAnyAvatarNameplates = allowAnyAvatarNameplates
     this.effectiveShowAvatarNameplates = effectiveShowAvatarNameplates
     this.effectiveShowChatBubbles = effectiveShowChatBubbles
     this.effectiveShowVoiceCaptionBubbles = effectiveShowVoiceCaptionBubbles
@@ -876,6 +910,10 @@ internal fun WorldScreenState.SyncAvatarLocomotionSessionFlags() {
     val isSeated by host.session.isSeated.collectAsStateWithLifecycle()
     val isGroundSitting by host.session.isGroundSitting.collectAsStateWithLifecycle()
     val scriptControls by host.session.scriptControls.collectAsStateWithLifecycle()
+    val regionBorderGuard by host.session.regionBorderGuard.collectAsStateWithLifecycle()
+    val regionCrossingFailureCount by host.session.regionCrossingFailureCount.collectAsStateWithLifecycle()
+    val agentPosition by host.session.agentPosition.collectAsStateWithLifecycle()
+    val headingDegrees by host.session.headingDegrees.collectAsStateWithLifecycle()
     val isFlying by host.session.isFlying.collectAsStateWithLifecycle()
     val alwaysRun by host.session.alwaysRun.collectAsStateWithLifecycle()
     val parcelAllowsFly by host.session.parcelAllowsFly.collectAsStateWithLifecycle()
@@ -886,6 +924,10 @@ internal fun WorldScreenState.SyncAvatarLocomotionSessionFlags() {
     this.isSeated = isSeated
     this.isGroundSitting = isGroundSitting
     this.scriptControls = scriptControls
+    this.regionBorderGuard = regionBorderGuard
+    this.regionCrossingFailureCount = regionCrossingFailureCount
+    this.agentPosition = agentPosition
+    this.headingDegrees = headingDegrees
     this.isFlying = isFlying
     this.alwaysRun = alwaysRun
     this.parcelAllowsFly = parcelAllowsFly

@@ -22,13 +22,16 @@ import androidx.compose.ui.platform.WindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToNodeAction
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -66,6 +69,7 @@ import app.linkpoint.viewer.theme.PreviewCardChrome
 import app.linkpoint.viewer.theme.ThemeValidationError
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.LocalReduceMotionPreference
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -1955,5 +1959,87 @@ class AppearanceBottomSheetThemeStudioRobolectricTest {
             .performScrollToNode(hasTestTag("appearance_layout_packs_recessed_container"))
         composeRule.waitForIdle()
         val _ = composeRule.onNodeWithTag("appearance_live_preview_card").assertIsDisplayed()
+    }
+
+    @Test
+    fun inAppReduceMotionShowsCrtPausedInWiredSettingsAndAppearanceStudioWhileKeepingSwitchChecked() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val prevLayout = app.host.layout.value
+        val prevPalette = app.host.palette.value
+        val prevCrt = app.host.crtEffectsEnabled.value
+        val prevReduceMotion = app.host.reduceMotionEnabled.value
+        try {
+            app.host.setLayout(LayoutPacks.PIP_BOY.key)
+            app.host.setPalette("pipboy_green")
+            app.host.setCrtEffectsEnabled(true)
+            app.host.setReduceMotionEnabled(true)
+
+            composeRule.setContent {
+                val reduceMotion by app.host.reduceMotionEnabled.collectAsStateWithLifecycle()
+                val crtPref by app.host.crtEffectsEnabled.collectAsStateWithLifecycle()
+                val uiEffects by app.host.uiEffectsState.collectAsStateWithLifecycle()
+                CompositionLocalProvider(
+                    LocalReduceMotionPreference provides reduceMotion,
+                ) {
+                    LinkpointTheme(
+                        palette = Palettes.byKey("pipboy_green"),
+                        layout = LayoutPacks.PIP_BOY,
+                        crtEffectsEnabled = crtPref,
+                        uiEffectsState = uiEffects,
+                    ) {
+                        SettingsScreen(host = app.host)
+                    }
+                }
+            }
+            composeRule.waitForIdle()
+
+            val crtPaused = app.getString(R.string.settings_appearance_badge_crt_paused)
+            val crtOff = app.getString(R.string.settings_appearance_badge_crt_off)
+            val crtOn = app.getString(R.string.settings_appearance_badge_crt_on)
+
+            val _ = composeRule.onNodeWithTag("settings_appearance_crt_badge")
+                .assertIsDisplayed()
+            val _ = composeRule.onNodeWithText(crtPaused).assertIsDisplayed()
+            composeRule.onNodeWithText(crtOn).assertDoesNotExist()
+            composeRule.onNodeWithText(crtOff).assertDoesNotExist()
+
+            val _ = composeRule.onNodeWithTag("settings_open_appearance_studio")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+
+            // Palettes tab preview card must show CRT PAUSED, not CRT OFF
+            val _ = composeRule.onNodeWithTag("appearance_tab_palettes")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNode(
+                hasAnyAncestor(hasTestTag("appearance_live_preview_card")) and hasText(crtPaused),
+            ).assertIsDisplayed()
+            composeRule.onNodeWithText(crtOn).assertDoesNotExist()
+            composeRule.onNodeWithText(crtOff).assertDoesNotExist()
+
+            // Layouts tab preview card shows CRT PAUSED while the CRT Scanlines switch stays checked
+            val _ = composeRule.onNodeWithTag("appearance_tab_layouts")
+                .performSemanticsAction(SemanticsActions.OnClick)
+            composeRule.waitForIdle()
+            val _ = composeRule.onNode(
+                hasAnyAncestor(hasTestTag("appearance_live_preview_card")) and hasText(crtPaused),
+            ).assertIsDisplayed()
+            val _ = composeRule.onNodeWithTag("appearance_crt_paused_note").assertExists()
+            assertTrue(
+                "Persisted host.crtEffectsEnabled preference must remain true under in-app Reduce Motion",
+                app.host.crtEffectsEnabled.value,
+            )
+            assertEquals(
+                ToggleableState.On,
+                composeRule.onNodeWithTag("appearance_crt_scanlines_switch")
+                    .fetchSemanticsNode()
+                    .config[SemanticsProperties.ToggleableState],
+            )
+        } finally {
+            app.host.setReduceMotionEnabled(prevReduceMotion)
+            app.host.setCrtEffectsEnabled(prevCrt)
+            app.host.setLayout(prevLayout)
+            app.host.setPalette(prevPalette)
+        }
     }
 }

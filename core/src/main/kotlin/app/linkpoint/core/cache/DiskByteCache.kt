@@ -3,12 +3,47 @@ package app.linkpoint.core.cache
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
 import java.nio.file.AtomicMoveNotSupportedException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
+
+/**
+ * Metadata and raw prefix payload for a partially downloaded asset stored atomically in [DiskByteCache].
+ *
+ * @property data Raw prefix bytes starting at offset 0.
+ * @property storedBytes Number of valid prefix bytes stored (always equals `data.size`).
+ * @property totalBytes Known complete asset size in bytes, or `-1L` when unknown.
+ * @property isComplete True once the full asset has been received.
+ */
+data class PartialCacheEntry(
+    val data: ByteArray,
+    val storedBytes: Int = data.size,
+    val totalBytes: Long = -1L,
+    val isComplete: Boolean = false,
+) {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is PartialCacheEntry) return false
+        return storedBytes == other.storedBytes &&
+            totalBytes == other.totalBytes &&
+            isComplete == other.isComplete &&
+            data.contentEquals(other.data)
+    }
+
+    override fun hashCode(): Int {
+        var result = data.contentHashCode()
+        result = 31 * result + storedBytes
+        result = 31 * result + totalBytes.hashCode()
+        result = 31 * result + isComplete.hashCode()
+        return result
+    }
+}
 
 /**
  * Thread-safe persistent LRU disk cache backed by atomic `.tmp` -> `.dat` file writes.
@@ -387,6 +422,64 @@ class DiskByteCache(
     fun remove(key: String, expectedDirGeneration: Long? = null): Boolean = removeKeys(listOf(key), expectedDirGeneration = expectedDirGeneration).filesRemoved > 0
 
     /**
+     * Persists a partial raw asset prefix keyed by `(id, type)` with prefix metadata
+     * (`storedBytes`, `totalBytes`, `isComplete`) atomically via write-temp-then-rename.
+     */
+    fun putPartial(
+        id: UUID,
+        type: String,
+        entry: PartialCacheEntry,
+        timestampMs: Long = System.currentTimeMillis(),
+        expectedDirGeneration: Long? = null,
+    ) {
+        if (!enabled || entry.data.isEmpty() || isDiskPressureActive()) return
+        val encoded = encodePartialEntry(entry)
+        put(partialKey(id, type), encoded, timestampMs = timestampMs, expectedDirGeneration = expectedDirGeneration)
+    }
+
+    /**
+     * Synchronous variant of [putPartial] that writes and atomically renames immediately on the
+     * calling thread. Returns `true` when persisted.
+     */
+    fun putPartialImmediate(
+        id: UUID,
+        type: String,
+        entry: PartialCacheEntry,
+        timestampMs: Long = System.currentTimeMillis(),
+        expectedDirGeneration: Long? = null,
+        canPublish: () -> Boolean = { true },
+    ): Boolean {
+        if (!enabled || entry.data.isEmpty() || isDiskPressureActive()) return false
+        val encoded = encodePartialEntry(entry)
+        return putImmediate(
+            key = partialKey(id, type),
+            data = encoded,
+            timestampMs = timestampMs,
+            expectedDirGeneration = expectedDirGeneration,
+            canPublish = canPublish,
+        )
+    }
+
+    /**
+     * Reads a partial raw asset prefix keyed by `(id, type)`, or returns `null` when absent or
+     * malformed.
+     */
+    fun getPartial(id: UUID, type: String): PartialCacheEntry? {
+        val raw = get(partialKey(id, type)) ?: return null
+        return decodePartialEntry(raw)
+    }
+
+    /** Returns `true` if a partial entry exists for `(id, type)`. */
+    fun containsPartial(id: UUID, type: String): Boolean = contains(partialKey(id, type))
+
+    /** Removes a partial entry keyed by `(id, type)`. */
+    fun removePartial(
+        id: UUID,
+        type: String,
+        expectedDirGeneration: Long? = null,
+    ): Boolean = remove(partialKey(id, type), expectedDirGeneration = expectedDirGeneration)
+
+    /**
      * Remove cached entries for all raw cache [keys], dropping any pending background writes,
      * deleting matching `.dat` files off-lock, and updating [bytesUsed].
      */
@@ -531,6 +624,50 @@ class DiskByteCache(
 
     companion object {
         internal const val TOUCH_THROTTLE_MS: Long = 60_000L
+        private const val PARTIAL_MAGIC: Int = 0x4C505054 // "LPPT"
+        private const val PARTIAL_VERSION: Byte = 1
+        private const val PARTIAL_FLAG_COMPLETE: Int = 1
+        private const val PARTIAL_HEADER_BYTES: Int = 18
+
+        /** Composite cache key for a partial asset prefix keyed by `(uuid, type)`. */
+        fun partialKey(id: UUID, type: String): String = "partial_${type}_$id"
+
+        internal fun encodePartialEntry(entry: PartialCacheEntry): ByteArray {
+            val payloadSize = entry.data.size
+            val stored = entry.storedBytes.coerceIn(0, payloadSize)
+            val total = if (entry.totalBytes >= 0L) entry.totalBytes else -1L
+            val out = ByteArray(PARTIAL_HEADER_BYTES + stored)
+            val buf = ByteBuffer.wrap(out).order(ByteOrder.BIG_ENDIAN)
+            buf.putInt(PARTIAL_MAGIC)
+            buf.put(PARTIAL_VERSION)
+            buf.put((if (entry.isComplete) PARTIAL_FLAG_COMPLETE else 0).toByte())
+            buf.putInt(stored)
+            buf.putLong(total)
+            entry.data.copyInto(out, destinationOffset = PARTIAL_HEADER_BYTES, startIndex = 0, endIndex = stored)
+            return out
+        }
+
+        internal fun decodePartialEntry(raw: ByteArray): PartialCacheEntry? {
+            if (raw.size < PARTIAL_HEADER_BYTES) return null
+            val buf = ByteBuffer.wrap(raw, 0, PARTIAL_HEADER_BYTES).order(ByteOrder.BIG_ENDIAN)
+            if (buf.int != PARTIAL_MAGIC) return null
+            if (buf.get() != PARTIAL_VERSION) return null
+            val flags = buf.get().toInt() and 0xFF
+            val stored = buf.int
+            val total = buf.long
+            val payloadLen = raw.size - PARTIAL_HEADER_BYTES
+            if (stored < 0 || stored != payloadLen) return null
+            if (total >= 0L && stored.toLong() > total) return null
+            val isComplete = (flags and PARTIAL_FLAG_COMPLETE) != 0
+            val payload = raw.copyOfRange(PARTIAL_HEADER_BYTES, raw.size)
+            return PartialCacheEntry(
+                data = payload,
+                storedBytes = stored,
+                totalBytes = total,
+                isComplete = isComplete,
+            )
+        }
+
         internal fun hashedFileName(key: String): String = "${MessageDigest.getInstance("SHA-256").digest(key.toByteArray(Charsets.UTF_8)).toHexString()}.dat"
 
         fun deleteDirectoryContents(dir: File) {

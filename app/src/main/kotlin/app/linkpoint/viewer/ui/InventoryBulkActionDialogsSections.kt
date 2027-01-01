@@ -471,22 +471,12 @@ internal fun InventoryBulkPermanentDeleteDialog(dialogs: InventoryBulkDialogsCon
                                             deletedFolderIds = folderIds,
                                             failedIds = result.failedIds,
                                         )
-                                        val removedTagIds = buildSet {
-                                            itemIds.forEach { id ->
-                                                if (id !in result.failedIds) add(id)
-                                            }
-                                            folderIds.forEach { folderId ->
-                                                if (folderId !in result.failedIds) {
-                                                    addAll(
-                                                        collectSubtreeEntryIds(
-                                                            state = preDeleteState,
-                                                            folderId = folderId,
-                                                            includeRootFolder = true,
-                                                        ),
-                                                    )
-                                                }
-                                            }
-                                        }
+                                        val removedTagIds = collectBulkDeletedTagIds(
+                                            preDeleteState = preDeleteState,
+                                            itemIds = itemIds,
+                                            folderIds = folderIds,
+                                            succeededIds = result.succeededIds,
+                                        )
                                         pruneOrphanedInventoryTagsAsync(
                                             host = host,
                                             removedIds = removedTagIds,
@@ -518,6 +508,33 @@ internal fun InventoryBulkPermanentDeleteDialog(dialogs: InventoryBulkDialogsCon
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Collects item and folder subtree UUIDs whose tags should be pruned after a bulk permanent
+ * delete. Filters strictly by [succeededIds] so pruned descendants of a failed ancestor folder
+ * retain their tags while succeeded ancestor folders still prune their full pre-delete subtrees.
+ */
+internal fun collectBulkDeletedTagIds(
+    preDeleteState: InventoryState,
+    itemIds: Collection<UUID>,
+    folderIds: Collection<UUID>,
+    succeededIds: Set<UUID>,
+): Set<UUID> = buildSet {
+    itemIds.forEach { id ->
+        if (id in succeededIds) add(id)
+    }
+    folderIds.forEach { folderId ->
+        if (folderId in succeededIds) {
+            addAll(
+                collectSubtreeEntryIds(
+                    state = preDeleteState,
+                    folderId = folderId,
+                    includeRootFolder = true,
+                ),
+            )
         }
     }
 }
@@ -800,91 +817,25 @@ internal fun InventoryBulkMovePickerDialog(dialogs: InventoryBulkDialogsContext)
 internal fun InventoryBulkSharePickerDialog(dialogs: InventoryBulkDialogsContext) {
     with(dialogs) {
         with(uiState) {
-            // Bulk Share Resident Picker Dialog
+            // Bulk Share Gift Bundle Composer Sheet
             if (showBulkSharePicker && selectedTargets.isNotEmpty()) {
-                val rlvaEnabled by host.rlvaEnabled.collectAsStateWithLifecycle()
-                val rlvaRestrictions by host.session.rlvaRestrictions.collectAsStateWithLifecycle()
-                val wornWearables by host.session.wornWearables.collectAsStateWithLifecycle()
-                val wornAttachmentIds by host.session.wornAttachmentIds.collectAsStateWithLifecycle()
-                val activeWornItemIds = remember(inv, wornWearables, wornAttachmentIds) {
-                    inv.activeWornItemIds(
-                        wornWearables = wornWearables,
-                        wornAttachmentIds = wornAttachmentIds,
-                    )
-                }
-                val rlvaAllowsShare = remember(rlvaEnabled, rlvaRestrictions) {
-                    !rlvaEnabled || host.session.rlva.canShareWithAnyResident()
-                }
-                val canSelectRecipient = remember(rlvaEnabled, rlvaRestrictions) {
-                    { recipientId: UUID -> !rlvaEnabled || host.session.rlva.canShare(recipientId) }
-                }
-                val rlvaShareBlockedLabel = stringResource(R.string.core_notice_rlva_share_restricted)
-                val count = selectedTargets.size
-                val selectedFolderIds = remember(selectedTargets) {
-                    selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
-                }
-                val shareFailedMsg = stringResource(R.string.inventory_share_failed)
-                val subtreeLoadFailedMsg = stringResource(R.string.inventory_share_subtree_load_failed)
-                var bulkSubtreeLoadInProgress by remember(selectedFolderIds) { mutableStateOf(false) }
-                var bulkSubtreeLoadError by remember(selectedFolderIds) { mutableStateOf<String?>(null) }
-
-                LaunchedEffect(selectedFolderIds, bulkCaps.hasUnloadedShareSubtree) {
-                    if (selectedFolderIds.isNotEmpty() && bulkCaps.hasUnloadedShareSubtree && bulkSubtreeLoadError == null) {
-                        bulkSubtreeLoadInProgress = true
-                        try {
-                            host.session.fetchInventorySubtreesAsync(selectedFolderIds)
-                        } catch (e: CancellationException) {
-                            throw e
-                        } catch (e: Exception) {
-                            bulkSubtreeLoadError = e.toUserFacingError(ctx, fallbackMessage = subtreeLoadFailedMsg)
-                        } finally {
-                            bulkSubtreeLoadInProgress = false
-                        }
-                    }
-                }
-
-                val isVerifyingBulkShare =
-                    bulkSubtreeLoadInProgress || (bulkCaps.hasUnloadedShareSubtree && bulkSubtreeLoadError == null)
-                val bulkShareBlockedMessage = when {
-                    bulkSubtreeLoadError != null -> bulkSubtreeLoadError
-
-                    !bulkCaps.canShare -> InventoryActionLogic.bulkShareValidationError(
-                        state = inv,
-                        targets = selectedTargets,
-                        rlvaAllowsShare = rlvaAllowsShare,
-                        activeWornItemIds = activeWornItemIds,
-                    )
-                        ?.let { ctx.getString(it.messageResId) }
-                        ?: shareFailedMsg
-
-                    else -> null
-                }
-
-                ResidentPickerDialog(
-                    target = null,
-                    requiresNoCopyConfirm = bulkCaps.requiresNoCopyTransferConfirm,
+                InventoryGiftBundleComposerSheet(
+                    targets = selectedTargets,
+                    inv = inv,
                     host = host,
-                    dialogTitleOverride = pluralStringResource(R.plurals.inventory_bulk_share_title, count, count),
-                    noCopyNameOverride = pluralStringResource(R.plurals.inventory_bulk_share_nocopy_label, count, count),
-                    isVerifyingShare = isVerifyingBulkShare,
-                    shareBlockedMessage = bulkShareBlockedMessage,
-                    canSelectRecipient = canSelectRecipient,
-                    recipientBlockedLabel = rlvaShareBlockedLabel,
                     mutationGate = mutationGate,
                     onDismiss = { showBulkSharePicker = false },
-                    onConfirmShare = { recipientId, recipientName ->
-                        if (!mutationGate.canMutate) return@ResidentPickerDialog
+                    onDeliverySuccess = { folderName, result ->
                         showBulkSharePicker = false
-                        val folderIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Folder)?.folder?.id }
-                        val itemIds = selectedTargets.mapNotNull { (it as? InventoryTarget.Item)?.item?.id }
-                        runBulkOperation(bulkVerbSharing, bulkPastShared, count, true) { onProgress ->
-                            host.session.shareInventoryTargetsBulkAsync(
-                                folderIds = folderIds,
-                                itemIds = itemIds,
-                                recipientId = recipientId,
-                                recipientName = recipientName,
-                                onProgress = onProgress,
-                            )
+                        selectionState = InventorySelectionState()
+                        val msg = ctx.resources.getQuantityString(
+                            R.plurals.inventory_gift_bundle_success_summary,
+                            result.succeededCount,
+                            LocaleFormatters.isolateBidi(folderName),
+                            result.succeededCount,
+                        )
+                        uiScope.launch {
+                            snack.showSnackbar(msg)
                         }
                     },
                 )

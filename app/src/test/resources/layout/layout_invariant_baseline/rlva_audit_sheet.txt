@@ -1,3 +1,0 @@
-rlva_audit_sheet|overlay_matrix_foldable_book_600dp|horizontal_overflow|tag='rlva_audit_sheet'
-rlva_audit_sheet|overlay_matrix_foldable_book_840dp|horizontal_overflow|tag='rlva_audit_sheet'
-rlva_audit_sheet|overlay_matrix_font_scale_2.0x_320dp_ime_open|text_visual_overflow|text='RestrainedLove API (RLVa) is disabled by'

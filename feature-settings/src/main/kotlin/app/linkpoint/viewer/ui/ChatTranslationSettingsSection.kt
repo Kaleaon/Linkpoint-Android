@@ -49,17 +49,22 @@ import app.linkpoint.viewer.theme.PaletteFamily
 import app.linkpoint.viewer.ui.components.AdaptiveContentActionRow
 import app.linkpoint.viewer.ui.components.AdaptiveSheetArchetype
 import app.linkpoint.viewer.ui.components.CompactChromeAdaptiveList
+import app.linkpoint.viewer.ui.components.ConfirmDestructiveDialog
+import app.linkpoint.viewer.ui.components.EntityActionButtonStyle
 import app.linkpoint.viewer.ui.components.LinkpointLoadingLayout
 import app.linkpoint.viewer.ui.components.LinkpointLoadingState
 import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
+import app.linkpoint.viewer.ui.components.StatusBadgeTone
 import app.linkpoint.viewer.ui.components.ThemedBottomSheet
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
-import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedDividerStyle
+import app.linkpoint.viewer.ui.components.ThemedEntityActionButton
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
+import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
 import app.linkpoint.viewer.ui.components.ThemedSearchTextField
+import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.viewerPluralStringResource
@@ -202,30 +207,26 @@ fun ChatTranslationSettingsPanel(
         )
 
         if (downloadedModels.isNotEmpty()) {
-            ThemedCard(modifier = Modifier.fillMaxWidth()) {
-                val contentCs = MaterialTheme.colorScheme
-                Column(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ThemedHorizontalDivider()
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
+            ) {
+                ThemedSectionTitle(
+                    title = stringResource(FeatureSettingsR.string.settings_chat_translation_downloaded_packs_header),
+                    fillMaxWidth = true,
+                )
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
+                    verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
                 ) {
-                    Text(
-                        text = stringResource(FeatureSettingsR.string.settings_chat_translation_downloaded_packs_header),
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.SemiBold,
-                        color = contentCs.onSurface,
-                    )
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                        verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
-                    ) {
-                        for (code in downloadedModels.sorted()) {
-                            ThemedChip(
-                                onClick = { showPackManager = true },
-                                label = { Text(SupportedTranslationLanguages.displayNameFor(code, activeLocale)) },
-                                selected = true,
-                                modifier = Modifier.testTag("settings_downloaded_pack_chip_$code"),
-                            )
-                        }
+                    for (code in downloadedModels.sorted()) {
+                        ThemedChip(
+                            onClick = { showPackManager = true },
+                            label = { Text(SupportedTranslationLanguages.displayNameFor(code, activeLocale)) },
+                            selected = true,
+                            modifier = Modifier.testTag("settings_downloaded_pack_chip_$code"),
+                        )
                     }
                 }
             }
@@ -456,6 +457,7 @@ fun OfflineLanguagePacksSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val activeLocale = LocalConfiguration.current.locales.get(0) ?: Locale.getDefault()
     var query by remember { mutableStateOf("") }
+    var pendingDeleteLanguage by remember { mutableStateOf<ChatTranslationLanguage?>(null) }
     val orderedLanguages = remember(query, downloadedModels, activeLocale) {
         filterAndSortOfflineLanguagePacks(
             query = query,
@@ -517,19 +519,20 @@ fun OfflineLanguagePacksSheet(
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
-                                val statusText = when {
-                                    isDownloading -> stringResource(FeatureSettingsR.string.settings_chat_translation_pack_downloading)
-                                    failureMessage != null -> failureMessage
-                                    isDownloaded -> stringResource(FeatureSettingsR.string.settings_chat_translation_pack_downloaded)
-                                    else -> stringResource(FeatureSettingsR.string.settings_chat_translation_pack_size_hint)
+                                if (failureMessage == null) {
+                                    val statusText = when {
+                                        isDownloading -> stringResource(FeatureSettingsR.string.settings_chat_translation_pack_downloading)
+                                        isDownloaded -> stringResource(FeatureSettingsR.string.settings_chat_translation_pack_downloaded)
+                                        else -> stringResource(FeatureSettingsR.string.settings_chat_translation_pack_size_hint)
+                                    }
+                                    Text(
+                                        text = statusText,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = contentCs.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
-                                Text(
-                                    text = statusText,
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (failureMessage != null) contentCs.error else contentCs.onSurfaceVariant,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis,
-                                )
                             }
                         },
                         actions = {
@@ -545,46 +548,63 @@ fun OfflineLanguagePacksSheet(
                                 }
 
                                 isDownloaded -> {
-                                    ThemedButton(
-                                        onClick = { onDelete(lang.code) },
-                                        variant = ThemedButtonVariant.OUTLINED,
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("offline_pack_delete_${lang.code}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Action.Trash,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                        Text(stringResource(FeatureSettingsR.string.settings_chat_translation_pack_delete))
-                                    }
+                                    ThemedEntityActionButton(
+                                        actionLabel = stringResource(FeatureSettingsR.string.settings_chat_translation_pack_delete),
+                                        entityName = lang.localizedDisplayName(activeLocale),
+                                        onClick = { pendingDeleteLanguage = lang },
+                                        style = EntityActionButtonStyle.OUTLINED,
+                                        icon = LinkpointIcons.Action.Trash,
+                                        modifier = Modifier.testTag("offline_pack_delete_${lang.code}"),
+                                    )
                                 }
 
                                 else -> {
-                                    ThemedButton(
+                                    ThemedEntityActionButton(
+                                        actionLabel = stringResource(FeatureSettingsR.string.settings_chat_translation_pack_download),
+                                        entityName = lang.localizedDisplayName(activeLocale),
                                         onClick = { onDownload(lang.code) },
-                                        variant = ThemedButtonVariant.TONAL,
-                                        modifier = Modifier
-                                            .defaultMinSize(minHeight = 48.dp)
-                                            .testTag("offline_pack_download_${lang.code}"),
-                                    ) {
-                                        Icon(
-                                            imageVector = LinkpointIcons.Action.Download,
-                                            contentDescription = null,
-                                            modifier = Modifier.size(16.dp),
-                                        )
-                                        Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
-                                        Text(stringResource(FeatureSettingsR.string.settings_chat_translation_pack_download))
-                                    }
+                                        style = EntityActionButtonStyle.TONAL,
+                                        icon = LinkpointIcons.Action.Download,
+                                        modifier = Modifier.testTag("offline_pack_download_${lang.code}"),
+                                    )
                                 }
                             }
                         },
                     )
+                    if (failureMessage != null) {
+                        ThemedInlineStatusBanner(
+                            message = failureMessage,
+                            tone = StatusBadgeTone.ERROR,
+                            textStyle = MaterialTheme.typography.labelSmall,
+                            messageMaxLines = 2,
+                            modifier = Modifier
+                                .padding(bottom = LocalLinkpointDensity.current.microSpacing)
+                                .testTag("offline_pack_error_${lang.code}"),
+                        )
+                    }
                     ThemedHorizontalDivider(style = ThemedDividerStyle.SUBTLE)
                 }
             }
         }
+    }
+
+    val activePendingDeleteLanguage = pendingDeleteLanguage?.takeIf { it.code in downloadedModels }
+    activePendingDeleteLanguage?.let { target ->
+        val displayName = "${target.localizedDisplayName(activeLocale)} (${target.code.uppercase(activeLocale)})"
+        ConfirmDestructiveDialog(
+            title = stringResource(FeatureSettingsR.string.settings_chat_translation_pack_delete_confirm_title),
+            message = stringResource(
+                FeatureSettingsR.string.settings_chat_translation_pack_delete_confirm_message,
+                displayName,
+            ),
+            confirmLabel = stringResource(FeatureSettingsR.string.settings_chat_translation_pack_delete_confirm_action),
+            onConfirm = {
+                pendingDeleteLanguage = null
+                onDelete(target.code)
+            },
+            onDismiss = { pendingDeleteLanguage = null },
+            confirmTestTag = "offline_pack_delete_confirm",
+            dismissTestTag = "offline_pack_delete_dismiss",
+        )
     }
 }

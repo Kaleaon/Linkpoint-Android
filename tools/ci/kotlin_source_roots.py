@@ -56,6 +56,14 @@ SOURCE_SCRAPING_EXCLUDED_ROOTS: dict[Path, str] = {
         "Shared HUD slot layout geometry oracle fixtures for JVM and "
         "Robolectric tests, not unit tests."
     ),
+    Path("viewer-data/src/testFixtures/kotlin"): (
+        "Shared WebView profile and persistence test fixtures for JVM and "
+        "Robolectric tests, not unit tests."
+    ),
+    Path("viewer-host/src/testFixtures/kotlin"): (
+        "Shared ViewerHost and Prefs Robolectric factory fixtures for "
+        "extracted library and feature module tests, not unit tests."
+    ),
 }
 
 # Modules excluded from unit-test forkEvery and Robolectric guardrails.

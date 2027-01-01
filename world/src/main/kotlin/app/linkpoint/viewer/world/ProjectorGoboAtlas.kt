@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.world
 
+import android.os.Handler
 import app.linkpoint.core.scene.RenderTierPolicy
 import com.google.android.filament.Box
 import com.google.android.filament.Engine
@@ -572,6 +573,10 @@ internal fun selectLitExtShaderPathImpl(
     hasLocalProbe: Boolean = false,
     extFl2MaterialReady: Boolean = false,
     extFl2TwoPassMaterialReady: Boolean = extFl2MaterialReady,
+    supportsFeatureLevel3: Boolean = false,
+    hasProjectorShadows: Boolean = false,
+    extFl3MaterialReady: Boolean = false,
+    extFl3TwoPassMaterialReady: Boolean = extFl3MaterialReady,
 ): String {
     if (!hasExtendedTexture) return baseShaderPath
     val useTwoPass = baseShaderPath == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS
@@ -597,6 +602,11 @@ internal fun selectLitExtShaderPathImpl(
             extendedProbeIsTwoPass = false,
             extendedMaterial = if (extMaterialReady) WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT else null,
             extendedIsTwoPass = false,
+            supportsFeatureLevel3 = supportsFeatureLevel3,
+            hasProjectorShadows = hasProjectorShadows,
+            resolveFl3Material = {
+                if (extFl3MaterialReady) WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3 else null
+            },
         )
 
         "prim_lit_mask" -> resolveExtendedPbrRouting(
@@ -620,6 +630,11 @@ internal fun selectLitExtShaderPathImpl(
             extendedProbeIsTwoPass = false,
             extendedMaterial = if (extMaterialReady) WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK else null,
             extendedIsTwoPass = false,
+            supportsFeatureLevel3 = supportsFeatureLevel3,
+            hasProjectorShadows = hasProjectorShadows,
+            resolveFl3Material = {
+                if (extFl3MaterialReady) WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_MASK else null
+            },
         )
 
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND,
@@ -677,6 +692,21 @@ internal fun selectLitExtShaderPathImpl(
                 else -> null
             },
             extendedIsTwoPass = useTwoPass && extTwoPassMaterialReady,
+            supportsFeatureLevel3 = supportsFeatureLevel3,
+            hasProjectorShadows = hasProjectorShadows,
+            resolveFl3Material = { twoPass ->
+                if (twoPass) {
+                    if (extFl3TwoPassMaterialReady) {
+                        WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND_2PASS
+                    } else {
+                        null
+                    }
+                } else if (extFl3MaterialReady) {
+                    WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND
+                } else {
+                    null
+                }
+            },
         )
 
         else -> return baseShaderPath
@@ -705,8 +735,14 @@ internal fun shouldForceSyncOnOptionalMaterialAttachImpl(materialName: String): 
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK,
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND,
     RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3,
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK,
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND,
+    RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND_2PASS,
     RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT,
     RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN,
+    RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2,
+    RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2,
     RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS,
     RenderTierPolicy.MATERIAL_AVATAR_SKIN_SSS_MASK,
     -> true
@@ -726,6 +762,8 @@ internal fun isBlendShaderPathImpl(path: String): Boolean = path == WorldRenderO
     path == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS ||
     path == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND ||
     path == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS ||
+    path == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND ||
+    path == WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND_2PASS ||
     path == WorldRenderOptimization.SHADER_PATH_PRIM_BLEND_HIGHLIGHT
 
 internal fun Materials.selectExtShaderPath(
@@ -735,6 +773,8 @@ internal fun Materials.selectExtShaderPath(
     hasLocalProbe: Boolean = false,
 ): String {
     val fl2Supported = supportsFeatureLevel2()
+    val fl3Supported = supportsFeatureLevel3()
+    val projShadows = hasBoundProjectorShadow
     return when (baseShaderPath) {
         "prim_lit" -> WorldRenderOptimization.selectLitExtShaderPath(
             baseShaderPath = baseShaderPath,
@@ -747,6 +787,9 @@ internal fun Materials.selectExtShaderPath(
             supportsFeatureLevel2 = fl2Supported,
             hasLocalProbe = hasLocalProbe,
             extFl2MaterialReady = isPrimLitExtFl2Ready,
+            supportsFeatureLevel3 = fl3Supported,
+            hasProjectorShadows = projShadows,
+            extFl3MaterialReady = isPrimLitExtFl3Ready,
         )
 
         "prim_lit_mask" -> WorldRenderOptimization.selectLitExtShaderPath(
@@ -760,6 +803,9 @@ internal fun Materials.selectExtShaderPath(
             supportsFeatureLevel2 = fl2Supported,
             hasLocalProbe = hasLocalProbe,
             extFl2MaterialReady = isPrimLitExtFl2MaskReady,
+            supportsFeatureLevel3 = fl3Supported,
+            hasProjectorShadows = projShadows,
+            extFl3MaterialReady = isPrimLitExtFl3MaskReady,
         )
 
         WorldRenderOptimization.SHADER_PATH_PRIM_LIT_BLEND_2PASS -> WorldRenderOptimization.selectLitExtShaderPath(
@@ -777,6 +823,10 @@ internal fun Materials.selectExtShaderPath(
             hasLocalProbe = hasLocalProbe,
             extFl2MaterialReady = isPrimLitExtFl2BlendReady,
             extFl2TwoPassMaterialReady = isPrimLitExtFl2Blend2PassReady,
+            supportsFeatureLevel3 = fl3Supported,
+            hasProjectorShadows = projShadows,
+            extFl3MaterialReady = isPrimLitExtFl3BlendReady,
+            extFl3TwoPassMaterialReady = isPrimLitExtFl3Blend2PassReady,
         )
 
         else -> WorldRenderOptimization.selectLitExtShaderPath(
@@ -790,6 +840,9 @@ internal fun Materials.selectExtShaderPath(
             supportsFeatureLevel2 = fl2Supported,
             hasLocalProbe = hasLocalProbe,
             extFl2MaterialReady = isPrimLitExtFl2BlendReady,
+            supportsFeatureLevel3 = fl3Supported,
+            hasProjectorShadows = projShadows,
+            extFl3MaterialReady = isPrimLitExtFl3BlendReady,
         )
     }
 }
@@ -836,6 +889,24 @@ internal val Materials.isPrimLitExtFl2BlendReady: Boolean
 internal val Materials.isPrimLitExtFl2Blend2PassReady: Boolean
     get() = lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS] != null
 
+internal val Materials.isPrimLitExtFl3Ready: Boolean
+    get() = lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3] != null
+
+internal val Materials.isPrimLitExtFl3MaskReady: Boolean
+    get() = lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK] != null
+
+internal val Materials.isPrimLitExtFl3BlendReady: Boolean
+    get() = lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND] != null
+
+internal val Materials.isPrimLitExtFl3Blend2PassReady: Boolean
+    get() = lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND_2PASS] != null
+
+internal val Materials.isPrimLitRefractFl2Ready: Boolean
+    get() = lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_FL2] != null
+
+internal val Materials.isPrimLitRefractThinFl2Ready: Boolean
+    get() = lazyProjectorMaterials[RenderTierPolicy.MATERIAL_PRIM_LIT_REFRACT_THIN_FL2] != null
+
 /** Lazily loads the single-pass GPU gobo atlas blit material (`projector_gobo_blit`). */
 internal fun Materials.ensureProjectorGoboBlitMaterial(): Material? = ensureLazyProjectorMaterial(ProjectorGoboAtlas.MATERIAL_PROJECTOR_GOBO_BLIT)
 
@@ -848,18 +919,36 @@ internal fun Materials.bindProjectorGoboAtlas(
     decodeSrgb1: Boolean,
 ) = syncProjectorGoboAtlasImpl(atlasTexture, tex0, decodeSrgb0, tex1, decodeSrgb1)
 
-internal fun Materials.ensureLazyProjectorMaterial(assetName: String): Material? {
+internal fun Materials.ensureLazyProjectorMaterial(
+    assetName: String,
+    loader: (String) -> Material? = { name ->
+        MobileMaterialCompiler.loadOrCompile(
+            engine = engine,
+            context = context,
+            name = name,
+            targetApi = targetApi,
+        )
+    },
+    compileMaterial: ((Material, Material.CompilerPriorityQueue, Int, Handler?, Runnable) -> Unit)? = null,
+): Material? {
     if (destroyed) return null
     lazyProjectorMaterials[assetName]?.let { return it }
     if (assetName in failedLazyProjectorMaterials) return null
-    val loaded = MobileMaterialCompiler.loadOrCompile(
-        engine = engine,
-        context = context,
-        name = assetName,
-        targetApi = targetApi,
-    )
+    val loaded = loader(assetName)
     if (loaded != null) {
         lazyProjectorMaterials[assetName] = loaded
+        activeWarmupSettings?.let { settings ->
+            val _ = warmOptionalVariantImpl(
+                name = assetName,
+                handler = settings.handler,
+                ssrEnabled = settings.ssrEnabled,
+                vsmEnabled = settings.vsmEnabled,
+                allowShadows = settings.allowShadows,
+                allowSkinning = settings.allowSkinning,
+                onVariantWarmed = settings.onVariantWarmed,
+                compileMaterial = compileMaterial,
+            )
+        }
     } else {
         val _ = failedLazyProjectorMaterials.add(assetName)
     }

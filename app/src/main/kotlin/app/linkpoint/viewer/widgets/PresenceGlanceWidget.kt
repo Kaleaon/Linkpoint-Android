@@ -646,7 +646,7 @@ private fun PresenceWidgetContent(
                             } else {
                                 R.drawable.ic_qs_voice_mic
                             }
-                            Spacer(modifier = GlanceModifier.width(6.dp))
+                            Spacer(modifier = GlanceModifier.width(density.compactSpacing))
                             Row(
                                 modifier = GlanceModifier
                                     .background(voicePillBg)
@@ -661,7 +661,7 @@ private fun PresenceWidgetContent(
                                     colorFilter = ColorFilter.tint(voicePillFg),
                                     modifier = GlanceModifier.size(12.dp),
                                 )
-                                Spacer(modifier = GlanceModifier.width(4.dp))
+                                Spacer(modifier = GlanceModifier.width(density.microSpacing))
                                 Text(
                                     text = voiceBadgeText,
                                     style = TextStyle(
@@ -704,7 +704,7 @@ private fun PresenceWidgetContent(
                                     .background(PresenceWidgetColors.unreadBadgeBackground)
                                     .cornerRadius(10.dp)
                                     .semantics { contentDescription = unreadImDescription }
-                                    .padding(horizontal = 7.dp, vertical = 2.dp),
+                                    .padding(horizontal = density.textButtonHorizontalPadding, vertical = 2.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(
@@ -862,7 +862,7 @@ private fun WidgetToggleChip(
                 colorFilter = ColorFilter.tint(foregroundColor),
                 modifier = GlanceModifier.size(16.dp),
             )
-            Spacer(modifier = GlanceModifier.width(6.dp))
+            Spacer(modifier = GlanceModifier.width(density.compactSpacing))
             Text(
                 text = label,
                 style = TextStyle(

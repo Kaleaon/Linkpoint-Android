@@ -40,6 +40,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import app.linkpoint.core.mcp.AutomationBatteryThreshold
 import app.linkpoint.core.mcp.AutomationCondition
 import app.linkpoint.core.mcp.AutomationConditionMatchMode
 import app.linkpoint.core.mcp.AutomationConditionType
@@ -69,11 +70,8 @@ import app.linkpoint.viewer.ScreenSubViewRegistry
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.host.ViewerResourceBridge
-import app.linkpoint.viewer.theme.HeadStyle
-import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
-import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.ui.components.AdaptiveCardActionBar
@@ -96,6 +94,7 @@ import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedInlineStatusBanner
+import app.linkpoint.viewer.ui.components.ThemedScreenHeader
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
 import app.linkpoint.viewer.ui.components.ThemedSwitch
@@ -424,7 +423,7 @@ fun RoutinesAndRulesContent(
         modifier = modifier.fillMaxWidth(),
         fillMaxHeight = false,
         contentModifier = Modifier.testTag("routines_rules_screen"),
-        contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: embedded container inherits parent sheet padding
+        contentPadding = PaddingValues(),
     ) {
         val density = LocalLinkpointLook.current.densityTokens
         Column(
@@ -432,41 +431,61 @@ fun RoutinesAndRulesContent(
             verticalArrangement = Arrangement.spacedBy(density.cardPadding),
         ) {
             // Header row (+ New button always visible; back arrow when rendered standalone)
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                if (showTopBar) {
-                    Row(
-                        modifier = Modifier.weight(1f),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                    ) {
-                        ThemedIconButton(
-                            onClick = onBack,
-                            modifier = Modifier
-                                .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-                                .testTag("routines_rules_back_button"),
-                        ) {
-                            Icon(
-                                imageVector = LinkpointIcons.Nav.Back,
-                                contentDescription = stringResource(UiComponentsR.string.automation_back_cd),
-                            )
-                        }
-                        val studioTitleStyle = if (LocalLinkpointLook.current.look.head == HeadStyle.EDITORIAL) {
-                            LayoutPacks.editorialMastheadTitleStyle(LocalLinkpointLayout.current, MaterialTheme.typography)
+            val newButton: @Composable () -> Unit = {
+                ThemedButton(
+                    onClick = {
+                        if (selectedTab == TAB_ROUTINES) {
+                            editingRoutine = null
+                            showRoutineBuilder = true
                         } else {
-                            MaterialTheme.typography.titleLarge.copy(fontWeight = FontWeight.Bold)
+                            editingRule = null
+                            showRuleEditor = true
                         }
-                        Text(
-                            text = stringResource(ViewerResourceBridge.stringResByName("automation_studio_title")),
-                            style = studioTitleStyle,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                } else {
+                    },
+                    variant = ThemedButtonVariant.TEXT,
+                    contentPadding = PaddingValues(
+                        horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding,
+                        vertical = LocalLinkpointDensity.current.compactSpacing,
+                    ),
+                    modifier = Modifier
+                        .defaultMinSize(minHeight = 48.dp)
+                        .testTag("routines_rules_new_button"),
+                ) {
+                    Icon(
+                        imageVector = LinkpointIcons.Action.Add,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Text(
+                        text = stringResource(UiComponentsR.string.automation_new_button),
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+            if (showTopBar) {
+                ThemedScreenHeader(
+                    title = stringResource(ViewerResourceBridge.stringResByName("automation_studio_title")),
+                    onBack = onBack,
+                    backContentDescription = stringResource(UiComponentsR.string.automation_back_cd),
+                    backButtonTestTag = "routines_rules_back_button",
+                    trailingActions = newButton,
+                    applyDefaultContentPadding = false,
+                    minHeight = 48.dp,
+                    showContainerBackground = true,
+                    showDivider = true,
+                    showHeadDecorators = true,
+                    compactOnNarrowOrLargeFont = false,
+                )
+            } else {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
                     Text(
                         text = stringResource(
                             if (selectedTab == TAB_ROUTINES) {
@@ -481,34 +500,7 @@ fun RoutinesAndRulesContent(
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                     )
-                }
-
-                ThemedButton(
-                    onClick = {
-                        if (selectedTab == TAB_ROUTINES) {
-                            editingRoutine = null
-                            showRoutineBuilder = true
-                        } else {
-                            editingRule = null
-                            showRuleEditor = true
-                        }
-                    },
-                    variant = ThemedButtonVariant.TEXT,
-                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
-                    modifier = Modifier
-                        .defaultMinSize(minHeight = 48.dp)
-                        .testTag("routines_rules_new_button"),
-                ) {
-                    Icon(
-                        imageVector = LinkpointIcons.Action.Add,
-                        contentDescription = null,
-                        modifier = Modifier.size(18.dp),
-                    )
-                    Text(
-                        text = stringResource(UiComponentsR.string.automation_new_button),
-                        style = MaterialTheme.typography.labelLarge,
-                        fontWeight = FontWeight.SemiBold,
-                    )
+                    newButton()
                 }
             }
 
@@ -539,7 +531,7 @@ fun RoutinesAndRulesContent(
                             ThemedButton(
                                 onClick = onResetKillSwitch,
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("automation_kill_switch_reset_button"),
@@ -733,7 +725,7 @@ fun RoutinesAndRulesContent(
                                 containerColor = cs.errorContainer,
                                 contentColor = cs.onErrorContainer,
                             ),
-                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                            contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                             modifier = Modifier
                                 .defaultMinSize(minHeight = 48.dp)
                                 .testTag("routines_studio_stop_button"),
@@ -757,7 +749,7 @@ fun RoutinesAndRulesContent(
                             ThemedButton(
                                 onClick = onUndoBanner,
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("routines_studio_undo_button"),
@@ -771,7 +763,7 @@ fun RoutinesAndRulesContent(
                             ThemedButton(
                                 onClick = onDismissBanner,
                                 variant = ThemedButtonVariant.TEXT,
-                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = 6.dp),
+                                contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.screenPadding, vertical = LocalLinkpointDensity.current.compactSpacing),
                                 modifier = Modifier
                                     .defaultMinSize(minHeight = 48.dp)
                                     .testTag("routines_studio_dismiss_button"),
@@ -825,7 +817,7 @@ fun RoutinesAndRulesContent(
     pendingDeleteRoutine?.let { target ->
         ThemedAlertDialog(
             onDismissRequest = { pendingDeleteRoutine = null },
-            title = { Text(stringResource(UiComponentsR.string.automation_delete_routine_title)) },
+            title = stringResource(UiComponentsR.string.automation_delete_routine_title),
             text = {
                 Text(stringResource(UiComponentsR.string.automation_delete_routine_body, target.name))
             },
@@ -858,7 +850,7 @@ fun RoutinesAndRulesContent(
     pendingDeleteRule?.let { target ->
         ThemedAlertDialog(
             onDismissRequest = { pendingDeleteRule = null },
-            title = { Text(stringResource(UiComponentsR.string.automation_delete_rule_title)) },
+            title = stringResource(UiComponentsR.string.automation_delete_rule_title),
             text = {
                 Text(stringResource(UiComponentsR.string.automation_delete_rule_body, target.name))
             },
@@ -911,6 +903,10 @@ private data class AutomationRuleEditorDefaults(
 val CROWD_HIGH_PRESETS = listOf(10, 20, 35)
 val CROWD_LOW_PRESETS = listOf(3, 5, 10)
 private val GUARD_COMPOSER_TYPES = listOf(
+    AutomationConditionType.ON_BATTERY,
+    AutomationConditionType.CHARGING,
+    AutomationConditionType.BATTERY_BELOW,
+    AutomationConditionType.BATTERY_AT_LEAST,
     AutomationConditionType.LOCAL_SCHEDULE,
     AutomationConditionType.REGION_MATURITY,
     AutomationConditionType.FRIEND_NEARBY,
@@ -926,6 +922,8 @@ private fun defaultMatchValueForTrigger(type: AutomationTriggerType): String = w
     AutomationTriggerType.CROWD_COUNT_LOW -> AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD.toString()
     AutomationTriggerType.REGION_MATURITY_ENTER -> RegionRatingKind.MODERATE.name
     AutomationTriggerType.SCHEDULE_WINDOW_START -> AutomationScheduleWindow.DEFAULT_ENCODED
+    AutomationTriggerType.BATTERY_BELOW -> AutomationBatteryThreshold.DEFAULT_BELOW_PERCENT.toString()
+    AutomationTriggerType.BATTERY_AT_LEAST -> AutomationBatteryThreshold.DEFAULT_AT_LEAST_PERCENT.toString()
     else -> ""
 }
 
@@ -934,6 +932,8 @@ private fun defaultMatchValueForCondition(type: AutomationConditionType): String
     AutomationConditionType.REGION_MATURITY -> "${RegionRatingKind.MODERATE.name},${RegionRatingKind.ADULT.name}"
     AutomationConditionType.CROWD_AT_LEAST -> AutomationCrowdThreshold.DEFAULT_HIGH_THRESHOLD.toString()
     AutomationConditionType.CROWD_AT_MOST -> AutomationCrowdThreshold.DEFAULT_LOW_THRESHOLD.toString()
+    AutomationConditionType.BATTERY_BELOW -> AutomationBatteryThreshold.DEFAULT_BELOW_PERCENT.toString()
+    AutomationConditionType.BATTERY_AT_LEAST -> AutomationBatteryThreshold.DEFAULT_AT_LEAST_PERCENT.toString()
     else -> ""
 }
 
@@ -1634,6 +1634,10 @@ private fun conditionTypeLabel(type: AutomationConditionType): String = when (ty
     AutomationConditionType.FRIEND_ONLINE -> stringResource(UiComponentsR.string.automation_cond_type_friend_online)
     AutomationConditionType.CROWD_AT_LEAST -> stringResource(UiComponentsR.string.automation_cond_type_crowd_at_least)
     AutomationConditionType.CROWD_AT_MOST -> stringResource(UiComponentsR.string.automation_cond_type_crowd_at_most)
+    AutomationConditionType.BATTERY_BELOW -> stringResource(UiComponentsR.string.automation_trigger_battery_below)
+    AutomationConditionType.BATTERY_AT_LEAST -> stringResource(UiComponentsR.string.automation_trigger_battery_at_least)
+    AutomationConditionType.CHARGING -> stringResource(UiComponentsR.string.automation_cond_type_charging)
+    AutomationConditionType.ON_BATTERY -> stringResource(UiComponentsR.string.automation_cond_type_on_battery)
     AutomationConditionType.BATTERY_SAVER_ACTIVE -> stringResource(UiComponentsR.string.automation_cond_type_battery_saver)
     AutomationConditionType.THERMAL_THROTTLE_ACTIVE -> stringResource(UiComponentsR.string.automation_trigger_thermal)
     AutomationConditionType.NETWORK_WIFI -> stringResource(ViewerResourceBridge.stringResByName("automation_cond_type_wifi"))
@@ -1653,6 +1657,10 @@ private fun triggerTypeLabel(type: AutomationTriggerType): String = when (type) 
     AutomationTriggerType.FRIEND_NEARBY -> stringResource(UiComponentsR.string.automation_trigger_friend_nearby)
     AutomationTriggerType.FRIEND_ONLINE -> stringResource(UiComponentsR.string.automation_trigger_friend_online)
     AutomationTriggerType.SCHEDULE_WINDOW_START -> stringResource(UiComponentsR.string.automation_trigger_schedule)
+    AutomationTriggerType.BATTERY_BELOW -> stringResource(UiComponentsR.string.automation_trigger_battery_below)
+    AutomationTriggerType.BATTERY_AT_LEAST -> stringResource(UiComponentsR.string.automation_trigger_battery_at_least)
+    AutomationTriggerType.CHARGER_CONNECTED -> stringResource(UiComponentsR.string.automation_trigger_charger_connected)
+    AutomationTriggerType.CHARGER_DISCONNECTED -> stringResource(UiComponentsR.string.automation_trigger_charger_disconnected)
     AutomationTriggerType.BATTERY_SAVER -> stringResource(UiComponentsR.string.automation_trigger_battery)
     AutomationTriggerType.THERMAL_THROTTLE -> stringResource(UiComponentsR.string.automation_trigger_thermal)
     AutomationTriggerType.BATTERY_OR_THERMAL -> stringResource(UiComponentsR.string.automation_trigger_battery_thermal)

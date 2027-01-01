@@ -3,13 +3,38 @@ package app.linkpoint.viewer.data
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import app.linkpoint.core.cache.PurgeResult
 import kotlinx.coroutines.CancellationException
+import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
+import java.io.OutputStream
 import java.nio.charset.Charset
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicBoolean
+
+/** Result of streaming a SAF `OpenDocument` URI into a disk-backed [SafPendingActionStore] file. */
+sealed class SafStagedImportResult {
+    data class Success(
+        val token: String,
+        val file: File,
+        val byteCount: Long,
+        val displayName: String? = null,
+    ) : SafStagedImportResult()
+
+    data class TooLarge(
+        val maxBytes: Long,
+        val reportedBytes: Long? = null,
+        val displayName: String? = null,
+    ) : SafStagedImportResult()
+
+    data class Unreadable(
+        val message: String,
+        val displayName: String? = null,
+    ) : SafStagedImportResult()
+}
 
 /**
  * Shared disk-backed staging store for Storage Access Framework (SAF) `CreateDocument` and
@@ -28,6 +53,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 object SafPendingActionStore {
     const val STAGE_DIR_NAME: String = "saf_pending_actions"
     const val DEFAULT_TTL_MS: Long = 6L * 60L * 60L * 1000L
+    const val DEFAULT_MAX_TOTAL_BYTES: Long = 64L * 1024L * 1024L
     private const val TOKEN_PREFIX: String = "saf_"
     private const val PAYLOAD_EXTENSION: String = ".bin"
     private const val TEMP_EXTENSION: String = ".tmp"
@@ -37,6 +63,29 @@ object SafPendingActionStore {
     private val activeTokens = HashSet<String>()
     private val inFlightTokens = HashSet<String>()
     private val startupSweepDone = AtomicBoolean(false)
+
+    @Volatile
+    private var effectiveMaxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES
+
+    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
+
+    /**
+     * Updates the global staging byte cap in place. When [cacheDir] is provided, immediately
+     * evicts oldest inactive files in `cacheDir/saf_pending_actions/` to fit within the new cap
+     * while preserving all [activeTokens] and [inFlightTokens].
+     */
+    fun updateMaxTotalBytes(
+        maxTotalBytes: Long,
+        cacheDir: File? = null,
+    ) {
+        val clamped = maxTotalBytes.coerceAtLeast(0L)
+        synchronized(stageLock) {
+            effectiveMaxTotalBytes = clamped
+            if (cacheDir != null) {
+                val _ = enforceMaxTotalBytesLocked(cacheDir)
+            }
+        }
+    }
 
     /** Dedicated managed staging directory under `cacheDir/saf_pending_actions/`. */
     fun stageDir(cacheDir: File): File = File(cacheDir, STAGE_DIR_NAME)
@@ -69,6 +118,19 @@ object SafPendingActionStore {
     fun stageBytes(
         cacheDir: File,
         bytes: ByteArray,
+    ): String = stageStream(cacheDir) { out ->
+        out.write(bytes)
+    }
+
+    /**
+     * Streams arbitrary binary payloads directly into `cacheDir/saf_pending_actions/` via [writer]
+     * without buffering the entire payload in heap memory, and returns an opaque active token.
+     *
+     * Callers must run this on `Dispatchers.IO`.
+     */
+    fun stageStream(
+        cacheDir: File,
+        writer: (OutputStream) -> Unit,
     ): String {
         val dir = stageDir(cacheDir)
         if (!dir.exists() && !dir.mkdirs() && !dir.isDirectory) {
@@ -81,8 +143,8 @@ object SafPendingActionStore {
             val _ = inFlightTokens.add(token)
         }
         try {
-            tempFile.outputStream().use { out ->
-                out.write(bytes)
+            BufferedOutputStream(tempFile.outputStream(), 64 * 1024).use { out ->
+                writer(out)
                 out.flush()
             }
             if (!tempFile.renameTo(targetFile)) {
@@ -96,6 +158,7 @@ object SafPendingActionStore {
             }
             synchronized(stageLock) {
                 val _ = activeTokens.add(token)
+                val _ = enforceMaxTotalBytesLocked(cacheDir)
             }
             return token
         } catch (t: Throwable) {
@@ -106,6 +169,131 @@ object SafPendingActionStore {
             synchronized(stageLock) {
                 val _ = inFlightTokens.remove(token)
             }
+        }
+    }
+
+    /**
+     * Streams a SAF `OpenDocument` [uri] into a disk-backed staged file up to [maxBytes] without
+     * buffering the entire document in heap memory.
+     *
+     * Callers must run this on `Dispatchers.IO` and call [discardStagedFile] when finished.
+     */
+    fun stageFromUri(
+        context: Context,
+        uri: Uri,
+        maxBytes: Long,
+    ): SafStagedImportResult {
+        var displayName: String? = null
+        var reportedSize: Long? = null
+        val _ = runCatching {
+            context.contentResolver.query(
+                uri,
+                arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE),
+                null,
+                null,
+                null,
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                    if (nameIdx >= 0 && !cursor.isNull(nameIdx)) {
+                        displayName = cursor.getString(nameIdx)
+                    }
+                    val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
+                    if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) {
+                        reportedSize = cursor.getLong(sizeIdx)
+                    }
+                }
+            }
+        }
+        val knownSize = reportedSize
+        if (knownSize != null && knownSize > maxBytes) {
+            return SafStagedImportResult.TooLarge(
+                maxBytes = maxBytes,
+                reportedBytes = knownSize,
+                displayName = displayName,
+            )
+        }
+
+        var token: String? = null
+        return try {
+            var copiedBytes = 0L
+            var exceeded = false
+            val stream = context.contentResolver.openInputStream(uri)
+                ?: return SafStagedImportResult.Unreadable(
+                    message = ViewerDataHostBridge.getString(context, ViewerDataStringKey.PICKER_FILE_ERROR_UNABLE_TO_OPEN),
+                    displayName = displayName,
+                )
+            stream.use { input ->
+                token = stageStream(context.cacheDir) { out ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        copiedBytes += read.toLong()
+                        if (copiedBytes > maxBytes) {
+                            exceeded = true
+                            throw IOException("Document exceeds $maxBytes byte limit")
+                        }
+                        if (read > 0) {
+                            out.write(buffer, 0, read)
+                        }
+                    }
+                }
+            }
+            if (exceeded) {
+                val _ = discardStagedFile(context.cacheDir, token)
+                return SafStagedImportResult.TooLarge(
+                    maxBytes = maxBytes,
+                    reportedBytes = knownSize,
+                    displayName = displayName,
+                )
+            }
+            val resolved = resolveStagedFile(context.cacheDir, token)
+                ?: return SafStagedImportResult.Unreadable(
+                    message = ViewerDataHostBridge.getString(context, ViewerDataStringKey.PICKER_FILE_ERROR_READ_FAILED),
+                    displayName = displayName,
+                )
+            SafStagedImportResult.Success(
+                token = requireNotNull(token),
+                file = resolved,
+                byteCount = copiedBytes,
+                displayName = displayName,
+            )
+        } catch (ce: CancellationException) {
+            val _ = discardStagedFile(context.cacheDir, token)
+            throw ce
+        } catch (e: FileNotFoundException) {
+            val _ = discardStagedFile(context.cacheDir, token)
+            SafStagedImportResult.Unreadable(
+                message = ViewerDataHostBridge.getString(context, ViewerDataStringKey.PICKER_FILE_ERROR_NOT_FOUND_OFFLINE),
+                displayName = displayName,
+            )
+        } catch (e: SecurityException) {
+            val _ = discardStagedFile(context.cacheDir, token)
+            SafStagedImportResult.Unreadable(
+                message = ViewerDataHostBridge.getString(context, ViewerDataStringKey.PICKER_FILE_ERROR_PERMISSION_DENIED),
+                displayName = displayName,
+            )
+        } catch (e: IOException) {
+            val _ = discardStagedFile(context.cacheDir, token)
+            if (e.message?.contains("exceeds $maxBytes byte limit") == true) {
+                SafStagedImportResult.TooLarge(
+                    maxBytes = maxBytes,
+                    reportedBytes = knownSize,
+                    displayName = displayName,
+                )
+            } else {
+                SafStagedImportResult.Unreadable(
+                    message = e.message ?: ViewerDataHostBridge.getString(context, ViewerDataStringKey.PICKER_FILE_ERROR_READ_FAILED),
+                    displayName = displayName,
+                )
+            }
+        } catch (t: Throwable) {
+            val _ = discardStagedFile(context.cacheDir, token)
+            SafStagedImportResult.Unreadable(
+                message = t.message ?: ViewerDataHostBridge.getString(context, ViewerDataStringKey.PICKER_FILE_ERROR_COULD_NOT_BE_READ),
+                displayName = displayName,
+            )
         }
     }
 
@@ -220,6 +408,30 @@ object SafPendingActionStore {
     }
 
     /**
+     * Returns total bytes currently occupied by all staged files under
+     * `cacheDir/saf_pending_actions/`.
+     */
+    fun stagedBytesUsed(cacheDir: File): Long = synchronized(stageLock) {
+        val dir = stageDir(cacheDir)
+        if (!dir.isDirectory) return@synchronized 0L
+        dir.listFiles()?.asSequence()?.filter { it.isFile }?.sumOf { it.length().coerceAtLeast(0L) } ?: 0L
+    }
+
+    /**
+     * Reclaims up to [bytesToFree] bytes oldest-first from inactive files under
+     * `cacheDir/saf_pending_actions/`, preserving any file whose token is in [activeTokens] or
+     * [inFlightTokens].
+     *
+     * Callers must run this on `Dispatchers.IO`.
+     */
+    fun reclaimStaleBytes(
+        cacheDir: File,
+        bytesToFree: Long,
+    ): PurgeResult = synchronized(stageLock) {
+        reclaimInactiveBytesLocked(cacheDir, bytesToFree)
+    }
+
+    /**
      * Sweeps expired staged files older than [maxAgeMs] from `cacheDir/saf_pending_actions/`,
      * skipping any token registered as active or currently being written.
      *
@@ -265,8 +477,52 @@ object SafPendingActionStore {
         synchronized(stageLock) {
             activeTokens.clear()
             inFlightTokens.clear()
+            effectiveMaxTotalBytes = DEFAULT_MAX_TOTAL_BYTES
         }
         startupSweepDone.set(false)
+    }
+
+    private fun enforceMaxTotalBytesLocked(cacheDir: File): PurgeResult {
+        val cap = effectiveMaxTotalBytes
+        if (cap <= 0L) return PurgeResult()
+        val dir = stageDir(cacheDir)
+        if (!dir.isDirectory) return PurgeResult()
+        val files = dir.listFiles() ?: return PurgeResult()
+        val totalBytes = files.asSequence().filter { it.isFile }.sumOf { it.length().coerceAtLeast(0L) }
+        val overflow = (totalBytes - cap).coerceAtLeast(0L)
+        if (overflow <= 0L) return PurgeResult()
+        return reclaimInactiveBytesLocked(cacheDir, overflow)
+    }
+
+    private fun reclaimInactiveBytesLocked(
+        cacheDir: File,
+        bytesToFree: Long,
+    ): PurgeResult {
+        if (bytesToFree <= 0L) return PurgeResult()
+        val dir = stageDir(cacheDir)
+        if (!dir.isDirectory) return PurgeResult()
+        val files = dir.listFiles() ?: return PurgeResult()
+        val candidates = ArrayList<File>()
+        for (file in files) {
+            if (!file.isFile) continue
+            val token = extractTokenFromFileName(file.name)
+            if (token != null && (token in activeTokens || token in inFlightTokens)) {
+                continue
+            }
+            val _ = candidates.add(file)
+        }
+        candidates.sortWith(compareBy<File> { it.lastModified() }.thenBy { it.name })
+        var filesRemoved = 0
+        var bytesFreed = 0L
+        for (file in candidates) {
+            if (bytesFreed >= bytesToFree) break
+            val size = file.length().coerceAtLeast(0L)
+            if (runCatching { file.delete() }.getOrDefault(false)) {
+                filesRemoved += 1
+                bytesFreed += size
+            }
+        }
+        return PurgeResult(filesRemoved = filesRemoved, bytesFreed = bytesFreed)
     }
 
     private fun extractTokenFromFileName(fileName: String): String? = when {

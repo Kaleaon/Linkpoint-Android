@@ -2,6 +2,7 @@ package app.linkpoint.viewer.ui
 
 import android.view.KeyEvent
 import android.view.View
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
@@ -26,6 +29,7 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
@@ -36,7 +40,10 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.isFocusable
 import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -69,8 +76,10 @@ import app.linkpoint.viewer.audio.SoundRadarMode
 import app.linkpoint.viewer.data.HudClusterVisibilitySettings
 import app.linkpoint.viewer.data.HudOverlayLayoutSettings
 import app.linkpoint.viewer.layout.LpLayoutModel
+import app.linkpoint.viewer.theme.CanonicalLayoutPacks
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.LayoutPacks
+import app.linkpoint.viewer.theme.LcarsChromeTokens
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
 import app.linkpoint.viewer.theme.LocalLinkpointLook
@@ -80,6 +89,8 @@ import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.theme.buildLinkpointExtraColors
+import app.linkpoint.viewer.ui.components.LCARS_PANEL_SPINE_TAG
+import app.linkpoint.viewer.ui.components.LcarsPanelSpineTopSweepBarHeightKey
 import app.linkpoint.viewer.ui.components.LocalUiAudioFeedback
 import app.linkpoint.viewer.ui.components.UiInteractionSound
 import app.linkpoint.viewer.ui.components.rememberPredictiveBackPreviewState
@@ -100,6 +111,7 @@ import app.linkpoint.viewer.xr.OpenXrSessionManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -1273,6 +1285,124 @@ class SoundRadarOverlayComposeRobolectricTest {
     }
 
     @Test
+    fun terminalAndPipBoyCaptionPillsPreservePrimaryWireframeRecentBorderAcrossModes() {
+        val terminalPacks = listOf(LayoutPacks.TERMINAL, LayoutPacks.PIP_BOY)
+        val failures = mutableListOf<String>()
+        var distinctFromOutlineCount = 0
+
+        for (pack in terminalPacks) {
+            for (palette in Palettes.ALL) {
+                for (highContrast in listOf(false, true)) {
+                    val cs = buildLinkpointColorScheme(palette, pack, highContrast = highContrast)
+                    val extra = buildLinkpointExtraColors(palette, pack, cs, highContrast = highContrast)
+                    val look = LookResolver.resolve(pack, cs, extra, highContrast = highContrast)
+                    assertTrue("${pack.key} must resolve as command prompt chrome", look.isCommandPromptChrome)
+                    val expectedFloor = if (highContrast) ColorContrast.WCAG_HIGH_CONTRAST_CHROME else ColorContrast.WCAG_AA_CHROME
+                    val rawTerminalBorder = (look.viewportOverlayBorder?.brush as? SolidColor)?.value ?: look.controlBorder
+
+                    for (glassEnabled in listOf(true, false)) {
+                        val tag = "${pack.key}/${palette.key}(hc=$highContrast,glass=$glassEnabled)"
+                        val pillColors = resolveSoundRadarCaptionPillContrastColors(
+                            colorScheme = cs,
+                            extra = extra,
+                            look = look,
+                            glassEnabled = glassEnabled,
+                            highContrast = highContrast,
+                        )
+                        val backgrounds = if (pillColors.fill.alpha >= 1f) {
+                            listOf(pillColors.fill.copy(alpha = 1f))
+                        } else {
+                            listOf(
+                                ColorContrast.compositeOver(pillColors.fill, ColorContrast.BLACK),
+                                ColorContrast.compositeOver(pillColors.fill, ColorContrast.WHITE),
+                            )
+                        }
+                        val expectedRecent = ColorContrast.ensureMinContrastAgainstAll(
+                            fg = rawTerminalBorder,
+                            backgrounds = backgrounds,
+                            minRatio = expectedFloor,
+                        )
+                        if (pillColors.borderRecent != expectedRecent) {
+                            failures += "$tag: expected wireframe borderRecent $expectedRecent, got ${pillColors.borderRecent}"
+                        }
+                        for ((idx, bg) in backgrounds.withIndex()) {
+                            val recentRatio = ColorContrast.contrastRatio(pillColors.borderRecent, bg)
+                            if (recentRatio < expectedFloor - 0.01) {
+                                failures += "$tag/bg[$idx]: borderRecent=${"%.2f".format(recentRatio)}:1 < ${"%.2f".format(expectedFloor)}:1"
+                            }
+                        }
+                        val outlineRecent = ColorContrast.ensureMinContrastAgainstAll(
+                            fg = cs.outline,
+                            backgrounds = backgrounds,
+                            minRatio = expectedFloor,
+                        )
+                        if (pillColors.borderRecent != outlineRecent) {
+                            distinctFromOutlineCount++
+                        }
+                    }
+                }
+            }
+        }
+
+        // Edge cases: null or non-SolidColor viewportOverlayBorder must fall back to look.controlBorder.
+        val terminalPalette = Palettes.byKey("terminal_green")
+        val terminalCs = buildLinkpointColorScheme(terminalPalette, LayoutPacks.TERMINAL, highContrast = true)
+        val terminalExtra = buildLinkpointExtraColors(terminalPalette, LayoutPacks.TERMINAL, terminalCs, highContrast = true)
+        val terminalLook = LookResolver.resolve(LayoutPacks.TERMINAL, terminalCs, terminalExtra, highContrast = true)
+        val nullBorderLook = terminalLook.copy(viewportOverlayBorder = null)
+        val gradientBorderLook = terminalLook.copy(
+            viewportOverlayBorder = BorderStroke(
+                1.dp,
+                Brush.linearGradient(listOf(terminalCs.primary, terminalCs.secondary)),
+            ),
+        )
+        for (fallbackLook in listOf(nullBorderLook, gradientBorderLook)) {
+            val pill = resolveSoundRadarCaptionPillContrastColors(
+                colorScheme = terminalCs,
+                extra = terminalExtra,
+                look = fallbackLook,
+                glassEnabled = false,
+                highContrast = true,
+            )
+            val expectedFallback = ColorContrast.ensureMinContrastAgainstAll(
+                fg = fallbackLook.controlBorder,
+                backgrounds = listOf(pill.fill.copy(alpha = 1f)),
+                minRatio = ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+            )
+            assertEquals(expectedFallback, pill.borderRecent)
+        }
+
+        // Non-terminal packs continue resolving borderRecent from colorScheme.outline.
+        val defaultPalette = Palettes.ALL.first()
+        val defaultCs = buildLinkpointColorScheme(defaultPalette, LayoutPacks.DEFAULT, highContrast = true)
+        val defaultExtra = buildLinkpointExtraColors(defaultPalette, LayoutPacks.DEFAULT, defaultCs, highContrast = true)
+        val defaultLook = LookResolver.resolve(LayoutPacks.DEFAULT, defaultCs, defaultExtra, highContrast = true)
+        val defaultPill = resolveSoundRadarCaptionPillContrastColors(
+            colorScheme = defaultCs,
+            extra = defaultExtra,
+            look = defaultLook,
+            glassEnabled = false,
+            highContrast = true,
+        )
+        val expectedDefaultRecent = ColorContrast.ensureMinContrastAgainstAll(
+            fg = defaultCs.outline,
+            backgrounds = listOf(defaultPill.fill.copy(alpha = 1f)),
+            minRatio = ColorContrast.WCAG_HIGH_CONTRAST_CHROME,
+        )
+        assertEquals(expectedDefaultRecent, defaultPill.borderRecent)
+
+        assertTrue(
+            "Expected Terminal/Pip-Boy recent pill borders to differ from colorScheme.outline",
+            distinctFromOutlineCount > 0,
+        )
+        assertTrue(
+            "Terminal/Pip-Boy Sound Radar recent border failures (${failures.size}):\n" +
+                failures.take(25).joinToString("\n"),
+            failures.isEmpty(),
+        )
+    }
+
+    @Test
     fun macAquaSoundRadarRendersCaptionPillsWithGlassEnabledAndDisabled() {
         val blipsFlow = MutableStateFlow(
             listOf(
@@ -1467,6 +1597,85 @@ class SoundRadarOverlayComposeRobolectricTest {
         composeRule.waitForIdle()
         composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
         assertEquals(listOf(UiInteractionSound.DRAWER_CLOSE), captured)
+    }
+
+    @Test
+    fun quickMutePopoverInLcarsRendersToolPanelSpineHeaderFocusAndCloseTarget() {
+        val boomboxId = UUID.fromString("33333333-0000-4000-8000-000000000077")
+        val blipsFlow = MutableStateFlow(
+            listOf(
+                SoundRadarBlip(
+                    id = "obj:$boomboxId",
+                    kind = SoundRadarBlipKind.OBJECT_SOUND,
+                    sourceId = boomboxId,
+                    azimuthRad = 0f,
+                    elevationRad = 0f,
+                    distanceMeters = 5f,
+                    intensity = 0.85f,
+                    label = "Bridge Alarm",
+                    looping = true,
+                ),
+            ),
+        )
+        val overridesFlow = MutableStateFlow(SoundSourceOverrides())
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.byKey("lcars_tng"), layout = CanonicalLayoutPacks.LCARS) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    SoundRadarOverlay(
+                        blipsFlow = blipsFlow,
+                        visible = true,
+                        hudTopClearance = 40.dp,
+                        hudBottomClearance = 40.dp,
+                        showRadarRing = true,
+                        showEdgeVoiceCaptionPills = false,
+                        sourceOverridesFlow = overridesFlow,
+                        onSetSourceGain = { _, _ -> },
+                        onToggleSessionMute = { _ -> },
+                        onOpenMixer = {},
+                    )
+                }
+            }
+        }
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("sound_radar_blip_hit_$boomboxId").performClick()
+        composeRule.waitForIdle()
+
+        val popoverBounds = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG, useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        val spineInteraction = composeRule.onNodeWithTag(LCARS_PANEL_SPINE_TAG, useUnmergedTree = true)
+            .assertIsDisplayed()
+        val topSweepBarHeight = spineInteraction.fetchSemanticsNode().config
+            .getOrNull(LcarsPanelSpineTopSweepBarHeightKey)
+        assertNotNull("Expected LCARS panel spine to report header height for top sweep bar", topSweepBarHeight)
+        assertTrue(
+            "Expected positive LCARS top sweep bar height, got $topSweepBarHeight",
+            topSweepBarHeight!! > 0.dp,
+        )
+
+        val headerBounds = composeRule.onNodeWithTag("tool_panel_chrome_header", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .getBoundsInRoot()
+        val leadingOffset = headerBounds.left - popoverBounds.left
+        assertTrue(
+            "Expected LCARS panel spine leading offset >= ${LcarsChromeTokens.Default.wideSpineWidth - 1.dp}, got $leadingOffset",
+            leadingOffset >= LcarsChromeTokens.Default.wideSpineWidth - 1.dp,
+        )
+
+        val _ = composeRule.onNode(
+            hasAnyAncestor(hasTestTag("tool_panel_chrome_header")) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Focused),
+            useUnmergedTree = true,
+        ).assertIsDisplayed()
+
+        val closeBtn = composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_CLOSE_TEST_TAG)
+        val _ = closeBtn.assertIsDisplayed().assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        val _ = closeBtn.performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(SOUND_RADAR_QUICK_MUTE_POPOVER_TEST_TAG).assertDoesNotExist()
     }
 
     @Test

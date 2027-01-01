@@ -1,5 +1,7 @@
 package app.linkpoint.viewer.ui
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutInfo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -17,9 +19,12 @@ import app.linkpoint.viewer.PreTeleportOrigin
 import app.linkpoint.viewer.PreTeleportReadinessPrompt
 import app.linkpoint.viewer.PreTeleportRequest
 import app.linkpoint.viewer.SafeArrivalOverrideState
+import app.linkpoint.viewer.theme.CardStyle
+import app.linkpoint.viewer.theme.LayoutPacks
 import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -209,5 +214,75 @@ class PreTeleportReadinessComposeRobolectricTest {
         composeRule.onNodeWithText(
             "1 resident is active in this region and may slow initial loading on this device.",
         ).assertIsDisplayed()
+    }
+
+    @Test
+    fun swissGridReadinessBadgesPreserveNonTransparentFillAndVisibleBorderUnderRuleCards() {
+        assertEquals(CardStyle.RULE, LayoutPacks.SWISS.look.card)
+
+        composeRule.setContent {
+            LinkpointTheme(
+                palette = Palettes.ALL.first { it.light },
+                layout = LayoutPacks.SWISS,
+            ) {
+                PreTeleportReadinessSheetContent(
+                    prompt = samplePrompt(
+                        level = CrowdReadinessLevel.CROWDED,
+                        agents = 48,
+                        origin = PreTeleportOrigin.TELEPORT_SCREEN,
+                    ),
+                    onSafeArrival = {},
+                    onTeleportNormally = {},
+                    onSkipAndRetryLater = {},
+                    onCancel = {},
+                )
+            }
+        }
+        composeRule.waitForIdle()
+
+        val maturityLayoutInfo = composeRule.onNodeWithTag("pre_teleport_readiness_maturity_badge")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+        val crowdLayoutInfo = composeRule.onNodeWithTag("pre_teleport_readiness_crowd_badge")
+            .assertIsDisplayed()
+            .fetchSemanticsNode()
+            .layoutInfo
+
+        assertTrue(
+            "Maturity badge must retain a non-transparent fill under Swiss Grid CardStyle.RULE",
+            hasOpaqueBackground(maturityLayoutInfo),
+        )
+        assertTrue(
+            "Maturity badge must render a visible border under Swiss Grid CardStyle.RULE",
+            hasBorderModifier(maturityLayoutInfo),
+        )
+        assertTrue(
+            "Crowd badge must retain a non-transparent fill under Swiss Grid CardStyle.RULE",
+            hasOpaqueBackground(crowdLayoutInfo),
+        )
+        assertTrue(
+            "Crowd badge must render a visible border under Swiss Grid CardStyle.RULE",
+            hasBorderModifier(crowdLayoutInfo),
+        )
+    }
+
+    private fun hasBorderModifier(layoutInfo: LayoutInfo): Boolean = layoutInfo.getModifierInfo().any { it.modifier.javaClass.name.contains("BorderModifier") }
+
+    private fun hasOpaqueBackground(layoutInfo: LayoutInfo): Boolean = layoutInfo.getModifierInfo().any { info ->
+        val modifier = info.modifier
+        if (!modifier.javaClass.name.contains("Background")) return@any false
+        val colorField = generateSequence<Class<*>>(modifier.javaClass) { it.superclass }
+            .mapNotNull { cls -> runCatching { cls.getDeclaredField("color") }.getOrNull() }
+            .firstOrNull()
+            ?: return@any false
+        colorField.isAccessible = true
+        val raw = runCatching { colorField.get(modifier) }.getOrNull() ?: return@any false
+        val color = when (raw) {
+            is Color -> raw
+            is Long -> Color(raw.toULong())
+            else -> return@any false
+        }
+        color != Color.Transparent && color != Color.Unspecified && color.alpha > 0f
     }
 }

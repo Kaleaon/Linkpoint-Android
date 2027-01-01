@@ -5038,6 +5038,10 @@ class ResponsiveLayoutsComposeRobolectricTest {
                 .assertTextContains(app.getString(R.string.split_detail_outfit_action_wear))
                 .assertHeightIsAtLeast(48.dp)
                 .assertIsEnabled()
+            val _ = composeRule.onNodeWithTag("detail_outfit_action_overflow")
+                .assertHeightIsAtLeast(48.dp)
+                .performClick()
+            composeRule.waitForIdle()
             val _ = composeRule.onNodeWithTag("detail_outfit_action_add")
                 .assertTextContains(app.getString(R.string.split_detail_outfit_action_add))
                 .assertHeightIsAtLeast(48.dp)
@@ -5600,6 +5604,15 @@ class ResponsiveLayoutsComposeRobolectricTest {
             assertTrue(toggleBounds.height.value >= 48f - 0.5f)
             assertTrue(toggleBounds.top.value >= secondaryBounds.top.value - 1f)
             assertTrue(toggleBounds.bottom.value <= secondaryBounds.bottom.value + 1f)
+
+            val toggleFilterBounds = composeRule.onNodeWithTag("radar_filter_toggle", useUnmergedTree = true)
+                .getUnclippedBoundsInRoot()
+            assertTrue("Expected radar_filter_toggle height >= 48dp, got ${toggleFilterBounds.height}", toggleFilterBounds.height.value >= 48f - 0.5f)
+            val _ = composeRule.onNodeWithTag("radar_filter_toggle").performClick()
+            repeat(4) {
+                androidx.compose.runtime.snapshots.Snapshot.sendApplyNotifications()
+                composeRule.mainClock.advanceTimeByFrame()
+            }
 
             for (tag in listOf(
                 "radar_search_input",

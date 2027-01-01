@@ -2,16 +2,19 @@ package app.linkpoint.viewer.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -21,6 +24,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.net.Messages
 import app.linkpoint.core.scene.AssetBlacklistType
 import app.linkpoint.core.scene.AttachmentPoint
 import app.linkpoint.core.scene.AvatarComplexityReport
@@ -32,8 +36,11 @@ import app.linkpoint.viewer.UnpackProgressState
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.maxAvatarComplexity
 import app.linkpoint.viewer.data.rlvaEnabled
+import app.linkpoint.viewer.guestHandoffState
+import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.components.LocaleFormatters
+import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.compactChromeAdaptiveVerticalScroll
 import java.util.UUID
@@ -68,9 +75,9 @@ fun WorldActionSheet(
     val hasObjectCostCap = !capabilities["GetObjectCost"].isNullOrBlank()
     val disconnectedMsg = stringResource(R.string.shell_reconnecting_action_unavailable)
     val isSeated by session.isSeated.collectAsStateWithLifecycle()
+    val guestHandoffState by host.guestHandoffState.collectAsStateWithLifecycle()
+    val guestHandoffActive = guestHandoffState.active
     val activeGroupId by session.activeGroupId.collectAsStateWithLifecycle()
-    val propsMap by session.objectProperties.collectAsStateWithLifecycle()
-    val knownNames by session.knownNames.collectAsStateWithLifecycle()
     val mutedIds by session.mutedIds.collectAsStateWithLifecycle()
     val muteList by session.muteList.collectAsStateWithLifecycle()
     val parcel by session.parcel.collectAsStateWithLifecycle()
@@ -117,15 +124,52 @@ fun WorldActionSheet(
         } else {
             null
         }
+    val attachRoot = if (!hit.isAvatar) session.scene.attachmentRoot(obj) else null
+    val worldActionRoot =
+        if (!hit.isAvatar && attachRoot == null) {
+            session.scene.root(obj)?.takeUnless { it.isAvatar } ?: obj
+        } else {
+            obj
+        }
+    val buyRootHit =
+        if (!hit.isAvatar) {
+            resolveLinksetRootHit(session.scene, hit, liveObj)
+        } else {
+            hit
+        }
+    val buyRootTargetId = buyRootHit.fullId ?: buyRootHit.obj.fullId
+    val scopedPropIds = remember(hit.isAvatar, targetId, obj.fullId, buyRootTargetId, worldActionRoot.fullId) {
+        if (hit.isAvatar) {
+            emptySet()
+        } else {
+            buildSet {
+                targetId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+                obj.fullId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+                buyRootTargetId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+                worldActionRoot.fullId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            }
+        }
+    }
+    val scopedPropsMap by rememberScopedMapState(session.objectProperties, scopedPropIds)
     val props =
         if (!hit.isAvatar) {
-            (targetId?.let { propsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
+            (targetId?.let { scopedPropsMap[it] }) ?: session.objectPropertiesFor(obj.localId, targetId)
+        } else {
+            null
+        }
+    val worldActionRootProps =
+        if (!hit.isAvatar) {
+            if (worldActionRoot.localId != obj.localId) {
+                (worldActionRoot.fullId?.let { scopedPropsMap[it] })
+                    ?: session.objectPropertiesFor(worldActionRoot.localId, worldActionRoot.fullId)
+            } else {
+                props
+            }
         } else {
             null
         }
     val ownerId = props?.ownerId ?: obj.ownerId
     val creatorId = props?.creatorId
-    val attachRoot = if (!hit.isAvatar) session.scene.attachmentRoot(obj) else null
     val isHud = !hit.isAvatar && (
         AttachmentPoint.isHud(obj.attachmentPoint) ||
             (attachRoot != null && AttachmentPoint.isHud(attachRoot.attachmentPoint))
@@ -147,31 +191,44 @@ fun WorldActionSheet(
             null
         }
     val canSitTarget = !hit.isAvatar && session.scene.canSitOn(obj) && session.scene.canSitOn(liveObj)
-    val worldActionRoot =
-        if (!hit.isAvatar && attachRoot == null) {
-            session.scene.root(obj)?.takeUnless { it.isAvatar } ?: obj
-        } else {
-            obj
-        }
     val showWorldInventoryActions = canPerformWorldObjectInventoryActions(obj, attachRoot)
-    val buyHit =
+    val buyTarget =
         if (!hit.isAvatar) {
-            resolveLinksetRootHit(session.scene, hit, liveObj)
-        } else {
-            hit
-        }
-    val buyProps =
-        if (!hit.isAvatar) {
-            resolveEffectiveBuyProps(
-                buyHit = buyHit,
-                tappedLocalId = obj.localId,
+            resolveEffectiveBuyTarget(
+                tappedHit = hit,
+                rootHit = buyRootHit,
                 tappedProps = props,
-                propsMap = propsMap,
+                propsMap = scopedPropsMap,
                 session = session,
             )
         } else {
-            null
+            ResolvedBuyTarget(hit = hit, props = null)
         }
+    val buyHit = buyTarget.hit
+    val buyProps = buyTarget.props
+    val buyTargetId = buyHit.fullId ?: buyHit.obj.fullId
+    val scopedNameIds = remember(
+        targetId,
+        obj.fullId,
+        buyRootTargetId,
+        buyTargetId,
+        worldActionRoot.fullId,
+        ownerId,
+        creatorId,
+        particleOwnerId,
+    ) {
+        buildSet {
+            targetId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            obj.fullId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            buyRootTargetId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            buyTargetId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            worldActionRoot.fullId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            ownerId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            creatorId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+            particleOwnerId?.takeUnless { it == Messages.NULL_UUID }?.let(::add)
+        }
+    }
+    val knownNames by rememberScopedMapState(session.knownNames, scopedNameIds)
 
     LaunchedEffect(obj.localId, targetId, worldActionRoot.localId, worldActionRoot.fullId, hit.isAvatar, isConnected) {
         if (!isConnected) return@LaunchedEffect
@@ -302,25 +359,45 @@ fun WorldActionSheet(
             }
 
             if (hit.isAvatar) {
-                WorldActionAvatarSections(
-                    host = host,
-                    hit = hit,
-                    targetId = targetId,
-                    displayName = displayName,
-                    isConnected = isConnected,
-                    disconnectedMsg = disconnectedMsg,
-                    canModerateParcelAvatars = canModerateParcelAvatars,
-                    mutedIds = mutedIds,
-                    overrides = overrides,
-                    avatarComplexity = avatarComplexity,
-                    maxAvatarComplexity = maxAvatarComplexity,
-                    commerceRlva = commerceRlva,
-                    uiState = uiState,
-                    onSelectPick = onSelectPick,
-                    onInspectAttachments = onInspectAttachments,
-                    onFocusCamera = onFocusCamera,
-                    onDismiss = onDismiss,
-                )
+                if (guestHandoffActive) {
+                    ThemedChip(
+                        label = stringResource(R.string.world_shared_media_action_focus),
+                        icon = LinkpointIcons.World.FocusCamera,
+                        onClick = {
+                            onFocusCamera(
+                                CameraFocusTarget(
+                                    fallbackPosition = hit.worldPoint,
+                                    localId = obj.localId,
+                                    fullId = targetId,
+                                    displayName = displayName,
+                                ),
+                            )
+                        },
+                        modifier = Modifier
+                            .defaultMinSize(minHeight = 48.dp)
+                            .testTag("world_action_focus"),
+                    )
+                } else {
+                    WorldActionAvatarSections(
+                        host = host,
+                        hit = hit,
+                        targetId = targetId,
+                        displayName = displayName,
+                        isConnected = isConnected,
+                        disconnectedMsg = disconnectedMsg,
+                        canModerateParcelAvatars = canModerateParcelAvatars,
+                        mutedIds = mutedIds,
+                        overrides = overrides,
+                        avatarComplexity = avatarComplexity,
+                        maxAvatarComplexity = maxAvatarComplexity,
+                        commerceRlva = commerceRlva,
+                        uiState = uiState,
+                        onSelectPick = onSelectPick,
+                        onInspectAttachments = onInspectAttachments,
+                        onFocusCamera = onFocusCamera,
+                        onDismiss = onDismiss,
+                    )
+                }
             } else {
                 WorldActionObjectPrimarySection(
                     host = host,
@@ -353,49 +430,52 @@ fun WorldActionSheet(
                     onOpenSharedMedia = onOpenSharedMedia,
                     onScanSign = onScanSign,
                     onFocusCamera = onFocusCamera,
+                    guestHandoffActive = guestHandoffActive,
                 )
 
-                WorldActionObjectBuildInventorySection(
-                    host = host,
-                    hit = hit,
-                    props = props,
-                    propsMap = propsMap,
-                    ownerId = ownerId,
-                    attachRoot = attachRoot,
-                    worldActionRoot = worldActionRoot,
-                    displayName = displayName,
-                    activeGroupId = activeGroupId,
-                    isConnected = isConnected,
-                    isOutfitMutationBusy = isOutfitMutationBusy,
-                    rlvaAllowsEdit = rlvaAllowsEdit,
-                    rlvaAllowsRez = rlvaAllowsRez,
-                    showWorldInventoryActions = showWorldInventoryActions,
-                    unpackRunning = unpackRunning,
-                    disconnectedMsg = disconnectedMsg,
-                    uiState = uiState,
-                    onOpenBuildStudio = onOpenBuildStudio,
-                    onUnpackRezzedObject = onUnpackRezzedObject,
-                    onDismiss = onDismiss,
-                )
+                if (!guestHandoffActive) {
+                    WorldActionObjectBuildInventorySection(
+                        host = host,
+                        hit = hit,
+                        props = props,
+                        worldActionRootProps = worldActionRootProps,
+                        ownerId = ownerId,
+                        attachRoot = attachRoot,
+                        worldActionRoot = worldActionRoot,
+                        displayName = displayName,
+                        activeGroupId = activeGroupId,
+                        isConnected = isConnected,
+                        isOutfitMutationBusy = isOutfitMutationBusy,
+                        rlvaAllowsEdit = rlvaAllowsEdit,
+                        rlvaAllowsRez = rlvaAllowsRez,
+                        showWorldInventoryActions = showWorldInventoryActions,
+                        unpackRunning = unpackRunning,
+                        disconnectedMsg = disconnectedMsg,
+                        uiState = uiState,
+                        onOpenBuildStudio = onOpenBuildStudio,
+                        onUnpackRezzedObject = onUnpackRezzedObject,
+                        onDismiss = onDismiss,
+                    )
 
-                WorldActionObjectDangerModerationSection(
-                    host = host,
-                    hit = hit,
-                    targetId = targetId,
-                    ownerId = ownerId,
-                    ownerName = ownerName,
-                    particleOwnerId = particleOwnerId,
-                    particleOwnerName = particleOwnerName,
-                    attachRoot = attachRoot,
-                    displayName = displayName,
-                    mutedIds = mutedIds,
-                    muteList = muteList,
-                    rlvaAllowsEdit = rlvaAllowsEdit,
-                    showWorldInventoryActions = showWorldInventoryActions,
-                    disconnectedMsg = disconnectedMsg,
-                    uiState = uiState,
-                    onDismiss = onDismiss,
-                )
+                    WorldActionObjectDangerModerationSection(
+                        host = host,
+                        hit = hit,
+                        targetId = targetId,
+                        ownerId = ownerId,
+                        ownerName = ownerName,
+                        particleOwnerId = particleOwnerId,
+                        particleOwnerName = particleOwnerName,
+                        attachRoot = attachRoot,
+                        displayName = displayName,
+                        mutedIds = mutedIds,
+                        muteList = muteList,
+                        rlvaAllowsEdit = rlvaAllowsEdit,
+                        showWorldInventoryActions = showWorldInventoryActions,
+                        disconnectedMsg = disconnectedMsg,
+                        uiState = uiState,
+                        onDismiss = onDismiss,
+                    )
+                }
 
                 WorldActionObjectDetailsSection(
                     host = host,
@@ -403,8 +483,6 @@ fun WorldActionSheet(
                     liveObj = liveObj,
                     targetId = targetId,
                     props = props,
-                    propsMap = propsMap,
-                    knownNames = knownNames,
                     ownerId = ownerId,
                     ownerName = ownerName,
                     creatorId = creatorId,
@@ -414,8 +492,8 @@ fun WorldActionSheet(
                     isConnected = isConnected,
                     hasObjectCostCap = hasObjectCostCap,
                     uiState = uiState,
-                    onOpenBuildStudio = onOpenBuildStudio,
-                    onViewInAr = onViewInAr,
+                    onOpenBuildStudio = if (guestHandoffActive) { _, _ -> } else onOpenBuildStudio,
+                    onViewInAr = if (guestHandoffActive) null else onViewInAr,
                 )
             }
 
@@ -462,6 +540,7 @@ internal class WorldActionSheetUiState(
     initialEditName: String,
     initialEditDesc: String,
     initialTrackingUnpack: Boolean,
+    showBackupObjectDialogState: MutableState<Boolean> = mutableStateOf(false),
 ) {
     var showDetails by mutableStateOf(false)
     var showMoreActions by mutableStateOf(false)
@@ -470,7 +549,7 @@ internal class WorldActionSheetUiState(
     var showBuildInventory by mutableStateOf(false)
     var showDangerModeration by mutableStateOf(false)
     var showBuyConfirm by mutableStateOf(false)
-    var showBackupObjectDialog by mutableStateOf(false)
+    var showBackupObjectDialog by showBackupObjectDialogState
     var showDeleteConfirm by mutableStateOf(false)
     var showPermanentDeleteDialog by mutableStateOf(false)
     var showReturnConfirmDialog by mutableStateOf(false)
@@ -494,11 +573,13 @@ internal fun rememberWorldActionSheetUiState(
     displayName: String,
     initialTrackingUnpack: Boolean,
 ): WorldActionSheetUiState {
-    val state = remember(hit) {
+    val showBackupObjectDialogState = rememberSaveable(hit.obj.localId) { mutableStateOf(false) }
+    val state = remember(hit, showBackupObjectDialogState) {
         WorldActionSheetUiState(
             initialEditName = propsName?.ifBlank { displayName } ?: displayName,
             initialEditDesc = propsDescription.orEmpty(),
             initialTrackingUnpack = initialTrackingUnpack,
+            showBackupObjectDialogState = showBackupObjectDialogState,
         )
     }
     LaunchedEffect(hit, propsName) {

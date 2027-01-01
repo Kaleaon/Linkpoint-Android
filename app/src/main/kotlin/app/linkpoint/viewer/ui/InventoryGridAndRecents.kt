@@ -59,17 +59,19 @@ import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedEntityIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
-import app.linkpoint.viewer.ui.components.audioCombinedClickable
-import app.linkpoint.viewer.ui.components.audioToggleable
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.resolvePipBoyRuntimeContrastTokens
+import app.linkpoint.viewer.ui.components.themedAudioClickable
+import app.linkpoint.viewer.ui.components.themedAudioCombinedClickable
+import app.linkpoint.viewer.ui.components.themedAudioToggleable
 
 internal const val INVENTORY_QUICK_RECENTS_LIMIT = 12
 private const val GRID_CARD_MAX_VISIBLE_TAGS = 2
 
 internal fun inventoryItemLeadingIcon(effectiveType: Int): ImageVector? = when (effectiveType) {
     InventoryActionLogic.ASSET_LANDMARK -> LinkpointIcons.World.LocationPlace
+
+    InventoryActionLogic.ASSET_CALLING_CARD -> LinkpointIcons.Avatar.Badge
 
     InventoryActionLogic.ASSET_NOTECARD -> LinkpointIcons.Inventory.Notecard
 
@@ -132,7 +134,9 @@ internal fun InventoryQuickRecentsStrip(
                 .fillMaxWidth()
                 .defaultMinSize(minHeight = 48.dp)
                 .clip(LocalLinkpointLook.current.tileShape)
-                .audioClickable(
+                .themedAudioClickable(
+                    shape = LocalLinkpointLook.current.tileShape,
+                    drawBorder = false,
                     enabled = !busy,
                     role = Role.Button,
                     onClick = onToggleCollapsed,
@@ -142,7 +146,7 @@ internal fun InventoryQuickRecentsStrip(
                     expandedStateLabel = stringResource(R.string.a11y_state_expanded),
                     collapsedStateLabel = stringResource(R.string.a11y_state_collapsed),
                 )
-                .padding(horizontal = 4.dp)
+                .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
                 .testTag("inventory_quick_recents_toggle"),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
@@ -166,7 +170,7 @@ internal fun InventoryQuickRecentsStrip(
             LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(bottom = 4.dp)
+                    .padding(bottom = LocalLinkpointDensity.current.microSpacing)
                     .testTag("inventory_quick_recents_row"),
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
@@ -198,7 +202,9 @@ private fun InventoryQuickRecentTile(
         modifier = Modifier
             .width(62.dp)
             .clip(LocalLinkpointLook.current.tileShape)
-            .audioClickable(
+            .themedAudioClickable(
+                shape = LocalLinkpointLook.current.tileShape,
+                drawBorder = false,
                 enabled = !busy,
                 role = Role.Button,
                 onClick = onClick,
@@ -275,7 +281,9 @@ internal fun FolderGridCard(
         Modifier
     }
     val interactionModifier = if (isMultiSelectMode) {
-        Modifier.audioToggleable(
+        Modifier.themedAudioToggleable(
+            shape = LocalLinkpointLook.current.cardShape,
+            drawBorder = false,
             value = isSelected,
             enabled = !busy,
             role = Role.Checkbox,
@@ -287,7 +295,9 @@ internal fun FolderGridCard(
             onValueChange = { onToggleSelect() },
         )
     } else {
-        Modifier.audioCombinedClickable(
+        Modifier.themedAudioCombinedClickable(
+            shape = LocalLinkpointLook.current.cardShape,
+            drawBorder = false,
             enabled = !busy,
             role = Role.Button,
             onClickLabel = stringResource(R.string.inventory_open_folder_action),
@@ -340,7 +350,7 @@ internal fun FolderGridCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(4.dp),
+                        .padding(LocalLinkpointDensity.current.microSpacing),
                 ) {
                     SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
                 }
@@ -384,7 +394,7 @@ internal fun FolderGridCard(
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing))
         val titleRowModifier = if (isPipBoyFocused) {
             Modifier
                 .fillMaxWidth()
@@ -503,7 +513,9 @@ internal fun ItemGridCard(
         }
     }
     val interactionModifier = if (isMultiSelectMode) {
-        Modifier.audioToggleable(
+        Modifier.themedAudioToggleable(
+            shape = LocalLinkpointLook.current.cardShape,
+            drawBorder = false,
             value = isSelected,
             enabled = !busy,
             role = Role.Checkbox,
@@ -515,7 +527,9 @@ internal fun ItemGridCard(
             onValueChange = { onToggleSelect() },
         )
     } else {
-        Modifier.audioCombinedClickable(
+        Modifier.themedAudioCombinedClickable(
+            shape = LocalLinkpointLook.current.cardShape,
+            drawBorder = false,
             enabled = !busy,
             role = Role.Button,
             onClickLabel = stringResource(R.string.inventory_open_item_action),
@@ -572,7 +586,7 @@ internal fun ItemGridCard(
                 Box(
                     modifier = Modifier
                         .align(Alignment.TopStart)
-                        .padding(4.dp),
+                        .padding(LocalLinkpointDensity.current.microSpacing),
                 ) {
                     SkinCheckboxIndicator(checked = isSelected, enabled = !busy)
                 }
@@ -594,7 +608,7 @@ internal fun ItemGridCard(
                     role = ThemedSurfaceRole.BADGE,
                     shape = LocalLinkpointLook.current.badgeShape,
                     containerColor = contentCs.themedSubtleContainerTint(ContainerTone.PRIMARY),
-                    contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
+                    contentPadding = PaddingValues(horizontal = LocalLinkpointDensity.current.compactSpacing, vertical = 2.dp),
                     modifier = Modifier
                         .align(Alignment.TopEnd)
                         .padding(LocalLinkpointDensity.current.microSpacing)
@@ -610,12 +624,12 @@ internal fun ItemGridCard(
                 }
             }
         }
-        Spacer(Modifier.height(6.dp))
+        Spacer(Modifier.height(LocalLinkpointDensity.current.compactSpacing))
         val titleRowModifier = if (isPipBoyFocused) {
             Modifier
                 .fillMaxWidth()
                 .background(contentCs.primary)
-                .padding(horizontal = 4.dp, vertical = 2.dp)
+                .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = 2.dp)
                 .testTag("inventory_pipboy_focused_grid_card")
         } else {
             Modifier.fillMaxWidth()

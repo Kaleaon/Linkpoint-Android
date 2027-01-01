@@ -70,9 +70,9 @@ import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedTextField
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.rememberEffectiveLinkpointMotion
 import app.linkpoint.viewer.ui.components.rememberMovableSlot
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 import app.linkpoint.viewer.ui.components.worldTextInputFocus
 import app.linkpoint.feature.worldtools.R as FeatureWorldToolsR
 
@@ -122,7 +122,7 @@ fun LslSearchAndReplaceToolbar(
         modifier = Modifier
             .fillMaxWidth()
             .background(cs.surfaceContainerLow)
-            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)
             .testTag("lsl_search_toolbar"),
     ) {
         val fontScale = currentEffectiveFontScale()
@@ -282,7 +282,7 @@ private fun LslFindSection(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
-                .padding(horizontal = 4.dp)
+                .padding(horizontal = LocalLinkpointDensity.current.microSpacing)
                 .testTag("lsl_match_counter"),
         )
         ThemedIconButton(
@@ -389,6 +389,17 @@ private fun LslReplaceSection(
                     overflow = TextOverflow.Ellipsis,
                 )
             },
+            keyboardOptions = KeyboardOptions(
+                autoCorrectEnabled = false,
+                imeAction = ImeAction.Done,
+            ),
+            keyboardActions = KeyboardActions(
+                onDone = {
+                    if (hasMatches) {
+                        onReplaceCurrent()
+                    }
+                },
+            ),
             modifier = inputModifier
                 .worldTextInputFocus(host.worldInput)
                 .testTag("lsl_replace_input"),
@@ -491,7 +502,7 @@ fun ScriptEditorToolbar(
         modifier = Modifier
             .fillMaxWidth()
             .background(cs.surfaceContainerLow)
-            .padding(start = LocalLinkpointDensity.current.screenPadding, end = 4.dp),
+            .padding(start = LocalLinkpointDensity.current.screenPadding, end = LocalLinkpointDensity.current.microSpacing),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
     ) {
@@ -502,7 +513,7 @@ fun ScriptEditorToolbar(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier
-                .padding(vertical = 4.dp)
+                .padding(vertical = LocalLinkpointDensity.current.microSpacing)
                 .testTag("lsl_source_label"),
         )
         if (canShowEditorTools) {
@@ -734,7 +745,7 @@ fun ScriptSymbolAccessoryBar(
         modifier = Modifier
             .fillMaxWidth()
             .background(cs.surfaceContainerLow)
-            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp)
+            .padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing)
             .testTag("lsl_symbol_bar"),
         horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.compactSpacing),
         verticalAlignment = Alignment.CenterVertically,
@@ -780,6 +791,7 @@ private fun SymbolAccessoryKey(
         containerColor = cs.surfaceContainerHigh,
         shape = LocalLinkpointLook.current.tileShape,
         useDefaultBorder = false,
+        allowBorderlessInBrutalist = false,
         modifier = Modifier
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
             .clip(LocalLinkpointLook.current.tileShape)
@@ -793,7 +805,7 @@ private fun SymbolAccessoryKey(
         val contentCs = MaterialTheme.colorScheme
         Box(
             contentAlignment = Alignment.Center,
-            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = 6.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.listSpacing, vertical = LocalLinkpointDensity.current.compactSpacing),
         ) {
             Text(
                 text = label,
@@ -899,7 +911,9 @@ fun LslScriptDiagnosticsList(
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(LocalLinkpointLook.current.tileShape)
-                        .audioClickable(
+                        .themedAudioClickable(
+                            shape = LocalLinkpointLook.current.tileShape,
+                            drawBorder = false,
                             role = Role.Button,
                             onClickLabel = jumpLabel,
                         ) {
@@ -975,7 +989,9 @@ fun LslScriptDiagnosticsList(
                         .fillMaxWidth()
                         .defaultMinSize(minHeight = 48.dp)
                         .clip(LocalLinkpointLook.current.tileShape)
-                        .audioClickable(
+                        .themedAudioClickable(
+                            shape = LocalLinkpointLook.current.tileShape,
+                            drawBorder = false,
                             role = Role.Button,
                             onClickLabel = jumpLabel,
                         ) {
@@ -1022,7 +1038,9 @@ fun LslScriptDiagnosticsList(
                     .fillMaxWidth()
                     .defaultMinSize(minHeight = 48.dp)
                     .clip(LocalLinkpointLook.current.tileShape)
-                    .audioClickable(
+                    .themedAudioClickable(
+                        shape = LocalLinkpointLook.current.tileShape,
+                        drawBorder = false,
                         role = Role.Button,
                         onClickLabel = jumpLabel,
                     ) {
@@ -1033,7 +1051,7 @@ fun LslScriptDiagnosticsList(
                         )
                         onJumpToOffset(offset)
                     }
-                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                    .padding(horizontal = LocalLinkpointDensity.current.microSpacing, vertical = LocalLinkpointDensity.current.compactSpacing)
                     .testTag("lsl_compile_error_row_$index"),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),

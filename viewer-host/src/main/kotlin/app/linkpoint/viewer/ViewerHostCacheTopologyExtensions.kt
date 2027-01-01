@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.cache.CacheBucket
 import app.linkpoint.core.cache.CacheLocationChangeResult
 import app.linkpoint.core.cache.GridCacheKey
+import app.linkpoint.core.chat.DefaultAutoReplaceLists
 import app.linkpoint.core.login.DestinationKind
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
@@ -10,6 +11,9 @@ import app.linkpoint.core.tools.AoProfile
 import app.linkpoint.core.tools.AoRuntimeState
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.viewer.data.SafPendingActionStore
+import app.linkpoint.viewer.data.chatAutoReplaceEnabledForAccount
+import app.linkpoint.viewer.data.loadChatAutoReplaceLists
+import app.linkpoint.viewer.data.loadKeywordAlertConfig
 import app.linkpoint.viewer.data.savePasswordEnabled
 import app.linkpoint.viewer.data.tosAccepted
 import app.linkpoint.viewer.diagnostics.AutoBugReporter
@@ -62,12 +66,24 @@ internal fun ViewerHost.clearAccountScopedState() {
     parcelAudio.clearAccountScope()
     hopItineraryController.reset()
     regionTrackerController.reset()
+    groupTitleRegionCoordinator.reset()
     hypergridPassportController.reset()
     pendingCrossGridTeleportTarget.value = null
     shoppingWishlistControllerIfCreated()?.reset()
     inventoryOrganizationController.reset()
     roleplayController.resetSessionState()
+    keywordAlertConfig.value = KeywordAlertConfig()
+    companionAlertFilterPolicy.invalidateKeywordMatcher()
+    chatAutoReplaceEnabled.value = false
+    chatAutoReplaceLists.value = DefaultAutoReplaceLists.defaults()
     clearSessionTransientSkyState()
+}
+
+internal fun ViewerHost.reloadKeywordAlertAndAutoReplacePrefs(accountKey: String = activeAccountKey()) {
+    keywordAlertConfig.value = prefs.loadKeywordAlertConfig(accountKey)
+    companionAlertFilterPolicy.invalidateKeywordMatcher()
+    chatAutoReplaceEnabled.value = prefs.chatAutoReplaceEnabledForAccount(accountKey)
+    chatAutoReplaceLists.value = prefs.loadChatAutoReplaceLists(accountKey)
 }
 
 internal suspend fun ViewerHost.switchActiveGridCacheLocked(
@@ -98,6 +114,7 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
         // (login, enterWorld) are not CONNECTED, so their clear still runs.
         if (session.state.value != ConnectionState.CONNECTED) {
             clearAccountScopedState()
+            reloadKeywordAlertAndAutoReplacePrefs()
         }
     }
     if (targetKey == caches.activeGridKey()) {
@@ -115,10 +132,13 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
     clearSessionNotifications()
     if (updateLindenSession && session.state.value != ConnectionState.CONNECTED) {
         clearAccountScopedState()
+        reloadKeywordAlertAndAutoReplacePrefs()
     }
     chatTranslationController.resetSessionState()
     chatIntelligenceController.resetSessionState()
     clearSessionTransientSkyState()
+    clearParcelLandResourcesReport()
+    clearParcelBudgetFocusLocalId()
     voiceLiveCaptions.resetForDisconnect()
     mcpPolicy.resetSessionState(reason = "grid_switch", clearAuditLog = true)
     mcpApprovalNotifications.cancelForSessionReset()
@@ -128,12 +148,16 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
         audioMode = ViewerHost.StreamingCacheResetAudioMode.FULL_RELEASE,
         afterMainTeardown = {
             clearSessionTransientStateBridge(userInitiated = false, clearTransientUserStores = true)
+            if (session.state.value != ConnectionState.CONNECTED) {
+                reloadKeywordAlertAndAutoReplacePrefs()
+            }
             webViewStorage.onGridSwitched(targetKey)
         },
     ) {
         withContext(Dispatchers.IO) {
             uiSounds.stop()
             backgroundCache.resetPendingWrites()
+            invalidateInMemoryAssetFetchers(clearStagedSoundFiles = false)
             try {
                 caches.switchGrid(targetKey)
             } finally {
@@ -160,7 +184,7 @@ internal suspend fun ViewerHost.switchActiveGridCacheLocked(
     }
 }
 
-internal fun ViewerHost.clearInMemoryAssetCaches(clearStagedSoundFiles: Boolean) {
+private fun ViewerHost.invalidateInMemoryAssetFetchers(clearStagedSoundFiles: Boolean) {
     textures.clear()
     sculpts.clear()
     meshes.clear()
@@ -171,18 +195,57 @@ internal fun ViewerHost.clearInMemoryAssetCaches(clearStagedSoundFiles: Boolean)
     session.settingsAssets.clear()
     session.clearLandmarkAssetCache()
     sharedRenderPool.clear()
+    streamingCache.clearMemoryCache()
+    mapTileLoader.clearMemoryCache()
+    if (clearStagedSoundFiles) {
+        inventorySoundPreview.stop()
+    }
+}
+
+private fun ViewerHost.invalidateInMemoryBucketFetchers(bucket: CacheBucket) {
+    when (bucket) {
+        CacheBucket.SOUNDS -> {
+            sounds.clear()
+        }
+
+        CacheBucket.TEXTURES -> {
+            textures.clear()
+            sharedRenderPool.clear()
+        }
+
+        CacheBucket.MESHES_ASSETS -> {
+            meshes.clear()
+            sculpts.clear()
+            animations.clear()
+            session.settingsAssets.clear()
+            session.clearLandmarkAssetCache()
+            sharedRenderPool.clear()
+        }
+
+        CacheBucket.GLTF_ASSETS -> {
+            materials.clear()
+            legacyMaterials.clear()
+            sharedRenderPool.clearPbrMaterialPackCaches()
+        }
+
+        CacheBucket.DOWNLOADS -> {
+            streamingCache.clearMemoryCache()
+            mapTileLoader.clearMemoryCache()
+        }
+
+        CacheBucket.STREAMING -> Unit
+    }
+}
+
+internal fun ViewerHost.clearInMemoryAssetCaches(clearStagedSoundFiles: Boolean) {
+    invalidateInMemoryAssetFetchers(clearStagedSoundFiles = clearStagedSoundFiles)
     activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
         flushTextures = true,
         flushGeometry = true,
         flushMedia = true,
     )
-    streamingCache.clearMemoryCache()
-    mapTileLoader.clearMemoryCache()
     _mapTileCacheTrimSignal.value += 1L
     _assetCacheClearGeneration.update { it + 1L }
-    if (clearStagedSoundFiles) {
-        inventorySoundPreview.stop()
-    }
 }
 
 internal fun ViewerHost.setCacheLocationExternalImpl(external: Boolean) {
@@ -333,20 +396,19 @@ internal fun ViewerHost.clearCacheBucketImpl(bucket: CacheBucket) {
                     if (bucket == CacheBucket.SOUNDS) {
                         inventorySoundPreview.stop()
                     }
+                    invalidateInMemoryBucketFetchers(bucket)
                     caches.clearBucket(bucket)
                     cacheOperationMessage(
                         ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_SUCCESS),
                         cacheBucketLabel(bucket),
                     )
                 } finally {
+                    backgroundCache.resetPendingWrites()
+                    invalidateInMemoryBucketFetchers(bucket)
                     when (bucket) {
-                        CacheBucket.SOUNDS -> {
-                            sounds.clear()
-                        }
+                        CacheBucket.SOUNDS -> Unit
 
                         CacheBucket.TEXTURES -> {
-                            textures.clear()
-                            sharedRenderPool.clear()
                             activeRenderEngineRegistry.dispatchInvalidateGpuCaches(
                                 flushTextures = true,
                                 flushGeometry = false,
@@ -356,27 +418,16 @@ internal fun ViewerHost.clearCacheBucketImpl(bucket: CacheBucket) {
                         }
 
                         CacheBucket.MESHES_ASSETS -> {
-                            meshes.clear()
-                            sculpts.clear()
-                            animations.clear()
-                            session.settingsAssets.clear()
-                            session.clearLandmarkAssetCache()
-                            sharedRenderPool.clear()
                             activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = false, flushGeometry = true)
                             _assetCacheClearGeneration.update { it + 1L }
                         }
 
                         CacheBucket.GLTF_ASSETS -> {
-                            materials.clear()
-                            legacyMaterials.clear()
-                            sharedRenderPool.clearPbrMaterialPackCaches()
                             activeRenderEngineRegistry.dispatchInvalidateGpuCaches(flushTextures = true, flushGeometry = false)
                             _assetCacheClearGeneration.update { it + 1L }
                         }
 
                         CacheBucket.DOWNLOADS -> {
-                            streamingCache.clearMemoryCache()
-                            mapTileLoader.clearMemoryCache()
                             _mapTileCacheTrimSignal.value += 1L
                         }
 
@@ -417,9 +468,13 @@ internal suspend fun ViewerHost.clearActiveGridCachesLocked() {
             inventorySoundPreview.stop()
             chatTranslationController.resetSessionState()
             chatIntelligenceController.resetSessionState()
+            clearParcelLandResourcesReport()
+            clearParcelBudgetFocusLocalId()
+            invalidateInMemoryAssetFetchers(clearStagedSoundFiles = true)
             try {
                 caches.clearAll()
             } finally {
+                backgroundCache.resetPendingWrites()
                 clearInMemoryAssetCaches(clearStagedSoundFiles = true)
             }
             cancelPendingLookbookWritesForGrid(activeKey)
@@ -475,9 +530,13 @@ internal suspend fun ViewerHost.clearAllGridCachesLocked() {
             inventorySoundPreview.stop()
             chatTranslationController.resetSessionState()
             chatIntelligenceController.resetSessionState()
+            clearParcelLandResourcesReport()
+            clearParcelBudgetFocusLocalId()
+            invalidateInMemoryAssetFetchers(clearStagedSoundFiles = true)
             try {
                 caches.clearAllGrids()
             } finally {
+                backgroundCache.resetPendingWrites()
                 clearInMemoryAssetCaches(clearStagedSoundFiles = true)
             }
             cancelAllPendingLookbookWrites()

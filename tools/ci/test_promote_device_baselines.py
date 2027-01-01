@@ -545,6 +545,17 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             guardrails_text,
             flags=re.MULTILINE,
         )
+        guardrails_text = re.sub(
+            r'^jvm_args\.append\("--require-run-provenance"\)$',
+            (
+                'if os.environ.get("JVM_BENCHMARK_STRICT") == "1" or baseline_has_calibrated_metadata(\n'
+                '    "tools/ci/benchmark_baseline.json", "jvm"\n'
+                '):\n'
+                '    jvm_args.append("--require-run-provenance")'
+            ),
+            guardrails_text,
+            flags=re.MULTILINE,
+        )
         guardrails_copy.write_text(guardrails_text, encoding="utf-8")
 
     def tearDown(self) -> None:
@@ -1742,11 +1753,13 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
             guardrails,
         )
         self.assertIn('EMULATOR_MACROBENCHMARK_STRICT="${EMULATOR_MACROBENCHMARK_STRICT:-0}"', guardrails)
+        self.assertIn('\njvm_args.append("--require-run-provenance")\n', guardrails)
         self.assertEqual(
             ratchets,
             [
                 "check_repo_guardrails.sh: JVM_BENCHMARK_STRICT=1",
                 "check_repo_guardrails.sh: baseline_has_calibrated_metadata(jvm) includes benchmarksSha256",
+                "check_repo_guardrails.sh: unconditional --require-run-provenance for benchmark_baseline.json",
             ],
         )
         self.assertEqual(
@@ -1782,6 +1795,36 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
                 tampered_path, repo_root=self.root
             )
         self.assertIn("benchmarksSha256", str(ctx.exception))
+
+    def test_jvm_scope_rejects_feature_branch_ref_and_spread_breach(self) -> None:
+        feature_ref_candidate = _build_valid_jvm_benchmark_candidate()
+        feature_ref_candidate["commit"]["ref"] = "stitch/feature-branch"
+        feature_ref_path = self._write_candidate(
+            "jvm-feature-ref",
+            "benchmark_baseline_candidate.json",
+            feature_ref_candidate,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_jvm_benchmark_candidate(
+                feature_ref_path, repo_root=self.root
+            )
+        self.assertIn("commit.ref", str(ctx.exception))
+
+        noisy_candidate = _build_valid_jvm_benchmark_candidate()
+        noisy_candidate["benchmarks"]["SampleJvmBenchmarkTest::sample_op"]["p95"] = 6.25
+        noisy_candidate["commit"]["benchmarksSha256"] = report_benchmarks.compute_benchmarks_digest(
+            noisy_candidate["benchmarks"]
+        )
+        noisy_path = self._write_candidate(
+            "jvm-noisy-spread",
+            "benchmark_baseline_candidate.json",
+            noisy_candidate,
+        )
+        with self.assertRaises(promote_device_baselines.PromotionValidationError) as ctx:
+            promote_device_baselines.validate_jvm_benchmark_candidate(
+                noisy_path, repo_root=self.root
+            )
+        self.assertIn("SampleJvmBenchmarkTest::sample_op", str(ctx.exception))
 
     def test_jvm_scope_promote_atomically_rejects_missing_or_blank_provenance(self) -> None:
         original_jvm = (self.root / "tools/ci/benchmark_baseline.json").read_text(encoding="utf-8")
@@ -1902,7 +1945,7 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         )
 
         self.assertEqual(len(validated), 11)
-        self.assertEqual(len(ratchets), 13)
+        self.assertEqual(len(ratchets), 14)
         self.assertTrue((self.root / "app/src/main/startup-prof.txt").is_file())
         self.assertTrue((self.root / "tools/ci/pss_soak_baseline_physical.json").is_file())
         self.assertTrue((self.root / "tools/ci/thermal_stability_baseline_physical.json").is_file())
@@ -2666,6 +2709,59 @@ class PromoteDeviceBaselinesTests(unittest.TestCase):
         self.assertEqual(phys_after_stage2.stdout.strip(), "1")
         guardrails_stage2 = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
         self.assertIn('PHYSICAL_MACROBENCHMARK_STRICT="${PHYSICAL_MACROBENCHMARK_STRICT:-1}"', guardrails_stage2)
+
+    def test_physical_pss_soak_rejects_duplicate_emulator_backends_and_preserves_ratchets(self) -> None:
+        self._populate_all_valid_candidates()
+        emulator_pss = json.loads(
+            (self.root / "tools/ci/pss_soak_baseline.json").read_text(encoding="utf-8")
+        )
+        dup_candidate = _build_valid_pss_soak_candidate(physical=True)
+        dup_candidate["backends"] = copy.deepcopy(emulator_pss["backends"])
+        self._write_candidate(
+            "physical-instrumentation",
+            "pss_soak_baseline_physical_candidate.json",
+            dup_candidate,
+        )
+
+        original_guardrails = (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8")
+        original_ratchet_json = (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8")
+
+        with self.assertRaisesRegex(
+            promote_device_baselines.PromotionValidationError,
+            "duplicates",
+        ):
+            promote_device_baselines.promote_baselines(
+                repo_root=self.root,
+                scope="physical",
+                artifacts_dir=self.artifacts_dir,
+            )
+
+        self.assertEqual(
+            (self.root / "tools/ci/check_repo_guardrails.sh").read_text(encoding="utf-8"),
+            original_guardrails,
+        )
+        self.assertEqual(
+            (self.root / "tools/ci/device_baseline_ratchet.json").read_text(encoding="utf-8"),
+            original_ratchet_json,
+        )
+
+        # Once distinct hardware PSS metrics are provided, physical promotion succeeds and flips ratchets.
+        distinct_candidate = _build_valid_pss_soak_candidate(physical=True)
+        self._write_candidate(
+            "physical-instrumentation",
+            "pss_soak_baseline_physical_candidate.json",
+            distinct_candidate,
+        )
+        _, ratchets, _ = promote_device_baselines.promote_baselines(
+            repo_root=self.root,
+            scope="physical",
+            artifacts_dir=self.artifacts_dir,
+        )
+        self.assertIn("check_repo_guardrails.sh: PHYSICAL_PSS_SOAK_STRICT=1", ratchets)
+        self.assertIn(
+            "device_baseline_ratchet.json: physicalMacrobenchmarkFailOnNew=true (--fail-on-new)",
+            ratchets,
+        )
 
     def test_cli_returns_nonzero_when_candidate_missing(self) -> None:
         rc = promote_device_baselines.main(
@@ -5142,6 +5238,13 @@ class InspectPromotionCandidateTests(unittest.TestCase):
                     sha=VALID_COMMIT_SHA,
                     workflow="Benchmark Baseline Refresh",
                 )
+
+    def test_schedule_aligns_after_mon_wed_fri_opensim_refreshes_and_sunday_refreshes(self) -> None:
+        workflow_text = (REPO_ROOT / ".github/workflows/promote-device-baselines.yml").read_text(
+            encoding="utf-8"
+        )
+        self.assertIn("cron: '30 9 * * 0,1,3,5'", workflow_text)
+        self.assertIn("permissions:\n  contents: read\n", workflow_text)
 
 
 if __name__ == "__main__":

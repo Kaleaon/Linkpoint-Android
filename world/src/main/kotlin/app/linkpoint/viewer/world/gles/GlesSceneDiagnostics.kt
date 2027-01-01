@@ -90,6 +90,8 @@ internal class GlesDrawnObject(
     val appliedSheenColorIds = arrayOfNulls<UUID>(faces.size)
     val appliedSheenRoughnessIds = arrayOfNulls<UUID>(faces.size)
     val appliedAnisotropyIds = arrayOfNulls<UUID>(faces.size)
+    val appliedDiffuseTransmissionIds = arrayOfNulls<UUID>(faces.size)
+    val appliedDiffuseTransmissionColorIds = arrayOfNulls<UUID>(faces.size)
     val appliedPbrAlphaMode = arrayOfNulls<String>(faces.size)
     var hasTransparentFace: Boolean = false
     var hiddenByOcclusion: Boolean = false
@@ -666,6 +668,7 @@ internal fun runGlesMemoryTrim(
     releaseWeatherBuffers: () -> Unit,
     releaseTerrainStagingBuffers: () -> Unit,
     releaseGeometryScratchBuffers: () -> Unit,
+    onScratchLifecycleTrim: (MemoryTrimTier) -> Unit = {},
     clearSculptFaceCache: () -> Unit,
     releasePostTargets: () -> Unit,
     releaseShadowTargets: () -> Unit,
@@ -690,6 +693,7 @@ internal fun runGlesMemoryTrim(
     releaseWeatherBuffers()
     releaseTerrainStagingBuffers()
     releaseGeometryScratchBuffers()
+    onScratchLifecycleTrim(tier)
     trimSkyIbl(aggressive)
     if (aggressive) {
         clearSculptFaceCache()
@@ -717,6 +721,7 @@ internal fun runGlesRegionChangeCacheEviction(
     releaseParticleBuffers: () -> Unit,
     releaseWeatherBuffers: () -> Unit,
     releaseGeometryScratchBuffers: () -> Unit,
+    onScratchLifecycleRegionChange: () -> Unit = {},
 ) {
     clearRetainedDrawCache()
     trimAndSweepGeometry()
@@ -727,6 +732,7 @@ internal fun runGlesRegionChangeCacheEviction(
     releaseParticleBuffers()
     releaseWeatherBuffers()
     releaseGeometryScratchBuffers()
+    onScratchLifecycleRegionChange()
 }
 
 /**
@@ -816,6 +822,11 @@ fun buildGles1HzWorldStats(
         swapPhaseMs = snap.swapPhaseMs,
         drawCalls = snap.drawCalls,
         triangleCount = snap.triangleCount,
+        mainPassDrawCalls = snap.mainPassDrawCalls,
+        mainPassTriangleCount = snap.mainPassTriangleCount,
+        offscreenDrawCalls = snap.offscreenDrawCalls,
+        offscreenTriangleCount = snap.offscreenTriangleCount,
+        drawTelemetryScope = snap.drawTelemetryScope,
         textureMemoryMb = textureMb,
         geometryMemoryMb = geometryMb,
         shadowBufferMemoryMb = shadowMb,

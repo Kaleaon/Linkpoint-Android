@@ -1,6 +1,7 @@
 package app.linkpoint.viewer.world
 
 import app.linkpoint.core.DeviceTier
+import app.linkpoint.core.DeviceTierDefaults
 import app.linkpoint.core.scene.AlphaMode
 import app.linkpoint.core.scene.AlphaResolver
 import app.linkpoint.core.scene.AvatarTextureSlots
@@ -638,6 +639,131 @@ class SharedAvatarQualityPolicyTest {
     }
 
     @Test
+    fun `CONSTRAINED caps explicit avatar draw distance at 64m before budget scaling while preserving lower values and RLVa`() {
+        val constrainedPolicy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        val constrainedCap = DeviceTierDefaults.CONSTRAINED.drawDistanceMeters
+        val fullBudget = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.FULL,
+            deviceTier = DeviceTier.CONSTRAINED,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        val balancedBudget = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.BALANCED,
+            deviceTier = DeviceTier.CONSTRAINED,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+        val conserveBudget = AdaptiveFrameGovernor.previewBudgetSnapshot(
+            tier = AdaptiveFrameGovernor.BudgetTier.CONSERVE,
+            deviceTier = DeviceTier.CONSTRAINED,
+            degradationPriority = GovernorDegradationPriority.BALANCED,
+        )
+
+        // 1. Explicit avatar draw distance above 64m is capped at 64m in FULL, and scaled from 64m in BALANCED/CONSERVE.
+        val aboveCapFull = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = constrainedPolicy,
+            budget = fullBudget,
+            worldLodFactor = 1.0f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 200f,
+        ).effectiveAvatarDrawDistanceMeters!!
+        val aboveCapBalanced = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = constrainedPolicy,
+            budget = balancedBudget,
+            worldLodFactor = 1.0f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 128f,
+        ).effectiveAvatarDrawDistanceMeters!!
+        val aboveCapConserve = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = constrainedPolicy,
+            budget = conserveBudget,
+            worldLodFactor = 1.0f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 128f,
+        ).effectiveAvatarDrawDistanceMeters!!
+        assertEquals(constrainedCap, aboveCapFull, 1e-4f)
+        assertEquals(constrainedCap * 0.80f, aboveCapBalanced, 1e-4f)
+        assertEquals(constrainedCap * 0.60f, aboveCapConserve, 1e-4f)
+
+        // Frustum far plane stays bounded at <= 64m on CONSTRAINED.
+        val effectiveWorldDraw = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
+            userDrawDistanceMeters = 128f,
+            drawDistanceScale = fullBudget.drawDistanceScale,
+            deviceTier = DeviceTier.CONSTRAINED,
+        )
+        val frustumFar = WorldRenderOptimization.resolveFrustumFarDistanceMeters(
+            effectiveWorldDrawDistanceMeters = effectiveWorldDraw,
+            effectiveAvatarDrawDistanceMeters = aboveCapFull,
+        )
+        assertEquals(constrainedCap, frustumFar, 1e-4f)
+
+        // 2. World draw distance below 64m still clamps explicit avatar draw distance tighter than 64m.
+        val tighterWorldFull = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = constrainedPolicy,
+            budget = fullBudget,
+            worldLodFactor = 1.0f,
+            worldDrawDistanceMeters = 48f,
+            userAvatarDrawDistanceMeters = 96f,
+        ).effectiveAvatarDrawDistanceMeters!!
+        assertEquals(48f, tighterWorldFull, 1e-4f)
+
+        // 3. Explicit avatar draw distance below 64m (32m) is preserved (not raised to 64m) and scaled normally.
+        val belowCapFull = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = constrainedPolicy,
+            budget = fullBudget,
+            worldLodFactor = 1.0f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 32f,
+        ).effectiveAvatarDrawDistanceMeters!!
+        val belowCapBalanced = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = constrainedPolicy,
+            budget = balancedBudget,
+            worldLodFactor = 1.0f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 32f,
+        ).effectiveAvatarDrawDistanceMeters!!
+        val belowCapConserve = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = constrainedPolicy,
+            budget = conserveBudget,
+            worldLodFactor = 1.0f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 32f,
+        ).effectiveAvatarDrawDistanceMeters!!
+        assertEquals(32f, belowCapFull, 1e-4f)
+        assertEquals(32f * 0.80f, belowCapBalanced, 1e-4f)
+        assertEquals(32f * 0.60f, belowCapConserve, 1e-4f)
+
+        // 4. Budget scaling on low explicit avatar draw distance still respects MIN_AVATAR_DRAW_DISTANCE_METERS (16m).
+        val floorConserve = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = constrainedPolicy,
+            budget = conserveBudget,
+            worldLodFactor = 1.0f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 20f,
+        ).effectiveAvatarDrawDistanceMeters!!
+        assertEquals(RenderSettingBounds.MIN_AVATAR_DRAW_DISTANCE_METERS, floorConserve, 1e-4f)
+
+        // 5. Tighter RLVa limit still overrides the 64m cap; looser RLVa limit does not raise above 64m.
+        val tighterRlva = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = constrainedPolicy,
+            budget = fullBudget,
+            worldLodFactor = 1.0f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 128f,
+            rlvaMaxAvatarDistanceMeters = 20f,
+        ).effectiveAvatarDrawDistanceMeters!!
+        val looserRlva = SharedAvatarQualityPolicy.resolve(
+            tierPolicy = constrainedPolicy,
+            budget = fullBudget,
+            worldLodFactor = 1.0f,
+            worldDrawDistanceMeters = 128f,
+            userAvatarDrawDistanceMeters = 128f,
+            rlvaMaxAvatarDistanceMeters = 80f,
+        ).effectiveAvatarDrawDistanceMeters!!
+        assertEquals(20f, tighterRlva, 1e-4f)
+        assertEquals(constrainedCap, looserRlva, 1e-4f)
+    }
+
+    @Test
     fun `maxAttachmentsPerAvatar enforces AUTO, UNLIMITED, explicit caps, and CONSTRAINED or CONSERVE ceilings`() {
         val standardPolicy = RenderTierPolicy.forTier(DeviceTier.STANDARD)
         val fullBudget = AdaptiveFrameGovernor(deviceTier = DeviceTier.STANDARD).currentSnapshot
@@ -703,5 +829,24 @@ class SharedAvatarQualityPolicyTest {
         assertEquals(AvatarPbrMaterialsMode.MATCH_WORLD, high.avatarPbrMaterialsMode)
         assertEquals(RenderSettingBounds.AVATAR_DRAW_DISTANCE_MATCH_WORLD, high.avatarDrawDistanceMeters, 0f)
         assertEquals(RenderSettingBounds.MAX_ATTACHMENTS_PER_AVATAR_AUTO, high.maxAttachmentsPerAvatar)
+    }
+
+    @Test
+    fun `DeviceTier CONSTRAINED disables avatar PBR across all modes`() {
+        val constrainedPolicy = RenderTierPolicy.forTier(DeviceTier.CONSTRAINED)
+        val constrainedBudget = AdaptiveFrameGovernor(deviceTier = DeviceTier.CONSTRAINED).currentSnapshot
+
+        for (mode in AvatarPbrMaterialsMode.entries) {
+            val resolved = SharedAvatarQualityPolicy.resolve(
+                tierPolicy = constrainedPolicy,
+                budget = constrainedBudget,
+                worldLodFactor = GraphicsPreset.ULTRA.lodFactor,
+                worldPbrMaterialsEnabled = true,
+                userAvatarPbrMaterialsMode = mode,
+                pbrAutoDisabledForVulkan = false,
+            )
+            assertFalse("Expected avatarPbrEnabled=false on CONSTRAINED for $mode", resolved.avatarPbrEnabled)
+            assertFalse("Expected avatarPbrExtendedPassesAllowed=false on CONSTRAINED for $mode", resolved.avatarPbrExtendedPassesAllowed)
+        }
     }
 }

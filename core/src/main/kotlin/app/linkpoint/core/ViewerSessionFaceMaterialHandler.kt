@@ -172,6 +172,7 @@ internal suspend fun ViewerSession.commitLegacyFaceMaterialsBatchImpl(
     }
     requireConnected()
     if (!worldInteractionRlvaGate.requireRlvaEditAllowed(entries.map { it.localId }.distinct())) return false
+    val expectedGeneration = legacyMaterialFetcher?.currentGeneration()
     val capUrl = _capabilities.value["RenderMaterials"]?.takeIf { it.isNotBlank() } ?: return false
     val validEntries = entries.asSequence()
         .filter { it.face >= 0 }
@@ -204,13 +205,13 @@ internal suspend fun ViewerSession.commitLegacyFaceMaterialsBatchImpl(
         if (!resp.ok) return false
         if (legacyMaterialFetcher != null) {
             for (prevId in previousMaterialIds) {
-                legacyMaterialFetcher.invalidate(prevId)
+                legacyMaterialFetcher.invalidate(prevId, expectedGeneration = expectedGeneration)
             }
             val decoded = runCatching {
                 app.linkpoint.core.scene.LegacyMaterialCodec.decodeResponse(resp.body)
             }.getOrDefault(emptyMap())
             for ((id, mat) in decoded) {
-                legacyMaterialFetcher.put(id, mat)
+                legacyMaterialFetcher.put(id, mat, expectedGeneration = expectedGeneration)
             }
         }
         true

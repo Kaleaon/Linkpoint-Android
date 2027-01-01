@@ -645,6 +645,12 @@ class SoundController(
         _sourceOverrides.value = scene.sourceOverrides
     }
 
+    /** Restores a previously captured [SoundSourceOverrides] snapshot (e.g. from Undo). */
+    fun restoreSourceOverrides(overrides: SoundSourceOverrides) {
+        scene.restoreSourceOverrides(overrides)
+        _sourceOverrides.value = scene.sourceOverrides
+    }
+
     /** Stops active playback matching [soundId] without clearing the recorded sound history log. */
     fun stopSound(soundId: UUID) {
         scene.stopSound(soundId)

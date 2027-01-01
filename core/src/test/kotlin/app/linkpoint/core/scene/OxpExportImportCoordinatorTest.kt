@@ -1,5 +1,9 @@
 package app.linkpoint.core.scene
 
+import app.linkpoint.core.RlvaViewRestrictedException
+import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.cache.DiskByteCache
+import app.linkpoint.core.createTestViewerSession
 import app.linkpoint.core.llsd.Llsd
 import app.linkpoint.core.llsd.LlsdBinary
 import app.linkpoint.core.mock.ObjectPackets
@@ -16,27 +20,42 @@ import app.linkpoint.core.model.ObjectPropertiesInfo
 import app.linkpoint.core.model.ParcelFlags
 import app.linkpoint.core.model.ParcelInfo
 import app.linkpoint.core.model.PrimPreset
+import app.linkpoint.core.model.SessionNoticeReason
 import app.linkpoint.core.model.TaskInventoryItem
 import app.linkpoint.core.model.TaskInventoryLoadState
 import app.linkpoint.core.model.UploadedAssetResult
+import app.linkpoint.core.model.ViewerNotice
+import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.GridPlatform
 import app.linkpoint.core.net.Msg
 import app.linkpoint.core.net.Received
+import app.linkpoint.core.net.UrlConnectionHttp
+import app.linkpoint.core.recordIn
+import app.linkpoint.core.scriptAssetCacheKey
+import app.linkpoint.core.textureAssetCacheKey
 import app.linkpoint.core.util.DEFAULT_ASSET_BATCH_CONCURRENCY
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.nio.file.Files
 import java.util.Collections
 import java.util.Locale
 import java.util.UUID
@@ -46,6 +65,9 @@ import kotlin.math.PI
 import kotlin.math.abs
 
 class OxpExportImportCoordinatorTest {
+    @get:Rule
+    val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
+
     private val creatorId = UUID.fromString("11111111-1111-1111-1111-111111111111")
     private val thirdPartyId = UUID.fromString("22222222-2222-2222-2222-222222222222")
     private val permittedTexId = UUID.fromString("33333333-3333-3333-3333-333333333333")
@@ -6499,6 +6521,360 @@ class OxpExportImportCoordinatorTest {
             "Expected large-inventory import to finish within 2000ms, took ${elapsedMs}ms",
             elapsedMs < 2_000L,
         )
+    }
+
+    @Test
+    fun `export skips RLVa-blocked notecards, scripts, and textures without raw fallback while exporting unrestricted assets`() = runTest {
+        val scene = SceneStore()
+        val rootFullId = UUID.randomUUID()
+        val texId = UUID.fromString("31313131-3131-4313-8313-313131313131")
+        val pbrMatId = UUID.fromString("41414141-4141-4414-8414-414141414141")
+        val soundId = UUID.fromString("51515151-5151-4515-8515-515151515151")
+        val animId = UUID.fromString("61616161-6161-4616-8616-616161616161")
+
+        scene.process(
+            Received(
+                Msg.ObjectUpdate,
+                ObjectPackets.full(
+                    ObjectSpec(
+                        localId = 300L,
+                        fullId = rootFullId,
+                        position = Vec3(128f, 128f, 30f),
+                        scale = Vec3(1f, 1f, 1f),
+                    ),
+                ),
+            ),
+        )
+        scene.updateObjectLocal(300L) {
+            it.copy(
+                textures = TextureEntry(
+                    default = FaceAppearance(texId, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                    faces = emptyMap(),
+                ),
+                materialIds = listOf(pbrMatId),
+            )
+        }
+
+        val folderId = UUID.randomUUID()
+        val invItems = listOf(
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "LockedTex",
+                assetType = 0,
+                invType = 0,
+                description = "",
+                assetId = texId,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "OpenPbrMaterial",
+                assetType = OxpArchiveCodec.ASSET_TYPE_MATERIAL,
+                invType = 57,
+                description = "",
+                assetId = pbrMatId,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "SecretNote",
+                assetType = 7,
+                invType = 7,
+                description = "",
+                assetId = notecardAssetId,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "SecretScript.lsl",
+                assetType = 10,
+                invType = 10,
+                description = "",
+                assetId = scriptAssetId,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "Chime.ogg",
+                assetType = 1,
+                invType = 1,
+                description = "",
+                assetId = soundId,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            InventoryItem(
+                id = UUID.randomUUID(),
+                parentId = folderId,
+                name = "Wave.anim",
+                assetType = 20,
+                invType = 19,
+                description = "",
+                assetId = animId,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+        )
+        val taskItems = listOf(
+            TaskInventoryItem(
+                itemId = UUID.randomUUID(),
+                parentId = rootFullId,
+                assetId = notecardAssetId,
+                name = "SecretNote",
+                description = "",
+                assetType = 7,
+                invType = 7,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            TaskInventoryItem(
+                itemId = UUID.randomUUID(),
+                parentId = rootFullId,
+                assetId = scriptAssetId,
+                name = "SecretScript.lsl",
+                description = "",
+                assetType = 10,
+                invType = 10,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            TaskInventoryItem(
+                itemId = UUID.randomUUID(),
+                parentId = rootFullId,
+                assetId = soundId,
+                name = "Chime.ogg",
+                description = "",
+                assetType = 1,
+                invType = 1,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+            TaskInventoryItem(
+                itemId = UUID.randomUUID(),
+                parentId = rootFullId,
+                assetId = animId,
+                name = "Wave.anim",
+                description = "",
+                assetType = 20,
+                invType = 19,
+                creatorId = creatorId,
+                ownerId = creatorId,
+                ownerMask = ObjectPermissionsLogic.PERM_ALL,
+            ),
+        )
+
+        val rawFallbackCalls = Collections.synchronizedList(mutableListOf<Pair<UUID, Int>>())
+        val fakeSession = FakeOxpExportSession(
+            selfId = creatorId,
+            gridPlatform = GridPlatform.SECOND_LIFE,
+            scene = scene,
+            objectProperties = MutableStateFlow(
+                mapOf(
+                    rootFullId to ObjectInspectInfo(
+                        objectId = rootFullId,
+                        creatorId = creatorId,
+                        ownerId = creatorId,
+                        ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                        name = "RlvaLinkset",
+                    ),
+                ),
+            ),
+            taskInventories = MutableStateFlow(mapOf(rootFullId to taskItems)),
+            taskInventoryStates = MutableStateFlow(mapOf(rootFullId to TaskInventoryLoadState.Loaded(taskItems))),
+            inventory = MutableStateFlow(InventoryState(items = mapOf(folderId to invItems))),
+            textureBytes = mapOf(texId to byteArrayOf(1, 2, 3)),
+            taskAssetBytes = mapOf(
+                pbrMatId to """{"asset":{"version":"2.0"},"materials":[{"name":"OpenPbrMaterial"}]}""".toByteArray(),
+                soundId to "OggS".toByteArray(),
+                animId to "ANIM".toByteArray(),
+                notecardAssetId to "TOP SECRET NOTE".toByteArray(),
+                scriptAssetId to "default { state_entry() { llOwnerSay(\"SECRET\"); } }".toByteArray(),
+            ),
+        )
+        fakeSession.onFetchRawTexture = {
+            throw RlvaViewRestrictedException(SessionNoticeReason.RlvaViewTextureRestricted, "Texture blocked")
+        }
+        fakeSession.onFetchTaskAsset = { _, _, assetType ->
+            when (assetType) {
+                7 -> throw RlvaViewRestrictedException(SessionNoticeReason.RlvaViewNoteRestricted, "Note blocked")
+                10 -> throw RlvaViewRestrictedException(SessionNoticeReason.RlvaViewScriptRestricted, "Script blocked")
+                else -> Unit
+            }
+        }
+        fakeSession.onFetchRawAsset = { assetId, assetType ->
+            val _ = rawFallbackCalls.add(assetId to assetType)
+        }
+
+        val coordinator = OxpExportCoordinator(fakeSession, metadataTimeoutMs = 200L)
+        val audit = coordinator.auditLinkset(300L, includeContents = true)
+        assertEquals(0, audit.blockedAssets.size)
+        assertEquals(0, audit.blockedContents.size)
+        val out = ByteArrayOutputStream()
+        val outcome = coordinator.exportLinkset(audit, includeContents = true, output = out)
+
+        assertTrue("Expected Completed outcome, got $outcome", outcome is OxpExportOutcome.Completed)
+        val completed = outcome as OxpExportOutcome.Completed
+        assertEquals(1, completed.skippedAssetsCount)
+        assertEquals(2, completed.skippedContentsCount)
+
+        // Never fell back to fetchRawAssetBytes for RLVa-blocked notecard or script.
+        assertFalse(rawFallbackCalls.any { it.second == 7 || it.second == 10 })
+
+        val archive = OxpArchiveCodec.read(ByteArrayInputStream(out.toByteArray()))
+        assertFalse("Restricted texture must not be bundled", texId in archive.assets)
+        assertFalse("Restricted notecard must not be bundled", notecardAssetId in archive.assets)
+        assertFalse("Restricted script must not be bundled", scriptAssetId in archive.assets)
+        assertTrue("Unrestricted PBR material must be bundled", pbrMatId in archive.assets)
+        assertTrue("Unrestricted sound must be bundled", soundId in archive.assets)
+        assertTrue("Unrestricted animation must be bundled", animId in archive.assets)
+        assertEquals(1, archive.linkset.size)
+        assertEquals(listOf("Chime.ogg", "Wave.anim"), archive.linkset.single().contents.map { it.name })
+        assertEquals(FaceAppearance.BLANK_ID, archive.linkset.single().textures?.default?.textureId)
+    }
+
+    @Test
+    fun `live ViewerSessionOxpExportAdapter blocks cached assets under RLVa, deduplicates notices, and resumes when RLVa disabled`() = runBlocking {
+        val cacheDir = Files.createTempDirectory("oxp-live-rlva-cache").toFile()
+        val cache = DiskByteCache(cacheDir, initialMaxBytes = 1024 * 1024)
+        val controllerId = UUID.fromString("aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa")
+        val rootFullId = UUID.randomUUID()
+        val tex1 = UUID.fromString("71717171-7171-4717-8717-717171717171")
+        val tex2 = UUID.fromString("81818181-8181-4818-8818-818181818181")
+        val note1 = UUID.fromString("91919191-9191-4919-8919-919191919191")
+        val note2 = UUID.fromString("92929292-9292-4929-8929-929292929292")
+        val script1 = UUID.fromString("a1a1a1a1-a1a1-4a1a-8a1a-a1a1a1a1a1a1")
+        val script2 = UUID.fromString("a2a2a2a2-a2a2-4a2a-8a2a-a2a2a2a2a2a2")
+        val soundId = UUID.fromString("b1b1b1b1-b1b1-4b1b-8b1b-b1b1b1b1b1b1")
+
+        val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
+        try {
+            val session = createTestViewerSession(
+                UrlConnectionHttp(EndpointPolicy.ALLOW_LOCAL),
+                scope,
+                assetDiskCache = cache,
+            )
+            cache.put(session.textureAssetCacheKey(tex1), byteArrayOf(11, 22, 33))
+            cache.put(session.textureAssetCacheKey(tex2), byteArrayOf(44, 55, 66))
+            cache.put("notecard_id_$note1", "Note 1".toByteArray())
+            cache.put("notecard_id_$note2", "Note 2".toByteArray())
+            cache.put(session.scriptAssetCacheKey(script1), "default { /* 1 */ }".toByteArray())
+            cache.put(session.scriptAssetCacheKey(script2), "default { /* 2 */ }".toByteArray())
+            cache.put("sound_id_$soundId", "OggS-live".toByteArray())
+            session._state.value = ConnectionState.CONNECTED
+            session.agentIdBacking = creatorId
+            val notices = session.notices.recordIn(scope)
+
+            session.scene.process(
+                Received(
+                    Msg.ObjectUpdate,
+                    ObjectPackets.full(
+                        ObjectSpec(
+                            localId = 400L,
+                            fullId = rootFullId,
+                            position = Vec3(128f, 128f, 30f),
+                            scale = Vec3(1f, 1f, 1f),
+                        ),
+                    ),
+                ),
+            )
+            session.scene.updateObjectLocal(400L) {
+                it.copy(
+                    textures = TextureEntry(
+                        default = FaceAppearance(tex1, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f),
+                        faces = mapOf(1 to FaceAppearance(tex2, floatArrayOf(1f, 1f, 1f, 1f), 1f, 1f, 0f)),
+                    ),
+                )
+            }
+            val folderId = UUID.randomUUID()
+            session._inventory.value = InventoryState(
+                items = mapOf(
+                    folderId to listOf(
+                        InventoryItem(UUID.randomUUID(), folderId, "Tex1", 0, 0, "", tex1, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL),
+                        InventoryItem(UUID.randomUUID(), folderId, "Tex2", 0, 0, "", tex2, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL),
+                        InventoryItem(UUID.randomUUID(), folderId, "Note1", 7, 7, "", note1, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL),
+                        InventoryItem(UUID.randomUUID(), folderId, "Note2", 7, 7, "", note2, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL),
+                        InventoryItem(UUID.randomUUID(), folderId, "Script1.lsl", 10, 10, "", script1, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL),
+                        InventoryItem(UUID.randomUUID(), folderId, "Script2.lsl", 10, 10, "", script2, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL),
+                        InventoryItem(UUID.randomUUID(), folderId, "Sound.ogg", 1, 1, "", soundId, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL),
+                    ),
+                ),
+            )
+            val taskItems = listOf(
+                TaskInventoryItem(UUID.randomUUID(), rootFullId, note1, "Note1", "", 7, 7, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL),
+                TaskInventoryItem(UUID.randomUUID(), rootFullId, note2, "Note2", "", 7, 7, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL),
+                TaskInventoryItem(UUID.randomUUID(), rootFullId, script1, "Script1.lsl", "", 10, 10, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL),
+                TaskInventoryItem(UUID.randomUUID(), rootFullId, script2, "Script2.lsl", "", 10, 10, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL),
+                TaskInventoryItem(UUID.randomUUID(), rootFullId, soundId, "Sound.ogg", "", 1, 1, creatorId = creatorId, ownerId = creatorId, ownerMask = ObjectPermissionsLogic.PERM_ALL),
+            )
+            session._objectProperties.value = mapOf(
+                rootFullId to ObjectInspectInfo(
+                    objectId = rootFullId,
+                    creatorId = creatorId,
+                    ownerId = creatorId,
+                    ownerMask = ObjectPermissionsLogic.PERM_ALL,
+                    name = "LiveRlvaLinkset",
+                ),
+            )
+            session._taskInventories.value = mapOf(rootFullId to taskItems)
+            session._taskInventoryStates.value = mapOf(rootFullId to TaskInventoryLoadState.Loaded(taskItems))
+
+            session.setRlvaEnabled(true)
+            val _ = session.rlva.processCommand(controllerId, "Collar", "@viewtexture=n,viewnote=n,viewscript=n")
+
+            val coordinator = OxpExportCoordinator(ViewerSessionOxpExportAdapter(session), metadataTimeoutMs = 200L)
+            val audit = coordinator.auditLinkset(400L, includeContents = true)
+            assertEquals(0, audit.blockedAssets.size)
+            assertEquals(0, audit.blockedContents.size)
+            val lockedOut = ByteArrayOutputStream()
+            val lockedOutcome = coordinator.exportLinkset(audit, includeContents = true, output = lockedOut)
+
+            assertTrue("Expected Completed outcome under RLVa, got $lockedOutcome", lockedOutcome is OxpExportOutcome.Completed)
+            val lockedCompleted = lockedOutcome as OxpExportOutcome.Completed
+            assertEquals(2, lockedCompleted.skippedAssetsCount)
+            assertEquals(4, lockedCompleted.skippedContentsCount)
+
+            val lockedArchive = OxpArchiveCodec.read(ByteArrayInputStream(lockedOut.toByteArray()))
+            assertEquals(setOf(soundId), lockedArchive.assets.keys)
+            assertEquals(listOf("Sound.ogg"), lockedArchive.linkset.single().contents.map { it.name })
+
+            yield()
+            val errorReasons = notices.value.filterIsInstance<ViewerNotice.Error>().map { it.typedReason }
+            assertEquals(1, errorReasons.count { it == SessionNoticeReason.RlvaViewTextureRestricted })
+            assertEquals(1, errorReasons.count { it == SessionNoticeReason.RlvaViewNoteRestricted })
+            assertEquals(1, errorReasons.count { it == SessionNoticeReason.RlvaViewScriptRestricted })
+
+            // Disabling RLVa restores full export of cached textures, notecards, and scripts.
+            session.setRlvaEnabled(false)
+            val unlockedOut = ByteArrayOutputStream()
+            val unlockedOutcome = coordinator.exportLinkset(audit, includeContents = true, output = unlockedOut)
+            assertTrue("Expected Completed outcome after RLVa disabled, got $unlockedOutcome", unlockedOutcome is OxpExportOutcome.Completed)
+            val unlockedCompleted = unlockedOutcome as OxpExportOutcome.Completed
+            assertEquals(0, unlockedCompleted.skippedAssetsCount)
+            assertEquals(0, unlockedCompleted.skippedContentsCount)
+            val unlockedArchive = OxpArchiveCodec.read(ByteArrayInputStream(unlockedOut.toByteArray()))
+            assertEquals(setOf(tex1, tex2, note1, note2, script1, script2, soundId), unlockedArchive.assets.keys)
+        } finally {
+            scope.cancel()
+            val _ = cacheDir.deleteRecursively()
+        }
     }
 
     private class CountingInventoryMap(

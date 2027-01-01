@@ -7,6 +7,7 @@ on:
     paths:
       - "app/src/main/design-tokens/**"
       - "app/src/test/resources/navigation/navigation-taxonomy.v1.json"
+      - "app/src/test/resources/navigation/declutter-contracts.v1.json"
       - "app/src/test/resources/screen-catalog.json"
       - "tools/ci/sync_design_release.py"
       - ".github/workflows/design-drift-check.yml"
@@ -35,9 +36,49 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          LATEST_TAG="$(gh api repos/Kaleaon/linkpoint-design/releases/latest --jq '.tag_name // empty' 2>/dev/null || true)"
-          LATEST_HEAD="$(gh api repos/Kaleaon/linkpoint-design/commits/main --jq '.sha // empty' 2>/dev/null || true)"
+          RELEASE_OUT="$(mktemp "${RUNNER_TEMP:-/tmp}/design-latest-release.XXXXXX")"
+          RELEASE_ERR="$(mktemp "${RUNNER_TEMP:-/tmp}/design-latest-release-err.XXXXXX")"
+          trap 'rm -f "${RELEASE_OUT}" "${RELEASE_ERR}"' EXIT
+
+          LATEST_TAG=""
+          if gh api -i repos/Kaleaon/linkpoint-design/releases/latest >"${RELEASE_OUT}" 2>"${RELEASE_ERR}"; then
+            LATEST_TAG="$(python3 -c '
+          import json, sys
+          raw = sys.stdin.read()
+          while raw.startswith("HTTP/"):
+              sep = "\r\n\r\n" if "\r\n\r\n" in raw else "\n\n"
+              if sep not in raw:
+                  raw = ""
+                  break
+              raw = raw.split(sep, 1)[1]
+          data = json.loads(raw)
+          tag = data.get("tag_name") if isinstance(data, dict) else ""
+          print(tag.strip() if isinstance(tag, str) else "")
+          ' < "${RELEASE_OUT}")"
+            if [ -z "${LATEST_TAG}" ]; then
+              echo "::error::GitHub API returned HTTP 200 for Kaleaon/linkpoint-design/releases/latest without a tag_name."
+              exit 1
+            fi
+          else
+            RELEASE_STATUS="$(awk '/^HTTP\// {status=$2} END {print status}' "${RELEASE_OUT}" | tr -d '\r')"
+            if [ "${RELEASE_STATUS}" = "404" ]; then
+              echo "::notice::No published release found in Kaleaon/linkpoint-design yet (HTTP 404)."
+              LATEST_TAG=""
+            else
+              echo "::error::Failed to query Kaleaon/linkpoint-design/releases/latest (HTTP ${RELEASE_STATUS:-unknown})."
+              cat "${RELEASE_ERR}" >&2
+              exit 1
+            fi
+          fi
+
+          LATEST_HEAD="$(gh api repos/Kaleaon/linkpoint-design/commits/main --jq '.sha // empty')"
+          if [ -z "${LATEST_HEAD}" ]; then
+            echo "::error::Failed to resolve non-empty main HEAD SHA from Kaleaon/linkpoint-design."
+            exit 1
+          fi
+
           python3 tools/ci/sync_design_release.py check-drift \
-            --latest-tag "$LATEST_TAG" \
-            --latest-head "$LATEST_HEAD" \
-            --summary-file "$GITHUB_STEP_SUMMARY"
+            --latest-tag "${LATEST_TAG}" \
+            --latest-head "${LATEST_HEAD}" \
+            --summary-file "${GITHUB_STEP_SUMMARY}" \
+            --fail-on-drift

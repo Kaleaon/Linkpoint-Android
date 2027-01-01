@@ -772,6 +772,7 @@ internal class WorldRendererHudDelegate(
         WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
             userDrawDistanceMeters = drawDistanceMeters,
             drawDistanceScale = currentBudget.drawDistanceScale,
+            deviceTier = deviceTier,
         )
     }
 
@@ -779,6 +780,7 @@ internal class WorldRendererHudDelegate(
         WorldRenderOptimization.resolveEffectiveMaxDrawnObjects(
             userMaxDrawnObjects = maxDrawnObjects,
             drawnObjectsScale = currentBudget.drawnObjectsScale,
+            deviceTier = deviceTier,
         )
     }
 
@@ -862,6 +864,14 @@ internal class WorldRendererHudDelegate(
 
     fun releaseRefractionTargets() {
         with(host) {
+            if (!isLitRefractionAllowed()) {
+                splitTransmissionThicknessPackCache.clear()
+                if (splitTransmissionThicknessGpuCacheLazy.isInitialized() &&
+                    splitTransmissionThicknessGpuCache.size > 0
+                ) {
+                    splitTransmissionThicknessGpuCache.clear()
+                }
+            }
             if (!refractionPass.isReady && refractionPassLeft?.isReady != true && refractionPassRight?.isReady != true) {
                 return
             }
@@ -984,6 +994,7 @@ internal class WorldRendererHudDelegate(
             opts.enabled = profile.enabled
             opts.minScale = profile.minScale
             opts.maxScale = profile.maxScale
+            opts.homogeneousScaling = profile.homogeneousScaling
             opts.quality = when (profile.upscalingQuality) {
                 FilamentQualityLevel.ULTRA -> View.QualityLevel.ULTRA
                 FilamentQualityLevel.HIGH -> View.QualityLevel.HIGH

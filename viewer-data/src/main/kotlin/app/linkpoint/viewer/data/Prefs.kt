@@ -259,6 +259,8 @@ class Prefs private constructor(
         const val KEY_WORLD_MAP_SHOW_MODERATE_EVENTS = "world_map_show_moderate_events"
         const val KEY_WORLD_MAP_SHOW_ADULT_EVENTS = "world_map_show_adult_events"
         const val KEY_WORLD_MAP_SHOW_PHOTO_MEMORIES = "world_map_show_photo_memories"
+        const val KEY_WORLD_MAP_SHOW_VISITED_REGIONS = "world_map_show_visited_regions"
+        const val KEY_WORLD_MAP_SHOW_ACTIVE_ROUTE = "world_map_show_active_route"
         internal const val KEY_CONTACTS_LEGACY = "contacts"
         const val KEY_CONTACTS_V2_PREFIX = "contacts_v2_"
         internal const val KEY_RLVA_ENABLED_LEGACY = "rlva_enabled"
@@ -321,6 +323,7 @@ class Prefs private constructor(
         const val KEY_APP_LOCALE_MIGRATED_TO_PLATFORM = "app_locale_migrated_to_platform"
         const val KEY_BIOMETRIC_PAYMENT_CONFIRM = "biometric_payment_confirm_enabled"
         const val KEY_BIOMETRIC_PAYMENT_THRESHOLD = "biometric_payment_threshold_linden"
+        const val KEY_GUEST_HANDOFF_SCREEN_PINNING = "guest_handoff_screen_pinning_enabled"
         internal const val DEFAULT_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN = 100
         internal const val MIN_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN = 0
         internal const val MAX_BIOMETRIC_PAYMENT_THRESHOLD_LINDEN = 100_000
@@ -338,6 +341,7 @@ class Prefs private constructor(
         const val KEY_VOICE_SHORTCUTS_SYNC_ENABLED = "voice_shortcuts_sync_enabled"
         const val KEY_VOICE_SHORTCUTS_CONFIRM_ROUTINES = "voice_shortcuts_confirm_routines"
         const val KEY_AUTO_BACKUP_SETTINGS_ENABLED = "auto_backup_settings_enabled"
+        const val KEY_AUTO_BACKUP_RESIDENT_STORES_ENABLED = "auto_backup_resident_stores_enabled"
         const val KEY_DESKTOP_FLOATERS_ENABLED = "desktop_floaters_enabled"
         const val KEY_COMPACT_DENSITY_ENABLED = "compact_density_enabled"
         const val KEY_MAX_BANDWIDTH_KBPS = "max_bandwidth_kbps"
@@ -397,12 +401,19 @@ class Prefs private constructor(
         const val KEY_RADAR_ALERT_LOCAL_CHAT = "radar_alert_local_chat"
         const val KEY_RADAR_ALERT_TOAST = "radar_alert_toast"
         const val KEY_RADAR_ALERT_SOUND = "radar_alert_sound"
+        const val KEY_RADAR_ALERT_YOUNG_AVATAR_ENABLED = "radar_alert_young_avatar_enabled"
+        const val KEY_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS = "radar_alert_young_avatar_max_days"
+        const val DEFAULT_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS = 7
+        const val MIN_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS = 1
+        const val MAX_RADAR_ALERT_YOUNG_AVATAR_MAX_DAYS = 365
         const val KEY_FRIEND_PRESENCE_TOAST = "friend_presence_toast"
         const val KEY_FRIEND_PRESENCE_LOCAL_CHAT = "friend_presence_local_chat"
         const val KEY_FRIEND_PRESENCE_SOUND = "friend_presence_sound"
         const val KEY_NOTIFY_TONE_PREFIX = "notify_tone_"
         const val KEY_NOTIFY_REVISION_PREFIX = "notify_channel_rev_"
+        const val KEY_ACCOUNT_NOTIFY_REVISION_PREFIX = "account_notify_rev_"
         const val KEY_RETIRED_NOTIFICATION_CHANNELS = "retired_notification_channels"
+        const val KEY_RETIRED_NOTIFICATION_CHANNEL_GROUPS = "retired_notification_channel_groups"
         const val KEY_PENDING_NOTIFY_CHANNEL_RESTORE_RECONCILE = "pending_notify_channel_restore_reconcile"
         const val KEY_DND_OVERRIDE_LOST_CHANNELS = "notify_dnd_override_lost_channels"
         const val INCOMING_VOICE_CALL_TONE_CHANNEL_ID = "voice_incoming_call"
@@ -491,6 +502,7 @@ class Prefs private constructor(
         const val KEY_BUILD_MAX_SELECT_DISTANCE_METERS = "build_max_select_distance_meters"
         const val KEY_BUILD_SHOW_LIGHT_RADIUS = "build_show_light_radius"
         const val KEY_BUILD_SHOW_HIDDEN_SELECTION = "build_show_hidden_selection"
+        const val KEY_BUILD_EDIT_AXIS_AT_ROOT = "build_edit_axis_at_root"
         const val KEY_DEFAULT_CREATION_PERMS_OBJECTS = "default_creation_perms_objects"
         const val KEY_DEFAULT_CREATION_PERMS_UPLOADS = "default_creation_perms_uploads"
         const val KEY_DEFAULT_CREATION_PERMS_SCRIPTS = "default_creation_perms_scripts"

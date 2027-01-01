@@ -1225,6 +1225,10 @@ class LitMaterialTest {
             "prim_lit_ext_proj_instanced.mat" to "transparent",
             "prim_lit_ext_proj_mask.mat" to "transparent",
             "prim_lit_ext_proj_mask_instanced.mat" to "transparent",
+            "prim_lit_ext_fl3.mat" to "transparent",
+            "prim_lit_ext_fl3_instanced.mat" to "transparent",
+            "prim_lit_ext_fl3_mask.mat" to "transparent",
+            "prim_lit_ext_fl3_mask_instanced.mat" to "transparent",
             "terrain.mat" to "transparent",
             "prim_mirror.mat" to "transparent",
         )
@@ -1239,6 +1243,8 @@ class LitMaterialTest {
             "prim_lit_ext_proj_blend_2pass.mat" to ("add" to "default"),
             "prim_lit_ext_fl2_blend.mat" to ("add" to "default"),
             "prim_lit_ext_fl2_blend_2pass.mat" to ("add" to "default"),
+            "prim_lit_ext_fl3_blend.mat" to ("add" to "default"),
+            "prim_lit_ext_fl3_blend_2pass.mat" to ("add" to "default"),
             "water_lit.mat" to (null to "default"),
         )
 
@@ -1289,6 +1295,8 @@ class LitMaterialTest {
         val refractiveLitMaterials = mapOf(
             "prim_lit_refract.mat" to "solid",
             "prim_lit_refract_thin.mat" to "thin",
+            "prim_lit_refract_fl2.mat" to "solid",
+            "prim_lit_refract_thin_fl2.mat" to "thin",
         )
         for ((name, expectedRefractionType) in refractiveLitMaterials) {
             val parsed = MatFileParser.parse(mat(name))
@@ -1935,12 +1943,34 @@ class LitMaterialTest {
                 extFl2TwoPassMaterialReady = true,
             ),
         )
+        assertEquals(
+            WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND_2PASS,
+            WorldRenderOptimization.selectLitExtShaderPath(
+                "prim_lit_blend_2pass",
+                hasExtendedTexture = true,
+                extMaterialReady = true,
+                hasAnisotropyTexture = false,
+                extProbeMaterialReady = true,
+                hasActiveProjector = true,
+                extProjMaterialReady = true,
+                supportsFeatureLevel2 = true,
+                hasLocalProbe = false,
+                extFl2MaterialReady = true,
+                extFl2TwoPassMaterialReady = true,
+                supportsFeatureLevel3 = true,
+                hasProjectorShadows = true,
+                extFl3MaterialReady = true,
+                extFl3TwoPassMaterialReady = true,
+            ),
+        )
         assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND))
         assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_BLEND_2PASS))
         assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND_2PASS))
         assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND_2PASS))
         assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND))
         assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND_2PASS))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND))
+        assertTrue(WorldRenderOptimization.isBlendShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND_2PASS))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_MASK))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE))
@@ -1949,9 +1979,12 @@ class LitMaterialTest {
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_MASK))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2))
         assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_MASK))
+        assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3))
+        assertTrue(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_MASK))
         assertFalse(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROBE_BLEND))
         assertFalse(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_PROJ_BLEND))
         assertFalse(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL2_BLEND))
+        assertFalse(WorldRenderOptimization.isCoreLitShaderPath(WorldRenderOptimization.SHADER_PATH_PRIM_LIT_EXT_FL3_BLEND))
         for (optionalExtMat in listOf(
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_PROJ_MASK,
@@ -1961,11 +1994,80 @@ class LitMaterialTest {
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_MASK,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND,
             RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL2_BLEND_2PASS,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_MASK,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND,
+            RenderTierPolicy.MATERIAL_PRIM_LIT_EXT_FL3_BLEND_2PASS,
         )) {
             assertTrue(
                 "Attaching $optionalExtMat must trigger forceSync",
                 WorldRenderOptimization.shouldForceSyncOnOptionalMaterialAttach(optionalExtMat),
             )
+        }
+    }
+
+    @Test
+    fun featureLevelThreeExtendedPbrShadersDeclareShadowMapAndSsrWhileFl2RemainsUnchanged() {
+        val fl3DepthWriting = setOf(
+            "prim_lit_ext_fl3.mat",
+            "prim_lit_ext_fl3_instanced.mat",
+            "prim_lit_ext_fl3_mask.mat",
+            "prim_lit_ext_fl3_mask_instanced.mat",
+        )
+        for (name in listOf(
+            "prim_lit_ext_fl3.mat",
+            "prim_lit_ext_fl3_instanced.mat",
+            "prim_lit_ext_fl3_mask.mat",
+            "prim_lit_ext_fl3_mask_instanced.mat",
+            "prim_lit_ext_fl3_blend.mat",
+            "prim_lit_ext_fl3_blend_2pass.mat",
+        )) {
+            val src = mat(name)
+            val parsed = MatFileParser.parse(src)
+            val byName = parsed.parameters.associateBy { it.name }
+            val samplers = parsed.parameters.filter { it.type.startsWith("sampler") }.map { it.name }
+            assertEquals("$name must declare featureLevel : 3", 3, parsed.featureLevel)
+            assertEquals(
+                "$name reflections must match FL3 policy",
+                if (name in fl3DepthWriting) "screenspace" else "default",
+                parsed.reflections,
+            )
+            assertEquals("$name must declare 12 user samplers", 12, samplers.size)
+            assertEquals("sampler2d", byName["uAnisotropyMap"]?.type)
+            assertEquals("samplerCubemap", byName["uLocalProbeMap"]?.type)
+            assertEquals("sampler2d", byName["uProjMap"]?.type)
+            assertEquals("sampler2d", byName["uProjShadowMap"]?.type)
+            assertEquals("float", byName["uUseProjShadowMap"]?.type)
+            assertEquals("float4", byName["uProjShadowTexelSize"]?.type)
+            assertEquals("mat4", byName["uProjLightSpaceMatrix"]?.type)
+            assertEquals("mat4", byName["uProjLightSpaceMatrix1"]?.type)
+            assertTrue(
+                "$name must wire slot 0 projector shadow sampling",
+                src.contains("materialParams.uUseProjShadowMap > 0.5") &&
+                    src.contains("materialParams.uProjLightSpaceMatrix,"),
+            )
+            assertTrue(
+                "$name must wire slot 1 projector shadow sampling",
+                src.contains("materialParams.uUseProjShadowMap > 1.5") &&
+                    src.contains("materialParams.uProjLightSpaceMatrix1,"),
+            )
+        }
+
+        // Verify FL2 variants remain strictly unchanged (11 samplers, default reflections, no shadow map).
+        for (name in listOf(
+            "prim_lit_ext_fl2.mat",
+            "prim_lit_ext_fl2_instanced.mat",
+            "prim_lit_ext_fl2_mask.mat",
+            "prim_lit_ext_fl2_mask_instanced.mat",
+            "prim_lit_ext_fl2_blend.mat",
+            "prim_lit_ext_fl2_blend_2pass.mat",
+        )) {
+            val parsed = MatFileParser.parse(mat(name))
+            val samplers = parsed.parameters.filter { it.type.startsWith("sampler") }.map { it.name }
+            assertEquals("$name must remain featureLevel : 2", 2, parsed.featureLevel)
+            assertEquals("$name must keep default reflections", "default", parsed.reflections)
+            assertEquals("$name must keep 11 user samplers", 11, samplers.size)
+            assertFalse("$name must not declare uProjShadowMap", "uProjShadowMap" in samplers)
         }
     }
 
@@ -2055,6 +2157,41 @@ class LitMaterialTest {
                 "$refractName must modulate material.thickness from G channel",
                 src.contains("thickness *= ttTex.g;") && src.contains("material.thickness = max(thickness, 0.0);"),
             )
+        }
+    }
+
+    @Test
+    fun fl2RefractShadersEnableLocalProbeAndDiffuseShAt10Samplers() {
+        for ((refractName, expectedType) in listOf(
+            "prim_lit_refract_fl2.mat" to "solid",
+            "prim_lit_refract_thin_fl2.mat" to "thin",
+        )) {
+            val src = mat(refractName)
+            val parsed = MatFileParser.parse(src)
+            val byName = parsed.parameters.associateBy { it.name }
+            val samplerCount = parsed.parameters.count { it.type.startsWith("sampler") }
+            assertEquals("$refractName must declare featureLevel : 2", 2, parsed.featureLevel)
+            assertEquals("$refractName must declare exactly 10 user samplers (9 refractive + uLocalProbeMap)", 10, samplerCount)
+            assertEquals("$refractName: uTransmissionThicknessMap must be sampler2d", "sampler2d", byName["uTransmissionThicknessMap"]?.type)
+            assertEquals("$refractName: uLocalProbeMap must be samplerCubemap", "samplerCubemap", byName["uLocalProbeMap"]?.type)
+            assertEquals("$refractName: uLocalProbeWeight must be float", "float", byName["uLocalProbeWeight"]?.type)
+            assertEquals("$refractName: uIblDiffuseSh0 must be float3", "float3", byName["uIblDiffuseSh0"]?.type)
+            assertEquals("$refractName: uIblDiffuseSh1 must be float3", "float3", byName["uIblDiffuseSh1"]?.type)
+            assertEquals("$refractName: uIblDiffuseSh2 must be float3", "float3", byName["uIblDiffuseSh2"]?.type)
+            assertEquals("$refractName: uIblDiffuseSh3 must be float3", "float3", byName["uIblDiffuseSh3"]?.type)
+            assertTrue("$refractName must declare refractionType : $expectedType", src.contains("refractionType : $expectedType"))
+            assertFalse("$refractName must not skip local box probe", src.contains("#define PBR_LIT_SKIP_LOCAL_BOX_PROBE 1"))
+            assertTrue(
+                "$refractName must include evalShDiffuse and local probe refractive IOR F0 path",
+                src.contains("vec3 evalShDiffuse(") &&
+                    src.contains("#ifdef PBR_LIT_REFRACTIVE") &&
+                    src.contains("float probeIor = max(materialParams.uIor, 1.0);"),
+            )
+            if (expectedType == "thin") {
+                assertFalse("$refractName must omit material.dispersion", src.contains("material.dispersion"))
+            } else {
+                assertTrue("$refractName must write material.dispersion", src.contains("material.dispersion = max(materialParams.uDispersion, 0.0);"))
+            }
         }
     }
 
@@ -2227,6 +2364,83 @@ class LitMaterialTest {
                 expanded.contains("vec3 probeContribution = probeBoxRadiance * probeBrdf * probeIblIntensity * probeSpecOcclusion * probeBlend;") &&
                     expanded.contains("vec3 probeDiffuseSh = (probeDiffuseColor / 3.14159265) * evalShDiffuse(worldNormal) * pbrGtaoMultiBounce(surfaceAo, probeDiffuseColor) * probeBlend;") &&
                     expanded.contains("material.ambientOcclusion *= max(1.0 - probeBlend, 0.0);"),
+            )
+        }
+    }
+
+    @Test
+    fun postLightingDiffuseTermsAttenuateByTransmissionAcrossLitVariants() {
+        val coreAndRefractive = listOf(
+            "prim_lit.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_refract.mat",
+            "prim_lit_refract_fl2.mat",
+            "prim_lit_refract_thin.mat",
+            "prim_lit_refract_thin_fl2.mat",
+            "terrain.mat",
+            "terrain_low.mat",
+            "avatar_skin_sss.mat",
+            "avatar_skin_sss_mask.mat",
+        )
+        for (fileName in coreAndRefractive) {
+            val expanded = mat(fileName)
+            assertTrue(
+                "$fileName must compute postDiffuseTransmissionScale with terrain/subsurface and refractive guards",
+                expanded.contains("float postDiffuseTransmissionScale = 1.0;") &&
+                    expanded.contains("#if !defined(TERRAIN_SKIP_LOCAL_BOX_PROBE) && !defined(PBR_LIT_SUBSURFACE)\n        postDiffuseTransmissionScale *= (1.0 - material.diffuseTransmission);\n#endif") &&
+                    expanded.contains("#ifdef PBR_LIT_REFRACTIVE\n        postDiffuseTransmissionScale *= (1.0 - material.transmission);\n#endif"),
+            )
+            assertEquals(
+                "$fileName must scale baseColor.rgb by postDiffuseTransmissionScale in both evalProjectorSlot calls",
+                2,
+                Regex("""material\.baseColor\.rgb \* postDiffuseTransmissionScale,""").findAll(expanded).count(),
+            )
+            assertTrue(
+                "$fileName must scale amblitTerm by postDiffuseTransmissionScale",
+                expanded.contains("* (material.baseColor.rgb / 3.14159265) * postDiffuseTransmissionScale"),
+            )
+        }
+
+        val extendedVariants = listOf(
+            "prim_lit_ext.mat",
+            "prim_lit_ext_blend.mat",
+            "prim_lit_ext_probe.mat",
+            "prim_lit_ext_probe_blend.mat",
+            "prim_lit_ext_proj.mat",
+            "prim_lit_ext_fl2.mat",
+            "prim_lit_ext_fl3.mat",
+        )
+        for (fileName in extendedVariants) {
+            val expanded = mat(fileName)
+            assertTrue(
+                "$fileName must compute postDiffuseTransmissionScale from material.diffuseTransmission",
+                expanded.contains("float postDiffuseTransmissionScale = 1.0 - material.diffuseTransmission;"),
+            )
+            assertEquals(
+                "$fileName must scale baseColor.rgb by postDiffuseTransmissionScale in both evalProjectorSlot calls",
+                2,
+                Regex("""material\.baseColor\.rgb \* postDiffuseTransmissionScale,""").findAll(expanded).count(),
+            )
+            assertTrue(
+                "$fileName must scale amblitTerm by postDiffuseTransmissionScale",
+                expanded.contains("* (material.baseColor.rgb / 3.14159265) * postDiffuseTransmissionScale"),
+            )
+        }
+
+        for (fileName in listOf(
+            "prim_lit.mat",
+            "prim_lit_blend.mat",
+            "prim_lit_refract_fl2.mat",
+            "prim_lit_ext_probe.mat",
+            "prim_lit_ext_probe_blend.mat",
+            "avatar_skin_sss.mat",
+        )) {
+            val expanded = mat(fileName)
+            assertTrue(
+                "$fileName must scale probeDiffuseColor by postDiffuseTransmissionScale before probeDiffuseSh",
+                expanded.contains("vec3 probeDiffuseColor = c.rgb * (1.0 - material.metallic) * postDiffuseTransmissionScale;") &&
+                    expanded.contains("vec3 probeDiffuseColor = material.baseColor.rgb * (1.0 - material.metallic) * postDiffuseTransmissionScale;") &&
+                    expanded.contains("vec3 probeDiffuseSh = (probeDiffuseColor / 3.14159265) * evalShDiffuse(worldNormal) * pbrGtaoMultiBounce(surfaceAo, probeDiffuseColor) * probeBlend;"),
             )
         }
     }

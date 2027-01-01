@@ -4,6 +4,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -27,10 +28,12 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import app.linkpoint.core.diagnostics.RenderDebugFilter
@@ -40,12 +43,15 @@ import app.linkpoint.core.scene.AvatarGroupTitleMode
 import app.linkpoint.core.scene.AvatarNameplateMode
 import app.linkpoint.core.scene.BeaconCategory
 import app.linkpoint.core.tools.PresenceStatus
+import app.linkpoint.core.tools.SecondLifeTime
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.SubViewEntry
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.audio.UiSoundCategory
 import app.linkpoint.viewer.avatarGroupTitleMode
 import app.linkpoint.viewer.avatarNameplateMode
+import app.linkpoint.viewer.clockDisplayMode
+import app.linkpoint.viewer.data.ClockDisplayMode
 import app.linkpoint.viewer.data.QuickPrefsLayoutSettings
 import app.linkpoint.viewer.data.QuickPrefsPinnedControl
 import app.linkpoint.viewer.data.alwaysShowFriends
@@ -65,6 +71,7 @@ import app.linkpoint.viewer.localizedShortLabel
 import app.linkpoint.viewer.resetQuickPrefsLayoutSettings
 import app.linkpoint.viewer.setAvatarGroupTitleMode
 import app.linkpoint.viewer.setAvatarNameplateMode
+import app.linkpoint.viewer.setClockDisplayMode
 import app.linkpoint.viewer.theme.ContainerTone
 import app.linkpoint.viewer.theme.LinkpointIcons
 import app.linkpoint.viewer.theme.LocalLinkpointDensity
@@ -74,16 +81,19 @@ import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.PoseStandControlCard
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedAccordionSection
+import app.linkpoint.viewer.ui.components.ThemedActionChip
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedCard
 import app.linkpoint.viewer.ui.components.ThemedChip
+import app.linkpoint.viewer.ui.components.ThemedClickableSurface
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedHorizontalDivider
 import app.linkpoint.viewer.ui.components.ThemedIconButton
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSegmentedSubViewBar
+import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.components.ThemedToolPanel
 import app.linkpoint.viewer.ui.components.ThemedToolPanelCollapseButton
@@ -92,7 +102,6 @@ import app.linkpoint.viewer.ui.components.themedBorder
 import app.linkpoint.viewer.updateQuickPrefsLayoutSettings
 import app.linkpoint.viewer.world.FrameRateCap
 import app.linkpoint.viewer.world.RenderSettingBounds
-import app.linkpoint.viewer.world.WorldRenderOptimization
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -115,6 +124,13 @@ fun QuickPrefsDrawer(
     onOpenHudLayoutSettings: () -> Unit = {},
     onOpenAvatarRenderSettings: () -> Unit = {},
     onEdit2dHudLayout: () -> Unit = {},
+    showPhoneClock: Boolean = run {
+        val config = LocalConfiguration.current
+        !isTabletHudViewport(
+            viewportWidthDp = config.screenWidthDp.dp,
+            viewportHeightDp = config.screenHeightDp.dp,
+        )
+    },
 ) {
     val cs = MaterialTheme.colorScheme
     val look = LocalLinkpointLook.current
@@ -202,7 +218,7 @@ fun QuickPrefsDrawer(
                 ) {
                     Text(stringResource(R.string.world_quick_prefs_edit_reset))
                 }
-                Spacer(Modifier.width(4.dp))
+                Spacer(Modifier.width(LocalLinkpointDensity.current.microSpacing))
                 ThemedButton(
                     onClick = { isEditMode = false },
                     variant = ThemedButtonVariant.PRIMARY,
@@ -238,6 +254,7 @@ fun QuickPrefsDrawer(
         scrollableBody = true,
         embeddedInSheet = embeddedInSheet,
         playCloseSound = false,
+        stargateChevronIndex = if (isEditMode) 1 else 0,
         modifier = modifier.testTag("world_quick_prefs_drawer"),
     ) {
         if (isEditMode) {
@@ -262,6 +279,10 @@ fun QuickPrefsDrawer(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.listSpacing),
             ) {
+                if (showPhoneClock) {
+                    QuickPrefsPhoneClockControl(host = host)
+                }
+
                 if (normalizedLayout.pinnedControls.isNotEmpty()) {
                     PinnedQuickPrefsSection(
                         host = host,
@@ -459,8 +480,8 @@ fun QuickPrefsDrawer(
                         QuickPrefsLayoutSettings.SECTION_GRAPHICS_PERF -> {
                             // Graphics & Performance Sliders (Draw Distance stays pinned; advanced controls collapse)
                             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_graphics_perf))
-                            val effectiveDrawDistance = WorldRenderOptimization.resolveEffectiveDrawDistanceMeters(
-                                userDrawDistanceMeters = drawDistance,
+                            val effectiveDrawDistance = controlCap.effectiveDrawDistanceMeters(
+                                rawDrawDistanceMeters = drawDistance,
                                 drawDistanceScale = activeGovernorBudget.drawDistanceScale,
                             )
                             val drawDistanceScaledDown = effectiveDrawDistance < drawDistance - 0.5f
@@ -1027,7 +1048,7 @@ private fun QuickPrefsLabelsSection(
                         disabled()
                     }
                 },
-            verticalArrangement = Arrangement.spacedBy(4.dp), // guardrail-allow-literal-spacing: compact nameplate mode header
+            verticalArrangement = Arrangement.spacedBy(LocalLinkpointDensity.current.microSpacing),
         ) {
             ThemedSectionTitle(stringResource(R.string.world_quick_prefs_avatar_nameplates))
             if (labelsOverrideSummary != null) {
@@ -1204,8 +1225,7 @@ private fun QuickPrefsBeaconsSection(
         }
     }
     if (renderDebugFilter.hasActiveDiagnosticOverlays) {
-        ThemedChip(
-            selected = false,
+        ThemedActionChip(
             onClick = { host.clearDiagnosticOverlays() },
             label = { Text(stringResource(R.string.world_clear_overlays_chip)) },
             modifier = Modifier
@@ -1283,5 +1303,75 @@ private fun QuickPrefsOverlaysHost(
             host = host,
             onDismiss = onDismissSoundSheet,
         )
+    }
+}
+
+@Composable
+private fun QuickPrefsPhoneClockControl(
+    host: ViewerHost,
+    modifier: Modifier = Modifier,
+) {
+    val clockDisplayMode by host.clockDisplayMode.collectAsStateWithLifecycle()
+    val hudClock = LocalWorldHudClock.current
+    val activeLocale = LocalConfiguration.current.locales.get(0) ?: LocaleFormatters.defaultLocale()
+    val clockNow = rememberLiveWorldHudClockInstant(hudClock)
+    val sltTimeText = LocaleFormatters.format24HourClock(
+        instant = clockNow,
+        zoneId = SecondLifeTime.ZONE,
+        locale = activeLocale,
+    )
+    val localTimeText = LocaleFormatters.format24HourClock(
+        instant = clockNow,
+        zoneId = hudClock.zone,
+        locale = activeLocale,
+    )
+    val dualTimeReadout = formatWorldHudClockChipLabel(
+        instant = clockNow,
+        clockDisplayMode = ClockDisplayMode.BOTH,
+        localZone = hudClock.zone,
+        locale = activeLocale,
+    )
+    val modeLabel = clockDisplayModeLabel(clockDisplayMode)
+    val clockCd = stringResource(R.string.world_hud_slt_clock_cd, sltTimeText, localTimeText)
+    val density = LocalLinkpointDensity.current
+    val look = LocalLinkpointLook.current
+    ThemedClickableSurface(
+        onClick = { host.setClockDisplayMode(clockDisplayMode.next()) },
+        role = ThemedSurfaceRole.CARD,
+        contentPadding = PaddingValues(
+            horizontal = density.screenPadding,
+            vertical = density.rowVerticalPadding,
+        ),
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minWidth = HUD_MIN_TOUCH_TARGET, minHeight = HUD_MIN_TOUCH_TARGET)
+            .semantics { contentDescription = clockCd }
+            .testTag("quick_prefs_slt_clock_control"),
+    ) {
+        val contentCs = MaterialTheme.colorScheme
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(look.densityTokens.listSpacing),
+        ) {
+            Text(
+                text = dualTimeReadout,
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontFeatureSettings = "tnum",
+                ),
+                color = contentCs.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                text = modeLabel,
+                style = MaterialTheme.typography.labelMedium,
+                color = contentCs.primary,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                softWrap = false,
+            )
+        }
     }
 }

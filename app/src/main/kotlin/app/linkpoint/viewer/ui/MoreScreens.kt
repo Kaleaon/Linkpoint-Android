@@ -40,7 +40,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -51,12 +53,16 @@ import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.data.rlvaEnabled
 import app.linkpoint.viewer.theme.ColorContrast
 import app.linkpoint.viewer.theme.HeadStyle
+import app.linkpoint.viewer.theme.LayoutPack
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalFrostedBackdropHost
 import app.linkpoint.viewer.theme.LocalGlassEffectsEnabled
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.theme.NavChrome
 import app.linkpoint.viewer.theme.ResolvedDensityTokens
+import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.SurfaceCornerFrame
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
@@ -67,13 +73,13 @@ import app.linkpoint.viewer.ui.components.ThemedFrostedGlassHost
 import app.linkpoint.viewer.ui.components.ThemedSectionTitle
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
-import app.linkpoint.viewer.ui.components.audioClickable
 import app.linkpoint.viewer.ui.components.drawBottomHairlineRule
 import app.linkpoint.viewer.ui.components.drawTopHairlineRule
 import app.linkpoint.viewer.ui.components.effectiveResponsiveMaxWidth
 import app.linkpoint.viewer.ui.components.linkpointExpandableState
 import app.linkpoint.viewer.ui.components.macAquaPinstripe
 import app.linkpoint.viewer.ui.components.roundedTactileBevel
+import app.linkpoint.viewer.ui.components.themedAudioClickable
 
 internal enum class MoreSection(
     @param:StringRes val titleRes: Int,
@@ -364,6 +370,12 @@ internal enum class MoreScreen(
         icon = LinkpointIcons.World.Event,
         section = MoreSection.SOCIAL_AND_GRID,
     ),
+    EVIDENCE_LOCKER(
+        labelRes = R.string.more_evidence_locker_label,
+        subtitleRes = R.string.more_evidence_locker_subtitle,
+        icon = LinkpointIcons.System.Security,
+        section = MoreSection.SOCIAL_AND_GRID,
+    ),
     REPORT_ABUSE(
         labelRes = R.string.more_report_abuse_label,
         subtitleRes = R.string.more_report_abuse_subtitle,
@@ -609,6 +621,8 @@ fun MoreScreen(
         }.toSet()
         val openItem: (MoreScreen) -> Unit = { target ->
             when (target) {
+                MoreScreen.EVIDENCE_LOCKER -> host.openEvidenceLocker()
+
                 MoreScreen.REPORT_ABUSE -> host.openAbuseReport()
 
                 MoreScreen.PLACES -> host.openPlacesDrawer(PlacesTab.FAVORITES)
@@ -626,18 +640,9 @@ fun MoreScreen(
             }
         }
 
-        val tileShape = look.tileShape
-        val sectionShape = look.cardShape
+        val inFrostedBackdropHost = LocalFrostedBackdropHost.current
         val isFrosted = look.surfaceTreatment == SurfaceTreatment.FROSTED && glassEnabled
-        val hubChrome = resolveMoreHubChromeConfig(
-            layout = layout,
-            look = look,
-            glassEnabled = glassEnabled,
-        )
-        val tileSurfaceColor = hubChrome.tileSurfaceColor
-        val sectionSurfaceColor = hubChrome.sectionSurfaceColor
-        val cardBorder = hubChrome.sectionCardBorder
-        val profileAndTileBorder = hubChrome.profileAndTileBorder
+        val hubChrome = resolveMoreHubChromeConfig(layout, look, glassEnabled, inFrostedBackdropHost, cs)
         val listMaxWidth = MORE_HUB_MAX_WIDTH
         val effectiveListMaxWidth = effectiveResponsiveMaxWidth(
             maxWidth = listMaxWidth,
@@ -826,101 +831,16 @@ fun MoreScreen(
                                     }
                                 }
                                 if (sectionTiles.isNotEmpty()) {
-                                    val sectionElevation =
-                                        if (navChrome == NavChrome.SKEUOMORPH || navChrome == NavChrome.MAC_AQUA) {
-                                            look.cardElevation
-                                        } else {
-                                            0.dp
-                                        }
-                                    val suppressSectionTopRule = look.look.head == HeadStyle.STACK
-                                    val sectionDecor =
-                                        when {
-                                            isFrosted -> Modifier
-
-                                            navChrome == NavChrome.SKEUOMORPH -> {
-                                                Modifier.roundedTactileBevel(
-                                                    cornerRadius = layout.cornerMedium,
-                                                    raised = true,
-                                                    drawRim = false,
-                                                )
-                                            }
-
-                                            look.toolPanelChrome.surfaceCornerFrame == SurfaceCornerFrame.PIP_BOY_BRACKETS -> {
-                                                Modifier.moreHubCornerFrame(
-                                                    look = look,
-                                                    role = MoreHubCornerFrameRole.SECTION,
-                                                    accentColor = cs.primary,
-                                                    surfaceBackground = sectionSurfaceColor,
-                                                    fallbackBackground = cs.background,
-                                                )
-                                            }
-
-                                            shouldMoreSectionDrawTopHairlineRule(
-                                                hasCardBorder = cardBorder != null,
-                                                topRuleWidth = hubChrome.topRuleWidth,
-                                                headStyle = look.look.head,
-                                            ) -> {
-                                                Modifier.drawTopHairlineRule(
-                                                    width = hubChrome.topRuleWidth,
-                                                    color = hubChrome.topRuleColor,
-                                                )
-                                            }
-
-                                            cardBorder == null && hubChrome.bottomRuleWidth > 0.dp -> {
-                                                Modifier.drawBottomHairlineRule(
-                                                    width = hubChrome.bottomRuleWidth,
-                                                    color = hubChrome.bottomRuleColor,
-                                                )
-                                            }
-
-                                            else -> Modifier
-                                        }
-                                    ThemedFrostedGlassHost(
-                                        active = isFrosted,
-                                        cornerRadius = layout.cornerMedium,
-                                        glassAlpha = MORE_SECTION_FROSTED_ALPHA,
-                                        refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
-                                        containerTint = cs.surfaceContainerHigh,
-                                        rawContentColor = look.liquidGlassForeground,
-                                        modifier = Modifier.fillMaxWidth(),
-                                    ) {
-                                        ThemedSurface(
-                                            role = ThemedSurfaceRole.CARD,
-                                            shape = sectionShape,
-                                            containerColor = sectionSurfaceColor,
-                                            contentColor = if (isFrosted) LocalContentColor.current else null,
-                                            border = cardBorder,
-                                            useDefaultBorder = false,
-                                            tonalElevation = sectionElevation,
-                                            shadowElevation = sectionElevation,
-                                            applySurfaceTreatment = resolveMoreSectionAppliesSurfaceTreatment(
-                                                isFrosted = isFrosted,
-                                                navChrome = navChrome,
-                                                hubChrome = hubChrome,
-                                            ),
-                                            contentPadding = densityTokens.cardContentPadding,
-                                            modifier = Modifier
-                                                .fillMaxWidth()
-                                                .then(sectionDecor)
-                                                .testTag("more_section_card_${section.name.lowercase()}"),
-                                        ) {
-                                            MoreHubTileGrid(
-                                                tiles = sectionTiles,
-                                                columns = tileColumns,
-                                                layout = layout,
-                                                look = look,
-                                                hubChrome = hubChrome,
-                                                tileShape = tileShape,
-                                                tileSurfaceColor = tileSurfaceColor,
-                                                profileAndTileBorder = profileAndTileBorder,
-                                                isFrosted = isFrosted,
-                                                suppressFirstRowTopRule = suppressSectionTopRule,
-                                                modifier = Modifier
-                                                    .fillMaxWidth()
-                                                    .testTag("more_section_grid_${section.name.lowercase()}"),
-                                            )
-                                        }
-                                    }
+                                    MoreSectionCard(
+                                        section = section,
+                                        sectionTiles = sectionTiles,
+                                        tileColumns = tileColumns,
+                                        layout = layout,
+                                        look = look,
+                                        hubChrome = hubChrome,
+                                        isFrosted = isFrosted,
+                                        inFrostedBackdropHost = inFrostedBackdropHost,
+                                    )
                                 }
                             }
                         }
@@ -1068,6 +988,11 @@ private fun MoreSubscreenContent(
 
         MoreScreen.REPORT_ABUSE -> ReportAbuseMoreRoute(host)
 
+        MoreScreen.EVIDENCE_LOCKER -> IncidentEvidenceLockerSheet(
+            host = host,
+            onDismiss = navigateBack,
+        )
+
         MoreScreen.OFFLINE_GRID -> OfflineGridScreen(host = host)
 
         MoreScreen.GRID_CONSOLE -> GridConsoleScreen(host)
@@ -1085,7 +1010,9 @@ internal fun MoreCountBadge(
         modifier = Modifier
             .clip(LocalLinkpointLook.current.badgeShape)
             .background(cs.primaryContainer)
-            .testTag(badgeTag),
+            .clearAndSetSemantics {
+                testTag = badgeTag
+            },
         contentAlignment = Alignment.Center,
     ) {
         Text(
@@ -1095,8 +1022,121 @@ internal fun MoreCountBadge(
             color = cs.onPrimaryContainer,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+            modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 2.dp),
         )
+    }
+}
+
+@Composable
+private fun MoreSectionCard(
+    section: MoreSection,
+    sectionTiles: List<MoreHubTileModel>,
+    tileColumns: Int,
+    layout: LayoutPack,
+    look: ResolvedLook,
+    hubChrome: MoreHubChromeConfig,
+    isFrosted: Boolean,
+    inFrostedBackdropHost: Boolean,
+) {
+    val cs = MaterialTheme.colorScheme
+    val navChrome = layout.navChrome
+    val densityTokens = look.densityTokens
+    val sectionSurfaceColor = hubChrome.sectionSurfaceColor
+    val cardBorder = hubChrome.sectionCardBorder
+    val sectionElevation =
+        if (navChrome == NavChrome.SKEUOMORPH || navChrome == NavChrome.MAC_AQUA) {
+            look.cardElevation
+        } else {
+            0.dp
+        }
+    val suppressSectionTopRule = look.look.head == HeadStyle.STACK
+    val sectionDecor =
+        when {
+            isFrosted -> Modifier
+
+            navChrome == NavChrome.SKEUOMORPH -> {
+                Modifier.roundedTactileBevel(
+                    cornerRadius = layout.cornerMedium,
+                    raised = true,
+                    drawRim = false,
+                )
+            }
+
+            look.toolPanelChrome.surfaceCornerFrame == SurfaceCornerFrame.PIP_BOY_BRACKETS -> {
+                Modifier.moreHubCornerFrame(
+                    look = look,
+                    role = MoreHubCornerFrameRole.SECTION,
+                    accentColor = cs.primary,
+                    surfaceBackground = sectionSurfaceColor,
+                    fallbackBackground = cs.background,
+                )
+            }
+
+            shouldMoreSectionDrawTopHairlineRule(
+                hasCardBorder = cardBorder != null,
+                topRuleWidth = hubChrome.topRuleWidth,
+                headStyle = look.look.head,
+            ) -> {
+                Modifier.drawTopHairlineRule(
+                    width = hubChrome.topRuleWidth,
+                    color = hubChrome.topRuleColor,
+                )
+            }
+
+            cardBorder == null && hubChrome.bottomRuleWidth > 0.dp -> {
+                Modifier.drawBottomHairlineRule(
+                    width = hubChrome.bottomRuleWidth,
+                    color = hubChrome.bottomRuleColor,
+                )
+            }
+
+            else -> Modifier
+        }
+    ThemedFrostedGlassHost(
+        active = isFrosted && !inFrostedBackdropHost,
+        cornerRadius = layout.cornerMedium,
+        glassAlpha = MORE_SECTION_FROSTED_ALPHA,
+        refractionStrength = MORE_SECTION_FROSTED_REFRACTION,
+        containerTint = cs.surfaceContainerHigh,
+        rawContentColor = look.liquidGlassForeground,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        ThemedSurface(
+            role = ThemedSurfaceRole.CARD,
+            shape = look.cardShape,
+            containerColor = sectionSurfaceColor,
+            contentColor = if (isFrosted) LocalContentColor.current else null,
+            border = cardBorder,
+            useDefaultBorder = false,
+            tonalElevation = sectionElevation,
+            shadowElevation = sectionElevation,
+            applySurfaceTreatment = resolveMoreSectionAppliesSurfaceTreatment(
+                isFrosted = isFrosted,
+                navChrome = navChrome,
+                hubChrome = hubChrome,
+            ),
+            contentPadding = densityTokens.cardContentPadding,
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(sectionDecor)
+                .testTag("more_section_card_${section.name.lowercase()}"),
+        ) {
+            MoreHubTileGrid(
+                tiles = sectionTiles,
+                columns = tileColumns,
+                layout = layout,
+                look = look,
+                hubChrome = hubChrome,
+                tileShape = look.tileShape,
+                tileSurfaceColor = hubChrome.tileSurfaceColor,
+                profileAndTileBorder = hubChrome.profileAndTileBorder,
+                isFrosted = isFrosted,
+                suppressFirstRowTopRule = suppressSectionTopRule,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("more_section_grid_${section.name.lowercase()}"),
+            )
+        }
     }
 }
 
@@ -1112,7 +1152,7 @@ private fun MoreSectionToggleHeader(
         modifier = Modifier
             .fillMaxWidth()
             .defaultMinSize(minWidth = 48.dp, minHeight = 48.dp)
-            .audioClickable(role = Role.Button, onClick = onToggle)
+            .themedAudioClickable(drawBorder = false, role = Role.Button, onClick = onToggle)
             .linkpointExpandableState(
                 expanded = expanded,
                 expandedStateLabel = stringResource(R.string.a11y_state_expanded),

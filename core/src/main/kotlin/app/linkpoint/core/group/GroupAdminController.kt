@@ -14,6 +14,7 @@ import app.linkpoint.core.model.GroupRoleChange
 import app.linkpoint.core.model.GroupRoleUpdateAction
 import app.linkpoint.core.model.GroupRoleUpdateType
 import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.model.SystemChatReason
 import app.linkpoint.core.net.Caps
 import app.linkpoint.core.net.EndpointPolicy
 import app.linkpoint.core.net.Http
@@ -60,6 +61,7 @@ class GroupAdminController(
     private val requestAgentDataUpdate: () -> Unit,
     private val onMembersBanned: (groupId: UUID, bannedIds: Collection<UUID>) -> Unit,
     private val onSystemMessage: (String) -> Unit,
+    private val onTypedSystemMessage: ((SystemChatReason) -> Unit)? = null,
     private val onErrorNotice: (String) -> Unit = {},
     private val onTypedErrorNotice: ((SessionNoticeReason, String) -> Unit)? = null,
     private val createGroupTimeoutMs: Long = CREATE_GROUP_TIMEOUT_MS,
@@ -77,6 +79,10 @@ class GroupAdminController(
     private fun emitErrorNotice(reason: SessionNoticeReason, message: String) {
         onTypedErrorNotice?.invoke(reason, message)
         onErrorNotice(message)
+    }
+
+    private fun emitSystemMessage(reason: SystemChatReason) {
+        onTypedSystemMessage?.invoke(reason) ?: onSystemMessage(reason.toDiagnosticEnglish())
     }
 
     private class RoleMemberBuffer(
@@ -217,7 +223,7 @@ class GroupAdminController(
         if (ok) {
             onMembersBanned(groupId, validIds)
             val _ = fetchGroupBanList(groupId)
-            onSystemMessage("Updated group ban list (${validIds.size} banned)")
+            emitSystemMessage(SystemChatReason.UpdatedGroupBanList(validIds.size))
         }
         return ok
     }
@@ -235,7 +241,7 @@ class GroupAdminController(
         val ok = postGroupBanAction(groupId = groupId, banAction = BAN_ACTION_DELETE, agentIds = validIds)
         if (ok) {
             val _ = fetchGroupBanList(groupId)
-            onSystemMessage("Removed ${validIds.size} resident(s) from group ban list")
+            emitSystemMessage(SystemChatReason.RemovedFromGroupBanList(validIds.size))
         }
         return ok
     }
@@ -579,7 +585,7 @@ class GroupAdminController(
         )
         sendPacket(Messages.groupRoleUpdate(agentId(), sessionId(), groupId, listOf(action)))
         requestGroupRoles(groupId)
-        onSystemMessage("Created role \"$cleanName\"")
+        emitSystemMessage(SystemChatReason.CreatedGroupRole(cleanName))
         return newRoleId
     }
 
@@ -604,7 +610,7 @@ class GroupAdminController(
         )
         sendPacket(Messages.groupRoleUpdate(agentId(), sessionId(), groupId, listOf(action)))
         requestGroupRoles(groupId)
-        onSystemMessage("Updated role \"${name.trim().ifBlank { roleId.toString().take(8) }}\"")
+        emitSystemMessage(SystemChatReason.UpdatedGroupRole(name.trim().ifBlank { roleId.toString().take(8) }))
     }
 
     /**
@@ -629,7 +635,7 @@ class GroupAdminController(
         )
         sendPacket(Messages.groupRoleUpdate(agentId(), sessionId(), groupId, listOf(action)))
         requestGroupRoles(groupId)
-        onSystemMessage("Deleted group role")
+        emitSystemMessage(SystemChatReason.DeletedGroupRole)
         return true
     }
 
@@ -651,7 +657,7 @@ class GroupAdminController(
             ),
         )
         requestGroupProfile(update.groupId)
-        onSystemMessage("Updated group info")
+        emitSystemMessage(SystemChatReason.UpdatedGroupInfo)
     }
 
     /** Create a new group (`CreateGroupRequest` -> `CreateGroupReply`, Low 339/340). */
@@ -703,7 +709,7 @@ class GroupAdminController(
         }
         if (reply.success) {
             requestAgentDataUpdate()
-            onSystemMessage("Created group \"$cleanName\"")
+            emitSystemMessage(SystemChatReason.CreatedGroup(cleanName))
         } else if (reply.message.isNotBlank()) {
             emitErrorNotice(SessionNoticeReason.GroupServerMessage(reply.message), reply.message)
         }

@@ -45,13 +45,11 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      families (Default, Outlined, Rounded, Sharp, TwoTone) under
      app/src/main/kotlin/app/linkpoint/viewer/ui/ (enforcing RTL mirroring and
      single-family consistency via LinkpointIcons).
- 13. Legacy raw Icons.* references under
-     app/src/main/kotlin/app/linkpoint/viewer/ui/ outside the sharded
-     allowlist in tools/ci/raw_material_icons_allowlist/ (allowlisted files
-     are exempt regardless of reference count; no count ceiling, slack, or
-     stale-shard failure), registry-mapped raw icons anywhere, or any raw
-     Icons.* reference under
-     viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/ (zero allowed).
+ 13. Raw Icons.* references under any configured UI Kotlin source root
+     (including app/src/main/kotlin/app/linkpoint/viewer/ui/ and
+     viewer-ui-state/src/main/kotlin/app/linkpoint/viewer/ui/): unconditionally
+     forbidden (zero allowed; registry-mapped icons report their canonical
+     LinkpointIcons.* replacement from icon-registry.v1.json).
  14. compose_stability.conf hygiene and non-Compose library coverage (:world,
      :viewer-contracts, :viewer-data, :media-audio, and :viewer-host): forbids
      package-level wildcards, forbids excluded mutable, Bitmap-backed, or
@@ -111,23 +109,34 @@ lived as source-scraping unit tests under app/src/test/kotlin/:
      editable single-line search/filter/find inputs must use
      ThemedSearchTextField or explicitly configure ImeAction.Search and
      KeyboardActions.
- 27. Production @Composable declarations outside ui_kotlin_source_roots and
-     wear/: every production Kotlin file declaring @Composable outside the
-     audited UI source roots (excluding Wear OS) must be listed in
+ 27. Production @Composable declarations outside ui_kotlin_source_roots:
+     every production Kotlin file declaring @Composable outside the
+     audited UI source roots (including Wear OS) must be listed in
      non_ui_root_composable_allowlist in
      tools/ci/ui_token_exemption_manifest.json, with stale-entry rejection.
- 28. Robolectric Compose layout-invariant test suites across TEST_KOTLIN_REL_PATHS:
-     every @RunWith(RobolectricTestRunner::class) class referencing
-     LayoutInvariantChecker, assertLayoutInvariants, or
-     Compact320dpLayoutInvariants must declare
-     @GraphicsMode(GraphicsMode.Mode.NATIVE) and must not override
-     @GraphicsMode to LEGACY.
+ 28. Robolectric Compose layout, bounds, TextLayoutResult, and fontScale test
+     suites across TEST_KOTLIN_REL_PATHS: every @RunWith(RobolectricTestRunner::class)
+     class referencing LayoutInvariantChecker/assertLayoutInvariants/Compact320dpLayoutInvariants,
+     or every Compose Robolectric suite asserting layout bounds/geometry, inspecting
+     TextLayoutResult/visual overflow, or configuring fontScale, must declare
+     class-level @GraphicsMode(GraphicsMode.Mode.NATIVE) and must not override
+     @GraphicsMode to LEGACY unless listed in the file-path-only legacy allowlist
+     at tools/ci/robolectric_native_graphics_allowlist.txt (zero numeric count
+     ceilings; stale allowlist entries emit informational notices only).
+ 29. Untyped system chat string literals under core/src/main/kotlin/:
+     rejects system("..."), onSystemMessage("..."), and logSystem("...") calls
+     so all :core system chat emissions use typed SystemChatReason values.
+ 30. LocalFrostedBackdropHost / LocalAeroGlossHost boundary-reset parity across
+     configured UI Kotlin source roots: every CompositionLocalProvider(...) that
+     resets LocalFrostedBackdropHost provides false must also reset
+     LocalAeroGlossHost provides false so standalone popups, dialogs, sheets,
+     and previews do not inherit nested Aero gloss suppression.
 """
 
 from __future__ import annotations
 
 import argparse
-from collections.abc import Mapping
+from collections.abc import Collection, Mapping
 import json
 import re
 import sys
@@ -144,6 +153,8 @@ from kotlin_lexing_helpers import (  # noqa: E402
     extract_class_body_after as _extract_class_body_after,
     find_top_level_colon as _find_top_level_colon,
     is_package_level_wildcard,
+    COMPOSE_STABILITY_CONF_DIR_REL_PATH,
+    discover_compose_stability_config_files,
     load_compose_stability_config,
     mask_kotlin_strings_and_comments_fast,
     skip_balanced_braces as _skip_balanced_braces,
@@ -287,9 +298,11 @@ STABILITY_MODULE_MAIN_KOTLIN_REL_PATHS = (
 UI_KOTLIN_REL_PATH = Path("app/src/main/kotlin/app/linkpoint/viewer/ui")
 VIEWER_THEME_UI_KOTLIN_REL_PATH = Path("viewer-theme/src/main/kotlin/app/linkpoint/viewer/ui")
 _UI_MODULE_SUBPATH = Path("src/main/kotlin/app/linkpoint/viewer/ui")
-RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH = Path("tools/ci/raw_material_icons_allowlist")
+ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH = Path(
+    "tools/ci/robolectric_native_graphics_allowlist.txt"
+)
 ICON_REGISTRY_REL_PATH = Path("app/src/main/design-tokens/icon-registry.v1.json")
-COMPOSE_STABILITY_CONF_REL_PATH = Path("compose_stability.conf")
+COMPOSE_STABILITY_CONF_REL_PATH = COMPOSE_STABILITY_CONF_DIR_REL_PATH
 
 _ICON_REGISTRY_ROLE_OBJECT_NAMES: dict[str, str] = {
     "action": "Action",
@@ -513,8 +526,8 @@ _LOCAL_ADAPTIVE_SHEET_SPEC_READ_RE = re.compile(r"\bLocalAdaptiveSheetSpec\s*\.\
 # of dual-context sheets. Strictly 2D or global screens must use CONTENT_READER or CREATIVE_STUDIO.
 WORLD_HUD_DRAWER_ALLOWED_FILES: frozenset[str] = frozenset(
     {
-        "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt",
-        "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheet.kt",
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheetSpec.kt",
+        "viewer-ui-components/src/main/kotlin/app/linkpoint/viewer/ui/components/ThemedBottomSheetSpec.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/CommandPaletteSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/InspectAvatarAttachmentsSheet.kt",
         "app/src/main/kotlin/app/linkpoint/viewer/ui/LocalMeshManagerSheet.kt",
@@ -1369,14 +1382,13 @@ def find_compose_stability_config_violations(
     *,
     main_sources: Mapping[str, str] | None = None,
 ) -> list[str]:
-    """Validate compose_stability.conf hygiene and coverage of immutable library Composable models."""
-    config_path = repo_root / COMPOSE_STABILITY_CONF_REL_PATH
-    if not config_path.is_file():
+    """Validate Compose stability config hygiene and coverage of immutable library Composable models."""
+    config_files = discover_compose_stability_config_files(repo_root)
+    if not config_files:
         return []
 
-    config_rel = COMPOSE_STABILITY_CONF_REL_PATH.as_posix()
-    entries = load_compose_stability_config(config_path)
-    configured_types = {entry for _, entry in entries}
+    is_split_layout = (repo_root / COMPOSE_STABILITY_CONF_DIR_REL_PATH).is_dir()
+    configured_types: set[str] = set()
     violations: list[str] = []
 
     immutable_models: dict[str, str] = {}
@@ -1396,19 +1408,23 @@ def find_compose_stability_config_violations(
 
     excluded_mutable = EXCLUDED_STABILITY_MUTABLE_CLASSES | set(mutable_models.keys())
 
-    for line_no, entry in entries:
-        if is_package_level_wildcard(entry):
-            violations.append(
-                f"{config_rel}:{line_no}: forbidden package-level wildcard '{entry}' "
-                f"(list immutable model types explicitly instead)"
-            )
-            continue
-        base_entry = entry[:-2] if entry.endswith(".*") else entry
-        if entry in excluded_mutable or base_entry in excluded_mutable:
-            violations.append(
-                f"{config_rel}:{line_no}: excluded mutable or array-backed class '{entry}' "
-                f"must not be listed in {config_rel}"
-            )
+    for config_path in config_files:
+        config_rel = config_path.relative_to(repo_root).as_posix()
+        entries = load_compose_stability_config(config_path)
+        for line_no, entry in entries:
+            configured_types.add(entry)
+            if is_package_level_wildcard(entry):
+                violations.append(
+                    f"{config_rel}:{line_no}: forbidden package-level wildcard '{entry}' "
+                    f"(list immutable model types explicitly instead)"
+                )
+                continue
+            base_entry = entry[:-2] if entry.endswith(".*") else entry
+            if entry in excluded_mutable or base_entry in excluded_mutable:
+                violations.append(
+                    f"{config_rel}:{line_no}: excluded mutable or array-backed class '{entry}' "
+                    f"must not be listed in {config_rel}"
+                )
 
     required_immutable_fqns = set(immutable_models.keys()) - excluded_mutable
     if required_immutable_fqns:
@@ -1439,14 +1455,19 @@ def find_compose_stability_config_violations(
         for fqn in sorted(used_model_refs):
             first_file, first_line = used_model_refs[fqn][0]
             module_name = module_by_fqn.get(fqn, ":world")
+            target_conf = (
+                f"{COMPOSE_STABILITY_CONF_DIR_REL_PATH.as_posix()}/{module_name.lstrip(':')}.conf"
+                if is_split_layout
+                else config_files[0].relative_to(repo_root).as_posix()
+            )
             if fqn not in configured_types:
                 violations.append(
-                    f"{config_rel}: missing immutable {module_name} model '{fqn}' referenced by "
+                    f"{target_conf}: missing immutable {module_name} model '{fqn}' referenced by "
                     f"@Composable parameter at {first_file}:{first_line}"
                 )
             elif fqn in sealed_models and f"{fqn}.*" not in configured_types:
                 violations.append(
-                    f"{config_rel}: missing sealed subtype wildcard '{fqn}.*' for {module_name} "
+                    f"{target_conf}: missing sealed subtype wildcard '{fqn}.*' for {module_name} "
                     f"model referenced by @Composable parameter at {first_file}:{first_line}"
                 )
 
@@ -1484,111 +1505,6 @@ def find_material_icon_family_and_direction_violations(source: str, rel_ui_path:
             )
 
     return violations
-
-
-def raw_material_icons_allowlist_shard_name(repo_rel_path: str) -> str:
-    """Return the deterministic lowercase ASCII shard filename for an allowlisted UI Kotlin file."""
-    ui_prefix = f"{UI_KOTLIN_REL_PATH.as_posix()}/"
-    trimmed = repo_rel_path.removeprefix(ui_prefix)
-    if trimmed.endswith(".kt"):
-        trimmed = trimmed[:-3]
-    normalized = trimmed.replace("/", "__").lower()
-    sanitized = re.sub(r"[^a-z0-9_-]+", "_", normalized).strip("_")
-    return f"{sanitized}.txt"
-
-
-def load_raw_material_icons_allowlist(allowlist_path: Path) -> tuple[dict[str, int], list[str]]:
-    """Parse tools/ci/raw_material_icons_allowlist/ shards into ({repo_rel_path: max_sites}, errors)."""
-    allowlist: dict[str, int] = {}
-    errors: list[str] = []
-    if not allowlist_path.exists():
-        return allowlist, errors
-
-    rel_dir_display = RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH.as_posix()
-    if not allowlist_path.is_dir():
-        errors.append(
-            f"{rel_dir_display}: expected a directory of per-file allowlist shards"
-        )
-        return allowlist, errors
-
-    shard_entries = sorted(allowlist_path.iterdir(), key=lambda p: p.name)
-    for shard_path in shard_entries:
-        shard_display = f"{rel_dir_display}/{shard_path.name}"
-        if not shard_path.is_file():
-            errors.append(
-                f"{shard_display}: unexpected subdirectory inside {rel_dir_display}/ "
-                f"(store flat '<shard>.txt' files directly in {rel_dir_display}/)"
-            )
-            continue
-        if shard_path.suffix != ".txt":
-            errors.append(
-                f"{shard_display}: unexpected non-.txt allowlist shard file"
-            )
-            continue
-
-        file_entries: list[tuple[int, str, int]] = []
-        has_parse_error = False
-        for line_no, raw_line in enumerate(
-            shard_path.read_text(encoding="utf-8").splitlines(), start=1
-        ):
-            stripped = raw_line.strip()
-            if not stripped or stripped.startswith("#"):
-                continue
-            parts = stripped.split()
-            if len(parts) != 2:
-                errors.append(
-                    f"{shard_display}:{line_no}: malformed allowlist entry '{stripped}' "
-                    f"(expected '<repo-relative-path> <positive-int>')"
-                )
-                has_parse_error = True
-                continue
-            file_path, budget_str = parts
-            try:
-                budget = int(budget_str)
-            except ValueError:
-                errors.append(
-                    f"{shard_display}:{line_no}: invalid budget '{budget_str}' for '{file_path}' "
-                    f"(expected a positive integer)"
-                )
-                has_parse_error = True
-                continue
-            if budget <= 0:
-                errors.append(
-                    f"{shard_display}:{line_no}: allowlist budget for '{file_path}' must be > 0 "
-                    f"(got {budget}); delete {shard_display} instead"
-                )
-                has_parse_error = True
-                continue
-            file_entries.append((line_no, file_path, budget))
-
-        if not file_entries:
-            if not has_parse_error:
-                errors.append(
-                    f"{shard_display}: empty allowlist shard file; delete {shard_display}"
-                )
-            continue
-
-        if len(file_entries) > 1:
-            errors.append(
-                f"{shard_display}: allowlist shard must contain exactly 1 entry "
-                f"(found {len(file_entries)}); split entries into separate shard files"
-            )
-
-        for line_no, file_path, budget in file_entries:
-            expected_shard = raw_material_icons_allowlist_shard_name(file_path)
-            if shard_path.name != expected_shard:
-                errors.append(
-                    f"{shard_display}:{line_no}: shard filename '{shard_path.name}' does not match "
-                    f"expected '{expected_shard}' for '{file_path}'"
-                )
-            if file_path in allowlist:
-                errors.append(
-                    f"{shard_display}:{line_no}: duplicate allowlist entry '{file_path}'"
-                )
-                continue
-            allowlist[file_path] = budget
-
-    return allowlist, errors
 
 
 def _to_pascal_case(slug: str) -> str:
@@ -1634,59 +1550,32 @@ def load_icon_registry_material_names(
 def find_raw_material_icons_violations(
     source: str,
     repo_rel_path: str,
-    allowlist: Mapping[str, int] | None = None,
     registry_material_names: Mapping[str, tuple[str, ...]] | None = None,
-) -> tuple[list[str], int]:
-    """Find forbidden, registry-mapped, or over-budget raw Icons.* references in a UI Kotlin file.
-
-    Returns (violations, observed_ref_count).
-    """
+) -> list[str]:
+    """Find forbidden raw Icons.* references in a UI Kotlin file."""
     masked = mask_kotlin_strings_and_comments(source)
     matches = list(_RAW_MATERIAL_ICON_REF_RE.finditer(masked))
-    count = len(matches)
-    if count == 0:
-        return [], 0
+    if not matches:
+        return []
 
     violations: list[str] = []
-    mapped_match_starts: set[int] = set()
-    if registry_material_names:
-        for match in matches:
-            icon_name = match.group(3)
-            targets = registry_material_names.get(icon_name)
-            if targets is not None:
-                mapped_match_starts.add(match.start())
-                line = source.count("\n", 0, match.start()) + 1
-                suggestion = " or ".join(targets) if targets else "LinkpointIcons"
-                violations.append(
-                    f"{repo_rel_path}:{line}: raw Material icon '{match.group(0)}' is already in "
-                    f"icon-registry.v1.json; use {suggestion} instead"
-                )
-
-    budget = allowlist.get(repo_rel_path) if allowlist is not None else None
-    if budget is None:
-        for match in matches:
-            if match.start() in mapped_match_starts:
-                continue
-            line = source.count("\n", 0, match.start()) + 1
+    for match in matches:
+        line = source.count("\n", 0, match.start()) + 1
+        icon_name = match.group(3)
+        targets = registry_material_names.get(icon_name) if registry_material_names else None
+        if targets is not None:
+            suggestion = " or ".join(targets) if targets else "LinkpointIcons"
+            violations.append(
+                f"{repo_rel_path}:{line}: raw Material icon '{match.group(0)}' is already in "
+                f"icon-registry.v1.json; use {suggestion} instead"
+            )
+        else:
             violations.append(
                 f"{repo_rel_path}:{line}: new UI code must use LinkpointIcons instead of raw "
                 f"'{match.group(0)}'"
             )
-        return violations, count
 
-    # Allowlisted file: exempt regardless of count (no ceiling).
-    _ = budget
-
-    return violations, count
-
-
-def find_stale_raw_material_icons_allowlist_entries(
-    observed_counts: Mapping[str, int],
-    allowlist: Mapping[str, int],
-) -> list[str]:
-    '''Stale/slack raw-icons entries are informational only (no count ceiling).'''
-    _ = (observed_counts, allowlist)
-    return []
+    return violations
 
 
 _PARAMETERLESS_HUD_OVERLAY_SURFACE_RE = re.compile(r"\bhudOverlaySurface\s*\(\s*\)")
@@ -1851,15 +1740,20 @@ def find_world_modal_tool_sheet_scroll_contract_violations(
                     embedded_in_sheet_true=embedded_in_sheet_true,
                 )
                 if not has_scroll:
-                    # Follow single-hop `<SheetName>Content(...)` delegation in the same file.
-                    content_name = f"{sheet_name}Content"
-                    if re.search(rf"\b{re.escape(content_name)}\s*\(", found_body):
-                        content_body = _extract_function_body(masked_ui[found_rel], content_name)
-                        if content_body is not None:
-                            has_scroll = _body_declares_explicit_vertical_scroll(
+                    # Follow single-hop `<SheetName>Content(...)` or `<SheetBase>Content(...)`
+                    # delegation in the same file.
+                    content_candidates = [f"{sheet_name}Content"]
+                    if sheet_name.endswith("Sheet"):
+                        content_candidates.append(f"{sheet_name[:-5]}Content")
+                    for content_name in content_candidates:
+                        if re.search(rf"\b{re.escape(content_name)}\s*\(", found_body):
+                            content_body = _extract_function_body(masked_ui[found_rel], content_name)
+                            if content_body is not None and _body_declares_explicit_vertical_scroll(
                                 content_body,
                                 embedded_in_sheet_true=embedded_in_sheet_true,
-                            )
+                            ):
+                                has_scroll = True
+                                break
 
                 if not has_scroll:
                     violations.append(
@@ -2118,7 +2012,7 @@ def find_non_ui_root_composable_violations(
     *,
     check_stale_allowlist: bool = True,
 ) -> list[str]:
-    """Invariant 27: reject @Composable files outside ui_kotlin_source_roots and wear/ unless allowlisted."""
+    """Invariant 27: reject @Composable files outside ui_kotlin_source_roots unless allowlisted."""
     normalized_roots = tuple(
         (root.as_posix() if isinstance(root, Path) else str(root)).strip("/")
         for root in ui_kotlin_source_roots
@@ -2129,8 +2023,6 @@ def find_non_ui_root_composable_violations(
 
     for rel_repo, source in sorted(main_sources.items()):
         normalized_rel = rel_repo.strip("/")
-        if normalized_rel.startswith("wear/"):
-            continue
         if any(normalized_rel.startswith(f"{root}/") for root in normalized_roots):
             continue
         if "@Composable" not in source:
@@ -2542,9 +2434,10 @@ def should_enable_strict_manifest_checks(repo_root: Path) -> bool:
 def check_repo(
     repo_root: Path,
     *,
-    raw_material_icons_allowlist: Mapping[str, int] | None = None,
     registry_material_names: Mapping[str, tuple[str, ...]] | None = None,
     ui_token_manifest: UiTokenExemptionManifest | None = None,
+    robolectric_native_graphics_allowlist: Collection[str] | None = None,
+    stale_notices: list[str] | None = None,
 ) -> tuple[list[str], int, int]:
     """Run all static Kotlin source invariants.
 
@@ -2565,20 +2458,6 @@ def check_repo(
         for rel_path in MAIN_KOTLIN_REL_PATHS
         if (repo_root / rel_path).is_dir()
     ]
-
-    effective_raw_icons_allowlist: Mapping[str, int]
-    if raw_material_icons_allowlist is not None:
-        effective_raw_icons_allowlist = raw_material_icons_allowlist
-    else:
-        raw_icons_allowlist_path = repo_root / RAW_MATERIAL_ICONS_ALLOWLIST_REL_PATH
-        if raw_icons_allowlist_path.exists():
-            parsed_raw_icons, raw_icons_errors = load_raw_material_icons_allowlist(
-                raw_icons_allowlist_path
-            )
-            violations.extend(raw_icons_errors)
-            effective_raw_icons_allowlist = parsed_raw_icons
-        else:
-            effective_raw_icons_allowlist = {}
 
     effective_registry_material_names: Mapping[str, tuple[str, ...]]
     if registry_material_names is not None:
@@ -2638,7 +2517,6 @@ def check_repo(
             key=lambda p: p.relative_to(ui_root).as_posix(),
         )
     ]
-    observed_raw_icon_counts: dict[str, int] = {}
     ui_sources: dict[str, str] = {}
     ui_display_paths: dict[str, str] = {}
     for ui_rel_path, ui_root, kt_file in ui_files:
@@ -2656,15 +2534,23 @@ def check_repo(
         violations.extend(find_material_icon_family_and_direction_violations(source, rel_ui))
         violations.extend(find_local_config_screen_dimension_violations(source, rel_ui))
         violations.extend(find_unconfigured_search_text_field_violations(source, rel_repo))
-        raw_icon_violations, raw_icon_count = find_raw_material_icons_violations(
-            source,
-            rel_repo,
-            effective_raw_icons_allowlist,
-            registry_material_names=effective_registry_material_names,
+        violations.extend(
+            find_frosted_host_reset_missing_aero_gloss_reset_violations(source, rel_repo)
         )
-        violations.extend(raw_icon_violations)
-        if raw_icon_count > 0:
-            observed_raw_icon_counts[rel_repo] = raw_icon_count
+        violations.extend(find_double_scaled_compact_header_reserve_violations(source, rel_repo))
+        violations.extend(find_unguarded_sheet_state_with_can_dismiss_violations(source, rel_repo))
+        violations.extend(find_adaptive_dialog_list_without_reserve_violations(source, rel_repo))
+        if ui_rel_path.as_posix() in RAW_RUN_CATCHING_UI_COROUTINE_ROOTS:
+            violations.extend(
+                find_raw_run_catching_in_ui_coroutines_violations(source, rel_repo)
+            )
+        violations.extend(
+            find_raw_material_icons_violations(
+                source,
+                rel_repo,
+                registry_material_names=effective_registry_material_names,
+            )
+        )
         for line, snippet in find_inverted_fill_max_before_width_in(source):
             violations.append(
                 f"{rel_repo}:{line}: "
@@ -2678,11 +2564,6 @@ def check_repo(
                 f"(use Modifier.cappedFractionalWidth(fraction, maxWidth) instead): {snippet}"
             )
 
-    violations.extend(
-        find_stale_raw_material_icons_allowlist_entries(
-            observed_raw_icon_counts, effective_raw_icons_allowlist
-        )
-    )
     violations.extend(find_world_modal_tool_sheet_scroll_contract_violations(ui_sources))
 
     violations.extend(
@@ -2714,6 +2595,23 @@ def check_repo(
         violations.extend(find_obsolete_compose_opt_in_violations(source, rel_repo))
         violations.extend(find_unguarded_compose_focus_requester_violations(source, rel_repo))
         violations.extend(find_collect_as_state_violations(source, rel_repo))
+        violations.extend(find_wear_non_voice_live_token_violations(source, rel_repo))
+
+    effective_native_graphics_allowlist: frozenset[str]
+    if robolectric_native_graphics_allowlist is not None:
+        effective_native_graphics_allowlist = frozenset(robolectric_native_graphics_allowlist)
+    else:
+        native_graphics_allowlist_path = (
+            repo_root / ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH
+        )
+        if native_graphics_allowlist_path.is_file():
+            parsed_native_allowlist, native_allowlist_errors = (
+                load_robolectric_native_graphics_allowlist(native_graphics_allowlist_path)
+            )
+            violations.extend(native_allowlist_errors)
+            effective_native_graphics_allowlist = parsed_native_allowlist
+        else:
+            effective_native_graphics_allowlist = frozenset()
 
     test_dirs = [
         repo_root / rel_path
@@ -2724,13 +2622,27 @@ def check_repo(
         (p for d in test_dirs for p in d.rglob("*.kt") if p.is_file()),
         key=lambda p: p.relative_to(repo_root).as_posix(),
     )
+    test_sources: dict[str, str] = {}
     for kt_file in test_files:
         rel_repo = kt_file.relative_to(repo_root).as_posix()
         source = kt_file.read_text(encoding="utf-8")
+        test_sources[rel_repo] = source
         violations.extend(find_obsolete_compose_opt_in_violations(source, rel_repo))
         violations.extend(find_collect_as_state_violations(source, rel_repo))
         violations.extend(
-            find_robolectric_layout_invariant_native_graphics_violations(source, rel_repo)
+            find_robolectric_layout_invariant_native_graphics_violations(
+                source,
+                rel_repo,
+                legacy_allowlist=effective_native_graphics_allowlist,
+            )
+        )
+    if stale_notices is not None and effective_native_graphics_allowlist:
+        stale_notices.extend(
+            find_stale_robolectric_native_graphics_allowlist_notices(
+                repo_root,
+                test_sources,
+                effective_native_graphics_allowlist,
+            )
         )
 
     violations.extend(
@@ -2748,7 +2660,16 @@ def check_repo(
         )
     )
     violations.extend(find_duplicate_app_and_library_kotlin_path_violations(repo_root))
+    core_main_dir = repo_root / "core" / "src" / "main" / "kotlin"
+    if core_main_dir.is_dir():
+        for kt_file in sorted(core_main_dir.rglob("*.kt")):
+            if not kt_file.is_file():
+                continue
+            rel_repo = kt_file.relative_to(repo_root).as_posix()
+            source = kt_file.read_text(encoding="utf-8")
+            violations.extend(find_untyped_core_system_chat_literal_violations(source, rel_repo))
     violations.extend(find_nearby_count_leaf_isolation_violations(main_sources))
+    violations.extend(find_migrated_radio_chip_picker_violations(main_sources))
 
     return violations, len(ui_files), len(main_files)
 
@@ -2766,7 +2687,11 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     repo_root = args.repo_root.resolve()
 
-    violations, ui_count, main_count = check_repo(repo_root)
+    stale_notices: list[str] = []
+    violations, ui_count, main_count = check_repo(repo_root, stale_notices=stale_notices)
+    if stale_notices:
+        for notice in stale_notices:
+            print(f"[check_kotlin_source_invariants] info: {notice}")
     if violations:
         for err in violations:
             sys.stderr.write(f"check_kotlin_source_invariants error: {err}\n")
@@ -2780,7 +2705,7 @@ def main(argv: list[str] | None = None) -> int:
         if p.is_file()
     )
     print(
-        f"[check_kotlin_source_invariants] OK: all 28 static Kotlin source invariant groups passed "
+        f"[check_kotlin_source_invariants] OK: all 30 static Kotlin source invariant groups passed "
         f"({ui_count} UI file(s), {main_count} production file(s), {test_count} test file(s) scanned)."
     )
     return 0
@@ -2854,6 +2779,25 @@ def find_unconfigured_search_text_field_violations(
 _LAYOUT_INVARIANT_SYMBOL_RE = re.compile(
     r"\b(?:LayoutInvariantChecker|assertLayoutInvariants|Compact320dpLayoutInvariants)\b"
 )
+_COMPOSE_TEST_SIGNAL_RE = re.compile(
+    r"\b(?:createComposeRule|createAndroidComposeRule|ComposeContentTestRule|ComposeTestRule|setContent)\b"
+)
+_COMPOSE_LAYOUT_BOUNDS_OR_FONT_SCALE_SIGNAL_RE = re.compile(
+    r"\b(?:"
+    r"getUnclippedBoundsInRoot|getBoundsInRoot|getBoundsInWindow|getAlignmentLinePosition|"
+    r"assertWidthIsEqualTo|assertWidthIsAtLeast|assertHeightIsEqualTo|assertHeightIsAtLeast|"
+    r"assertTouchHeightIsEqualTo|assertTouchWidthIsEqualTo|"
+    r"assertTopPositionInRootIsEqualTo|assertLeftPositionInRootIsEqualTo|"
+    r"assertRightPositionInRootIsEqualTo|assertBottomPositionInRootIsEqualTo|"
+    r"assertPositionInRootIsEqualTo|"
+    r"assertIsAbove|assertIsBelow|assertIsOnLeftOf|assertIsOnRightOf|"
+    r"boundsInRoot|boundsInWindow|boundsInParent|positionInRoot|positionInWindow|"
+    r"onGloballyPositioned|onSizeChanged|onPlaced|LayoutCoordinates|DpRect|"
+    r"TextLayoutResult|GetTextLayoutResult|hasVisualOverflow|didOverflowWidth|"
+    r"didOverflowHeight|isLineEllipsized|"
+    r"fontScale|setFontScale"
+    r")\b"
+)
 _ROBOLECTRIC_RUN_WITH_RE = re.compile(
     r"@(?:[\w.]+\.)?RunWith\s*\(\s*(?:[\w.]+\.)?(?:Parameterized)?RobolectricTestRunner::class\s*\)"
 )
@@ -2864,6 +2808,44 @@ _LEGACY_GRAPHICS_MODE_RE = re.compile(
     r"@(?:[\w.]+\.)?GraphicsMode\s*\([^)]*\bLEGACY\b[^)]*\)"
 )
 _CLASS_KEYWORD_RE = re.compile(r"\bclass\b")
+
+
+def load_robolectric_native_graphics_allowlist(
+    allowlist_path: Path,
+) -> tuple[frozenset[str], list[str]]:
+    """Load the file-path-only legacy allowlist for Robolectric native graphics mode."""
+    entries: set[str] = set()
+    errors: list[str] = []
+    rel_display = ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH.as_posix()
+    for line_no, raw_line in enumerate(
+        allowlist_path.read_text(encoding="utf-8").splitlines(),
+        start=1,
+    ):
+        stripped = raw_line.strip()
+        if not stripped or stripped.startswith("#"):
+            continue
+        if any(ch.isspace() for ch in stripped):
+            errors.append(
+                f"{rel_display}:{line_no}: allowlist entries must be repo-relative file paths "
+                f"only (no numeric count ceilings or whitespace): {stripped!r}"
+            )
+            continue
+        normalized = Path(stripped).as_posix()
+        if normalized in entries:
+            errors.append(f"{rel_display}:{line_no}: duplicate allowlist entry: {normalized}")
+            continue
+        entries.add(normalized)
+    return frozenset(entries), errors
+
+
+def _requires_robolectric_native_graphics(masked: str) -> bool:
+    """Return True if a masked Kotlin test source requires class-level NATIVE graphics mode."""
+    if _LAYOUT_INVARIANT_SYMBOL_RE.search(masked):
+        return True
+    return bool(
+        _COMPOSE_TEST_SIGNAL_RE.search(masked)
+        and _COMPOSE_LAYOUT_BOUNDS_OR_FONT_SCALE_SIGNAL_RE.search(masked)
+    )
 
 
 def _annotation_block_start_before(masked: str, pos: int) -> int:
@@ -2919,21 +2901,25 @@ def _annotation_block_start_before(masked: str, pos: int) -> int:
 def find_robolectric_layout_invariant_native_graphics_violations(
     source: str,
     rel_repo: str,
+    *,
+    legacy_allowlist: Collection[str] | None = None,
 ) -> list[str]:
-    """Require @GraphicsMode(GraphicsMode.Mode.NATIVE) on Robolectric layout-invariant suites."""
+    """Require class-level @GraphicsMode(GraphicsMode.Mode.NATIVE) on Robolectric layout/fontScale suites."""
     masked = mask_kotlin_strings_and_comments_fast(source)
-    if not _LAYOUT_INVARIANT_SYMBOL_RE.search(masked):
+    if not _requires_robolectric_native_graphics(masked):
         return []
     run_with_matches = list(_ROBOLECTRIC_RUN_WITH_RE.finditer(masked))
     if not run_with_matches:
+        return []
+    if legacy_allowlist and rel_repo in legacy_allowlist:
         return []
 
     violations: list[str] = []
     for legacy_match in _LEGACY_GRAPHICS_MODE_RE.finditer(masked):
         line_no = source.count("\n", 0, legacy_match.start()) + 1
         violations.append(
-            f"{rel_repo}:{line_no}: Robolectric layout-invariant test must not use "
-            "@GraphicsMode(GraphicsMode.Mode.LEGACY) (use @GraphicsMode(GraphicsMode.Mode.NATIVE) "
+            f"{rel_repo}:{line_no}: Robolectric layout/bounds/fontScale test must not use "
+            "@GraphicsMode(GraphicsMode.Mode.LEGACY) (use class-level @GraphicsMode(GraphicsMode.Mode.NATIVE) "
             "so real native font metrics are measured)"
         )
 
@@ -2948,11 +2934,63 @@ def find_robolectric_layout_invariant_native_graphics_violations(
             continue
         line_no = source.count("\n", 0, rw_match.start()) + 1
         violations.append(
-            f"{rel_repo}:{line_no}: Robolectric layout-invariant test class must declare "
-            "@GraphicsMode(GraphicsMode.Mode.NATIVE) (add 'import org.robolectric.annotation.GraphicsMode' "
+            f"{rel_repo}:{line_no}: Robolectric layout/bounds/fontScale test class must declare "
+            "class-level @GraphicsMode(GraphicsMode.Mode.NATIVE) (add 'import org.robolectric.annotation.GraphicsMode' "
             "and '@GraphicsMode(GraphicsMode.Mode.NATIVE)' so real native font metrics are measured)"
         )
 
+    return violations
+
+
+def find_stale_robolectric_native_graphics_allowlist_notices(
+    repo_root: Path,
+    test_sources: Mapping[str, str],
+    allowlist: Collection[str],
+) -> list[str]:
+    """Return informational notices for allowlisted files that were migrated or deleted."""
+    notices: list[str] = []
+    allowlist_rel = ROBOLECTRIC_NATIVE_GRAPHICS_ALLOWLIST_REL_PATH.as_posix()
+    for rel_path in sorted(set(allowlist)):
+        source = test_sources.get(rel_path)
+        if source is None:
+            file_path = repo_root / rel_path
+            if not file_path.is_file():
+                notices.append(
+                    f"{rel_path}: stale native-graphics allowlist entry (file no longer exists); "
+                    f"prune from {allowlist_rel}"
+                )
+                continue
+            source = file_path.read_text(encoding="utf-8")
+        if not find_robolectric_layout_invariant_native_graphics_violations(
+            source,
+            rel_path,
+            legacy_allowlist=(),
+        ):
+            notices.append(
+                f"{rel_path}: stale native-graphics allowlist entry (already compliant with "
+                f"class-level @GraphicsMode(GraphicsMode.Mode.NATIVE)); prune from {allowlist_rel}"
+            )
+    return notices
+
+
+_UNTYPED_CORE_SYSTEM_CHAT_LITERAL_RE = re.compile(
+    r"(?<!fun )(?<![A-Za-z0-9_])(?:system|onSystemMessage|logSystem)\s*\(\s*\""
+)
+
+
+def find_untyped_core_system_chat_literal_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Reject untyped string-literal system chat emissions in core/src/main/kotlin/."""
+    stripped = strip_kotlin_comments_preserving_strings(source)
+    violations: list[str] = []
+    for match in _UNTYPED_CORE_SYSTEM_CHAT_LITERAL_RE.finditer(stripped):
+        line_no = stripped.count("\n", 0, match.start()) + 1
+        violations.append(
+            f"{rel_repo}:{line_no}: untyped system chat string literal is forbidden in :core; "
+            "emit a typed SystemChatReason (or SystemChatReason.RawServerNotice for simulator text)"
+        )
     return violations
 
 
@@ -3040,6 +3078,484 @@ def find_nearby_count_leaf_isolation_violations(
             violations.append(
                 f"{rel_path}:{line_no}: {fun_name} must delegate nearby count reads to {required_delegate.rstrip('(')}"
             )
+    return violations
+
+
+_THEMED_CHIP_CALL_RE = re.compile(r"\bThemedChip\s*\(")
+_CHIP_SELECTED_ARG_RE = re.compile(r"\bselected\s*=")
+_CHIP_SELECTED_FALSE_RE = re.compile(r"\bselected\s*=\s*false\b")
+_CHIP_RADIO_ROLE_RE = re.compile(r"\brole\s*=\s*Role\.RadioButton\b")
+
+_MIGRATED_RADIO_CHIP_PICKER_CONTRACTS: tuple[tuple[str, tuple[str, ...]], ...] = (
+    (
+        "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioLegacyMaterialSection.kt",
+        ("ThemedSingleSelectChipGroup(",),
+    ),
+    (
+        "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioPbrSection.kt",
+        ("ThemedSingleSelectChipGroup(",),
+    ),
+    (
+        "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioFoliageSection.kt",
+        ("ThemedRadioChipGroup(", "selectableGroup("),
+    ),
+    (
+        "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SecurityBiometricSettingsPanel.kt",
+        ("ThemedSingleSelectChipGroup(",),
+    ),
+    (
+        "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SettingsAvatarNameplatesSection.kt",
+        ("ThemedSingleSelectChipGroup(",),
+    ),
+    (
+        "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/SettingsOverheadChatBubblesSection.kt",
+        ("ThemedSingleSelectChipGroup(",),
+    ),
+    (
+        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupRosterPanel.kt",
+        ("ThemedRadioChipGroup(",),
+    ),
+    (
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldCameraControlsSheet.kt",
+        ("ThemedRadioChipGroup(",),
+    ),
+    (
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/WorldAoDanceDeckPane.kt",
+        ("ThemedSingleSelectChipGroup(",),
+    ),
+    (
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/MarketplaceListingsView.kt",
+        ("selectableGroup(",),
+    ),
+    (
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/PhototoolsCaptureTab.kt",
+        ("ThemedSingleSelectChipGroup(", "ThemedRadioChipGroup("),
+    ),
+)
+
+
+def _extract_balanced_call_args(text: str, open_paren_index: int) -> tuple[str, int] | None:
+    depth = 0
+    idx = open_paren_index
+    length = len(text)
+    while idx < length:
+        ch = text[idx]
+        if ch == "(":
+            depth += 1
+        elif ch == ")":
+            depth -= 1
+            if depth == 0:
+                return text[open_paren_index : idx + 1], idx + 1
+        idx += 1
+    return None
+
+
+def find_migrated_radio_chip_picker_violations(
+    main_sources: dict[str, str],
+) -> list[str]:
+    """Ensure migrated single-select chip pickers keep radio chip group semantics and do not regress to untyped ThemedChip(selected = ...)."""
+    violations: list[str] = []
+    for rel_path, required_primitives in _MIGRATED_RADIO_CHIP_PICKER_CONTRACTS:
+        source = main_sources.get(rel_path)
+        if source is None:
+            continue
+        masked = mask_kotlin_strings_and_comments_fast(source)
+        if not any(primitive in masked for primitive in required_primitives):
+            violations.append(
+                f"{rel_path}:1: migrated radio chip picker file must use one of "
+                f"{', '.join(p.rstrip('(') for p in required_primitives)}"
+            )
+        for match in _THEMED_CHIP_CALL_RE.finditer(masked):
+            extracted = _extract_balanced_call_args(masked, match.end() - 1)
+            if extracted is None:
+                continue
+            call_masked, call_end = extracted
+            if not _CHIP_SELECTED_ARG_RE.search(call_masked):
+                continue
+            if _CHIP_SELECTED_FALSE_RE.search(call_masked):
+                continue
+            if _CHIP_RADIO_ROLE_RE.search(call_masked):
+                continue
+            raw_call = source[match.start() : call_end]
+            if (
+                rel_path.endswith("/MarketplaceListingsView.kt")
+                and '"marketplace_sort_stock"' in raw_call
+            ):
+                continue
+            line_no = source.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{rel_path}:{line_no}: ungrouped untyped ThemedChip(selected = ...) is forbidden in "
+                "migrated radio picker files (use ThemedRadioChipGroup/ThemedSingleSelectChipGroup "
+                "or pass role = Role.RadioButton inside Modifier.selectableGroup())"
+            )
+    return violations
+
+
+RAW_RUN_CATCHING_UI_COROUTINE_ROOTS: frozenset[str] = frozenset(
+    {
+        "app/src/main/kotlin/app/linkpoint/viewer/ui",
+        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui",
+    }
+)
+
+_UI_COROUTINE_BLOCK_RE = re.compile(
+    r"\b(?:[A-Za-z_]\w*Scope|scope)\s*\.\s*launch\b|\bwithContext\b"
+)
+_RAW_RUN_CATCHING_RE = re.compile(r"\brunCatching\b(?:\s*<[^>\n]+>)?\s*\{")
+
+
+def find_raw_run_catching_in_ui_coroutines_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Flag raw Kotlin runCatching { ... } inside scope.launch or withContext blocks in UI modules."""
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "runCatching" not in masked:
+        return []
+    length = len(masked)
+    coroutine_spans: list[tuple[int, int]] = []
+    for match in _UI_COROUTINE_BLOCK_RE.finditer(masked):
+        idx = match.end()
+        while idx < length and masked[idx].isspace():
+            idx += 1
+        if idx < length and masked[idx] == "(":
+            end_paren = _skip_balanced_parens(masked, idx)
+            if end_paren < 0:
+                continue
+            idx = end_paren
+            while idx < length and masked[idx].isspace():
+                idx += 1
+        if idx < length and masked[idx] == "{":
+            depth = 0
+            cursor = idx
+            while cursor < length:
+                ch = masked[cursor]
+                if ch == "{":
+                    depth += 1
+                elif ch == "}":
+                    depth -= 1
+                    if depth == 0:
+                        coroutine_spans.append((idx, cursor))
+                        break
+                cursor += 1
+    if not coroutine_spans:
+        return []
+
+    violations: list[str] = []
+    for rc_match in _RAW_RUN_CATCHING_RE.finditer(masked):
+        pos = rc_match.start()
+        if any(start <= pos <= end for start, end in coroutine_spans):
+            line_no = source.count("\n", 0, pos) + 1
+            violations.append(
+                f"{rel_repo}:{line_no}: raw runCatching inside coroutine launch/withContext block "
+                "swallows CancellationException (use app.linkpoint.core.util.runCatchingCancellable instead)"
+            )
+    return violations
+
+
+_COMPOSITION_LOCAL_PROVIDER_CALL_RE = re.compile(
+    r"(?<!fun )(?<![A-Za-z0-9_])CompositionLocalProvider\s*\("
+)
+_FROSTED_HOST_RESET_RE = re.compile(r"\bLocalFrostedBackdropHost\s+provides\s+false\b")
+_AERO_GLOSS_HOST_RESET_RE = re.compile(r"\bLocalAeroGlossHost\s+provides\s+false\b")
+
+
+def find_frosted_host_reset_missing_aero_gloss_reset_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Flag CompositionLocalProvider calls that reset LocalFrostedBackdropHost without LocalAeroGlossHost."""
+    if "LocalFrostedBackdropHost" not in source:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if not _FROSTED_HOST_RESET_RE.search(masked):
+        return []
+    violations: list[str] = []
+    for match in _COMPOSITION_LOCAL_PROVIDER_CALL_RE.finditer(masked):
+        open_idx = masked.find("(", match.start())
+        if open_idx < 0:
+            continue
+        end_idx = _skip_balanced_parens(masked, open_idx)
+        if end_idx < 0:
+            continue
+        call_args = masked[open_idx:end_idx]
+        if not _FROSTED_HOST_RESET_RE.search(call_args):
+            continue
+        if _AERO_GLOSS_HOST_RESET_RE.search(call_args):
+            continue
+        line_no = source.count("\n", 0, match.start()) + 1
+        violations.append(
+            f"{rel_repo}:{line_no}: CompositionLocalProvider resets "
+            "LocalFrostedBackdropHost provides false without also resetting "
+            "LocalAeroGlossHost provides false"
+        )
+    return violations
+
+
+DOUBLE_SCALED_COMPACT_HEADER_RESERVE_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "app/src/main/kotlin/app/linkpoint/viewer/ui/InventoryBulkPermissionsSheet.kt",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerPickerSheet.kt",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/InventoryLinkManagerSheet.kt",
+        "feature-inventory/src/main/kotlin/app/linkpoint/viewer/ui/ProtectedFoldersSheet.kt",
+        "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/LanguagePicker.kt",
+        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatEmojiPickerSheet.kt",
+        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/ChatRichContent.kt",
+        "feature-social/src/main/kotlin/app/linkpoint/viewer/ui/GroupNotificationRulesSheet.kt",
+        "feature-world-tools/src/main/kotlin/app/linkpoint/viewer/ui/RegionDebugConsoleSheet.kt",
+        "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventoryAssetPickerSheet.kt",
+        "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/InventorySharePickerSheet.kt",
+        "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/ProfileInventoryTexturePicker.kt",
+        "viewer-host-ui/src/main/kotlin/app/linkpoint/viewer/ui/RoutinesAndRulesScreen.kt",
+    }
+)
+
+UNGUARDED_SHEET_STATE_WITH_CAN_DISMISS_ALLOWLIST: frozenset[str] = frozenset()
+
+ADAPTIVE_DIALOG_LIST_WITHOUT_RESERVE_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        "feature-build-studio/src/main/kotlin/app/linkpoint/viewer/ui/BuildStudioObjectTab.kt",
+        "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/AltAccountSwitcherDialog.kt",
+        "feature-settings/src/main/kotlin/app/linkpoint/viewer/ui/ControllerMappingDiagram.kt",
+    }
+)
+
+_COMPACT_BODY_HEADER_RESERVE_ARG_RE = re.compile(r"\bcompactBodyHeaderReserve\s*=")
+_CURRENT_EFFECTIVE_FONT_SCALE_RE = re.compile(r"\bcurrentEffectiveFontScale\s*\(")
+_THEMED_BOTTOM_SHEET_CALL_RE = re.compile(r"\bThemedBottomSheet\s*\(")
+_THEMED_DIALOG_CALL_RE = re.compile(r"\bThemedDialog\s*\(")
+_CAN_DISMISS_NAMED_ARG_RE = re.compile(r"^\s*canDismiss\s*=")
+_SHEET_STATE_NAMED_ARG_RE = re.compile(r"^\s*sheetState\s*=\s*(.+?)\s*$", re.DOTALL)
+_SCROLLABLE_BODY_FALSE_ARG_RE = re.compile(r"^\s*scrollableBody\s*=\s*false\b")
+_COMPACT_RESERVE_NAMED_ARG_RE = re.compile(r"^\s*compactBodyHeaderReserve\s*=")
+_REMEMBER_MODAL_SHEET_STATE_RE = re.compile(r"\brememberModalBottomSheetState\s*\(")
+_CONFIRM_VALUE_CHANGE_ARG_RE = re.compile(r"\bconfirmValueChange\s*=")
+_SIMPLE_IDENT_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
+_FUN_NAME_CALL_RE = re.compile(r"\b([A-Za-z_][A-Za-z0-9_]*)\s*\(")
+
+
+def _extract_named_arg_value_end(text: str, value_start: int) -> int:
+    """Return index of the top-level comma or closing paren ending a named argument value."""
+    paren_depth = 0
+    brace_depth = 0
+    bracket_depth = 0
+    idx = value_start
+    length = len(text)
+    while idx < length:
+        ch = text[idx]
+        if ch == "(":
+            paren_depth += 1
+        elif ch == ")":
+            if paren_depth == 0 and brace_depth == 0 and bracket_depth == 0:
+                return idx
+            paren_depth -= 1
+        elif ch == "{":
+            brace_depth += 1
+        elif ch == "}":
+            brace_depth = max(0, brace_depth - 1)
+        elif ch == "[":
+            bracket_depth += 1
+        elif ch == "]":
+            bracket_depth = max(0, bracket_depth - 1)
+        elif ch == "," and paren_depth == 0 and brace_depth == 0 and bracket_depth == 0:
+            return idx
+        idx += 1
+    return length
+
+
+def find_double_scaled_compact_header_reserve_violations(
+    source: str,
+    rel_repo: str,
+    allowlist: Collection[str] = DOUBLE_SCALED_COMPACT_HEADER_RESERVE_ALLOWLIST,
+) -> list[str]:
+    """Flag compactBodyHeaderReserve arguments multiplied by currentEffectiveFontScale()."""
+    if rel_repo in allowlist:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "compactBodyHeaderReserve" not in masked or "currentEffectiveFontScale" not in masked:
+        return []
+    violations: list[str] = []
+    for match in _COMPACT_BODY_HEADER_RESERVE_ARG_RE.finditer(masked):
+        value_end = _extract_named_arg_value_end(masked, match.end())
+        expr = masked[match.end() : value_end]
+        if _CURRENT_EFFECTIVE_FONT_SCALE_RE.search(expr):
+            line_no = source.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{rel_repo}:{line_no}: compactBodyHeaderReserve must not be multiplied by "
+                "currentEffectiveFontScale() (resolveEffectiveCompactMinBodyHeight already scales by fontScale)"
+            )
+    return violations
+
+
+def _is_guarded_remember_modal_sheet_state_call(masked: str, call_match: re.Match[str]) -> bool:
+    """Return True if a rememberModalBottomSheetState(...) call supplies confirmValueChange."""
+    open_paren = call_match.end() - 1
+    extracted = _extract_balanced_call_args(masked, open_paren)
+    if extracted is None:
+        return True
+    call_args, call_end = extracted
+    if _CONFIRM_VALUE_CHANGE_ARG_RE.search(call_args):
+        return True
+    # Also allow trailing lambda confirmValueChange: rememberModalBottomSheetState(...) { ... }
+    pos = call_end
+    while pos < len(masked) and masked[pos].isspace():
+        pos += 1
+    return pos < len(masked) and masked[pos] == "{"
+
+
+def find_unguarded_sheet_state_with_can_dismiss_violations(
+    source: str,
+    rel_repo: str,
+    allowlist: Collection[str] = UNGUARDED_SHEET_STATE_WITH_CAN_DISMISS_ALLOWLIST,
+) -> list[str]:
+    """Flag unguarded rememberModalBottomSheetState passed into ThemedBottomSheet when canDismiss is present."""
+    if rel_repo in allowlist:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if (
+        "ThemedBottomSheet" not in masked
+        or "canDismiss" not in masked
+        or "rememberModalBottomSheetState" not in masked
+    ):
+        return []
+    violations: list[str] = []
+    for match in _THEMED_BOTTOM_SHEET_CALL_RE.finditer(masked):
+        extracted = _extract_balanced_call_args(masked, match.end() - 1)
+        if extracted is None:
+            continue
+        call_args_wrapped, _ = extracted
+        args_inner = call_args_wrapped[1:-1]
+        top_args = [seg for _, seg in _split_top_level_commas(args_inner)]
+        has_can_dismiss = any(_CAN_DISMISS_NAMED_ARG_RE.match(arg) for arg in top_args)
+        if not has_can_dismiss:
+            continue
+        sheet_state_expr: str | None = None
+        for arg in top_args:
+            ss_match = _SHEET_STATE_NAMED_ARG_RE.match(arg)
+            if ss_match:
+                sheet_state_expr = ss_match.group(1).strip()
+                break
+        if not sheet_state_expr or sheet_state_expr == "null":
+            continue
+        inline_match = _REMEMBER_MODAL_SHEET_STATE_RE.search(sheet_state_expr)
+        if inline_match is not None:
+            if not _is_guarded_remember_modal_sheet_state_call(sheet_state_expr, inline_match):
+                line_no = source.count("\n", 0, match.start()) + 1
+                violations.append(
+                    f"{rel_repo}:{line_no}: unguarded rememberModalBottomSheetState passed to "
+                    "ThemedBottomSheet alongside canDismiss (omit sheetState or use "
+                    "rememberGuardedThemedBottomSheetState)"
+                )
+            continue
+        if _SIMPLE_IDENT_RE.match(sheet_state_expr):
+            decl_re = re.compile(
+                rf"\b(?:val|var)\s+{re.escape(sheet_state_expr)}\s*(?::[^=]+)?=\s*"
+                r"rememberModalBottomSheetState\s*\("
+            )
+            decl_matches = list(decl_re.finditer(masked, 0, match.start()))
+            if not decl_matches:
+                continue
+            latest_decl = decl_matches[-1]
+            call_match = _REMEMBER_MODAL_SHEET_STATE_RE.search(masked, latest_decl.start())
+            if call_match is not None and not _is_guarded_remember_modal_sheet_state_call(
+                masked, call_match
+            ):
+                line_no = source.count("\n", 0, match.start()) + 1
+                violations.append(
+                    f"{rel_repo}:{line_no}: unguarded rememberModalBottomSheetState '{sheet_state_expr}' "
+                    "passed to ThemedBottomSheet alongside canDismiss (omit sheetState or use "
+                    "rememberGuardedThemedBottomSheetState)"
+                )
+    return violations
+
+
+def find_adaptive_dialog_list_without_reserve_violations(
+    source: str,
+    rel_repo: str,
+    allowlist: Collection[str] = ADAPTIVE_DIALOG_LIST_WITHOUT_RESERVE_ALLOWLIST,
+) -> list[str]:
+    """Flag scrollableBody = false ThemedDialog calls using adaptiveDialogListHeight without compactBodyHeaderReserve."""
+    if rel_repo in allowlist:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    if "ThemedDialog" not in masked or "adaptiveDialogListHeight" not in masked:
+        return []
+
+    # Collect local function bodies in this file that reference adaptiveDialogListHeight
+    # so delegated dialog content composables (e.g. UiSoundInventoryPickerUnlockedContent) are covered.
+    helper_funs_using_adaptive_height: set[str] = set()
+    for fun_match in re.finditer(r"\bfun\s+(?:<[^>]+>\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*\(", masked):
+        fun_name = fun_match.group(1)
+        extracted_fun = _extract_kotlin_fun_body(masked, fun_name)
+        if extracted_fun is not None and "adaptiveDialogListHeight" in extracted_fun[0]:
+            helper_funs_using_adaptive_height.add(fun_name)
+
+    violations: list[str] = []
+    for match in _THEMED_DIALOG_CALL_RE.finditer(masked):
+        extracted = _extract_balanced_call_args(masked, match.end() - 1)
+        if extracted is None:
+            continue
+        call_args_wrapped, call_end = extracted
+        args_inner = call_args_wrapped[1:-1]
+        top_args = [seg for _, seg in _split_top_level_commas(args_inner)]
+        if not any(_SCROLLABLE_BODY_FALSE_ARG_RE.match(arg) for arg in top_args):
+            continue
+        if any(_COMPACT_RESERVE_NAMED_ARG_RE.match(arg) for arg in top_args):
+            continue
+        body_region = args_inner
+        pos = call_end
+        while pos < len(masked) and masked[pos].isspace():
+            pos += 1
+        if pos < len(masked) and masked[pos] == "{":
+            brace_end = _skip_balanced_braces(masked, pos)
+            if brace_end >= 0:
+                body_region += "\n" + masked[pos:brace_end]
+        uses_adaptive_height = "adaptiveDialogListHeight" in body_region or any(
+            called_match.group(1) in helper_funs_using_adaptive_height
+            for called_match in _FUN_NAME_CALL_RE.finditer(body_region)
+        )
+        if uses_adaptive_height:
+            line_no = source.count("\n", 0, match.start()) + 1
+            violations.append(
+                f"{rel_repo}:{line_no}: ThemedDialog(scrollableBody = false) calling "
+                "adaptiveDialogListHeight must declare compactBodyHeaderReserve so pinned chrome "
+                "unpins before lists starve on compact or IME viewports"
+            )
+    return violations
+
+
+WEAR_VOICE_LIVE_ALLOWED_FILES: frozenset[str] = frozenset(
+    {
+        "wear/src/main/kotlin/app/linkpoint/wear/ui/WearStatusPalette.kt",
+        "wear/src/main/kotlin/app/linkpoint/wear/ui/WearOverviewScreen.kt",
+        "wear/src/main/kotlin/app/linkpoint/wear/tile/LinkpointTileService.kt",
+    }
+)
+
+_WEAR_VOICE_LIVE_TOKEN_RE = re.compile(
+    r"\b(?:voiceLive|onVoiceLive|voiceLiveArgb|onVoiceLiveArgb|VOICE_LIVE_ARGB|ON_VOICE_LIVE_ARGB)\b"
+)
+
+
+def find_wear_non_voice_live_token_violations(
+    source: str,
+    rel_repo: str,
+) -> list[str]:
+    """Forbid voiceLive/onVoiceLive token usage in Wear production files outside voice-control surfaces."""
+    if not rel_repo.startswith("wear/src/main/kotlin/"):
+        return []
+    if rel_repo in WEAR_VOICE_LIVE_ALLOWED_FILES:
+        return []
+    masked = mask_kotlin_strings_and_comments_fast(source)
+    violations: list[str] = []
+    for match in _WEAR_VOICE_LIVE_TOKEN_RE.finditer(masked):
+        line_no = source.count("\n", 0, match.start()) + 1
+        token = match.group(0)
+        violations.append(
+            f"{rel_repo}:{line_no}: non-voice Wear surface must not reference `{token}` "
+            "(use semantic `positive`/`confirm`/`active` palette roles instead)"
+        )
     return violations
 
 

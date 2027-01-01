@@ -481,7 +481,8 @@ class LiveLatencyRecorder(
 
     fun recordCircuitMetrics(lastPingRttMs: Long?, packetLossRatio: Float?) {
         if (lastPingRttMs != null && lastPingRttMs >= 0L) {
-            this.lastPingRttMs = lastPingRttMs
+            val previous = this.lastPingRttMs
+            this.lastPingRttMs = if (previous == null) lastPingRttMs else maxOf(previous, lastPingRttMs)
         }
         if (packetLossRatio != null && packetLossRatio >= 0f) {
             val previous = this.packetLossRatio

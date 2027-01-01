@@ -2,20 +2,29 @@ package app.linkpoint.viewer
 
 import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Notification
+import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.Looper
+import androidx.annotation.OptIn
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.session.MediaSession
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.KotlinPackageSourceLookup
 import app.linkpoint.core.TestTimeoutRule
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.net.AutoReconnectState
+import app.linkpoint.viewer.audio.ParcelAudioAutoCommandRouter
+import app.linkpoint.viewer.audio.ParcelAudioBridgePlayer
 import app.linkpoint.viewer.audio.ParcelAudioState
+import app.linkpoint.viewer.audio.ParcelMediaDisplayMetadata
+import app.linkpoint.viewer.audio.ParcelMediaNotificationState
 import app.linkpoint.viewer.audio.StreamStatus
 import app.linkpoint.viewer.data.Prefs
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -1456,7 +1465,10 @@ class ViewerServiceLifecycleTest {
 
         assertFalse("Non-background start failure should clear localGridEnabled", enabledPref)
         assertEquals(
-            listOf(LocalGridStatus.Starting, LocalGridStatus.Failed("denied")),
+            listOf(
+                LocalGridStatus.Starting,
+                LocalGridStatus.Failed("Could not start Local Region foreground service"),
+            ),
             statuses,
         )
     }
@@ -3425,6 +3437,78 @@ class ViewerServiceColdStartHostResolutionRobolectricTest {
                 disconnectAllLabel,
                 multiActions.last().title.toString(),
             )
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    @Test
+    fun `repostMediaNotificationAfterSessionPromotion re-posts ID 4 after upgrade and guards promotion failures`() {
+        val nm = app.getSystemService(NotificationManager::class.java)
+        val shadowNm = shadowOf(nm)
+        val controller = Robolectric.buildService(ViewerService::class.java).create()
+        val router = ParcelAudioAutoCommandRouter(
+            isMasterMuted = { false },
+            isMeteredBlocked = { false },
+            onPlayDefault = {},
+            onPlayParcelMusic = { true },
+            onPlayParcelMedia = { true },
+            onPlayCustomStream = { true },
+            onPause = {},
+            onStop = {},
+        )
+        val mediaSession = MediaSession.Builder(
+            app,
+            ParcelAudioBridgePlayer(Looper.getMainLooper(), router),
+        ).setId("test_viewer_service_repost_media_after_promotion").build()
+        val metadata = ParcelMediaDisplayMetadata(title = "SomaFM Groove Salad", artist = "Ambient")
+        try {
+            val service = controller.get()
+            val host = app.host
+            host.setAudio { it.copy(masterMuted = false) }
+
+            // Seed active media notification state and populate the sync cache.
+            ViewerService.clearMediaNotificationSyncCache()
+            ViewerService.syncMediaNotification(
+                context = service,
+                mediaSession = mediaSession,
+                metadata = metadata,
+                isPlaying = true,
+                masterMuted = false,
+            )
+            assertTrue(
+                "Expected initial MEDIA_NOTIFICATION_ID notification",
+                shadowNm.getNotification(ViewerService.MEDIA_NOTIFICATION_ID) != null,
+            )
+
+            // Simulate Android cancelling ID 4 when ID 1 takes over foreground service ownership.
+            nm.cancel(ViewerService.MEDIA_NOTIFICATION_ID)
+            assertNull(shadowNm.getNotification(ViewerService.MEDIA_NOTIFICATION_ID))
+
+            val mediaStateFlow = host.parcelAudio.mediaNotificationState as MutableStateFlow<ParcelMediaNotificationState>
+            mediaStateFlow.value = ParcelMediaNotificationState(
+                active = true,
+                isPlaying = true,
+                mediaSession = mediaSession,
+                metadata = metadata,
+            )
+
+            service.repostMediaNotificationAfterSessionPromotion()
+            assertTrue(
+                "repostMediaNotificationAfterSessionPromotion must immediately re-post MEDIA_NOTIFICATION_ID = 4",
+                shadowNm.getNotification(ViewerService.MEDIA_NOTIFICATION_ID) != null,
+            )
+
+            // When masterMuted is true, repostMediaNotificationAfterSessionPromotion must cancel ID 4 instead of posting.
+            host.setAudio { it.copy(masterMuted = true) }
+            service.repostMediaNotificationAfterSessionPromotion()
+            assertNull(
+                "repostMediaNotificationAfterSessionPromotion must cancel ID 4 when masterMuted is true",
+                shadowNm.getNotification(ViewerService.MEDIA_NOTIFICATION_ID),
+            )
+        } finally {
+            mediaSession.release()
+            ViewerService.clearMediaNotificationSyncCache()
+            val _ = controller.destroy()
         }
     }
 }

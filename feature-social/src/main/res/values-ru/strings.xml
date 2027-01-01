@@ -75,6 +75,7 @@
     <string name="group_action_invite_member">Пригласить участника</string>
     <string name="group_action_new_role">Новая роль</string>
     <string name="group_action_refresh_bans">Обновить</string>
+    <string name="group_action_switch_title">Сменить титул</string>
     <string name="group_action_unban">Разбанить</string>
     <string name="group_active_role_label">Активная роль</string>
     <string name="group_assign_roles_empty">Загрузка ролей группы…</string>
@@ -99,7 +100,7 @@
         <item quantity="many">Разбанить %1$d участников</item>
         <item quantity="other">Разбанить %1$d участников</item>
     </plurals>
-    <string name="group_bans_cap_unavailable_body">Этот регион не поддерживает возможность GroupBanList, поэтому управление банами здесь отключено.</string>
+    <string name="group_bans_cap_unavailable_body">Этот регион не поддерживает списки блокировки групп, поэтому управление банами здесь отключено.</string>
     <string name="group_bans_cap_unavailable_title">Список банов группы недоступен</string>
     <string name="group_bans_empty">В этой группе сейчас нет забаненных жителей.</string>
     <string name="group_bans_loading">Загрузка списка банов…</string>
@@ -244,6 +245,9 @@
     <string name="group_notice_schedule_offline_hint">Отправляется автоматически при подключении; при отсутствии сети показывает локальное напоминание.</string>
     <string name="group_notice_schedule_zone_local">Местное</string>
     <string name="group_notice_template_delete">Удалить шаблон</string>
+    <string name="group_notice_template_delete_confirm_action">Удалить</string>
+    <string name="group_notice_template_delete_confirm_message">Удалить «%1$s»? Этот сохранённый шаблон группового уведомления невозможно восстановить.</string>
+    <string name="group_notice_template_delete_confirm_title">Удалить шаблон уведомления?</string>
     <string name="group_notice_template_saved">Шаблон сохранён для этой группы.</string>
     <string name="group_notice_templates_empty">Сохранённых шаблонов пока нет.</string>
     <string name="group_notice_templates_label">Шаблоны</string>
@@ -370,6 +374,32 @@
     <string name="group_sort_alphabetical">По алфавиту</string>
     <string name="group_sort_recent_activity">Недавняя активность</string>
     <string name="group_sort_unread_first">Сначала непрочитанные</string>
+    <string name="group_titles_action_assign_region">Назначить для %1$s</string>
+    <string name="group_titles_action_clear_default">Сбросить по умолчанию</string>
+    <string name="group_titles_action_clear_region">Убрать регион</string>
+    <string name="group_titles_action_set_default">По умолчанию</string>
+    <string name="group_titles_auto_switch_by_region">Автопереключение по региону</string>
+    <string name="group_titles_badge_active">Активен</string>
+    <string name="group_titles_badge_default">По умолчанию</string>
+    <string name="group_titles_empty_filter">Подходящие титулы групп не найдены.</string>
+    <string name="group_titles_empty_none">Титулы ролей групп пока недоступны.</string>
+    <string name="group_titles_filter_active">Активные</string>
+    <string name="group_titles_filter_all">Все</string>
+    <string name="group_titles_filter_assigned">Назначенные</string>
+    <string name="group_titles_filter_assigned_count">Назначенные (%1$d)</string>
+    <plurals name="group_titles_hydrating_hint">
+        <item quantity="one">Загрузка титулов ролей для %1$d оставшейся группы…</item>
+        <item quantity="few">Загрузка титулов ролей для %1$d оставшихся групп…</item>
+        <item quantity="many">Загрузка титулов ролей для %1$d оставшихся групп…</item>
+        <item quantity="other">Загрузка титулов ролей для %1$d оставшихся групп…</item>
+    </plurals>
+    <string name="group_titles_no_active_group_subtitle">Снять активный тег группы</string>
+    <string name="group_titles_no_active_group_title">Нет активной группы</string>
+    <string name="group_titles_region_label">Регион: %1$s</string>
+    <string name="group_titles_region_unknown">—</string>
+    <string name="group_titles_reset_filters">Сбросить фильтры</string>
+    <string name="group_titles_search_clear_cd">Очистить поиск титулов</string>
+    <string name="group_titles_search_placeholder">Поиск группы, титула роли или региона…</string>
     <string name="inline_slt_time_chip_cd">%1$s по вашему местному времени: %2$s. Нажмите для экспорта в календарь.</string>
     <string name="inline_slt_time_tomorrow">завтра</string>
     <string name="inline_slt_time_yesterday">вчера</string>
@@ -412,7 +442,15 @@
     <string name="pocket_mode_voice_route_hearing_aid">Слуховой аппарат</string>
     <string name="pocket_mode_voice_route_speaker">Динамик</string>
     <string name="pocket_mode_voice_standby">Голос в ожидании</string>
+    <string name="radar_alert_young_avatar_custom_days">Макс. возраст аккаунта</string>
+    <string name="radar_alert_young_avatar_days_short">%1$d дн.</string>
+    <string name="radar_alert_young_avatar_decrease_cd">Уменьшить макс. возраст аккаунта</string>
+    <string name="radar_alert_young_avatar_desc">Предупреждать при входе нового аккаунта в регион</string>
+    <string name="radar_alert_young_avatar_increase_cd">Увеличить макс. возраст аккаунта</string>
+    <string name="radar_alert_young_avatar_threshold_label">Порог предупреждения</string>
+    <string name="radar_alert_young_avatar_title">Оповещение о новых аватарах</string>
     <string name="radar_alerts_section_delivery">Доставка</string>
+    <string name="radar_alerts_section_young_avatar">Оповещение о новых аватарах</string>
     <string name="radar_alerts_section_zones">Зоны оповещения</string>
     <string name="radar_elevation_level">НА ОДНОМ УРОВНЕ</string>
     <string name="roleplay_dice_expression_hint">напр. 2d6+3 или 1d20</string>
@@ -513,6 +551,7 @@
     <string name="social_chat_auto_replace_banner_summary">Заменено «%1$s» → «%2$s»</string>
     <string name="social_chat_auto_replace_undo">Отменить</string>
     <string name="social_chat_block_resident">Заблокировать жителя</string>
+    <string name="social_chat_clip_evidence">Сохранить в хранилище улик</string>
     <string name="social_chat_copy_message">Копировать сообщение</string>
     <string name="social_chat_emoji_category_animals">Животные</string>
     <string name="social_chat_emoji_category_gestures">Жесты</string>
@@ -526,6 +565,7 @@
     <string name="social_chat_emoji_recent_empty">Недавних эмодзи пока нет</string>
     <string name="social_chat_emoji_search_clear_cd">Очистить поиск эмодзи</string>
     <string name="social_chat_emoji_search_placeholder">Поиск эмодзи…</string>
+    <string name="social_chat_focus_camera">Навести камеру</string>
     <string name="social_chat_gesture_chip_cd">Вставить триггер жеста %1$s (%2$s)</string>
     <string name="social_chat_gesture_play_cd">Воспроизвести жест %1$s сейчас</string>
     <string name="social_chat_group_roster_block_personally">Заблокировать лично</string>
@@ -567,6 +607,7 @@
     <string name="social_chat_history_next_cd">Следующее отправленное сообщение</string>
     <string name="social_chat_history_recalling">Вызов отправленного сообщения</string>
     <string name="social_chat_logs_loading">Загрузка журналов чата…</string>
+    <string name="social_chat_look_at_last_chatter">Посмотреть на последнего собеседника</string>
     <string name="social_chat_mention_chip_cd">Упомянуть %1$s</string>
     <plurals name="social_chat_mention_chip_distance_cd">
         <item quantity="one">Упомянуть %1$s, в %2$d метре от вас</item>
@@ -575,7 +616,11 @@
         <item quantity="other">Упомянуть %1$s, в %2$d м от вас</item>
     </plurals>
     <string name="social_chat_open_profile">Открыть профиль</string>
+    <string name="social_chat_remove_bookmark">Удалить закладку</string>
+    <string name="social_chat_save_bookmark">Сохранить в закладки</string>
     <string name="social_chat_send_im">Отправить ЛС</string>
+    <string name="social_chat_slash_command_chip_cd">Вставить команду %1$s (%2$s)</string>
+    <string name="social_chat_slash_command_hint_cd">Синтаксис команды %1$s (%2$s)</string>
     <string name="social_chat_unblock_resident">Разблокировать жителя</string>
     <string name="social_contact_set_color_swatch_cd">Образец цвета %1$d</string>
     <string name="social_contact_sets_alerts_muted">Уведомления отключены</string>
@@ -686,6 +731,13 @@
     </plurals>
     <string name="social_people_friend_rez_day_today">День реза сегодня</string>
     <string name="social_people_permissions">Права:</string>
+    <string name="social_people_permissions_granted_by_you">Выдано вами</string>
+    <string name="social_people_permissions_granted_to_you">Выдано вам</string>
+    <string name="social_people_permissions_none_granted">Права не предоставлены</string>
+    <string name="social_people_permissions_not_granted_to_you">Не предоставлено вам</string>
+    <string name="social_people_permissions_received_from">Права только для чтения от %1$s</string>
+    <string name="social_people_permissions_received_state_granted">%1$s: предоставлено вам</string>
+    <string name="social_people_permissions_received_state_not_granted">%1$s: не предоставлено вам</string>
     <string name="social_people_radar_legend_you">Вы</string>
     <string name="social_people_this_resident_fallback">этот резидент</string>
     <string name="social_presence_and_logs_away_and_busy_trigger_simulator">Статусы «Отошёл» и «Занят» запускают анимации присутствия и автоответ не чаще одного раза в 10 минут на жителя.</string>
@@ -729,6 +781,24 @@
     <string name="social_presence_vip_skip_auto_reply_summary">Пропускать автоответ статуса Занят для избранных VIP-друзей</string>
     <string name="social_presence_vip_skip_auto_reply_title">Не отправлять автоответ Занят VIP-друзьям</string>
     <string name="social_profile_add_pick_here">Добавить избранное место здесь</string>
+    <plurals name="social_profile_age_days">
+        <item quantity="one">%1$d день</item>
+        <item quantity="few">%1$d дня</item>
+        <item quantity="many">%1$d дней</item>
+        <item quantity="other">%1$d дня</item>
+    </plurals>
+    <plurals name="social_profile_age_months">
+        <item quantity="one">%1$d месяц</item>
+        <item quantity="few">%1$d месяца</item>
+        <item quantity="many">%1$d месяцев</item>
+        <item quantity="other">%1$d месяца</item>
+    </plurals>
+    <plurals name="social_profile_age_years">
+        <item quantity="one">%1$d год</item>
+        <item quantity="few">%1$d года</item>
+        <item quantity="many">%1$d лет</item>
+        <item quantity="other">%1$d года</item>
+    </plurals>
     <string name="social_profile_classified_ad_default_title">Объявление</string>
     <string name="social_profile_classified_auto_renew_suffix">" · Автопродление"</string>
     <string name="social_profile_classified_details">Подробности объявления</string>
@@ -760,6 +830,7 @@
     <string name="social_profile_error_save_pick">Не удалось сохранить избранное место.</string>
     <string name="social_profile_extras_auto_renew_weekly">Автопродление еженедельно</string>
     <string name="social_profile_extras_born">Дата регистрации: %1$s</string>
+    <string name="social_profile_extras_born_with_age">Дата регистрации: %1$s (%2$s)</string>
     <string name="social_profile_extras_classified_default">Объявление</string>
     <string name="social_profile_extras_copy_uuid">Копировать UUID</string>
     <string name="social_profile_extras_delete_classified_cd">Удалить объявление</string>
@@ -786,6 +857,9 @@
     <string name="social_profile_loading_pick_details">Загрузка сведений об избранном месте…</string>
     <string name="social_profile_new_classified_listing">Новое объявление</string>
     <string name="social_profile_new_pick">Новое избранное место</string>
+    <string name="social_profile_payment_info_none">Платёжные данные не указаны</string>
+    <string name="social_profile_payment_info_on_file">Платёжные данные указаны</string>
+    <string name="social_profile_payment_info_used">Платёжные данные использовались</string>
     <string name="social_profile_pick_default_name">Мой выбор</string>
     <string name="social_profile_pick_details">Подробности места</string>
     <string name="social_profile_pick_fallback_name">Избранное место</string>
@@ -883,7 +957,10 @@
     <string name="social_voice_route_speaker">Динамик</string>
     <string name="social_voice_route_usb_headset">USB-гарнитура</string>
     <string name="social_voice_route_wired_headset">Проводная гарнитура</string>
+    <string name="social_voice_speaker_action_add_friend">Добавить в друзья</string>
+    <string name="social_voice_speaker_action_im">Личные</string>
     <string name="social_voice_speaker_audio_level_cd">Уровень звука %1$s</string>
+    <string name="social_voice_speaker_more_actions_cd">Другие действия для %1$s</string>
     <string name="social_voice_speaker_mute_cd">Заглушить %1$s</string>
     <string name="social_voice_speaker_unmute_cd">Включить звук %1$s</string>
     <string name="social_voice_speaker_volume_label">Громкость %1$s</string>
@@ -907,6 +984,9 @@
     <string name="venue_profile_complexity_k_arc">%1$d тыс. ARC</string>
     <string name="venue_profile_complexity_unlimited">Без ограничений</string>
     <string name="venue_profile_delete_cd">Удалить профиль площадки</string>
+    <string name="venue_profile_delete_confirm_action">Удалить</string>
+    <string name="venue_profile_delete_confirm_message">Удалить сохранённый профиль площадки для «%1$s»? Сохранённые настройки освещения, звука, графики и наряда для этого участка будут удалены.</string>
+    <string name="venue_profile_delete_confirm_title">Удалить профиль площадки?</string>
     <string name="venue_profile_device_caps_note">Активные ограничения устройства по классу оборудования, трафику, батарее и нагреву продолжают действовать как верхний предел.</string>
     <string name="venue_profile_graphics_custom">Пользовательские</string>
     <string name="venue_profile_graphics_value">%1$s · прорисовка %2$d м</string>

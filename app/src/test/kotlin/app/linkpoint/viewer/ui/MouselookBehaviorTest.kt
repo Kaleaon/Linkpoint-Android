@@ -194,7 +194,8 @@ class MouselookBehaviorTest {
         )
         assertTrue(
             "WorldRenderer must pass avatarEyeHeight to resolveMono",
-            worldRenderer.contains("cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)"),
+            worldRenderer.contains("cameraRig.resolveMono(") &&
+                worldRenderer.contains("avatarEyeHeight = eyeHeight,"),
         )
         assertTrue(
             "WorldRenderer must pass avatarEyeHeight to resolveStereoEyes",
@@ -202,7 +203,8 @@ class MouselookBehaviorTest {
         )
         assertTrue(
             "GlesWorldRenderer must pass avatarEyeHeight to resolveMono",
-            glesRenderer.contains("cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)"),
+            glesRenderer.contains("cameraRig.resolveMono(") &&
+                glesRenderer.contains("avatarEyeHeight = eyeHeight,"),
         )
         assertTrue(
             "GlesWorldRenderer must pass avatarEyeHeight to resolveStereoEyes",
@@ -211,12 +213,12 @@ class MouselookBehaviorTest {
         assertTrue(
             "WorldRenderer must update sit frame before resolveMono",
             worldRenderer.indexOf("cameraRig.updateSitFrame(") in 0 until
-                worldRenderer.indexOf("cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)"),
+                worldRenderer.indexOf("cameraRig.resolveMono("),
         )
         assertTrue(
             "GlesWorldRenderer must update sit frame before resolveMono",
             glesRenderer.indexOf("cameraRig.updateSitFrame(") in 0 until
-                glesRenderer.indexOf("cameraRig.resolveMono(avatarPos, avatarEyeHeight = eyeHeight)"),
+                glesRenderer.indexOf("cameraRig.resolveMono("),
         )
         assertTrue(
             "WorldScreen TOGGLE_MOUSELOOK must pass host.session.bodyYawRadians",

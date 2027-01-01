@@ -75,8 +75,9 @@ data class ShoppingWishlistSnapshot(
 )
 
 /**
- * Budget rollup comparing planned [WishlistDecision.BUY] totals plus today's outgoing spend
- * against [LindenSpendGuardrailConfig] using [LindenSpendGuardrailEvaluator].
+ * Budget rollup comparing planned [WishlistDecision.BUY] totals plus outgoing spend
+ * against daily, weekly, and monthly limits in [LindenSpendGuardrailConfig] and balance runway
+ * using [LindenSpendGuardrailEvaluator].
  */
 data class ShoppingWishlistBudgetRollup(
     val plannedBuyLinden: Int = 0,
@@ -93,6 +94,19 @@ data class ShoppingWishlistBudgetRollup(
     val exceedsSinglePaymentThreshold: Boolean = false,
     val isHardBlocked: Boolean = false,
     val guardrailMode: SpendGuardrailMode = SpendGuardrailMode.SOFT_WARNING,
+    val weeklyOutflowLinden: Int = 0,
+    val combinedProjectedWeeklyLinden: Int = 0,
+    val weeklyCapLinden: Int = 0,
+    val remainingWeeklyCapLinden: Int = 0,
+    val overWeeklyCapLinden: Int = 0,
+    val exceedsWeeklyCap: Boolean = false,
+    val monthlyOutflowLinden: Int = 0,
+    val combinedProjectedMonthlyLinden: Int = 0,
+    val monthlyCapLinden: Int = 0,
+    val remainingMonthlyCapLinden: Int = 0,
+    val overMonthlyCapLinden: Int = 0,
+    val exceedsMonthlyCap: Boolean = false,
+    val balanceRunway: BalanceRunwayForecast? = null,
 ) {
     /** Normalized 0..1 progress of combined projected spend against [dailyCapLinden] (0 when uncapped). */
     val progressFraction: Float
@@ -102,8 +116,25 @@ data class ShoppingWishlistBudgetRollup(
             (combinedProjectedLinden.toFloat() / dailyCapLinden.toFloat()).coerceIn(0f, 1f)
         }
 
+    /** Normalized 0..1 progress of combined projected monthly spend against [monthlyCapLinden] (0 when uncapped). */
+    val monthlyProgressFraction: Float
+        get() = if (monthlyCapLinden <= 0) {
+            0f
+        } else {
+            (combinedProjectedMonthlyLinden.toFloat() / monthlyCapLinden.toFloat()).coerceIn(0f, 1f)
+        }
+
     val hasDailyCap: Boolean
         get() = dailyCapLinden > 0
+
+    val hasWeeklyCap: Boolean
+        get() = weeklyCapLinden > 0
+
+    val hasMonthlyCap: Boolean
+        get() = monthlyCapLinden > 0
+
+    val exceedsAnyBudgetCap: Boolean
+        get() = exceedsDailyCap || exceedsWeeklyCap || exceedsMonthlyCap
 }
 
 /** Single item annotated with its price comparison delta inside a category group. */
@@ -135,6 +166,7 @@ object ShoppingWishlistBudgetCalculator {
         config: LindenSpendGuardrailConfig,
         nowMs: Long = System.currentTimeMillis(),
         zoneId: ZoneId = ZoneId.systemDefault(),
+        currentBalanceLinden: Int? = null,
     ): ShoppingWishlistBudgetRollup {
         var plannedTotal = 0L
         var buyCount = 0
@@ -193,8 +225,34 @@ object ShoppingWishlistBudgetCalculator {
         val remaining = if (cap > 0) (cap - combined).coerceAtLeast(0) else 0
         val overCap = if (cap > 0) (combined - cap).coerceAtLeast(0) else 0
         val exceedsDaily = cap > 0 && combined > cap
+
+        val weeklyCap = evaluation.weeklyCapLinden
+        val combinedWeekly = evaluation.projectedWeeklyOutflowLinden
+        val remainingWeekly = if (weeklyCap > 0) (weeklyCap - combinedWeekly).coerceAtLeast(0) else 0
+        val overWeekly = if (weeklyCap > 0) (combinedWeekly - weeklyCap).coerceAtLeast(0) else 0
+        val exceedsWeekly = weeklyCap > 0 && combinedWeekly > weeklyCap
+
+        val monthlyCap = evaluation.monthlyCapLinden
+        val combinedMonthly = evaluation.projectedMonthlyOutflowLinden
+        val remainingMonthly = if (monthlyCap > 0) (monthlyCap - combinedMonthly).coerceAtLeast(0) else 0
+        val overMonthly = if (monthlyCap > 0) (combinedMonthly - monthlyCap).coerceAtLeast(0) else 0
+        val exceedsMonthly = monthlyCap > 0 && combinedMonthly > monthlyCap
+
         val exceedsSingle = singleItemEvaluation?.exceedsSinglePaymentThreshold == true
-        val isHardBlocked = evaluation.mode == SpendGuardrailMode.HARD_BLOCK && (exceedsDaily || exceedsSingle)
+        val isHardBlocked = evaluation.mode == SpendGuardrailMode.HARD_BLOCK &&
+            (exceedsDaily || exceedsWeekly || exceedsMonthly || exceedsSingle)
+
+        val runway = if (currentBalanceLinden != null) {
+            LindenSpendGuardrailEvaluator.computeBalanceRunway(
+                currentBalanceLinden = currentBalanceLinden,
+                notices = ledger,
+                wishlistBuyLinden = plannedClamped,
+                nowMs = nowMs,
+                zoneId = zoneId,
+            )
+        } else {
+            null
+        }
 
         return ShoppingWishlistBudgetRollup(
             plannedBuyLinden = plannedClamped,
@@ -211,6 +269,19 @@ object ShoppingWishlistBudgetCalculator {
             exceedsSinglePaymentThreshold = exceedsSingle,
             isHardBlocked = isHardBlocked,
             guardrailMode = evaluation.mode,
+            weeklyOutflowLinden = evaluation.weeklyOutflowLinden,
+            combinedProjectedWeeklyLinden = combinedWeekly,
+            weeklyCapLinden = weeklyCap,
+            remainingWeeklyCapLinden = remainingWeekly,
+            overWeeklyCapLinden = overWeekly,
+            exceedsWeeklyCap = exceedsWeekly,
+            monthlyOutflowLinden = evaluation.monthlyOutflowLinden,
+            combinedProjectedMonthlyLinden = combinedMonthly,
+            monthlyCapLinden = monthlyCap,
+            remainingMonthlyCapLinden = remainingMonthly,
+            overMonthlyCapLinden = overMonthly,
+            exceedsMonthlyCap = exceedsMonthly,
+            balanceRunway = runway,
         )
     }
 }

@@ -80,6 +80,8 @@ internal class BenchmarkWorkloadServer(
     highResTextureDimension: Int? = null,
     private val advertisedHost: String = "127.0.0.1",
     regionCountOverride: Int? = null,
+    val assetNamespace: UUID = UUID.randomUUID(),
+    private val traceSectionEmitter: (String) -> Unit = ::emitAndroidTraceSection,
 ) : AutoCloseable {
 
     val tierSpec: CanonicalWorkloadTier = CanonicalWorkloads.tierById(
@@ -107,10 +109,8 @@ internal class BenchmarkWorkloadServer(
     val sessionId: UUID = UUID.fromString("66666666-7777-8888-9999-000000000000")
     val circuitCode: Int = 424242
 
-    // A benchmark case has its own local server but the viewer's disk cache persists
-    // across process restarts. Never alias another case's synthetic asset UUIDs.
-    private val assetNamespace = UUID.randomUUID()
-
+    // Cold benchmark cases default to a unique random assetNamespace UUID so on-disk caches
+    // never mask cold fetches; warm benchmark cases pass a stable shared assetNamespace.
     private val textureDimensionsOverride: List<Int>? = if (textureDimension != null || highResTextureDimension != null) {
         val baseDim = textureDimension ?: tierSpec.baseTextureDimension
         val highDim = highResTextureDimension ?: maxOf(baseDim * 2, tierSpec.highResTextureDimension)
@@ -166,6 +166,8 @@ internal class BenchmarkWorkloadServer(
     private val meshRequestCount = AtomicInteger(0)
     private val textureHitsByRegion = ConcurrentHashMap<Int, AtomicInteger>()
     private val meshHitsByRegion = ConcurrentHashMap<Int, AtomicInteger>()
+    private val pbrMaterialHitsByRegion = ConcurrentHashMap<Int, AtomicInteger>()
+    private val legacyMaterialHitsByRegion = ConcurrentHashMap<Int, AtomicInteger>()
     private val expectedAssetsByRegion: Map<Int, CanonicalRegionExpectedAssets> =
         engine.regions.associate { region -> region.index to engine.expectedSceneAssetsForRegion(region.index) }
     private val fetchedUniqueTexturesByRegion = ConcurrentHashMap<Int, MutableSet<UUID>>()
@@ -327,9 +329,24 @@ internal class BenchmarkWorkloadServer(
     val meshHits: Int
         get() = meshRequestCount.get()
 
+    val totalAssetFetchCount: Int
+        get() = textureRequestCount.get() +
+            meshRequestCount.get() +
+            viewerAssetRequestCount.get() +
+            renderMaterialsRequestCount.get()
+
     fun textureFetchCountForRegion(regionIndex: Int): Int = textureHitsByRegion[regionIndex]?.get() ?: 0
 
     fun meshFetchCountForRegion(regionIndex: Int): Int = meshHitsByRegion[regionIndex]?.get() ?: 0
+
+    fun pbrMaterialFetchCountForRegion(regionIndex: Int): Int = pbrMaterialHitsByRegion[regionIndex]?.get() ?: 0
+
+    fun legacyMaterialFetchCountForRegion(regionIndex: Int): Int = legacyMaterialHitsByRegion[regionIndex]?.get() ?: 0
+
+    fun assetFetchCountForRegion(regionIndex: Int): Int = textureFetchCountForRegion(regionIndex) +
+        meshFetchCountForRegion(regionIndex) +
+        pbrMaterialFetchCountForRegion(regionIndex) +
+        legacyMaterialFetchCountForRegion(regionIndex)
 
     fun fetchedTextureDimensionsForRegion(regionIndex: Int): Set<Int> = fetchedTextureDimensionsByRegion[regionIndex]?.toSet().orEmpty()
 
@@ -343,6 +360,7 @@ internal class BenchmarkWorkloadServer(
         fetchedUniqueMeshesByRegion[regionIndex]?.clear()
         fetchedUniquePbrMaterialsByRegion[regionIndex]?.clear()
         fetchedUniqueLegacyMaterialsByRegion[regionIndex]?.clear()
+        emitSceneRezWindowStartTrace()
     }
 
     fun regionRezSnapshot(regionIndex: Int): RegionRezConvergenceSnapshot {
@@ -416,6 +434,58 @@ internal class BenchmarkWorkloadServer(
                 completedTeleportCounter.get() >= minCompletedTeleports &&
                 textureFetchCountForRegion(expectedRegionIndex) > 0 &&
                 meshFetchCountForRegion(expectedRegionIndex) > 0
+            if (transitioned) return true
+            if (System.currentTimeMillis() >= deadline) return false
+            try {
+                Thread.sleep(50L)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+        }
+    }
+
+    /**
+     * Confirms warm-cache login arrival via seed capability and `CompleteAgentMovement`
+     * without blocking on repeat HTTP texture or mesh fetches.
+     */
+    fun waitForWarmLoginArrival(
+        expectedRegionIndex: Int = 0,
+        minSeedCount: Int = 1,
+        minScenarioGeneration: Int = 1,
+        timeoutMs: Long = DEFAULT_TELEPORT_TRANSITION_TIMEOUT_MS,
+    ): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs.coerceAtLeast(0L)
+        while (true) {
+            val arrived = activeRegionIndex == expectedRegionIndex &&
+                seedRequestCounter.get() >= minSeedCount &&
+                scenarioGeneration.get() >= minScenarioGeneration
+            if (arrived) return true
+            if (System.currentTimeMillis() >= deadline) return false
+            try {
+                Thread.sleep(50L)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                return false
+            }
+        }
+    }
+
+    /**
+     * Confirms warm-cache teleport arrival via seed capability and teleport completion
+     * without blocking on repeat HTTP texture or mesh fetches.
+     */
+    fun waitForWarmRegionTransition(
+        expectedRegionIndex: Int,
+        minSeedCount: Int,
+        minCompletedTeleports: Int,
+        timeoutMs: Long = DEFAULT_TELEPORT_TRANSITION_TIMEOUT_MS,
+    ): Boolean {
+        val deadline = System.currentTimeMillis() + timeoutMs.coerceAtLeast(0L)
+        while (true) {
+            val transitioned = activeRegionIndex == expectedRegionIndex &&
+                seedRequestCounter.get() >= minSeedCount &&
+                completedTeleportCounter.get() >= minCompletedTeleports
             if (transitioned) return true
             if (System.currentTimeMillis() >= deadline) return false
             try {
@@ -749,6 +819,7 @@ internal class BenchmarkWorkloadServer(
     private fun recordPbrMaterialFetch(id: UUID) {
         val _ = viewerAssetRequestCount.incrementAndGet()
         engine.pbrMaterialRegionFor(id)?.let { regionIdx ->
+            val _ = pbrMaterialHitsByRegion.computeIfAbsent(regionIdx) { AtomicInteger(0) }.incrementAndGet()
             val expected = expectedAssetsByRegion[regionIdx]
             if (expected != null && id in expected.pbrMaterialIds) {
                 val _ = fetchedUniquePbrMaterialsByRegion.computeIfAbsent(regionIdx) { ConcurrentHashMap.newKeySet() }.add(id)
@@ -764,6 +835,7 @@ internal class BenchmarkWorkloadServer(
         if (requestedIds.isNotEmpty()) {
             for (id in requestedIds) {
                 engine.legacyMaterialRegionFor(id)?.let { regionIdx ->
+                    val _ = legacyMaterialHitsByRegion.computeIfAbsent(regionIdx) { AtomicInteger(0) }.incrementAndGet()
                     val expected = expectedAssetsByRegion[regionIdx]
                     if (expected != null && id in expected.legacyMaterialIds) {
                         val _ = fetchedUniqueLegacyMaterialsByRegion.computeIfAbsent(regionIdx) { ConcurrentHashMap.newKeySet() }.add(id)
@@ -773,6 +845,7 @@ internal class BenchmarkWorkloadServer(
             }
         } else {
             val activeIdx = activeRegionIndex
+            val _ = legacyMaterialHitsByRegion.computeIfAbsent(activeIdx) { AtomicInteger(0) }.incrementAndGet()
             val expected = expectedAssetsByRegion[activeIdx]
             if (expected != null && expected.legacyMaterialIds.isNotEmpty()) {
                 val _ = fetchedUniqueLegacyMaterialsByRegion.computeIfAbsent(activeIdx) { ConcurrentHashMap.newKeySet() }
@@ -812,11 +885,12 @@ internal class BenchmarkWorkloadServer(
         }
     }
 
+    private fun emitSceneRezWindowStartTrace() {
+        traceSectionEmitter(SECTION_SCENE_REZ_WINDOW_START)
+    }
+
     private fun emitSceneRezConvergedTrace() {
-        val _ = runCatching {
-            Trace.beginSection(SECTION_SCENE_REZ_CONVERGED)
-            Trace.endSection()
-        }
+        traceSectionEmitter(SECTION_SCENE_REZ_CONVERGED)
     }
 
     private fun writeHttpResponse(socket: Socket, status: Int, contentType: String, body: ByteArray) {
@@ -1262,6 +1336,14 @@ internal class BenchmarkWorkloadServer(
         ): ByteArray = CanonicalLoopbackCodec.buildMultiLodRiggedLlMesh(variant, jointNames)
 
         private const val UNSET_TIMESTAMP_NANOS = -1L
+        internal const val SECTION_SCENE_REZ_WINDOW_START = "Linkpoint.SceneRezWindowStart"
         internal const val SECTION_SCENE_REZ_CONVERGED = "Linkpoint.SceneRezConverged"
+
+        private fun emitAndroidTraceSection(sectionName: String) {
+            val _ = runCatching {
+                Trace.beginSection(sectionName)
+                Trace.endSection()
+            }
+        }
     }
 }

@@ -3,11 +3,13 @@ package app.linkpoint.viewer
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.core.model.SpendCategory
 import app.linkpoint.viewer.data.LindenLedgerRecord
 import app.linkpoint.viewer.data.LindenLedgerStore
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -243,7 +245,7 @@ class LindenLedgerStoreTest {
         assertTrue(lines[1].startsWith("2023-11-14 22:13:20,OUTGOING,CONFIRMED,\"Bob, \"\"The Builder\"\"\",Owner Co.,350,1650,"))
         assertTrue(lines[1].contains("\"Line 1 Line 2, special \"\"quote\"\"\""))
         assertEquals(
-            "2023-11-14 22:14:20,INCOMING,RECEIVED,Alice Resident,,100,1750,Alice Resident paid you L$100",
+            "2023-11-14 22:14:20,INCOMING,RECEIVED,Alice Resident,,100,1750,Alice Resident paid you L$100,Gifts & Transfers",
             lines[2],
         )
         assertFalse(csv.contains("password", ignoreCase = true))
@@ -318,27 +320,27 @@ class LindenLedgerStoreTest {
 
         // Raw RFC-4180 format checks: leading quote is applied inside CSV double quotes
         assertEquals(
-            "2023-11-14 22:13:20,OUTGOING,CONFIRMED,'=1+1,'+1+1,100,900,'-1+1",
+            "2023-11-14 22:13:20,OUTGOING,CONFIRMED,'=1+1,'+1+1,100,900,'-1+1,Other",
             lines[1],
         )
         assertEquals(
-            "2023-11-14 22:14:20,INCOMING,RECEIVED,\"'@SUM(1,1)\",'\t=1+1,200,1100,'  =1+1 ",
+            "2023-11-14 22:14:20,INCOMING,RECEIVED,\"'@SUM(1,1)\",'\t=1+1,200,1100,'  =1+1 ,Gifts & Transfers",
             lines[2],
         )
         assertEquals(
-            "2023-11-14 22:15:20,OUTGOING,CONFIRMED,\"'=1+1,promo\",'\tplain,50,1050,\"'=HYPERLINK(\"\"https://example.com\"\",\"\"click\"\")\"",
+            "2023-11-14 22:15:20,OUTGOING,CONFIRMED,\"'=1+1,promo\",'\tplain,50,1050,\"'=HYPERLINK(\"\"https://example.com\"\",\"\"click\"\")\",Other",
             lines[3],
         )
         assertEquals(
-            "2023-11-14 22:16:20,OUTGOING,CONFIRMED,—,,25,1025,' =1+1",
+            "2023-11-14 22:16:20,OUTGOING,CONFIRMED,—,,25,1025,' =1+1,Other",
             lines[4],
         )
 
         // Parse every data row as RFC-4180 CSV and verify no text cell triggers spreadsheet formula evaluation
         for (line in lines.drop(1)) {
             val cells = parseCsvLine(line)
-            assertEquals("Expected 8 CSV columns per row", 8, cells.size)
-            for (index in listOf(3, 4, 7)) {
+            assertEquals("Expected 9 CSV columns per row", 9, cells.size)
+            for (index in listOf(3, 4, 7, 8)) {
                 val cell = cells[index]
                 val trimmed = cell.trimStart(' ', '\t')
                 val isFormula = cell.startsWith('\t') ||
@@ -483,5 +485,48 @@ class LindenLedgerStoreTest {
         assertFalse(store.perGridBytesOnDisk().containsKey("agni"))
         assertEquals(osgridExpected, store.perGridBytesOnDisk()["osgrid"])
         assertEquals(legacyExpected, store.sharedLegacyBytesOnDisk())
+    }
+
+    @Test
+    fun readsLegacy12ColumnTsvAndPersistsCategoryOverrides() {
+        val root = tempFolder.newFolder("ledger_category_overrides")
+        val store = LindenLedgerStore(root)
+        val account = "agni:44444444-4444-4444-4444-444444444444"
+        val dir = store.dirForAccount(account)
+        assertTrue(dir.mkdirs())
+
+        // Write a legacy 12-column TSV row (no 13th categoryOverride column)
+        val legacyLine = listOf(
+            "tx_legacy_1",
+            "1700000000000",
+            "OUTGOING",
+            "CONFIRMED",
+            "11111111-1111-1111-1111-111111111111",
+            "Mainland Tier Box",
+            "0",
+            "Land Corp",
+            "2500",
+            "Monthly tier",
+            "Paid",
+            "7500",
+        ).joinToString("\t")
+        java.io.File(dir, "ledger.tsv").writeText("$legacyLine\n", Charsets.UTF_8)
+
+        val loadedLegacy = store.loadAll(account)
+        assertEquals(1, loadedLegacy.size)
+        assertEquals("tx_legacy_1", loadedLegacy.single().recordKey)
+        assertNull(loadedLegacy.single().categoryOverride)
+
+        // Apply a manual override and verify it persists across a fresh store instance
+        val updated = store.updateCategoryOverride(account, "tx_legacy_1", SpendCategory.EVENTS_AND_TIPS)
+        assertEquals(SpendCategory.EVENTS_AND_TIPS, updated.single().categoryOverride)
+
+        val reloaded = LindenLedgerStore(root).loadAll(account)
+        assertEquals(SpendCategory.EVENTS_AND_TIPS, reloaded.single().categoryOverride)
+
+        // Clearing override back to null restores automatic classification
+        val cleared = store.updateCategoryOverride(account, "tx_legacy_1", null)
+        assertNull(cleared.single().categoryOverride)
+        assertNull(LindenLedgerStore(root).loadAll(account).single().categoryOverride)
     }
 }

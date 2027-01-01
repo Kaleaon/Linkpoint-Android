@@ -28,8 +28,14 @@ internal fun AndroidSoundBackend.scheduleSpatialStage(req: AndroidSoundBackend.S
             return@submitIo
         }
 
+        var initialLoop = false
         val canStartSpatial = synchronized(lock) {
-            !released && !suspended && gridGeneration == req.generation && channels[req.channel] === req.chan
+            if (!released && !suspended && gridGeneration == req.generation && channels[req.channel] === req.chan) {
+                initialLoop = req.chan.loop
+                true
+            } else {
+                false
+            }
         }
         if (!canStartSpatial) return@submitIo
 
@@ -39,7 +45,7 @@ internal fun AndroidSoundBackend.scheduleSpatialStage(req: AndroidSoundBackend.S
                     channel = req.channel,
                     soundId = req.soundId,
                     oggFile = file,
-                    loop = req.chan.loop,
+                    loop = initialLoop,
                     initialSpatial = initialSpatial,
                 )
             } else {
@@ -55,12 +61,16 @@ internal fun AndroidSoundBackend.scheduleSpatialStage(req: AndroidSoundBackend.S
 
         var stopOrphanSpatial = false
         var latestSpatial: ChannelSpatialState? = null
+        var latestLoop: Boolean? = null
         synchronized(lock) {
             if (released || suspended || gridGeneration != req.generation || channels[req.channel] !== req.chan || !spatializerMonitor.status.value.isActive) {
                 stopOrphanSpatial = true
             } else {
                 req.chan.spatialActive = true
                 latestSpatial = req.chan.spatialState
+                if (req.chan.loop != initialLoop) {
+                    latestLoop = req.chan.loop
+                }
             }
         }
         if (stopOrphanSpatial) {
@@ -71,6 +81,7 @@ internal fun AndroidSoundBackend.scheduleSpatialStage(req: AndroidSoundBackend.S
             return@submitIo
         }
         latestSpatial?.let { spatialAudioEngine.updateSpatial(req.channel, it) }
+        latestLoop?.let { val _ = spatialAudioEngine.setVoiceLoop(req.channel, it) }
     }
 }
 
@@ -137,6 +148,15 @@ internal fun AndroidSoundBackend.onSpatialVoiceFinished(channel: Int) {
             }
         }
     if (finished) onFinished(channel)
+}
+
+internal fun AndroidSoundBackend.onSpatialVoiceLoopWrapped(channel: Int) {
+    val active =
+        synchronized(lock) {
+            val c = channels[channel]
+            c != null && c.spatialActive && c.loop
+        }
+    if (active) onLoopWrapped(channel)
 }
 
 internal fun AndroidSoundBackend.onSpatializerActiveChanged(active: Boolean) {

@@ -1,5 +1,8 @@
 package app.linkpoint.viewer.ui
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.view.View
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.requiredSize
 import androidx.compose.material3.MaterialTheme
@@ -13,15 +16,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
@@ -35,8 +37,10 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.em
+import androidx.core.graphics.createBitmap
 import androidx.test.core.app.ApplicationProvider
 import app.linkpoint.core.TestTimeoutRule
+import app.linkpoint.core.tools.RegionRatingKind
 import app.linkpoint.viewer.TestLinkpointApp
 import app.linkpoint.viewer.theme.CardStyle
 import app.linkpoint.viewer.theme.ChromeProfile
@@ -51,23 +55,41 @@ import app.linkpoint.viewer.theme.Palettes
 import app.linkpoint.viewer.theme.ResolvedLook
 import app.linkpoint.viewer.theme.buildLinkpointColorScheme
 import app.linkpoint.viewer.ui.components.resolveThemedDividerStyle
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import kotlin.math.roundToInt
 
 @RunWith(RobolectricTestRunner::class)
+@Config(qualifiers = "w1024dp-h768dp-land")
 class RuleAndRailShellHeaderRobolectricTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private var previousAnimatorDurationScale: Float? = null
+
+    @Before
+    fun enableOsReducedMotionForIdle() {
+        previousAnimatorDurationScale = ReducedMotionTestHarness.enableOsReducedMotion()
+    }
+
+    @After
+    fun restoreAnimatorDurationScale() {
+        ReducedMotionTestHarness.restoreOsReducedMotion(previousAnimatorDurationScale)
+        previousAnimatorDurationScale = null
+    }
 
     private fun testHost() = ApplicationProvider.getApplicationContext<TestLinkpointApp>().host
 
@@ -80,6 +102,8 @@ class RuleAndRailShellHeaderRobolectricTest {
         viewportWidthDp: Dp = 360.dp,
         isUltraCompactWidth: Boolean = viewportWidthDp < SHELL_ULTRA_COMPACT_WIDTH_BREAKPOINT,
         subscreenHeader: ShellSubscreenHeader? = null,
+        parcelStatus: ParcelStatusSnapshot? = null,
+        onOpenParcelStatus: (() -> Unit)? = null,
     ): ShellChromeState = ShellChromeState(
         title = title,
         subtitle = subtitle,
@@ -99,6 +123,8 @@ class RuleAndRailShellHeaderRobolectricTest {
         layout = LocalLinkpointLayout.current,
         look = LocalLinkpointLook.current,
         subscreenHeader = subscreenHeader,
+        parcelStatus = parcelStatus,
+        onOpenParcelStatus = onOpenParcelStatus,
     )
 
     private fun textLayoutFor(matcher: SemanticsMatcher): TextLayoutResult {
@@ -148,7 +174,7 @@ class RuleAndRailShellHeaderRobolectricTest {
 
         composeRule.waitForIdle()
 
-        // Wide subscreen: uppercase title, TextAlign.Start, 0.25.em tracking, single centered group subtitle.
+        // Wide subscreen: uppercase title, TextAlign.Start, 0.25.em tracking, single start-aligned group subtitle.
         val titleLayout = textLayoutFor(
             SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
                 hasAnyAncestor(hasTestTag("shell_header_title_slot")),
@@ -168,7 +194,7 @@ class RuleAndRailShellHeaderRobolectricTest {
         // Unified subtitle row renders only the uppercase group subtitle, never the parent residentSubtitle.
         val subtitleLayout = textLayoutFor(hasTestTag("shell_rule_rail_subtitle"))
         assertEquals("42 MEMBERS · OPEN", subtitleLayout.layoutInput.text.text)
-        assertEquals(TextAlign.Center, subtitleLayout.layoutInput.style.textAlign)
+        assertEquals(TextAlign.Start, subtitleLayout.layoutInput.style.textAlign)
         assertEquals(0.16.em, subtitleLayout.layoutInput.style.letterSpacing)
         assertEquals(
             ColorContrast.ensureMinContrast(decoCs.onSurfaceVariant, decoCs.surface, ColorContrast.WCAG_AA_TEXT),
@@ -177,7 +203,7 @@ class RuleAndRailShellHeaderRobolectricTest {
         composeRule.onAllNodes(hasText("WELCOME ISLAND", substring = true, ignoreCase = true)).assertCountEquals(0)
         composeRule.onNodeWithTag("group_detail_back_button").assertIsDisplayed()
 
-        // Compact 360dp subscreen keeps 0.25.em tracking and single centered group subtitle.
+        // Compact 360dp subscreen keeps 0.25.em tracking and single start-aligned group subtitle.
         composeRule.runOnUiThread {
             isWide = false
             viewportWidth = 360.dp
@@ -192,6 +218,8 @@ class RuleAndRailShellHeaderRobolectricTest {
         assertEquals(TextAlign.Start, compactTitleLayout.layoutInput.style.textAlign)
         assertEquals(0.25.em, compactTitleLayout.layoutInput.style.letterSpacing)
         composeRule.onAllNodesWithTag("shell_rule_rail_subtitle").assertCountEquals(1)
+        val compactSubtitleLayout = textLayoutFor(hasTestTag("shell_rule_rail_subtitle"))
+        assertEquals(TextAlign.Start, compactSubtitleLayout.layoutInput.style.textAlign)
 
         // Compact-height single-line mode hides shell_rule_rail_subtitle on subscreens too.
         composeRule.runOnUiThread {
@@ -303,7 +331,7 @@ class RuleAndRailShellHeaderRobolectricTest {
                 hasAnyAncestor(hasTestTag("shell_header_title_slot")),
         )
         assertEquals("LOCAL CHAT", titleLayout.layoutInput.text.text)
-        assertEquals(TextAlign.Start, titleLayout.layoutInput.style.textAlign)
+        assertEquals(TextAlign.Center, titleLayout.layoutInput.style.textAlign)
         assertEquals(0.25.em, titleLayout.layoutInput.style.letterSpacing)
         assertFalse(
             "Standard tab title 'LOCAL CHAT' must fit without ellipsis at 360dp with 0.25.em tracking",
@@ -314,6 +342,10 @@ class RuleAndRailShellHeaderRobolectricTest {
         assertEquals("WELCOME ISLAND · 128,128", subtitleLayout.layoutInput.text.text)
         assertEquals(TextAlign.Center, subtitleLayout.layoutInput.style.textAlign)
         assertEquals(0.16.em, subtitleLayout.layoutInput.style.letterSpacing)
+        assertFalse(
+            "Standard subtitle must fit without visual overflow at 360dp",
+            subtitleLayout.hasVisualOverflow,
+        )
     }
 
     @Test
@@ -470,10 +502,106 @@ class RuleAndRailShellHeaderRobolectricTest {
                 hasAnyAncestor(hasTestTag("shell_header_title_slot")),
         )
         assertEquals("LOCAL CHAT", titleLayout.layoutInput.text.text)
+        assertEquals(TextAlign.Center, titleLayout.layoutInput.style.textAlign)
         assertEquals(0.35.em, titleLayout.layoutInput.style.letterSpacing)
+        assertFalse(
+            "Wide 1024dp title 'LOCAL CHAT' must fit without visual overflow",
+            titleLayout.hasVisualOverflow,
+        )
+        val subtitleLayout = textLayoutFor(hasTestTag("shell_rule_rail_subtitle"))
+        assertEquals(TextAlign.Center, subtitleLayout.layoutInput.style.textAlign)
+        assertFalse(
+            "Wide 1024dp subtitle must fit without visual overflow",
+            subtitleLayout.hasVisualOverflow,
+        )
         composeRule.onNodeWithTag("shell_rule_rail_top_divider").assertIsDisplayed()
         composeRule.onNodeWithTag("shell_rule_rail_subtitle").assertIsDisplayed()
         composeRule.onNodeWithTag("shell_rule_rail_bottom_header_divider").assertIsDisplayed()
+    }
+
+    @Test
+    fun rootScreensAcrossBreakpoints_centerTitleAndSubtitleWithoutOverflowAndStartAlignWithParcelCluster() {
+        val decoPalette = Palettes.byKey("deco")
+        val ruleRailLayout = LayoutPacks.RULE_RAIL
+        var isWide by mutableStateOf(false)
+        var viewportWidth by mutableStateOf(360.dp)
+        var viewportHeight by mutableStateOf(720.dp)
+        var parcelStatus by mutableStateOf<ParcelStatusSnapshot?>(null)
+        var onOpenParcelStatus by mutableStateOf<(() -> Unit)?>(null)
+
+        composeRule.setContent {
+            LinkpointTheme(palette = decoPalette, layout = ruleRailLayout) {
+                Box(Modifier.requiredSize(width = viewportWidth, height = viewportHeight)) {
+                    LinkpointNavChromeShell(
+                        navChrome = NavChrome.LEFT_RAIL,
+                        state = makeState(
+                            title = "Local Chat",
+                            subtitle = "Welcome Island · 128,128",
+                            isWide = isWide,
+                            viewportWidthDp = viewportWidth,
+                            parcelStatus = parcelStatus,
+                            onOpenParcelStatus = onOpenParcelStatus,
+                        ),
+                    ) {
+                        Text("Symmetry body")
+                    }
+                }
+            }
+        }
+
+        val rootViewports = listOf(
+            Triple(false, 360.dp, 720.dp),
+            Triple(true, 840.dp, 800.dp),
+            Triple(true, 1280.dp, 800.dp),
+        )
+        for ((wide, width, height) in rootViewports) {
+            composeRule.runOnUiThread {
+                isWide = wide
+                viewportWidth = width
+                viewportHeight = height
+                parcelStatus = null
+                onOpenParcelStatus = null
+            }
+            composeRule.waitForIdle()
+
+            val titleLayout = textLayoutFor(
+                SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                    hasAnyAncestor(hasTestTag("shell_header_title_slot")),
+            )
+            val subtitleLayout = textLayoutFor(hasTestTag("shell_rule_rail_subtitle"))
+            assertEquals("Root title at $width must be centered", TextAlign.Center, titleLayout.layoutInput.style.textAlign)
+            assertEquals("Root subtitle at $width must be centered", TextAlign.Center, subtitleLayout.layoutInput.style.textAlign)
+            assertFalse("Root title at $width must not overflow", titleLayout.hasVisualOverflow)
+            assertFalse("Root subtitle at $width must not overflow", subtitleLayout.hasVisualOverflow)
+        }
+
+        // When parcel status cluster occupies the leading edge, both title and subtitle align to Start.
+        composeRule.runOnUiThread {
+            isWide = true
+            viewportWidth = 1280.dp
+            viewportHeight = 800.dp
+            parcelStatus = ParcelStatusSnapshot(
+                regionName = "Welcome Island",
+                parcelName = "Plaza",
+                maturityKind = RegionRatingKind.GENERAL,
+                maturityBadge = "G",
+                maturityLabel = "General",
+                coordinates = Triple(128, 128, 25),
+                activeRestrictions = emptyList(),
+                hideLocation = false,
+                isConnected = true,
+            )
+            onOpenParcelStatus = {}
+        }
+        composeRule.waitForIdle()
+
+        val clusterTitleLayout = textLayoutFor(
+            SemanticsMatcher.keyIsDefined(SemanticsProperties.Heading) and
+                hasAnyAncestor(hasTestTag("shell_header_title_slot")),
+        )
+        val clusterSubtitleLayout = textLayoutFor(hasTestTag("shell_rule_rail_subtitle"))
+        assertEquals(TextAlign.Start, clusterTitleLayout.layoutInput.style.textAlign)
+        assertEquals(TextAlign.Start, clusterSubtitleLayout.layoutInput.style.textAlign)
     }
 
     @Test
@@ -666,8 +794,10 @@ class RuleAndRailShellHeaderRobolectricTest {
         var activeLayout by mutableStateOf(terminalLayout)
         var capturedLook by mutableStateOf<ResolvedLook?>(null)
         var capturedOutlineVariant by mutableStateOf(Color.Unspecified)
+        lateinit var rootView: View
 
         composeRule.setContent {
+            rootView = LocalView.current
             LinkpointTheme(palette = decoPalette, layout = activeLayout) {
                 capturedLook = LocalLinkpointLook.current
                 capturedOutlineVariant = MaterialTheme.colorScheme.outlineVariant
@@ -687,6 +817,24 @@ class RuleAndRailShellHeaderRobolectricTest {
             }
         }
 
+        fun captureTagBitmap(tag: String): Bitmap {
+            composeRule.waitForIdle()
+            val bounds = composeRule.onNodeWithTag(tag).fetchSemanticsNode().boundsInRoot
+            val fullBitmap = createBitmap(
+                width = rootView.width.coerceAtLeast(1),
+                height = rootView.height.coerceAtLeast(1),
+                config = Bitmap.Config.ARGB_8888,
+            )
+            composeRule.runOnIdle {
+                rootView.draw(Canvas(fullBitmap))
+            }
+            val left = bounds.left.roundToInt().coerceIn(0, fullBitmap.width - 1)
+            val top = bounds.top.roundToInt().coerceIn(0, fullBitmap.height - 1)
+            val right = bounds.right.roundToInt().coerceIn(left + 1, fullBitmap.width)
+            val bottom = bounds.bottom.roundToInt().coerceIn(top + 1, fullBitmap.height)
+            return Bitmap.createBitmap(fullBitmap, left, top, right - left, bottom - top)
+        }
+
         for (layout in listOf(terminalLayout, chamferLayout)) {
             composeRule.runOnUiThread {
                 activeLayout = layout
@@ -704,10 +852,7 @@ class RuleAndRailShellHeaderRobolectricTest {
                 expectedDividerColor,
             )
 
-            val bitmap = composeRule
-                .onNodeWithTag("shell_rule_rail_bottom_header_divider")
-                .captureToImage()
-                .asAndroidBitmap()
+            val bitmap = captureTagBitmap("shell_rule_rail_bottom_header_divider")
             val samplePixel = bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
             assertEquals(
                 "shell_rule_rail_bottom_header_divider under ${layout.key} must render resolveThemedDividerStyle color rather than outlineVariant",

@@ -10,6 +10,8 @@ import app.linkpoint.core.chat.SupportedTranslationLanguages
 import app.linkpoint.core.chat.UnreadSliceCapture
 import app.linkpoint.core.login.Grid
 import app.linkpoint.core.model.ConnectionState
+import app.linkpoint.core.model.OutfitActionResult
+import app.linkpoint.core.model.SpendCategory
 import app.linkpoint.core.scene.MiniMapMarkColor
 import app.linkpoint.core.tools.ContactSetState
 import app.linkpoint.core.tools.ContactSets
@@ -99,10 +101,14 @@ import app.linkpoint.viewer.data.syncAndroidDndToBusyForAccount
 import app.linkpoint.viewer.data.vipFriendsSkipAutoReplyForAccount
 import app.linkpoint.viewer.host.ViewerHostBridge
 import app.linkpoint.viewer.host.ViewerHostStringKey
+import app.linkpoint.viewer.ui.FormattedOutfitActionOutcome
+import app.linkpoint.viewer.ui.InventoryActionLogic
 import app.linkpoint.viewer.ui.PlacesFavoriteReorderLogic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.isActive
@@ -253,6 +259,7 @@ fun ViewerHost.resetKeywordAlertSettingsForActiveAccount() {
     val accountScope = activeAccountKey()
     prefs.resetKeywordAlertSettingsForAccount(accountScope)
     reloadAccountScopedSocialAndRlvaPrefs(accountScope)
+    companionAlertFilterPolicy.invalidateKeywordMatcher()
 }
 
 fun ViewerHost.resetRlvaSettingsForActiveAccount() {
@@ -454,6 +461,64 @@ internal fun ViewerHost.recordOutfitWearImpl(
         wornAtMs = wornAtMs,
     )
     outfitWearHistoryByFolder.value = outfitWearHistoryByFolder.value + (folderId to updated)
+}
+
+internal fun ViewerHost.formatOutfitActionOutcome(
+    result: OutfitActionResult,
+    context: Context = app,
+): FormattedOutfitActionOutcome {
+    val localizedContext = LocalizedContextProvider.wrap(context)
+    return InventoryActionLogic.formatOutfitActionOutcome(
+        context = localizedContext,
+        result = result,
+        fallbackErrorMessage = ViewerHostBridge.getString(
+            localizedContext,
+            ViewerHostStringKey.OUTFITS_ACTION_FAILED,
+        ),
+    ) { ok -> ok.toUserMessage() }
+}
+
+internal suspend fun ViewerHost.wearOutfitFolderWithHistory(
+    folderId: UUID,
+    replace: Boolean,
+    wearOutfit: suspend (UUID, Boolean) -> OutfitActionResult = { id, shouldReplace ->
+        session.wearOutfitFolderResult(folderId = id, replace = shouldReplace)
+    },
+): OutfitActionResult {
+    val result = wearOutfit(folderId, replace)
+    if (result.isSuccess) {
+        recordOutfitWear(
+            folderId = folderId,
+            fallbackName = session.inventory.value.folders[folderId]?.name,
+        )
+    }
+    return result
+}
+
+internal suspend fun ViewerHost.wearOutfitFolderAndHandleOutcome(
+    folderId: UUID,
+    replace: Boolean,
+    context: Context = app,
+    wearOutfit: suspend (UUID, Boolean) -> OutfitActionResult = { id, shouldReplace ->
+        session.wearOutfitFolderResult(folderId = id, replace = shouldReplace)
+    },
+): OutfitActionResult {
+    val result = wearOutfitFolderWithHistory(
+        folderId = folderId,
+        replace = replace,
+        wearOutfit = wearOutfit,
+    )
+    currentCoroutineContext().ensureActive()
+    if (!result.isSuccess && !result.noticeAlreadyEmitted) {
+        val outcome = formatOutfitActionOutcome(result = result, context = context)
+        if (outcome.isError && outcome.message.isNotBlank()) {
+            session.postErrorNotice(
+                message = outcome.message,
+                expectedUserError = true,
+            )
+        }
+    }
+    return result
 }
 
 internal fun ViewerHost.saveOutfitThumbnailImpl(
@@ -1447,6 +1512,13 @@ internal suspend fun ViewerHost.clearChatLogsImpl(
 
 internal fun ViewerHost.updateLindenSpendGuardrailsImpl(config: LindenSpendGuardrailConfig) {
     lindenLedger.updateSpendGuardrails(activeAccountKey(), config)
+}
+
+internal fun ViewerHost.updateLindenTransactionCategoryImpl(
+    noticeId: Long,
+    category: SpendCategory?,
+) {
+    lindenLedger.updateCategoryOverride(activeAccountKey(), noticeId, category)
 }
 
 internal suspend fun ViewerHost.clearLindenLedgerImpl() {

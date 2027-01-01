@@ -103,10 +103,32 @@ internal object GlesOffscreenFormatPolicy {
     fun colorTargetCandidates(
         isEs3: Boolean,
         requireHdr: Boolean = true,
-    ): List<GlesColorTargetSpec> = when {
-        !isEs3 -> listOf(SPEC_RGBA_ES2)
-        requireHdr -> listOf(SPEC_R11F_G11F_B10F, SPEC_RGBA16F, SPEC_RGBA8)
-        else -> listOf(SPEC_RGBA8)
+        wantMsaaSamples: Int = 0,
+        msaaFormatCaps: GlesFormatMsaaCaps? = null,
+    ): List<GlesColorTargetSpec> {
+        val base = when {
+            !isEs3 -> listOf(SPEC_RGBA_ES2)
+            requireHdr -> listOf(SPEC_R11F_G11F_B10F, SPEC_RGBA16F, SPEC_RGBA8)
+            else -> listOf(SPEC_RGBA8)
+        }
+        if (!isEs3 || !requireHdr || wantMsaaSamples < GlesAntiAliasingPolicy.MIN_MSAA_SAMPLES || msaaFormatCaps == null) {
+            return base
+        }
+        val preferred = ArrayList<GlesColorTargetSpec>(base.size)
+        for (spec in base) {
+            if (spec.isHdrFloat && msaaFormatCaps.maxSamplesForFormat(spec.internalFormat) >= wantMsaaSamples) {
+                preferred.add(spec)
+            }
+        }
+        if (preferred.isEmpty()) {
+            return base
+        }
+        for (spec in base) {
+            if (spec !in preferred) {
+                preferred.add(spec)
+            }
+        }
+        return preferred
     }
 
     fun rgbaColorTargetCandidates(

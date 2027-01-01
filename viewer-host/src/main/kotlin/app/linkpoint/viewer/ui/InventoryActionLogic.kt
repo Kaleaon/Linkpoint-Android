@@ -40,6 +40,8 @@ object InventoryActionLogic {
 
     const val ASSET_SOUND = 1
 
+    const val ASSET_CALLING_CARD = 2
+
     const val ASSET_LANDMARK = 3
 
     const val ASSET_CLOTHING = 5
@@ -69,6 +71,7 @@ object InventoryActionLogic {
     const val ATTACHMENT_ADD_FLAG = 0x80
 
     val ASSET_TYPE_FILTER_CHIPS: List<AssetTypeFilterChip> = listOf(
+        AssetTypeFilterChip("Calling card", ASSET_CALLING_CARD, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_CALLING_CARD)),
         AssetTypeFilterChip("Clothing", ASSET_CLOTHING, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_CLOTHING)),
         AssetTypeFilterChip("Object", ASSET_OBJECT, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_OBJECT)),
         AssetTypeFilterChip("Landmark", ASSET_LANDMARK, ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_LANDMARK)),
@@ -93,7 +96,7 @@ object InventoryActionLogic {
             return when (type) {
                 ASSET_TEXTURE -> "Texture"
                 ASSET_SOUND -> "Sound"
-                2 -> "Calling card"
+                ASSET_CALLING_CARD -> "Calling card"
                 ASSET_LANDMARK -> "Landmark"
                 ASSET_CLOTHING -> "Clothing"
                 ASSET_OBJECT -> "Object"
@@ -114,7 +117,7 @@ object InventoryActionLogic {
         return when (type) {
             ASSET_TEXTURE -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_TEXTURE))
             ASSET_SOUND -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_SOUND))
-            2 -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_CALLING_CARD))
+            ASSET_CALLING_CARD -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_CALLING_CARD))
             ASSET_LANDMARK -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_LANDMARK))
             ASSET_CLOTHING -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_CLOTHING))
             ASSET_OBJECT -> context.getString(ViewerHostBridge.stringRes(ViewerHostStringKey.NOTECARD_ASSET_TYPE_OBJECT))
@@ -162,7 +165,7 @@ object InventoryActionLogic {
     fun assetTypeLabelEnglish(type: Int): String = when (type) {
         ASSET_TEXTURE -> "Texture"
         ASSET_SOUND -> "Sound"
-        2 -> "Calling card"
+        ASSET_CALLING_CARD -> "Calling card"
         ASSET_LANDMARK -> "Landmark"
         ASSET_CLOTHING -> "Clothing"
         ASSET_OBJECT -> "Object"
@@ -198,6 +201,44 @@ object InventoryActionLogic {
         } else {
             assetTypeLabelEnglish(resolved.assetType)
         }
+    }
+
+    /**
+     * Returns the resident [UUID] represented by a Calling Card [item], or `null` when the item is
+     * not a Calling Card, is in Trash, or has no valid `creatorId`.
+     */
+    fun callingCardRecipientId(
+        state: InventoryState,
+        item: InventoryItem,
+    ): UUID? {
+        if (state.isItemInTrash(item)) return null
+        val resolved = state.resolveItem(item)
+        if (resolved.assetType != ASSET_CALLING_CARD) return null
+        val creatorId = resolved.creatorId
+        if (creatorId.mostSignificantBits == 0L && creatorId.leastSignificantBits == 0L) return null
+        return creatorId
+    }
+
+    /**
+     * Returns distinct non-self resident [UUID]s from Calling Card items inside [folderId]
+     * (excluding folders inside Trash) suitable for starting an ad-hoc conference chat.
+     */
+    fun callingCardConferenceParticipantIds(
+        state: InventoryState,
+        folderId: UUID,
+        selfId: UUID? = null,
+    ): List<UUID> {
+        val folder = state.folders[folderId]
+        val trashId = state.trashFolderId()
+        if (folder?.typeDefault == FOLDER_TYPE_TRASH || (trashId != null && folderId == trashId) || state.isFolderInTrash(folderId)) {
+            return emptyList()
+        }
+        val items = state.items[folderId].orEmpty()
+        return items.asSequence()
+            .mapNotNull { callingCardRecipientId(state, it) }
+            .filter { selfId == null || it != selfId }
+            .distinct()
+            .toList()
     }
 
     /** Returns true when [item] (or its resolved `AT_LINK` target) is a clothing or body-part wearable. */
@@ -1362,6 +1403,22 @@ object InventoryActionLogic {
         rlvaAllowsShare: Boolean = true,
         activeWornItemIds: Set<UUID> = emptySet(),
     ): InventoryShareBlockedReason? = bulkShareValidationErrorImpl(state = state, targets = targets, rlvaAllowsShare = rlvaAllowsShare, activeWornItemIds = activeWornItemIds)
+
+    /**
+     * Classifies each selected target in [targets] as copyable transferable, no-copy transferable,
+     * or blocked with a typed [InventoryShareBlockedReason] for the Gift Bundle Composer.
+     */
+    fun resolveGiftBundlePreflight(
+        state: InventoryState,
+        targets: List<InventoryTarget>,
+        rlvaAllowsShare: Boolean = true,
+        activeWornItemIds: Set<UUID> = state.activeWornItemIds(),
+    ): GiftBundlePreflightResult = resolveGiftBundlePreflightImpl(
+        state = state,
+        targets = targets,
+        rlvaAllowsShare = rlvaAllowsShare,
+        activeWornItemIds = activeWornItemIds,
+    )
 
     /**
      * Eligible destination folders when bulk-moving [targets]: excludes Trash and its descendants,

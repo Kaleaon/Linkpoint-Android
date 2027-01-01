@@ -26,6 +26,7 @@ data class ResolvedSurfaceAndBorderTokens(
     val glossHighlight: Color,
     val glossCardSurface: Color,
     val frostedCardEnvelope: List<Color>,
+    val aquaPorcelainCardEnvelope: List<Color>,
     val cardContentColor: Color,
     val rawBorderColor: Color,
     val cardBorder: BorderStroke?,
@@ -41,6 +42,8 @@ data class ResolvedSurfaceAndBorderTokens(
     val shadowPolicy: ShadowPolicy,
     val elevatedChrome: Boolean,
     val cardShadowElevation: Dp,
+    val chromeShadowElevation: Dp,
+    val overlayShadowElevation: Dp,
     val flatOverlayChrome: Boolean,
     val cardTonalElevation: Dp,
 )
@@ -413,6 +416,16 @@ fun resolveSurfaceAndBorderTokens(
         isLightBackdrop = aquaPorcelainCardIsLight,
         specularHighlight = extra.specularHighlight,
     )
+    val aquaPorcelainCardEnvelope = if (isAquaPorcelain) {
+        ColorContrast.aquaPorcelainCompositeEnvelope(
+            base = cardContrastSurface,
+            highlight = aquaPorcelainCardHighlight,
+            shadow = colorScheme.scrim,
+            isLightBackdrop = aquaPorcelainCardIsLight,
+        )
+    } else {
+        emptyList()
+    }
     val aquaPorcelainBorderEnvelope = if (isAquaPorcelain) {
         val cardBases = buildList {
             add(cardContrastSurface.copy(alpha = 1f))
@@ -569,7 +582,8 @@ fun resolveSurfaceAndBorderTokens(
 
     val cardAccentBarWidth = when (look.card) {
         CardStyle.CAP -> lcarsTokens.cardAccentBarWidth
-        CardStyle.FLAT, CardStyle.SOFT -> 4.dp
+        CardStyle.FLAT -> 4.dp
+        CardStyle.SOFT -> 3.dp
         else -> 0.dp
     }
     val cardAccentBarColor = when (look.card) {
@@ -603,7 +617,18 @@ fun resolveSurfaceAndBorderTokens(
     val shadowPolicy = layout.shadowPolicy
     val elevatedChrome = shadowPolicy == ShadowPolicy.ELEVATED
     val cardShadowElevation = resolveCardShadowElevation(layout, highContrast = highContrast)
-    val flatOverlayChrome = LookResolver.isFlatOverlayChrome(layout)
+    val flatOverlayChrome = LookResolver.isFlatOverlayChrome(layout, highContrast = highContrast)
+    val overlayShadowPolicy = if (flatOverlayChrome) ShadowPolicy.NONE else shadowPolicy
+    val chromeShadowElevation = resolveChromeShadowElevation(
+        overlayShadowPolicy = overlayShadowPolicy,
+        cardShadowElevation = cardShadowElevation,
+        highContrast = highContrast,
+    )
+    val overlayShadowElevation = resolveOverlayShadowElevation(
+        overlayShadowPolicy = overlayShadowPolicy,
+        cardShadowElevation = cardShadowElevation,
+        highContrast = highContrast,
+    )
     // Tonal containers already encode depth through surfaceContainer roles;
     // applying tonalElevation on top double-tints surfaceContainerHigh.
     val cardTonalElevation = if (look.card == CardStyle.TONAL) {
@@ -627,6 +652,7 @@ fun resolveSurfaceAndBorderTokens(
         glossHighlight = glossHighlight,
         glossCardSurface = glossCardSurface,
         frostedCardEnvelope = frostedCardEnvelope,
+        aquaPorcelainCardEnvelope = aquaPorcelainCardEnvelope,
         cardContentColor = cardContentColor,
         rawBorderColor = rawBorderColor,
         cardBorder = cardBorder,
@@ -642,6 +668,8 @@ fun resolveSurfaceAndBorderTokens(
         shadowPolicy = shadowPolicy,
         elevatedChrome = elevatedChrome,
         cardShadowElevation = cardShadowElevation,
+        chromeShadowElevation = chromeShadowElevation,
+        overlayShadowElevation = overlayShadowElevation,
         flatOverlayChrome = flatOverlayChrome,
         cardTonalElevation = cardTonalElevation,
     )
@@ -1083,10 +1111,13 @@ fun resolveCardShape(layout: LayoutPack): Shape = when (layout.look.card) {
 }
 
 /** Resolves panel shape for floating [ThemedToolPanel] containers. */
-fun resolvePanelShape(layout: LayoutPack): Shape = when (layout.look.card) {
+fun resolvePanelShape(
+    layout: LayoutPack,
+    lcars: LcarsChromeTokens = LookResolver.lcarsTokensFor(layout),
+): Shape = when (layout.look.card) {
     CardStyle.FLAT -> RectangleShape
 
-    CardStyle.CAP -> LcarsChromeTokens.Default.panelShape
+    CardStyle.CAP -> lcars.panelShape
 
     CardStyle.CHAMFER -> resolveChamferShape(
         layout = layout,
@@ -1106,10 +1137,13 @@ fun resolvePanelShape(layout: LayoutPack): Shape = when (layout.look.card) {
 }
 
 /** Resolves pack-matched top sheet corner geometry for bottom sheets across all 21 packs. */
-fun resolveSheetTopShape(layout: LayoutPack): Shape = when (layout.look.card) {
+fun resolveSheetTopShape(
+    layout: LayoutPack,
+    lcars: LcarsChromeTokens = LookResolver.lcarsTokensFor(layout),
+): Shape = when (layout.look.card) {
     CardStyle.FLAT -> RectangleShape
 
-    CardStyle.CAP -> LcarsChromeTokens.Default.sheetTopShape
+    CardStyle.CAP -> lcars.sheetTopShape
 
     CardStyle.CHAMFER -> resolveTopEdgeChamferShape(layout.chamferMode)
 
@@ -1159,10 +1193,13 @@ fun resolveSheetTopShape(layout: LayoutPack): Shape = when (layout.look.card) {
 }
 
 /** Resolves leading-edge sheet corner geometry (`topStart`/`bottomStart` shaped, trailing flat) for trailing side sheets. */
-fun resolveSheetLeadingEdgeShape(layout: LayoutPack): Shape = when (layout.look.card) {
+fun resolveSheetLeadingEdgeShape(
+    layout: LayoutPack,
+    lcars: LcarsChromeTokens = LookResolver.lcarsTokensFor(layout),
+): Shape = when (layout.look.card) {
     CardStyle.FLAT -> RectangleShape
 
-    CardStyle.CAP -> LcarsChromeTokens.Default.sheetLeadingEdgeShape
+    CardStyle.CAP -> lcars.sheetLeadingEdgeShape
 
     CardStyle.CHAMFER -> resolveLeadingEdgeChamferShape(layout.chamferMode)
 
@@ -1215,10 +1252,13 @@ fun resolveSheetLeadingEdgeShape(layout: LayoutPack): Shape = when (layout.look.
 fun resolveSheetChamferDragHandleShape(resolvedLook: ResolvedLook): CutCornerShape = resolveMicroChromeChamferShape(resolvedLook.chamferMode)
 
 /** Resolves input field shape modeled on `look.js` and the Stitch LCARS mockup. */
-fun resolveInputShape(layout: LayoutPack): Shape = when (layout.look.card) {
+fun resolveInputShape(
+    layout: LayoutPack,
+    lcars: LcarsChromeTokens = LookResolver.lcarsTokensFor(layout),
+): Shape = when (layout.look.card) {
     CardStyle.FLAT -> RectangleShape
 
-    CardStyle.CAP -> LcarsChromeTokens.Default.inputShape
+    CardStyle.CAP -> lcars.inputShape
 
     CardStyle.CHAMFER -> {
         val cutSize = layout.cornerSmall.coerceAtLeast(4.dp)
@@ -1238,6 +1278,18 @@ fun resolveInputShape(layout: LayoutPack): Shape = when (layout.look.card) {
 
     CardStyle.SOFT, CardStyle.GLOSS, CardStyle.FROSTED, CardStyle.TONAL ->
         RoundedCornerShape(layout.cornerSmall.coerceAtLeast(10.dp))
+}
+
+/**
+ * Resolves multi-line input field shape for [layout].
+ * Uses [LcarsChromeTokens.Default.multilineInputShape] for `CardStyle.CAP` so tall editors keep
+ * bounded trailing corners inside Material 3 text padding, and delegates to [resolveInputShape]
+ * for all other card styles.
+ */
+fun resolveMultilineInputShape(layout: LayoutPack): Shape = if (layout.look.card == CardStyle.CAP) {
+    LcarsChromeTokens.Default.multilineInputShape
+} else {
+    resolveInputShape(layout)
 }
 
 /** Resolves semantic linear/stacked progress track shape purely from a [LayoutPack] and its [LayoutLook]. */
@@ -1306,13 +1358,28 @@ fun resolveHeaderColors(
         }
 
         look.card == CardStyle.CHAMFER -> {
-            val bg = if (highContrast) {
-                colorScheme.surfaceContainerLow
+            if (highContrast) {
+                val bg = colorScheme.surfaceContainerLow
+                val fg = ColorContrast.ensureMinContrast(accentColor, bg, textFloor)
+                fg to bg
             } else {
-                ColorContrast.blend(colorScheme.surfaceContainerLow, accentColor, 0.14f)
+                val bg = ColorContrast.blend(colorScheme.surfaceContainerLow, accentColor, 0.14f)
+                val panelSurface = colorScheme.surfaceContainerLow.copy(alpha = 0.95f)
+                val headerTint = accentColor.copy(alpha = 0.14f)
+                val headerEnvelope = listOf(
+                    bg,
+                    ColorContrast.compositeOver(
+                        headerTint,
+                        ColorContrast.compositeOver(panelSurface, ColorContrast.BLACK),
+                    ),
+                    ColorContrast.compositeOver(
+                        headerTint,
+                        ColorContrast.compositeOver(panelSurface, ColorContrast.WHITE),
+                    ),
+                )
+                val fg = ColorContrast.ensureMinContrastAgainstAll(accentColor, headerEnvelope, textFloor)
+                fg to bg
             }
-            val fg = ColorContrast.ensureMinContrast(accentColor, bg, textFloor)
-            fg to bg
         }
 
         chromeProfile == ChromeProfile.TERMINAL_CRT -> {
@@ -1340,7 +1407,17 @@ fun resolveHeaderColors(
 
         look.head == HeadStyle.RULE -> {
             val bg = colorScheme.surfaceContainer
-            val fg = ColorContrast.ensureMinContrast(accentColor, bg, textFloor)
+            val fg = if (highContrast) {
+                ColorContrast.ensureMinContrast(accentColor, bg, textFloor)
+            } else {
+                val panelSurface = colorScheme.surfaceContainer.copy(alpha = 0.96f)
+                val headerEnvelope = listOf(
+                    bg,
+                    ColorContrast.compositeOver(panelSurface, ColorContrast.BLACK),
+                    ColorContrast.compositeOver(panelSurface, ColorContrast.WHITE),
+                )
+                ColorContrast.ensureMinContrastAgainstAll(accentColor, headerEnvelope, textFloor)
+            }
             fg to bg
         }
 
@@ -1364,6 +1441,39 @@ fun resolveHeaderColors(
     }
 }
 
+/**
+ * Default drop-shadow elevation for opaque elevated chrome and floating overlays whose inline
+ * card style stays flat (`0.dp`), such as Art Deco `CardStyle.RULE` and Press `CardStyle.QUIET`
+ * under [ShadowPolicy.ELEVATED].
+ */
+val DEFAULT_ELEVATED_CHROME_SHADOW_ELEVATION: Dp = 4.dp
+
+private fun resolveSoftCardShadowElevation(navChrome: NavChrome): Dp = when (navChrome) {
+    NavChrome.ORBITAL_HUD -> 8.dp
+
+    NavChrome.BOTTOM_DOCK,
+    NavChrome.PSP_XMB,
+    NavChrome.MAC_AQUA,
+    NavChrome.BOTTOM_EDITORIAL,
+    NavChrome.BOTTOM_TERMINAL,
+    NavChrome.BRUTALIST,
+    NavChrome.COMPACT_DOCK,
+    NavChrome.CYBERPUNK,
+    NavChrome.FRUTIGER_AERO,
+    NavChrome.LCARS_SPLIT_FRAME,
+    NavChrome.LEFT_RAIL,
+    NavChrome.LIQUID_GLASS,
+    NavChrome.M3_EXPRESSIVE,
+    NavChrome.PIP_BOY,
+    NavChrome.SKEUOMORPH,
+    NavChrome.STARGATE_COMMAND,
+    NavChrome.SWISS_GRID,
+    NavChrome.TOP_PIVOT,
+    NavChrome.WIN95_CLASSIC,
+    NavChrome.WINAMP_CLASSIC,
+    -> 4.dp
+}
+
 /** Resolves card drop-shadow elevation for [layout] from its canonical card style and shadow policy. */
 fun resolveCardShadowElevation(
     layout: LayoutPack,
@@ -1372,11 +1482,104 @@ fun resolveCardShadowElevation(
     0.dp
 } else {
     when (layout.look.card) {
-        CardStyle.FROSTED, CardStyle.SOFT -> 6.dp
+        CardStyle.FROSTED -> 6.dp
+        CardStyle.SOFT -> resolveSoftCardShadowElevation(layout.navChrome)
         CardStyle.GLOSS, CardStyle.TONAL -> 4.dp
         CardStyle.BEVEL -> if (LookResolver.isSharpBevel(layout) || highContrast) 0.dp else 2.dp
         CardStyle.CHAMFER -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED) 2.dp else 0.dp
         CardStyle.BOX -> if (layout.shadowPolicy == ShadowPolicy.ELEVATED && !layout.uppercaseHeaders) 2.dp else 0.dp
         else -> 0.dp
     }
+}
+
+/**
+ * Resolves opaque shell chrome drop-shadow elevation from [overlayShadowPolicy],
+ * [cardShadowElevation], and [highContrast].
+ *
+ * Flat overlay packs (`overlayShadowPolicy != ShadowPolicy.ELEVATED`), `ShadowPolicy.NONE`, and
+ * `ShadowPolicy.BEVEL` resolve to `0.dp`. Elevated packs reuse positive [cardShadowElevation] and
+ * fall back to [DEFAULT_ELEVATED_CHROME_SHADOW_ELEVATION] in standard contrast mode when inline
+ * cards stay flat (`0.dp`), while keeping `0.dp` in [highContrast] mode.
+ */
+fun resolveChromeShadowElevation(
+    overlayShadowPolicy: ShadowPolicy,
+    cardShadowElevation: Dp,
+    highContrast: Boolean = false,
+): Dp = when {
+    overlayShadowPolicy != ShadowPolicy.ELEVATED -> 0.dp
+    cardShadowElevation > 0.dp -> cardShadowElevation
+    highContrast -> 0.dp
+    else -> DEFAULT_ELEVATED_CHROME_SHADOW_ELEVATION
+}
+
+/**
+ * Resolves opaque modal and floating overlay drop-shadow elevation from [overlayShadowPolicy],
+ * [cardShadowElevation], and [highContrast].
+ */
+fun resolveOverlayShadowElevation(
+    overlayShadowPolicy: ShadowPolicy,
+    cardShadowElevation: Dp,
+    highContrast: Boolean = false,
+): Dp = resolveChromeShadowElevation(
+    overlayShadowPolicy = overlayShadowPolicy,
+    cardShadowElevation = cardShadowElevation,
+    highContrast = highContrast,
+)
+
+/**
+ * Resolves the Orbital HUD outer shell chrome (canopy, dock capsule, wide rail, desktop bars,
+ * and desktop floaters) and beacon dot accent border color so [ColorScheme.primary] meets
+ * [ColorContrast.chromeFloor] (`3.0:1` AA, or `4.5:1` when [highContrast] is true) against opaque
+ * [ColorScheme.surfaceContainerHigh], [ColorScheme.surfaceContainer], and [ColorScheme.background]
+ * as well as the frosted composite envelopes over `#000000` and `#FFFFFF` scenes.
+ */
+fun resolveOrbitalCapsuleBorderColor(
+    colorScheme: ColorScheme,
+    highContrast: Boolean = false,
+): Color {
+    val minRatio = ColorContrast.chromeFloor(highContrast)
+    val isLight = ColorContrast.relativeLuminance(colorScheme.surfaceContainerHigh) >= 0.35
+    val highlight = ColorContrast.defaultLiquidGlassHighlight(colorScheme.onSurface, isLight)
+    val capsuleFrostedTint = ColorContrast.resolveLiquidGlassTintForContrast(
+        baseTint = colorScheme.surfaceContainerHigh,
+        alpha = 0.82f,
+        highlight = highlight,
+        isLight = isLight,
+        highContrast = highContrast,
+        refractionStrength = 0.95f,
+    )
+    val railFrostedTint = ColorContrast.resolveLiquidGlassTintForContrast(
+        baseTint = colorScheme.surfaceContainer,
+        alpha = 0.82f,
+        highlight = highlight,
+        isLight = isLight,
+        highContrast = highContrast,
+        refractionStrength = 0.95f,
+    )
+    val backgrounds = buildList {
+        add(colorScheme.surfaceContainerHigh.copy(alpha = 1f))
+        add(colorScheme.surfaceContainer.copy(alpha = 1f))
+        add(colorScheme.background.copy(alpha = 1f))
+        addAll(
+            ColorContrast.liquidGlassCompositeEnvelope(
+                tint = capsuleFrostedTint,
+                highlight = highlight,
+                isLight = isLight,
+                refractionStrength = 0.95f,
+            ),
+        )
+        addAll(
+            ColorContrast.liquidGlassCompositeEnvelope(
+                tint = railFrostedTint,
+                highlight = highlight,
+                isLight = isLight,
+                refractionStrength = 0.95f,
+            ),
+        )
+    }
+    return ColorContrast.ensureMinContrastAgainstAll(
+        fg = colorScheme.primary,
+        backgrounds = backgrounds,
+        minRatio = minRatio,
+    )
 }

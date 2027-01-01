@@ -1,6 +1,7 @@
 package app.linkpoint.viewer
 
 import android.os.Build
+import android.util.Log
 import app.linkpoint.core.OutboundChatQueue
 import app.linkpoint.core.cache.GridCacheKey
 import app.linkpoint.core.login.DestinationKind
@@ -14,6 +15,7 @@ import app.linkpoint.core.login.LoginValidationException
 import app.linkpoint.core.model.ConnectionState
 import app.linkpoint.core.scene.WorldPicker
 import app.linkpoint.core.terrain.TerrainComposition
+import app.linkpoint.viewer.calendar.EventReminderScheduler
 import app.linkpoint.viewer.data.SavedAccountProfile
 import app.linkpoint.viewer.data.autoAcceptFriendTpForAccount
 import app.linkpoint.viewer.data.autoAwayOnBackgroundForAccount
@@ -38,6 +40,7 @@ import app.linkpoint.viewer.data.loadChatAutoReplaceLists
 import app.linkpoint.viewer.data.loadKeywordAlertConfig
 import app.linkpoint.viewer.data.loadMediaFilterRules
 import app.linkpoint.viewer.data.loadRlvaTrustedOwnersForAccount
+import app.linkpoint.viewer.data.loadSavedAccounts
 import app.linkpoint.viewer.data.mfaHash
 import app.linkpoint.viewer.data.rlvaEnabledForAccount
 import app.linkpoint.viewer.data.rlvaOwnerVerificationModeForAccount
@@ -426,15 +429,28 @@ internal fun ViewerHost.loginImpl(
                 }
             }
             if (remember && name.trim().isNotEmpty()) {
+                val trimmedName = name.trim()
+                val targetIdentity = SavedAccountProfile(
+                    gridKey = grid.key,
+                    gridLabel = grid.label,
+                    residentName = trimmedName,
+                ).normalizedIdentity()
+                val existingProfile = prefs.loadSavedAccounts()
+                    .firstOrNull { it.normalizedIdentity() == targetIdentity }
                 savedAccounts.value = prefs.upsertSavedAccount(
                     SavedAccountProfile(
                         gridKey = grid.key,
                         gridLabel = grid.label,
-                        residentName = name.trim(),
+                        residentName = trimmedName,
                         startLocation = start.ifBlank { "last" },
                         lastLoginMs = System.currentTimeMillis(),
+                        accentColorKey = existingProfile?.accentColorKey,
+                        roleBadge = existingProfile?.roleBadge,
+                        notificationToneUri = existingProfile?.notificationToneUri,
+                        useDistinctNotificationGroup = existingProfile?.useDistinctNotificationGroup ?: true,
                     ),
                 )
+                syncAccountNotificationGroupsImpl()
             }
             savedPasswordCount.value = prefs.savedPasswordCount()
             val priorSessionGridKey = OutboundChatQueue.normalizeGridKey(activeSessionGridKey)
@@ -467,6 +483,12 @@ internal fun ViewerHost.loginImpl(
             session.connect(result, grid, isAutoReconnect = isAutoReconnect)
             if (session.state.value == ConnectionState.CONNECTED) {
                 val _ = ensureConnectedPersistenceScope(session.selfId ?: nextSelfId)
+                val _ = EventReminderScheduler.reconcileGridEventNotifications(
+                    context = app,
+                    gridScope = activeGridCacheKey.value,
+                    notifications = result.eventNotifications,
+                    remoteSupported = result.hasEventNotifications,
+                )
             }
             _pendingHandoffSession.value?.let { pending ->
                 requestAppNavigation(
@@ -532,8 +554,9 @@ internal fun ViewerHost.loginImpl(
                 stopSessionForegroundService()
             }
         } catch (e: IllegalArgumentException) {
+            val _ = runCatching { Log.w("ViewerHostLogin", "Login invalid argument: ${e.message}", e) }
             loginUi.value = LoginUi.Failed(
-                message = e.message ?: loginFailureMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.LOGIN_FAILED_CHECK_DETAILS)),
+                message = loginFailureMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.LOGIN_FAILED_CHECK_DETAILS)),
                 typedReason = LoginFailureReason.InvalidInput,
             )
             if (session.state.value == ConnectionState.DISCONNECTED && !isAutoReconnectActive()) {
@@ -548,9 +571,11 @@ internal fun ViewerHost.loginImpl(
                 stopSessionForegroundService()
             }
         } catch (e: Exception) {
-            val detail =
-                e.message ?: e::class.simpleName
-                    ?: loginFailureMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.LOGIN_FAILED_UNKNOWN_ERROR))
+            val _ = runCatching {
+                Log.w("ViewerHostLogin", "Unexpected login error (${e::class.java.simpleName}): ${e.message}", e)
+            }
+            val fallback = loginFailureMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.LOGIN_FAILED_UNKNOWN_ERROR))
+            val detail = ViewerHostBridge.formatExceptionUserFacing(app, e, fallbackMessage = fallback)
             loginUi.value = LoginUi.Failed(
                 message = loginFailureMessage(ViewerHostBridge.stringRes(ViewerHostStringKey.LOGIN_FAILED_COULD_NOT_CONNECT), detail),
                 typedReason = LoginFailureReason.ConnectionError(detail),
@@ -590,8 +615,10 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
     if (clearTransientUserStores) {
         chatDrafts.clearAll()
         scriptEditorDrafts.clear()
+        notecardEditorSessions.clear()
         chatSentHistory.clearAll()
         dismissedImThreads.clearAll()
+        imInboxTriage.clearSessionState()
         chatNavigationState.clearAll()
         disposeBulkUploadState()
         if (userInitiated || pendingInboundTextShare.value?.isSessionScoped == true) {
@@ -640,6 +667,8 @@ internal fun ViewerHost.clearSessionTransientStateImpl(
     groupInspectorState.value = null
     parcelInspectorJob?.cancel()
     parcelInspectorState.value = null
+    clearParcelLandResourcesReport()
+    clearParcelBudgetFocusLocalId()
     pendingAgentActionPrompt.value = null
     pendingObjectImInfo.value = null
     experienceInspectorJob?.cancel()
@@ -727,6 +756,7 @@ internal fun ViewerHost.performLogoutImpl(includeCompanions: Boolean) {
     session.clearRetainedChat()
     sleepTimer.cancel()
     parcelAudio.clearReconnectMediaContinuity()
+    resetGuestHandoffOnLogout()
     clearSessionTransientStateImpl(userInitiated = true)
     ViewerHostBridge.clearScheduledGroupNoticeSession()
     invalidateSessionPersistenceScope()
@@ -739,7 +769,7 @@ internal fun ViewerHost.performLogoutImpl(includeCompanions: Boolean) {
         try {
             if (!parcelAudio.state.value.isAnyStreamActive) {
                 withContext(Dispatchers.Main) {
-                    parcelAudio.releaseMediaSession()
+                    parcelAudio.stopInactivePlaybackForLogout()
                     ViewerService.syncMediaNotification(
                         context = app,
                         mediaSession = null,

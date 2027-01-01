@@ -3,16 +3,19 @@
 
 from __future__ import annotations
 
+import hashlib
 import os
 import re
 import stat
 import subprocess
+import tarfile
 import tempfile
 import unittest
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
 COMPILE_SCRIPT = REPO_ROOT / "tools/compile_materials.sh"
+SETUP_MATC_SCRIPT = REPO_ROOT / "tools/ci/setup_filament_matc.sh"
 VERSIONS_TOML = REPO_ROOT / "gradle/libs.versions.toml"
 INCLUDE_DIRECTIVE_RE = re.compile(r"^\s*//!include\s+(\S+)\s*$")
 
@@ -511,6 +514,167 @@ class CompileMaterialsScriptTest(unittest.TestCase):
             self.assertIn("uHeavy", high_out)
             self.assertNotIn("uFast", high_out)
             self.assertIn("uCommon", high_out)
+
+
+class SetupFilamentMatcScriptTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.filament_version = _read_pinned_filament_version()
+        self.matc_version = self.filament_version.split(".")[1]
+
+    def _build_synthetic_release_archive(self, root: Path) -> tuple[Path, str]:
+        archive_name = f"filament-v{self.filament_version}-linux.tgz"
+        archive_path = root / archive_name
+        staging = root / "staging"
+
+        matc_file = staging / "filament" / "bin" / "matc"
+        matc_file.parent.mkdir(parents=True, exist_ok=True)
+        matc_file.write_text(
+            "#!/usr/bin/env bash\n"
+            'if [[ "${1:-}" == "--version" ]]; then\n'
+            f'    printf "%s\\n" "{self.matc_version}"\n'
+            "    exit 0\n"
+            "fi\n"
+            "exit 0\n",
+            encoding="utf-8",
+        )
+        matc_file.chmod(0o755)
+
+        unused_files = {
+            staging / "filament" / "bin" / "cmgen": "unused cmgen binary\n",
+            staging / "filament" / "bin" / "filamesh": "unused filamesh binary\n",
+            staging / "filament" / "include" / "filament" / "Engine.h": "// unused header\n",
+            staging / "filament" / "lib" / "x86_64" / "libfilament.a": "unused static lib\n",
+            staging / "filament" / "README.md": "unused docs\n",
+        }
+        for path, content in unused_files.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(content, encoding="utf-8")
+
+        with tarfile.open(archive_path, "w:gz") as tar:
+            tar.add(staging / "filament", arcname="filament")
+
+        digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+        return archive_path, digest
+
+    def _create_stub_curl(self, bin_dir: Path, source_archive: Path) -> None:
+        bin_dir.mkdir(parents=True, exist_ok=True)
+        curl_stub = bin_dir / "curl"
+        curl_stub.write_text(
+            "#!/usr/bin/env bash\n"
+            "set -euo pipefail\n"
+            'out=""\n'
+            'while [[ $# -gt 0 ]]; do\n'
+            '    case "$1" in\n'
+            "        -o)\n"
+            '            out="$2"\n'
+            "            shift 2\n"
+            "            ;;\n"
+            "        *)\n"
+            "            shift\n"
+            "            ;;\n"
+            "    esac\n"
+            "done\n"
+            f'cp "{source_archive}" "$out"\n',
+            encoding="utf-8",
+        )
+        curl_stub.chmod(0o755)
+
+    def test_resolve_emits_v2_cache_key_with_pruner_prefix(self) -> None:
+        result = subprocess.run(
+            [str(SETUP_MATC_SCRIPT), "--resolve"],
+            cwd=REPO_ROOT,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, msg=result.stderr)
+        outputs = dict(
+            line.split("=", 1)
+            for line in result.stdout.splitlines()
+            if "=" in line
+        )
+        self.assertEqual(outputs.get("version"), self.filament_version)
+        sha256 = outputs.get("sha256", "")
+        self.assertRegex(sha256, r"^[0-9a-f]{64}$")
+        cache_key = outputs.get("cache_key", "")
+        self.assertTrue(
+            cache_key.startswith(f"filament-matc-linux-v2-{self.filament_version}-{sha256[:8]}-glibc-"),
+            f"Unexpected cache_key format: {cache_key!r}",
+        )
+
+    def test_install_extracts_only_matc_and_excludes_unused_sdk_files(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive_path, digest = self._build_synthetic_release_archive(root)
+            manifest = root / "filament_matc.sha256"
+            manifest.write_text(f"{digest}  {archive_path.name}\n", encoding="utf-8")
+
+            stub_bin = root / "bin"
+            self._create_stub_curl(stub_bin, archive_path)
+            install_dir = root / "install"
+
+            env = os.environ.copy()
+            env["PATH"] = f"{stub_bin}{os.pathsep}{env.get('PATH', '')}"
+            env["FILAMENT_INSTALL_DIR"] = str(install_dir)
+            env["MANIFEST_FILE"] = str(manifest)
+            env["VERSIONS_TOML"] = str(VERSIONS_TOML)
+
+            result = subprocess.run(
+                [str(SETUP_MATC_SCRIPT)],
+                cwd=REPO_ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertEqual(result.returncode, 0, msg=result.stderr)
+
+            matc_bin = install_dir / "filament" / "bin" / "matc"
+            self.assertTrue(matc_bin.is_file(), "Expected filament/bin/matc to be extracted")
+            self.assertTrue(os.access(matc_bin, os.X_OK), "Expected filament/bin/matc to be executable")
+            self.assertEqual(
+                (install_dir / ".filament-version").read_text(encoding="utf-8").strip(),
+                self.filament_version,
+            )
+
+            extracted_files = sorted(
+                p.relative_to(install_dir).as_posix()
+                for p in install_dir.rglob("*")
+                if p.is_file()
+            )
+            self.assertEqual(
+                extracted_files,
+                [".filament-version", "filament/bin/matc"],
+                f"Expected only matc and stamp file in slim install dir, found: {extracted_files}",
+            )
+
+    def test_install_rejects_sha256_mismatch(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive_path, _ = self._build_synthetic_release_archive(root)
+            manifest = root / "filament_matc.sha256"
+            manifest.write_text(f"{'0' * 64}  {archive_path.name}\n", encoding="utf-8")
+
+            stub_bin = root / "bin"
+            self._create_stub_curl(stub_bin, archive_path)
+            install_dir = root / "install"
+
+            env = os.environ.copy()
+            env["PATH"] = f"{stub_bin}{os.pathsep}{env.get('PATH', '')}"
+            env["FILAMENT_INSTALL_DIR"] = str(install_dir)
+            env["MANIFEST_FILE"] = str(manifest)
+            env["VERSIONS_TOML"] = str(VERSIONS_TOML)
+
+            result = subprocess.run(
+                [str(SETUP_MATC_SCRIPT)],
+                cwd=REPO_ROOT,
+                env=env,
+                capture_output=True,
+                text=True,
+                check=False,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertFalse((install_dir / "filament" / "bin" / "matc").exists())
 
 
 if __name__ == "__main__":

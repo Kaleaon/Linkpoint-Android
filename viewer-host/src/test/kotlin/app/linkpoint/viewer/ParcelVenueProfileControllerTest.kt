@@ -120,11 +120,14 @@ class ParcelVenueProfileControllerTest {
     @get:Rule
     val timeoutRule: TestTimeoutRule = TestTimeoutRule.fromSystemProperty()
 
-    private fun createRealHost(name: String): ViewerHost {
+    private fun createRealHost(
+        name: String,
+        defaults: DeviceTierDefaults = DeviceTierDefaults.STANDARD,
+    ): ViewerHost {
         val app = ApplicationProvider.getApplicationContext<Application>()
         val sp = app.getSharedPreferences("parcel_venue_bridge_${name}_${UUID.randomUUID()}", Context.MODE_PRIVATE)
         val _ = sp.edit().clear().commit()
-        val prefs = Prefs(sp, DeviceTierDefaults.STANDARD)
+        val prefs = Prefs(sp, defaults)
         return ViewerHost(app, prefs)
     }
 
@@ -811,6 +814,34 @@ class ParcelVenueProfileControllerTest {
                 "OpenGL ES backend must exclude AA and preserve world graphicsPresetKey",
                 GraphicsPreset.HIGH.key,
                 glesBaseline.venueSnapshot.graphicsPresetKey,
+            )
+        } finally {
+            host.close()
+        }
+    }
+
+    @Test
+    fun viewerHostBridgeCaptureRecordsMidPresetKeyOnConstrainedDeviceTier() {
+        val host = createRealHost("capture_constrained_mid", DeviceTierDefaults.CONSTRAINED)
+        try {
+            assertEquals(DeviceTier.CONSTRAINED, host.deviceTier)
+            assertEquals(256, host.maxAllowedTextureDimension)
+
+            host.applyGraphicsPreset(GraphicsPreset.MID)
+            assertEquals(256, host.maxTextureDimension.value)
+
+            val baseline = ParcelVenueProfileController.captureViewerBaseline(host)
+            assertEquals(
+                "Constrained host applying MID must record mid graphicsPresetKey despite 256px texture cap",
+                GraphicsPreset.MID.key,
+                baseline.venueSnapshot.graphicsPresetKey,
+            )
+
+            host.setMaxTextureDimension(128)
+            val customTexBaseline = ParcelVenueProfileController.captureViewerBaseline(host)
+            assertNull(
+                "Lowering texture dimension below 256px cap must record null graphicsPresetKey",
+                customTexBaseline.venueSnapshot.graphicsPresetKey,
             )
         } finally {
             host.close()

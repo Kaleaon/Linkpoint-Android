@@ -2,7 +2,6 @@
 <resources>
     <string name="wear_action_accept">Annehmen</string>
     <string name="wear_action_away">Abwesend</string>
-    <string name="wear_action_back">Zurück</string>
     <string name="wear_action_busy">Beschäftigt</string>
     <string name="wear_action_cancel">Abbrechen</string>
     <string name="wear_action_confirm_tp">Teleportieren</string>
@@ -58,6 +57,19 @@
     <string name="wear_complication_offline_cd">Linkpoint offline</string>
     <string name="wear_complication_offline_long">Linkpoint offline</string>
     <string name="wear_complication_offline_short">Aus</string>
+    <string name="wear_emote_clap">Klatschen</string>
+    <string name="wear_emote_dance">Tanzen</string>
+    <string name="wear_emote_laugh">Lachen</string>
+    <string name="wear_emote_wave">Winken</string>
+    <string name="wear_emotes_kind_gesture">Geste</string>
+    <string name="wear_emotes_no_gestures">Keine Gesten geladen</string>
+    <string name="wear_emotes_title">Ausdrücke</string>
+    <string name="wear_freshness_age_days">%1$d Tg.</string>
+    <string name="wear_freshness_age_hours">%1$d Std.</string>
+    <string name="wear_freshness_age_minutes">%1$d Min.</string>
+    <string name="wear_freshness_aging">Vor %1$s aktualisiert</string>
+    <string name="wear_freshness_fresh">Gerade aktualisiert</string>
+    <string name="wear_freshness_stale">Veraltet · Vor %1$s aktualisiert</string>
     <plurals name="wear_friends_count">
         <item quantity="one">%1$d Freund</item>
         <item quantity="other">%1$d Freunde</item>
@@ -71,11 +83,31 @@
     <string name="wear_im_reply_dictate">Antwort diktieren</string>
     <string name="wear_im_reply_prompt">Antwort an %1$s</string>
     <string name="wear_im_title">Ungelesene IMs</string>
+    <string name="wear_local_chat_dictate">Diktieren</string>
+    <string name="wear_local_chat_dictate_prompt_say">Im lokalen Chat sagen</string>
+    <string name="wear_local_chat_dictate_prompt_whisper">Im lokalen Chat flüstern</string>
+    <string name="wear_local_chat_empty">Kein aktueller lokaler Chat</string>
+    <string name="wear_local_chat_mode_say">Modus: Sagen</string>
+    <string name="wear_local_chat_mode_whisper">Modus: Flüstern</string>
+    <string name="wear_local_chat_quick_great_set">Tolles Set!</string>
+    <string name="wear_local_chat_quick_hi">Hallo zusammen!</string>
+    <string name="wear_local_chat_title">Lokaler Chat</string>
+    <string name="wear_local_chat_whisper_badge">Flüstern</string>
     <string name="wear_nav_camera">Kamera</string>
+    <string name="wear_nav_emotes">Ausdrücke</string>
+    <plurals name="wear_nav_emotes_count_summary">
+        <item quantity="one">%1$d Geste</item>
+        <item quantity="other">%1$d Gesten</item>
+    </plurals>
     <string name="wear_nav_im_reply">IMs</string>
     <plurals name="wear_nav_im_unread_summary">
         <item quantity="one">%1$d ungelesen</item>
         <item quantity="other">%1$d ungelesen</item>
+    </plurals>
+    <string name="wear_nav_local_chat">Lokaler Chat</string>
+    <plurals name="wear_nav_local_chat_count_summary">
+        <item quantity="one">%1$d Nachricht</item>
+        <item quantity="other">%1$d Nachrichten</item>
     </plurals>
     <string name="wear_nav_offers">Angebote</string>
     <plurals name="wear_nav_offers_count_summary">
@@ -97,6 +129,12 @@
         <item quantity="one">%1$d verfügbar</item>
         <item quantity="other">%1$d verfügbar</item>
     </plurals>
+    <string name="wear_off_wrist_away_no_sensor_hint">Kein Tragesensor</string>
+    <string name="wear_off_wrist_away_off">Auto-Abwesend · Aus</string>
+    <string name="wear_off_wrist_away_on">Auto-Abwesend · Abgelegt Ein</string>
+    <string name="wear_off_wrist_away_tap_to_disable">Zum Ausschalten tippen</string>
+    <string name="wear_off_wrist_away_tap_to_enable">Abwesend beim Ablegen</string>
+    <string name="wear_off_wrist_away_unavailable">Auto-Abwesend nicht verfügbar</string>
     <string name="wear_offer_accept_cd">%1$s von %2$s annehmen</string>
     <string name="wear_offer_confirm_group_fee_body">%1$s für L$%2$d beitreten?</string>
     <string name="wear_offer_confirm_group_fee_title">Kostenpflichtiger Gruppe beitreten?</string>
@@ -116,6 +154,8 @@
     <string name="wear_outfits_empty">Keine gespeicherten Outfits</string>
     <string name="wear_outfits_title">Gespeicherte Outfits</string>
     <string name="wear_outfits_wearing_hint">Aktuell getragenes Outfit</string>
+    <string name="wear_overview_empty_body">Verbinde dein Telefon, um Region, Status und Schnellaktionen zu synchronisieren.</string>
+    <string name="wear_overview_empty_headline">Noch kein Welt-Schnappschuss</string>
     <string name="wear_presence_away">Abwesend</string>
     <string name="wear_presence_busy">Beschäftigt</string>
     <string name="wear_presence_offline">Offline</string>
@@ -129,10 +169,16 @@
     <string name="wear_routines_failed">Routine fehlgeschlagen</string>
     <string name="wear_routines_running">Läuft %1$d/%2$d</string>
     <string name="wear_routines_title">Schnellroutinen</string>
-    <string name="wear_status_disconnected_hint">Auf dem Telefon verbinden, um die Sitzung zu steuern</string>
+<string name="wear_section_companion">Begleiter</string>
+<string name="wear_section_presence_voice">Präsenz &amp; Sprache</string>
+<string name="wear_section_safety_watch">Sicherheit &amp; Uhr</string>
+    <string name="wear_status_disconnected_hint">Telefon getrennt — Steuerung pausiert bis zur Wiederverbindung</string>
     <string name="wear_teleport_confirm_body">Aktuelle Region verlassen und nach Hause teleportieren?</string>
     <string name="wear_teleport_confirm_title">Nach Hause teleportieren?</string>
+    <string name="wear_tile_action_open_companion">Begleit-App öffnen</string>
     <string name="wear_tile_description">Second-Life-Status überwachen sowie Mikrofon-Stummschaltung oder Abwesenheit umschalten.</string>
+    <string name="wear_tile_empty_body">Linkpoint auf dem Telefon öffnen</string>
+    <string name="wear_tile_empty_headline">Synchronisierung ausstehend</string>
     <string name="wear_tile_label">Linkpoint-Präsenz</string>
     <plurals name="wear_tile_offers_count">
         <item quantity="one">%1$d Angebot</item>

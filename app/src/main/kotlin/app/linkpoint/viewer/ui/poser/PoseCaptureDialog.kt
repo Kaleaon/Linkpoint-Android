@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
@@ -77,6 +76,7 @@ import app.linkpoint.core.scene.PoseRetargetOptions
 import app.linkpoint.viewer.R
 import app.linkpoint.viewer.ViewerHost
 import app.linkpoint.viewer.theme.LinkpointIcons
+import app.linkpoint.viewer.theme.LocalLinkpointDensity
 import app.linkpoint.viewer.theme.LocalLinkpointLook
 import app.linkpoint.viewer.ui.CameraPermissionReason
 import app.linkpoint.viewer.ui.CameraXLensFallbackPolicy
@@ -84,6 +84,9 @@ import app.linkpoint.viewer.ui.CameraXProvider
 import app.linkpoint.viewer.ui.CameraXProviderLoader
 import app.linkpoint.viewer.ui.CameraXUnbindPolicy
 import app.linkpoint.viewer.ui.DialogCameraPreview
+import app.linkpoint.viewer.ui.NullableUiTextSaver
+import app.linkpoint.viewer.ui.UiText
+import app.linkpoint.viewer.ui.asString
 import app.linkpoint.viewer.ui.bindCameraXSession
 import app.linkpoint.viewer.ui.components.AdaptiveActionButtonGroup
 import app.linkpoint.viewer.ui.components.AdaptiveDialogArchetype
@@ -94,6 +97,7 @@ import app.linkpoint.viewer.ui.components.LocalCompactChromeUnifiedScroll
 import app.linkpoint.viewer.ui.components.LocaleFormatters
 import app.linkpoint.viewer.ui.components.MovableTwoPaneContainer
 import app.linkpoint.viewer.ui.components.StatusBadgeTone
+import app.linkpoint.viewer.ui.components.ThemedAdaptiveKeyValueRow
 import app.linkpoint.viewer.ui.components.ThemedButton
 import app.linkpoint.viewer.ui.components.ThemedButtonVariant
 import app.linkpoint.viewer.ui.components.ThemedChip
@@ -104,6 +108,8 @@ import app.linkpoint.viewer.ui.components.ThemedSwitchRow
 import app.linkpoint.viewer.ui.defaultCameraXProviderLoader
 import app.linkpoint.viewer.ui.rememberCameraPermissionRequester
 import app.linkpoint.viewer.ui.safeLaunch
+import app.linkpoint.viewer.ui.toUserFacingErrorUiText
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.drop
@@ -122,10 +128,11 @@ private const val DETECTION_ERROR_THROTTLE_MS = 2_000L
  * after [reset] (called when a valid landmark or face frame arrives).
  */
 internal class ThrottledDetectionErrorReporter(
-    private val fallbackMessage: String,
+    private val fallbackMessage: UiText,
     private val throttleMs: Long = DETECTION_ERROR_THROTTLE_MS,
     private val clockMs: () -> Long = { SystemClock.elapsedRealtime() },
-    private val onReport: (String) -> Unit,
+    private val formatError: (Throwable) -> UiText = { fallbackMessage },
+    private val onReport: (UiText) -> Unit,
 ) {
     private val lastReportedAtMs = AtomicLong(Long.MIN_VALUE)
 
@@ -137,7 +144,7 @@ internal class ThrottledDetectionErrorReporter(
                 return
             }
             if (lastReportedAtMs.compareAndSet(prev, now)) {
-                val message = error.message?.takeIf { it.isNotBlank() } ?: fallbackMessage
+                val message = formatError(error)
                 onReport(message)
                 return
             }
@@ -230,7 +237,7 @@ fun PoseCaptureDialog(
     val useFrontCameraState = rememberSaveable(initialMode) { mutableStateOf(initialMode == PoseCaptureMode.FACE) }
     val liveCameraActive = rememberSaveable { mutableStateOf(false) }
     val processingPhoto = remember { mutableStateOf(false) }
-    val statusMessage = rememberSaveable { mutableStateOf<String?>(null) }
+    val statusMessage = rememberSaveable(stateSaver = NullableUiTextSaver) { mutableStateOf<UiText?>(null) }
     val latestLiveLandmarks = remember { mutableStateOf<Map<BodyLandmarkType, BodyLandmark3D>>(emptyMap()) }
     val latestLiveFace = remember(liveFaceFrameOverride) { mutableStateOf(liveFaceFrameOverride) }
     val seamlessLoopState = rememberSaveable { mutableStateOf(true) }
@@ -239,16 +246,16 @@ fun PoseCaptureDialog(
     val recordedElapsedSecState = remember { mutableFloatStateOf(0f) }
     val mocapRecorder = remember { MocapFrameRecorder() }
 
-    val cameraDeniedText = stringResource(R.string.world_poser_capture_camera_denied)
-    val cameraUnavailableText = stringResource(R.string.world_poser_capture_camera_unavailable)
-    val detectionFailedText = stringResource(R.string.world_poser_capture_detection_failed)
-    val noPoseText = stringResource(R.string.world_poser_capture_no_pose)
-    val noFaceText = stringResource(R.string.world_poser_capture_no_face)
-    val modelMissingText = stringResource(R.string.world_poser_capture_model_missing)
-    val photoPickerUnavailableText = stringResource(R.string.picker_photo_unavailable)
-    val recordTooShortText = stringResource(R.string.world_poser_capture_record_too_short)
-    val recordLimitReachedText = stringResource(R.string.world_poser_capture_record_limit_reached)
-    val lowMemoryPausedText = stringResource(R.string.world_poser_capture_paused_low_memory)
+    val cameraDeniedText = UiText.StringResource(R.string.world_poser_capture_camera_denied)
+    val cameraUnavailableText = UiText.StringResource(R.string.world_poser_capture_camera_unavailable)
+    val detectionFailedText = UiText.StringResource(R.string.world_poser_capture_detection_failed)
+    val noPoseText = UiText.StringResource(R.string.world_poser_capture_no_pose)
+    val noFaceText = UiText.StringResource(R.string.world_poser_capture_no_face)
+    val modelMissingText = UiText.StringResource(R.string.world_poser_capture_model_missing)
+    val photoPickerUnavailableText = UiText.StringResource(R.string.picker_photo_unavailable)
+    val recordTooShortText = UiText.StringResource(R.string.world_poser_capture_record_too_short)
+    val recordLimitReachedText = UiText.StringResource(R.string.world_poser_capture_record_limit_reached)
+    val lowMemoryPausedText = UiText.StringResource(R.string.world_poser_capture_paused_low_memory)
 
     val currentOnMocapClipCaptured by rememberUpdatedState(onMocapClipCaptured)
     val currentClockMs by rememberUpdatedState(recordingClockMs)
@@ -313,6 +320,12 @@ fun PoseCaptureDialog(
     val detectionErrorReporter = remember(detectionFailedText, mainExecutor) {
         ThrottledDetectionErrorReporter(
             fallbackMessage = detectionFailedText,
+            formatError = { err ->
+                err.toUserFacingErrorUiText(
+                    fallbackResId = R.string.world_poser_capture_detection_failed,
+                    logTag = "PoseCaptureDialog",
+                )
+            },
             onReport = { message ->
                 mainExecutor.execute {
                     statusMessage.value = message
@@ -435,7 +448,11 @@ fun PoseCaptureDialog(
                         }
                     },
                     onFailure = { err ->
-                        statusMessage.value = err.message ?: noFaceText
+                        if (err is CancellationException) throw err
+                        statusMessage.value = err.toUserFacingErrorUiText(
+                            fallbackResId = R.string.world_poser_capture_no_face,
+                            logTag = "PoseCaptureDialog",
+                        )
                     },
                 )
             } else {
@@ -458,10 +475,14 @@ fun PoseCaptureDialog(
                         }
                     },
                     onFailure = { err ->
+                        if (err is CancellationException) throw err
                         statusMessage.value = if (err.isPoseModelUnavailable()) {
                             modelMissingText
                         } else {
-                            err.message?.takeIf { it.isNotBlank() } ?: noPoseText
+                            err.toUserFacingErrorUiText(
+                                fallbackResId = R.string.world_poser_capture_no_pose,
+                                logTag = "PoseCaptureDialog",
+                            )
                         }
                     },
                 )
@@ -476,7 +497,7 @@ fun PoseCaptureDialog(
     val isLive = liveCameraActive.value
     val isProcessing = processingPhoto.value
     val isRecording = isRecordingState.value
-    val currentStatus = statusMessage.value
+    val currentStatus = statusMessage.value?.asString()
     val liveLandmarks = latestLiveLandmarks.value
     val liveFace = latestLiveFace.value
     val canRecordClip = onMocapClipCaptured != null
@@ -539,7 +560,7 @@ fun PoseCaptureDialog(
                             contentDescription = null,
                             modifier = Modifier.size(16.dp),
                         )
-                        Spacer(Modifier.width(6.dp))
+                        Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                         Text(
                             stringResource(
                                 if (isRecording) {
@@ -612,6 +633,7 @@ fun PoseCaptureDialog(
         ) {
             MovableTwoPaneContainer(
                 useTwoPane = useTwoPane,
+                layoutKey = Pair(useTwoPane, isUnifiedScroll),
                 twoPaneModifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false),
@@ -655,7 +677,10 @@ fun PoseCaptureDialog(
                                             statusMessage.value = if (err.isPoseModelUnavailable()) {
                                                 modelMissingText
                                             } else {
-                                                err.message?.takeIf { it.isNotBlank() } ?: cameraUnavailableText
+                                                err.toUserFacingErrorUiText(
+                                                    fallbackResId = R.string.world_poser_capture_camera_unavailable,
+                                                    logTag = "PoseCaptureDialog",
+                                                )
                                             }
                                         },
                                         deviceTier = deviceTier,
@@ -745,33 +770,35 @@ fun PoseCaptureDialog(
 
                         if (isLive) {
                             if (actionMode == PoseCaptureActionMode.RECORD && canRecordClip) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .testTag("poser_capture_record_status_row"),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = stringResource(
-                                            R.string.world_poser_capture_record_timer,
-                                            LocaleFormatters.formatDecimal(recordedElapsedSecState.floatValue, decimals = 1),
-                                        ),
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
-                                        modifier = Modifier.testTag("poser_capture_record_timer"),
-                                    )
-                                    Text(
-                                        text = pluralStringResource(
-                                            R.plurals.world_poser_capture_record_frames,
-                                            recordedFrameCountState.intValue,
-                                            recordedFrameCountState.intValue,
-                                        ),
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.testTag("poser_capture_record_frames"),
-                                    )
-                                }
+                                ThemedAdaptiveKeyValueRow(
+                                    modifier = Modifier.testTag("poser_capture_record_status_row"),
+                                    labelWeight = 0.5f,
+                                    valueWeight = 0.5f,
+                                    rowVerticalAlignment = Alignment.CenterVertically,
+                                    label = { labelModifier ->
+                                        Text(
+                                            text = stringResource(
+                                                R.string.world_poser_capture_record_timer,
+                                                LocaleFormatters.formatDecimal(recordedElapsedSecState.floatValue, decimals = 1),
+                                            ),
+                                            style = MaterialTheme.typography.labelLarge,
+                                            color = if (isRecording) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+                                            modifier = labelModifier.testTag("poser_capture_record_timer"),
+                                        )
+                                    },
+                                    value = { valueModifier ->
+                                        Text(
+                                            text = pluralStringResource(
+                                                R.plurals.world_poser_capture_record_frames,
+                                                recordedFrameCountState.intValue,
+                                                recordedFrameCountState.intValue,
+                                            ),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = valueModifier.testTag("poser_capture_record_frames"),
+                                        )
+                                    },
+                                )
                                 ThemedSwitchRow(
                                     title = stringResource(R.string.world_poser_capture_record_seamless_loop),
                                     summary = stringResource(R.string.world_poser_capture_record_seamless_loop_summary),
@@ -800,7 +827,7 @@ fun PoseCaptureDialog(
                                 ),
                                 labelStyle = MaterialTheme.typography.bodySmall,
                                 labelColor = MaterialTheme.colorScheme.onSurface,
-                                contentPadding = PaddingValues(0.dp), // guardrail-allow-zero-padding: LinkpointLoadingLayout.Inline embedded inside dialog column
+                                contentPadding = PaddingValues(),
                                 modifier = Modifier.testTag("poser_capture_processing_indicator"),
                             )
                         }
@@ -835,7 +862,7 @@ fun PoseCaptureDialog(
                                     .testTag("poser_capture_live_camera_button"),
                             ) {
                                 Icon(LinkpointIcons.Media.CameraSnapshot, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                 Text(stringResource(R.string.world_poser_capture_camera_live))
                             }
                             ThemedButton(
@@ -854,7 +881,7 @@ fun PoseCaptureDialog(
                                     .testTag("poser_capture_pick_photo_button"),
                             ) {
                                 Icon(LinkpointIcons.Media.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
+                                Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                                 Text(stringResource(R.string.world_poser_capture_pick_photo))
                             }
                         }
@@ -914,7 +941,7 @@ private fun CaptureModeAndCameraRow(
                 .testTag("poser_capture_camera_switch_button"),
         ) {
             Icon(LinkpointIcons.Media.CameraSwitch, contentDescription = null, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(6.dp))
+            Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
             Text(
                 stringResource(
                     if (useFrontCamera) {

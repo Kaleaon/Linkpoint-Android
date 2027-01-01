@@ -703,12 +703,16 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
         val restoredWearableSlots = HashSet<WearableType>()
         val removedWearableTargetIds = LinkedHashSet<UUID>()
         val wearableItemsToLink = ArrayList<InventoryItem>()
+        var skippedWearableIds: Set<UUID> = emptySet()
+        var wearableLimitMessage: String? = null
 
         if (attachmentsOnlyMode) {
             for ((slot, layers) in currentWearables) {
                 if (layers.isNotEmpty()) desiredWearables[slot] = layers
             }
         } else {
+            val fixedWearables = LinkedHashMap<WearableType, List<WornWearable>>()
+            val wearableCandidates = ArrayList<TryOnWearableSlotCandidate>()
             val allWearableSlots = (snapshot.wearablesBySlot.keys + currentWearables.keys).sortedBy { it.code }
             for (slot in allWearableSlots) {
                 val baseLayers = snapshot.wearablesBySlot[slot].orEmpty()
@@ -716,7 +720,7 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                 val baseIds = baseLayers.map { it.itemId }
                 val curIds = curLayers.map { it.itemId }
                 if (baseIds == curIds) {
-                    if (curLayers.isNotEmpty()) desiredWearables[slot] = curLayers
+                    if (curLayers.isNotEmpty()) fixedWearables[slot] = curLayers
                     continue
                 }
                 val removedIds = curIds.filter { it !in baseIds }
@@ -745,11 +749,11 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                         reason = blockedDecision.reason,
                         wearableType = slot,
                     )
-                    if (curLayers.isNotEmpty()) desiredWearables[slot] = curLayers
+                    if (curLayers.isNotEmpty()) fixedWearables[slot] = curLayers
                     continue
                 }
+                val slotResolvedItemsById = LinkedHashMap<UUID, InventoryItem>()
                 if (baseLayers.isNotEmpty()) {
-                    val slotResolvedItems = ArrayList<InventoryItem>(baseLayers.size)
                     var slotHasUnresolvedBaseline = false
                     for (worn in baseLayers) {
                         if (worn.itemId == Messages.NULL_UUID) continue
@@ -757,7 +761,7 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                             ?.let { inv.resolveItem(it) }
                             ?.takeUnless { it.assetType == AT_LINK }
                         if (resolvedItem != null) {
-                            slotResolvedItems += resolvedItem
+                            slotResolvedItemsById[worn.itemId] = resolvedItem
                         } else if (worn.itemId !in existingCofTargetIds) {
                             slotHasUnresolvedBaseline = true
                             unresolvedItems += TryOnUnresolvedItem(
@@ -770,18 +774,29 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
                         // Guard COF link removal and keep current wearable state for this slot so
                         // it does not lose its COF link silently when the baseline item cannot be
                         // resolved for cofCoordinator.syncAddItems.
-                        if (curLayers.isNotEmpty()) desiredWearables[slot] = curLayers
+                        if (curLayers.isNotEmpty()) fixedWearables[slot] = curLayers
                         continue
                     }
-                    desiredWearables[slot] = baseLayers
-                    wearableItemsToLink += slotResolvedItems
                 }
-                for (cur in curLayers) {
-                    if (cur.itemId !in baseIds) {
-                        removedWearableTargetIds += cur.itemId
-                    }
-                }
-                restoredWearableSlots += slot
+                wearableCandidates += TryOnWearableSlotCandidate(
+                    slot = slot,
+                    currentLayers = curLayers,
+                    baselineLayers = baseLayers,
+                    resolvedItemsById = slotResolvedItemsById,
+                )
+            }
+            val wearableBudget = TryOnWearableBudgeter.budget(
+                fixedWearables = fixedWearables,
+                candidates = wearableCandidates,
+                maxWearables = WearableType.MAX_WORN_WEARABLES,
+            )
+            desiredWearables.putAll(wearableBudget.desiredWearables)
+            restoredWearableSlots += wearableBudget.restoredSlots
+            removedWearableTargetIds += wearableBudget.removedTargetIds
+            wearableItemsToLink += wearableBudget.itemsToLink
+            skippedWearableIds = wearableBudget.skippedWearableIds
+            if (wearableBudget.limitExceeded) {
+                wearableLimitMessage = emitTryOnWearableLimitNotice(wearableBudget)
             }
         }
 
@@ -907,6 +922,8 @@ internal suspend fun ViewerSession.revertToTryOnSnapshotResultImpl(
             },
             skippedAttachmentIds = skippedAttachmentIds,
             attachmentLimitMessage = attachmentLimitMessage,
+            skippedWearableIds = skippedWearableIds,
+            wearableLimitMessage = wearableLimitMessage,
         )
     }
 }
@@ -1366,20 +1383,23 @@ private suspend fun ViewerSession.removeOutfitFolderResultInternal(folderId: UUI
     )
 
     if (needsCofSync && !cofSyncOk) {
-        val msg = "Failed to sync Current Outfit Folder for \"$folderName\"."
-        system(msg)
+        val cofReason = SystemChatReason.CofSyncFailedForFolder(folderName)
+        val msg = cofReason.toDiagnosticEnglish()
+        system(cofReason)
         return OutfitActionResult.Failed(msg).withNoticeAlreadyEmitted()
     }
 
-    val itemWord = if (removedCount == 1) "item" else "items"
-    val detail =
-        if (skippedRlvaCount > 0) {
-            "Removed $removedCount $itemWord from \"$folderName\" ($skippedRlvaCount locked by RLVa)"
-        } else {
-            "Removed $removedCount $itemWord from \"$folderName\""
-        }
-    system(detail)
-    return OutfitActionResult.Success(itemCount = removedCount, detail = detail)
+    val removeReason = SystemChatReason.RemovedItemsFromOutfitFolder(
+        removedCount = removedCount,
+        folderName = folderName,
+        skippedRlvaCount = skippedRlvaCount,
+    )
+    system(removeReason)
+    return OutfitActionResult.Success(
+        itemCount = removedCount,
+        detail = removeReason.toDiagnosticEnglish(),
+        systemReason = removeReason,
+    )
 }
 
 /**

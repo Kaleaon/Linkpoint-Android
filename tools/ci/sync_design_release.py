@@ -13,6 +13,7 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -27,8 +28,12 @@ BUNDLE_DESTINATIONS: dict[str, Path] = {
     "canonical-tokens.json": DESIGN_TOKENS_DIR / "canonical-tokens.json",
     "icon-registry.v1.json": DESIGN_TOKENS_DIR / "icon-registry.v1.json",
     "skin-contracts.v1.json": DESIGN_TOKENS_DIR / "skin-contracts.v1.json",
+    "skin-contracts.v2.json": DESIGN_TOKENS_DIR / "skin-contracts.v2.json",
     "navigation-taxonomy.v1.json": (
         REPO_ROOT / "app" / "src" / "test" / "resources" / "navigation" / "navigation-taxonomy.v1.json"
+    ),
+    "declutter-contracts.v1.json": (
+        REPO_ROOT / "app" / "src" / "test" / "resources" / "navigation" / "declutter-contracts.v1.json"
     ),
     "screen-catalog.json": REPO_ROOT / "app" / "src" / "test" / "resources" / "screen-catalog.json",
 }
@@ -44,6 +49,35 @@ SYNC_TRAILERS = (
     "Design-Sync-Direction: downstream",
     "Skip-Design-Upstream-Sync: true",
 )
+
+_COMMIT_SHA_RE = re.compile(r"^[0-9a-fA-F]{7,40}$")
+_RELEASE_TAG_RE = re.compile(r"^[A-Za-z0-9._/@+][A-Za-z0-9._/@+-]*$")
+
+
+def validate_latest_head(latest_head: str) -> str:
+    normalized = (latest_head or "").strip()
+    if not normalized:
+        raise ValueError("--latest-head must be a non-empty Git commit SHA.")
+    if not _COMMIT_SHA_RE.fullmatch(normalized):
+        raise ValueError(
+            f"--latest-head must be a 7-40 character hexadecimal Git commit SHA (got {latest_head!r})."
+        )
+    return normalized
+
+
+def validate_latest_tag(latest_tag: str) -> str:
+    normalized = (latest_tag or "").strip()
+    if not normalized:
+        return ""
+    if (
+        normalized.startswith(("{", "[", "-", "/"))
+        or ".." in normalized
+        or not _RELEASE_TAG_RE.fullmatch(normalized)
+    ):
+        raise ValueError(
+            f"--latest-tag must be empty or a valid Git release tag (got {latest_tag!r})."
+        )
+    return normalized
 
 
 def sha256_file(path: Path) -> str:
@@ -64,8 +98,12 @@ def verify_and_apply(bundle_dir: Path, repo_root: Path = REPO_ROOT) -> dict:
         "canonical-tokens.json": repo_root / "app" / "src" / "main" / "design-tokens" / "canonical-tokens.json",
         "icon-registry.v1.json": repo_root / "app" / "src" / "main" / "design-tokens" / "icon-registry.v1.json",
         "skin-contracts.v1.json": repo_root / "app" / "src" / "main" / "design-tokens" / "skin-contracts.v1.json",
+        "skin-contracts.v2.json": repo_root / "app" / "src" / "main" / "design-tokens" / "skin-contracts.v2.json",
         "navigation-taxonomy.v1.json": (
             repo_root / "app" / "src" / "test" / "resources" / "navigation" / "navigation-taxonomy.v1.json"
+        ),
+        "declutter-contracts.v1.json": (
+            repo_root / "app" / "src" / "test" / "resources" / "navigation" / "declutter-contracts.v1.json"
         ),
         "screen-catalog.json": repo_root / "app" / "src" / "test" / "resources" / "screen-catalog.json",
     }
@@ -102,6 +140,9 @@ def evaluate_drift(
     latest_tag: str,
     latest_head: str,
 ) -> dict:
+    normalized_tag = validate_latest_tag(latest_tag)
+    normalized_head = validate_latest_head(latest_head)
+
     pinned_tag = None
     pinned_commit = None
 
@@ -113,10 +154,10 @@ def evaluate_drift(
         tokens = json.loads(canonical_tokens_path.read_text(encoding="utf-8"))
         pinned_commit = tokens.get("sourceCommit")
 
-    release_drifted = bool(latest_tag) and pinned_tag != latest_tag
-    head_drifted = bool(latest_head) and pinned_commit != latest_head
+    release_drifted = bool(normalized_tag) and pinned_tag != normalized_tag
+    head_drifted = pinned_commit != normalized_head
 
-    if not pinned_tag and latest_tag:
+    if not pinned_tag and normalized_tag:
         status = "unpinned"
     elif release_drifted:
         status = "stale_release"
@@ -128,9 +169,9 @@ def evaluate_drift(
     return {
         "status": status,
         "pinned_tag": pinned_tag or "none",
-        "latest_tag": latest_tag or "none",
+        "latest_tag": normalized_tag or "none",
         "pinned_commit": pinned_commit or "unknown",
-        "latest_head": latest_head or "unknown",
+        "latest_head": normalized_head,
         "release_drifted": release_drifted,
         "head_drifted": head_drifted,
     }
@@ -212,12 +253,16 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     if args.cmd == "check-drift":
-        report = evaluate_drift(
-            args.manifest,
-            args.canonical_tokens,
-            latest_tag=args.latest_tag.strip(),
-            latest_head=args.latest_head.strip(),
-        )
+        try:
+            report = evaluate_drift(
+                args.manifest,
+                args.canonical_tokens,
+                latest_tag=args.latest_tag.strip(),
+                latest_head=args.latest_head.strip(),
+            )
+        except ValueError as exc:
+            print(f"[sync-design-release] ERROR: {exc}", file=sys.stderr)
+            return 2
         md = render_drift_markdown(report)
         print(md)
         if args.summary_file:
@@ -231,7 +276,7 @@ def main(argv: list[str] | None = None) -> int:
                 "head_drifted": str(report["head_drifted"]).lower(),
             }
         )
-        if args.fail_on_drift and report["release_drifted"]:
+        if args.fail_on_drift and report["status"] != "in_sync":
             return 1
         return 0
 

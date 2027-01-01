@@ -27,6 +27,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -113,7 +114,7 @@ fun MyEnvironmentsPickerSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         paneTitleText = stringResource(FeatureWorldToolsR.string.my_environments_title),
-        compactBodyHeaderReserve = 260.dp,
+        compactBodyHeaderReserve = 420.dp,
         modifier = Modifier.testTag("my_environments_picker_sheet"),
         archetype = AdaptiveSheetArchetype.CONTENT_READER,
     ) {
@@ -172,7 +173,7 @@ fun MyEnvironmentsPickerSheet(
                     onClick = {
                         if (envLockedByRlva) return@ThemedButton
                         errorText = null
-                        host.auroraWeather.useSharedEnvironment()
+                        val _ = host.auroraWeather.useSharedEnvironment()
                     },
                     enabled = !envLockedByRlva && loadingItemId == null,
                     variant = ThemedButtonVariant.OUTLINED,
@@ -182,7 +183,7 @@ fun MyEnvironmentsPickerSheet(
                         .testTag("my_environments_use_shared"),
                 ) {
                     Icon(LinkpointIcons.Action.ResetUndo, contentDescription = null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp))
+                    Spacer(Modifier.width(LocalLinkpointDensity.current.compactSpacing))
                     Text(stringResource(ViewerResourceBridge.stringResByName("my_environments_use_shared", "Use Shared Environment")))
                 }
             }
@@ -400,6 +401,7 @@ private fun ColumnScope.MyEnvironmentsInventorySection(
                 EnvironmentSettingsKind.WATER -> stringResource(FeatureWorldToolsR.string.my_environments_filter_water)
                 EnvironmentSettingsKind.DAY_CYCLE -> stringResource(FeatureWorldToolsR.string.my_environments_filter_day_cycle)
             }
+            val context = LocalContext.current
             val breadcrumb = inv.folderBreadcrumb(item.parentId)
             val missingAssetIdMsg = stringResource(FeatureWorldToolsR.string.my_environments_missing_asset_id)
             val loadFailedMsg = stringResource(FeatureWorldToolsR.string.my_environments_error_load_failed)
@@ -439,7 +441,7 @@ private fun ColumnScope.MyEnvironmentsInventorySection(
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(LocalLinkpointLook.current.densityTokens.microSpacing),
-                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = 4.dp),
+                                modifier = Modifier.padding(horizontal = LocalLinkpointDensity.current.textButtonHorizontalPadding, vertical = LocalLinkpointDensity.current.microSpacing),
                             ) {
                                 Icon(
                                     imageVector = LinkpointIcons.Status.Confirm,
@@ -486,7 +488,13 @@ private fun ColumnScope.MyEnvironmentsInventorySection(
                         } catch (e: CancellationException) {
                             throw e
                         } catch (e: Exception) {
-                            onErrorTextChange(e.message ?: loadFailedMsg)
+                            onErrorTextChange(
+                                e.toUserFacingError(
+                                    context = context,
+                                    fallbackMessage = loadFailedMsg,
+                                    logTag = "MyEnvironmentsPickerSheet",
+                                ),
+                            )
                         } finally {
                             onLoadingItemIdChange(null)
                         }

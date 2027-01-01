@@ -26,7 +26,9 @@ import android.view.KeyEvent
 import android.view.KeyboardShortcutGroup
 import android.view.Menu
 import android.view.MotionEvent
+import android.view.View
 import android.view.Window
+import android.webkit.WebView
 import android.widget.Toast
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -169,7 +171,8 @@ class MainActivity :
         observeWindowColorMode()
         observeAppLanguageChanges()
         observeExternalPresentationState()
-        syncAndroidHandoffEnabled(host.androidHandoffEnabled.value)
+        observeGuestHandoffLockTask()
+        syncAndroidHandoffEnabled(host.androidHandoffEnabled.value && !host.isGuestHandoffActive)
         observeAndroidHandoffState()
         setContent {
             Root(
@@ -186,11 +189,35 @@ class MainActivity :
         val _ = runCatching { reportFullyDrawn() }
     }
 
+    private fun observeGuestHandoffLockTask() {
+        var lockTaskStarted = false
+        lifecycleScope.launch {
+            host.guestHandoffState.collect { state ->
+                if (state.active && state.screenPinningEnabled) {
+                    if (!lockTaskStarted) {
+                        val started = runCatching { startLockTask() }.isSuccess
+                        lockTaskStarted = started
+                        host.onGuestHandoffLockTaskStateChanged(started)
+                    }
+                } else if (lockTaskStarted || state.lockTaskActive) {
+                    val _ = runCatching { stopLockTask() }
+                    lockTaskStarted = false
+                    host.onGuestHandoffLockTaskStateChanged(false)
+                }
+            }
+        }
+    }
+
     private fun observeAndroidHandoffState() {
         if (Build.VERSION.SDK_INT < 37) return
         lifecycleScope.launch {
-            host.androidHandoffEnabled.collect { enabled ->
-                syncAndroidHandoffEnabled(enabled)
+            combine(
+                host.androidHandoffEnabled,
+                host.guestHandoffState,
+            ) { enabled, handoffState ->
+                enabled && !handoffState.active
+            }.collect { effectiveEnabled ->
+                syncAndroidHandoffEnabled(effectiveEnabled)
             }
         }
     }
@@ -207,7 +234,7 @@ class MainActivity :
     override fun onHandoffActivityDataRequested(
         requestInfo: HandoffActivityDataRequestInfo,
     ): HandoffActivityData? {
-        if (!::host.isInitialized) return null
+        if (!::host.isInitialized || host.isGuestHandoffActive) return null
         val payload = host.buildHandoffPayload(includeLocalRelease = true) ?: return null
         val extras = HandoffPayloadCodec.toPersistableBundle(payload)
         val builder = HandoffActivityData.Builder(componentName)
@@ -247,7 +274,7 @@ class MainActivity :
 
     private fun isImeVisible(): Boolean {
         val decor = window?.decorView ?: return false
-        return ViewCompat.getRootWindowInsets(decor)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+        return isImeVisibleFromWindowInsets(ViewCompat.getRootWindowInsets(decor))
     }
 
     override fun onStart() {
@@ -544,12 +571,17 @@ class MainActivity :
             },
         ) { event ->
             if (!::host.isInitialized) return@wrapKeyInterceptingWindowCallback false
+            val focusedView = currentFocus
+            val imeVisible = isImeVisible()
+            val editorOrImeActive = isTextEditorOrImeActive(
+                currentFocus = focusedView,
+                isImeVisible = imeVisible,
+            )
             val suppressHardwarePttForUi = host.activeModalAlert.value != null ||
                 host.pendingWebLinkModal.value != null ||
                 host.worldInput.textInputFocused ||
                 host.worldInput.captureListener != null ||
-                currentFocus?.onCheckIsTextEditor() == true ||
-                isImeVisible()
+                editorOrImeActive
             if (
                 dispatchHardwarePttKeyEvent(
                     event = event,
@@ -583,33 +615,26 @@ class MainActivity :
                     event = event,
                     softKeyHost = host.softKeyHost,
                     worldInput = host.worldInput,
-                    currentFocus = currentFocus,
-                    isImeVisible = isImeVisible(),
+                    currentFocus = focusedView,
+                    isImeVisible = imeVisible,
                 )
             ) {
                 return@wrapKeyInterceptingWindowCallback true
             }
-            // ui-audio-quiet: forwards Android window KeyEvent to WorldInputController for 3D movement
-            if (host.worldInput.onKeyEvent(event)) return@wrapKeyInterceptingWindowCallback true
-            if (
-                host.worldInput.tryConsumeGlobalAction(
-                    event = event,
-                    targetAction = app.linkpoint.viewer.input.WorldAction.TOGGLE_MASTER_MUTE,
-                    onTriggered = {
-                        toggleMasterMuteWithUiAudio(
-                            isMasterMuted = { host.audioSettings.value.masterMuted },
-                            toggleMasterMute = host::toggleMasterMute,
-                            performUiAudio = host::playUiInteractionSound,
-                        )
-                    },
-                )
-            ) {
-                return@wrapKeyInterceptingWindowCallback true
-            }
-            host.worldInput.tryConsumeGestureHotkey(
+            dispatchWorldWindowKeyEvent(
                 event = event,
-                activeGestures = host.session.activeGestures.value,
-                onTriggered = { gesture -> val _ = runCatching { host.session.playGesture(gesture) } },
+                worldInput = host.worldInput,
+                currentFocus = focusedView,
+                isImeVisible = imeVisible,
+                onToggleMasterMute = {
+                    toggleMasterMuteWithUiAudio(
+                        isMasterMuted = { host.audioSettings.value.masterMuted },
+                        toggleMasterMute = host::toggleMasterMute,
+                        performUiAudio = host::playUiInteractionSound,
+                    )
+                },
+                activeGestures = { host.session.activeGestures.value },
+                onPlayGesture = { gesture -> val _ = runCatching { host.session.playGesture(gesture) } },
             )
         }
     }
@@ -643,6 +668,13 @@ class MainActivity :
         if (intent == null) return
         if (BuildConfig.DEBUG) handleDebugIntent(host, intent)
         if (BuildConfig.BUILD_TYPE == "benchmark") handleBenchmarkIntent(host, intent)
+        if (host.isGuestHandoffActive) {
+            HandoffPayloadCodec.clearFromIntent(intent)
+            NotificationDeepLink.clearFromIntent(intent)
+            PresenceWidgetDeepLink.clearFromIntent(intent)
+            InboundShareParser.clearFromIntent(intent)
+            return
+        }
         HandoffPayloadCodec.parseFromIntent(intent)?.let { handoffPayload ->
             HandoffPayloadCodec.clearFromIntent(intent)
             host.handleIncomingHandoff(handoffPayload)
@@ -1168,6 +1200,49 @@ internal fun handleWindowFocusChanged(
     }
 }
 
+internal fun isTextEditorOrImeActive(
+    currentFocus: View?,
+    isImeVisible: Boolean,
+): Boolean = currentFocus?.onCheckIsTextEditor() == true ||
+    currentFocus is WebView ||
+    isImeVisible
+
+internal fun dispatchWorldWindowKeyEvent(
+    event: KeyEvent,
+    worldInput: app.linkpoint.viewer.input.WorldInputController,
+    currentFocus: View?,
+    isImeVisible: Boolean,
+    onToggleMasterMute: () -> Unit,
+    activeGestures: () -> List<app.linkpoint.core.tools.ActiveGesture>,
+    onPlayGesture: (app.linkpoint.core.tools.ActiveGesture) -> Unit,
+): Boolean {
+    val editorOrImeActive = isTextEditorOrImeActive(
+        currentFocus = currentFocus,
+        isImeVisible = isImeVisible,
+    )
+    if (worldInput.captureListener != null || !editorOrImeActive) {
+        // ui-audio-quiet: forwards Android window KeyEvent to WorldInputController for 3D movement
+        if (worldInput.onKeyEvent(event)) return true
+    }
+    if (!editorOrImeActive || event.isCtrlPressed || event.isAltPressed) {
+        if (
+            worldInput.tryConsumeGlobalAction(
+                event = event,
+                targetAction = app.linkpoint.viewer.input.WorldAction.TOGGLE_MASTER_MUTE,
+                onTriggered = onToggleMasterMute,
+            )
+        ) {
+            return true
+        }
+    }
+    if (editorOrImeActive) return false
+    return worldInput.tryConsumeGestureHotkey(
+        event = event,
+        activeGestures = activeGestures(),
+        onTriggered = onPlayGesture,
+    )
+}
+
 internal fun tryConsumeEscapePointerCaptureRelease(
     action: Int,
     keyCode: Int,
@@ -1223,3 +1298,14 @@ internal fun wrapKeyInterceptingWindowCallback(
  * build-mode tools, and floater window toggles dispatched by `Root.kt`.
  */
 internal fun buildDesktopKeyboardShortcutGroups(context: Context): List<KeyboardShortcutGroup> = app.linkpoint.viewer.ui.DesktopShortcutCatalog.buildKeyboardShortcutGroups(context)
+
+/**
+ * Returns `true` when [insets] indicates an active software IME either via explicit visibility
+ * (covering floating/undocked keyboards) or a positive bottom IME inset (matching
+ * `rememberImeVisible()`).
+ */
+internal fun isImeVisibleFromWindowInsets(insets: WindowInsetsCompat?): Boolean {
+    if (insets == null) return false
+    return insets.isVisible(WindowInsetsCompat.Type.ime()) ||
+        insets.getInsets(WindowInsetsCompat.Type.ime()).bottom > 0
+}

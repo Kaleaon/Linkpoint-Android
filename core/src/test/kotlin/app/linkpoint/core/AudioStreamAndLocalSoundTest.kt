@@ -86,7 +86,7 @@ class AudioStreamAndLocalSoundTest {
             override fun stop(channel: Int) {}
         }
         val assets = object : SoundAssets {
-            override fun request(soundId: UUID) {}
+            override fun request(soundId: UUID): Boolean = true
             override fun isReady(soundId: UUID) = true
         }
         val mutedObj = UUID.randomUUID()

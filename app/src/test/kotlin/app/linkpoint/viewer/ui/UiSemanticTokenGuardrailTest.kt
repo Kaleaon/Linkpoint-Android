@@ -1,5 +1,6 @@
 package app.linkpoint.viewer.ui
 
+import app.linkpoint.core.KotlinPackageSourceLookup
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -222,9 +223,6 @@ class UiSemanticTokenGuardrailTest {
         val legacyLiteralContentPaddingAllowlist: Map<String, Int>,
         val legacyLiteralSpacerAllowlist: Map<String, Int>,
         val drawRoundRectNonChamferAllowlist: Map<String, Int>,
-        val legacyAdHocMaxWidthBreakpointAllowlist: Map<String, Int>,
-        val legacyFixedHeightContainerAllowlist: Map<String, Int>,
-        val legacyUngatedMultiButtonRowAllowlist: Map<String, Int>,
         val inlineSpacingOverrideAllowlist: Map<String, Int>,
     )
 
@@ -238,9 +236,6 @@ class UiSemanticTokenGuardrailTest {
             legacyLiteralContentPaddingAllowlist = root.requireIntMap("legacy_literal_content_padding_allowlist"),
             legacyLiteralSpacerAllowlist = root.requireIntMap("legacy_literal_spacer_allowlist"),
             drawRoundRectNonChamferAllowlist = root.requireIntMap("draw_round_rect_non_chamfer_allowlist"),
-            legacyAdHocMaxWidthBreakpointAllowlist = root.requireIntMap("legacy_ad_hoc_max_width_breakpoint_allowlist"),
-            legacyFixedHeightContainerAllowlist = root.requireIntMap("legacy_fixed_height_container_allowlist"),
-            legacyUngatedMultiButtonRowAllowlist = root.requireIntMap("legacy_ungated_multi_button_row_allowlist"),
             inlineSpacingOverrideAllowlist = root.requireIntMap("inline_spacing_override_allowlist"),
         )
     }
@@ -720,13 +715,14 @@ class UiSemanticTokenGuardrailTest {
     private val coreChromeWrapperFiles = setOf(
         "components/ThemedControls.kt",
         "components/ThemedControlStateTokens.kt",
+        "components/ThemedCardsAndClickableSurfaces.kt",
+        "components/ThemedDockedSheetSurface.kt",
         "components/ThemedSurfacesAndCards.kt",
         "components/ThemedTextFields.kt",
         "components/SkinCheckboxControl.kt",
         "components/SkinRadioControl.kt",
         "components/SkinSliderControl.kt",
         "components/SkinSwitchControl.kt",
-        "components/ThemedBottomSheet.kt",
         "components/UndoSnackbar.kt",
         "components/ThemedDialog.kt",
     )
@@ -830,7 +826,8 @@ class UiSemanticTokenGuardrailTest {
      * skin-native controls only. Zero non-shell UI screens may appear here.
      */
     private val circularBoxAllowlist = mapOf(
-        // Geometric viewport optics (2 files)
+        // Geometric viewport optics (3 files)
+        "GamepadActionWheelOverlay.kt" to 1,
         "WorldRadialPieMenu.kt" to 1,
         "WorldViewportLabelsAndReticle.kt" to 2,
         // Shell & skin-native circular controls
@@ -850,8 +847,11 @@ class UiSemanticTokenGuardrailTest {
 
     private val drawRoundRectCallRegex = Regex("""(?<![A-Za-z0-9_])drawRoundRect\s*\(""")
     private val chamferBranchContextRegex = Regex(
-        """\b(?:HudOverlayCornerStyle\.(?:CHAMFER|ROUNDED)|CardStyle\.CHAMFER|isChamfered)\b""",
+        """\b(?:HudOverlayCornerStyle\.(?:CHAMFER|ROUNDED)|SegmentedMeterCornerStyle\.CHAMFER|SliderTrackStyle\.CHAMFERED|CardStyle\.CHAMFER|isChamfered|drawChamferedRect|buildChamferedRectPath|setChamferedRect)\b""",
     )
+    private val whenKeywordRegex = Regex("""\bwhen\b""")
+    private val ifKeywordParenRegex = Regex("""\bif\s*\(""")
+    private val elseKeywordRegex = Regex("""\belse\b""")
 
     /**
      * Ratcheted per-file count caps for non-HUD/non-card `drawRoundRect` usages (sourced from
@@ -2972,25 +2972,98 @@ class UiSemanticTokenGuardrailTest {
         return violations
     }
 
-    private fun countUnguardedDrawRoundRectCalls(lines: List<String>): List<Pair<Int, String>> {
-        val hits = mutableListOf<Pair<Int, String>>()
-        lines.forEachIndexed { idx, line ->
-            val trimmed = line.trim()
-            if (trimmed.startsWith("//") || trimmed.startsWith("*")) return@forEachIndexed
-            if (drawRoundRectCallRegex.find(line) == null) return@forEachIndexed
-            val windowStart = (idx - 35).coerceAtLeast(0)
-            var hasChamferBranch = false
-            for (lookback in windowStart..idx) {
-                val prevTrimmed = lines[lookback].trim()
-                if (prevTrimmed.startsWith("//") || prevTrimmed.startsWith("*")) continue
-                if (chamferBranchContextRegex.find(lines[lookback]) != null) {
-                    hasChamferBranch = true
-                    break
+    private fun skipBalanced(text: String, openIdx: Int, openChar: Char, closeChar: Char): Int {
+        var depth = 0
+        var i = openIdx
+        while (i < text.length) {
+            when (text[i]) {
+                openChar -> depth++
+
+                closeChar -> {
+                    depth--
+                    if (depth == 0) return i + 1
                 }
             }
-            if (!hasChamferBranch) {
-                hits += (idx + 1) to trimmed
+            i++
+        }
+        return -1
+    }
+
+    private fun collectChamferGuardedSpans(masked: String): List<IntRange> {
+        val spans = mutableListOf<IntRange>()
+        val n = masked.length
+        for (match in whenKeywordRegex.findAll(masked)) {
+            var idx = match.range.last + 1
+            while (idx < n && masked[idx].isWhitespace()) idx++
+            if (idx < n && masked[idx] == '(') {
+                idx = skipBalanced(masked, idx, '(', ')')
+                if (idx < 0) continue
+                while (idx < n && masked[idx].isWhitespace()) idx++
             }
+            if (idx >= n || masked[idx] != '{') continue
+            val end = skipBalanced(masked, idx, '{', '}')
+            if (end < 0) continue
+            if (chamferBranchContextRegex.containsMatchIn(masked.substring(idx, end))) {
+                spans += idx until end
+            }
+        }
+        for (match in ifKeywordParenRegex.findAll(masked)) {
+            val openParen = match.range.last
+            val afterCond = skipBalanced(masked, openParen, '(', ')')
+            if (afterCond < 0) continue
+            var idx = afterCond
+            while (idx < n && masked[idx].isWhitespace()) idx++
+            if (idx >= n || masked[idx] != '{') continue
+            val thenEnd = skipBalanced(masked, idx, '{', '}')
+            if (thenEnd < 0) continue
+            if (!chamferBranchContextRegex.containsMatchIn(masked.substring(openParen, thenEnd))) continue
+            var cursor = thenEnd
+            while (cursor < n) {
+                while (cursor < n && masked[cursor].isWhitespace()) cursor++
+                val elseMatch = elseKeywordRegex.matchAt(masked, cursor) ?: break
+                cursor = elseMatch.range.last + 1
+                while (cursor < n && masked[cursor].isWhitespace()) cursor++
+                if (cursor < n && masked[cursor] == '{') {
+                    val elseEnd = skipBalanced(masked, cursor, '{', '}')
+                    if (elseEnd >= 0) {
+                        spans += cursor until elseEnd
+                    }
+                    break
+                }
+                val elseIfMatch = ifKeywordParenRegex.matchAt(masked, cursor) ?: break
+                val branchAfterCond = skipBalanced(masked, elseIfMatch.range.last, '(', ')')
+                if (branchAfterCond < 0) break
+                cursor = branchAfterCond
+                while (cursor < n && masked[cursor].isWhitespace()) cursor++
+                if (cursor >= n || masked[cursor] != '{') break
+                val branchEnd = skipBalanced(masked, cursor, '{', '}')
+                if (branchEnd < 0) break
+                spans += cursor until branchEnd
+                cursor = branchEnd
+            }
+        }
+        return spans
+    }
+
+    private fun countUnguardedDrawRoundRectCalls(lines: List<String>): List<Pair<Int, String>> {
+        val source = lines.joinToString("\n")
+        if ("drawRoundRect" !in source) return emptyList()
+        val masked = stripCommentsAndStringsPreservingLines(source)
+        if ("drawRoundRect" !in masked) return emptyList()
+        val lineStarts = IntArray(lines.size)
+        var offset = 0
+        for (i in lines.indices) {
+            lineStarts[i] = offset
+            offset += lines[i].length + 1
+        }
+        val guardedSpans = collectChamferGuardedSpans(masked)
+        val hits = mutableListOf<Pair<Int, String>>()
+        for (match in drawRoundRectCallRegex.findAll(masked)) {
+            val pos = match.range.first
+            if (guardedSpans.any { pos in it }) continue
+            val searchIdx = lineStarts.binarySearch(pos)
+            val lineIdx = if (searchIdx >= 0) searchIdx else (-searchIdx - 2).coerceAtLeast(0)
+            hits += (lineIdx + 1) to lines[lineIdx].trim()
         }
         return hits
     }
@@ -3019,19 +3092,25 @@ class UiSemanticTokenGuardrailTest {
 
     @Test
     fun drawRoundRectChamferGuardrailRejectsUnguardedCallsAndAllowsChamferBranchedCalls() {
-        val sampleLines = listOf(
-            "Canvas(modifier = Modifier) {",
-            "    drawRoundRect(color = Color.Red)",
-            "    when (frameStyle.cornerStyle) {",
-            "        HudOverlayCornerStyle.CHAMFER -> drawPath(path = framePath, color = Color.Cyan)",
-            "        HudOverlayCornerStyle.ROUNDED -> drawRoundRect(color = Color.Blue)",
-            "    }",
-            "}",
-        )
+        val paddingLines = List(40) { "            val spacer$it = $it" }
+        val sampleLines = buildList {
+            add("Canvas(modifier = Modifier) {")
+            add("    drawRoundRect(color = Color.Red)")
+            add("    when (frameStyle.cornerStyle) {")
+            add("        HudOverlayCornerStyle.CHAMFER -> drawPath(path = framePath, color = Color.Cyan)")
+            addAll(paddingLines)
+            add("        HudOverlayCornerStyle.ROUNDED -> drawRoundRect(color = Color.Blue)")
+            add("    }")
+            add("    drawRoundRect(color = Color.Yellow)")
+            add("}")
+        }
         val hits = countUnguardedDrawRoundRectCalls(sampleLines)
         assertEquals(
-            "Expected only the unguarded drawRoundRect on line 2 to be flagged, got: $hits",
-            listOf(2 to "drawRoundRect(color = Color.Red)"),
+            "Expected only the unguarded drawRoundRect calls outside the chamfered when block to be flagged, got: $hits",
+            listOf(
+                2 to "drawRoundRect(color = Color.Red)",
+                sampleLines.size - 1 to "drawRoundRect(color = Color.Yellow)",
+            ),
             hits,
         )
     }
@@ -3231,13 +3310,10 @@ class UiSemanticTokenGuardrailTest {
 
     /**
      * Ratcheted allowlist for pre-existing non-disabled layout/state fades that use
-     * conditional `Modifier.alpha(if (...) ...)` (HUD edit-mode layout dimming, mini-feed
-     * expanded dimming, QuickPrefs hidden-section dimming, and skipped wishlist card
-     * dimming). Do not add disabled controls or increase counts here.
+     * conditional `Modifier.alpha(if (...) ...)` (HUD edit-mode layout dimming).
+     * Do not add disabled controls or increase counts here.
      */
     private val nonDisabledConditionalModifierAlphaAllowlist = mapOf(
-        "QuickPrefsEditMode.kt" to 1,
-        "ShoppingWishlistComparisonCards.kt" to 1,
         "WorldCamFlyActionCluster.kt" to 1,
     )
 
@@ -3954,20 +4030,6 @@ class UiSemanticTokenGuardrailTest {
         """\.height\s*\(\s*(\d+(?:\.\d+)?)\.dp\s*\)""",
     )
 
-    /**
-     * Ratcheted per-file ceiling allowlist for legacy ad-hoc `maxWidth <op> <N>.dp` breakpoint
-     * checks under `viewer/ui/` (sourced from `tools/ci/ui_ratcheted_token_allowlists.json`).
-     */
-    private val legacyAdHocMaxWidthBreakpointAllowlist: Map<String, Int>
-        get() = sharedRatchetedAllowlists.legacyAdHocMaxWidthBreakpointAllowlist
-
-    /**
-     * Ratcheted per-file ceiling allowlist for legacy fixed `.height(>= 40.dp)` container
-     * modifiers under `viewer/ui/` (sourced from `tools/ci/ui_ratcheted_token_allowlists.json`).
-     */
-    private val legacyFixedHeightContainerAllowlist: Map<String, Int>
-        get() = sharedRatchetedAllowlists.legacyFixedHeightContainerAllowlist
-
     private fun computeLineStartOffsets(lines: List<String>): IntArray {
         val offsets = IntArray(lines.size)
         var offset = 0
@@ -4241,13 +4303,13 @@ class UiSemanticTokenGuardrailTest {
         }
         val violations = evaluateRatchetedAllowlist(
             observedHitsByFile = observed,
-            allowlist = legacyAdHocMaxWidthBreakpointAllowlist,
+            allowlist = emptyMap(),
             allowlistName = "legacyAdHocMaxWidthBreakpointAllowlist",
             label = "ad-hoc maxWidth breakpoint",
         )
         assertTrue(
             "Ad-hoc `maxWidth` breakpoint guardrail violations under viewer/ui/ " +
-                "(use shared font-scale-aware helpers in WindowPosture.kt instead of literal maxWidth dp checks):\n" +
+                "(zero-allowlist; use shared font-scale-aware helpers in WindowPosture.kt instead of literal maxWidth dp checks):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -4323,13 +4385,13 @@ class UiSemanticTokenGuardrailTest {
         }
         val violations = evaluateRatchetedAllowlist(
             observedHitsByFile = observed,
-            allowlist = legacyFixedHeightContainerAllowlist,
+            allowlist = emptyMap(),
             allowlistName = "legacyFixedHeightContainerAllowlist",
             label = "fixed .height(>=40.dp) container",
         )
         assertTrue(
             "Fixed `.height(>= 40.dp)` container guardrail violations under viewer/ui/ " +
-                "(use `.heightIn(min = ...)` or `.defaultMinSize(minHeight = ...)` so text expands cleanly):\n" +
+                "(zero-allowlist; use `.heightIn(min = ...)` or `.defaultMinSize(minHeight = ...)` so text expands cleanly):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -4480,13 +4542,6 @@ class UiSemanticTokenGuardrailTest {
         )
         assertEquals(1, ratchetViolations.size) // only unlisted NewScreen; listed/stale ignored (no ceiling)
     }
-
-    /**
-     * Ratcheted legacy allowlist of remaining unclamped equal-width multi-button `Row` sites under
-     * `viewer/ui/` (sourced from `tools/ci/ui_ratcheted_token_allowlists.json`).
-     */
-    private val legacyUngatedMultiButtonRowAllowlist: Map<String, Int>
-        get() = sharedRatchetedAllowlists.legacyUngatedMultiButtonRowAllowlist
 
     private data class UngatedMultiButtonRowHit(
         val line: Int,
@@ -4738,13 +4793,13 @@ class UiSemanticTokenGuardrailTest {
 
         val ratchetViolations = evaluateRatchetedAllowlist(
             observedHitsByFile = observedLegacy,
-            allowlist = legacyUngatedMultiButtonRowAllowlist,
+            allowlist = emptyMap(),
             allowlistName = "legacyUngatedMultiButtonRowAllowlist",
             label = "un-gated multi-button Row",
         )
         assertTrue(
             "Un-gated multi-button Row guardrail violations under viewer/ui/ " +
-                "(use AdaptiveCardActionBar(..., strategy = AdaptiveCardActionStrategy.STACKED_ROWS) " +
+                "(zero-allowlist; use AdaptiveCardActionBar(..., strategy = AdaptiveCardActionStrategy.STACKED_ROWS) " +
                 "instead of adding new un-gated multi-button Rows):\n" +
                 ratchetViolations.joinToString("\n"),
             ratchetViolations.isEmpty(),
@@ -5132,18 +5187,22 @@ class UiSemanticTokenGuardrailTest {
 
     @Test
     fun desktopChromeControlsDoNotReferenceLocalIndicationCurrent() {
-        val controlsFile = resolveUiDirs()
-            .firstNotNullOfOrNull { File(it, "components/DesktopChromeControls.kt").takeIf(File::isFile) }
+        val desktopControlFiles = KotlinPackageSourceLookup.listPackageFiles(
+            moduleDir = "viewer-ui-components",
+            packageName = "app.linkpoint.viewer.ui.components",
+        ).filter { it.name.startsWith("Desktop") }
         assertTrue(
-            "Expected components/DesktopChromeControls.kt in manifest ui_kotlin_source_roots",
-            controlsFile != null,
+            "Expected Desktop*.kt control files in viewer-ui-components app.linkpoint.viewer.ui.components",
+            desktopControlFiles.isNotEmpty(),
         )
-        val violations = findDesktopChromeLocalIndicationViolations(
-            relPath = "components/DesktopChromeControls.kt",
-            lines = readSourceLines(requireNotNull(controlsFile)),
-        )
+        val violations = desktopControlFiles.flatMap { controlsFile ->
+            findDesktopChromeLocalIndicationViolations(
+                relPath = "components/${controlsFile.name}",
+                lines = readSourceLines(controlsFile),
+            )
+        }
         assertTrue(
-            "DesktopChromeControls.kt must not reference LocalIndication.current (which duplicates linkpointFocusRingIndicator):\n" +
+            "Desktop chrome control files must not reference LocalIndication.current (which duplicates linkpointFocusRingIndicator):\n" +
                 violations.joinToString("\n"),
             violations.isEmpty(),
         )
@@ -5726,7 +5785,7 @@ class UiSemanticTokenGuardrailTest {
     }
 
     private val unthemedAudioInteractiveCallRegex = Regex(
-        """\.\s*(audioClickable|audioSelectable|audioToggleable)\s*(?:\(|\{)""",
+        """\.\s*(audioClickable|audioSelectable|audioToggleable|audioCombinedClickable)\s*(?:\(|\{)""",
     )
     private val themedInteractiveStateCallRegex = Regex(
         """\.\s*themedInteractiveState\s*\(""",
@@ -5908,9 +5967,9 @@ class UiSemanticTokenGuardrailTest {
                 observedUnthemedFiles += relPath
                 if (relPath !in allowlistedFiles) {
                     violations += "$relPath (lines ${unthemedLines.joinToString(", ")}): calls " +
-                        ".audioClickable/.audioSelectable/.audioToggleable without " +
+                        ".audioClickable/.audioSelectable/.audioToggleable/.audioCombinedClickable without " +
                         ".themedInteractiveState in its modifier chain (use .themedAudioClickable / " +
-                        ".themedAudioSelectable / .themedAudioToggleable or attach .themedInteractiveState)"
+                        ".themedAudioSelectable / .themedAudioToggleable / .themedAudioCombinedClickable or attach .themedInteractiveState)"
                 }
             }
         }
@@ -5952,6 +6011,14 @@ class UiSemanticTokenGuardrailTest {
             hasUnthemedAudioInteractiveWithoutThemedState(
                 """
                 Row(modifier = Modifier.audioToggleable(value = true, onValueChange = {})) {}
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(
+            "Unthemed .audioCombinedClickable without themedInteractiveState should be flagged",
+            hasUnthemedAudioInteractiveWithoutThemedState(
+                """
+                Row(modifier = Modifier.audioCombinedClickable(onClickLabel = "Open", onClick = onClick)) {}
                 """.trimIndent(),
             ),
         )
@@ -6017,6 +6084,14 @@ class UiSemanticTokenGuardrailTest {
             ),
         )
         assertTrue(
+            ".themedAudioCombinedClickable should pass",
+            !hasUnthemedAudioInteractiveWithoutThemedState(
+                """
+                Row(modifier = Modifier.themedAudioCombinedClickable(onClickLabel = "Open", onClick = onClick)) {}
+                """.trimIndent(),
+            ),
+        )
+        assertTrue(
             ".audioClickable paired with .themedInteractiveState should pass",
             !hasUnthemedAudioInteractiveWithoutThemedState(
                 """
@@ -6058,6 +6133,85 @@ class UiSemanticTokenGuardrailTest {
                 val label = ".audioClickable(onClick = onClick)"
                 """.trimIndent(),
             ),
+        )
+    }
+
+    @Test
+    fun noRawTopAppBarOutsideUiComponentsAndAllLayoutPacksResolveHeadStyle() {
+        val legacyRawTopAppBarAllowlist = emptyMap<String, Int>()
+        val legacyEditorialHeadStyleAllowlist = emptyMap<String, Int>()
+        val rawTopAppBarRegex = Regex("""(?<![A-Za-z0-9_])TopAppBar\s*\(""")
+        val editorialHeadStyleRegex = Regex("""(?<![A-Za-z0-9_])HeadStyle\.EDITORIAL(?![A-Za-z0-9_])""")
+        val uiDir = resolveUiDir()
+        val repoRootPath = resolveRepoRoot().canonicalFile.toPath()
+        val violations = mutableListOf<String>()
+        val editorialViolations = mutableListOf<String>()
+
+        for ((relPath, file) in listUiKotlinFiles(uiDir)) {
+            val repoRelPath = repoRootPath.relativize(file.canonicalFile.toPath()).toString().replace('\\', '/')
+            val isThemeOrUiComponents = repoRelPath.startsWith("viewer-theme/") ||
+                repoRelPath.startsWith("viewer-ui-components/")
+            val skipRawTopAppBar = relPath.startsWith("components/") || isThemeOrUiComponents
+            if (skipRawTopAppBar && isThemeOrUiComponents) continue
+
+            val lines = readSourceLines(file)
+            var rawTopAppBarCount = 0
+            var editorialHeadStyleCount = 0
+            for (line in lines) {
+                val code = line.substringBefore("//")
+                if (!skipRawTopAppBar && rawTopAppBarRegex.containsMatchIn(code)) {
+                    rawTopAppBarCount += 1
+                }
+                if (!isThemeOrUiComponents && editorialHeadStyleRegex.containsMatchIn(code)) {
+                    editorialHeadStyleCount += 1
+                }
+            }
+            if (!skipRawTopAppBar) {
+                val allowed = legacyRawTopAppBarAllowlist[relPath] ?: 0
+                if (rawTopAppBarCount > allowed) {
+                    violations += "$repoRelPath: $rawTopAppBarCount raw TopAppBar( call(s) (allowed=$allowed); use ThemedScreenHeader instead"
+                }
+            }
+            if (!isThemeOrUiComponents) {
+                val allowedEditorial = legacyEditorialHeadStyleAllowlist[repoRelPath] ?: 0
+                if (editorialHeadStyleCount > allowedEditorial) {
+                    editorialViolations += "$repoRelPath: $editorialHeadStyleCount HeadStyle.EDITORIAL check(s) (allowed=$allowedEditorial); use ThemedScreenHeader or LookResolver.resolveScreenHeaderStyle instead"
+                }
+            }
+        }
+        assertTrue(
+            "Raw Material 3 TopAppBar( calls found outside ui/components/:\n${violations.joinToString("\n")}",
+            violations.isEmpty(),
+        )
+        assertTrue(
+            "Raw HeadStyle.EDITORIAL checks found outside viewer-theme/ and viewer-ui-components/:\n${editorialViolations.joinToString("\n")}",
+            editorialViolations.isEmpty(),
+        )
+
+        val typography = androidx.compose.material3.Typography()
+        val palette = app.linkpoint.viewer.theme.Palettes.ALL.first()
+        val coveredHeadStyles = mutableSetOf<app.linkpoint.viewer.theme.HeadStyle>()
+        for (pack in app.linkpoint.viewer.theme.LayoutPacks.ALL) {
+            val cs = app.linkpoint.viewer.theme.buildLinkpointColorScheme(palette, layout = pack)
+            val style = app.linkpoint.viewer.theme.LookResolver.resolveScreenHeaderStyle(
+                layout = pack,
+                colorScheme = cs,
+                typography = typography,
+            )
+            coveredHeadStyles += style.headStyle
+            val fgRatio = app.linkpoint.viewer.theme.ColorContrast.contrastRatio(
+                style.contentColor,
+                style.opaqueReferenceBackground,
+            )
+            assertTrue(
+                "Pack ${pack.key} (${style.headStyle}) header foreground contrast $fgRatio < 4.5",
+                fgRatio >= app.linkpoint.viewer.theme.ColorContrast.WCAG_AA_TEXT - 0.05,
+            )
+        }
+        assertEquals(
+            "All 6 HeadStyle variants must be represented across the 21 canonical layout packs",
+            app.linkpoint.viewer.theme.HeadStyle.entries.toSet(),
+            coveredHeadStyles,
         )
     }
 }

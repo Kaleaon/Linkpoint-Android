@@ -483,13 +483,15 @@ fun hudChipUsesShaderBackdrop(
     glassEnabled: Boolean = true,
     inFrostedBackdropHost: Boolean = false,
     highContrast: Boolean = false,
+    inAeroGlossHost: Boolean = false,
 ): Boolean = when {
     LookResolver.effectiveSurfaceTreatment(pack, highContrast) == SurfaceTreatment.FROSTED &&
         !isActive &&
         glassEnabled &&
         !inFrostedBackdropHost -> true
 
-    LookResolver.effectiveSurfaceTreatment(pack, highContrast) == SurfaceTreatment.GLOSS -> true
+    LookResolver.effectiveSurfaceTreatment(pack, highContrast) == SurfaceTreatment.GLOSS &&
+        !inAeroGlossHost -> true
 
     pack.navChrome == NavChrome.MAC_AQUA && isActive -> true
 
@@ -580,6 +582,7 @@ fun hudChipBackgroundColor(
     inFrostedBackdropHost: Boolean = false,
     highContrast: Boolean = false,
     stateTokens: ThemedControlStateTokens? = null,
+    inAeroGlossHost: Boolean = false,
 ): Color {
     if (
         hudChipUsesShaderBackdrop(
@@ -588,6 +591,7 @@ fun hudChipBackgroundColor(
             glassEnabled = glassEnabled,
             inFrostedBackdropHost = inFrostedBackdropHost,
             highContrast = highContrast,
+            inAeroGlossHost = inAeroGlossHost,
         )
     ) {
         return Color.Transparent
@@ -665,6 +669,37 @@ fun hudChipBorder(
             width = resolvedLook.controlBorderWidth.coerceAtLeast(0.75.dp),
         )
     }
+}
+
+val HUD_CHIP_DUAL_RING_SEPARATOR_WIDTH: Dp = 1.5.dp
+
+/**
+ * Resolves the wider inner dark-gap separator [BorderStroke] for dual-ring HUD chips
+ * (such as active LCARS chips and the voice push-to-talk pill).
+ *
+ * Returns `null` when [enabled] is `false`, [effectiveBorder] is `null`, [separatorColor] is
+ * `null`, or [showStatefulActiveCue] is enabled for a non-LCARS [navChrome] layout.
+ */
+fun hudChipDualRingSeparatorBorder(
+    enabled: Boolean,
+    showStatefulActiveCue: Boolean,
+    navChrome: NavChrome,
+    resolvedLook: ResolvedLook,
+    effectiveBorder: BorderStroke?,
+    separatorColor: Color?,
+): BorderStroke? = if (
+    enabled &&
+    (!showStatefulActiveCue || navChrome == NavChrome.LCARS_SPLIT_FRAME) &&
+    effectiveBorder != null &&
+    separatorColor != null
+) {
+    resolvedLook.borderStroke(
+        color = separatorColor,
+        width = effectiveBorder.width + HUD_CHIP_DUAL_RING_SEPARATOR_WIDTH,
+        enforceContrast = false,
+    )
+} else {
+    null
 }
 
 /**

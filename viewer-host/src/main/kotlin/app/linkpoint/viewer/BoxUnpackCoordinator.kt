@@ -1,5 +1,6 @@
 package app.linkpoint.viewer
 
+import android.util.Log
 import app.linkpoint.core.ViewerSession.TaskInventoryTransferFence
 import app.linkpoint.core.model.InventoryDeliveryEvent
 import app.linkpoint.core.model.InventoryItem
@@ -269,8 +270,14 @@ class BoxUnpackCoordinator(
     ): TaskItemCopyResult {
         check(gateway.isConnected()) { "Not connected to simulator" }
         val itemName = item.name.ifBlank { messages.itemFallback() }
-        val objId = obj.fullId
-            ?: gateway.sceneSnapshot().firstOrNull { it.localId == obj.localId }?.fullId
+        val liveObj = gateway.sceneSnapshot().firstOrNull { it.localId == obj.localId }
+        val objId = liveObj?.fullId
+        if (liveObj == null || objId == null || (obj.fullId != null && objId != obj.fullId)) {
+            return TaskItemCopyResult.Error(
+                itemName = itemName,
+                reason = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPY_DELIVERY_UNVERIFIED), itemName),
+            )
+        }
         if (!gateway.canOpenInventory()) {
             return TaskItemCopyResult.PermissionDenied(
                 itemName = itemName,
@@ -283,10 +290,10 @@ class BoxUnpackCoordinator(
                 reason = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.CORE_NOTICE_RLVA_EDIT_RESTRICTED)),
             )
         }
-        val objectProperties = objId?.let { gateway.objectProperties()[it] }
+        val objectProperties = gateway.objectProperties()[objId]
         val eligibility = ObjectPermissionsLogic.evaluateTaskItemCopyEligibility(
             objectProperties = objectProperties,
-            objectOwnerId = obj.ownerId,
+            objectOwnerId = liveObj.ownerId,
             item = item,
             agentId = gateway.selfId(),
             activeGroupId = gateway.activeGroupId(),
@@ -311,16 +318,27 @@ class BoxUnpackCoordinator(
             -> Unit
         }
 
+        val moveFence = gateway.captureTaskInventoryTransferFence(obj.localId, objId)
+        if (moveFence == null || !moveFence.isCurrent()) {
+            return TaskItemCopyResult.Error(
+                itemName = itemName,
+                reason = UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.UNPACK_COPY_DELIVERY_UNVERIFIED), itemName),
+            )
+        }
+
         val verification = copyAndVerifyDelivery(
             boxLocalId = obj.localId,
             destFolderId = destFolderId,
             contents = listOf(item),
+            moveFence = moveFence,
+            approvedObject = liveObj,
+            approvedProperties = objectProperties,
             onProgress = null,
         )
         return when {
             verification.verifiedCount >= 1 -> {
                 val wasMoved = eligibility == ObjectPermissionsLogic.TaskItemCopyEligibility.ELIGIBLE_MOVE
-                if (wasMoved) {
+                if (wasMoved && gateway.isConnected() && moveFence.isCurrent()) {
                     gateway.requestTaskInventory(obj.localId)
                 }
                 TaskItemCopyResult.Verified(
@@ -393,10 +411,12 @@ class BoxUnpackCoordinator(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    val _ = runCatching {
+                        Log.w("BoxUnpackCoordinator", "Box unpack failed for $itemName (${e::class.java.simpleName}): ${e.message}", e)
+                    }
                     _unpackProgress.value = UnpackProgressState.Error(
                         itemName,
-                        e.message?.takeIf { it.isNotBlank() }?.let { UiText.DynamicString(it) }
-                            ?: UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_ACTION_ERROR_REQUEST_FAILED)),
+                        UiText.StringResource(ViewerHostBridge.stringRes(ViewerHostStringKey.WORLD_ACTION_ERROR_REQUEST_FAILED)),
                     )
                 } finally {
                     synchronized(activeJobLock) {

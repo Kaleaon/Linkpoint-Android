@@ -10,9 +10,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectableGroup
@@ -47,7 +44,6 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.linkpoint.core.scene.StudioLight
 import app.linkpoint.core.scene.StudioLightGelSwatch
@@ -63,6 +59,8 @@ import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedChip
 import app.linkpoint.viewer.ui.components.ThemedFlowActionRow
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
+import app.linkpoint.viewer.ui.components.ThemedSegmentedOption
+import app.linkpoint.viewer.ui.components.ThemedSegmentedSelector
 import app.linkpoint.viewer.ui.components.ThemedSurface
 import app.linkpoint.viewer.ui.components.ThemedSurfaceRole
 import app.linkpoint.viewer.ui.components.ThemedSwitchRow
@@ -146,74 +144,37 @@ internal fun PhototoolsStudioLightRigSection(
         }
 
         // 2. 3-segment slot selector: Key, Fill, Rim
-        ThemedSurface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("phototools_studio_slot_selector"),
-            role = ThemedSurfaceRole.TILE,
-            shape = look.tileShape,
-            containerColor = cs.surfaceContainerLow,
-            contentPadding = PaddingValues(density.listSpacing / 2),
-        ) {
-            val contentCs = MaterialTheme.colorScheme
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(density.listSpacing / 2),
-            ) {
-                for (slot in StudioLightSlot.entries) {
-                    val isSelected = selectedSlot == slot
-                    val slotConfig = studioLight.slot(slot)
-                    val indicatorColor = slotIndicatorColor(slotConfig)
-                    ThemedSurface(
-                        onClick = { selectedSlot = slot },
+        val slotOptions = StudioLightSlot.entries.map { slot ->
+            val slotConfig = studioLight.slot(slot)
+            val indicatorColor = slotIndicatorColor(slotConfig)
+            val indicatorActive = slotConfig.enabled && slotConfig.intensityCandela > 0f
+            ThemedSegmentedOption(
+                value = slot,
+                label = stringResource(studioLightSlotLabelRes(slot)),
+                testTag = "phototools_studio_slot_${slot.name.lowercase()}",
+                leadingContent = {
+                    val contentCs = MaterialTheme.colorScheme
+                    Box(
                         modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = 48.dp)
-                            .semantics {
-                                selected = isSelected
-                                role = Role.Tab
-                            }
-                            .testTag("phototools_studio_slot_${slot.name.lowercase()}"),
-                        role = ThemedSurfaceRole.TILE,
-                        shape = look.tileShape,
-                        containerColor = if (isSelected) contentCs.surfaceContainerHighest else Color.Transparent,
-                        useDefaultBorder = isSelected,
-                    ) {
-                        Box(
-                            modifier = Modifier.defaultMinSize(minHeight = 48.dp),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(density.listSpacing),
-                            ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(8.dp)
-                                        .clip(look.hudStatusIndicatorShape)
-                                        .background(
-                                            if (slotConfig.enabled && slotConfig.intensityCandela > 0f) {
-                                                indicatorColor
-                                            } else {
-                                                contentCs.surfaceVariant
-                                            },
-                                        ),
-                                )
-                                Text(
-                                    text = stringResource(studioLightSlotLabelRes(slot)),
-                                    style = MaterialTheme.typography.labelMedium.copy(
-                                        fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                                    ),
-                                    color = if (isSelected) contentCs.onSurface else contentCs.onSurfaceVariant,
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+                            .size(8.dp)
+                            .clip(look.hudStatusIndicatorShape)
+                            .background(
+                                if (indicatorActive) {
+                                    indicatorColor
+                                } else {
+                                    contentCs.surfaceVariant
+                                },
+                            ),
+                    )
+                },
+            )
         }
+        ThemedSegmentedSelector(
+            options = slotOptions,
+            selectedValue = selectedSlot,
+            onSelect = { selectedSlot = it },
+            containerTestTag = "phototools_studio_slot_selector",
+        )
 
         // 3. Per-slot enable toggle
         ThemedSwitchRow(
@@ -331,6 +292,7 @@ internal fun PhototoolsStudioLightRigSection(
                             shape = look.badgeShape,
                             containerColor = Color(swatch.r, swatch.g, swatch.b),
                             borderColor = if (isSwatchSelected) cs.onSurface else null,
+                            enabled = enabled,
                         ) {}
                     }
                 }
@@ -493,6 +455,7 @@ private fun StudioLightOrbitPad(
     }
 
     ThemedSurface(
+        enabled = enabled,
         modifier = Modifier
             .size(164.dp)
             .linkpointDpadCapture(
@@ -655,6 +618,7 @@ private fun StudioLightOrbitPad(
                 role = ThemedSurfaceRole.TILE,
                 shape = look.badgeShape,
                 containerColor = contentCs.surfaceContainerHigh,
+                enabled = enabled,
             ) {
                 Box(
                     modifier = Modifier.size(28.dp),

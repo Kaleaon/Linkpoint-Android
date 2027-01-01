@@ -3628,11 +3628,11 @@ class WorkflowConfigTest(unittest.TestCase):
         workflow_text = PR_AUDIT_WORKFLOW_PATH.read_text(encoding="utf-8")
         workflow = self._load_workflow_yaml(PR_AUDIT_WORKFLOW_PATH)
 
-        # Header comment reflects 30-minute cadence.
-        self.assertIn("every 30 minutes", workflow_text)
-        self.assertNotIn("requests hourly", workflow_text)
+        # Header comment reflects staggered hourly (:25) cadence and single-flight guard.
+        self.assertIn("hourly at :25", workflow_text)
+        self.assertNotIn("every 30 minutes", workflow_text)
 
-        # Schedule block under `on:` runs every 30 minutes.
+        # Schedule block under `on:` runs hourly at :25 (avoiding :00/:30 peaks).
         on_block = self._extract_top_level_block(workflow_text, "on")
         self.assertTrue(on_block, "Expected top-level `on:` block in pr-audit.yml")
         schedule_lines: list[str] = []
@@ -3647,35 +3647,58 @@ class WorkflowConfigTest(unittest.TestCase):
                 break
             schedule_lines.append(stripped)
 
-        self.assertIn("- cron: '*/30 * * * *'", schedule_lines)
+        self.assertIn("- cron: '25 * * * *'", schedule_lines)
+        self.assertNotIn("- cron: '*/30 * * * *'", schedule_lines)
         self.assertNotIn("- cron: '*/15 * * * *'", schedule_lines)
         self.assertNotIn("- cron: '0 * * * *'", schedule_lines)
 
-        # Concurrency block partitions by trigger scope/PR and does not cancel in-progress runs.
+        # Concurrency block partitions by trigger scope/PR and cancels superseded pull_request_review runs
+        # while keeping scheduled and manual sweep/dispatch runs non-canceling.
         concurrency = workflow.get("concurrency")
         self.assertIsInstance(concurrency, dict, "Expected top-level `concurrency:` mapping in pr-audit.yml")
         group_expr = str(concurrency.get("group") or "").strip()
         self.assertTrue(group_expr, f"Expected non-empty concurrency group in {concurrency!r}")
         self.assertNotIn("pr-audit-${{ github.workflow }}", workflow_text)
-        self.assertIs(concurrency.get("cancel-in-progress"), False)
+        cancel_expr = str(concurrency.get("cancel-in-progress") or "").strip()
+        self.assertEqual(cancel_expr, "${{ github.event_name == 'pull_request_review' }}")
+        self.assertEqual(
+            self._eval_gha_concurrency_group(cancel_expr, {"github": {"event_name": "pull_request_review"}}),
+            "True",
+        )
+        self.assertEqual(
+            self._eval_gha_concurrency_group(cancel_expr, {"github": {"event_name": "schedule"}}),
+            "False",
+        )
+        self.assertEqual(
+            self._eval_gha_concurrency_group(cancel_expr, {"github": {"event_name": "workflow_dispatch"}}),
+            "False",
+        )
 
         concurrency_lines = [
             line.strip()
             for line in self._extract_top_level_block(workflow_text, "concurrency")
             if line.strip() and not line.lstrip().startswith("#")
         ]
-        self.assertIn("cancel-in-progress: false", concurrency_lines)
+        self.assertIn("cancel-in-progress: ${{ github.event_name == 'pull_request_review' }}", concurrency_lines)
         self.assertNotIn("cancel-in-progress: true", concurrency_lines)
+        self.assertNotIn("cancel-in-progress: false", concurrency_lines)
 
-        # Verify partitioned routing across schedule, workflow_dispatch, and pull_request_review
-        # (including non-qualifying runs isolated into per-run noop groups).
+        # Verify partitioned routing across schedule (unique per-run group), workflow_dispatch,
+        # and pull_request_review (including non-qualifying runs isolated into per-run noop groups).
         base_repo = "Kaleaon/Linkpoint-Android"
         self.assertEqual(
             self._eval_gha_concurrency_group(
                 group_expr,
                 {"github": {"event_name": "schedule", "run_id": 1001, "repository": base_repo}, "inputs": {}},
             ),
-            "pr-audit-sweep",
+            "pr-audit-schedule-1001",
+        )
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                group_expr,
+                {"github": {"event_name": "schedule", "run_id": 1099, "repository": base_repo}, "inputs": {}},
+            ),
+            "pr-audit-schedule-1099",
         )
         self.assertEqual(
             self._eval_gha_concurrency_group(
@@ -3806,8 +3829,30 @@ class WorkflowConfigTest(unittest.TestCase):
             ),
             "pr-audit-noop-1006",
         )
-        # Any unexpected/removed event type (such as workflow_run) falls through to a unique per-run noop group.
+        # Any unexpected/removed event type (such as workflow_run or pull_request) falls through to a unique per-run noop group.
         self.assertNotIn("workflow_run", group_expr)
+        self.assertNotIn("'pull_request'", group_expr)
+        self.assertEqual(
+            self._eval_gha_concurrency_group(
+                group_expr,
+                {
+                    "github": {
+                        "event_name": "pull_request",
+                        "run_id": 1008,
+                        "repository": base_repo,
+                        "event": {
+                            "pull_request": {
+                                "number": 42,
+                                "draft": False,
+                                "head": {"repo": {"full_name": base_repo}},
+                            }
+                        },
+                    },
+                    "inputs": {},
+                },
+            ),
+            "pr-audit-noop-1008",
+        )
         self.assertEqual(
             self._eval_gha_concurrency_group(
                 group_expr,
@@ -3844,6 +3889,23 @@ class WorkflowConfigTest(unittest.TestCase):
         self.assertEqual(checkout_with.get("filter"), "blob:none")
         self.assertIs(checkout_with.get("persist-credentials"), False)
 
+        # In-job single-flight guard runs on schedule before token minting and main audit script.
+        guard_steps = [step for step in audit_steps if step.get("id") == "scheduled-guard"]
+        self.assertEqual(len(guard_steps), 1, "Expected a scheduled-guard step in pr-audit.yml")
+        guard_step = guard_steps[0]
+        self.assertEqual(guard_step.get("if"), "github.event_name == 'schedule'")
+        guard_env = guard_step.get("env") or {}
+        self.assertEqual(guard_env.get("WORKFLOW_FILE"), "pr-audit.yml")
+        self.assertEqual(guard_env.get("CURRENT_RUN_ID"), "${{ github.run_id }}")
+        self.assertIn("guard_scheduled_run.py", str(guard_step.get("run") or ""))
+        self.assertNotIn("${{", str(guard_step.get("run") or ""))
+        guard_index = audit_steps.index(guard_step)
+        for downstream in audit_steps[guard_index + 1 :]:
+            self.assertIn(
+                "steps.scheduled-guard.outputs.should_run != 'false'",
+                str(downstream.get("if") or ""),
+            )
+
     def test_pr_audit_workflow_event_triggers_guards_and_pr_scoping(self) -> None:
         workflow_text = PR_AUDIT_WORKFLOW_PATH.read_text(encoding="utf-8")
         on_block = self._extract_top_level_block(workflow_text, "on")
@@ -3852,8 +3914,9 @@ class WorkflowConfigTest(unittest.TestCase):
         # Never use pull_request_target.
         self.assertNotIn("pull_request_target", on_text)
 
-        # Required triggers: schedule, pull_request_review, workflow_dispatch (workflow_run removed to avoid skipped-run noise).
+        # Required triggers: schedule, pull_request_review, workflow_dispatch (pull_request and workflow_run removed).
         self.assertIn("schedule:", on_text)
+        self.assertNotIn("pull_request:", on_text)
         self.assertNotIn("workflow_run:", on_text)
         self.assertIn("pull_request_review:", on_text)
         self.assertIn("workflow_dispatch:", on_text)
@@ -6658,7 +6721,7 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
                     },
                 }
                 self.assertIn(action, ci_event_types)
-                self.assertEqual(eval_group(ci_group_expr, ctx), "ci-CI-42")
+                self.assertEqual(eval_group(ci_group_expr, ctx), "ci-CI-pull_request-42")
                 self.assertEqual(eval_group("${{ " + verify_if + " }}", ctx), "True")
         self.assertEqual(
             eval_group(
@@ -6667,13 +6730,31 @@ class SupersededPrAutoCloseAndDuplicateGateTest(unittest.TestCase):
             ),
             "ci-dispatch-5006",
         )
+        push_main_group = eval_group(
+            ci_group_expr,
+            {"github": {"workflow": "CI", "event_name": "push", "ref": "refs/heads/main", "event": {}}},
+        )
+        self.assertEqual(push_main_group, "ci-CI-push-refs/heads/main")
         self.assertEqual(
             eval_group(
                 ci_group_expr,
-                {"github": {"workflow": "CI", "event_name": "push", "ref": "refs/heads/main", "event": {}}},
+                {
+                    "github": {
+                        "workflow": "CI",
+                        "event_name": "merge_group",
+                        "ref": "refs/heads/gh-readonly-queue/main/pr-42-abc",
+                        "event": {},
+                    }
+                },
             ),
-            "ci-CI-refs/heads/main",
+            "ci-CI-merge_group-refs/heads/gh-readonly-queue/main/pr-42-abc",
         )
+        merge_group_main_ref = eval_group(
+            ci_group_expr,
+            {"github": {"workflow": "CI", "event_name": "merge_group", "ref": "refs/heads/main", "event": {}}},
+        )
+        self.assertEqual(merge_group_main_ref, "ci-CI-merge_group-refs/heads/main")
+        self.assertNotEqual(merge_group_main_ref, push_main_group)
 
         opensim_wf = load_wf(".github/workflows/opensim-live.yml")
         opensim_on = opensim_wf.get("on", opensim_wf.get("true"))
@@ -8442,6 +8523,8 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             dry_run: str = "false",
             recover_stalled: str = "false",
             app_token: str = "",
+            branch_update_token_secret: str = "",
+            pr_automation_token_secret: str = "",
             verify_exit_code: int = 0,
         ) -> tuple[subprocess.CompletedProcess[str], list[dict[str, Any]], str]:
             with tempfile.TemporaryDirectory() as tmpdir:
@@ -8481,8 +8564,8 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                         "GITHUB_STEP_SUMMARY": str(summary_file),
                         "APP_CONFIGURED": "true" if app_token else "false",
                         "APP_TOKEN": app_token,
-                        "SECRET_BRANCH_UPDATE_TOKEN": "",
-                        "SECRET_PR_AUTOMATION_TOKEN": "",
+                        "SECRET_BRANCH_UPDATE_TOKEN": branch_update_token_secret,
+                        "SECRET_PR_AUTOMATION_TOKEN": pr_automation_token_secret,
                         "DEFAULT_GITHUB_TOKEN": "gh-default-token",
                         "TARGET_REPO": "Kaleaon/Linkpoint-Android",
                         "FAIL_ON_VERIFICATION_ERROR": "false",
@@ -8537,39 +8620,40 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
                 summary_text = summary_file.read_text(encoding="utf-8") if summary_file.is_file() else ""
                 return proc, invocations, summary_text
 
-        # 1. Scheduled run defaults to strict enforcement when unset or true, and omits when explicitly false (opt-out).
-        for strict_val in ("", "true", "TRUE", " true "):
-            proc, calls, _ = execute_workflow_script(event_name="schedule", var_require=strict_val)
+        # 1. When all credential slots are unset and PR_AUDIT_REQUIRE_BRANCH_UPDATE_TOKEN is unset,
+        # schedule, workflow_dispatch, pull_request_review, and pull_request default to triage-only mode
+        # (omitting --require-branch-update-token).
+        for event_name in ("schedule", "workflow_dispatch", "pull_request_review", "pull_request"):
+            proc, calls, _ = execute_workflow_script(event_name=event_name, var_require="")
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(len(calls), 1)
-            self.assertIn("--require-branch-update-token", calls[0]["argv"])
+            self.assertNotIn("--require-branch-update-token", calls[0]["argv"])
             self.assertEqual(calls[0]["branch_token"], "")
             self.assertEqual(calls[0]["branch_source"], "unset")
 
-        # 2. Scheduled run with explicit false opt-out (case-insensitive) omits --require-branch-update-token.
-        for opt_out in ("false", "FALSE", " false "):
-            proc, calls, _ = execute_workflow_script(event_name="schedule", var_require=opt_out)
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertEqual(len(calls), 1)
-            self.assertNotIn("--require-branch-update-token", calls[0]["argv"])
+        # 2. Explicit true (case-insensitive) enforces --require-branch-update-token on every trigger,
+        # and explicit false (case-insensitive) omits it on every trigger.
+        for event_name in ("schedule", "workflow_dispatch", "pull_request_review", "pull_request"):
+            for strict_val in ("true", "TRUE", " true "):
+                proc, calls, _ = execute_workflow_script(event_name=event_name, var_require=strict_val)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(len(calls), 1)
+                self.assertIn("--require-branch-update-token", calls[0]["argv"])
 
-        # 3. pull_request_review and pull_request are non-blocking when unset, blocking when var is true.
-        for pr_event in ("pull_request_review", "pull_request"):
-            proc, calls, _ = execute_workflow_script(event_name=pr_event, var_require="")
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertNotIn("--require-branch-update-token", calls[0]["argv"])
+            for opt_out in ("false", "FALSE", " false "):
+                proc, calls, _ = execute_workflow_script(event_name=event_name, var_require=opt_out)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(len(calls), 1)
+                self.assertNotIn("--require-branch-update-token", calls[0]["argv"])
 
-            proc, calls, _ = execute_workflow_script(event_name=pr_event, var_require="true")
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertIn("--require-branch-update-token", calls[0]["argv"])
-
-        # 4. workflow_dispatch with dry_run=true defaults to strict when unset or true, non-blocking when var is false.
+        # 3. workflow_dispatch with dry_run=true omits --require-branch-update-token when all slots are unset,
+        # and respects explicit true/false overrides.
         proc, calls, _ = execute_workflow_script(
             event_name="workflow_dispatch", var_require="", dry_run="true"
         )
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("--dry-run", calls[0]["argv"])
-        self.assertIn("--require-branch-update-token", calls[0]["argv"])
+        self.assertNotIn("--require-branch-update-token", calls[0]["argv"])
 
         proc, calls, _ = execute_workflow_script(
             event_name="workflow_dispatch", var_require="false", dry_run="true"
@@ -8585,7 +8669,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         self.assertIn("--dry-run", calls[0]["argv"])
         self.assertIn("--require-branch-update-token", calls[0]["argv"])
 
-        # 5. workflow_dispatch with recover_stalled=true still fails closed when no token is configured.
+        # 4. workflow_dispatch with recover_stalled=true still fails closed when no token is configured.
         proc, calls, summary = execute_workflow_script(
             event_name="workflow_dispatch", var_require="", recover_stalled="true"
         )
@@ -8593,7 +8677,8 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         self.assertEqual(calls, [])
         self.assertIn("recover_stalled=true", summary)
 
-        # 6. Configured App token runs --verify-refresh-token first, then passes token to audit.
+        # 5. Configured App token runs --verify-refresh-token first, then passes token and
+        # --require-branch-update-token to audit on schedule/workflow_dispatch unless opted out with false.
         proc, calls, _ = execute_workflow_script(
             event_name="schedule", app_token="ghs_app_token_123", verify_exit_code=0
         )
@@ -8616,29 +8701,56 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
         self.assertEqual(len(calls), 2)
         self.assertNotIn("--require-branch-update-token", calls[1]["argv"])
 
-        # 7. If --verify-refresh-token fails, token is cleared (fail closed, never falls back to GH_TOKEN)
-        # and audit still runs for triage, enforcing default-strict mode unless opted out with false.
-        proc, calls, _ = execute_workflow_script(
-            event_name="schedule", app_token="ghs_expired_token", verify_exit_code=1
-        )
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(len(calls), 2)
-        self.assertIn("--verify-refresh-token", calls[0]["argv"])
-        self.assertEqual(calls[1]["branch_token"], "")
-        self.assertEqual(calls[1]["branch_source"], "unset")
-        self.assertIn("--require-branch-update-token", calls[1]["argv"])
+        # 6. If --verify-refresh-token fails on any configured slot (App, BRANCH_UPDATE_TOKEN, or
+        # PR_AUTOMATION_TOKEN), token is cleared (fail closed, never falls back to GH_TOKEN) and audit
+        # still runs for triage, enforcing --require-branch-update-token automatically on schedule and
+        # workflow_dispatch unless explicitly opted out with false; pull_request/pull_request_review stay
+        # non-blocking unless explicitly set to true.
+        for slot_kwargs in (
+            {"app_token": "ghs_expired_token"},
+            {"branch_update_token_secret": "github_pat_expired"},
+            {"pr_automation_token_secret": "ghp_expired_legacy"},
+        ):
+            for strict_event in ("schedule", "workflow_dispatch"):
+                proc, calls, _ = execute_workflow_script(
+                    event_name=strict_event, verify_exit_code=1, **slot_kwargs
+                )
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(len(calls), 2)
+                self.assertIn("--verify-refresh-token", calls[0]["argv"])
+                self.assertEqual(calls[1]["branch_token"], "")
+                self.assertEqual(calls[1]["branch_source"], "unset")
+                self.assertIn("--require-branch-update-token", calls[1]["argv"])
 
-        proc, calls, _ = execute_workflow_script(
-            event_name="schedule",
-            var_require="false",
-            app_token="ghs_expired_token",
-            verify_exit_code=1,
-        )
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertEqual(len(calls), 2)
-        self.assertEqual(calls[1]["branch_token"], "")
-        self.assertEqual(calls[1]["branch_source"], "unset")
-        self.assertNotIn("--require-branch-update-token", calls[1]["argv"])
+                proc, calls, _ = execute_workflow_script(
+                    event_name=strict_event,
+                    var_require="false",
+                    verify_exit_code=1,
+                    **slot_kwargs,
+                )
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                self.assertEqual(len(calls), 2)
+                self.assertEqual(calls[1]["branch_token"], "")
+                self.assertEqual(calls[1]["branch_source"], "unset")
+                self.assertNotIn("--require-branch-update-token", calls[1]["argv"])
+
+        for pr_event in ("pull_request_review", "pull_request"):
+            proc, calls, _ = execute_workflow_script(
+                event_name=pr_event, app_token="ghs_expired_token", verify_exit_code=1
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(len(calls), 2)
+            self.assertNotIn("--require-branch-update-token", calls[1]["argv"])
+
+            proc, calls, _ = execute_workflow_script(
+                event_name=pr_event,
+                var_require="true",
+                app_token="ghs_expired_token",
+                verify_exit_code=1,
+            )
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual(len(calls), 2)
+            self.assertIn("--require-branch-update-token", calls[1]["argv"])
 
     def test_verify_refresh_token_mode_read_only_and_fail_closed(self) -> None:
         recorded_requests: list[tuple[str, str, str]] = []
@@ -8891,7 +9003,7 @@ class FairRefreshSchedulerAndTokenMintingTest(unittest.TestCase):
             check=True,
         )
         wf = json.loads(ruby_extract.stdout)
-        self.assertIsNone(wf["jobs"]["pr-close-cleanup"].get("environment"))
+        self.assertNotIn("pr-close-cleanup", wf["jobs"])
         guard_job = wf["jobs"]["post-merge-push-guard"]
         self.assertEqual(guard_job.get("environment"), "pr-automation")
         steps = guard_job["steps"]
@@ -10197,8 +10309,9 @@ class LocalCommitReuseAndQueueTelemetryTests(unittest.TestCase):
         repo_root = Path(__file__).resolve().parents[2]
         pr_audit_text = (repo_root / ".github" / "workflows" / "pr-audit.yml").read_text(encoding="utf-8")
         self.assertNotIn("pull_request_target", pr_audit_text)
-        self.assertIn("pull_request:", pr_audit_text)
-        self.assertIn("types: [opened, synchronize, reopened, ready_for_review]", pr_audit_text)
+        self.assertNotIn("  pull_request:\n", pr_audit_text)
+        self.assertIn("  pull_request_review:\n", pr_audit_text)
+        self.assertIn("types: [submitted]", pr_audit_text)
         self.assertIn("--close-automated-duplicates", pr_audit_text)
 
         reusable_verify_text = (repo_root / ".github" / "workflows" / "reusable-verify.yml").read_text(

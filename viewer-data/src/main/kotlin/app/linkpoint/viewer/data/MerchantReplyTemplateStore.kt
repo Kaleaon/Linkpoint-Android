@@ -11,7 +11,6 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.intOrNull
 import java.io.File
-import java.util.Locale
 
 /**
  * Reusable merchant IM support reply template persisted per grid and account by
@@ -145,13 +144,26 @@ object MerchantReplyTemplateCodec {
  * fail closed to an empty list.
  */
 class MerchantReplyTemplateStore(
-    private val rootDir: File,
+    rootDir: File,
     maxTotalBytes: Long = DEFAULT_MAX_TOTAL_BYTES,
 ) {
-    @Volatile
-    private var effectiveMaxTotalBytes: Long = maxTotalBytes.coerceAtLeast(0L)
+    private val delegate = FlatAccountJsonStore(
+        rootDir = rootDir,
+        fileName = TEMPLATES_FILE_NAME,
+        maxTotalBytes = maxTotalBytes,
+        defaultValue = ::emptyList,
+        encode = MerchantReplyTemplateCodec::encode,
+        decode = MerchantReplyTemplateCodec::decode,
+        sanitizeScope = ::sanitizeScope,
+    )
 
-    val maxTotalBytes: Long get() = effectiveMaxTotalBytes
+    val maxTotalBytes: Long get() = delegate.maxTotalBytes
+
+    /**
+     * Updates the global byte cap in place and immediately evicts oldest account directories
+     * across all grids if total usage exceeds [maxTotalBytes].
+     */
+    fun updateLimits(maxTotalBytes: Long) = delegate.updateLimits(maxTotalBytes)
 
     /**
      * Snapshot of clear-epoch counters and the account's latest reserved write revision.
@@ -163,55 +175,19 @@ class MerchantReplyTemplateStore(
         val writeRevision: Long = 0L,
     )
 
-    private val lock = Any()
-    private var globalClearEpoch: Long = 0L
-    private val gridClearEpochs = HashMap<String, Long>()
-    private val accountClearEpochs = HashMap<String, Long>()
-    private var nextWriteRevision = 0L
-    private val latestWriteRevisions = HashMap<String, Long>()
+    fun accountDirectory(accountScope: String): File = delegate.accountDirectory(accountScope)
 
-    fun accountDirectory(accountScope: String): File = File(rootDir, sanitizeScope(accountScope))
+    fun templatesFile(accountScope: String): File = delegate.dataFile(accountScope)
 
-    fun templatesFile(accountScope: String): File = File(accountDirectory(accountScope), TEMPLATES_FILE_NAME)
+    fun currentWriteEpoch(accountScope: String): WriteEpoch = delegate.currentWriteEpoch(accountScope).toPublicEpoch()
 
-    fun currentWriteEpoch(accountScope: String): WriteEpoch {
-        if (accountScope.isBlank()) return WriteEpoch(0L, 0L, 0L)
-        val scope = sanitizeScope(accountScope)
-        return synchronized(lock) { currentWriteEpochLocked(scope) }
-    }
-
-    fun reserveWriteEpoch(accountScope: String): WriteEpoch {
-        if (accountScope.isBlank()) return WriteEpoch(0L, 0L, 0L)
-        val scope = sanitizeScope(accountScope)
-        return synchronized(lock) {
-            nextWriteRevision += 1L
-            latestWriteRevisions[scope] = nextWriteRevision
-            currentWriteEpochLocked(scope)
-        }
-    }
-
-    private fun currentWriteEpochLocked(scope: String): WriteEpoch = WriteEpoch(
-        globalEpoch = globalClearEpoch,
-        gridEpoch = effectiveGridEpochLocked(scope),
-        accountEpoch = accountClearEpochs[scope] ?: 0L,
-        writeRevision = latestWriteRevisions[scope] ?: 0L,
-    )
+    fun reserveWriteEpoch(accountScope: String): WriteEpoch = delegate.reserveWriteEpoch(accountScope).toPublicEpoch()
 
     /**
      * Loads the persisted reply templates for [accountScope].
      * Never throws; returns an empty list when [accountScope] is blank or the file is missing/corrupt.
      */
-    fun load(accountScope: String): List<MerchantReplyTemplate> {
-        if (accountScope.isBlank()) return emptyList()
-        val scope = sanitizeScope(accountScope)
-        return synchronized(lock) {
-            val file = File(File(rootDir, scope), TEMPLATES_FILE_NAME)
-            if (!file.isFile) return@synchronized emptyList()
-            val raw = runCatching { file.readText(Charsets.UTF_8) }.getOrNull()
-                ?: return@synchronized emptyList()
-            MerchantReplyTemplateCodec.decode(raw) ?: emptyList()
-        }
-    }
+    fun load(accountScope: String): List<MerchantReplyTemplate> = delegate.load(accountScope)
 
     /**
      * Atomically persists [templates] for [accountScope] via a sibling temp file.
@@ -221,127 +197,41 @@ class MerchantReplyTemplateStore(
         accountScope: String,
         templates: List<MerchantReplyTemplate>,
         expectedEpoch: WriteEpoch? = null,
-    ): Boolean {
-        if (accountScope.isBlank()) return false
-        val scope = sanitizeScope(accountScope)
-        return synchronized(lock) {
-            if (!isWriteEpochCurrentLocked(scope, expectedEpoch)) return@synchronized false
-            val accDir = File(rootDir, scope)
-            val target = File(accDir, TEMPLATES_FILE_NAME)
-            val wrote = runCatching {
-                if (!accDir.isDirectory && !accDir.mkdirs()) return@runCatching false
-                val tmp = File(accDir, TEMPLATES_FILE_NAME + TMP_SUFFIX)
-                val encoded = MerchantReplyTemplateCodec.encode(templates)
-                tmp.writeText(encoded, Charsets.UTF_8)
-                if (!tmp.renameTo(target)) {
-                    val _ = target.delete()
-                    if (!tmp.renameTo(target)) {
-                        val _ = tmp.delete()
-                        return@runCatching false
-                    }
-                }
-                true
-            }.getOrDefault(false)
-            if (wrote) {
-                val _ = AccountGridStorageHelper.enforceGlobalByteCap(
-                    rootDir = rootDir,
-                    maxTotalBytes = effectiveMaxTotalBytes,
-                    protectedDir = accDir,
-                    allowProtectedEviction = false,
-                    onBeforeDeleteAccountDir = { victim ->
-                        accountClearEpochs[victim.dir.name] = (accountClearEpochs[victim.dir.name] ?: 0L) + 1L
-                    },
-                )
-            }
-            wrote
-        }
-    }
+    ): Boolean = delegate.save(accountScope, templates, expectedEpoch?.toDelegateEpoch())
 
-    fun clearAccount(accountScope: String): Boolean {
-        if (accountScope.isBlank()) return false
-        val scope = sanitizeScope(accountScope)
-        return synchronized(lock) {
-            accountClearEpochs[scope] = (accountClearEpochs[scope] ?: 0L) + 1L
-            AccountGridStorageHelper.clearAccountDir(rootDir, File(rootDir, scope))
-        }
-    }
+    fun clearAccount(accountScope: String): Boolean = delegate.clearAccount(accountScope)
 
-    fun clearGrid(gridKey: String): Int {
-        if (gridKey.isBlank()) return 0
-        val normalizedGrid = gridKey.trim().lowercase(Locale.US)
-        return synchronized(lock) {
-            gridClearEpochs[normalizedGrid] = (gridClearEpochs[normalizedGrid] ?: 0L) + 1L
-            AccountGridStorageHelper.clearFlatGridDirs(
-                rootDir = rootDir,
-                gridKey = gridKey,
-                rejectBlank = true,
-                sanitizeScope = ::sanitizeScope,
-            )
-        }
-    }
+    fun clearGrid(gridKey: String): Int = delegate.clearGrid(gridKey)
 
-    fun clearAllGrids(): Int = synchronized(lock) {
-        globalClearEpoch += 1L
-        if (!rootDir.isDirectory) return@synchronized 0
-        var count = 0
-        rootDir.listFiles()?.forEach { child ->
-            if (child.deleteRecursively()) {
-                count++
-            }
-        }
-        count
-    }
+    fun clearAllGrids(): Int = delegate.clearAllGrids()
 
-    fun perGridBytesOnDisk(): Map<String, Long> = synchronized(lock) {
-        AccountGridStorageHelper.perFlatGridBytesOnDisk(rootDir, targetFileName = TEMPLATES_FILE_NAME)
-    }
+    fun perGridBytesOnDisk(): Map<String, Long> = delegate.perGridBytesOnDisk()
 
-    fun totalBytesOnDisk(): Long = synchronized(lock) {
-        AccountGridStorageHelper.collectAccountDirs(rootDir).sumOf { it.bytes }
-    }
+    fun totalBytesOnDisk(): Long = delegate.totalBytesOnDisk()
 
     fun reclaimBytes(
         bytesToFree: Long,
         activeAccountScope: String? = null,
-    ): PurgeResult {
-        if (bytesToFree <= 0L) return PurgeResult()
-        return synchronized(lock) {
-            AccountGridStorageHelper.reclaimAccountDirsPrioritizingInactive(
-                rootDir = rootDir,
-                bytesToFree = bytesToFree,
-                protectedDir = activeAccountScope?.takeIf { it.isNotBlank() }?.let(::accountDirectory),
-                allowProtectedFallback = true,
-                onBeforeDeleteAccountDir = { victim ->
-                    accountClearEpochs[victim.dir.name] = (accountClearEpochs[victim.dir.name] ?: 0L) + 1L
-                },
-            )
-        }
-    }
+    ): PurgeResult = delegate.reclaimBytes(bytesToFree, activeAccountScope)
 
-    private fun effectiveGridEpochLocked(scope: String): Long {
-        var total = 0L
-        for ((clearedGridKey, count) in gridClearEpochs) {
-            if (AccountGridStorageHelper.matchesGridDirName(scope, clearedGridKey, ::sanitizeScope)) {
-                total += count
-            }
-        }
-        return total
-    }
+    private fun FlatAccountJsonStore.WriteEpoch.toPublicEpoch(): WriteEpoch = WriteEpoch(
+        globalEpoch = globalEpoch,
+        gridEpoch = gridEpoch,
+        accountEpoch = accountEpoch,
+        writeRevision = writeRevision,
+    )
 
-    private fun isWriteEpochCurrentLocked(scope: String, expectedEpoch: WriteEpoch?): Boolean {
-        if (expectedEpoch == null) return true
-        if (expectedEpoch.globalEpoch != globalClearEpoch) return false
-        if (expectedEpoch.gridEpoch != effectiveGridEpochLocked(scope)) return false
-        val currentAccountEpoch = accountClearEpochs[scope] ?: 0L
-        return expectedEpoch.accountEpoch == currentAccountEpoch &&
-            expectedEpoch.writeRevision == (latestWriteRevisions[scope] ?: 0L)
-    }
+    private fun WriteEpoch.toDelegateEpoch(): FlatAccountJsonStore.WriteEpoch = FlatAccountJsonStore.WriteEpoch(
+        globalEpoch = globalEpoch,
+        gridEpoch = gridEpoch,
+        accountEpoch = accountEpoch,
+        writeRevision = writeRevision,
+    )
 
     companion object {
         const val ROOT_DIR_NAME: String = "merchant_reply_templates"
         const val TEMPLATES_FILE_NAME: String = "merchant_reply_templates.json"
         const val DEFAULT_MAX_TOTAL_BYTES: Long = 1L * 1024L * 1024L
-        private const val TMP_SUFFIX = ".tmp"
 
         fun defaultRootDir(context: Context): File = File(context.applicationContext.filesDir, ROOT_DIR_NAME)
 

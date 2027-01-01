@@ -15,6 +15,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import app.linkpoint.viewer.theme.LocalLinkpointLayout
 import app.linkpoint.viewer.theme.LocalLinkpointLook
+import app.linkpoint.viewer.ui.components.AccessibleControlsDefaults
 import app.linkpoint.viewer.ui.components.SliderValueUnit
 import app.linkpoint.viewer.ui.components.ThemedLabeledSlider
 import app.linkpoint.viewer.ui.components.ThemedRadioRow
@@ -28,6 +29,9 @@ fun ShadowDetailSettingsBlock(
     shadowScale: Float,
     onSelectShadowDetail: (Int) -> Unit,
     onShadowScaleChange: (Float) -> Unit,
+    viewportWidthPx: Int = 0,
+    viewportHeightPx: Int = 0,
+    gpuOverloaded: Boolean = false,
 ) {
     val layout = LocalLinkpointLayout.current
     val sunMoonSummary = when (controlCap.sunMoonShadowSummaryKey) {
@@ -111,13 +115,93 @@ fun ShadowDetailSettingsBlock(
             }
         }
         if (effectiveShadowDetail >= 1 && controlCap.sunMoonShadowEnabled) {
+            val shadowResolution = controlCap.resolveShadowResolution(
+                shadowDetail = effectiveShadowDetail,
+                shadowScale = shadowScale,
+                viewportWidth = viewportWidthPx,
+                viewportHeight = viewportHeightPx,
+                gpuOverloaded = gpuOverloaded,
+            )
+            val effectiveShadowMapSize = shadowResolution.effectiveShadowMapSize
+            val shadowScaleEffectiveFormat = stringResource(
+                FeatureSettingsR.string.settings_graphics_shadow_scale_value_effective,
+                AccessibleControlsDefaults.formatSliderValue(shadowScale, SliderValueUnit.MULTIPLIER),
+                effectiveShadowMapSize ?: shadowResolution.maxShadowMapSize,
+            )
+            val shadowScaleMaxFormat = stringResource(
+                FeatureSettingsR.string.settings_graphics_shadow_scale_value_max,
+                AccessibleControlsDefaults.formatSliderValue(shadowScale, SliderValueUnit.MULTIPLIER),
+                shadowResolution.maxShadowMapSize,
+            )
+            val shadowScaleValueLabel = if (effectiveShadowMapSize != null) {
+                shadowScaleEffectiveFormat
+            } else {
+                shadowScaleMaxFormat
+            }
+            val shadowScaleCapBadge = if (shadowResolution.isCapped) {
+                stringResource(
+                    FeatureSettingsR.string.settings_graphics_shadow_scale_cap_badge,
+                    shadowResolution.maxShadowMapSize,
+                )
+            } else {
+                null
+            }
+            val shadowScaleSummary = when {
+                effectiveShadowMapSize == null -> stringResource(
+                    FeatureSettingsR.string.settings_graphics_shadow_scale_summary_ceiling,
+                    shadowResolution.maxShadowMapSize,
+                )
+
+                shadowResolution.isCapped -> when (shadowResolution.capReason) {
+                    ShadowResolutionCapReason.BATTERY_SAVER -> stringResource(
+                        FeatureSettingsR.string.settings_graphics_shadow_scale_summary_capped_battery_saver,
+                        effectiveShadowMapSize,
+                        shadowResolution.maxShadowMapSize,
+                    )
+
+                    ShadowResolutionCapReason.THERMAL_OR_GPU_LIMIT -> stringResource(
+                        FeatureSettingsR.string.settings_graphics_shadow_scale_summary_capped_thermal,
+                        effectiveShadowMapSize,
+                        shadowResolution.maxShadowMapSize,
+                    )
+
+                    ShadowResolutionCapReason.CONSTRAINED_TIER -> stringResource(
+                        FeatureSettingsR.string.settings_graphics_shadow_scale_summary_capped_constrained,
+                        effectiveShadowMapSize,
+                        shadowResolution.maxShadowMapSize,
+                    )
+
+                    ShadowResolutionCapReason.DETAIL_LEVEL_CAP -> stringResource(
+                        FeatureSettingsR.string.settings_graphics_shadow_scale_summary_capped_detail,
+                        effectiveShadowMapSize,
+                        shadowResolution.maxShadowMapSize,
+                    )
+                }
+
+                else -> stringResource(
+                    FeatureSettingsR.string.settings_graphics_shadow_scale_summary_active,
+                    effectiveShadowMapSize,
+                    shadowResolution.maxShadowMapSize,
+                )
+            }
             Spacer(Modifier.height(LocalLinkpointLook.current.densityTokens.microSpacing))
             ThemedLabeledSlider(
                 label = stringResource(FeatureSettingsR.string.settings_graphics_shadow_scale_label),
+                summary = shadowScaleSummary,
                 value = shadowScale,
                 onValueChange = onShadowScaleChange,
                 valueRange = 0.5f..1.5f,
                 unit = SliderValueUnit.MULTIPLIER,
+                valueFormatter = { shadowScaleValueLabel },
+                titleAccessory = shadowScaleCapBadge?.let { badgeLabel ->
+                    {
+                        BackendCapabilityBadge(
+                            label = badgeLabel,
+                            modifier = Modifier.testTag("settings_shadow_scale_cap_badge"),
+                            mergeSemantics = true,
+                        )
+                    }
+                },
                 sliderModifier = Modifier.testTag("settings_shadow_scale_slider"),
             )
         }

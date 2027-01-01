@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertContentDescriptionEquals
 import androidx.compose.ui.test.assertIsDisplayed
@@ -39,6 +41,7 @@ import app.linkpoint.viewer.theme.LinkpointTheme
 import app.linkpoint.viewer.theme.Palettes
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -216,10 +219,22 @@ class FriendsParityAndTieredActionsRobolectricTest {
             }
         }
 
+        val quickIm = composeRule.onNodeWithTag("friend_row_im_$aliceId")
+        val _ = quickIm.assertIsDisplayed().assertIsEnabled()
+        composeRule.onNodeWithTag("friend_row_perm_online_$aliceId").assertDoesNotExist()
+        composeRule.onNodeWithTag("friend_row_offer_tp_$aliceId").assertDoesNotExist()
+
+        val disclosureToggle = composeRule.onNodeWithTag("friend_row_disclosure_toggle_$aliceId")
+        assertTrue(
+            "Disclosure toggle height must be >= 48.dp",
+            disclosureToggle.getUnclippedBoundsInRoot().height >= 48.dp,
+        )
+        val _ = disclosureToggle.performClick()
+        composeRule.waitForIdle()
+
         val onlineToggle = composeRule.onNodeWithTag("friend_row_perm_online_$aliceId")
         val mapToggle = composeRule.onNodeWithTag("friend_row_perm_map_$aliceId")
         val modifyToggle = composeRule.onNodeWithTag("friend_row_perm_modify_$aliceId")
-        val quickIm = composeRule.onNodeWithTag("friend_row_im_$aliceId")
         val quickOfferTp = composeRule.onNodeWithTag("friend_row_offer_tp_$aliceId")
 
         val _ = onlineToggle.assertIsDisplayed().assertIsOn().assertIsNotEnabled()
@@ -488,6 +503,8 @@ class FriendsParityAndTieredActionsRobolectricTest {
             }
         }
 
+        val _ = composeRule.onNodeWithTag("friend_row_disclosure_toggle_$aliceId").performClick()
+        composeRule.waitForIdle()
         val mapToggle = composeRule.onNodeWithTag("friend_row_perm_map_$aliceId")
         val _ = mapToggle.assertIsDisplayed().assertIsEnabled()
 
@@ -548,5 +565,240 @@ class FriendsParityAndTieredActionsRobolectricTest {
         setSessionFlow(app.host.session, "_state", ConnectionState.CONNECTED)
         composeRule.waitForIdle()
         banner.assertDoesNotExist()
+    }
+
+    @Test
+    fun friendRowDisclosureDisplaysReceivedRightsAcrossBitmasksDisconnectedAndLiveUpdates() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val aliceId = UUID.fromString("13131313-aaaa-1313-1313-131313131313")
+        setSessionFlow(app.host.session, "_state", ConnectionState.DISCONNECTED)
+        setSessionFlow(app.host.session, "_offers", emptyList<PendingOffer>())
+        setSessionFlow(
+            app.host.session,
+            "_friends",
+            listOf(
+                Friend(
+                    id = aliceId,
+                    name = "Alice Resident",
+                    online = true,
+                    rightsGiven = FriendRights.ONLINE,
+                    rightsHas = 0,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(440.dp).height(900.dp)) {
+                    FriendsScreen(app.host)
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("friend_row_disclosure_toggle_$aliceId").performClick()
+        composeRule.waitForIdle()
+
+        // Disconnected: outgoing toggles stay disabled while received badges stay visible.
+        val _ = composeRule.onNodeWithTag("friend_row_perm_online_$aliceId").assertIsDisplayed().assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("friend_row_received_permissions_label_$aliceId", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextContains("Granted to you")
+        val _ = composeRule.onNodeWithTag("friend_row_received_permissions_none_$aliceId", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .assertTextContains("No permissions granted")
+
+        val onlineBadge = composeRule.onNodeWithTag("friend_row_perm_has_online_$aliceId", useUnmergedTree = true)
+        val mapBadge = composeRule.onNodeWithTag("friend_row_perm_has_map_$aliceId", useUnmergedTree = true)
+        val modifyBadge = composeRule.onNodeWithTag("friend_row_perm_has_modify_$aliceId", useUnmergedTree = true)
+
+        val _ = onlineBadge.assertIsDisplayed().assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "See Online: not granted to you"),
+        )
+        val _ = mapBadge.assertIsDisplayed().assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Map Location: not granted to you"),
+        )
+        val _ = modifyBadge.assertIsDisplayed().assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Modify Objects: not granted to you"),
+        )
+        assertFalse(
+            "Received online badge must be non-interactive",
+            SemanticsActions.OnClick in onlineBadge.fetchSemanticsNode().config,
+        )
+        assertFalse(
+            "Received map badge must be non-interactive",
+            SemanticsActions.OnClick in mapBadge.fetchSemanticsNode().config,
+        )
+        assertFalse(
+            "Received modify badge must be non-interactive",
+            SemanticsActions.OnClick in modifyBadge.fetchSemanticsNode().config,
+        )
+
+        // Live update to partial received rights (ONLINE | MAP).
+        setSessionFlow(
+            app.host.session,
+            "_friends",
+            listOf(
+                Friend(
+                    id = aliceId,
+                    name = "Alice Resident",
+                    online = true,
+                    rightsGiven = FriendRights.ONLINE,
+                    rightsHas = FriendRights.ONLINE or FriendRights.MAP,
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("friend_row_received_permissions_none_$aliceId", useUnmergedTree = true).assertDoesNotExist()
+        val _ = onlineBadge.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "See Online: granted to you"),
+        )
+        val _ = mapBadge.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Map Location: granted to you"),
+        )
+        val _ = modifyBadge.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Modify Objects: not granted to you"),
+        )
+
+        // Live update to full received rights (ONLINE | MAP | MODIFY).
+        setSessionFlow(
+            app.host.session,
+            "_friends",
+            listOf(
+                Friend(
+                    id = aliceId,
+                    name = "Alice Resident",
+                    online = true,
+                    rightsGiven = FriendRights.ONLINE,
+                    rightsHas = FriendRights.ONLINE or FriendRights.MAP or FriendRights.MODIFY,
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+
+        val _ = onlineBadge.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "See Online: granted to you"),
+        )
+        val _ = mapBadge.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Map Location: granted to you"),
+        )
+        val _ = modifyBadge.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Modify Objects: granted to you"),
+        )
+    }
+
+    @Test
+    @Config(qualifiers = "w1024dp-h768dp-land")
+    fun friendDetailSheetDisplaysReceivedRightsAcrossBitmasksDisconnectedAndLiveUpdates() {
+        val app = ApplicationProvider.getApplicationContext<TestLinkpointApp>()
+        val aliceId = UUID.fromString("14141414-aaaa-1414-1414-141414141414")
+        setSessionFlow(app.host.session, "_state", ConnectionState.DISCONNECTED)
+        setSessionFlow(
+            app.host.session,
+            "_friends",
+            listOf(
+                Friend(
+                    id = aliceId,
+                    name = "Maya Linden",
+                    online = true,
+                    rightsGiven = FriendRights.ONLINE,
+                    rightsHas = 0,
+                ),
+            ),
+        )
+
+        composeRule.setContent {
+            LinkpointTheme(palette = Palettes.ALL.first(), layout = LayoutPacks.DEFAULT) {
+                Box(Modifier.width(800.dp).height(1100.dp)) {
+                    FriendsScreen(app.host)
+                }
+            }
+        }
+
+        val _ = composeRule.onNodeWithTag("friend_row_$aliceId").performClick()
+        composeRule.waitForIdle()
+
+        val _ = composeRule.onNodeWithTag("friend_right_online_$aliceId")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+        val _ = composeRule.onNodeWithTag("friend_rights_received_$aliceId")
+            .performScrollTo()
+            .assertIsDisplayed()
+        val _ = composeRule.onNodeWithTag("friend_rights_received_none_$aliceId")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertTextContains("No permissions granted")
+
+        val onlineBadge = composeRule.onNodeWithTag("friend_right_has_online_$aliceId")
+        val mapBadge = composeRule.onNodeWithTag("friend_right_has_map_$aliceId")
+        val modifyBadge = composeRule.onNodeWithTag("friend_right_has_modify_$aliceId")
+
+        val _ = onlineBadge.performScrollTo().assertIsDisplayed().assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Not granted to you"),
+        )
+        val _ = mapBadge.performScrollTo().assertIsDisplayed().assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Not granted to you"),
+        )
+        val _ = modifyBadge.performScrollTo().assertIsDisplayed().assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Not granted to you"),
+        )
+        assertFalse(
+            "Detail sheet received online badge must be non-interactive",
+            SemanticsActions.OnClick in onlineBadge.fetchSemanticsNode().config,
+        )
+
+        // Live update to partial received rights (ONLINE | MAP).
+        setSessionFlow(
+            app.host.session,
+            "_friends",
+            listOf(
+                Friend(
+                    id = aliceId,
+                    name = "Maya Linden",
+                    online = true,
+                    rightsGiven = FriendRights.ONLINE,
+                    rightsHas = FriendRights.ONLINE or FriendRights.MAP,
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithTag("friend_rights_received_none_$aliceId").assertDoesNotExist()
+        val _ = onlineBadge.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Granted to you"),
+        )
+        val _ = mapBadge.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Granted to you"),
+        )
+        val _ = modifyBadge.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Not granted to you"),
+        )
+
+        // Live update to full received rights (ONLINE | MAP | MODIFY).
+        setSessionFlow(
+            app.host.session,
+            "_friends",
+            listOf(
+                Friend(
+                    id = aliceId,
+                    name = "Maya Linden",
+                    online = true,
+                    rightsGiven = FriendRights.ONLINE,
+                    rightsHas = FriendRights.ONLINE or FriendRights.MAP or FriendRights.MODIFY,
+                ),
+            ),
+        )
+        composeRule.waitForIdle()
+
+        val _ = onlineBadge.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Granted to you"),
+        )
+        val _ = mapBadge.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Granted to you"),
+        )
+        val _ = modifyBadge.assert(
+            SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Granted to you"),
+        )
     }
 }

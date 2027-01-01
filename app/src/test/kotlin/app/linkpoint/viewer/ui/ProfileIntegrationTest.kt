@@ -63,8 +63,8 @@ class ProfileIntegrationTest {
     @Test
     fun profileExtrasDialogExposesFullDesktopParityTabsEditingAndSocialActions() {
         val src = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "ProfileExtrasDialog")
-        val supportSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "ProfileAddFriendActionButton")
-        val pickerSrc = KotlinPackageSourceLookup.readSymbolSource("app", "app.linkpoint.viewer.ui", "InventoryTexturePickerDialog")
+        val supportSrc = KotlinPackageSourceLookup.readSymbolSource("viewer-host-ui", "app.linkpoint.viewer.ui", "ProfileAddFriendActionButton")
+        val pickerSrc = KotlinPackageSourceLookup.readSymbolSource("viewer-host-ui", "app.linkpoint.viewer.ui", "InventoryTexturePickerDialog")
         assertTrue("Must use theme-adaptive ThemedDialog", src.contains("ThemedDialog"))
         assertFalse("Dialog must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(src))
         assertFalse("Support must not hardcode Color(...) literals", Regex("""\bColor\s*\(""").containsMatchIn(supportSrc))

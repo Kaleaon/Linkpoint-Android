@@ -1,0 +1,3 @@
+vehicle_cockpit_overlay|overlay_catalog_foldable_book_600dp|horizontal_overflow|tag='world_vehicle_cockpit_overlay'
+vehicle_cockpit_overlay|overlay_catalog_font_scale_2.0x|text_visual_overflow|text='Trim L'
+vehicle_cockpit_overlay|overlay_catalog_font_scale_2.0x|text_visual_overflow|text='Trim R'

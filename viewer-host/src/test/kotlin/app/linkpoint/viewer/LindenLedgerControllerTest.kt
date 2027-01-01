@@ -3,6 +3,7 @@ package app.linkpoint.viewer
 import app.linkpoint.core.model.PaymentDirection
 import app.linkpoint.core.model.PaymentNotice
 import app.linkpoint.core.model.PaymentStatus
+import app.linkpoint.core.model.SpendCategory
 import app.linkpoint.viewer.data.LindenLedgerStore
 import app.linkpoint.viewer.data.LindenSpendGuardrailConfig
 import app.linkpoint.viewer.data.SpendGuardrailMode
@@ -415,5 +416,120 @@ class LindenLedgerControllerTest {
         assertTrue(controller.ledgerEntries.value.isEmpty())
         assertTrue(store.loadAll(accountCustom).isEmpty())
         assertFalse(store.perGridBytesOnDisk().containsKey(customGridKey))
+    }
+
+    @Test
+    fun dispatchesIncomingReceivedPaymentsOnceAndIgnoresOutgoingOrNonReceived() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val controllerScope = TestScope(dispatcher)
+        val root = tempFolder.newFolder("controller_incoming_callback")
+        val store = LindenLedgerStore(root)
+        val account = canonicalAccount("agni", '9')
+        val dispatched = mutableListOf<Pair<String, PaymentNotice>>()
+
+        val controller = LindenLedgerController(
+            store = store,
+            loadGuardrails = { LindenSpendGuardrailConfig() },
+            saveGuardrails = { _, _ -> },
+            onReceivedIncomingPayment = { key, notice ->
+                dispatched.add(key to notice)
+            },
+            scope = controllerScope,
+            ioDispatcher = dispatcher,
+        )
+
+        val incomingReceived = PaymentNotice(
+            id = 10L,
+            direction = PaymentDirection.INCOMING,
+            status = PaymentStatus.RECEIVED,
+            targetId = UUID.randomUUID(),
+            targetName = "Tenant Alice",
+            isResident = true,
+            amount = 750,
+            timestampMs = 1_700_000_500_000L,
+        )
+        val outgoingConfirmed = PaymentNotice(
+            id = 11L,
+            direction = PaymentDirection.OUTGOING,
+            status = PaymentStatus.CONFIRMED,
+            targetId = UUID.randomUUID(),
+            targetName = "Rent Box",
+            isResident = false,
+            amount = 500,
+            timestampMs = 1_700_000_501_000L,
+        )
+        val incomingSent = incomingReceived.copy(
+            id = 12L,
+            status = PaymentStatus.SENT,
+        )
+
+        controller.bindAccount(account)
+        controller.onSessionNoticesChanged(account, listOf(incomingReceived, outgoingConfirmed, incomingSent))
+        controllerScope.advanceUntilIdle()
+        assertEquals(1, dispatched.size)
+        assertEquals(account, dispatched.single().first)
+        assertEquals(10L, dispatched.single().second.id)
+
+        // Repeated snapshot containing the same notice must not re-dispatch
+        controller.onSessionNoticesChanged(account, listOf(incomingReceived, outgoingConfirmed))
+        controllerScope.advanceUntilIdle()
+        assertEquals(1, dispatched.size)
+
+        // After reset and re-bind, a new incoming payment dispatches cleanly
+        controller.reset()
+        controller.bindAccount(account)
+        val secondIncoming = incomingReceived.copy(id = 20L, amount = 1500)
+        controller.onSessionNoticesChanged(account, listOf(secondIncoming))
+        controllerScope.advanceUntilIdle()
+        assertEquals(2, dispatched.size)
+        assertEquals(20L, dispatched.last().second.id)
+    }
+
+    @Test
+    fun updateCategoryOverridePersistsAndSurvivesSessionReconciliation() = runTest {
+        val dispatcher = StandardTestDispatcher(testScheduler)
+        val controllerScope = TestScope(dispatcher)
+        val root = tempFolder.newFolder("controller_category_override")
+        val store = LindenLedgerStore(root)
+        val account = canonicalAccount("agni", '8')
+
+        val controller = LindenLedgerController(
+            store = store,
+            loadGuardrails = { LindenSpendGuardrailConfig() },
+            saveGuardrails = { _, _ -> },
+            scope = controllerScope,
+            ioDispatcher = dispatcher,
+        )
+
+        val targetId = UUID.randomUUID()
+        val sentNotice = PaymentNotice(
+            id = 55L,
+            direction = PaymentDirection.OUTGOING,
+            status = PaymentStatus.SENT,
+            targetId = targetId,
+            targetName = "Mystery Vendor",
+            isResident = false,
+            amount = 450,
+            timestampMs = 1_700_000_600_000L,
+        )
+
+        controller.bindAccount(account)
+        controller.onSessionNoticesChanged(account, listOf(sentNotice))
+        controllerScope.advanceUntilIdle()
+
+        controller.updateCategoryOverride(account, noticeId = 55L, category = SpendCategory.RENT_AND_LAND)
+        controllerScope.advanceUntilIdle()
+
+        assertEquals(SpendCategory.RENT_AND_LAND, controller.ledgerEntries.value.single().categoryOverride)
+        assertEquals(SpendCategory.RENT_AND_LAND, store.loadAll(account).single().categoryOverride)
+
+        // When simulator confirms the same notice without categoryOverride, existing override is preserved.
+        val confirmedNotice = sentNotice.copy(status = PaymentStatus.CONFIRMED, categoryOverride = null)
+        controller.onSessionNoticesChanged(account, listOf(confirmedNotice))
+        controllerScope.advanceUntilIdle()
+
+        val reconciled = controller.ledgerEntries.value.single()
+        assertEquals(PaymentStatus.CONFIRMED, reconciled.status)
+        assertEquals(SpendCategory.RENT_AND_LAND, reconciled.categoryOverride)
     }
 }

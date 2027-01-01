@@ -16,16 +16,23 @@ import app.linkpoint.core.model.OutfitsInventorySnapshot
 import app.linkpoint.core.model.PendingOffer
 import app.linkpoint.core.model.SessionActionResult
 import app.linkpoint.core.model.SessionNoticeReason
+import app.linkpoint.core.tools.ActiveGesture
 import app.linkpoint.core.tools.PresenceStatus
 import app.linkpoint.core.wear.WearCameraCaptureState
 import app.linkpoint.core.wear.WearCameraStatusSnapshot
 import app.linkpoint.core.wear.WearCommand
 import app.linkpoint.core.wear.WearDataLayerPaths
+import app.linkpoint.core.wear.WearGestureItem
+import app.linkpoint.core.wear.WearGesturesSnapshot
 import app.linkpoint.core.wear.WearImPreview
 import app.linkpoint.core.wear.WearImUnreadSnapshot
+import app.linkpoint.core.wear.WearLocalChatMessage
+import app.linkpoint.core.wear.WearLocalChatSnapshot
+import app.linkpoint.core.wear.WearLocalChatType
 import app.linkpoint.core.wear.WearNearbyAvatar
 import app.linkpoint.core.wear.WearOfferKind
 import app.linkpoint.core.wear.WearOffersSnapshot
+import app.linkpoint.core.wear.WearOpaquePeerToken
 import app.linkpoint.core.wear.WearOutfitsSnapshot
 import app.linkpoint.core.wear.WearPendingOfferItem
 import app.linkpoint.core.wear.WearPresenceKeys
@@ -45,6 +52,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -1553,8 +1561,42 @@ class WearDataLayerBridgeTest {
         assertTrue(rlvaIms.connected)
         assertEquals(1, rlvaIms.threads.size)
         assertEquals(WearCompanionSnapshotMapper.DEFAULT_REDACTED_RESIDENT_LABEL, rlvaIms.threads.single().peerName)
+        assertNotEquals(peer1.toString(), rlvaIms.threads.single().peerId)
+        assertTrue(WearOpaquePeerToken.isValidToken(rlvaIms.threads.single().peerId))
+        assertEquals(peer1, WearOpaqueImTokenStore.resolvePeerUuid(rlvaIms.threads.single().peerId))
         assertEquals("Secret meeting at Ahern", rlvaIms.threads.single().lastMessagePreview)
         assertEquals(3, rlvaIms.threads.single().unreadCount)
+
+        val rlvaHideLocPolicy = WearCompanionPrivacyPolicy.resolve(
+            privacyShieldActive = false,
+            canShowNames = false,
+            canShowLocation = false,
+        )
+        val rlvaLocIms = WearCompanionSnapshotMapper.mapUnreadIms(
+            connectionState = ConnectionState.CONNECTED,
+            chatEntries = listOf(
+                ChatEntry(
+                    id = 2L,
+                    kind = ChatKind.IM,
+                    fromId = peer1,
+                    fromName = "Alice Resident",
+                    text = "Meet at Ahern Secret Plaza secondlife://Ahern/128/128/25",
+                    sessionId = sessionId,
+                    outgoing = false,
+                    timestampMs = 6_000L,
+                    peerName = "Alice Resident",
+                ),
+            ),
+            unreadImCounts = mapOf(sessionId to 1),
+            privacyPolicy = rlvaHideLocPolicy,
+            regionName = "Ahern",
+            parcelName = "Secret Plaza",
+        )
+        val locImJson = rlvaLocIms.toJsonString()
+        assertFalse(locImJson.contains(peer1.toString()))
+        assertFalse(locImJson.contains("Ahern"))
+        assertFalse(locImJson.contains("Secret Plaza"))
+        assertFalse(locImJson.contains("secondlife://"))
 
         val rlvaRadar = WearCompanionSnapshotMapper.mapNearbyRadar(
             connectionState = ConnectionState.CONNECTED,
@@ -1564,6 +1606,7 @@ class WearDataLayerBridgeTest {
         )
         assertTrue(rlvaRadar.connected)
         assertEquals(2, rlvaRadar.totalCount)
+        assertEquals(2, rlvaRadar.avatars.size)
         assertEquals(
             listOf(
                 WearCompanionSnapshotMapper.DEFAULT_REDACTED_RESIDENT_LABEL,
@@ -1571,6 +1614,21 @@ class WearDataLayerBridgeTest {
             ),
             rlvaRadar.avatars.map { it.displayName },
         )
+        assertEquals(2, rlvaRadar.avatars.map { it.id }.toSet().size)
+        assertFalse(rlvaRadar.toJsonString().contains(peer1.toString()))
+        assertFalse(rlvaRadar.toJsonString().contains(peer2.toString()))
+        assertEquals(listOf(8.0, 15.0), rlvaRadar.avatars.map { it.distanceMeters })
+
+        val rlvaLocRadar = WearCompanionSnapshotMapper.mapNearbyRadar(
+            connectionState = ConnectionState.CONNECTED,
+            nearby = nearby,
+            knownNameLookup = { id -> if (id == peer2) "Bob Resident" else null },
+            privacyPolicy = rlvaHideLocPolicy,
+        )
+        assertEquals(2, rlvaLocRadar.avatars.size)
+        assertEquals(listOf<Double?>(null, null), rlvaLocRadar.avatars.map { it.distanceMeters })
+        assertFalse(rlvaLocRadar.toJsonString().contains(peer1.toString()))
+        assertFalse(rlvaLocRadar.toJsonString().contains(peer2.toString()))
     }
 
     @Test
@@ -1653,7 +1711,7 @@ class WearDataLayerBridgeTest {
         assertEquals("Conference", hideNamesSnap.offers[5].fromName)
         assertEquals("Resident", hideNamesSnap.offers[5].detailLabel)
 
-        // RLVa @showloc redacts location details in lure and teleport request previews.
+        // RLVa @showloc redacts offer message previews across all offer types.
         val hideLocSnap = WearCompanionSnapshotMapper.mapPendingOffers(
             connectionState = ConnectionState.CONNECTED,
             offers = allOffers,
@@ -1666,10 +1724,13 @@ class WearDataLayerBridgeTest {
         assertEquals("Alice", hideLocSnap.offers[0].fromName)
         assertEquals("", hideLocSnap.offers[0].messagePreview)
         assertEquals("Bob", hideLocSnap.offers[1].fromName)
-        assertEquals("Be friends?", hideLocSnap.offers[1].messagePreview)
+        assertEquals("", hideLocSnap.offers[1].messagePreview)
+        assertEquals("", hideLocSnap.offers[2].messagePreview)
+        assertEquals("", hideLocSnap.offers[3].messagePreview)
         assertEquals("Eve", hideLocSnap.offers[4].fromName)
         assertEquals("", hideLocSnap.offers[4].messagePreview)
         assertEquals("Frank", hideLocSnap.offers[5].detailLabel)
+        assertEquals("", hideLocSnap.offers[5].messagePreview)
 
         // Both @shownames and @showloc active (Privacy Shield off) keeps offers but redacts names and locations.
         val bothRlvaSnap = WearCompanionSnapshotMapper.mapPendingOffers(
@@ -2450,5 +2511,299 @@ class WearDataLayerBridgeTest {
         assertEquals(folder1.toString(), visible.activeOutfitId)
         assertEquals("Restricted Outfit", visible.activeOutfitTitle)
         assertEquals(1, visible.outfits.size)
+    }
+
+    @Test
+    fun `mapLocalChat filters ChatKind LOCAL and enforces Privacy Shield, recvchat, and shownames`() {
+        val senderId = UUID.fromString("11111111-1111-1111-1111-111111111111")
+        val entries = listOf(
+            ChatEntry(
+                id = 1L,
+                kind = ChatKind.LOCAL,
+                fromId = senderId,
+                fromName = "Alice Resident",
+                text = "Hello nearby!",
+                timestampMs = 1_000L,
+                chatType = 1,
+            ),
+            ChatEntry(
+                id = 2L,
+                kind = ChatKind.LOCAL,
+                fromId = senderId,
+                fromName = "Bob Whisperer",
+                text = "psst secret",
+                timestampMs = 2_000L,
+                chatType = 0,
+            ),
+            ChatEntry(
+                id = 3L,
+                kind = ChatKind.IM,
+                fromId = senderId,
+                fromName = "Private Sender",
+                text = "Do not leak IM into local chat",
+                timestampMs = 3_000L,
+            ),
+        )
+
+        val unrestricted = WearCompanionSnapshotMapper.mapLocalChat(
+            connectionState = ConnectionState.CONNECTED,
+            chatEntries = entries,
+            privacyPolicy = WearCompanionPrivacyPolicy.UNRESTRICTED,
+        )
+        assertTrue(unrestricted.connected)
+        assertEquals(2, unrestricted.messages.size)
+        assertEquals(2L, unrestricted.messages.first().id)
+        assertEquals(WearLocalChatType.WHISPER, unrestricted.messages.first().chatType)
+        assertEquals(1L, unrestricted.messages[1].id)
+        assertEquals(WearLocalChatType.SAY, unrestricted.messages[1].chatType)
+
+        // @shownames=n redacts sender names while preserving chat text.
+        val hideNamesPolicy = WearCompanionPrivacyPolicy.resolve(
+            privacyShieldActive = false,
+            canShowNames = false,
+        )
+        val redactedNames = WearCompanionSnapshotMapper.mapLocalChat(
+            connectionState = ConnectionState.CONNECTED,
+            chatEntries = entries,
+            privacyPolicy = hideNamesPolicy,
+        )
+        assertEquals(2, redactedNames.messages.size)
+        assertTrue(redactedNames.messages.all { it.senderName == WearCompanionSnapshotMapper.DEFAULT_REDACTED_RESIDENT_LABEL })
+        assertFalse(redactedNames.toJsonString().contains("Alice Resident"))
+
+        // @recvchat=n suppresses local chat entirely.
+        val noRecvChatPolicy = WearCompanionPrivacyPolicy.resolve(
+            privacyShieldActive = false,
+            canReceiveChat = false,
+        )
+        assertTrue(noRecvChatPolicy.hideLocalChat)
+        val suppressedByRlva = WearCompanionSnapshotMapper.mapLocalChat(
+            connectionState = ConnectionState.CONNECTED,
+            chatEntries = entries,
+            privacyPolicy = noRecvChatPolicy,
+        )
+        assertTrue(suppressedByRlva.connected)
+        assertTrue(suppressedByRlva.messages.isEmpty())
+
+        // Privacy Shield suppresses local chat entirely.
+        val shieldPolicy = WearCompanionPrivacyPolicy.resolve(privacyShieldActive = true)
+        val suppressedByShield = WearCompanionSnapshotMapper.mapLocalChat(
+            connectionState = ConnectionState.CONNECTED,
+            chatEntries = entries,
+            privacyPolicy = shieldPolicy,
+        )
+        assertTrue(suppressedByShield.connected)
+        assertTrue(suppressedByShield.messages.isEmpty())
+
+        // Disconnected returns EMPTY.
+        assertEquals(
+            WearLocalChatSnapshot.EMPTY,
+            WearCompanionSnapshotMapper.mapLocalChat(ConnectionState.DISCONNECTED, entries),
+        )
+    }
+
+    @Test
+    fun `mapActiveGestures filters loaded gestures and enforces Privacy Shield and showinv`() {
+        val loadedId = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000001")
+        val unloadedId = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000002")
+        val assetId = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000001")
+        val gestures = listOf(
+            ActiveGesture(itemId = loadedId, assetId = assetId, name = "Wave Hello", trigger = "/wave", loaded = true),
+            ActiveGesture(itemId = unloadedId, assetId = assetId, name = "Not Ready", trigger = "/nope", loaded = false),
+        )
+
+        val visible = WearCompanionSnapshotMapper.mapActiveGestures(
+            connectionState = ConnectionState.CONNECTED,
+            activeGestures = gestures,
+            privacyPolicy = WearCompanionPrivacyPolicy.UNRESTRICTED,
+        )
+        assertTrue(visible.connected)
+        assertEquals(1, visible.gestures.size)
+        assertEquals(loadedId.toString(), visible.gestures.single().itemId)
+        assertEquals("Wave Hello", visible.gestures.single().name)
+
+        // @showinv=n suppresses active gestures.
+        val hideInvPolicy = WearCompanionPrivacyPolicy.resolve(
+            privacyShieldActive = false,
+            canOpenInventory = false,
+        )
+        val hiddenByRlva = WearCompanionSnapshotMapper.mapActiveGestures(
+            connectionState = ConnectionState.CONNECTED,
+            activeGestures = gestures,
+            privacyPolicy = hideInvPolicy,
+        )
+        assertTrue(hiddenByRlva.connected)
+        assertTrue(hiddenByRlva.gestures.isEmpty())
+
+        // Privacy Shield suppresses active gestures.
+        val hiddenByShield = WearCompanionSnapshotMapper.mapActiveGestures(
+            connectionState = ConnectionState.CONNECTED,
+            activeGestures = gestures,
+            privacyPolicy = WearCompanionPrivacyPolicy.resolve(privacyShieldActive = true),
+        )
+        assertTrue(hiddenByShield.connected)
+        assertTrue(hiddenByShield.gestures.isEmpty())
+
+        assertEquals(
+            WearGesturesSnapshot.EMPTY,
+            WearCompanionSnapshotMapper.mapActiveGestures(ConnectionState.DISCONNECTED, gestures),
+        )
+    }
+
+    @Test
+    fun `publisher throttles local chat and active gestures using normal and constrained intervals`() {
+        var now = 50_000L
+        var constrained = false
+        val published = mutableListOf<Pair<String, DataMap>>()
+
+        WearCompanionPublisher.resetForTesting()
+        try {
+            WearPresencePublisher.clockMs = { now }
+            WearPresencePublisher.availabilityChecker = WearableAvailabilityChecker { true }
+            WearPresencePublisher.powerPolicy = WearablePowerPolicy { constrained }
+            WearPresencePublisher.markWatchConnected()
+            WearPresencePublisher.dataGateway = WearableDataGateway { _, path, map, _ ->
+                published += path to map
+            }
+
+            val chat1 = WearLocalChatSnapshot(
+                connected = true,
+                messages = listOf(WearLocalChatMessage(1L, "Alice", "Hi", 1_000L)),
+            )
+            val chat2 = WearLocalChatSnapshot(
+                connected = true,
+                messages = listOf(WearLocalChatMessage(2L, "Alice", "Second", 2_000L)),
+            )
+            assertTrue(WearCompanionPublisher.publishLocalChat(context, chat1))
+            assertEquals(1, published.size)
+            assertEquals(WearDataLayerPaths.LOCAL_CHAT_DATA_PATH, published.last().first)
+
+            // Within 2s throttle window, second publish is deferred.
+            now += 500L
+            assertFalse(WearCompanionPublisher.publishLocalChat(context, chat2))
+            assertEquals(1, published.size)
+
+            // Past 2s window, publish succeeds.
+            now += WearCompanionPublisher.LOCAL_CHAT_MIN_INTERVAL_MS
+            assertTrue(WearCompanionPublisher.publishLocalChat(context, chat2))
+            assertEquals(2, published.size)
+
+            // Under constrained mode (8s interval), 3s later is still throttled.
+            constrained = true
+            now += 3_000L
+            val chat3 = WearLocalChatSnapshot(
+                connected = true,
+                messages = listOf(WearLocalChatMessage(3L, "Bob", "Third", 3_000L)),
+            )
+            assertFalse(WearCompanionPublisher.publishLocalChat(context, chat3))
+            now += WearCompanionPublisher.CONSTRAINED_LOCAL_CHAT_MIN_INTERVAL_MS
+            assertTrue(WearCompanionPublisher.publishLocalChat(context, chat3))
+            assertEquals(3, published.size)
+
+            // Active gestures publish and throttle at 4s normal interval.
+            constrained = false
+            val gestures1 = WearGesturesSnapshot(
+                connected = true,
+                gestures = listOf(WearGestureItem("11111111-1111-1111-1111-111111111111", "Wave", "/wave")),
+            )
+            val gestures2 = WearGesturesSnapshot(
+                connected = true,
+                gestures = listOf(WearGestureItem("22222222-2222-2222-2222-222222222222", "Dance", "/dance")),
+            )
+            assertTrue(WearCompanionPublisher.publishActiveGestures(context, gestures1))
+            assertEquals(WearDataLayerPaths.GESTURES_ACTIVE_DATA_PATH, published.last().first)
+            now += 1_000L
+            assertFalse(WearCompanionPublisher.publishActiveGestures(context, gestures2))
+            now += WearCompanionPublisher.GESTURES_MIN_INTERVAL_MS
+            assertTrue(WearCompanionPublisher.publishActiveGestures(context, gestures2))
+        } finally {
+            WearCompanionPublisher.resetForTesting()
+        }
+    }
+
+    @Test
+    fun `command coordinator routes SendLocalChat and TriggerGesture and honors RLVa helpers`() {
+        assertTrue(canSendWearLocalChat(privacyShieldActive = false, rlvaEnabled = true, canSendChat = true))
+        assertTrue(canSendWearLocalChat(privacyShieldActive = false, rlvaEnabled = false, canSendChat = false))
+        assertFalse(canSendWearLocalChat(privacyShieldActive = true, rlvaEnabled = false, canSendChat = true))
+        assertFalse(canSendWearLocalChat(privacyShieldActive = false, rlvaEnabled = true, canSendChat = false))
+
+        assertTrue(
+            canTriggerWearGesture(
+                privacyShieldActive = false,
+                hideInventory = false,
+                rlvaEnabled = true,
+                canSendGesture = true,
+            ),
+        )
+        assertFalse(
+            canTriggerWearGesture(
+                privacyShieldActive = true,
+                hideInventory = false,
+                rlvaEnabled = false,
+                canSendGesture = true,
+            ),
+        )
+        assertFalse(
+            canTriggerWearGesture(
+                privacyShieldActive = false,
+                hideInventory = true,
+                rlvaEnabled = false,
+                canSendGesture = true,
+            ),
+        )
+        assertFalse(
+            canTriggerWearGesture(
+                privacyShieldActive = false,
+                hideInventory = false,
+                rlvaEnabled = true,
+                canSendGesture = false,
+            ),
+        )
+
+        ViewerService.isRunning = true
+        val connected = SessionPresenceSnapshot(connected = true, regionName = "Ahern", onlineFriendsCount = 2)
+        val _ = SessionPresenceStore.publish(context, connected, forceImmediate = true)
+
+        val sentChat = mutableListOf<WearCommand.SendLocalChat>()
+        val chatResult = WearCommandCoordinator.execute(
+            context = context,
+            command = WearCommand.SendLocalChat(message = "Hello!", chatType = WearLocalChatType.WHISPER),
+            isServiceRunning = true,
+            hostAvailable = true,
+            isSessionConnected = true,
+            onToggleVoiceMute = {},
+            readMutedAfterToggle = { false },
+            onSetPresenceStatus = {},
+            onTeleportHome = { SessionActionResult.Skipped("unused") },
+            onSendLocalChat = { message, chatType ->
+                sentChat += WearCommand.SendLocalChat(message, chatType)
+                true
+            },
+            onForceWearSync = { _, _ -> },
+        )
+        assertTrue(chatResult.executed)
+        assertEquals(listOf(WearCommand.SendLocalChat("Hello!", WearLocalChatType.WHISPER)), sentChat)
+
+        val triggeredGestures = mutableListOf<String>()
+        val gestureId = "12345678-1234-1234-1234-1234567890ab"
+        val gestureResult = WearCommandCoordinator.execute(
+            context = context,
+            command = WearCommand.TriggerGesture(itemId = gestureId),
+            isServiceRunning = true,
+            hostAvailable = true,
+            isSessionConnected = true,
+            onToggleVoiceMute = {},
+            readMutedAfterToggle = { false },
+            onSetPresenceStatus = {},
+            onTeleportHome = { SessionActionResult.Skipped("unused") },
+            onTriggerGesture = { itemId ->
+                triggeredGestures += itemId
+                true
+            },
+            onForceWearSync = { _, _ -> },
+        )
+        assertTrue(gestureResult.executed)
+        assertEquals(listOf(gestureId), triggeredGestures)
     }
 }

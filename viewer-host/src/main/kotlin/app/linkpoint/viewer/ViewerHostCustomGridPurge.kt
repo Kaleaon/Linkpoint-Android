@@ -7,6 +7,8 @@ import app.linkpoint.viewer.data.addPendingGridStoragePurge
 import app.linkpoint.viewer.data.loadCustomGrids
 import app.linkpoint.viewer.data.loadPendingGridStoragePurges
 import app.linkpoint.viewer.data.removePendingGridStoragePurge
+import app.linkpoint.viewer.host.ViewerHostBridge
+import app.linkpoint.viewer.host.ViewerHostStringKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -74,6 +76,11 @@ internal suspend fun ViewerHost.drainPendingGridStoragePurgesLocked(): Boolean {
     val pending = prefs.loadPendingGridStoragePurges()
     if (pending.isEmpty()) return false
     val activeKey = caches.activeGridKey()
+    val activeSessionCacheKey = if (isPrimarySessionActiveOrReconnecting()) {
+        GridCacheKey.fromGrid(resolveActiveGrid())
+    } else {
+        null
+    }
     val inUseKeys = buildSet {
         for (preset in Grid.ALL) {
             val _ = add(GridCacheKey.fromGrid(preset))
@@ -88,7 +95,7 @@ internal suspend fun ViewerHost.drainPendingGridStoragePurgesLocked(): Boolean {
             prefs.removePendingGridStoragePurge(queuedKey)
             continue
         }
-        if (queuedKey == activeKey) continue
+        if (queuedKey == activeKey || queuedKey == activeSessionCacheKey) continue
         if (companionSessionManager.hasActiveOrReconnectingCacheKey(queuedKey)) continue
         purgeUnusedGridStorageLocked(
             gridCacheKey = queuedKey,
@@ -142,30 +149,57 @@ internal fun ViewerHost.finishCustomGridUpdateImpl(
         } else {
             refreshActiveGrid()
         }
-        trackGridCacheJob(
-            scope.launch(Dispatchers.IO) {
-                withGridCacheLock {
-                    if ((isSelectedOrActive || oldCacheKey == caches.activeGridKey()) &&
-                        !isPrimarySessionActiveOrReconnecting()
+        val gridLabel = existingGrid.label.takeIf { it.isNotBlank() }
+            ?: persistedGrid.label.takeIf { it.isNotBlank() }
+            ?: resolveGridDisplayLabel(oldCacheKey)
+        val clearingLabel = cacheOperationMessage(
+            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_RUNNING),
+            gridLabel,
+        )
+        if (!cacheOperationCoordinator.tryBegin(clearingLabel)) {
+            prefs.addPendingGridStoragePurge(oldCacheKey)
+        } else {
+            try {
+                val job = scope.launch(Dispatchers.IO) {
+                    cacheOperationCoordinator.runAcquired(
+                        failureFallback = cacheOperationMessage(
+                            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_FAILED),
+                            gridLabel,
+                        ),
                     ) {
-                        val _ = switchActiveGridCacheForResolvedGridLocked()
-                    }
-                    val companionUsingOldCache = companionSessionManager.hasActiveOrReconnectingCacheKey(oldCacheKey)
-                    if (oldCacheKey != caches.activeGridKey() && !companionUsingOldCache) {
-                        purgeUnusedGridStorageLocked(
-                            gridCacheKey = oldCacheKey,
-                            legacyGridKey = null,
+                        withGridCacheLock {
+                            if ((isSelectedOrActive || oldCacheKey == caches.activeGridKey()) &&
+                                !isPrimarySessionActiveOrReconnecting()
+                            ) {
+                                val _ = switchActiveGridCacheForResolvedGridLocked()
+                            }
+                            val companionUsingOldCache = companionSessionManager.hasActiveOrReconnectingCacheKey(oldCacheKey)
+                            if (oldCacheKey != caches.activeGridKey() && !companionUsingOldCache) {
+                                purgeUnusedGridStorageLocked(
+                                    gridCacheKey = oldCacheKey,
+                                    legacyGridKey = null,
+                                )
+                                prefs.removePendingGridStoragePurge(oldCacheKey)
+                                // Invalidate sweeps taken while the old grid was being purged.
+                                val _ = advanceCacheTopologyEpoch()
+                                publishCacheOverview(caches.overview())
+                            } else {
+                                prefs.addPendingGridStoragePurge(oldCacheKey)
+                            }
+                        }
+                        cacheOperationMessage(
+                            ViewerHostBridge.stringRes(ViewerHostStringKey.SETTINGS_CACHE_OPERATION_CLEAR_SUCCESS),
+                            gridLabel,
                         )
-                        prefs.removePendingGridStoragePurge(oldCacheKey)
-                        // Invalidate sweeps taken while the old grid was being purged.
-                        val _ = advanceCacheTopologyEpoch()
-                        publishCacheOverview(caches.overview())
-                    } else {
-                        prefs.addPendingGridStoragePurge(oldCacheKey)
                     }
                 }
-            },
-        )
+                cacheOperationCoordinator.bindCompletion(job)
+                trackGridCacheJob(job)
+            } catch (t: Throwable) {
+                cacheOperationCoordinator.abortBegin()
+                throw t
+            }
+        }
     } else if (isSelectedOrActive) {
         if (!isLindenSessionActiveOrReconnecting()) {
             retainedGrid = null

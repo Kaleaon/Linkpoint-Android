@@ -12,6 +12,7 @@ import app.linkpoint.core.scene.SpecularChannelMode
 import app.linkpoint.core.scene.TextureAnimParams
 import app.linkpoint.core.scene.TextureTransform
 import app.linkpoint.viewer.world.shared.ClearcoatChannelMask
+import app.linkpoint.viewer.world.shared.DiffuseTransmissionChannelMask
 import app.linkpoint.viewer.world.shared.ResolvedEffectsBudget
 import app.linkpoint.viewer.world.shared.SharedTextureAnimPolicy
 import app.linkpoint.viewer.world.shared.SheenChannelMask
@@ -280,6 +281,10 @@ data class GlesDrawItem<T>(
     val sheenChannelMask: Float = SheenChannelMask.NONE,
     /** Expected shader channel bitmask when a pending [sheenTextureId] binds in place. */
     val pendingSheenChannelMask: Float = sheenChannelMask,
+    /** Shader channel bitmask for `uExtChannelParams.w` (`0f` none, `1f` A factor, `2f` RGB color, `3f` RGBA both). */
+    val diffuseTransmissionChannelMask: Float = DiffuseTransmissionChannelMask.NONE,
+    /** Expected diffuse-transmission channel bitmask when a pending [sheenTextureId] binds in place. */
+    val pendingDiffuseTransmissionChannelMask: Float = diffuseTransmissionChannelMask,
     val baseKhr: TextureTransform? = null,
     val normalKhr: TextureTransform? = null,
     val mrKhr: TextureTransform? = null,
@@ -699,7 +704,10 @@ internal fun <T> filterDrawItemsForMainPass(
                 break
             }
         }
-        if (!anyItemReflectionOnly) return items
+        if (!anyItemReflectionOnly) {
+            if (out !== items) out.clear()
+            return items
+        }
     }
     out.clear()
     for (i in items.indices) {
@@ -758,7 +766,10 @@ internal fun <T> filterOpaqueDrawItemsForShadowPass(
                 break
             }
         }
-        if (!anyItemReflectionOnly) return opaqueItems
+        if (!anyItemReflectionOnly) {
+            if (out !== opaqueItems) out.clear()
+            return opaqueItems
+        }
     }
     out.clear()
     for (i in opaqueItems.indices) {
@@ -788,13 +799,20 @@ class GlesTransparentSortScratch(initialCapacity: Int = 128) {
 
     internal fun ensureCapacity(required: Int) {
         if (required <= distSq.size) return
-        var newCap = distSq.size
+        var newCap = distSq.size.coerceAtLeast(initialSize)
         while (newCap < required) {
             newCap = if (newCap > Int.MAX_VALUE / 2) required else newCap * 2
         }
         distSq = FloatArray(newCap)
         indices = IntArray(newCap)
         auxIndices = IntArray(newCap)
+    }
+
+    /** Release high-water-mark sort arrays back to empty arrays; reallocated lazily on next sort. */
+    fun clear() {
+        distSq = FloatArray(0)
+        indices = IntArray(0)
+        auxIndices = IntArray(0)
     }
 }
 
@@ -956,7 +974,10 @@ private fun <T> filterDrawItemsForReflectionPass(
     copyWhenUnfiltered: Boolean = false,
 ): List<GlesDrawItem<T>> {
     if (reflectionCuller == null && allReflectionOnlyLocalIds.isEmpty()) {
-        if (!copyWhenUnfiltered) return items
+        if (!copyWhenUnfiltered) {
+            if (out !== items) out.clear()
+            return items
+        }
         out.clear()
         for (i in items.indices) {
             out += items[i]

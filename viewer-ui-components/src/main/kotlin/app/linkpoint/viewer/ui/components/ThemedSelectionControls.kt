@@ -77,7 +77,6 @@ import app.linkpoint.viewer.theme.SegStyle
 import app.linkpoint.viewer.theme.SurfaceTreatment
 import app.linkpoint.viewer.theme.currentEffectiveFontScale
 import app.linkpoint.viewer.theme.linkpointFocusRingIndicator
-import app.linkpoint.viewer.theme.resolveFrostedInsetBorder
 import app.linkpoint.viewer.theme.resolveFrostedInsetContainerColor
 import app.linkpoint.viewer.ui.rememberWindowWidthDp
 import java.util.Locale
@@ -121,6 +120,8 @@ fun ThemedChip(
     trailingContent: (@Composable RowScope.() -> Unit)? = null,
     active: Boolean = false,
     onClickLabel: String? = null,
+    onLongClick: (() -> Unit)? = null,
+    onLongClickLabel: String? = null,
 ) {
     val cs = MaterialTheme.colorScheme
     val look = resolveThemedChipAccentLook(LocalLinkpointLook.current, cs, accent)
@@ -134,7 +135,7 @@ fun ThemedChip(
     val useFrostedGlass = frostedMode == FrostedControlSurfaceMode.STANDALONE_GLASS
     val useNestedFrostedInset = frostedMode == FrostedControlSurfaceMode.NESTED_INSET
     val forceOpaqueContainer = frostedMode == FrostedControlSurfaceMode.OPAQUE_FALLBACK
-    val stateTokens = ThemedControlStateTokens.resolve(look, cs, highContrast = LocalHighContrastEnabled.current)
+    val stateTokens = rememberThemedControlStateTokens(look = look, colorScheme = cs)
     val densityTokens = look.densityTokens
     val chipLabelHorizontalPadding = (densityTokens.menuItemHorizontalPadding - 10.dp).coerceAtLeast(0.dp)
     val chipLabelVerticalPadding = (densityTokens.controlVerticalPadding - 6.dp).coerceAtLeast(0.dp)
@@ -161,7 +162,15 @@ fun ThemedChip(
         enabled &&
         isActiveVisual &&
         look.chipActiveContainer.alpha > 0f
-    val applyAquaUnselectedPorcelain = isAquaSurface && enabled && !isActiveVisual
+    val applyAquaUnselectedPorcelain = isAquaSurface &&
+        enabled &&
+        !isActiveVisual &&
+        look.chipInactiveContainer != Color.Transparent
+    val aquaUnselectedPorcelainContainer = if (forceOpaqueContainer) {
+        look.chipInactiveContainer.copy(alpha = 1f)
+    } else {
+        look.chipInactiveContainer
+    }
     val aquaChipCornerRadius = resolveMacAquaControlCornerRadius(
         shape = shape,
         defaultShape = look.chipShape,
@@ -242,7 +251,7 @@ fun ThemedChip(
                 Modifier
             },
         )
-    val sizedModifier = modifier
+    val baseChipChromeModifier = modifier
         .linkpointBringIntoViewOnFocus(enabled = LocalInsideHorizontalScrollStrip.current)
         .minimumInteractiveComponentSize()
         .linkpointFocusRingIndicator(resolvedInteractionSource)
@@ -278,6 +287,8 @@ fun ThemedChip(
                         .clip(resolvedShape)
                         .macAquaPorcelainSurface(
                             cornerRadius = aquaChipCornerRadius,
+                            containerColor = aquaUnselectedPorcelainContainer,
+                            paintBaseFill = true,
                         )
 
                 useAeroGloss ->
@@ -291,14 +302,15 @@ fun ThemedChip(
                 else -> Modifier
             },
         )
-        .themedInteractiveState(
-            interactionSource = resolvedInteractionSource,
-            enabled = enabled,
-            shape = resolvedShape,
-            pointerIcon = PointerIcon.Hand,
-            stateTokens = stateTokens,
-            drawBorder = !applyRetroBevel && !isSkeuomorphBevel,
-        )
+    val drawInteractiveBorder = !applyRetroBevel && !isSkeuomorphBevel
+    val sizedModifier = baseChipChromeModifier.themedInteractiveState(
+        interactionSource = resolvedInteractionSource,
+        enabled = enabled,
+        shape = resolvedShape,
+        pointerIcon = PointerIcon.Hand,
+        stateTokens = stateTokens,
+        drawBorder = drawInteractiveBorder,
+    )
     val densityPaddedLabel: @Composable () -> Unit = {
         Box(
             modifier = Modifier.padding(
@@ -347,6 +359,8 @@ fun ThemedChip(
             checked = checked,
             role = role,
             onClickLabel = onClickLabel,
+            onLongClick = onLongClick,
+            onLongClickLabel = onLongClickLabel,
         )
         return
     }
@@ -358,164 +372,194 @@ fun ThemedChip(
         role = role,
         checked = checked,
         includeRoleAndToggleState = true,
-        onClickLabel = onClickLabel,
+        onClickLabel = if (onLongClick != null) null else onClickLabel,
     )
     val chipTrailingIcon = wrapThemedChipTrailingContent(trailingContent)
     CompositionLocalProvider(LocalFocusRingShape provides resolvedShape) {
         if (effectiveSelected != null) {
-            // ui-audio-primitive: ThemedFilterChip wraps Material3 FilterChip with UI audio
-            FilterChip(
+            val filterColors = resolveThemedFilterChipColors(
                 selected = effectiveSelected,
-                onClick = {
-                    if (playInteractionSound) {
-                        if (checked != null) LinkpointUiAudio.performToggle(performUiAudio, !checked) else performUiAudio(UiInteractionSound.SELECTION_TICK)
-                    }
-                    onClick()
-                },
-                label = densityPaddedLabel,
-                modifier = chipMergeModifier.then(sizedModifier).then(chipSemanticsModifier),
+                look = look,
+                colorScheme = cs,
+                stateTokens = stateTokens,
+                useFrostedGlass = useFrostedGlass,
+                forceOpaqueContainer = forceOpaqueContainer,
+                useAquaSelectedGel = aquaGelStyle != null,
+                aquaSelectedGelBase = aquaGelStyle?.base,
+                aquaSelectedGelContentColor = aquaGelStyle?.contentColor,
+                useAquaUnselectedPorcelain = applyAquaUnselectedPorcelain,
+                useAeroGloss = useAeroGloss,
+                frostedSurface = frostedChipSurface,
+                useRetroBevelContainer = applyRetroBevel,
+                useNestedFrostedInset = useNestedFrostedInset,
+            )
+            val filterBorder = resolveEffectiveThemedFilterChipBorder(
                 enabled = enabled,
-                leadingIcon = leadingIcon,
-                trailingIcon = chipTrailingIcon,
-                shape = resolvedShape,
-                interactionSource = resolvedInteractionSource,
-                colors = resolveThemedFilterChipColors(
+                selected = effectiveSelected,
+                look = look,
+                colorScheme = cs,
+                stateTokens = stateTokens,
+                isRetroBevel = isRetroBevel,
+                useFrostedGlass = useFrostedGlass,
+                useAeroGloss = useAeroGloss,
+                useAquaSelectedGel = aquaGelStyle != null,
+                useNestedFrostedInset = useNestedFrostedInset,
+            )
+            if (onLongClick != null) {
+                val resolvedCombinedRole = when {
+                    checked != null -> if (role == null || role == Role.Button) Role.Checkbox else role
+                    else -> role ?: Role.Button
+                }
+                val resolvedSound = if (playInteractionSound) {
+                    if (checked != null) {
+                        if (!checked) UiInteractionSound.TOGGLE_ON else UiInteractionSound.TOGGLE_OFF
+                    } else {
+                        UiInteractionSound.SELECTION_TICK
+                    }
+                } else {
+                    null
+                }
+                ThemedCombinedClickableChip(
+                    enabled = enabled,
+                    isActive = effectiveSelected,
+                    selectedState = effectiveSelected,
+                    look = look,
+                    colorScheme = cs,
+                    stateTokens = stateTokens,
+                    useFrostedGlass = useFrostedGlass,
+                    forceOpaqueContainer = forceOpaqueContainer,
+                    aquaGelStyle = aquaGelStyle,
+                    applyAquaUnselectedPorcelain = applyAquaUnselectedPorcelain,
+                    useAeroGloss = useAeroGloss,
+                    frostedChipSurface = frostedChipSurface,
+                    applyRetroBevel = applyRetroBevel,
+                    useNestedFrostedInset = useNestedFrostedInset,
+                    border = filterBorder,
+                    minHeight = FilterChipDefaults.Height,
+                    resolvedShape = resolvedShape,
+                    chipMergeModifier = chipMergeModifier,
+                    baseChromeModifier = baseChipChromeModifier,
+                    drawInteractiveBorder = drawInteractiveBorder,
+                    chipSemanticsModifier = chipSemanticsModifier,
+                    onClickLabel = onClickLabel,
+                    contentDescription = contentDescription,
+                    accessibilityLabel = accessibilityLabel,
+                    role = resolvedCombinedRole,
+                    onLongClickLabel = onLongClickLabel,
+                    onLongClick = onLongClick,
+                    sound = resolvedSound,
+                    interactionSource = resolvedInteractionSource,
+                    onClick = onClick,
+                    leadingIcon = leadingIcon,
+                    label = densityPaddedLabel,
+                    trailingIcon = chipTrailingIcon,
+                )
+            } else {
+                // ui-audio-primitive: ThemedFilterChip wraps Material3 FilterChip with UI audio
+                FilterChip(
                     selected = effectiveSelected,
-                    look = look,
-                    colorScheme = cs,
-                    stateTokens = stateTokens,
-                    useFrostedGlass = useFrostedGlass,
-                    forceOpaqueContainer = forceOpaqueContainer,
-                    useAquaSelectedGel = aquaGelStyle != null,
-                    aquaSelectedGelBase = aquaGelStyle?.base,
-                    aquaSelectedGelContentColor = aquaGelStyle?.contentColor,
-                    useAeroGloss = useAeroGloss,
-                    frostedSurface = frostedChipSurface,
-                    useRetroBevelContainer = applyRetroBevel,
-                    useNestedFrostedInset = useNestedFrostedInset,
-                ),
-                border = if (
-                    shouldSuppressThemedFilterChipBorder(
-                        isRetroBevel = isRetroBevel,
-                        useFrostedGlass = useFrostedGlass,
-                        useAeroGloss = useAeroGloss,
-                        useAquaSelectedGel = aquaGelStyle != null,
-                    )
-                ) {
-                    null
-                } else if (useNestedFrostedInset) {
-                    when {
-                        !enabled -> FilterChipDefaults.filterChipBorder(
-                            enabled = false,
-                            selected = effectiveSelected,
-                            borderColor = look.chipBorderColor,
-                            selectedBorderColor = look.chipActiveContainer,
-                            disabledBorderColor = stateTokens.chipDisabledBorderColor,
-                            disabledSelectedBorderColor = stateTokens.chipDisabledSelectedBorderColor,
-                            borderWidth = look.controlBorderWidth,
-                            selectedBorderWidth = look.controlBorderWidth,
-                        )
-
-                        effectiveSelected -> FilterChipDefaults.filterChipBorder(
-                            enabled = true,
-                            selected = true,
-                            borderColor = look.chipBorderColor,
-                            selectedBorderColor = resolveNestedFrostedActiveChipBorderColor(
-                                look = look,
-                                colorScheme = cs,
-                                isLight = look.isLight,
-                            ),
-                            borderWidth = look.controlBorderWidth,
-                            selectedBorderWidth = look.controlBorderWidth,
-                        )
-
-                        else -> resolveFrostedInsetBorder(look = look, colorScheme = cs)
-                    }
-                } else {
-                    resolveThemedFilterChipBorder(
-                        enabled = enabled,
-                        selected = effectiveSelected,
-                        look = look,
-                        colorScheme = cs,
-                        stateTokens = stateTokens,
-                    )
-                },
-            )
+                    onClick = {
+                        if (playInteractionSound) {
+                            if (checked != null) LinkpointUiAudio.performToggle(performUiAudio, !checked) else performUiAudio(UiInteractionSound.SELECTION_TICK)
+                        }
+                        onClick()
+                    },
+                    label = densityPaddedLabel,
+                    modifier = chipMergeModifier.then(sizedModifier).then(chipSemanticsModifier),
+                    enabled = enabled,
+                    leadingIcon = leadingIcon,
+                    trailingIcon = chipTrailingIcon,
+                    shape = resolvedShape,
+                    interactionSource = resolvedInteractionSource,
+                    colors = filterColors,
+                    border = filterBorder,
+                )
+            }
         } else {
-            // ui-audio-primitive: ThemedAssistChip wraps Material3 AssistChip with UI audio
-            AssistChip(
-                onClick = {
-                    if (playInteractionSound) {
-                        performUiAudio(UiInteractionSound.BUTTON_TAP)
-                    }
-                    onClick()
-                },
-                label = densityPaddedLabel,
-                modifier = chipMergeModifier.then(sizedModifier).then(chipSemanticsModifier),
+            val assistColors = resolveThemedAssistChipColors(
+                look = look,
+                colorScheme = cs,
+                stateTokens = stateTokens,
+                active = isActiveVisual,
+                useFrostedGlass = useFrostedGlass,
+                forceOpaqueContainer = forceOpaqueContainer,
+                useAquaSelectedGel = aquaGelStyle != null,
+                aquaSelectedGelBase = aquaGelStyle?.base,
+                aquaSelectedGelContentColor = aquaGelStyle?.contentColor,
+                useAquaUnselectedPorcelain = applyAquaUnselectedPorcelain,
+                useAeroGloss = useAeroGloss,
+                frostedSurface = frostedChipSurface,
+                useRetroBevelContainer = applyRetroBevel,
+                useNestedFrostedInset = useNestedFrostedInset,
+            )
+            val assistBorder = resolveEffectiveThemedAssistChipBorder(
                 enabled = enabled,
-                leadingIcon = leadingIcon,
-                trailingIcon = chipTrailingIcon,
-                shape = resolvedShape,
-                interactionSource = resolvedInteractionSource,
-                colors = resolveThemedAssistChipColors(
+                active = isActiveVisual,
+                look = look,
+                colorScheme = cs,
+                stateTokens = stateTokens,
+                isRetroBevel = isRetroBevel,
+                useFrostedGlass = useFrostedGlass,
+                useAeroGloss = useAeroGloss,
+                useAquaSelectedGel = aquaGelStyle != null,
+                useNestedFrostedInset = useNestedFrostedInset,
+            )
+            if (onLongClick != null) {
+                ThemedCombinedClickableChip(
+                    enabled = enabled,
+                    isActive = isActiveVisual,
+                    selectedState = null,
                     look = look,
                     colorScheme = cs,
                     stateTokens = stateTokens,
-                    active = isActiveVisual,
                     useFrostedGlass = useFrostedGlass,
                     forceOpaqueContainer = forceOpaqueContainer,
-                    useAquaSelectedGel = aquaGelStyle != null,
-                    aquaSelectedGelBase = aquaGelStyle?.base,
-                    aquaSelectedGelContentColor = aquaGelStyle?.contentColor,
+                    aquaGelStyle = aquaGelStyle,
+                    applyAquaUnselectedPorcelain = applyAquaUnselectedPorcelain,
                     useAeroGloss = useAeroGloss,
-                    frostedSurface = frostedChipSurface,
-                    useRetroBevelContainer = applyRetroBevel,
+                    frostedChipSurface = frostedChipSurface,
+                    applyRetroBevel = applyRetroBevel,
                     useNestedFrostedInset = useNestedFrostedInset,
-                ),
-                border = if (
-                    shouldSuppressThemedFilterChipBorder(
-                        isRetroBevel = isRetroBevel,
-                        useFrostedGlass = useFrostedGlass,
-                        useAeroGloss = useAeroGloss,
-                        useAquaSelectedGel = aquaGelStyle != null,
-                    )
-                ) {
-                    null
-                } else if (useNestedFrostedInset) {
-                    when {
-                        !enabled -> AssistChipDefaults.assistChipBorder(
-                            enabled = false,
-                            borderColor = if (isActiveVisual) look.chipActiveContainer else look.chipBorderColor,
-                            disabledBorderColor = if (isActiveVisual) {
-                                stateTokens.chipDisabledSelectedBorderColor
-                            } else {
-                                stateTokens.chipDisabledBorderColor
-                            },
-                            borderWidth = look.controlBorderWidth,
-                        )
-
-                        isActiveVisual -> AssistChipDefaults.assistChipBorder(
-                            enabled = true,
-                            borderColor = resolveNestedFrostedActiveChipBorderColor(
-                                look = look,
-                                colorScheme = cs,
-                                isLight = look.isLight,
-                            ),
-                            borderWidth = look.controlBorderWidth,
-                        )
-
-                        else -> resolveFrostedInsetBorder(look = look, colorScheme = cs)
-                    }
-                } else {
-                    resolveThemedAssistChipBorder(
-                        enabled = enabled,
-                        look = look,
-                        colorScheme = cs,
-                        stateTokens = stateTokens,
-                        active = isActiveVisual,
-                    )
-                },
-            )
+                    border = assistBorder,
+                    minHeight = AssistChipDefaults.Height,
+                    resolvedShape = resolvedShape,
+                    chipMergeModifier = chipMergeModifier,
+                    baseChromeModifier = baseChipChromeModifier,
+                    drawInteractiveBorder = drawInteractiveBorder,
+                    chipSemanticsModifier = chipSemanticsModifier,
+                    onClickLabel = onClickLabel,
+                    contentDescription = contentDescription,
+                    accessibilityLabel = accessibilityLabel,
+                    role = role ?: Role.Button,
+                    onLongClickLabel = onLongClickLabel,
+                    onLongClick = onLongClick,
+                    sound = if (playInteractionSound) UiInteractionSound.BUTTON_TAP else null,
+                    interactionSource = resolvedInteractionSource,
+                    onClick = onClick,
+                    leadingIcon = leadingIcon,
+                    label = densityPaddedLabel,
+                    trailingIcon = chipTrailingIcon,
+                )
+            } else {
+                // ui-audio-primitive: ThemedAssistChip wraps Material3 AssistChip with UI audio
+                AssistChip(
+                    onClick = {
+                        if (playInteractionSound) {
+                            performUiAudio(UiInteractionSound.BUTTON_TAP)
+                        }
+                        onClick()
+                    },
+                    label = densityPaddedLabel,
+                    modifier = chipMergeModifier.then(sizedModifier).then(chipSemanticsModifier),
+                    enabled = enabled,
+                    leadingIcon = leadingIcon,
+                    trailingIcon = chipTrailingIcon,
+                    shape = resolvedShape,
+                    interactionSource = resolvedInteractionSource,
+                    colors = assistColors,
+                    border = assistBorder,
+                )
+            }
         }
     }
 }
@@ -525,16 +569,16 @@ fun resolveThemedFilterChipColors(
     selected: Boolean,
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(
         look = look,
         colorScheme = colorScheme,
-        highContrast = LocalHighContrastEnabled.current,
     ),
     useFrostedGlass: Boolean = false,
     forceOpaqueContainer: Boolean = false,
     useAquaSelectedGel: Boolean = false,
     aquaSelectedGelBase: Color? = null,
     aquaSelectedGelContentColor: Color? = null,
+    useAquaUnselectedPorcelain: Boolean = false,
     useAeroGloss: Boolean = false,
     frostedSurface: FrostedControlSurfaceSpec? = null,
     useRetroBevelContainer: Boolean = false,
@@ -551,7 +595,7 @@ fun resolveThemedFilterChipColors(
         stateTokens.chipDisabledContentColor
     }
     val inactiveContainer = when {
-        useRetroBevelContainer || useFrostedGlass || useAeroGloss -> Color.Transparent
+        useRetroBevelContainer || useFrostedGlass || useAeroGloss || useAquaUnselectedPorcelain -> Color.Transparent
         useNestedFrostedInset -> nestedInsetFill
         forceOpaqueContainer -> look.chipInactiveContainer.copy(alpha = 1f)
         else -> look.chipInactiveContainer
@@ -601,6 +645,24 @@ fun resolveThemedFilterChipColors(
                 insetColor = nestedInsetFill,
             )
 
+        useAquaUnselectedPorcelain -> {
+            val base = if (forceOpaqueContainer) look.chipInactiveContainer.copy(alpha = 1f) else look.chipInactiveContainer
+            val isLightBackdrop = ColorContrast.isLightSurface(base)
+            ColorContrast.bestOnAquaPorcelainColor(
+                base = base,
+                highlight = ColorContrast.aquaPorcelainHighlightFor(
+                    colorScheme = colorScheme,
+                    isLightBackdrop = isLightBackdrop,
+                    specularHighlight = look.specularHighlight,
+                ),
+                shadow = colorScheme.scrim,
+                preferred = look.chipInactiveContent,
+                alternate = colorScheme.onSurface,
+                isLightBackdrop = isLightBackdrop,
+                minRatio = look.textFloor,
+            )
+        }
+
         else -> look.chipInactiveContent
     }
     val disabledContainer = when {
@@ -636,10 +698,9 @@ fun resolveThemedFilterChipBorder(
     selected: Boolean,
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(
         look = look,
         colorScheme = colorScheme,
-        highContrast = LocalHighContrastEnabled.current,
     ),
 ): BorderStroke? = if (look.retroControlBevel.enabled || (look.look.card == CardStyle.TONAL && !look.highContrast)) {
     null
@@ -673,10 +734,9 @@ fun resolveNestedFrostedActiveChipBorderColor(
 fun resolveThemedAssistChipColors(
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(
         look = look,
         colorScheme = colorScheme,
-        highContrast = LocalHighContrastEnabled.current,
     ),
     active: Boolean = false,
     useFrostedGlass: Boolean = false,
@@ -684,6 +744,7 @@ fun resolveThemedAssistChipColors(
     useAquaSelectedGel: Boolean = false,
     aquaSelectedGelBase: Color? = null,
     aquaSelectedGelContentColor: Color? = null,
+    useAquaUnselectedPorcelain: Boolean = false,
     useAeroGloss: Boolean = false,
     frostedSurface: FrostedControlSurfaceSpec? = null,
     useRetroBevelContainer: Boolean = false,
@@ -695,7 +756,7 @@ fun resolveThemedAssistChipColors(
         Color.Unspecified
     }
     val inactiveContainer = when {
-        useRetroBevelContainer || useFrostedGlass || useAeroGloss -> Color.Transparent
+        useRetroBevelContainer || useFrostedGlass || useAeroGloss || useAquaUnselectedPorcelain -> Color.Transparent
         useNestedFrostedInset -> nestedInsetFill
         forceOpaqueContainer -> look.chipInactiveContainer.copy(alpha = 1f)
         else -> look.chipInactiveContainer
@@ -747,6 +808,24 @@ fun resolveThemedAssistChipColors(
                     insetColor = nestedInsetFill,
                 )
 
+            useAquaUnselectedPorcelain -> {
+                val base = if (forceOpaqueContainer) look.chipInactiveContainer.copy(alpha = 1f) else look.chipInactiveContainer
+                val isLightBackdrop = ColorContrast.isLightSurface(base)
+                ColorContrast.bestOnAquaPorcelainColor(
+                    base = base,
+                    highlight = ColorContrast.aquaPorcelainHighlightFor(
+                        colorScheme = colorScheme,
+                        isLightBackdrop = isLightBackdrop,
+                        specularHighlight = look.specularHighlight,
+                    ),
+                    shadow = colorScheme.scrim,
+                    preferred = look.chipInactiveContent,
+                    alternate = colorScheme.onSurface,
+                    isLightBackdrop = isLightBackdrop,
+                    minRatio = ColorContrast.textFloor(stateTokens.highContrast || look.highContrast),
+                )
+            }
+
             else -> look.chipInactiveContent
         }
     }
@@ -787,10 +866,9 @@ fun resolveThemedAssistChipBorder(
     enabled: Boolean,
     look: ResolvedLook,
     colorScheme: ColorScheme,
-    stateTokens: ThemedControlStateTokens = ThemedControlStateTokens.resolve(
+    stateTokens: ThemedControlStateTokens = rememberThemedControlStateTokens(
         look = look,
         colorScheme = colorScheme,
-        highContrast = LocalHighContrastEnabled.current,
     ),
     active: Boolean = false,
 ): BorderStroke? = if (look.retroControlBevel.enabled || (look.look.card == CardStyle.TONAL && !look.highContrast)) {
@@ -930,12 +1008,14 @@ fun ThemedHorizontalDivider(
     thickness: Dp = Dp.Unspecified,
     color: Color = Color.Unspecified,
     style: ThemedDividerStyle = ThemedDividerStyle.SINGLE,
+    surfaceColor: Color = Color.Unspecified,
 ) {
     val look = LocalLinkpointLook.current
     val highContrast = LocalHighContrastEnabled.current || look.highContrast
     val resolvedStyle = resolveThemedDividerStyle(
         look = look,
         style = style,
+        surfaceColor = if (surfaceColor != Color.Unspecified) surfaceColor else look.cardSurface,
         highContrast = highContrast,
     )
     val effectiveThickness = if (thickness != Dp.Unspecified) thickness else resolvedStyle.thickness
@@ -1132,7 +1212,7 @@ fun ThemedTabRow(
         inAeroGlossHost = inAeroGlossHost,
     )
     val effectiveContainerColor = when {
-        useFrostedGlass || useAeroGlossRow -> Color.Transparent
+        useFrostedGlass || useAeroGlossRow || useAquaPorcelainRow -> Color.Transparent
 
         (nestedInFrostedHost || nestedInAeroGlossHost) && containerColor != Color.Transparent -> resolveFrostedInsetContainerColor(
             colorScheme = cs,
@@ -1159,6 +1239,7 @@ fun ThemedTabRow(
         Modifier.macAquaPorcelainSurface(
             cornerRadius = 0.dp,
             containerColor = containerColor,
+            paintBaseFill = true,
         )
     } else {
         Modifier
