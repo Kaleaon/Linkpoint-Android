@@ -374,7 +374,11 @@ internal fun ViewerService.stopColdOrRunningServiceImpl(
     ensureForegroundIfCold: Boolean = true,
 ) {
     cancelDisconnectFallback()
-    incomingCallRinging = false
+    synchronized(incomingCallFgsLock) {
+        incomingCallRinging = false
+        deferredVoiceForegroundEligible = false
+        deferredVoiceBackgroundMicPromotion = false
+    }
     cancelIncomingCallNotification()
     cancelMediaNotification()
     releaseMediaSession()
@@ -415,6 +419,7 @@ internal fun ViewerService.updateVoiceAndMediaInInstanceImpl(
     nowPlaying: String?,
     foregroundEligible: Boolean,
     allowBackgroundMicrophonePromotion: Boolean = false,
+    clearIncomingCallRinging: Boolean = false,
     masterMuted: Boolean? = null,
     voiceConnecting: Boolean = false,
     voiceMuted: Boolean = false,
@@ -423,104 +428,134 @@ internal fun ViewerService.updateVoiceAndMediaInInstanceImpl(
     privacyPolicy: NotificationPrivacyPolicy? = null,
 ) {
     val sdkInt = currentSdkInt()
-    if (foregroundEligible) {
-        timedOutFgsTypes = 0
-    }
-    val micBlocked = !foregroundEligible && isMicrophoneTimedOut(sdkInt)
-    val mediaBlocked = !foregroundEligible && isMediaPlaybackTimedOut()
-    val effectiveVoiceActive = if (micBlocked) false else voiceActive
-    val effectiveVoiceConnecting = if (micBlocked) false else voiceConnecting
-    val effectiveVoiceCallLabel = if (micBlocked) null else voiceCallLabel
-    val effectiveMediaActive = if (mediaBlocked) false else mediaActive
-    val effectiveNowPlaying = if (mediaBlocked) null else nowPlaying
+    var shouldPublishPresence = false
+    synchronized(incomingCallFgsLock) {
+        if (foregroundEligible) {
+            timedOutFgsTypes = 0
+        }
+        val micBlocked = !foregroundEligible && isMicrophoneTimedOut(sdkInt)
+        val mediaBlocked = !foregroundEligible && isMediaPlaybackTimedOut()
+        val effectiveVoiceActive = if (micBlocked) false else voiceActive
+        val effectiveVoiceConnecting = if (micBlocked) false else voiceConnecting
+        val effectiveVoiceCallLabel = if (micBlocked) null else voiceCallLabel
+        val effectiveMediaActive = if (mediaBlocked) false else mediaActive
+        val effectiveNowPlaying = if (mediaBlocked) null else nowPlaying
 
-    lastStatusText = statusText
-    lastVoiceActive = effectiveVoiceActive
-    lastVoiceConnecting = effectiveVoiceConnecting
-    lastVoiceMuted = voiceMuted
-    lastVoiceSpeakerOn = voiceSpeakerOn
-    lastVoiceCallLabel = effectiveVoiceCallLabel
-    lastMediaActive = effectiveMediaActive
-    lastNowPlaying = effectiveNowPlaying
-    if (masterMuted != null) {
-        lastMasterMuted = masterMuted
-    }
-    if (privacyPolicy != null) {
-        lastPrivacyPolicy = privacyPolicy
+        lastStatusText = statusText
+        lastVoiceActive = effectiveVoiceActive
+        lastVoiceConnecting = effectiveVoiceConnecting
+        lastVoiceMuted = voiceMuted
+        lastVoiceSpeakerOn = voiceSpeakerOn
+        lastVoiceCallLabel = effectiveVoiceCallLabel
+        lastMediaActive = effectiveMediaActive
+        lastNowPlaying = effectiveNowPlaying
+        if (masterMuted != null) {
+            lastMasterMuted = masterMuted
+        }
+        if (privacyPolicy != null) {
+            lastPrivacyPolicy = privacyPolicy
+        }
+
+        val clearedIncomingCallRinging = if (incomingCallRinging) {
+            if (clearIncomingCallRinging) {
+                incomingCallRinging = false
+                deferredVoiceForegroundEligible = false
+                deferredVoiceBackgroundMicPromotion = false
+                true
+            } else {
+                if (effectiveVoiceActive) {
+                    if (foregroundEligible) {
+                        deferredVoiceForegroundEligible = true
+                    }
+                    if (allowBackgroundMicrophonePromotion) {
+                        deferredVoiceBackgroundMicPromotion = true
+                    }
+                } else {
+                    deferredVoiceForegroundEligible = false
+                    deferredVoiceBackgroundMicPromotion = false
+                }
+                shouldPublishPresence = true
+                return@synchronized
+            }
+        } else {
+            deferredVoiceForegroundEligible = false
+            deferredVoiceBackgroundMicPromotion = false
+            false
+        }
+
+        if (mediaOnlyMode && !isSessionActive()) {
+            if (effectiveMediaActive) {
+                if (currentFgsType != ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK && foregroundEligible) {
+                    val mediaNotification = buildMediaOnlyNotification(
+                        context = this,
+                        nowPlaying = effectiveNowPlaying,
+                    )
+                    val _ = applyMediaOnlyForegroundNotification(mediaNotification)
+                }
+                cancelSessionNotification()
+            }
+            shouldPublishPresence = true
+            return@synchronized
+        }
+
+        val notification = buildNotification(
+            context = this,
+            statusText = statusText,
+            voiceActive = effectiveVoiceActive,
+            mediaActive = effectiveMediaActive,
+            nowPlaying = effectiveNowPlaying,
+        )
+
+        val baseType = ViewerService.computeBaseForegroundServiceType(sdkInt)
+        val desiredType = ViewerService.computeForegroundServiceType(
+            sdkInt = sdkInt,
+            voiceActive = effectiveVoiceActive,
+            hasMicPerm = hasRecordAudioPermission(),
+            mediaActive = effectiveMediaActive,
+            foregroundEligible = true,
+        ) and timedOutFgsTypes.inv()
+
+        if (!foregroundEligible) {
+            val targetType = if (allowBackgroundMicrophonePromotion) {
+                ViewerService.computeBackgroundTelecomMicrophonePromotionType(
+                    sdkInt = sdkInt,
+                    currentFgsType = currentFgsType,
+                    desiredFgsType = desiredType,
+                    baseFgsType = baseType,
+                )
+            } else {
+                ViewerService.computeBackgroundDemotedForegroundServiceType(
+                    sdkInt = sdkInt,
+                    currentFgsType = currentFgsType,
+                    desiredFgsType = desiredType,
+                    baseFgsType = baseType,
+                )
+            }
+            if (targetType != null) {
+                val _ = applyForegroundNotification(
+                    notification = notification,
+                    requestedFgsType = targetType,
+                    baseFgsType = baseType,
+                )
+            } else if (clearedIncomingCallRinging) {
+                val _ = restoreSessionForegroundNotification(notification)
+            } else {
+                postNotificationInPlace(notification)
+            }
+            return@synchronized
+        }
+
+        val _ = applyForegroundNotification(
+            notification = notification,
+            requestedFgsType = desiredType,
+            baseFgsType = baseType,
+        )
+        shouldPublishPresence = true
     }
     syncWifiLock()
-
-    if (incomingCallRinging) {
+    if (shouldPublishPresence) {
         publishCurrentPresenceSnapshot()
-        return
     }
-
-    if (mediaOnlyMode && !isSessionActive()) {
-        if (effectiveMediaActive) {
-            if (currentFgsType != ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK && foregroundEligible) {
-                val mediaNotification = buildMediaOnlyNotification(
-                    context = this,
-                    nowPlaying = effectiveNowPlaying,
-                )
-                val _ = applyMediaOnlyForegroundNotification(mediaNotification)
-            }
-            cancelSessionNotification()
-        }
-        publishCurrentPresenceSnapshot()
-        return
-    }
-
-    val notification = buildNotification(
-        context = this,
-        statusText = statusText,
-        voiceActive = effectiveVoiceActive,
-        mediaActive = effectiveMediaActive,
-        nowPlaying = effectiveNowPlaying,
-    )
-
-    val baseType = ViewerService.computeBaseForegroundServiceType(sdkInt)
-    val desiredType = ViewerService.computeForegroundServiceType(
-        sdkInt = sdkInt,
-        voiceActive = effectiveVoiceActive,
-        hasMicPerm = hasRecordAudioPermission(),
-        mediaActive = effectiveMediaActive,
-        foregroundEligible = true,
-    ) and timedOutFgsTypes.inv()
-
-    if (!foregroundEligible) {
-        val targetType = if (allowBackgroundMicrophonePromotion) {
-            ViewerService.computeBackgroundTelecomMicrophonePromotionType(
-                sdkInt = sdkInt,
-                currentFgsType = currentFgsType,
-                desiredFgsType = desiredType,
-                baseFgsType = baseType,
-            )
-        } else {
-            ViewerService.computeBackgroundDemotedForegroundServiceType(
-                sdkInt = sdkInt,
-                currentFgsType = currentFgsType,
-                desiredFgsType = desiredType,
-                baseFgsType = baseType,
-            )
-        }
-        if (targetType != null) {
-            val _ = applyForegroundNotification(
-                notification = notification,
-                requestedFgsType = targetType,
-                baseFgsType = baseType,
-            )
-        } else {
-            postNotificationInPlace(notification)
-        }
-        return
-    }
-
-    val _ = applyForegroundNotification(
-        notification = notification,
-        requestedFgsType = desiredType,
-        baseFgsType = baseType,
-    )
-    publishCurrentPresenceSnapshot()
 }
 
 internal fun ViewerService.handleStartCommand(intent: Intent?, startId: Int): Int {
@@ -585,8 +620,13 @@ internal fun ViewerService.handleStartCommand(intent: Intent?, startId: Int): In
     }
 
     if (intent?.action == ViewerService.ACTION_DISCONNECT) {
-        val wasIncomingCallRinging = incomingCallRinging
-        incomingCallRinging = false
+        val wasIncomingCallRinging = synchronized(incomingCallFgsLock) {
+            val ringing = incomingCallRinging
+            incomingCallRinging = false
+            deferredVoiceForegroundEligible = false
+            deferredVoiceBackgroundMicPromotion = false
+            ringing
+        }
         val keepActiveMedia = hasLiveHost() && hasActiveMediaStream() && !isMediaPlaybackTimedOut()
         if (!keepActiveMedia) {
             cancelMediaNotification()

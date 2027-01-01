@@ -260,6 +260,7 @@ object AlertEventClassifier {
         is PendingOffer.Lure,
         is PendingOffer.TeleportRequest,
         is PendingOffer.Friend,
+        is PendingOffer.CallingCard,
         is PendingOffer.GroupInvitation,
         is PendingOffer.ConferenceInvitation,
         -> AlertClassification(
