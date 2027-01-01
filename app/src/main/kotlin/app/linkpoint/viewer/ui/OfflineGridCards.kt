@@ -1238,7 +1238,7 @@ internal fun OfflineGridAssetUploadCard(
 }
 
 @Composable
-private fun OfflineGridAssetUploadFeeDialog(
+internal fun OfflineGridAssetUploadFeeDialog(
     pending: PendingStagedAssetUpload,
     balanceLinden: Int?,
     busy: Boolean,
@@ -1254,6 +1254,7 @@ private fun OfflineGridAssetUploadFeeDialog(
     ThemedDialog(
         title = stringResource(R.string.offline_grid_asset_fee_confirm_title),
         onDismissRequest = onDismiss,
+        canDismiss = !busy,
         modifier = Modifier.testTag("offline_grid_asset_fee_confirm_dialog"),
     ) {
         val contentCs = MaterialTheme.colorScheme
